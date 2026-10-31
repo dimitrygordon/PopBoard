@@ -33,7 +33,11 @@ export function kit(ctx) {
     const m = dash ? new T.LineDashedMaterial({ color, dashSize: dash, gapSize: dash * 0.6, transparent: true, opacity }) : new T.LineBasicMaterial({ color, transparent: true, opacity });
     const l = new T.Line(g, m); if (dash) l.computeLineDistances(); return l;
   };
-  K.setLine = (l, pts) => { l.geometry.setFromPoints(pts); if (l.material.isLineDashedMaterial) l.computeLineDistances(); };
+  // lines keep one buffer: grow it (doubling) only when more points arrive, pad unused slots with the last point
+  K.setLine = (l, pts) => { const g = l.geometry, a = g.getAttribute("position"), n = pts.length; if (!n) return;
+    if (!a || a.count < n) { const cap = Math.max(n, a ? a.count * 2 : n), arr = new Float32Array(cap * 3); g.setAttribute("position", new T.BufferAttribute(arr, 3)); }
+    const b = g.getAttribute("position"); for (let i = 0; i < b.count; i++) { const p = pts[Math.min(i, n - 1)]; b.setXYZ(i, p.x, p.y, p.z); } b.needsUpdate = true;
+    g.setDrawRange(0, n); g.computeBoundingSphere(); if (l.material.isLineDashedMaterial) l.computeLineDistances(); };
 
   // ---- bodies ----
   K.ball = (r, body = "earth", { basic = false, layer = "mid", pos, delay, seg } = {}) => {
@@ -167,6 +171,16 @@ export function kit(ctx) {
     const k = RM ? 0 : Math.min(t, 900); ctx.setCamera([pos[0] + Math.sin(k * 0.11) * sway, pos[1] + Math.sin(k * 0.07) * sway * 0.4, pos[2]], look);
   };
   K.tick = (t) => (RM ? 0 : t);
+  // a labelled body that can be moved in one call: m.userData.at(vec) keeps the name under it (mid layer)
+  K.body = (body, r, name, o = {}) => { const m = K.ball(r, body, o), lay = o.layer || "mid";
+    if (name) m.userData.lab = K.label(name, [0, 0, 0], { layer: lay, h: o.h || 0.3, color: o.color });
+    m.userData.at = (v) => { m.position.copy(v); const s = m.userData.lab; if (s) s.position.set(v.x, v.y - r - 0.28, v.z); return m; };
+    m.userData.at(V(...(o.pos || [0, 0, 0]))); return m; };
+  // a slider made of geometry: a rail and a knob; returns {v} driven by horizontal drag in 0..1
+  K.slider = (name, pos = [0, -2.3, 0], w = 3, v0 = 0.5, layer = "fg") => { const g = new T.Group(); g.add(K.line([V(-w / 2, 0, 0), V(w / 2, 0, 0)], P.ink));
+    const knob = new T.Mesh(new T.SphereGeometry(0.12, 10, 6), K.flat(P.gold)); g.add(knob); g.position.set(...pos); K.add(g, layer);
+    K.label(name, [pos[0], pos[1] + 0.3, pos[2]], { layer, h: 0.24 }); const s = K.scrub(1.2, v0, 0, 1);
+    s.place = () => { knob.position.x = (s.v - 0.5) * w; return s.v; }; s.place(); return s; };
   return K;
 }
 
