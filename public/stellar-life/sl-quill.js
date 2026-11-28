@@ -55,6 +55,16 @@ export function buildWisps(seed = 47) {
   return b;
 }
 
+/** Neutron star field loops (Leo round 3, frame3b): dipole loops r = L sin^2(theta) as thin quill strokes (about 2 px, set by
+ *  uMinW), boiling at 8 fps, in units of the star's radius; kind PROM so they rise off the limb and never cross the disc. */
+export function buildFieldQuills(seed = 53) {
+  const R = rng(seed); const b = new Builder(28);
+  for (const Lk of [2.2, 3.4, 5]) for (let az = 0; az < 6; az++) { const a = az * Math.PI / 3 + (R() - 0.5) * 0.25; const pts = [];
+    for (let k = 4; k <= 56; k++) { const th = Math.PI * k / 60; const r = Lk * Math.sin(th) ** 2; if (r < 1.0) continue; pts.push([r * Math.sin(th) * Math.cos(a), r * Math.cos(th), r * Math.sin(th) * Math.sin(a)]); }
+    if (pts.length > 3) b.add(pts, { width: 0.012 * Lk, raw: [1, R(), 0], alpha: lerp(0.16, 0.26, R()), kind: QUILL.PROM, bristles: 3, boil: 0.02 * Lk, seed: R() * 1000 + Lk * 10 + az }); }
+  return b;
+}
+
 /** Rim quills: short arcs lying on the sphere just above the surface; only the ones crossing the silhouette show, as a broken ink line. */
 export function buildQuillRim(seed = 29, n = 300, ink = QUILL.ink) {
   const R = rng(seed); const b = new Builder(6);

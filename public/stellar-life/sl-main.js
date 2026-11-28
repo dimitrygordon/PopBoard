@@ -10,6 +10,7 @@ import { drawHR, plotRect, fromXY, VIEWS } from "./sl-hr.js";
 import { Scenes, scaleBar, zoomText, KM } from "./sl-scenes.js";
 import { ONION } from "./sl-strokes.js";
 import { LifeWorld } from "./sl-world.js";
+import { Lanes, SHELF } from "./sl-lanes.js";
 import { uiModel, MASS_TEFF, SPEEDS, PRESETS, GALLERY_TITLE, PIN_TITLE } from "./sl-ui.js";
 import { ZONES, cardComplete, FRAME_WORDS, TICKET, logPos, LOGCLOCK, COMPARE_TEXT } from "./sl-compare.js";
 import { XRPanel, XRP, panelInputAt } from "./sl-xrpanel.js";
@@ -47,20 +48,13 @@ const helpQ = Math.max(0, Math.min(2, parseInt(q.get("help") || "0", 10) || 0));
 const tierQ = [1, 2, 3].includes(+q.get("tier")) ? +q.get("tier") : 2;
 let flow = null, tracks = null;
 
-// ---------------- hub: the preset gallery (round 14). Five real 3D model stars in mass order, each with its name, mass and
-// fate; pick one (tap, click, or ray and pinch in the headset) and its life plays at once. The tiles are our own painted star
-// spheres with the bloom shell (life.tileStar), never flat cards. Desktop and headset: one row; phone: one column. ----------------
-const hub = new THREE.Group(); world.add(hub); const hubOrbs = {};
-const ZAMS_R = { "0.2": 0.21, "1": 0.89, "3": 1.6, "15": 4.8, "40": 8.0 };   // starting radii in Suns (for the texture choice only)
-PRESETS.forEach((p, i) => { const m = p.id;
-  const R = { "0.2": 1.3, "1": 2.0, "3": 2.6, "15": 3.4, "40": 4.0 }[m];
-  const tile = life.tileStar(MASS_TEFF[m], ZAMS_R[m]); tile.g.scale.setScalar(R); const o = tile.g;
-  const l = scenes.label(p.name, { size: 2.2, sub: `${MASS_LABEL[m]}\nends as a ${p.fate}` }); const lp = scenes.label(p.name, { size: 2.2, sub: `${MASS_LABEL[m]}: ${p.fate}`, align: "left" }); lp.visible = false; l.userData.clamp = true;   // kept inside the free view like the aligned labels
-  const grp = new THREE.Group(); grp.name = "preset_" + m; grp.add(o, l, lp); l.position.set(0, -R - 3.6, 0);
-  grp.position.set((i - 2) * 14, 0, 0); hub.add(grp); hubOrbs[m] = { grp, o, tile, l, lp, R, i };
-});
+// ---------------- hub: the gallery as LIFE LANES (Leo, round 3). Five lanes, 0.2 to 40 Suns, on one curved shelf: our own 3D
+// star spheres (life.tileStar) and the journey's shells, quill arrows between the stages, text with a glow and no cards. Hover or
+// point to bring a lane forward; click, tap or pinch it to fly into its first star and play that life (sl-lanes.js). ----------------
+const hub = new THREE.Group(); world.add(hub);
+const lanes = new Lanes(THREE, life, uni); hub.add(lanes.root); lanes.onPlay = (m) => act("mass:" + m);
 const hubTitle = scenes.label(GALLERY_TITLE, { size: 3.2 }); hubTitle.position.set(0, 12, 0); hub.add(hubTitle);
-const hubNote = scenes.label("Sizes and colors here are a key, not to scale", { size: 1.6, color: "#C3C9E6", plate: false }); hubNote.position.set(0, -12, 0); hub.add(hubNote);
+const lanesLive = () => !!flow && flow.st.screen === "hub" && flow.st.hubStep === "pick";
 
 // ---------------- scale bar (3D, same scale as the scene) ----------------
 const sbar = new THREE.Group(); world.add(sbar);
@@ -76,24 +70,29 @@ const D2R = Math.PI / 180;
 const view = { yaw: 14 * D2R, pitch: 16 * D2R, zoom: 1 };
 const ptrs = new Map(); let pinch0 = 0, zoom0 = 1, dragMoved = false, down0 = null;
 canvas.style.touchAction = "none";
-canvas.addEventListener("pointerdown", (e) => { canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); down0 = [e.clientX, e.clientY]; dragMoved = false; if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]); zoom0 = view.zoom; } });
+let laneDrag = -1;
+function rayAt(x, y) { const r = canvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((x - r.left) / r.width * 2 - 1, -((y - r.top) / r.height) * 2 + 1), camera); return ray.ray; }
+canvas.addEventListener("pointerdown", (e) => { canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); down0 = [e.clientX, e.clientY]; dragMoved = false; laneDrag = flow && flow.st.screen === "hub" && !renderer.xr.isPresenting ? lanes.pick(rayAt(e.clientX, e.clientY).origin, rayAt(e.clientX, e.clientY).direction) : -1; if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]); zoom0 = view.zoom; } });
 canvas.addEventListener("pointermove", (e) => {
-  const p = ptrs.get(e.pointerId); if (!p) return;
+  const p = ptrs.get(e.pointerId);
+  if (!p) { if (lanesLive() && e.pointerType !== "touch") { const rr = rayAt(e.clientX, e.clientY); const h = lanes.pick(rr.origin, rr.direction); lanes.hover = h; canvas.style.cursor = h >= 0 ? "pointer" : ""; } return; }
   if (down0 && Math.hypot(e.clientX - down0[0], e.clientY - down0[1]) > 6) dragMoved = true;
+  if (flow && flow.st.screen === "hub") { if (dragMoved && laneDrag >= 0 && layout.phone) lanes.drag(laneDrag, e.clientX - p[0], lanesView.ppl, layout.w); p[0] = e.clientX; p[1] = e.clientY; return; }   // the shelf faces you: dragging scrolls a lane (phone), it never orbits
   if (ptrs.size === 1 && dragMoved) { view.yaw -= (e.clientX - p[0]) * 0.006; view.pitch = Math.max(-1.35, Math.min(1.35, view.pitch + (e.clientY - p[1]) * 0.006)); }
   p[0] = e.clientX; p[1] = e.clientY;
   if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch0 > 0) view.zoom = Math.max(0.45, Math.min(2.2, zoom0 * pinch0 / d)); }
 });
 const pup = (e) => { const was = ptrs.has(e.pointerId); ptrs.delete(e.pointerId); pinch0 = 0; if (was && !dragMoved && e.type === "pointerup") tapScene(e.clientX, e.clientY); };
 canvas.addEventListener("pointerup", pup); canvas.addEventListener("pointercancel", pup);
+canvas.addEventListener("pointerleave", () => { if (lanes.hover >= 0) { lanes.hover = -1; canvas.style.cursor = ""; } });
+// keyboard: up and down focus a lane (its stage names show), Enter or Space plays it
+addEventListener("keydown", (e) => { if (!lanesLive() || renderer.xr.isPresenting) return; const t = e.target; if (t && t !== document.body && t !== canvas) return;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { lanes.focus = Math.max(0, Math.min(4, (lanes.focus < 0 ? (e.key === "ArrowDown" ? -1 : 5) : lanes.focus) + (e.key === "ArrowDown" ? 1 : -1))); e.preventDefault(); }
+  else if ((e.key === "Enter" || e.key === " ") && lanes.focus >= 0) { lanes.play(lanes.focus); e.preventDefault(); } });
 canvas.addEventListener("wheel", (e) => { e.preventDefault(); view.zoom = Math.max(0.45, Math.min(2.2, view.zoom * Math.exp(e.deltaY * 0.001))); }, { passive: false });
 const ray = new THREE.Raycaster();
-function tapScene(x, y) {   // hub: tap an orb to pick that mass
-  if (!flow || flow.st.screen !== "hub" || flow.st.hubStep !== "pick") return;
-  const r = canvas.getBoundingClientRect(); const ndc = new THREE.Vector2((x - r.left) / r.width * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
-  ray.setFromCamera(ndc, camera); let best = null, bd = 1e9;
-  for (const [m, o] of Object.entries(hubOrbs)) { const p = o.grp.getWorldPosition(new THREE.Vector3()); const d = ray.ray.distanceToPoint(p); if (d < o.R * 1.6 * world.scale.x && d < bd) { bd = d; best = m; } }
-  if (best) act("mass:" + best);
+function tapScene(x, y) {   // hub: tap or click anywhere in a lane to play that life
+  if (!lanesLive()) return; const rr = rayAt(x, y); const i = lanes.pick(rr.origin, rr.direction); if (i >= 0) lanes.play(i);
 }
 
 // ---------------- page layout: keep the scene centred in the part of the screen the cards leave free ----------------
@@ -112,8 +111,12 @@ function resize() {
   else { camera.clearViewOffset(); layout.off0 = [0, 0]; }
   layout.offKey = null;
   camera.updateProjectionMatrix(); hrDirty = true;
+  // round 3 (the flaky scale bar under the H-R card): a resize used to leave the plain free-view offset until the next frame, so
+  // anything drawn or measured in between saw the scene shifted. Put the current scene's own offset back at once.
+  if (!renderer.xr.isPresenting) sceneRegion(cur);
 }
 addEventListener("resize", () => resize());
+{ const tg = $("slHRToggle"), cardEl = document.querySelector(".sl-hrcard"); if (tg && cardEl) tg.addEventListener("click", () => { const open = !cardEl.classList.contains("open"); cardEl.classList.toggle("open", open); tg.setAttribute("aria-expanded", String(open)); resize(); hrDirty = true; }); }
 
 // ---------------- the H-R card (page) ----------------
 const hrCanvas = $("slHR"); const hrG = hrCanvas ? hrCanvas.getContext("2d") : null; let hrDirty = true, hrKey = "";
@@ -330,7 +333,7 @@ function onStageChange() { uiDirty = true; hrDirty = true; flow && (flow.st.card
 function showScene(sc) {
   const key = sc ? sc.kind : "hub";
   if (key === curKey) return; if (cur) world.remove(cur.root); cur = sc; curKey = key;
-  hub.visible = !sc; if (sc) { world.add(sc.root); if (sc === life) life.reset(); }   // a run starts framed; after that the dolly only eases
+  hub.visible = !sc || lanes.flying; if (sc) { world.add(sc.root); if (sc === life) life.reset(); }   // a run starts framed; after that the dolly only eases
 }
 
 // ---------------- WebXR (Night Sky pattern: the button shows only when immersive-vr is supported) ----------------
@@ -373,7 +376,7 @@ const xin = new XRInput(THREE, renderer, scene, {
   onSelectEnd: () => { if (flow) flow.st.peek = false; },
   onScrubHours: () => {},
   onTogglePanel: () => { panel.mesh.visible = !panel.mesh.visible; },
-  onHover: (i, r) => { const id = panel.pick(r.origin, r.dir); const hv = id && id !== "panel" ? id.replace(/^scrub:.*/, "scrub") : null; if (i === 1 || id) { if (panel.hover !== hv) { panel.hover = hv; uiDirty = true; } } xin.setRayLength(i, id ? 1 : 5); },
+  onHover: (i, r) => { const id = panel.pick(r.origin, r.dir); if (lanesLive() && (i === 1 || lanes.hover < 0)) lanes.hover = id ? -1 : lanes.pick(r.origin, r.dir); const hv = id && id !== "panel" ? id.replace(/^scrub:.*/, "scrub") : null; if (i === 1 || id) { if (panel.hover !== hv) { panel.hover = hv; uiDirty = true; } } xin.setRayLength(i, id ? 1 : 5); },
 });
 let panelGrab = null; const pokePrev = [null, null];
 function pokePanel() {
@@ -418,7 +421,7 @@ function xrPanelFrame(xc) {
   pokePanel();
 }
 function hrPointFromRay(r) { panel.ray.set(r.origin, r.dir); const h = panel.ray.intersectObject(panel.mesh, false)[0]; if (!h || !h.uv) return null; const hr = panel.hrRect; const x = h.uv.x * XRP.W - hr.x, y = (1 - h.uv.y) * XRP.H - hr.y; const rect = plotRect(panel.hr.width, panel.hr.height, 2.1); if (x < rect.x || x > rect.x + rect.w || y < rect.y || y > rect.y + rect.h) return null; return fromXY(VIEWS.normal, rect, x, y); }
-function xrPickOrb(r) { let best = null, bd = 1e9; for (const [m, o] of Object.entries(hubOrbs)) { const p = o.grp.getWorldPosition(new THREE.Vector3()); const d = new THREE.Ray(r.origin, r.dir).distanceToPoint(p); if (d < o.R * 1.6 * world.scale.x && d < bd) { bd = d; best = m; } } if (best) act("mass:" + best); }
+function xrPickOrb(r) { if (lanesLive()) lanes.play(lanes.pick(r.origin, r.dir)); }
 
 /** Style B hero framing (round 6): a scene's fit() gives its hero (radius r in world units, optional extents left/right/up/down in
  * world units, Leo's radius as a share of frame height on desktop (frac) and on the 390 px frame (pfrac), whether it may run behind
@@ -521,6 +524,34 @@ function sizeLabels(cam, xr) {
 }
 const sp2 = new THREE.Vector3(), lq = new THREE.Quaternion(), wq2 = new THREE.Quaternion();
 
+// ---------------- the life lanes shelf, sized in px: desktop about 70 percent of the width (inside the free view), phone with a
+// 44 px starting star and lanes that scroll sideways, headset at a fixed size with 56 px names ----------------
+const lanesView = { ppl: 100, top: 15, k: 1, shift: 0 };
+function hubFrame(cam, ph, xr, tanH, vpH, dtReal, qFace) {
+  const camW = cam.getWorldPosition(new THREE.Vector3()), o = hub.getWorldPosition(new THREE.Vector3()), ws = world.scale.x;
+  const ppw = vpH / (2 * Math.max(1e-6, o.distanceTo(camW)) * tanH);   // px per world unit at the shelf
+  const stageU = 0.34 + 3 * 1.42 + 0.62; let U, v, heroPx;
+  hub.position.set(0, xr ? 0.32 / ws : 0, 0);   // headset: the shelf sits a little above the eyes, over the panel that spawns below them
+  if (xr) { U = 140; v = { labW: lanes.labelPx(SHELF.vrNamePx, true) / U + 0.05, sy: 1.25, rK: 1.2 }; heroPx = 300; }
+  else if (ph) { U = SHELF.phoneStarPx / 2 / 0.16; const strip = layout.free ? layout.free.bottom - layout.free.top : layout.h * 0.45;
+    v = { labW: lanes.labelPx(15, true) / U + 0.05, sy: Math.min(1, (strip - 30) / 5.5 / U), rK: 1, left: (-layout.w / 2 + 12) / U }; heroPx = strip * 0.32; }
+  else { const right = (layout.panel ? layout.panel.left : layout.w) - 16, wpx = Math.min(SHELF.widthFrac * layout.w, right - 30), labPx = lanes.labelPx(SHELF.namePx);
+    U = Math.min((wpx - labPx) / stageU, (layout.h - 70 - 24) / (5 * 1.12 + 1.0)) * lanesView.k; v = { labW: labPx / U, sy: 1.12, rK: 1.2, shift: lanesView.shift }; heroPx = layout.h * 0.3; }
+  lanes.place(xr ? "xr" : ph ? "phone" : "desk", v); lanesView.ppl = U;
+  const S = U / (ppw * ws); lanesView.top = (2 * v.sy + 0.95) * S;
+  lanes.update({ quat: xr ? new THREE.Quaternion() : qFace, S, ppl: U, camW, viewMatrix: cam.matrixWorldInverse, vpH, tanH, time: clock, dt: dtReal, dtReal, calm, xr, phone: ph, heroPx });
+  // desktop: the arc and the tilt bring the edges closer, so measure the drawn shelf and settle its size and centre inside the free view
+  if (!xr && !ph && !lanes.flying) { camera.updateMatrixWorld(); hub.updateMatrixWorld(true);
+    const proj = (p) => { const d = p.distanceTo(camW), q = p.clone().project(camera); return { x: (q.x + 1) / 2 * layout.w, y: (1 - q.y) / 2 * layout.h, ppw: vpH / (2 * d * tanH) }; };
+    const b = lanes.bounds(proj), x0 = 18, x1 = (layout.panel ? layout.panel.left : layout.w) - 18, y0 = 72, y1 = layout.h - (layout.card ? layout.h - layout.card.top + 10 : 16);
+    const kx = (x1 - x0) / Math.max(1, b.R - b.L), ky = (y1 - y0) / Math.max(1, b.B - b.T), want = Math.min(1, kx, ky);
+    if (want < 0.995 || lanesView.k < 0.999) lanesView.k = Math.min(1, lanesView.k * Math.max(0.85, Math.min(1.15, want < 1 ? want : Math.min(kx, ky))));
+    lanesView.shift += ((x0 + x1) / 2 - (b.L + b.R) / 2) / U * 0.8; lanesView.shift = Math.max(-3, Math.min(3, lanesView.shift)); }
+}
+
+// test hook only (?manual=1&xrsim=1): draw the headset layout from a fixed eye at 1.6 m with a 90 degree view, for review stills
+const xrSim = manual && q.get("xrsim") === "1";
+function simHead() { camera.clearViewOffset(); camera.fov = 90; camera.position.set(0, 1.6, 0); camera.lookAt(0, 1.6, -2.3); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); if (!simHead.on) { simHead.on = true; placeForXr(true); } return camera; }
 // ---------------- frame loop ----------------
 const tmp = new THREE.Vector3(), camLocal = new THREE.Vector3(), qW = new THREE.Quaternion(), qL = new THREE.Quaternion(), wq = new THREE.Quaternion();
 const MOTION_FPS = 8;   /* the boil cadence (strokeVert: floor(uBoilT * 8)) */
@@ -539,10 +570,10 @@ function frame(now) {
   if (flow.st.screen === "compare") { const s0 = flow.cmp.c.step; flow.cmp.tick(sdt); if (flow.cmp.c.step !== s0) { uiDirty = hrDirty = true; if (flow.cmp.c.step === "done") flow.compareDone(); } }
   const v = flow.st.screen === "stage" ? flow.view() : null;
   const sc = sceneFor(v); showScene(sc);
-  const presenting = renderer.xr.isPresenting;
+  const presenting = renderer.xr.isPresenting || xrSim;
   // XR placement: the scene floats about 2.3 m ahead at eye height, sized so the scene fills a comfortable view
   if (presenting) {
-    const xc = renderer.xr.getCamera(); xc.getWorldPosition(tmp);
+    const xc = xrSim ? simHead() : renderer.xr.getCamera(); xc.getWorldPosition(tmp);
     if (!placed) { const d = new THREE.Vector3(0, 0, -1).applyQuaternion(xc.getWorldQuaternion(wq)); const yaw = Math.atan2(-d.x, -d.z); xrPlace.pos.set(tmp.x - Math.sin(yaw) * 2.3, Math.max(1.2, tmp.y), tmp.z - Math.cos(yaw) * 2.3); xrPlace.yaw = yaw; placed = true; }
     xrPanelFrame(xc);
     // the life world is a fixed size in the room (0.9 m per frame unit): the dolly scales the star world, so the room, horizon and panel stay still
@@ -559,22 +590,17 @@ function frame(now) {
     const cp = Math.cos(view.pitch);
     camera.position.set(Math.sin(view.yaw) * cp, Math.sin(view.pitch), Math.cos(view.yaw) * cp).multiplyScalar(dist); camera.lookAt(0, 0, 0);
   }
-  const cam = presenting ? renderer.xr.getCamera() : camera;
+  const cam = presenting && !xrSim ? renderer.xr.getCamera() : camera;
   world.updateMatrixWorld(true); cam.getWorldPosition(tmp); camLocal.copy(tmp); world.worldToLocal(camLocal);
   cam.getWorldQuaternion(qW); world.getWorldQuaternion(wq); qL.copy(wq).invert().multiply(qW);
   uni.uCamLocal.value.copy(camLocal); uni.uCosElev.value = Math.max(0.25, Math.hypot(camLocal.x, camLocal.z) / (camLocal.length() || 1));
   bg.root.position.copy(camLocal);   // the sky stays at infinity
   const extra = {};
   if (sc) sc.update({ frameK: presenting || layout.phone ? 1 : Math.min(1, (layout.h / 2) / Math.max(1, lifePpu)), ppu: presenting ? 320 : lifePpu, viewMatrix: cam.matrixWorldInverse, worldScale: world.scale.x, xr: presenting, v, st: flow.st, help: flow.st.help, calm, now: performance.now(), time: clock, dt: sdt, flowT: flowS, flowSmooth: flowT, camLocal, camQuatLocal: qL, extra, phone: layout.phone && !presenting, lam: presenting ? 1 : viewLam, halfH: presenting ? (sc ? sc.camDist * 0.45 : 20) : viewHalfH });
-  else { const ph = layout.phone && !presenting; const tanH = presenting ? 1 : Math.tan(camera.fov * Math.PI / 360); const vpH = presenting ? 1800 : layout.h; const camW = cam.getWorldPosition(new THREE.Vector3());
-    for (const [m, o] of Object.entries(hubOrbs)) { const k = flow.st.mass === m ? 1.12 : 1, kt = ph ? 1.5 : 1; o.grp.scale.setScalar(k); o.tile.g.scale.setScalar(o.R * kt);   // phone: the tiles are drawn a little bigger
-      // phone: a column down the strip with the names to the right; desktop and headset: a row with the names below
-      const pos = ph ? new THREE.Vector3(-19, (2 - o.i) * 13.5, 0) : new THREE.Vector3((o.i - 2) * 14, 0, 0); if (!presenting) pos.applyQuaternion(qL); o.grp.position.copy(pos);
-      // desktop and headset: names alternate below and above the row, so neighbours never touch
-      o.l.visible = !ph; o.lp.visible = ph; o.l.quaternion.copy(qL); o.lp.quaternion.copy(qL); o.l.position.y = o.i % 2 ? o.R + 4.2 : -o.R - 4.2; o.lp.position.copy(new THREE.Vector3(o.R * kt + 1.6, 0, 0).applyQuaternion(qL));
-      const wp = o.grp.getWorldPosition(new THREE.Vector3()); const radV = o.R * k * kt * world.scale.x; const pxR = radV * vpH / (2 * Math.max(1e-6, wp.distanceTo(camW)) * tanH);
-      o.tile.update(cam.matrixWorldInverse, radV, pxR, clock); }
-    hubTitle.position.copy(new THREE.Vector3(0, ph ? 40 : (presenting ? 19 : 15.5), 0).applyQuaternion(presenting ? new THREE.Quaternion() : qL)); hubNote.position.copy(new THREE.Vector3(0, ph ? -40 : (presenting ? -19 : -11), 0).applyQuaternion(presenting ? new THREE.Quaternion() : qL)); }
+  else { const ph = layout.phone && !presenting; let tanH = Math.tan(camera.fov * Math.PI / 360), vpH = layout.h;
+    if (presenting) { const sub = cam.cameras && cam.cameras[0]; vpH = sub && sub.viewport ? sub.viewport.w : 1800; tanH = sub ? 1 / sub.projectionMatrix.elements[5] : 1; }
+    hubFrame(cam, ph, presenting, tanH, vpH, dt, qL);
+    hubTitle.visible = !ph || flow.st.hubStep !== "pick"; hubTitle.position.copy(new THREE.Vector3(0, ph ? 40 : lanesView.top, 0).applyQuaternion(presenting ? new THREE.Quaternion() : qL)); }
   hubTitle.quaternion.copy(qL); scenes.setLabel(hubTitle, flow.st.screen === "compare" ? (flow.cmp.c.step === "setup" ? "Pick two masses" : "") : flow.st.hubStep === "pins" ? PIN_TITLE : flow.st.predict ? "Pick a starting mass" : presenting || layout.phone ? GALLERY_TITLE : "");   // desktop: the panel heading already says it
   // scale bar and zoom labels (labelled zoom changes, never a fake scale)
   const km = sc && sc.kmPerUnit ? sc.kmPerUnit() : null;
@@ -596,8 +622,9 @@ function frame(now) {
     if (!presenting) renderUI(M); else panel.draw(M, hrModel(v || {}), performance.now(), uiDirty);
     uiDirty = false; window.__stellarUI = M;
   }
+  { const shelf = lanesLive() && !presenting; if (document.body.classList.contains("sl-shelf") !== shelf) { document.body.classList.toggle("sl-shelf", shelf); resize(); } }
   if (!presenting && hrG && (hrDirty || flow.st.phase === "play" || cmpRunning())) { const dpr = sizeHR(); const m = hrModel(v || {}); const k = JSON.stringify([m.dot, m.dots, m.zones && 1, m.trail && m.trail.map((t) => t.pts.length), m.pins, m.view, m.help, hrCanvas.width, hrCanvas.height, m.ghosts.length, m.noDot, m.fork]); if (k !== hrKey || hrDirty) { const hrR = drawHR(hrG, hrCanvas.width, hrCanvas.height, m, dpr * (layout.phone ? 0.82 : 1)); window.__stellarHRLabels = hrR && hrR.labels; hrKey = k; } hrDirty = false; }
-  if (presenting) xin.update(dt);
+  if (presenting && !xrSim) xin.update(dt);
   const t0 = performance.now(); renderer.render(scene, camera); const cpu = performance.now() - t0;
   const dtf = dt * 1000; stats.frames++; stats.acc += dtf; stats.cpuAcc += cpu; if (dtf > 0 && dtf < 1000) stats.samples.push(dtf);
   if (stats.acc >= 500) { stats.ms = stats.acc / stats.frames; stats.fps = 1000 / stats.ms; stats.cpu = stats.cpuAcc / stats.frames; stats.frames = 0; stats.acc = 0; stats.cpuAcc = 0; }
@@ -623,7 +650,7 @@ checkXr(); resize(); boot();
 // ---------------- test hook (headless checks; no effect on students) ----------------
 const stellarHook = {
   THREE_REVISION: THREE.REVISION,
-  get flow() { return flow; }, get camera() { return camera; }, act, setCalm, view, scenes, uni, life,
+  get flow() { return flow; }, get camera() { return camera; }, act, setCalm, view, scenes, uni, life, lanes,
   /** Jump straight to a stage (by id) of a mass at fraction t, answering any predictions with the first choice. */
   goto(mass, id, t = 1, opts = {}) {
     flow.toHub(); flow.st.skipFormation = false; flow.pickMass(mass); flow.answerHub("white dwarf"); [[3.74, 0.3], [3.56, 2.6], [4.45, -2.2]].forEach(([logT, logL]) => flow.addPin({ logT, logL })); flow.start();

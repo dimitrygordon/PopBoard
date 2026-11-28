@@ -11,10 +11,10 @@ export const PRESETS = Object.freeze([
   { id: "1", name: "Sun-like star", fate: "white dwarf", short: "Sun-like" },
   { id: "3", name: "Intermediate star", fate: "white dwarf", short: "Intermediate" },
   { id: "15", name: "Massive star", fate: "neutron star", short: "Massive" },
-  { id: "40", name: "Very massive star", fate: "black hole", short: "Very massive" },
+  { id: "40", name: "Very massive star", fate: "black hole (most likely)", short: "Very massive" },
 ]);
 export const GALLERY_TITLE = "Pick a star to watch its life";
-export const GALLERY_TEXT = "Each star here is a real model star. Pick one and its whole life plays as one guided journey. Pause, scrub or change speed any time, or just watch.";
+export const GALLERY_TEXT = "Each star here comes from a published computer model. Pick one and its whole life plays as one guided journey. Pause, scrub or change speed any time, or just watch.";
 export const PREDICT_TOGGLE = "Pause to predict";
 export const GALLERY_CHIP = "In this model, mass is the only difference between these stars.";
 export const MASS_TEFF = { "0.2": 3229, "1": 5772, "3": 12368, "15": 31293, "40": 43704 };   // ZAMS colours for the hub orbs (LOOK-SPEC 2 table)

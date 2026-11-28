@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import * as THREE from "../public/vendor/three/three.module.min.js";
 import { prepareTracks } from "../public/stellar-life/sl-data.js";
 import { createFlow } from "../public/stellar-life/sl-flow.js";
+import { LANES, LANE_ARROW, SHELF, LANE_NOTE, laneSub, stageLines } from "../public/stellar-life/sl-lanes.js";
 import { uiModel, ONLY_CHOICE, PREDICT_HEAD, SPEEDS, PRESETS, GALLERY_TITLE, PREDICT_TOGGLE } from "../public/stellar-life/sl-ui.js";
 import { buildQuillSurface, buildQuillHalo, buildQuillRim, buildQuillWind, buildProminence, buildWisps, QUILL } from "../public/stellar-life/sl-quill.js";
 import { lookFor, bandTarget, springStep, dollyStep, FRAME, AU_RSUN, ORBIT_AU, MODEL_NODES, MODEL_BASE, TEX_STARS, texName, drawnBigger, GLOW, LIMB_QUAD, SIZES } from "../public/stellar-life/sl-world.js";
@@ -146,12 +147,40 @@ test("guided by default (Dimitry, round 14): a gallery preset plays its whole li
   }
   // the gallery: five presets, one per fate the model shows, in mass order; each names its mass and fate
   const g = createFlow(S, T); const H = uiModel(g); assert.equal(H.title, GALLERY_TITLE); assert.deepEqual(H.masses.map((x) => x.id), ["0.2", "1", "3", "15", "40"]);
-  assert.deepEqual(PRESETS.map((p) => p.fate), ["white dwarf, predicted", "white dwarf", "white dwarf", "neutron star", "black hole"]);
+  assert.deepEqual(PRESETS.map((p) => p.fate), ["white dwarf, predicted", "white dwarf", "white dwarf", "neutron star", "black hole (most likely)"]);
   for (const p of PRESETS) assert.ok(T[p.id], "preset mass has a model track: " + p.id);
   const tg = H.toggles.find((t) => t.id === "predict"); assert.ok(tg && tg.on === false && tg.label === PREDICT_TOGGLE, "a tucked-away predictions toggle, off");
   // turning predictions on restores the T1 flow (the timeline waits at a prediction)
   const p = createFlow(S, T); p.setPredict(true); p.pickMass("1"); assert.equal(p.st.hubStep, "end"); assert.equal(p.start(), false, "with predictions on, the hub prediction comes first");
-  const main = read("stellar-life/sl-main.js"); assert.match(main, /life\.tileStar\(/, "gallery tiles are our own 3D star spheres"); assert.ok(!/scenes\.glow\(/.test(main.split("// ---------------- scale bar")[0]), "no flat glow cards in the gallery");
+  const lanesSrc = read("stellar-life/sl-lanes.js"); assert.match(lanesSrc, /life\.tileStar\(/, "gallery stars are our own 3D star spheres"); assert.ok(!/scenes\.glow\(|roundRect|fillRect/.test(lanesSrc), "no flat glow cards or text plates in the gallery");
+});
+
+test("LIFE LANES (Leo round 3): five lanes after D17 slide 4, quill arrows in the D17 tan, a curved tilted shelf, no cards", () => {
+  assert.deepEqual(LANES.map((l) => l.m), PRESETS.map((p) => p.id), "one lane per preset, 0.2 to 40 Suns, top to bottom");
+  assert.deepEqual(LANES.map((l) => l.stages.map((s) => s.name)), [
+    ["red dwarf", "slightly hotter red dwarf", "helium white dwarf", "predicted"],
+    ["main sequence", "red giant", "planetary nebula", "white dwarf"],
+    ["blue-white main sequence", "red giant", "planetary nebula", "white dwarf"],
+    ["blue main sequence", "red supergiant", "supernova", "neutron star"],
+    ["blue main sequence", "red supergiant", "supernova", "black hole (most likely)"]]);
+  assert.deepEqual(LANES.map((l) => l.stages.map((s) => s.k).join(",")), ["star,star,wd,pred", "star,star,neb,wd", "star,star,neb,wd", "star,star,sn,ns", "star,star,sn,bh"]);
+  for (const l of LANES) { const r = l.stages.map((s) => s.r); assert.ok(r[1] > r[0] || l.m === "0.2", "giants drawn bigger than the starting star (relative within a lane)"); }
+  // the D17 arrow ink over white composites to the tan we draw on the dark sky
+  const ink = LANE_ARROW.ink.match(/\w\w/g).map((h) => parseInt(h, 16)), tan = LANE_ARROW.color.match(/\w\w/g).map((h) => parseInt(h, 16));
+  ink.forEach((c, i) => assert.ok(Math.abs(255 + (c - 255) * LANE_ARROW.inkAlpha - tan[i]) <= 2, "tan channel " + i));
+  assert.ok(LANE_ARROW.flowPeriod >= 3 && LANE_ARROW.flowPeriod <= 4, "a slow light flow every 3 to 4 s");
+  assert.equal(SHELF.arcDeg, 15); assert.equal(SHELF.tiltDeg, 8); assert.equal(SHELF.dim, 0.4); assert.equal(SHELF.push, 0.05); assert.equal(SHELF.widthFrac, 0.7);
+  assert.equal(SHELF.phoneStarPx, 44); assert.ok(SHELF.namePx >= 24, "18 pt minimum on desktop"); assert.equal(SHELF.vrNamePx, 56);
+  assert.equal(laneSub("40"), "40 Suns, ends as a black hole (most likely)"); assert.equal(laneSub("1"), "1 Sun, ends as a white dwarf");
+  assert.match(LANE_NOTE, /not to scale/);
+  for (const l of LANES) for (const s of l.stages) assert.equal(stageLines(s.name).join(" "), s.name, "wrapping never changes the words");
+  const src = read("stellar-life/sl-lanes.js"), main = read("stellar-life/sl-main.js"), world = read("stellar-life/sl-world.js");
+  assert.match(src, /if \(!ctx\.calm\) this\.flowT \+= ctx\.dt/, "Calm lines freezes the arrow flow");
+  assert.match(src, /floor\(uBoilT \* 8\.0\) \* uBoil/, "the arrows boil with the lines");
+  assert.match(main, /function tapScene[\s\S]{0,200}lanes\.pick\(/, "a click or tap anywhere in a lane plays it");
+  assert.match(main, /function xrPickOrb\(r\) \{ if \(lanesLive\(\)\) lanes\.play\(lanes\.pick\(r\.origin, r\.dir\)\)/, "ray and pinch in the headset");
+  assert.match(world, /u\.uInk\.value = 0; u\.uRot\.value = time \* 0\.006;/, "no dark ink rim on the gallery spheres");
+  assert.match(read("study-stellar-life.html"), /id="slHRToggle" aria-expanded="false"/, "the H-R card starts folded under the shelf");
 });
 
 test("star bakes map like Leo's README: u = 0.5 faces +Z, seam at -Z, u grows toward +X, row 0 is +Y (no mirror, no quarter turn)", () => {

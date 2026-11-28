@@ -9,7 +9,7 @@
 // Every size is the model's: the star radius is MIST (or Bedard cooling) at this moment, never an eased "drawn" radius.
 import { temperatureToSRGB } from "../night-sky/ns-astro.js";
 import { ONION } from "./sl-strokes.js";
-import { quillMesh, buildQuillSurface, buildQuillHalo, buildQuillRim, buildQuillWind, buildProminence, buildWisps, QUILL } from "./sl-quill.js";
+import { quillMesh, buildQuillSurface, buildQuillHalo, buildQuillRim, buildQuillWind, buildProminence, buildWisps, buildFieldQuills, QUILL } from "./sl-quill.js";
 
 export const RSUN_KM = 695700;
 export const AU_RSUN = 1.495978707e8 / RSUN_KM;   // 215.03 Suns of radius per AU
@@ -23,22 +23,28 @@ export const FRAME = Object.freeze({ star: [0.42, 0.50], wide: [0.42, 0.50], min
 /** The "drawn bigger than scale" chip: true whenever the minimum drawn size (the floor) is in use (Tesla, round 13). */
 export const drawnBigger = (x) => x < FRAME.minX;
 /** LOOK-SPEC 3.2 Sun limb darkening, I(mu) = 1 - a(1 - mu) - b(1 - mu)^2 per channel (R, G, B). */
+export const NS_REMNANT = Object.freeze(["Supernova remnant", "far behind, not to scale"]);
+export const STROKE = Object.freeze({ sunContrast: 0.15, rsgInner: [0.03, 0.06, 0.06] });   // Leo round 3: Sun strokes 15% more contrast; RSG inner 30% lifted about 6% toward #F4C081
 export const LIMB_QUAD = Object.freeze({ a: [0.40, 0.47, 0.56], b: [0.12, 0.13, 0.14] });
 /** Star display (LOOK-SPEC 3.2, 3.3, 3.4): exposure in linear light, then the equal film bleed; the bloom shell outside the
  *  limb uses the spec's sigmas as fractions of the radius (Sun: 5/20/70/220 px at R 400 px) at weights 0.30/0.24/0.13/0.05. */
 export const GLOW = Object.freeze({
   sun: { expo: 1.18, mode: 0, s: [0.0125, 0.05, 0.175, 0.55], w: [0.30, 0.24, 0.13, 0.05], fade: 0.6, ext: 1.7 },
   rsg: { expo: 1.0, mode: 0, s: [0.016, 0.06, 0.2, 0.45], w: [0.30, 0.34, 0.14, 0.08], fade: 0.9, ext: 2.0 },
-  ns: { expo: 1.0, mode: 1, s: [6, 24, 80, 1], w: [0.42, 0.16, 0.04, 0], ring: [0.85, 1.8], core: 2.6 },   // px: a tight blue-white bloom
+  ns: { expo: 1.0, mode: 1, s: [12, 48, 160, 1], w: [0.42, 0.16, 0.04, 0], ring: [0.85, 1.8], core: 2.6 },   // px: a tight blue-white bloom
   point: { expo: 1.18, mode: 1, s: [3, 12, 40, 1], w: [0.5, 0.25, 0.08, 0] },
   bh: { mode: 1, s: [4, 16, 50, 1], w: [0.35, 0.12, 0.03, 0] },
 });
 
 // Angelo's sculpted pieces (unlit painted style B, meshopt GLB, Y up, 1 m unit radius, an empty "core_anchor" where our
-// star sphere goes). MODEL_FILES stays empty until his files are hosted: nothing is fetched, and the code-built placeholders
-// below, which use the same node names, stay. Add "name: file" here when a file lands in stellar-life/models/.
+// star sphere goes). MODEL_FILES names the files the code knows; the code-built placeholders below use the same node names
+// and stay until a model loads. A file is only fetched when tex/manifest.json lists it under "models" (so the
+// hosted page never asks for a GLB that is not there, and the placeholder keeps rendering until Dimitry OKs hosting it).
 export const MODEL_BASE = "models/";
-export const MODEL_FILES = Object.freeze({});
+export const MODEL_FILES = Object.freeze({ protostar: "protostar.glb" });
+// Angelo's boil atlases: three painted poses swapped at 8 fps (p1, p2, p3, p2, ...); p1 is the Calm lines hold
+export const MODEL_ATLAS = Object.freeze({ protostar: ["protostar_atlas_p1.webp", "protostar_atlas_p2.webp", "protostar_atlas_p3.webp"] });
+export const PROTO_SCALE = Object.freeze({ cloud: 1.6, disk: 1.0 });   // Angelo v3.6: unit = outer disk radius; the cloud reaches about 1.6
 export const MODEL_NODES = Object.freeze({
   protostar: ["cloud_shell", "disk", "jet_n", "jet_s", "core_anchor"],
   planetary_nebula: ["shell_inner", "shell_outer", "halo", "core_anchor"],
@@ -152,7 +158,7 @@ const STAR_FRAG = /* glsl */`
 uniform sampler2D uA0; uniform sampler2D uA1; uniform sampler2D uA2; uniform sampler2D uB0; uniform sampler2D uB1; uniform sampler2D uB2;
 uniform vec3 uW; uniform float uMixB; uniform vec2 uMode; uniform vec3 uKA; uniform vec3 uKB; uniform vec3 uBase; uniform vec3 uLimb; uniform float uLimbK; uniform float uAmp;
 uniform float uBoilT; uniform float uBoil; uniform float uRot; uniform float uPxR; uniform float uAlpha; uniform float uBright;
-uniform float uCut; uniform vec3 uCtr; uniform float uRadV; uniform vec3 uInside; uniform float uInk; uniform vec3 uCore; uniform float uCoreOn; uniform float uExpo; uniform float uCoreK; uniform vec3 uLdA; uniform vec3 uLdB;
+uniform float uCut; uniform vec3 uCtr; uniform float uRadV; uniform vec3 uInside; uniform float uInk; uniform vec3 uCore; uniform float uCoreOn; uniform float uExpo; uniform float uCoreK; uniform vec3 uLdA; uniform vec3 uLdB; uniform float uCon; uniform vec3 uInLift;
 varying vec3 vObj; varying vec3 vVN; varying vec3 vVP;
 ${NOISE}
 vec3 tex3(sampler2D a, sampler2D b, sampler2D c, vec2 uv){ return uW.x * texture2D(a, uv).rgb + uW.y * texture2D(b, uv).rgb + uW.z * texture2D(c, uv).rgb; }
@@ -166,8 +172,11 @@ void main(){
   vec3 ca = uMode.x > 0.5 ? ta * uKA : uBase * (1.0 + uAmp * (ta.r - 0.55) * 1.3);
   vec3 cb = uMode.y > 0.5 ? tb * uKB : uBase * (1.0 + uAmp * (tb.r - 0.55) * 1.3);
   vec3 col = mix(ca, cb, uMixB);
+  // Leo round 3: stroke contrast as a multiply only (pow of the stroke's brightness over the model colour), so the mean stays put
+  if (uCon > 0.0) { float lb = max(dot(uBase, vec3(0.299, 0.587, 0.114)), 1e-3); col *= pow(max(dot(col, vec3(0.299, 0.587, 0.114)) / lb, 1e-3), uCon) / (1.0 + 0.6 * uCon * uCon); }
   float mu = clamp(dot(normalize(vVN), normalize(-vVP)), 0.0, 1.0);
   col *= mix(vec3(1.0), uLimb, pow(1.0 - mu, uLimbK));
+  col *= vec3(1.0) + uInLift * (1.0 - smoothstep(0.18, 0.42, sqrt(max(0.0, 1.0 - mu * mu))));   // Leo round 3: the RSG's inner 30% lifted toward #F4C081
   if (uCoreOn > 0.5) {   // neutron star (LOOK-SPEC 3.4): I = 1 + 2.6 mu^3.2 on #95B1FF, white mixed in where it overflows, so the core is white-hot
     float lum = dot(ta, vec3(0.3333)); vec3 lin = toLin(uBase) * (1.0 + 0.16 * (lum - 0.5)) * (1.0 + uCoreK * pow(mu, 3.2)) * uBright;
     float o = max(max(lin.r, lin.g), lin.b) - 1.0; lin = mix(min(lin, vec3(1.0)), toLin(uCore), o > 0.0 ? 1.0 - exp(-o) : 0.0); col = toSrgb(lin);
@@ -281,7 +290,7 @@ export class LifeWorld {
     // the star
     const su = { uA0: { value: ph.fine[0] }, uA1: { value: ph.fine[1] }, uA2: { value: ph.fine[2] }, uB0: { value: ph.fine[0] }, uB1: { value: ph.fine[1] }, uB2: { value: ph.fine[2] },
       uW: { value: new T.Vector3(1, 0, 0) }, uMixB: { value: 0 }, uMode: { value: new T.Vector2(0, 0) }, uKA: { value: new T.Vector3(1, 1, 1) }, uKB: { value: new T.Vector3(1, 1, 1) }, uBase: { value: new T.Color(1, 0.945, 0.918) }, uLimb: { value: new T.Vector3(0.89, 0.87, 0.84) }, uLimbK: { value: 1.6 }, uAmp: { value: 0.5 },
-      uBoilT: uni.uBoilT, uBoil: uni.uBoil, uRot: { value: 0 }, uPxR: { value: 200 }, uAlpha: { value: 1 }, uBright: { value: 1 }, uCut: { value: 0 }, uCtr: { value: new T.Vector3() }, uRadV: { value: 1 }, uInside: { value: new T.Color(0.9, 0.6, 0.3) }, uInk: { value: 1 }, uCore: { value: new T.Color(...hex("#F1F2F7")) }, uCoreOn: { value: 0 }, uExpo: { value: 1 }, uCoreK: { value: GLOW.ns.core }, uLdA: { value: new T.Vector3() }, uLdB: { value: new T.Vector3() } };
+      uBoilT: uni.uBoilT, uBoil: uni.uBoil, uRot: { value: 0 }, uPxR: { value: 200 }, uAlpha: { value: 1 }, uBright: { value: 1 }, uCut: { value: 0 }, uCtr: { value: new T.Vector3() }, uRadV: { value: 1 }, uInside: { value: new T.Color(0.9, 0.6, 0.3) }, uInk: { value: 1 }, uCore: { value: new T.Color(...hex("#F1F2F7")) }, uCoreOn: { value: 0 }, uExpo: { value: 1 }, uCoreK: { value: GLOW.ns.core }, uLdA: { value: new T.Vector3() }, uLdB: { value: new T.Vector3() }, uCon: { value: 0 }, uInLift: { value: new T.Vector3() } };
     this.starMat = new T.ShaderMaterial({ vertexShader: SPHERE_VERT, fragmentShader: STAR_FRAG, uniforms: su, side: T.DoubleSide });
     this.star = new T.Mesh(new T.SphereGeometry(1, 96, 64), this.starMat); this.star.name = "star_sphere"; this.star.renderOrder = 10; this.root.add(this.star);
     // cutaway layers (nested spheres, not to scale)
@@ -303,18 +312,34 @@ export class LifeWorld {
     // the bloom shell (equal-bleed glow outside the limb), one for the star (and the neutron star) and one for the black hole
     this.bloom = this.bloomMesh(); this.bloom.name = "bloom_shell"; this.root.add(this.bloom);
     this.buildProtostar(); this.buildNebula(); this.buildRemnant(); this.buildPulsar(); this.buildLens(); this.buildEarth(); this.buildWinds(); this.buildOrbits();
-    this.loadManifest();
+    this.ready = this.loadManifest().then(() => { const have = (this.manifest && this.manifest.models) || [];
+      for (const name of Object.keys(MODEL_FILES)) if (have.includes(name)) loadModel(name, base).then((sc) => { if (sc) this.attachModel(name, sc); }); });
     this.holders = { protostar: this.proto.g, planetary_nebula: this.neb.g, supernova_remnant: this.rem.g, pulsar_beams: this.pulsar.g };
-    for (const name of Object.keys(MODEL_FILES)) loadModel(name, base).then((sc) => { if (sc) this.attachModel(name, sc); });
   }
   /** Drop in a sculpted GLB: each named node is attached at the placeholder node of the same name (so it follows that piece's
    *  size and fade), and the placeholder's own surface is hidden. Nodes are authored at unit radius about core_anchor. */
   attachModel(name, scene) {
+    if (name === "protostar") return this.attachProtostar(scene);
     const holder = this.holders[name]; if (!holder) return 0; let n = 0;
     for (const node of MODEL_NODES[name]) { if (node === "core_anchor" || node === "spin_axis") continue; const src = scene.getObjectByName(node), dst = holder.getObjectByName(node); if (!src || !dst) continue;
       const c = src.clone(true); c.position.set(0, 0, 0); c.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.toneMapped = false; o.material.transparent = true; o.material.depthWrite = false; o.userData.sculpt = true; } });
       if (dst.material) dst.material.visible = false; dst.traverse((o) => { if (o !== dst && o.material && !o.userData.sculpt) o.material.visible = false; }); dst.add(c); n++; }
     holder.userData.sculpted = n > 0; return n;
+  }
+  /** Angelo's protostar (v3.5): cloud_shell, disk, jet_n, jet_s keep their authored shapes about core_anchor (our star goes there).
+   *  Each node is scaled on its own (disk and jets by the disk radius, the cloud so its 1.6 edge meets the cloud radius), the mask
+   *  material alpha-tests at 0.5 and writes depth, the blend material never writes depth and draws after the disk. */
+  attachProtostar(scene) {
+    const T = this.T, P = this.proto; const hold = new T.Group(); hold.name = "protostar_sculpt"; P.g.add(hold); P.sculpt = {};
+    for (const node of ["cloud_shell", "disk", "jet_n", "jet_s"]) { const src = scene.getObjectByName(node); if (!src) continue; const c = src.clone(true); c.position.set(0, 0, 0); c.quaternion.identity(); c.scale.setScalar(1); const mats = [];
+      c.traverse((o) => { if (!o.isMesh) return; const m = o.material.clone(); m.toneMapped = false; const blend = /blend/i.test(m.name) || m.transparent;
+        if (blend) { m.transparent = true; m.depthWrite = false; o.renderOrder = 13; } else { m.alphaTest = 0.5; m.transparent = false; m.depthWrite = true; o.renderOrder = 9; }
+        m.userData.blend = blend; o.material = m; o.userData.sculpt = true; mats.push(m); });
+      hold.add(c); P.sculpt[node] = { o: c, mats }; }
+    if (!Object.keys(P.sculpt).length) { P.g.remove(hold); P.sculpt = null; return 0; }
+    P.shell.children.forEach((m) => { m.material.visible = false; }); P.disk.material.visible = false; P.jetMat.visible = false;
+    const L = new T.TextureLoader(); P.atlas = MODEL_ATLAS.protostar.map((f) => { const t = L.load(new URL(MODEL_BASE + f, this.base).href); t.flipY = false; t.colorSpace = T.SRGBColorSpace; return t; });
+    P.g.userData.sculpted = true; return Object.keys(P.sculpt).length;
   }
   bloomMesh() { const T = this.T; const m = new T.Mesh(new T.SphereGeometry(1, 64, 40), new T.ShaderMaterial({ vertexShader: SPHERE_VERT, fragmentShader: BLOOM_FRAG, transparent: true, depthWrite: false, depthTest: true, premultipliedAlpha: true, blending: T.AdditiveBlending,
     uniforms: { uCtr: { value: new T.Vector3() }, uRadV: { value: 1 }, uPxR: { value: 100 }, uGlow: { value: new T.Color(1, 1, 1) }, uRingCol: { value: new T.Color(...hex("#C8D8FF")) }, uS: { value: new T.Vector4() }, uW: { value: new T.Vector4() }, uMode: { value: 0 }, uFade: { value: 0.6 }, uAlpha: { value: 1 }, uRing: { value: new T.Vector3(0, 0, 1) } } }));
@@ -329,18 +354,18 @@ export class LifeWorld {
     const u = { uA0: { value: p0[0] }, uA1: { value: p0[1] }, uA2: { value: p0[2] }, uB0: { value: p0[0] }, uB1: { value: p0[1] }, uB2: { value: p0[2] }, uW: { value: new T.Vector3(1, 0, 0) }, uMixB: { value: 0 }, uMode: { value: new T.Vector2(0, 0) },
       uKA: { value: new T.Vector3(1, 1, 1) }, uKB: { value: new T.Vector3(1, 1, 1) }, uBase: { value: new T.Color(...base) }, uLimb: { value: new T.Vector3(1, 1, 1) }, uLimbK: { value: 1 }, uAmp: { value: 0.55 }, uBoilT: this.uni.uBoilT, uBoil: this.uni.uBoil,
       uRot: { value: 0 }, uPxR: { value: 100 }, uAlpha: { value: 1 }, uBright: { value: 1 }, uCut: { value: 0 }, uCtr: { value: new T.Vector3() }, uRadV: { value: 1 }, uInside: { value: new T.Color(...base) }, uInk: { value: 1 }, uCore: { value: new T.Color(...hex("#F1F2F7")) }, uCoreOn: { value: 0 },
-      uExpo: { value: teff < 4200 && rModel > 6 ? GLOW.rsg.expo : GLOW.sun.expo }, uCoreK: { value: GLOW.ns.core }, uLdA: { value: new T.Vector3(...LIMB_QUAD.a) }, uLdB: { value: new T.Vector3(...LIMB_QUAD.b) } };
+      uExpo: { value: teff < 4200 && rModel > 6 ? GLOW.rsg.expo : GLOW.sun.expo }, uCoreK: { value: GLOW.ns.core }, uLdA: { value: new T.Vector3(...LIMB_QUAD.a) }, uLdB: { value: new T.Vector3(...LIMB_QUAD.b) }, uCon: { value: 0 }, uInLift: { value: new T.Vector3() } };
     if (teff < 4600) { u.uLdA.value.set(0.5, 0.5, 0.5); u.uLdB.value.set(0.15, 0.15, 0.15); }
     const mesh = new T.Mesh(new T.SphereGeometry(1, 64, 40), new T.ShaderMaterial({ vertexShader: SPHERE_VERT, fragmentShader: STAR_FRAG, uniforms: u })); mesh.name = "tile_star"; mesh.renderOrder = 10;
     const bloom = this.bloomMesh(); bloom.name = "tile_bloom"; const g = new T.Group(); g.name = "gallery_tile"; g.add(mesh, bloom);
     const ctr = new T.Vector3(); const tile = { g, mesh, bloom, name, base, tex: null };
     /** viewMatrix: the camera's world-to-view matrix; radV: the sphere's radius in view units; pxR: its radius on screen in px. */
-    tile.update = (viewMatrix, radV, pxR, time = 0) => {
+    tile.update = (viewMatrix, radV, pxR, time = 0, alpha = 1, bright = 1) => {
       if (!tile.tex && this.manifest) { const t = this.starTextures(name, "1k"); tile.tex = t;
         if (t.mode) { ["uA0", "uA1", "uA2"].forEach((k, i) => { u[k].value = t.tex[i]; }); ["uB0", "uB1", "uB2"].forEach((k, i) => { u[k].value = t.tex[i]; }); u.uMode.value.set(1, 1); const kk = base.map((b, i) => Math.min(1.1, b / Math.max(0.05, t.mean ? t.mean[i] : b))); u.uKA.value.set(...kk); u.uKB.value.set(...kk); } }
       if (this.uni.uBoil.value > 0.5) { const bt = (this.uni.uBoilT.value || 0) * 8, f = Math.floor(bt), fr = bt - f; const w = [0, 0, 0]; w[f % 3] = 1 - fr; w[(f + 1) % 3] += fr; u.uW.value.set(...w); } else u.uW.value.set(1, 0, 0);
-      mesh.updateMatrixWorld(); ctr.setFromMatrixPosition(mesh.matrixWorld).applyMatrix4(viewMatrix); u.uCtr.value.copy(ctr); u.uRadV.value = radV; u.uPxR.value = pxR; u.uInk.value = pxR > 6 ? 1 : 0; u.uRot.value = time * 0.006;
-      this.setBloom(bloom, GLOW.sun, base, 1, ctr, radV, pxR, 1); };
+      mesh.updateMatrixWorld(); ctr.setFromMatrixPosition(mesh.matrixWorld).applyMatrix4(viewMatrix); u.uCtr.value.copy(ctr); u.uRadV.value = radV; u.uPxR.value = pxR; u.uInk.value = 0; u.uRot.value = time * 0.006; u.uAlpha.value = alpha; u.uBright.value = bright;   // Leo round 3: no dark ink rim on the gallery spheres, only the hero stars' soft halo
+      this.setBloom(bloom, GLOW.sun, base, alpha * Math.min(1, bright * 1.15), ctr, radV, pxR, 1); };
     return tile;
   }
   placeholderTex() {
@@ -392,9 +417,13 @@ export class LifeWorld {
   buildPulsar() { const T = this.T; const g = new T.Group(); g.name = "pulsar_beams"; const axis = new T.Object3D(); axis.name = "spin_axis";
     const bg = new T.CylinderGeometry(0.06, 0.004, 1, 24, 6, true); bg.translate(0, 0.5, 0); const bm = this.jetMat("#8FA8FF");   // narrow, soft synchrotron blue
     bm.uniforms.uGain.value = 0.75; const bn = new T.Mesh(bg, bm); bn.name = "beam_n"; bn.scale.set(1, 5, 1); const bs = new T.Mesh(bg, bm); bs.name = "beam_s"; bs.scale.set(1, 5, 1); bs.rotation.z = Math.PI;
-    const pts = []; for (const Lk of [2.2, 3.4, 5]) for (let az = 0; az < 6; az++) { const a = az * Math.PI / 3; let prev = null; for (let k = 4; k <= 56; k++) { const th = Math.PI * k / 60; const r = Lk * Math.sin(th) ** 2; if (r < 1) { prev = null; continue; } const p = [r * Math.sin(th) * Math.cos(a), r * Math.cos(th), r * Math.sin(th) * Math.sin(a)]; if (prev) pts.push(...prev, ...p); prev = p; } }
-    const lg = new T.BufferGeometry(); lg.setAttribute("position", new T.Float32BufferAttribute(pts, 3)); const fl = new T.LineSegments(lg, new T.LineBasicMaterial({ color: 0x8FA8FF, transparent: true, opacity: 0.16, depthWrite: false })); fl.name = "field_lines";
-    axis.add(bn, bs, fl); bn.renderOrder = bs.renderOrder = 16; const anchor = new T.Object3D(); anchor.name = "core_anchor"; g.add(axis, anchor); g.rotation.z = 0.35; this.root.add(g); this.pulsar = { g, axis, beamMat: bm }; }
+    // Leo round 3: the field loops are thin boiling quill strokes (about 2 px), not hairlines
+    const fl = quillMesh(T, buildFieldQuills(53), this.uni, 15, true); fl.name = "field_lines"; fl.material.uniforms.uBase.value.setRGB(...hex("#8FA8FF")); fl.material.uniforms.uBase2.value.setRGB(...hex("#C8D8FF")); fl.material.uniforms.uMinW.value = 0.0022;
+    axis.add(bn, bs, fl); bn.renderOrder = bs.renderOrder = 16; const anchor = new T.Object3D(); anchor.name = "core_anchor"; g.add(axis, anchor); g.rotation.z = 0.35; this.root.add(g);
+    // a faint supernova remnant far behind the neutron star (frame3b), labelled "not to scale"
+    const rem = new T.Mesh(new T.SphereGeometry(1, 48, 32), this.shellMat("#5A4A8A", "#C86A8E", { seed: 6.3, rim: 0.35 })); rem.name = "ns_remnant"; rem.renderOrder = 3; rem.visible = false; this.root.add(rem);
+    const remlab = this.scenes.label(NS_REMNANT[0], { size: 0.04, plate: true, sub: NS_REMNANT[1] }); remlab.visible = false; remlab.userData.clamp = true; this.root.add(remlab);
+    this.pulsar = { g, axis, beamMat: bm, fl, rem, remlab }; }
   /** Black hole: a black sphere at the shadow radius (2.6 horizon radii, schematic) with a warm photon ring of rim quills and faint halo quills. */
   buildLens() { const T = this.T; const g = new T.Group(); g.name = "black_hole";
     const shadow = new T.Mesh(new T.SphereGeometry(1, 48, 32), new T.MeshBasicMaterial({ color: 0x000000 })); shadow.name = "shadow"; shadow.renderOrder = 10;
@@ -433,7 +462,7 @@ export class LifeWorld {
     const [limb, lk] = limbFor(S.teff); sm.uLimb.value.set(...limb); sm.uLimbK.value = lk; sm.uAlpha.value = aStar; this.starMat.transparent = aStar < 0.99; this.starMat.depthWrite = aStar >= 0.99;
     const rsgLike = S.teff < 4200 && R > 6, point = drawn > xr * 1.5 && S.kind !== "wd"; const gl = point ? GLOW.point : rsgLike ? GLOW.rsg : GLOW.sun; sm.uExpo.value = gl.expo;
     // limb darkening: hot stars use the spec's quadratic per channel in linear light (the limb turns amber); cool giants keep the multiply towards their cooler limb
-    const quad = S.teff >= 4600 && S.kind !== "wd"; if (quad) { sm.uLimb.value.set(1, 1, 1); sm.uLdA.value.set(...LIMB_QUAD.a); sm.uLdB.value.set(...LIMB_QUAD.b); } else { sm.uLdA.value.set(0, 0, 0); sm.uLdB.value.set(0, 0, 0); }
+    const quad = S.teff >= 4600 && S.kind !== "wd"; sm.uCon.value = quad && S.teff < 7000 ? STROKE.sunContrast : 0; if (rsgLike) sm.uInLift.value.set(...STROKE.rsgInner); else sm.uInLift.value.set(0, 0, 0); if (quad) { sm.uLimb.value.set(1, 1, 1); sm.uLdA.value.set(...LIMB_QUAD.a); sm.uLdB.value.set(...LIMB_QUAD.b); } else { sm.uLdA.value.set(0, 0, 0); sm.uLdB.value.set(0, 0, 0); }
     sm.uBright.value = S.bright; sm.uCoreOn.value = 0; sm.uCut.value = S.cut; sm.uInside.value.setRGB(...base.map((x) => x * 0.85)); sm.uAmp.value = S.kind === "wd" ? 0.15 : 0.55;
     sm.uRot.value = (c.time || 0) * (c.calm ? 0.004 : 0.006); const pxR = drawn * ppu; sm.uPxR.value = pxR; sm.uInk.value = pxR > 6 ? 1 : 0;
     const wB = this.uni.uBoil.value > 0.5; if (wB) { const bt = (this.uni.uBoilT.value || 0) * 8, f = Math.floor(bt), fr = bt - f; const w = [0, 0, 0]; w[f % 3] = 1 - fr; w[(f + 1) % 3] += fr; sm.uW.value.set(...w); } else sm.uW.value.set(1, 0, 0);
@@ -466,6 +495,11 @@ export class LifeWorld {
     const ac = this.ease("cloud", look.cloud.a, dt, 0.8); this.proto.shell.visible = ac > 0.01; this.proto.shell.scale.setScalar(u(look.cloud.r)); this.proto.shell.children.forEach((m) => { m.material.uniforms.uAlpha.value = ac * (look.cloud.ir ? 0.35 : 0.8); });
     const ad = this.ease("disk", look.disk.a, dt, 0.8); this.proto.disk.visible = ad > 0.01; this.proto.disk.scale.setScalar(u(look.disk.r)); this.proto.disk.material.uniforms.uAlpha.value = ad; this.proto.disk.material.uniforms.uT.value = (c.flowT || 0) * 0.5; this.proto.disk.material.uniforms.uIn.value = clamp(u(R * 4) / Math.max(u(look.disk.r), 1e-9), 0.012, 0.2);
     const aj = this.ease("jets", look.jets.a, dt, 0.8); this.proto.jets.forEach((j) => { j.visible = aj > 0.01; j.scale.set(u(look.disk.r) * 0.6, u(look.disk.r) * 1.2, u(look.disk.r) * 0.6); }); this.proto.jetMat.uniforms.uAlpha.value = aj; this.proto.jetMat.uniforms.uT.value = c.time || 0;
+    if (this.proto.sculpt) { const S2 = this.proto.sculpt, dr = u(look.disk.r), bt = this.uni.uBoil.value > 0.5 ? [0, 1, 2, 1][Math.floor((this.uni.uBoilT.value || 0) * 8) % 4] : 0, at = this.proto.atlas;
+      const set = (k, sc, a) => { const e = S2[k]; if (!e) return; e.o.scale.setScalar(sc); e.o.visible = a > 0.01 && sc > 1e-4 && sc < 400;
+        for (const m of e.mats) { m.opacity = a; if (!m.userData.blend) m.transparent = a < 0.99; if (at && at[bt] && at[bt].image && m.map !== at[bt]) m.map = at[bt]; } };
+      const k = look.disk.a > 0 || look.jets.a > 0 ? dr / PROTO_SCALE.disk : u(look.cloud.r) / PROTO_SCALE.cloud;   // Angelo: every node by the same factor
+      set("cloud_shell", k, ac); set("disk", k, ad); set("jet_n", k, aj); set("jet_s", k, aj); }
     // nebula
     const an = this.ease("neb", look.nebula.a, dt, 0.8); this.neb.g.visible = an > 0.01; this.neb.g.scale.setScalar(u(look.nebula.r)); this.neb.parts.forEach((m, i) => { m.material.uniforms.uAlpha.value = an * [0.8, 0.9, 0.25][i]; });
     // supernova remnant (a ghost for the 40 Sun "explode first" path)
@@ -477,7 +511,12 @@ export class LifeWorld {
       // white-hot and emissive (LOOK-SPEC 3.4): core #F1F2F7, edge #95B1FF, a crisp edge and a tight blue-white bloom; no fur, no ink
       sm.uPxR.value = nsR * ppu; sm.uInk.value = 0; sm.uBright.value = 1; sm.uExpo.value = 1; this.qG.visible = false; this.limbG.visible = false; this.qSurf.visible = false; const radN = nsR * (c.worldScale || 1);
       this.star.updateMatrixWorld(); ctr.setFromMatrixPosition(this.star.matrixWorld); if (c.viewMatrix) ctr.applyMatrix4(c.viewMatrix); sm.uCtr.value.copy(ctr); sm.uRadV.value = radN;
-      this.setBloom(this.bloom, GLOW.ns, hex("#95B1FF").map((x) => x + (1 - x) * 0.3), ans, ctr, radN, nsR * ppu, nsR); }
+      this.setBloom(this.bloom, GLOW.ns, hex("#95B1FF").map((x) => x + (1 - x) * 0.3), ans, ctr, radN, nsR * ppu, nsR);
+      const fu = this.pulsar.fl.material.uniforms; fu.uCtr.value.copy(ctr); fu.uRadV.value = radN; fu.uAlpha.value = ans; }
+    // the faint remnant far behind (only with the neutron star on screen): up and to the left, well behind, not to scale
+    { const P = this.pulsar, on = ans > 0.01 && look.ns.beams > 0 && !c.xr; P.rem.visible = on; P.remlab.visible = on && ans > 0.5;
+      if (on) { P.rem.position.copy(new T.Vector3(-2.3, 0.75, -3.2).applyQuaternion(q)); P.rem.scale.setScalar(1.25); P.rem.material.uniforms.uAlpha.value = 0.09 * ans;
+        P.remlab.position.copy(new T.Vector3(-0.82, 0.42, 0).applyQuaternion(q)); P.remlab.quaternion.copy(q); } }
     if (ans > 0.01 && drawnBigger(u(SIZES.ns))) chips.push("The neutron star is drawn bigger than scale here. It is only about 24 km across.");
     // black hole lens
     const ab = this.ease("bh", look.bh.a, dt, 0.6); this.lens.visible = ab > 0.01; const rsU = Math.max(u(look.bh.rs), FRAME.minX / 2.6); this.lens.scale.setScalar(rsU * 2.6);
@@ -500,16 +539,23 @@ export class LifeWorld {
     // rows, and the page keeps both plates inside the free view (left or right aligned labels are clamped there).
     const rAU = R / AU_RSUN; const [labIn, labOut] = this.orbRows;
     labIn.visible = inside.length > 0; labOut.visible = outside.length > 0;
-    if (labIn.visible) { const pl = inside.includes("Earth") ? "Earth" : inside[inside.length - 1];
-      if (pl === "Earth") this.scenes.setLabel(labIn, "Earth's orbit, 1 AU,", rAU > 1.5 ? "would be deep inside" : "would be inside the star"); else this.scenes.setLabel(labIn, `Inside the star: ${names(inside)}`);
+    // Tesla (round 3): the Earth line only once the model radius reaches 215 Suns (1 AU); "deep inside" only above 2 AU (3, 15, 40 Suns)
+    const earthOk = R >= 215, ins = earthOk ? inside : inside.filter((n) => n !== "Earth"); if (!ins.length) labIn.visible = false;
+    if (labIn.visible) { const pl = ins.includes("Earth") ? "Earth" : ins[ins.length - 1];
+      if (pl === "Earth") this.scenes.setLabel(labIn, "Earth's orbit, 1 AU,", rAU > 2 ? "would be deep inside" : "would be inside the star"); else this.scenes.setLabel(labIn, `Inside the star: ${names(ins)}`);
       labIn.position.set(this.orbitObjs[pl].rr, 0, 0).add(new T.Vector3(0.012, -0.13, 0).applyQuaternion(q)); labIn.quaternion.copy(q); }
     if (labOut.visible) { const pl = outside[0]; this.scenes.setLabel(labOut, names(outside));
-      labOut.position.set(-this.orbitObjs[pl].rr, 0, 0).add(new T.Vector3(0.012, 0.09, 0).applyQuaternion(q)); labOut.quaternion.copy(q); }
+      // Leo round 3: the label sits ON its ring, at the upper-left point where the ring first clears the star and is still inside
+      // the frame (not at the ring's far left end, which leaves the view when the ring is big)
+      const ln = this.orbitObjs[pl].line; ln.updateMatrix(); const qi = q.clone().invert(); let at = null, best = null;
+      for (let k = 0; k <= 48; k++) { const ang = -Math.PI / 2 - k * Math.PI / 96; const p = new T.Vector3(Math.cos(ang), 0, Math.sin(ang)).applyMatrix4(ln.matrix); const v = p.clone().applyQuaternion(qi);
+        if (!best) best = p; if (Math.hypot(v.x, v.y) > drawn * 1.1 && Math.abs(v.x) < 0.82 && v.y < 0.8) { at = p; break; } }
+      labOut.position.copy(at || best).add(new T.Vector3(0.012, 0.05, 0).applyQuaternion(q)); labOut.quaternion.copy(q); }
     // comparison ring labels stack above the star, one row each
     labs.sort((p, q2) => p.rr - q2.rr).forEach(({ o, rr }, i) => { o.lab.quaternion.copy(q); o.lab.position.copy(new T.Vector3(0, Math.max(drawn * 1.06, Math.min(rr, drawn * 1.3)) + 0.06 + i * 0.1, 0).applyQuaternion(q)); }); this.labRows = labs.length;
     // sculpted GLB pieces fade with the placeholder they replace
     const fades = { protostar: Math.max(ac, ad, aj), planetary_nebula: an, supernova_remnant: as, pulsar_beams: ans };
-    for (const [k, h] of Object.entries(this.holders)) if (h.userData.sculpted) h.traverse((o) => { if (o.userData.sculpt) o.material.opacity = fades[k]; });
+    for (const [k, h] of Object.entries(this.holders)) if (h.userData.sculpted && k !== "protostar") h.traverse((o) => { if (o.userData.sculpt) o.material.opacity = fades[k]; });
     // pieces far outside the view (or far too small to see) are hidden, so nothing huge sits past the far plane
     for (const o of [this.proto.shell, this.proto.disk, this.neb.g, this.rem.g]) { const k = o.scale.x; if (k > 400 || k < 1e-4) o.visible = false; }
     for (const j of this.proto.jets) if (j.scale.y > 400 || j.scale.y < 1e-4) j.visible = false;
