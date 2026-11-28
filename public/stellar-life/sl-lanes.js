@@ -26,8 +26,8 @@ export const laneSub = (m) => { const p = PRESETS.find((x) => x.id === m); retur
 
 const SN_GLOW = Object.freeze({ mode: 0, s: [0.12, 0.4, 1.0, 1.7], w: [0.32, 0.26, 0.16, 0.07], fade: 0.7, ext: 3.4 });   // the D17 burst's soft warm disc, sized to the burst
 const BH_GLOW = Object.freeze({ mode: 0, s: [0.05, 0.14, 0.35, 0.7], w: [0.3, 0.12, 0.04, 0], fade: 0.6, ext: 1.8 });
-/** Skin with the limb off: mean opacity 0.32 instead of 0.32 + 0.6 * 0.149 (the area mean of (1 - mu)^2.2), so the ghost skin is raised by this much. */
-const SKIN_FLAT = (0.32 + 0.6 * 0.149) / 0.32;
+/** Skin with the limb off: mean opacity 0.32 instead of 0.32 + 0.6 * 0.143 (the area mean of the round 6 limb glow under the soft edge), so the ghost skin is raised by this much. */
+const SKIN_FLAT = (0.32 + 0.6 * 0.143) / 0.32;
 const SLOT_DX = 1.42;   // desktop and headset: stage slot spacing in lane units (the label column is measured)
 const ARROW_VERT = `attribute float aT; attribute vec3 aDir; uniform float uBoilT; uniform float uBoil; varying float vT; varying float vSide;
 float h1(float n) { return fract(sin(n) * 43758.5453); }
@@ -97,16 +97,17 @@ export class Lanes {
       const inner = new T.Mesh(new T.SphereGeometry(0.62, 48, 32), life.shellMat("#4FD8C0", "#7FE8D2", { seed: 1.7, rim: 1.8 })); inner.scale.set(1, 0.86, 1);
       const outer = new T.Mesh(new T.SphereGeometry(1, 48, 32), life.shellMat("#FF5A6A", "#FF7A8E", { seed: 4.2, rim: 2.6 })); outer.scale.set(1.12, 0.86, 1);
       inner.renderOrder = 13; outer.renderOrder = 14; g.add(inner, outer); o.mats.push(inner.material, outer.material); tile(30000, 0.012, 0.13);
-    } else if (s.k === "sn") {   // Leo round 5: smooth tapered H-alpha and [O III] arcs over a soft skin that is brightest at the limb, darker inside; no rays or spikes
+    } else if (s.k === "sn") {   // Leo round 5/6: short tapered H-alpha and [O III] arcs over a soft skin that is brightest near the limb (no outline), darker inside; no rays or spikes
       const skin = new T.Mesh(new T.SphereGeometry(1, 40, 28), skinMaterial(T, SN_LINES.halpha, "#2E2A4A")); skin.renderOrder = 12;
-      const fil = new T.Mesh(filamentShell(T, { seed: 17 + (s.seed || 0), n: 16, share: 0.5, r0: 0.9, r1: 1.0, arc: [1.4, 2.4] }), filamentMaterial(T, 0.03)); fil.renderOrder = 14; fil.rotation.set(0.4, 0.3, 0.2); fil.frustumCulled = false;
+      const fil = new T.Mesh(filamentShell(T, { seed: 17 + (s.seed || 0), n: 100, share: 0.5 }), filamentMaterial(T, 0.016)); fil.renderOrder = 14;   // Leo round 6: short curled arcs, lobes upper left and right (the tile faces the viewer)
+      fil.frustumCulled = false;
       g.add(skin, fil); o.mats.push(skin.material, fil.material);
       const b = life.bloomMesh(); g.add(b); o.blooms.push({ b, glow: SN_GLOW, col: [1, 0.55, 0.62], core: 0.9, k: 0.35 });
     } else if (s.k === "quiet") {   // Tesla ruling (b), 40 Suns: the star fades and shrinks to the dark disk while a faint ghost shell expands round it (loops; Calm lines holds it)
       const t = tile(4822, 1057, 0.8);
       const disk = new T.Mesh(new T.SphereGeometry(0.22, 32, 20), new T.MeshBasicMaterial({ color: 0x030308, transparent: true, opacity: 0 })); disk.renderOrder = 15;
       const ghost = new T.Group(); const skin = new T.Mesh(new T.SphereGeometry(1, 40, 28), skinMaterial(T, SN_LINES.halpha, "#1A1030", 0)); skin.renderOrder = 12;
-      const fil = new T.Mesh(filamentShell(T, { seed: 29, n: 16, r0: 0.9, r1: 1.0, arc: [1.4, 2.4] }), filamentMaterial(T, 0.03)); fil.renderOrder = 14; fil.rotation.set(0.2, 0.5, 0.1); fil.frustumCulled = false;
+      const fil = new T.Mesh(filamentShell(T, { seed: 29, n: 100 }), filamentMaterial(T, 0.016)); fil.renderOrder = 14; fil.frustumCulled = false;
       ghost.add(skin, fil); g.add(ghost, disk); o.mats.push(skin.material, fil.material);
       skin.material.userData.k = SN_GHOST * SKIN_FLAT; fil.material.userData.k = SN_GHOST;   // the same share of the 15 Sun supernova's opacity, and no bright limb
       o.ghost = { skin: skin.material, fil: fil.material };
@@ -140,7 +141,7 @@ export class Lanes {
       const wrap = mode === "xr"; ln.label = wrap ? ln.labelX : ln.labelD; ln.labelD.visible = !wrap; ln.labelX.visible = wrap; ln.labelP.visible = false;
       ln.g.position.set(0, (2 - ln.i) * sy, 0); ln.label.position.copy(curve(x0));
       ln.items.forEach((it, j) => { const r = it.s.k === "pred" ? 0.05 : kR(it.s.r); it.r = r; if (it.s.k === "pred") xs[j] = xs[j - 1] + ln.items[j - 1].r + 0.08;
-        it.o.g.position.copy(curve(xs[j])); it.o.g.scale.setScalar(r); it.nmY = -(Math.max(r, 0.12) + 0.05); it.nmX = it.s.k === "pred" ? (ph ? 0.3 : mode === "xr" ? 0.72 : 0.58) : 0; });
+        it.o.g.position.copy(curve(xs[j])); it.o.g.scale.setScalar(r); it.nmY = -(Math.max(r, 0.12) + 0.05); it.nmX = it.s.k === "pred" ? (ph ? 0.3 : mode === "xr" ? 0.78 : 0.58) : 0; });
       let ai = 0; ln.items.forEach((it, j) => { if (j === 0 || it.s.k === "pred") return; const pr = ln.items[j - 1]; const a = curve(xs[j - 1] + pr.r + 0.08), b = curve(xs[j] - it.r - 0.1);
         const m = ln.arrows[ai++]; const d = b.clone().sub(a); m.position.copy(a); m.scale.set(d.length(), 1, 1); m.quaternion.setFromUnitVectors(new T.Vector3(1, 0, 0), d.normalize()); });
       ln.x0 = x0; ln.x1 = Math.max(xs[3] + ln.items[3].r, xs[2] + ln.items[2].r) + (ln.items[3].s.k === "pred" ? 0.85 : 0.1); ln.contentW = ln.x1 - ln.x0; }

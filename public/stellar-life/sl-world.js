@@ -79,26 +79,39 @@ const logLerp = (a, b, t) => Math.pow(10, Math.log10(a) + (Math.log10(b) - Math.
 /** Which of Leo's stroke textures a star wears now (by surface temperature, radius and stage). */
 /** Leo round 4: supernova and remnant line colours, H-alpha and [O III]. */
 export const SN_LINES = Object.freeze({ halpha: "#FF6A7C", oiii: "#4FD8C0" });
-/** Leo round 5: a hollow shell of long, smooth filaments on a sphere (radius r0 to r1). Each filament is a centripetal Catmull-Rom
- *  curve through a few control points along a gently bending great-circle arc, drawn as a camera-facing ribbon that tapers to a point at
- *  both ends, like a quill stroke. No fill and no radial rays. share: the H-alpha share (the rest is [O III]); arc: radians per filament.
+/** Leo round 6: where a remnant shell's filaments crowd, in the shell's own frame (+z faces the viewer, +y up): two bright lobes, upper
+ *  left and upper right, and a sparse, frayed patch at lower left (his frame3c look). The shells are turned to face the camera so the lobes stay put. */
+export const SHELL_LOBES = Object.freeze({ ul: [-0.68, 0.5, 0.53], ur: [0.68, 0.5, 0.53], ll: [-0.6, -0.6, 0.53] });
+/** Leo round 6: a hollow shell of many short, gently curled filaments lying on a sphere (each at one radius between r0 and r1, so every
+ *  point is on the shell and none cuts through the inside). Each filament walks along the surface for span[0] to span[1] degrees while
+ *  its heading turns slowly (curl, radians over the whole arc), so none is a great circle or a hoop. Start points are drawn densest in
+ *  the two SHELL_LOBES and thinnest at lower left, where the filaments are also shorter, curlier and dimmer (frayed). Each is drawn as a
+ *  camera-facing ribbon that tapers to a point at both ends, like a quill stroke. share: the H-alpha share (the rest is [O III]).
  *  Attributes: position (the curve point), aTan (its tangent), aSide (-1 or 1 across the ribbon), aT (0 to 1 along it), aCol. */
-export function filamentShell(T, { seed = 91, n = 40, ctrl = 6, samples = 40, r0 = 0.9, r1 = 1.0, share = 0.6, arc = [1.1, 2.0], bend = 0.08 } = {}) {
-  const pos = [], tan = [], side = [], at = [], col = [], idx = []; let s = seed; const R = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
-  const ha = hexOf(SN_LINES.halpha), o3 = hexOf(SN_LINES.oiii); const V = T.Vector3;
+export function filamentShell(T, { seed = 91, n = 110, samples = 14, r0 = 0.95, r1 = 1.0, share = 0.6, span = [15, 40], curl = 0.7 } = {}) {
+  const pos = [], tan = [], side = [], at = [], col = [], idx = [], arcs = []; let s = seed; const R = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  const ha = hexOf(SN_LINES.halpha), o3 = hexOf(SN_LINES.oiii); const V = T.Vector3; const L = (a) => new V(...a).normalize();
+  const ul = L(SHELL_LOBES.ul), ur = L(SHELL_LOBES.ur), ll = L(SHELL_LOBES.ll), mz = (v) => new V(v.x, v.y, -v.z);
+  const bump = (d, c, w) => Math.exp((d.dot(c) - 1) / w), weight = (d) => (0.03 + bump(d, ul, 0.1) + bump(d, ur, 0.1) + 0.35 * (bump(d, mz(ul), 0.1) + bump(d, mz(ur), 0.1))) * (1 - 0.6 * Math.max(bump(d, ll, 0.25), bump(d, mz(ll), 0.25)));
+  const D = Math.PI / 180;
   for (let f = 0; f < n; f++) {
-    const d0 = new V(R() * 2 - 1, R() * 2 - 1, R() * 2 - 1).normalize(); const ax = new V(R() * 2 - 1, R() * 2 - 1, R() * 2 - 1).cross(d0).normalize();
-    const len = arc[0] + R() * (arc[1] - arc[0]), c = R() < share ? ha : o3, k0 = 0.7 + 0.3 * R(); const pts = [];
-    for (let k = 0; k < ctrl; k++) { const u = k / (ctrl - 1); const d = d0.clone().applyAxisAngle(ax, len * u); const tw = new V().crossVectors(ax, d).normalize();
-      d.applyAxisAngle(tw, bend * Math.sin(Math.PI * u * (1 + R()))).normalize(); pts.push(d.multiplyScalar(r0 + (r1 - r0) * (0.5 + 0.5 * Math.sin(u * 3 + f)))); }
-    const cv = new T.CatmullRomCurve3(pts, false, "centripetal"); const base = pos.length / 3;
-    for (let i = 0; i < samples; i++) { const u = i / (samples - 1); const p = cv.getPoint(u), t = cv.getTangent(u);
-      for (const sd of [-1, 1]) { pos.push(p.x, p.y, p.z); tan.push(t.x, t.y, t.z); side.push(sd); at.push(u); col.push(c[0] * k0, c[1] * k0, c[2] * k0); }
+    let d0; do { d0 = new V(R() * 2 - 1, R() * 2 - 1, R() * 2 - 1); } while (d0.lengthSq() > 1 || d0.lengthSq() < 1e-4 || R() * 1.1 > weight(d0.normalize()));
+    const fray = Math.max(bump(d0, ll, 0.25), bump(d0, mz(ll), 0.25)) > 0.45;   // the frayed lower-left patch
+    const sp = (fray ? span[0] + R() * 0.3 * (span[1] - span[0]) : span[0] + R() * (span[1] - span[0])) * D, turn = (R() < 0.5 ? -1 : 1) * curl * (fray ? 1.6 : 0.5 + 0.5 * R());
+    const rr = r0 + (r1 - r0) * R(), c = R() < share ? ha : o3, k0 = (0.7 + 0.3 * R()) * (fray ? 0.6 : 1);
+    let d = d0.clone(), h = new V(R() * 2 - 1, R() * 2 - 1, R() * 2 - 1).cross(d).normalize(); const pts = [d.clone()];
+    for (let i = 1; i < samples; i++) { const u = i / (samples - 1); const ax = new V().crossVectors(d, h).normalize(); d.applyAxisAngle(ax, sp / (samples - 1)).normalize();
+      h.applyAxisAngle(ax, sp / (samples - 1)); h.applyAxisAngle(d, turn / (samples - 1) * (0.6 + 0.8 * Math.sin(Math.PI * u))); h.sub(d.clone().multiplyScalar(h.dot(d))).normalize(); pts.push(d.clone()); }
+    const base = pos.length / 3; arcs.push({ r: rr, span: sp / D, fray, start: [d0.x, d0.y, d0.z] });
+    for (let i = 0; i < samples; i++) { const p = pts[i].clone().multiplyScalar(rr), t = pts[Math.min(samples - 1, i + 1)].clone().sub(pts[Math.max(0, i - 1)]).normalize();
+      for (const sd of [-1, 1]) { pos.push(p.x, p.y, p.z); tan.push(t.x, t.y, t.z); side.push(sd); at.push(i / (samples - 1)); col.push(c[0] * k0, c[1] * k0, c[2] * k0); }
       if (i) { const a = base + (i - 1) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } } }
   const geo = new T.BufferGeometry(); geo.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); geo.setAttribute("aTan", new T.Float32BufferAttribute(tan, 3));
   geo.setAttribute("aSide", new T.Float32BufferAttribute(side, 1)); geo.setAttribute("aT", new T.Float32BufferAttribute(at, 1)); geo.setAttribute("aCol", new T.Float32BufferAttribute(col, 3)); geo.setIndex(idx);
-  geo.userData = { filaments: n, samples }; return geo;
+  geo.userData = { filaments: n, samples, arcs }; return geo;
 }
+/** The shells face the camera (so the lobes stay upper left and upper right) with a slow few-degree sway about the view axis, so they stay alive. */
+export function shellFacing(T, q, time, calm) { return q.clone().multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), calm ? 0 : 0.05 * Math.sin((time || 0) * 0.25))); }
 const FIL_VERT = /* glsl */`attribute vec3 aTan; attribute float aSide; attribute float aT; attribute vec3 aCol; uniform float uW; uniform float uAlpha;
 varying vec3 vC; varying float vA; varying float vS;
 void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vec3 tv = (modelViewMatrix * vec4(aTan, 0.0)).xyz; vec2 d = tv.xy; d = length(d) > 1e-6 ? normalize(d) : vec2(1.0, 0.0);
@@ -111,17 +124,20 @@ const FIL_FRAG = /* glsl */`varying vec3 vC; varying float vA; varying float vS;
 export function filamentMaterial(T, w = 0.012) { return new T.ShaderMaterial({ vertexShader: FIL_VERT, fragmentShader: FIL_FRAG, transparent: true, depthWrite: false, premultipliedAlpha: true, side: T.DoubleSide, uniforms: { uW: { value: w }, uAlpha: { value: 1 } } }); }
 /** Leo round 5: the soft emissive skin under the filaments: brightest at the limb, a darker interior, normal blending. limb 0 gives an even, dim
  *  skin with no bright edge (the 40 Sun ghost shell). */
+/** Leo round 6: no hard outline at the limb. By projected radius rho (0 centre, 1 silhouette): a gentle limb glow rises from rho 0.45 to 0.92,
+ *  and everything fades out over the last fifth of the radius instead of stopping at the silhouette. */
+const SOFT_EDGE = "(1.0 - smoothstep(0.8, 1.0, sqrt(max(0.0, 1.0 - mu * mu))))", LIMB_GLOW = "(0.35 * smoothstep(0.45, 0.92, sqrt(max(0.0, 1.0 - mu * mu))))";
 const SKIN_FRAG = /* glsl */`uniform vec3 uCol; uniform vec3 uIn; uniform float uAlpha; uniform float uLimb; varying vec3 vObj; varying vec3 vVN; varying vec3 vVP;
-void main(){ float mu = abs(dot(normalize(vVN), normalize(-vVP))); float rim = pow(1.0 - mu, 2.2) * uLimb;
-  vec3 c = mix(uIn, uCol, rim); float a = (0.32 + 0.6 * rim) * uAlpha; gl_FragColor = vec4(c * a, a); }`;
+void main(){ float mu = abs(dot(normalize(vVN), normalize(-vVP))); float rim = ${LIMB_GLOW} * uLimb;
+  vec3 c = mix(uIn, uCol, rim); float a = (0.32 + 0.6 * rim) * uAlpha * ${SOFT_EDGE}; gl_FragColor = vec4(c * a, a); }`;
 export function skinMaterial(T, col, inner, limb = 1) { return new T.ShaderMaterial({ vertexShader: SPHERE_VERT, fragmentShader: SKIN_FRAG, transparent: true, depthWrite: false, premultipliedAlpha: true, side: T.FrontSide,
   uniforms: { uCol: { value: new T.Color(col) }, uIn: { value: new T.Color(inner) }, uAlpha: { value: 1 }, uLimb: { value: limb } } }); }
 /** Tesla's ruling (b) for 40 Suns stage 3, "supernova or quiet collapse": the star fades and shrinks to the dark disk while a faint ghosted
  *  shell expands round it. The ghost shell's opacity is this share of the 15 Sun supernova's, with no bright limb. */
 export const SN_GHOST = 0.27;
-/** With the limb off, a shell's mean opacity over its disc drops from 0.10 + 0.95 * 0.1 (the area mean of (1 - mu)^3 is 0.1) to 0.10, so the
- *  ghost's alpha is raised by this much to keep its mean at SN_GHOST of the 15 Sun shell's. */
-export const GHOST_FLAT = (0.10 + 0.95 * 0.1) / 0.10;
+/** With the limb off, a shell's mean opacity over its disc drops from 0.10 + 0.95 * 0.100 to 0.10 (with the round 6 soft edge, the
+ *  area mean of 0.7 * LIMB_GLOW is 0.100 of the disc's), so the ghost's alpha is raised by this much to keep its mean at SN_GHOST of the 15 Sun shell's. */
+export const GHOST_FLAT = (0.10 + 0.95 * 0.100) / 0.10;
 /** One source for the 40 Sun stage-3 name: desktop, phone and headset lane labels all read it (the label never changes with the art). */
 export const STAGE_40_COLLAPSE = Object.freeze({ name: "supernova or quiet collapse", art: "quiet" });
 const hexOf = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
@@ -252,12 +268,12 @@ void main(){ vec3 rel = vVP - uCtr; if (uCut > 0.5 && rel.x > 0.0 && rel.y > 0.0
   vec3 c = uCol * (gl_FrontFacing ? 0.92 : 0.78 + 0.25 * n); c = bleed(c * (1.0 + uGlow * 2.5));
   gl_FragColor = vec4(c, uAlpha); }`;
 const SHELL_FRAG = /* glsl */`
-uniform vec3 uCol; uniform vec3 uCol2; uniform float uAlpha; uniform float uBoilT; uniform float uBoil; uniform float uSeed; uniform float uRim; uniform float uDark; uniform float uLimbK;
+uniform vec3 uCol; uniform vec3 uCol2; uniform float uAlpha; uniform float uBoilT; uniform float uBoil; uniform float uSeed; uniform float uRim; uniform float uDark; uniform float uLimbK; uniform float uSoft;
 varying vec3 vObj; varying vec3 vVN; varying vec3 vVP;
 ${NOISE}
-void main(){ float mu = abs(dot(normalize(vVN), normalize(-vVP))); float rim = pow(1.0 - mu, uRim);
+void main(){ float mu = abs(dot(normalize(vVN), normalize(-vVP))); float rim = mix(pow(1.0 - mu, uRim), 0.7 * ${LIMB_GLOW}, uSoft);   // uSoft 1: a broad limb glow, no outline
   float bf = floor(uBoilT * 8.0) * uBoil; vec3 q = normalize(vObj) * 3.2 + uSeed; float n = fbm(q + vec3(0.0, bf * 0.06, 0.0));
-  float streak = smoothstep(0.42, 0.72, n); float a = (0.10 + 0.95 * rim * uLimbK) * (0.3 + 0.9 * streak) * uAlpha;   // uLimbK 0: no bright limb (the 40 Sun ghost shell)
+  float streak = smoothstep(0.42, 0.72, n); float a = (0.10 + 0.95 * rim * uLimbK) * (0.3 + 0.9 * streak) * uAlpha * mix(1.0, ${SOFT_EDGE}, uSoft);   // uLimbK 0: no bright limb (the 40 Sun ghost shell)
   vec3 c = mix(uCol, uCol2, smoothstep(0.35, 0.65, fbm(q * 0.7 + 5.0)));
   if (uDark > 0.5) { a = clamp(a * 1.6, 0.0, 0.9); gl_FragColor = vec4(c * a, a); } else gl_FragColor = vec4(c * a, a); }`;
 const DISK_VERT = /* glsl */`varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
@@ -450,7 +466,7 @@ export class LifeWorld {
   }
   shellMat(c1, c2, { seed = 0, rim = 2.2, dark = 0, additive = true } = {}) {
     const T = this.T; return new T.ShaderMaterial({ vertexShader: SPHERE_VERT, fragmentShader: SHELL_FRAG, transparent: true, depthWrite: false, side: T.DoubleSide, premultipliedAlpha: true,
-      blending: additive ? T.AdditiveBlending : T.NormalBlending, uniforms: { uCol: { value: new T.Color(...hex(c1)) }, uCol2: { value: new T.Color(...hex(c2)) }, uAlpha: { value: 1 }, uBoilT: this.uni.uBoilT, uBoil: this.uni.uBoil, uSeed: { value: seed }, uRim: { value: rim }, uLimbK: { value: 1 }, uDark: { value: dark } } });
+      blending: additive ? T.AdditiveBlending : T.NormalBlending, uniforms: { uCol: { value: new T.Color(...hex(c1)) }, uCol2: { value: new T.Color(...hex(c2)) }, uAlpha: { value: 1 }, uBoilT: this.uni.uBoilT, uBoil: this.uni.uBoil, uSeed: { value: seed }, uRim: { value: rim }, uLimbK: { value: 1 }, uSoft: { value: 0 }, uDark: { value: dark } } });
   }
   jetMat(col) { const T = this.T; return new T.ShaderMaterial({ vertexShader: SPHERE_VERT, fragmentShader: JET_FRAG, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, uniforms: { uCol: { value: new T.Color(...hex(col)) }, uAlpha: { value: 1 }, uT: { value: 0 }, uBoilT: this.uni.uBoilT, uBoil: this.uni.uBoil, uGain: { value: 0.8 } } }); }
   /** protostar.glb placeholder: cloud_shell (nested alpha shells), disk, jet_n, jet_s, core_anchor. */
@@ -473,8 +489,8 @@ export class LifeWorld {
     const anchor = new T.Object3D(); anchor.name = "core_anchor"; [inner, outer, halo].forEach((m, i) => { m.renderOrder = 13 + i; }); g.add(inner, outer, halo, anchor); this.root.add(g); this.neb = { g, parts: [inner, outer, halo] }; }
   /** supernova_remnant.glb placeholder: filaments (wobbling strands on a torn shell) and shock_shell. */
   buildRemnant() { const T = this.T; const g = new T.Group(); g.name = "supernova_remnant";
-    const shock = new T.Mesh(new T.SphereGeometry(1, 64, 40), this.shellMat("#8FA8FF", "#FF7A8E", { seed: 2.5, rim: 3.0 })); shock.name = "shock_shell";
-    const fil = new T.Mesh(filamentShell(T, { seed: 91, n: 46, r0: 0.88, r1: 1.0, arc: [1.0, 1.9] }), filamentMaterial(T, 0.006)); fil.name = "filaments"; fil.frustumCulled = false;   // Leo round 5: smooth tapered arcs
+    const shock = new T.Mesh(new T.SphereGeometry(1, 64, 40), this.shellMat("#8FA8FF", "#FF7A8E", { seed: 2.5, rim: 3.0 })); shock.name = "shock_shell"; shock.material.uniforms.uSoft.value = 1;   // Leo round 6: the limb glow fades out, no outline ring
+    const fil = new T.Mesh(filamentShell(T, { seed: 91, n: 120 }), filamentMaterial(T, 0.006)); fil.name = "filaments"; fil.frustumCulled = false;   // Leo round 6: many short curled arcs, two bright upper lobes
     const anchor = new T.Object3D(); anchor.name = "core_anchor"; shock.renderOrder = 14; fil.renderOrder = 15; g.add(shock, fil, anchor); this.root.add(g); this.rem = { g, shock, fil }; }
   /** pulsar_beams.glb placeholder: beam_n, beam_s, field_lines (dipole loops), spin_axis (an empty along +Y). The neutron star sphere is ours. */
   buildPulsar() { const T = this.T; const g = new T.Group(); g.name = "pulsar_beams"; const axis = new T.Object3D(); axis.name = "spin_axis";
@@ -486,7 +502,7 @@ export class LifeWorld {
     // a faint supernova remnant far behind the neutron star (frame3b), labelled "not to scale"
     // Leo round 4: the remnant is a hollow shell of H-alpha and [O III] filaments with only a faint edge glow, nothing filled in
     const rem = new T.Group(); rem.name = "ns_remnant"; rem.visible = false; this.root.add(rem);
-    const remFil = new T.Mesh(filamentShell(T, { seed: 63, n: 44, r0: 0.9, r1: 1.0, arc: [1.2, 2.2] }), filamentMaterial(T, 0.007)); remFil.name = "remnant_filaments"; remFil.renderOrder = 3; remFil.frustumCulled = false;
+    const remFil = new T.Mesh(filamentShell(T, { seed: 63, n: 110 }), filamentMaterial(T, 0.007)); remFil.name = "remnant_filaments"; remFil.renderOrder = 3; remFil.frustumCulled = false;
     const remRim = new T.Mesh(new T.SphereGeometry(1, 48, 32), skinMaterial(T, "#C85A78", "#160C22")); remRim.name = "remnant_edge"; remRim.renderOrder = 2; rem.add(remRim, remFil); rem.userData = { fil: remFil, rim: remRim };   // Leo round 5: a soft skin, bright at the limb, darker inside
     const remlab = this.scenes.label(NS_REMNANT[0], { size: 0.04, plate: true, sub: NS_REMNANT[1] }); remlab.visible = false; remlab.userData.clamp = true; this.root.add(remlab);
     this.pulsar = { g, axis, beamMat: bm, fl, rem, remlab };
@@ -574,7 +590,7 @@ export class LifeWorld {
     // Tesla round 4: the white dwarf note, only while the nebula is on screen, just right of the (enlarged) white dwarf
     { const on = an > 0.5 && aStar > 0.5 && !c.xr; this.wdlab.visible = on; if (on) { this.wdlab.position.copy(new T.Vector3(drawn * 1.3 + 0.04, drawn * 0.3, 0).applyQuaternion(q)); this.wdlab.quaternion.copy(q); } }
     // supernova remnant (a ghost for the 40 Sun "explode first" path)
-    const as = this.ease("sn", look.sn.a, dt, 0.5); this.rem.g.visible = as > 0.01; this.rem.g.scale.setScalar(u(look.sn.r)); const gh = look.sn.ghost ? 1 : 0; const su = this.rem.shock.material.uniforms; su.uLimbK.value = 1 - gh; su.uAlpha.value = as * 0.7 * (gh ? SN_GHOST * GHOST_FLAT : 1); this.rem.fil.material.uniforms.uAlpha.value = as * 0.9 * (gh ? SN_GHOST : 1);   // Tesla (b): the 40 Sun shell is a ghost, about 27 percent of the 15 Sun shell's opacity, no bright limb
+    const as = this.ease("sn", look.sn.a, dt, 0.5); this.rem.g.visible = as > 0.01; this.rem.g.scale.setScalar(u(look.sn.r)); this.rem.g.quaternion.copy(shellFacing(T, q, c.time, c.calm)); const gh = look.sn.ghost ? 1 : 0; const su = this.rem.shock.material.uniforms; su.uLimbK.value = 1 - gh; su.uAlpha.value = as * 0.7 * (gh ? SN_GHOST * GHOST_FLAT : 1); this.rem.fil.material.uniforms.uAlpha.value = as * 0.9 * (gh ? SN_GHOST : 1);   // Tesla (b): the 40 Sun shell is a ghost, about 27 percent of the 15 Sun shell's opacity, no bright limb
     // neutron star (12 km sphere, NS colour #95B1FF with a white-hot core) and its beams
     const ans = this.ease("ns", look.ns.a, dt, 0.5); this.pulsar.g.visible = ans > 0.01 && look.ns.beams > 0; const nsR = Math.max(u(SIZES.ns), FRAME.minX);
     this.pulsar.g.scale.setScalar(nsR); this.pulsar.axis.rotation.y = (c.time || 0) * (c.calm ? 0.6 : 2.4); this.pulsar.beamMat.uniforms.uAlpha.value = ans; this.pulsar.beamMat.uniforms.uT.value = c.time || 0;
@@ -586,7 +602,7 @@ export class LifeWorld {
       const fu = this.pulsar.fl.material.uniforms; fu.uCtr.value.copy(ctr); fu.uRadV.value = radN; fu.uAlpha.value = ans; }
     // the faint remnant far behind (only with the neutron star on screen): up and to the left, well behind, not to scale
     { const P = this.pulsar, on = ans > 0.01 && look.ns.beams > 0 && !c.xr; P.rem.visible = on; P.remlab.visible = on && ans > 0.5;
-      if (on) { P.rem.position.copy(new T.Vector3(-2.3, 0.75, -3.2).applyQuaternion(q)); P.rem.scale.setScalar(1.25); P.rem.rotation.y = (c.time || 0) * (c.calm ? 0 : 0.01); P.rem.userData.fil.material.uniforms.uAlpha.value = 0.8 * ans; P.rem.userData.rim.material.uniforms.uAlpha.value = 0.22 * ans;
+      if (on) { P.rem.position.copy(new T.Vector3(-2.3, 0.75, -3.2).applyQuaternion(q)); P.rem.scale.setScalar(1.25); P.rem.quaternion.copy(shellFacing(T, q, c.time, c.calm)); P.rem.userData.fil.material.uniforms.uAlpha.value = 0.8 * ans; P.rem.userData.rim.material.uniforms.uAlpha.value = 0.22 * ans;
         P.remlab.position.copy(new T.Vector3(-0.82, 0.42, 0).applyQuaternion(q)); P.remlab.quaternion.copy(q); } }
     if (ans > 0.01 && drawnBigger(u(SIZES.ns))) chips.push("The neutron star is drawn bigger than scale here. It is only about 24 km across.");
     // black hole lens

@@ -530,20 +530,21 @@ const sp2 = new THREE.Vector3(), lq = new THREE.Quaternion(), wq2 = new THREE.Qu
 // ---------------- the life lanes shelf, sized in px: desktop about 70 percent of the width (inside the free view), phone with a
 // 44 px starting star and lanes that scroll sideways, headset at a fixed size with 56 px names ----------------
 const lanesView = { ppl: 100, top: 15, k: 1, shift: 0 };
-const SHELF_XR = { lift: 0.8, U: 115 };   // headset gallery: shelf height above the eyes (m) and its scale (px per lane unit at a 1024 px view)
+const SHELF_XR = { centreDeg: -5, titleDeg: 26, U: 140, sy: 1.25 };   // Leo round 6, headset gallery: the round 3 shelf size and text, centred 5 deg below eye level, the title 20 deg up
 function hubFrame(cam, ph, xr, tanH, vpH, dtReal, qFace) {
   const camW = cam.getWorldPosition(new THREE.Vector3()), o = hub.getWorldPosition(new THREE.Vector3()), ws = world.scale.x;
   const ppw = vpH / (2 * Math.max(1e-6, o.distanceTo(camW)) * tanH);   // px per world unit at the shelf
   const stageU = 0.34 + 3 * 1.42 + 0.62; let U, v, heroPx;
-  hub.position.set(0, xr ? SHELF_XR.lift / ws : 0, 0);   // headset: the shelf sits above eye level, fully clear of the lectern panel below it (Leo round 5)
-  if (xr) { U = SHELF_XR.U; v = { labW: lanes.labelPx(SHELF.vrNamePx * SHELF_XR.U / 140, true) / U + 0.05, sy: 1.25, rK: 1.2 }; heroPx = 300; }
+  const dH = Math.max(0.1, Math.hypot(o.x - camW.x, o.z - camW.z));   // headset: aim the shelf centre and the title by angle from the eye (settles in a frame or two)
+  if (xr) hub.position.y += (camW.y + dH * Math.tan(SHELF_XR.centreDeg * D2R) - o.y) / ws; else hub.position.set(0, 0, 0);
+  if (xr) { U = SHELF_XR.U; v = { labW: lanes.labelPx(SHELF.vrNamePx * SHELF_XR.U / 140, true) / U + 0.05, sy: SHELF_XR.sy, rK: 1.2 }; heroPx = 300; }
   else if (ph) {   // Leo round 4: a name line, then a 300 px row per lane, no sideways scroll; the starting star is 44 px when the strip has room
     const strip = layout.free ? layout.free.bottom - layout.free.top : layout.h * 0.45, laneH = (strip - 24 - 30 - SHELF.phoneClearPx) / 5,   /* each lane: its name line (20 px) and its row; 30 px at the bottom so the tapped lane can open for its stage names, and the 40 px the sheet gave back stays clear above it */ starPx = Math.max(18, Math.min(SHELF.phoneStarPx, (laneH - 24) / 1.4));
     U = starPx / 0.32; v = { sy: laneH / U, rowW: SHELF.phoneRowPx / U, left: (-layout.w / 2 + 12) / U, nameH: 20 / U, namesH: 30 / U, rs: 0.16, rowR: 0.16 * 1.2, dt: dtReal }; heroPx = strip * 0.32; }
   else { const right = (layout.panel ? layout.panel.left : layout.w) - 16, wpx = Math.min(SHELF.widthFrac * layout.w, right - 30), labPx = lanes.labelPx(SHELF.namePx);
     U = Math.min((wpx - labPx) / stageU, (layout.h - 70 - 24) / (5 * 1.12 + 1.0)) * lanesView.k; v = { labW: labPx / U, sy: 1.12, rK: 1.2, shift: lanesView.shift }; heroPx = layout.h * 0.3; }
   lanes.place(xr ? "xr" : ph ? "phone" : "desk", v); lanesView.ppl = U;
-  const S = U / (ppw * ws); lanesView.top = (2 * v.sy + (xr ? 1.2 : 0.95)) * S;   // headset: clear of the three-line top label
+  const S = U / (ppw * ws); lanesView.top = xr ? dH * (Math.tan(SHELF_XR.titleDeg * D2R) - Math.tan(SHELF_XR.centreDeg * D2R)) / ws : (2 * v.sy + 0.95) * S;
   lanes.update({ xrK: SHELF_XR.U / 140, quat: xr ? new THREE.Quaternion() : qFace, S, ppl: U, camW, viewMatrix: cam.matrixWorldInverse, vpH, tanH, time: clock, dt: dtReal, dtReal, calm, xr, phone: ph, heroPx });
   // desktop: the arc and the tilt bring the edges closer, so measure the drawn shelf and settle its size and centre inside the free view
   if (!xr && !ph && !lanes.flying) { camera.updateMatrixWorld(); hub.updateMatrixWorld(true);
@@ -556,6 +557,7 @@ function hubFrame(cam, ph, xr, tanH, vpH, dtReal, qFace) {
 
 // test hook only (?manual=1&xrsim=1): draw the headset layout from a fixed eye at 1.6 m with a 90 degree view, for review stills
 const xrSim = manual && q.get("xrsim") === "1";
+if (xrSim) for (const k of ["centreDeg", "titleDeg", "sy"]) if (q.get("xr_" + k)) SHELF_XR[k] = +q.get("xr_" + k);   // test hook only: try headset shelf layouts
 function simHead() { camera.clearViewOffset(); camera.fov = 90; camera.position.set(0, 1.6, 0); camera.lookAt(0, 1.6, -2.3); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); if (!simHead.on) { simHead.on = true; placeForXr(true); } return camera; }
 // ---------------- frame loop ----------------
 const tmp = new THREE.Vector3(), camLocal = new THREE.Vector3(), qW = new THREE.Quaternion(), qL = new THREE.Quaternion(), wq = new THREE.Quaternion();

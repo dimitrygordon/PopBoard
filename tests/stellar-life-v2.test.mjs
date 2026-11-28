@@ -186,21 +186,36 @@ test("LIFE LANES (Leo round 3): five lanes after D17 slide 4, quill arrows in th
   assert.match(read("study-stellar-life.html"), /id="slHRToggle" aria-expanded="false"/, "the H-R card starts folded under the shelf");
 });
 
-test("Leo rounds 4 and 5: true-3D supernova and remnant of smooth tapered H-alpha and [O III] arcs, phone lanes with no sideways scroll, tap twice to play", async () => {
+test("Leo rounds 4 to 6: true-3D supernova and remnant of many short, curled, tapered H-alpha and [O III] arcs on the shell, phone lanes with no sideways scroll, tap twice to play", async () => {
   const W = await import("../public/stellar-life/sl-world.js");
   assert.deepEqual({ ...W.SN_LINES }, { halpha: "#FF6A7C", oiii: "#4FD8C0" });
-  const g = W.filamentShell(THREE, { seed: 63, n: 12, samples: 40, r0: 0.9, r1: 1.0 }); const pos = g.getAttribute("position"), col = g.getAttribute("aCol"), side = g.getAttribute("aSide"), at = g.getAttribute("aT");
-  assert.equal(pos.count, 12 * 40 * 2, "a ribbon per filament: two vertices per curve sample"); let ha = 0;
-  for (let i = 0; i < pos.count; i++) { const r = Math.hypot(pos.getX(i), pos.getY(i), pos.getZ(i)); assert.ok(r >= 0.9 * 0.97 && r <= 1.0 * 1.01, "a hollow shell: the curves stay near r0 to r1, got " + r); if (col.getX(i) > col.getZ(i)) ha++; }
-  assert.ok(ha > 0 && ha < pos.count, "both lines present"); assert.ok(side.getX(0) === -1 && side.getX(1) === 1 && at.getX(0) === 0 && at.getX(2 * 40 - 1) === 1);
-  // smooth, not zigzag: along each filament the direction turns only a little from one sample to the next, and arcs are long
-  for (let f = 0; f < 12; f++) { let len = 0, maxTurn = 0; const P = (k) => new THREE.Vector3(pos.getX((f * 40 + k) * 2), pos.getY((f * 40 + k) * 2), pos.getZ((f * 40 + k) * 2));
-    for (let k = 1; k < 40; k++) { const d = P(k).sub(P(k - 1)); len += d.length(); if (k > 1) maxTurn = Math.max(maxTurn, d.angleTo(P(k - 1).sub(P(k - 2)))); }
-    assert.ok(maxTurn < 0.35, "filament " + f + " turns at most 20 deg per step, got " + (maxTurn * 57.3).toFixed(1)); assert.ok(len > 0.9, "a long arc, got " + len.toFixed(2)); }
+  const V = (a) => new THREE.Vector3(...a).normalize(), ul = V(W.SHELL_LOBES.ul), ur = V(W.SHELL_LOBES.ur), ll = V(W.SHELL_LOBES.ll);
+  for (const opt of [{ seed: 91, n: 120 }, { seed: 63, n: 110 }, { seed: 17, n: 100, share: 0.5 }, { seed: 29, n: 100 }]) {   // journey shell, NS remnant, lane minis
+    const g = W.filamentShell(THREE, opt); const pos = g.getAttribute("position"), col = g.getAttribute("aCol"), side = g.getAttribute("aSide"), at = g.getAttribute("aT"); const ns = g.userData.samples, nf = g.userData.filaments;
+    assert.ok(nf >= 90 && nf <= 130, "90 to 130 arcs per shell, got " + nf); assert.equal(pos.count, nf * ns * 2, "a ribbon per arc: two vertices per sample");
+    assert.ok(side.getX(0) === -1 && side.getX(1) === 1 && at.getX(0) === 0 && at.getX(2 * ns - 1) === 1);
+    let ha = 0, lobe = 0, lowL = 0;
+    for (let f = 0; f < nf; f++) { const P = (k) => new THREE.Vector3(pos.getX((f * ns + k) * 2), pos.getY((f * ns + k) * 2), pos.getZ((f * ns + k) * 2)); const r0 = P(0).length();
+      let maxTurn = 0, sweep = 0;
+      for (let k = 0; k < ns; k++) { const r = P(k).length(); assert.ok(r >= 0.95 * 0.999 && r <= 1.001 && Math.abs(r - r0) < 1e-4, "every point lies on the shell (one radius per arc, 0.95 to 1.0), got " + r);
+        if (k) sweep += P(k).angleTo(P(k - 1)); if (k > 1) maxTurn = Math.max(maxTurn, P(k).sub(P(k - 1)).angleTo(P(k - 1).sub(P(k - 2)))); }
+      const span = sweep * 180 / Math.PI; assert.ok(span >= 15 - 0.01 && span <= 40 + 0.01, "each arc spans 15 to 40 deg, got " + span.toFixed(1));
+      assert.ok(P(0).angleTo(P(ns - 1)) > 0.12, "open ends: no arc closes into a hoop"); assert.ok(maxTurn < 0.25, "gently curled, smooth: under 15 deg of turn per step, got " + (maxTurn * 57.3).toFixed(1));
+      // tangent to the shell, never through the inside: the chord midpoint of each step stays almost at the shell radius
+      for (let k = 1; k < ns; k++) assert.ok(P(k).add(P(k - 1)).multiplyScalar(0.5).length() > r0 * 0.995, "the arc hugs the shell");
+      const m = P(Math.floor(ns / 2)).normalize(); if (m.angleTo(ul) < 0.6 || m.angleTo(ur) < 0.6) lobe++; if (m.angleTo(ll) < 0.6) lowL++;
+      if (col.getX(f * ns * 2) > col.getZ(f * ns * 2)) ha++; }
+    assert.ok(ha > 0 && ha < nf, "both lines present");
+    assert.ok(lobe / 2 > 2.5 * Math.max(1, lowL), `densest in the two upper lobes, sparse at lower left (per lobe ${lobe / 2}, lower left ${lowL})`);
+    assert.ok(g.userData.arcs.some((a) => a.fray) && g.userData.arcs.filter((a) => a.fray).every((a) => a.span <= 15 + 0.31 * 25), "the lower-left arcs are short and frayed");
+  }
   const wsrc = read("stellar-life/sl-world.js");
   assert.match(wsrc, /taper = pow\(sin\(3\.14159265 \* aT\), 0\.7\)/, "tapered to a point at both ends, like a quill stroke");
   assert.ok(!/AdditiveBlending/.test(wsrc.slice(wsrc.indexOf("export function filamentMaterial"), wsrc.indexOf("export function filamentMaterial") + 400)), "normal blending stays");
   assert.match(wsrc, /vec3 c = mix\(uIn, uCol, rim\)/, "the skin is brightest at the limb with a darker interior");
+  assert.match(wsrc, /const SOFT_EDGE = "\(1\.0 - smoothstep\(0\.8, 1\.0, sqrt/); assert.match(wsrc, /\(0\.32 \+ 0\.6 \* rim\) \* uAlpha \* \$\{SOFT_EDGE\}/, "no hard outline ring: the skin's limb glow fades out at the edge");
+  assert.match(wsrc, /shock_shell"; shock\.material\.uniforms\.uSoft\.value = 1;/, "the journey shock shell has no outline ring either");
+  assert.equal((wsrc.match(/shellFacing\(T, q, c\.time, c\.calm\)/g) || []).length, 2, "journey and NS remnant shells face the camera so the lobes stay upper left and right");
   const src = read("stellar-life/sl-lanes.js"), world = read("stellar-life/sl-world.js"), main = read("stellar-life/sl-main.js"), ui = read("stellar-life/sl-ui.js");
   assert.ok(!/spike|rays?\b/i.test(src.slice(src.indexOf('k === "sn"'), src.indexOf('k === "sn"') + 900).replace(/\/\/.*$/gm, "")), "no radial rays or spikes on the supernova");
   assert.match(world, /rem = new T\.Group\(\)/, "the remnant behind the neutron star is a group: rim shell plus filaments");
@@ -209,10 +224,10 @@ test("Leo rounds 4 and 5: true-3D supernova and remnant of smooth tapered H-alph
   assert.match(main, /\(layout\.phone \|\| type === "touch"\) && lanes\.focus !== i\) \{ lanes\.focus = i; return; \}/, "the first tap shows the names, the second plays");
 });
 
-test("Leo round 5: the headset gallery panel is a lectern below the shelf (centred, 0.9 m, waist height, tilted up 30 deg); a picked lane brings back the journey spawn; world-locked", () => {
+test("Leo rounds 5 and 6: the headset gallery panel is a full-size lectern below the shelf (centred, 0.9 m, waist height about 42 deg down, tilted up 30 deg); a picked lane brings back the journey spawn; world-locked", () => {
   const main = read("stellar-life/sl-main.js"); assert.match(main, /panel\.pose = lanesLive\(\) \? "lectern" : "journey"/);
   const head = new THREE.Vector3(0, 1.6, 0), hq = new THREE.Quaternion(); const p = new XRPanel(THREE); p.pose = "lectern"; const L = p.spawnPose(head, hq);
-  assert.ok(Math.abs(L.pos.x) < 1e-6 && Math.abs(-L.pos.z - 0.9) < 1e-6, "centred, 0.9 m out"); assert.ok(Math.abs(L.pos.y - 0.95) < 1e-6, "waist height for a 1.6 m eye");
+  assert.ok(Math.abs(L.pos.x) < 1e-6 && Math.abs(-L.pos.z - 0.9) < 1e-6, "centred, 0.9 m out"); const down = Math.atan2(head.y - L.pos.y, 0.9) * 180 / Math.PI; assert.ok(down >= 40 && down <= 45 && L.scale === 1, "full size, 40 to 45 deg down (waist height), got " + down.toFixed(1));
   const n = new THREE.Vector3(0, 0, 1).applyQuaternion(L.quat); assert.ok(Math.abs(Math.asin(n.y) * 180 / Math.PI - 30) < 0.5 && n.z > 0, "faces you, tilted up 30 deg");
   const top = new THREE.Vector3(0, XRP.M * 1.5 / 2 + 0.05, 0).multiplyScalar(L.scale).applyQuaternion(L.quat).add(L.pos); assert.ok(top.y < head.y - 0.15, "its top edge (with the handle) stays well under the eyes, under the shelf");
   p.bringHere(head, hq); assert.equal(p.mesh.position.z.toFixed(3), (-0.9).toFixed(3));
@@ -230,8 +245,8 @@ test("Tesla ruling (b): 40 Suns stage 3 keeps the name 'supernova or quiet colla
   const tile = () => ({ g: new THREE.Group(), mesh: { material: {} }, update() {} }); const life = { tileStar: () => tile(), shellMat: () => new THREE.ShaderMaterial({ uniforms: { uAlpha: { value: 1 } } }), bloomMesh: () => new THREE.Object3D(), setBloom() {} };
   const lanes = new Lanes(THREE, life, { uBoilT: { value: 0 }, uBoil: { value: 0 } }); const ctx = { camW: new THREE.Vector3(0, 0, 10), vpH: 800, tanH: 0.5, viewMatrix: new THREE.Matrix4(), calm: true, time: 0 };
   const sn = lanes.lanes[3].items[2], q = lanes.lanes[4].items[2]; lanes.drawMini(sn, ctx, 1, 1, false); lanes.drawMini(q, ctx, 1, 1, false);
-  // mean opacity over the disc: skin 0.32 + 0.6 * 0.149 * limb (the area mean of (1 - mu)^2.2 is 0.149); filaments: their alpha
-  const skinMean = (m) => m.uniforms.uAlpha.value * (0.32 + 0.6 * 0.149 * m.uniforms.uLimb.value); const [s15, f15] = sn.o.mats, [s40, f40] = q.o.mats;
+  // mean opacity over the disc: skin 0.32 + 0.6 * 0.143 * limb (the area mean of the limb glow under the soft edge is 0.143); filaments: their alpha
+  const skinMean = (m) => m.uniforms.uAlpha.value * (0.32 + 0.6 * 0.143 * m.uniforms.uLimb.value); const [s15, f15] = sn.o.mats, [s40, f40] = q.o.mats;
   const rs = skinMean(s40) / skinMean(s15), rf = f40.uniforms.uAlpha.value / f15.uniforms.uAlpha.value;
   assert.ok(rs >= 0.25 && rs <= 0.30 && rf >= 0.25 && rf <= 0.30, `the 40 Sun shell is a ghost at 25 to 30 percent of the 15 Sun one (skin ${rs.toFixed(3)}, filaments ${rf.toFixed(3)})`);
   assert.equal(s40.uniforms.uLimb.value, 0, "no bright limb on the ghost"); assert.equal(s15.uniforms.uLimb.value, 1);
