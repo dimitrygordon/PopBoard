@@ -146,7 +146,7 @@ test("guided by default (Dimitry, round 14): a gallery preset plays its whole li
     const M = uiModel(f); assert.equal(M.question, null); assert.ok(!M.buttons.some((b) => /^(next|choice|meter|end)/.test(b.id)), "no click-through buttons");
   }
   // the gallery: five presets, one per fate the model shows, in mass order; each names its mass and fate
-  const g = createFlow(S, T); const H = uiModel(g); assert.equal(H.title, GALLERY_TITLE); assert.deepEqual(H.masses.map((x) => x.id), ["0.2", "1", "3", "15", "40"]);
+  const g = createFlow(S, T); const H = uiModel(g); assert.equal(H.title, GALLERY_TITLE); assert.equal(H.masses, undefined, "Leo round 4: no preset buttons beside the gallery");
   assert.deepEqual(PRESETS.map((p) => p.fate), ["white dwarf, predicted", "white dwarf", "white dwarf", "neutron star", "black hole (most likely)"]);
   for (const p of PRESETS) assert.ok(T[p.id], "preset mass has a model track: " + p.id);
   const tg = H.toggles.find((t) => t.id === "predict"); assert.ok(tg && tg.on === false && tg.label === PREDICT_TOGGLE, "a tucked-away predictions toggle, off");
@@ -184,6 +184,34 @@ test("LIFE LANES (Leo round 3): five lanes after D17 slide 4, quill arrows in th
   assert.match(main, /function xrPickOrb\(r\) \{ if \(lanesLive\(\)\) lanes\.play\(lanes\.pick\(r\.origin, r\.dir\)\)/, "ray and pinch in the headset");
   assert.match(world, /u\.uInk\.value = 0; u\.uRot\.value = time \* 0\.006;/, "no dark ink rim on the gallery spheres");
   assert.match(read("study-stellar-life.html"), /id="slHRToggle" aria-expanded="false"/, "the H-R card starts folded under the shelf");
+});
+
+test("Leo round 4: true-3D supernova and remnant in H-alpha and [O III], phone lanes with no sideways scroll, tap twice to play, headset gallery panel 35 deg right", async () => {
+  const W = await import("../public/stellar-life/sl-world.js");
+  assert.deepEqual({ ...W.SN_LINES }, { halpha: "#FF6A7C", oiii: "#4FD8C0" });
+  const g = W.filamentShell(THREE, { seed: 63, n: 40, steps: 8, r0: 0.9, r1: 1.0 }); const pos = g.getAttribute("position"), col = g.getAttribute("color");
+  assert.equal(pos.count, 40 * 7 * 2, "line segments, one wandering filament per strand"); let rMin = 9, rMax = 0, ha = 0;
+  for (let i = 0; i < pos.count; i++) { const r = Math.hypot(pos.getX(i), pos.getY(i), pos.getZ(i)); rMin = Math.min(rMin, r); rMax = Math.max(rMax, r); if (col.getX(i) > col.getZ(i)) ha++; }
+  assert.ok(rMin >= 0.9 - 1e-6 && rMax <= 1.0 + 1e-6, "a hollow shell: every filament point stays between r0 and r1");
+  assert.ok(ha > 0 && ha < pos.count, "both lines present");
+  const src = read("stellar-life/sl-lanes.js"), world = read("stellar-life/sl-world.js"), main = read("stellar-life/sl-main.js"), ui = read("stellar-life/sl-ui.js");
+  assert.ok(!/spike|rays?\b/i.test(src.slice(src.indexOf('k === "sn"'), src.indexOf('k === "sn"') + 900).replace(/\/\/.*$/gm, "")), "no radial rays or spikes on the supernova");
+  assert.match(world, /rem = new T\.Group\(\)/, "the remnant behind the neutron star is a group: rim shell plus filaments");
+  assert.ok(!/M\.masses = PRESETS/.test(ui), "no preset buttons in the side panel");
+  assert.equal(SHELF.phoneRowPx, 300); assert.ok(!/lanes\.drag\(|this\.scroll/.test(src + main), "no sideways scroll on phone");
+  assert.match(main, /\(layout\.phone \|\| type === "touch"\) && lanes\.focus !== i\) \{ lanes\.focus = i; return; \}/, "the first tap shows the names, the second plays");
+  assert.equal(PANEL_SPAWN.galleryRightDeg, 35); assert.match(main, /panel\.spawnYaw = lanesLive\(\) \? -PANEL_SPAWN\.galleryRightDeg \* D2R : 0/);
+  // the panel spawn turns 35 deg to the right of the head, world-locked
+  const p = new XRPanel(THREE); p.spawnYaw = -35 * Math.PI / 180; const pose = p.spawnPose(new THREE.Vector3(0, 1.6, 0), new THREE.Quaternion());
+  const ang = Math.atan2(pose.pos.x, -pose.pos.z) * 180 / Math.PI; assert.ok(Math.abs(ang - 35) < 0.5, "35 deg right, got " + ang);
+});
+
+test("Tesla round 4: the nebula keeps its true size and the enlarged white dwarf says so, only while the nebula is on screen", async () => {
+  const W = await import("../public/stellar-life/sl-world.js");
+  assert.equal(W.SIZES.nebula, 4.0e6, "the shell stays at 4.0e6 Suns"); assert.deepEqual([...W.WD_NOTE], ["White dwarf", "enlarged, not to scale"]);
+  const w = read("stellar-life/sl-world.js");
+  assert.match(w, /this\.scenes\.label\(WD_NOTE\[0\], \{ size: 0\.04, plate: true, sub: WD_NOTE\[1\]/, "same pattern as the remnant note");
+  assert.match(w, /const on = an > 0\.5 && aStar > 0\.5 && !c\.xr; this\.wdlab\.visible = on;/, "shown only with the nebula (and the white dwarf) on screen");
 });
 
 test("star bakes map like Leo's README: u = 0.5 faces +Z, seam at -Z, u grows toward +X, row 0 is +Y (no mirror, no quarter turn)", () => {

@@ -1,4 +1,5 @@
 """Stellar Life Cycle VR v2: no text overlaps on desktop (1280x800) or phone (390x844), in the page and in the 3D scene.
+Also checks the nebula's white dwarf note shows with the nebula and nowhere else.
 Checks every stage of every mass at three moments: DOM text never overlaps other DOM text, 3D labels never overlap each
 other, and no 3D label sits under the page's cards (the panel, the H-R card, the top bar). Also checks that the H-R card's
 in-plot labels never overlap each other or a marker (they are placed by placeLabels).
@@ -61,7 +62,13 @@ def run(w, h, tag, mobile=False):
         pg = b.new_page(viewport={"width": w, "height": h}, is_mobile=mobile, has_touch=mobile, device_scale_factor=1)
         errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
         pg.goto(BASE); pg.wait_for_function("window.__stellar && window.__stellar.flow", timeout=60000)
-        n = 0
+        n = 0; seen_wd = [0]
+        if not STAGES:   # the gallery at rest and with each lane picked (phone: the first tap opens a lane and shows its stage names)
+            for f in [-1, 0, 1, 2, 3, 4]:
+                pg.evaluate(f"__stellar.lanes.focus = {f}")
+                for k in range(24): pg.evaluate(f"__stellar.renderAt({k}/20, 0.05)")
+                check_page(pg, f"{tag} gallery focus={f}"); n += 1
+                if pg.evaluate("document.documentElement.scrollWidth") > w: fails.append(f"{tag} gallery: sideways scroll")
         plan = STAGES
         if not plan:
             plan = []
@@ -73,6 +80,12 @@ def run(w, h, tag, mobile=False):
                 pg.evaluate(f"__stellar.goto('{m}','{sid}',{t})")
                 for k in range(24): pg.evaluate(f"__stellar.renderAt({k}/20, 0.05)")
                 check_page(pg, f"{tag} {m} {sid} t={t}"); n += 1
+                # Tesla round 4: the "White dwarf, enlarged, not to scale" note shows with the nebula (fully grown by t=1) and nowhere else
+                neb = pg.evaluate("__stellar.life.neb.g.visible"); wd = any(l["text"].startswith("White dwarf|enlarged") for l in pg.evaluate("__stellar.labelRects()"))
+                if wd and not neb: fails.append(f"{tag} {m} {sid} t={t}: white dwarf note without the nebula on screen")
+                if neb and t == 1.0 and not wd: fails.append(f"{tag} {m} {sid} t={t}: the nebula's white dwarf note is missing")
+                seen_wd[0] += wd
+        if not STAGES and not seen_wd[0]: fails.append(f"{tag}: the white dwarf note never showed")
         for e in errs: fails.append(f"{tag}: page error {e}")
         b.close()
         return n

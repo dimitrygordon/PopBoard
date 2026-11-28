@@ -13,7 +13,7 @@ import { LifeWorld } from "./sl-world.js";
 import { Lanes, SHELF } from "./sl-lanes.js";
 import { uiModel, MASS_TEFF, SPEEDS, PRESETS, GALLERY_TITLE, PIN_TITLE } from "./sl-ui.js";
 import { ZONES, cardComplete, FRAME_WORDS, TICKET, logPos, LOGCLOCK, COMPARE_TEXT } from "./sl-compare.js";
-import { XRPanel, XRP, panelInputAt } from "./sl-xrpanel.js";
+import { XRPanel, XRP, panelInputAt, PANEL_SPAWN } from "./sl-xrpanel.js";
 import { temperatureToSRGB } from "../night-sky/ns-astro.js";
 
 const $ = (id) => document.getElementById(id);
@@ -70,19 +70,18 @@ const D2R = Math.PI / 180;
 const view = { yaw: 14 * D2R, pitch: 16 * D2R, zoom: 1 };
 const ptrs = new Map(); let pinch0 = 0, zoom0 = 1, dragMoved = false, down0 = null;
 canvas.style.touchAction = "none";
-let laneDrag = -1;
 function rayAt(x, y) { const r = canvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((x - r.left) / r.width * 2 - 1, -((y - r.top) / r.height) * 2 + 1), camera); return ray.ray; }
-canvas.addEventListener("pointerdown", (e) => { canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); down0 = [e.clientX, e.clientY]; dragMoved = false; laneDrag = flow && flow.st.screen === "hub" && !renderer.xr.isPresenting ? lanes.pick(rayAt(e.clientX, e.clientY).origin, rayAt(e.clientX, e.clientY).direction) : -1; if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]); zoom0 = view.zoom; } });
+canvas.addEventListener("pointerdown", (e) => { canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); down0 = [e.clientX, e.clientY]; dragMoved = false; if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]); zoom0 = view.zoom; } });
 canvas.addEventListener("pointermove", (e) => {
   const p = ptrs.get(e.pointerId);
   if (!p) { if (lanesLive() && e.pointerType !== "touch") { const rr = rayAt(e.clientX, e.clientY); const h = lanes.pick(rr.origin, rr.direction); lanes.hover = h; canvas.style.cursor = h >= 0 ? "pointer" : ""; } return; }
   if (down0 && Math.hypot(e.clientX - down0[0], e.clientY - down0[1]) > 6) dragMoved = true;
-  if (flow && flow.st.screen === "hub") { if (dragMoved && laneDrag >= 0 && layout.phone) lanes.drag(laneDrag, e.clientX - p[0], lanesView.ppl, layout.w); p[0] = e.clientX; p[1] = e.clientY; return; }   // the shelf faces you: dragging scrolls a lane (phone), it never orbits
+  if (flow && flow.st.screen === "hub") { p[0] = e.clientX; p[1] = e.clientY; return; }   // the shelf faces you: dragging never orbits it
   if (ptrs.size === 1 && dragMoved) { view.yaw -= (e.clientX - p[0]) * 0.006; view.pitch = Math.max(-1.35, Math.min(1.35, view.pitch + (e.clientY - p[1]) * 0.006)); }
   p[0] = e.clientX; p[1] = e.clientY;
   if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch0 > 0) view.zoom = Math.max(0.45, Math.min(2.2, zoom0 * pinch0 / d)); }
 });
-const pup = (e) => { const was = ptrs.has(e.pointerId); ptrs.delete(e.pointerId); pinch0 = 0; if (was && !dragMoved && e.type === "pointerup") tapScene(e.clientX, e.clientY); };
+const pup = (e) => { const was = ptrs.has(e.pointerId); ptrs.delete(e.pointerId); pinch0 = 0; if (was && !dragMoved && e.type === "pointerup") tapScene(e.clientX, e.clientY, e.pointerType); };
 canvas.addEventListener("pointerup", pup); canvas.addEventListener("pointercancel", pup);
 canvas.addEventListener("pointerleave", () => { if (lanes.hover >= 0) { lanes.hover = -1; canvas.style.cursor = ""; } });
 // keyboard: up and down focus a lane (its stage names show), Enter or Space plays it
@@ -91,8 +90,11 @@ addEventListener("keydown", (e) => { if (!lanesLive() || renderer.xr.isPresentin
   else if ((e.key === "Enter" || e.key === " ") && lanes.focus >= 0) { lanes.play(lanes.focus); e.preventDefault(); } });
 canvas.addEventListener("wheel", (e) => { e.preventDefault(); view.zoom = Math.max(0.45, Math.min(2.2, view.zoom * Math.exp(e.deltaY * 0.001))); }, { passive: false });
 const ray = new THREE.Raycaster();
-function tapScene(x, y) {   // hub: tap or click anywhere in a lane to play that life
-  if (!lanesLive()) return; const rr = rayAt(x, y); const i = lanes.pick(rr.origin, rr.direction); if (i >= 0) lanes.play(i);
+function tapScene(x, y, type) {   // hub: click anywhere in a lane to play that life; touch (Leo round 4): the first tap shows its names, the second plays
+  if (!lanesLive()) return; const rr = rayAt(x, y); const i = lanes.pick(rr.origin, rr.direction);
+  if (i < 0) { lanes.focus = -1; return; }
+  if ((layout.phone || type === "touch") && lanes.focus !== i) { lanes.focus = i; return; }
+  lanes.play(i);
 }
 
 // ---------------- page layout: keep the scene centred in the part of the screen the cards leave free ----------------
@@ -413,6 +415,7 @@ function updatePanelGrab(hp) {
 }
 function xrPanelFrame(xc) {
   const hp = new THREE.Vector3(); xc.getWorldPosition(hp); const hq = xc.getWorldQuaternion(new THREE.Quaternion());
+  panel.spawnYaw = lanesLive() ? -PANEL_SPAWN.galleryRightDeg * D2R : 0;   // the gallery panel spawns 35 degrees to the right, still world-locked
   if (!panel.frame(hp, hq)) return;   // waits a few frames for the real viewer pose, then spawns once; never follows the head
   // left thumbstick press: bring the panel back front and centre
   for (let i = 0; i < 2; i++) { const st = xin.ctrl[i]; const src = st && st.source; const gp = src && src.gamepad; const down = !!(src && src.handedness === "left" && gp && gp.buttons[3] && gp.buttons[3].pressed);
@@ -531,14 +534,15 @@ function hubFrame(cam, ph, xr, tanH, vpH, dtReal, qFace) {
   const camW = cam.getWorldPosition(new THREE.Vector3()), o = hub.getWorldPosition(new THREE.Vector3()), ws = world.scale.x;
   const ppw = vpH / (2 * Math.max(1e-6, o.distanceTo(camW)) * tanH);   // px per world unit at the shelf
   const stageU = 0.34 + 3 * 1.42 + 0.62; let U, v, heroPx;
-  hub.position.set(0, xr ? 0.32 / ws : 0, 0);   // headset: the shelf sits a little above the eyes, over the panel that spawns below them
+  hub.position.set(0, xr ? 0.12 / ws : 0, 0);   // headset: the shelf sits just above eye level; the gallery panel spawns off to the right
   if (xr) { U = 140; v = { labW: lanes.labelPx(SHELF.vrNamePx, true) / U + 0.05, sy: 1.25, rK: 1.2 }; heroPx = 300; }
-  else if (ph) { U = SHELF.phoneStarPx / 2 / 0.16; const strip = layout.free ? layout.free.bottom - layout.free.top : layout.h * 0.45;
-    v = { labW: lanes.labelPx(15, true) / U + 0.05, sy: Math.min(1, (strip - 30) / 5.5 / U), rK: 1, left: (-layout.w / 2 + 12) / U }; heroPx = strip * 0.32; }
+  else if (ph) {   // Leo round 4: a name line, then a 300 px row per lane, no sideways scroll; the starting star is 44 px when the strip has room
+    const strip = layout.free ? layout.free.bottom - layout.free.top : layout.h * 0.45, laneH = (strip - 24 - 30) / 5,   /* each lane: its name line (20 px) and its row; 30 px at the bottom so the tapped lane can open for its stage names */ starPx = Math.max(18, Math.min(SHELF.phoneStarPx, (laneH - 24) / 1.4));
+    U = starPx / 0.32; v = { sy: laneH / U, rowW: SHELF.phoneRowPx / U, left: (-layout.w / 2 + 12) / U, nameH: 20 / U, namesH: 30 / U, rs: 0.16, rowR: 0.16 * 1.2, dt: dtReal }; heroPx = strip * 0.32; }
   else { const right = (layout.panel ? layout.panel.left : layout.w) - 16, wpx = Math.min(SHELF.widthFrac * layout.w, right - 30), labPx = lanes.labelPx(SHELF.namePx);
     U = Math.min((wpx - labPx) / stageU, (layout.h - 70 - 24) / (5 * 1.12 + 1.0)) * lanesView.k; v = { labW: labPx / U, sy: 1.12, rK: 1.2, shift: lanesView.shift }; heroPx = layout.h * 0.3; }
   lanes.place(xr ? "xr" : ph ? "phone" : "desk", v); lanesView.ppl = U;
-  const S = U / (ppw * ws); lanesView.top = (2 * v.sy + 0.95) * S;
+  const S = U / (ppw * ws); lanesView.top = (2 * v.sy + (xr ? 1.2 : 0.95)) * S;   // headset: clear of the three-line top label
   lanes.update({ quat: xr ? new THREE.Quaternion() : qFace, S, ppl: U, camW, viewMatrix: cam.matrixWorldInverse, vpH, tanH, time: clock, dt: dtReal, dtReal, calm, xr, phone: ph, heroPx });
   // desktop: the arc and the tilt bring the edges closer, so measure the drawn shelf and settle its size and centre inside the free view
   if (!xr && !ph && !lanes.flying) { camera.updateMatrixWorld(); hub.updateMatrixWorld(true);

@@ -3,6 +3,7 @@
 // star spheres and the journey's shells), warm tan quill arrows between the stages, and text with a soft dark glow. No cards.
 // Hover or point at a lane to bring it forward; click, tap or pinch anywhere in it to fly into its first star and play that life.
 import { PRESETS } from "./sl-ui.js";
+import { filamentShell, SN_LINES } from "./sl-world.js";
 import { MASS_LABEL } from "./sl-data.js";
 
 /** Stage rows. r: drawn radius in lane units (relative within a lane only, like the D17 key); rm: model radius in Suns (texture
@@ -18,7 +19,7 @@ export const LANES = Object.freeze([
 /** D17 arrow ink: #8A5B3A at about 0.57 alpha on white composites to about #BCA28F; on the dark sky we draw the composite. */
 export const LANE_ARROW = Object.freeze({ ink: "#8A5B3A", inkAlpha: 0.57, color: "#BCA28F", flowPeriod: 3.5 });
 export const LANE_NOTE = "Sizes are relative within each lane, not to scale";
-export const SHELF = Object.freeze({ arcDeg: 15, tiltDeg: 8, widthFrac: 0.7, dim: 0.4, push: 0.05, phoneStarPx: 44, namePx: 24, vrNamePx: 56, flySec: 1.25, playAt: 0.8 });
+export const SHELF = Object.freeze({ arcDeg: 15, tiltDeg: 8, widthFrac: 0.7, dim: 0.4, push: 0.05, phoneStarPx: 44, phoneRowPx: 300, namePx: 24, vrNamePx: 56, flySec: 1.25, playAt: 0.8 });
 /** Long stage names wrap at the space nearest the middle, so neighbours never touch (display only; the words stay the same). */
 export const stageLines = (t) => { if (t.length <= 14) return [t]; const mid = t.length / 2; let best = -1; for (let i = 0; i < t.length; i++) if (t[i] === " " && (best < 0 || Math.abs(i - mid) < Math.abs(best - mid))) best = i; return best < 0 ? [t] : [t.slice(0, best), t.slice(best + 1)]; };
 export const laneSub = (m) => { const p = PRESETS.find((x) => x.id === m); return `${MASS_LABEL[m]}, ends as a ${p.fate}`; };
@@ -57,19 +58,31 @@ function textSprite(T, lines, align = "left") {
   sp.center.set(align === "left" ? x0 : 0.5, 0.5); sp.userData = { label: true, lanes: true, text: lines.map((l) => l[0]).join("|"), x0, x1, ph: total / 256, em: lines[0][1] / 256 }; return sp;
 }
 
+/** Phone (Leo round 4): one name line, the name in bold and the rest smaller after it, glow and no plate. */
+function lineSprite(T, name, sub) {
+  const c = document.createElement("canvas"); c.width = 2048; c.height = 128; const g = c.getContext("2d"); g.textBaseline = "middle";
+  const draw = (t, x, px, wt, col) => { g.font = `${wt} ${px}px Inter, -apple-system, system-ui, sans-serif`; g.fillStyle = col; g.shadowColor = "rgba(3,5,18,0.92)"; g.shadowBlur = 18; g.fillText(t, x, 66); g.shadowBlur = 6; g.fillText(t, x, 66); g.shadowBlur = 0; g.fillText(t, x, 66); return g.measureText(t).width; };
+  const w1 = draw(name, 24, 76, 650, "#FFFFFF"), w2 = draw(sub, 24 + w1 + 30, 54, 500, "#C9CEEA");
+  const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.minFilter = T.LinearFilter; tex.generateMipmaps = false;
+  const sp = new T.Sprite(new T.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false })); sp.renderOrder = 42;
+  const x0 = 24 / 2048, x1 = Math.min(1, (24 + w1 + 30 + w2) / 2048); sp.center.set(x0, 0.5);
+  sp.userData = { label: true, lanes: true, text: name + "|" + sub, x0, x1, ph: 0.8, aspect: 16, canvasH: 128 }; return sp;
+}
+
 export class Lanes {
   constructor(T, life, uni) {
     this.T = T; this.life = life; this.uni = uni; this.root = new T.Group(); this.root.name = "life_lanes";
-    this.hover = -1; this.focus = -1; this.fly = null; this.flowT = 0; this.scroll = [0, 0, 0, 0, 0]; this.mode = "desk"; this.onPlay = null;
+    this.hover = -1; this.focus = -1; this.fly = null; this.flowT = 0; this.mode = "desk"; this.onPlay = null;
     this.arrowMat = new T.ShaderMaterial({ vertexShader: ARROW_VERT, fragmentShader: ARROW_FRAG, transparent: true, depthWrite: false, uniforms: { uCol: { value: new T.Color(LANE_ARROW.color) }, uAlpha: { value: 1 }, uFlow: { value: 0 }, uBoilT: uni.uBoilT, uBoil: uni.uBoil } });
     this.lanes = LANES.map((L, i) => { const g = new T.Group(); g.name = "lane_" + L.m; this.root.add(g);
       const p = PRESETS.find((x) => x.id === L.m);
       const label = textSprite(T, [[p.name, 76, 650, "#FFFFFF"], [laneSub(L.m), 50, 500, "#C9CEEA"]]); g.add(label);
-      const sub = laneSub(L.m), cut = sub.indexOf(" ends as a ") + 1;   // phone: the same words, the smaller line wrapped in two so the lane shows more stages
-      const labelP = textSprite(T, [[p.name, 76, 650, "#FFFFFF"], [sub.slice(0, cut + 9).trim(), 54, 500, "#C9CEEA"], [sub.slice(cut + 9).trim(), 54, 500, "#C9CEEA"]]); labelP.visible = false; g.add(labelP);
+      const sub = laneSub(L.m), cut = sub.indexOf(" ends as a ") + 1;
+      const labelX = textSprite(T, [[p.name, 76, 650, "#FFFFFF"], [sub.slice(0, cut + 9).trim(), 54, 500, "#C9CEEA"], [sub.slice(cut + 9).trim(), 54, 500, "#C9CEEA"]]); labelX.visible = false; g.add(labelX);   // headset: the smaller line wraps in two
+      const labelP = lineSprite(T, p.name, sub); labelP.visible = false; g.add(labelP);   // phone: one name line above the row
       const items = L.stages.map((s, j) => { const o = this.mini(s); o.g.name = "stage_" + L.m + "_" + j; g.add(o.g); const nm = textSprite(T, stageLines(s.name).map((t) => [t, 64, 600, "#E6E9F8"]), "center"); g.add(nm); return { s, o, nm, j }; });
       const arrows = items.slice(1).filter((it) => it.s.k !== "pred").map((it, j) => { const m = new T.Mesh(arrowGeometry(T, i * 4 + j), this.arrowMat.clone()); m.material.uniforms = { ...this.arrowMat.uniforms, uAlpha: { value: 1 } }; m.renderOrder = 8; m.frustumCulled = false; m.name = "lane_arrow"; g.add(m); return m; });
-      return { L, g, label: label, labelD: label, labelP, items, arrows, i, a: 1, k: 1 }; });
+      return { L, g, label: label, labelD: label, labelX, labelP, items, arrows, i, a: 1, k: 1 }; });
     this.note = textSprite(T, [[LANE_NOTE, 46, 500, "#C3C9E6"]], "center"); this.root.add(this.note);
   }
   /** One stage object, unit radius (the lane scales it). Painted stand-ins until Angelo's sculpts for these stages arrive. */
@@ -82,12 +95,12 @@ export class Lanes {
       const inner = new T.Mesh(new T.SphereGeometry(0.62, 48, 32), life.shellMat("#4FD8C0", "#7FE8D2", { seed: 1.7, rim: 1.8 })); inner.scale.set(1, 0.86, 1);
       const outer = new T.Mesh(new T.SphereGeometry(1, 48, 32), life.shellMat("#FF5A6A", "#FF7A8E", { seed: 4.2, rim: 2.6 })); outer.scale.set(1.12, 0.86, 1);
       inner.renderOrder = 13; outer.renderOrder = 14; g.add(inner, outer); o.mats.push(inner.material, outer.material); tile(30000, 0.012, 0.13);
-    } else if (s.k === "sn") {   // D17's starburst as a real spiky 3D burst with a warm glow
-      const mat = new T.MeshBasicMaterial({ color: new T.Color("#FFD66E"), transparent: true }); const core = new T.Mesh(new T.IcosahedronGeometry(0.5, 1), mat); g.add(core);
-      const ico = new T.IcosahedronGeometry(1, 0).getAttribute("position"); const seen = new Set(); const cone = new T.ConeGeometry(0.17, 0.62, 10); cone.translate(0, 0.31 + 0.4, 0);
-      for (let v = 0; v < ico.count; v++) { const d = new T.Vector3().fromBufferAttribute(ico, v).normalize(); const key = d.toArray().map((x) => x.toFixed(2)).join(); if (seen.has(key)) continue; seen.add(key);
-        const sp = new T.Mesh(cone, mat); sp.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), d); g.add(sp); }
-      o.basic = [mat]; const b = life.bloomMesh(); g.add(b); o.blooms.push({ b, glow: SN_GLOW, col: [1, 0.9, 0.62], core: 0.5 });
+    } else if (s.k === "sn") {   // Leo round 4: a true-3D stand-in, no rays or spikes: a hollow H-alpha and [O III] filament bubble round a glowing [O III] core shell
+      const fil = new T.LineSegments(filamentShell(T, { seed: 17 + (s.seed || 0), n: 110, steps: 9, r0: 0.84, r1: 1.0 }), new T.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false })); fil.renderOrder = 14;   // normal blend: added together the two lines would wash to white fil.rotation.set(0.4, 0.3, 0.2);
+      const core = new T.Mesh(new T.SphereGeometry(0.55, 40, 28), life.shellMat(SN_LINES.oiii, "#9FF2E2", { seed: 2.1, rim: 1.4 })); core.renderOrder = 12;
+      const edge = new T.Mesh(new T.SphereGeometry(1, 40, 28), life.shellMat(SN_LINES.halpha, "#FF9AA6", { seed: 5.2, rim: 3.0 })); edge.renderOrder = 13;
+      g.add(core, edge, fil); o.mats.push(core.material, edge.material); o.basic = [fil.material];
+      const b = life.bloomMesh(); g.add(b); o.blooms.push({ b, glow: SN_GLOW, col: [1, 0.55, 0.62], core: 0.55, k: 0.5 });
     } else if (s.k === "bh") {
       const sh = new T.Mesh(new T.SphereGeometry(1, 40, 28), new T.MeshBasicMaterial({ color: 0x030308, transparent: true })); sh.renderOrder = 12; g.add(sh); o.basic = [sh.material];
       const b = life.bloomMesh(); b.renderOrder = 13; g.add(b); o.blooms.push({ b, glow: BH_GLOW, col: [1.0, 0.86, 0.68] });
@@ -99,10 +112,11 @@ export class Lanes {
     return o;
   }
   /** Widest lane label in px when its name line is drawn at namePx. */
-  labelPx(namePx, phone = false) { return Math.max(...this.lanes.map((ln) => { const d = (phone ? ln.labelP : ln.labelD).userData; return (d.x1 - d.x0) * 4 * namePx * 256 / 76; })); }
+  labelPx(namePx, wrapped = false) { return Math.max(...this.lanes.map((ln) => { const d = (wrapped ? ln.labelX : ln.labelD).userData; return (d.x1 - d.x0) * 4 * namePx * 256 / 76; })); }
   /** Lane positions for this frame. mode: "desk" | "phone" | "xr"; v: { labW (label column, lane units), sy (lane spacing), rK (radius
    *  scale), left (phone: the lanes' left edge) }. Desktop and headset: centred, on a 15 degree arc; phone: flat, left aligned. */
   place(mode, v) {
+    if (mode === "phone") return this.placePhone(v);
     const T = this.T; this.mode = mode; const ph = mode === "phone"; const dx = ph ? 0.86 : mode === "xr" ? 1.6 : SLOT_DX, gap = 0.34; this.dx = dx;
     const total = v.labW + gap + 3 * dx + 0.62, x0 = ph ? v.left : -total / 2 + (v.shift || 0); this.total = total;
     const arc = ph ? 0 : SHELF.arcDeg * Math.PI / 180, Rc = arc ? total / arc : 0, xc = ph ? 0 : v.shift || 0;
@@ -111,14 +125,30 @@ export class Lanes {
     for (const ln of this.lanes) {
       const rs = ln.L.stages[0].r, kR = (r) => ph ? Math.min(0.19, 0.16 * Math.pow(r / rs, 0.55)) : r * v.rK;   // phone: 44 px starting stars, giants only a little bigger so the lanes stay apart
       const slot0 = x0 + v.labW + gap + kR(rs); const xs = ln.items.map((it) => slot0 + it.j * dx);
-      const wrap = ph || mode === "xr"; ln.label = wrap ? ln.labelP : ln.labelD; ln.labelD.visible = !wrap; ln.labelP.visible = wrap;   // phone and headset: the smaller line wraps in two
-      ln.g.position.set(ph ? this.scroll[ln.i] : 0, (2 - ln.i) * sy, 0); ln.label.position.copy(curve(x0));
+      const wrap = mode === "xr"; ln.label = wrap ? ln.labelX : ln.labelD; ln.labelD.visible = !wrap; ln.labelX.visible = wrap; ln.labelP.visible = false;
+      ln.g.position.set(0, (2 - ln.i) * sy, 0); ln.label.position.copy(curve(x0));
       ln.items.forEach((it, j) => { const r = it.s.k === "pred" ? 0.05 : kR(it.s.r); it.r = r; if (it.s.k === "pred") xs[j] = xs[j - 1] + ln.items[j - 1].r + 0.08;
         it.o.g.position.copy(curve(xs[j])); it.o.g.scale.setScalar(r); it.nmY = -(Math.max(r, 0.12) + 0.05); it.nmX = it.s.k === "pred" ? (ph ? 0.3 : mode === "xr" ? 0.72 : 0.58) : 0; });
       let ai = 0; ln.items.forEach((it, j) => { if (j === 0 || it.s.k === "pred") return; const pr = ln.items[j - 1]; const a = curve(xs[j - 1] + pr.r + 0.08), b = curve(xs[j] - it.r - 0.1);
         const m = ln.arrows[ai++]; const d = b.clone().sub(a); m.position.copy(a); m.scale.set(d.length(), 1, 1); m.quaternion.setFromUnitVectors(new T.Vector3(1, 0, 0), d.normalize()); });
       ln.x0 = x0; ln.x1 = Math.max(xs[3] + ln.items[3].r, xs[2] + ln.items[2].r) + (ln.items[3].s.k === "pred" ? 0.85 : 0.1); ln.contentW = ln.x1 - ln.x0; }
     this.note.position.copy(curve(0)).setY(ph ? 2 * sy + 0.5 * sy : -2 * sy - 1.16); if (ph) this.note.position.x = 0;   // phone: above the lanes, clear of the sheet
+  }
+  /** Phone (Leo round 4): each lane is a name line, then a 300 px row of the four stages, no sideways scroll.
+   *  v: { sy (lane pitch), rowW (300 px), left (name line start), nameH (name line height), namesH (stage names under the open lane), rs (starting star radius), rowR (largest radius), dt }, lane units. */
+  placePhone(v) {
+    const T = this.T; this.mode = "phone"; const sy = v.sy; this.sy = sy; const slot = v.rowW / 4, rowL = -v.rowW / 2, rowY = sy / 2 - v.nameH - v.rowR - 0.03;
+    for (const ln of this.lanes) {
+      ln.label = ln.labelP; ln.labelP.visible = true; ln.labelD.visible = false; ln.labelX.visible = false;
+      const open = this.focus >= 0 && ln.i > this.focus ? v.namesH : 0; ln.dy = (ln.dy || 0) + (open - (ln.dy || 0)) * Math.min(1, (v.dt || 1) * 10);   // the tapped lane opens: the lanes under it slide down to make room for its stage names
+      ln.g.position.set(0, (2 - ln.i) * sy - ln.dy, 0); ln.label.position.set(v.left, sy / 2 - v.nameH / 2, 0);
+      const rs0 = ln.L.stages[0].r, kR = (r) => Math.min(v.rowR, v.rs * Math.pow(r / rs0, 0.55)); const xs = ln.items.map((it) => rowL + (it.j + 0.5) * slot);
+      ln.items.forEach((it, j) => { const pred = it.s.k === "pred"; const r = pred ? slot * 0.95 / 17 : kR(it.s.r); it.r = r; if (pred) xs[j] = xs[j - 1] + ln.items[j - 1].r + 0.06;
+        it.o.g.position.set(xs[j], rowY, 0); it.o.g.scale.setScalar(r); it.nmY = rowY - (Math.max(r, 0.08) + 0.03); it.nmX = pred ? xs[j - 1] + 1.25 * slot - xs[j] : 0; });   // "predicted" sits at the row's right end, clear of the white dwarf's name
+      let ai = 0; ln.items.forEach((it, j) => { if (j === 0 || it.s.k === "pred") return; const pr = ln.items[j - 1]; const a = new T.Vector3(xs[j - 1] + pr.r + 0.05, rowY, 0), b = new T.Vector3(xs[j] - it.r - 0.07, rowY, 0);
+        const m = ln.arrows[ai++]; const d = b.clone().sub(a); m.position.copy(a); m.scale.set(Math.max(0.05, d.length()), 1, 1); m.quaternion.setFromUnitVectors(new T.Vector3(1, 0, 0), d.normalize()); });
+      ln.x0 = Math.min(v.left, rowL); ln.x1 = rowL + v.rowW; ln.contentW = ln.x1 - ln.x0; }
+    this.note.position.set(0, 2.5 * sy + 0.12, 0);
   }
   /** Screen box (px) of the shelf: label left edges, the right end of each lane, the top label and the note. */
   bounds(project) { let L = 1e9, R = -1e9, Tp = 1e9, B = -1e9; const T = this.T, v = new T.Vector3();
@@ -132,8 +162,6 @@ export class Lanes {
     for (const ln of this.lanes) { const yc = ln.g.position.y, xo = ln.g.position.x; if (Math.abs(p.y - yc) <= this.sy * 0.5 && p.x >= ln.x0 + xo - 0.1 && p.x <= ln.x1 + xo + 0.1) return ln.i; }
     return -1;
   }
-  /** Phone: drag a lane sideways (dxPx), kept between its start and its end. */
-  drag(i, dxPx, ppl, wPx) { const ln = this.lanes[i]; if (!ln) return; const min = Math.min(0, (wPx - 24) / ppl - ln.contentW); this.scroll[i] = Math.max(min, Math.min(0, this.scroll[i] + dxPx / ppl)); }
   play(i) { if (this.fly || i < 0) return; this.fly = { i, t: 0, fired: false }; }
   get flying() { return !!this.fly; }
   /** ctx: { quat (shelf facing), S (world units per lane unit before root scale), camW, viewMatrix, vpH, tanH, time, dt, calm, xr, phone, heroPx } */
@@ -159,8 +187,8 @@ export class Lanes {
       // dim: brightness (40 percent for the other lanes while one is hovered); fade: alpha (the fly-in clears everything but its star)
       const dim = ln.a, flown = this.fly && ln.i === hv, fadeLane = fadeAll * (this.fly && !flown ? 1 - fe : 1), fadeText = fadeLane * (this.fly ? 1 - fe : 1);
       const name = ctx.xr ? SHELF.vrNamePx : ctx.phone ? 15 : SHELF.namePx, stagePx = ctx.xr ? 26 : ctx.phone ? 11 : 13;
-      const lh = labPx(name); ln.label.scale.set(lh * 4, lh, 1); ln.label.material.opacity = fadeText * (0.35 + 0.65 * dim); ln.label.visible = fadeText > 0.01;
-      const showNames = ctx.xr || ctx.phone || hv === ln.i;
+      const ud = ln.label.userData, lh = labPx(name) * (ud.canvasH || 256) / 256; ln.label.scale.set(lh * (ud.aspect || 4), lh, 1); ln.label.material.opacity = fadeText * (0.35 + 0.65 * dim); ln.label.visible = fadeText > 0.01;
+      const showNames = ctx.xr || hv === ln.i;   // desktop: hover or focus; phone: the first tap; headset: always
       ln.items.forEach((it, j) => { const first = j === 0; const fa = flown && !first ? fadeLane * (1 - fe) : fadeLane;
         const sh = labPx(stagePx * 76 / 64); it.nm.scale.set(sh * 4, sh, 1); it.nm.position.set(it.o.g.position.x + it.nmX, it.nmY - sh * 0.5 * it.nm.userData.ph, it.o.g.position.z); it.nm.visible = showNames && fadeText > 0.05; it.nm.material.opacity = fadeText * dim;
         this.drawMini(it, ctx, fa, dim, first); });
@@ -174,6 +202,6 @@ export class Lanes {
     for (const t of o.tiles) { const ws = t.g.getWorldScale(new T.Vector3()).x; const pxR = ws * ppw(t.g); t.update(ctx.viewMatrix, ws, pxR, first ? (ctx.calm ? 0 : ctx.time * 4) : 0, a, dim); }
     for (const m of o.mats) m.uniforms.uAlpha.value = a * dim;
     if (o.basic) for (const m of o.basic) m.opacity = a * (o.s.k === "bh" ? 1 : dim);
-    for (const bl of o.blooms) { const ws = o.g.getWorldScale(new T.Vector3()).x; const ctr = o.g.getWorldPosition(new T.Vector3()).applyMatrix4(ctx.viewMatrix); const k = bl.core || 1; this.life.setBloom(bl.b, bl.glow, bl.col, a * dim, ctr, ws * k, ws * k * ppw(o.g), k); }   // the glow starts at the solid core (inside it the shell only darkens)
+    for (const bl of o.blooms) { const ws = o.g.getWorldScale(new T.Vector3()).x; const ctr = o.g.getWorldPosition(new T.Vector3()).applyMatrix4(ctx.viewMatrix); const k = bl.core || 1; this.life.setBloom(bl.b, bl.glow, bl.col, a * dim * (bl.k || 1), ctr, ws * k, ws * k * ppw(o.g), k); }   // the glow starts at the solid core (inside it the shell only darkens)
   }
 }

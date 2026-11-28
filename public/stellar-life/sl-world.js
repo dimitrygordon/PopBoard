@@ -24,6 +24,8 @@ export const FRAME = Object.freeze({ star: [0.42, 0.50], wide: [0.42, 0.50], min
 export const drawnBigger = (x) => x < FRAME.minX;
 /** LOOK-SPEC 3.2 Sun limb darkening, I(mu) = 1 - a(1 - mu) - b(1 - mu)^2 per channel (R, G, B). */
 export const NS_REMNANT = Object.freeze(["Supernova remnant", "far behind, not to scale"]);
+/** Tesla (round 4): the nebula shell is drawn at its true size (SIZES.nebula), so a true-size white dwarf would vanish; this says so. */
+export const WD_NOTE = Object.freeze(["White dwarf", "enlarged, not to scale"]);
 export const STROKE = Object.freeze({ sunContrast: 0.15, rsgInner: [0.03, 0.06, 0.06] });   // Leo round 3: Sun strokes 15% more contrast; RSG inner 30% lifted about 6% toward #F4C081
 export const LIMB_QUAD = Object.freeze({ a: [0.40, 0.47, 0.56], b: [0.12, 0.13, 0.14] });
 /** Star display (LOOK-SPEC 3.2, 3.3, 3.4): exposure in linear light, then the equal film bleed; the bloom shell outside the
@@ -75,6 +77,19 @@ const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t
 const logLerp = (a, b, t) => Math.pow(10, Math.log10(a) + (Math.log10(b) - Math.log10(a)) * clamp(t, 0, 1));
 
 /** Which of Leo's stroke textures a star wears now (by surface temperature, radius and stage). */
+/** Leo round 4: supernova and remnant line colours, H-alpha and [O III]. */
+export const SN_LINES = Object.freeze({ halpha: "#FF6A7C", oiii: "#4FD8C0" });
+/** A hollow shell of wandering filaments on a sphere (radius r0 to r1): line segments with vertex colours, no fill and no
+ *  radial rays, so it reads as a torn 3D bubble from any side. share: the H-alpha share (the rest is [O III]). */
+export function filamentShell(T, { seed = 91, n = 120, steps = 10, r0 = 0.86, r1 = 1.0, share = 0.6, step = 0.05 } = {}) {
+  const pos = [], col = []; let s = seed; const R = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  const ha = hexOf(SN_LINES.halpha), o3 = hexOf(SN_LINES.oiii);
+  for (let f = 0; f < n; f++) { let th = Math.acos(R() * 2 - 1), ph = R() * Math.PI * 2; const c = R() < share ? ha : o3; let prev = null; const dth = (R() - 0.5) * 0.08, dph = step + (R() - 0.5) * step;
+    for (let k = 0; k < steps; k++) { th += dth + (R() - 0.5) * 0.1; ph += dph; const r = r0 + R() * (r1 - r0); const p = [r * Math.sin(th) * Math.cos(ph), r * Math.cos(th), r * Math.sin(th) * Math.sin(ph)];
+      if (prev) { pos.push(...prev, ...p); const fade = 0.55 + 0.45 * Math.sin(Math.PI * k / steps); col.push(...c.map((x) => x * fade), ...c.map((x) => x * fade)); } prev = p; } }
+  const geo = new T.BufferGeometry(); geo.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); geo.setAttribute("color", new T.Float32BufferAttribute(col, 3)); return geo;
+}
+const hexOf = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 export function starTex(teff, R, scene) {
   if (scene === "disk") return "protostar";
   if (teff < 4200 && R > 250) return "rsg";
@@ -422,9 +437,13 @@ export class LifeWorld {
     const fl = quillMesh(T, buildFieldQuills(53), this.uni, 15, true); fl.name = "field_lines"; fl.material.uniforms.uBase.value.setRGB(...hex("#8FA8FF")); fl.material.uniforms.uBase2.value.setRGB(...hex("#C8D8FF")); fl.material.uniforms.uMinW.value = 0.0022;
     axis.add(bn, bs, fl); bn.renderOrder = bs.renderOrder = 16; const anchor = new T.Object3D(); anchor.name = "core_anchor"; g.add(axis, anchor); g.rotation.z = 0.35; this.root.add(g);
     // a faint supernova remnant far behind the neutron star (frame3b), labelled "not to scale"
-    const rem = new T.Mesh(new T.SphereGeometry(1, 48, 32), this.shellMat("#5A4A8A", "#C86A8E", { seed: 6.3, rim: 0.35 })); rem.name = "ns_remnant"; rem.renderOrder = 3; rem.visible = false; this.root.add(rem);
+    // Leo round 4: the remnant is a hollow shell of H-alpha and [O III] filaments with only a faint edge glow, nothing filled in
+    const rem = new T.Group(); rem.name = "ns_remnant"; rem.visible = false; this.root.add(rem);
+    const remFil = new T.LineSegments(filamentShell(T, { seed: 63, n: 170, steps: 12, r0: 0.9, r1: 1.0 }), new T.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.5, blending: T.AdditiveBlending, depthWrite: false })); remFil.name = "remnant_filaments"; remFil.renderOrder = 3;
+    const remRim = new T.Mesh(new T.SphereGeometry(1, 48, 32), this.shellMat(SN_LINES.halpha, SN_LINES.oiii, { seed: 6.3, rim: 3.2 })); remRim.name = "remnant_edge"; remRim.renderOrder = 2; rem.add(remRim, remFil); rem.userData = { fil: remFil, rim: remRim };
     const remlab = this.scenes.label(NS_REMNANT[0], { size: 0.04, plate: true, sub: NS_REMNANT[1] }); remlab.visible = false; remlab.userData.clamp = true; this.root.add(remlab);
-    this.pulsar = { g, axis, beamMat: bm, fl, rem, remlab }; }
+    this.pulsar = { g, axis, beamMat: bm, fl, rem, remlab };
+    const wdlab = this.scenes.label(WD_NOTE[0], { size: 0.04, plate: true, sub: WD_NOTE[1], align: "left" }); wdlab.visible = false; wdlab.userData.clamp = true; this.root.add(wdlab); this.wdlab = wdlab; }
   /** Black hole: a black sphere at the shadow radius (2.6 horizon radii, schematic) with a warm photon ring of rim quills and faint halo quills. */
   buildLens() { const T = this.T; const g = new T.Group(); g.name = "black_hole";
     const shadow = new T.Mesh(new T.SphereGeometry(1, 48, 32), new T.MeshBasicMaterial({ color: 0x000000 })); shadow.name = "shadow"; shadow.renderOrder = 10;
@@ -503,6 +522,8 @@ export class LifeWorld {
       set("cloud_shell", k, ac); set("disk", k, ad); set("jet_n", k, aj); set("jet_s", k, aj); }
     // nebula
     const an = this.ease("neb", look.nebula.a, dt, 0.8); this.neb.g.visible = an > 0.01; this.neb.g.scale.setScalar(u(look.nebula.r)); this.neb.parts.forEach((m, i) => { m.material.uniforms.uAlpha.value = an * [0.8, 0.9, 0.25][i]; });
+    // Tesla round 4: the white dwarf note, only while the nebula is on screen, just right of the (enlarged) white dwarf
+    { const on = an > 0.5 && aStar > 0.5 && !c.xr; this.wdlab.visible = on; if (on) { this.wdlab.position.copy(new T.Vector3(drawn * 1.3 + 0.04, drawn * 0.3, 0).applyQuaternion(q)); this.wdlab.quaternion.copy(q); } }
     // supernova remnant (a ghost for the 40 Sun "explode first" path)
     const as = this.ease("sn", look.sn.a, dt, 0.5); this.rem.g.visible = as > 0.01; this.rem.g.scale.setScalar(u(look.sn.r)); this.rem.shock.material.uniforms.uAlpha.value = as * (look.sn.ghost ? 0.5 : 0.7); this.rem.fil.material.opacity = as * (look.sn.ghost ? 0.35 : 0.9);
     // neutron star (12 km sphere, NS colour #95B1FF with a white-hot core) and its beams
@@ -516,7 +537,7 @@ export class LifeWorld {
       const fu = this.pulsar.fl.material.uniforms; fu.uCtr.value.copy(ctr); fu.uRadV.value = radN; fu.uAlpha.value = ans; }
     // the faint remnant far behind (only with the neutron star on screen): up and to the left, well behind, not to scale
     { const P = this.pulsar, on = ans > 0.01 && look.ns.beams > 0 && !c.xr; P.rem.visible = on; P.remlab.visible = on && ans > 0.5;
-      if (on) { P.rem.position.copy(new T.Vector3(-2.3, 0.75, -3.2).applyQuaternion(q)); P.rem.scale.setScalar(1.25); P.rem.material.uniforms.uAlpha.value = 0.09 * ans;
+      if (on) { P.rem.position.copy(new T.Vector3(-2.3, 0.75, -3.2).applyQuaternion(q)); P.rem.scale.setScalar(1.25); P.rem.rotation.y = (c.time || 0) * (c.calm ? 0 : 0.01); P.rem.userData.fil.material.opacity = 0.55 * ans; P.rem.userData.rim.material.uniforms.uAlpha.value = 0.07 * ans;
         P.remlab.position.copy(new T.Vector3(-0.82, 0.42, 0).applyQuaternion(q)); P.remlab.quaternion.copy(q); } }
     if (ans > 0.01 && drawnBigger(u(SIZES.ns))) chips.push("The neutron star is drawn bigger than scale here. It is only about 24 km across.");
     // black hole lens
@@ -559,6 +580,7 @@ export class LifeWorld {
     for (const [k, h] of Object.entries(this.holders)) if (h.userData.sculpted && k !== "protostar") h.traverse((o) => { if (o.userData.sculpt) o.material.opacity = fades[k]; });
     // pieces far outside the view (or far too small to see) are hidden, so nothing huge sits past the far plane
     for (const o of [this.proto.shell, this.proto.disk, this.neb.g, this.rem.g]) { const k = o.scale.x; if (k > 400 || k < 1e-4) o.visible = false; }
+    if (!this.neb.g.visible) this.wdlab.visible = false;   // the white dwarf note goes with the nebula
     for (const j of this.proto.jets) if (j.scale.y > 400 || j.scale.y < 1e-4) j.visible = false;
     this.radius = clamp(u(look.hero), 0.2, 1); const by = Math.min(Math.max(drawn * 1.04, look.band === "wide" ? 0.5 : 0) + 0.07, 0.62); this.barAt = c.phone ? [-0.34, -0.47] : [0, -by]; this.barMax = c.phone ? 0.24 : 0.3;   // phone: the bar sits in the free lower-left corner of the strip, off the star   // the bar always sits inside the scene region, so it never goes under a card
     this.chips = chips; this.strokes = 0; this.fresh = false;

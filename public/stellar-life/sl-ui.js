@@ -25,7 +25,7 @@ export function uiModel(flow, x = {}) {
   if (st.screen === "hub") {
     M.kicker = st.runs.length ? `Runs so far: ${st.runs.map((m) => MASS_LABEL[m]).join(", ")}` : "Life of a star";
     M.title = st.predict ? "Pick a starting mass" : GALLERY_TITLE;
-    M.masses = PRESETS.map((p) => ({ id: p.id, label: `${p.name}, ${MASS_LABEL[p.id]}`, short: p.short, fate: `Ends as a ${p.fate}`, teff: MASS_TEFF[p.id], on: st.mass === p.id, done: st.runs.includes(p.id) }));
+    // Leo round 4: no preset buttons in the side panel or the headset panel; the life lanes gallery is the only way to pick a preset
     if (st.hubStep === "pick") M.cards = [st.predict ? S.hub[0].caption : GALLERY_TEXT];
     if (st.hubStep === "end") { const a0 = S.hub[1].act[0]; M.cards = [S.hub[1].caption]; M.question = { key: "H-End", head: PREDICT_HEAD, text: S.hub[1].caption, choices: tierChoices(a0.choices, a0.answerBy && a0.answerBy[st.mass], st.tier).map((c) => ({ label: c, picked: st.answers["H-End"] === c })) }; }
     if (st.hubStep === "pins" || st.hubStep === "ready") {
