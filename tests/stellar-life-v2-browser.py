@@ -45,7 +45,7 @@ def check_page(pg, label):
         for j in range(i + 1, len(L)):
             if ov(a, L[j], 2): fails.append(f"{label}: 3D label '{a['text']}' overlaps '{L[j]['text']}'")
         for c in d["cards"]:
-            if ov(a, c, 4): fails.append(f"{label}: 3D label '{a['text']}' sits under {c['t']}")
+            if ov(a, c, 4): fails.append(f"{label}: 3D label '{a['text']}' sits under {c['t']}" + (f" (label {round(a['x'])},{round(a['y'])} {round(a['w'])}x{round(a['h'])}; card {round(c['x'])},{round(c['y'])} {round(c['w'])}x{round(c['h'])})" if os.environ.get("SL_DEBUG") else ""))
     if os.environ.get("SL_DEBUG"): print(label, len(T), "texts", len(L), "labels", [l["text"] for l in L], len(d["cards"]), "cards")
     if pg.evaluate("__stellar.life.fresh") and pg.evaluate("__stellar.flow.st.screen") == "stage": fails.append(f"{label}: the dolly never left its first frame (fresh stayed true)")
     hr = pg.evaluate("window.__stellarHRLabels || []")

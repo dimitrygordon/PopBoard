@@ -477,6 +477,16 @@ function sceneRegion(sc) {
 // ---------------- 3D labels: never smaller than 18 pt (24 px) on desktop, 18 px on phone, 56 px in the headset ----------------
 const lp = new THREE.Vector3(), cp = new THREE.Vector3(), ps = new THREE.Vector3();
 const LABEL_EM = 76 / 256;   // the main line's font size as a share of the label sprite's height
+// after a clamp shift, re-project and scale the move until the label lands where the clamp asked (a few passes)
+function fixShift(o, g, step, sx, sy, dx, dy) {
+  const tot = step.clone(), big = Math.abs(dx) >= Math.abs(dy), want = big ? dx : dy;
+  for (let i = 0; i < 4; i++) {
+    g.updateWorldMatrix(true, true); o.getWorldPosition(lp); sp2.copy(lp).project(camera);
+    const got = big ? (sp2.x + 1) / 2 * layout.w - sx : (1 - sp2.y) / 2 * layout.h - sy;
+    if (Math.abs(want - got) < 1 || Math.abs(got) < 0.5 || got * want < 0) return;
+    const f = Math.min(4, want / got); g.position.addScaledVector(tot, f - 1); tot.multiplyScalar(f);
+  }
+}
 function sizeLabels(cam, xr) {
   let vpH = layout.h, minPx = layout.phone ? 18 : 24, tanH = Math.tan(camera.fov * Math.PI / 360);
   if (xr) { const sub = cam.cameras && cam.cameras[0]; if (sub) { vpH = sub.viewport ? sub.viewport.w : 1800; tanH = 1 / sub.projectionMatrix.elements[5]; } minPx = 56; }
@@ -491,14 +501,15 @@ function sizeLabels(cam, xr) {
     sp2.copy(lp).project(camera); const sx = (sp2.x + 1) / 2 * layout.w, sy = (1 - sp2.y) / 2 * layout.h; if (sp2.z > 1) return;
     const W = o.scale.x * ps.x * ppw, H = o.scale.y * ps.y * ppw, cx = o.center.x;
     const L = sx + (d.x0 - cx) * W, Rr = sx + (d.x1 - cx) * W, hh = H * (d.ph || 0.6) / 2, top = sy - hh, bot = sy + hh;
-    let dx = 0, dy = 0; if (Rr > xMax) dx = xMax - Rr; if (L + dx < 18) dx = 18 - L; if (top < yMin) dy = yMin - top; else if (bot > yMax) dy = yMax - bot;
+    let dx = 0, dy = 0; const xm = d.moveGroup ? layout.w - 8 : xMax; if (Rr > xm) dx = xm - Rr; if (L + dx < 18) dx = 18 - L; if (top < yMin) dy = yMin - top; else if (bot > yMax) dy = yMax - bot;   // xm: the bar is centred under the star, so the side panel (which slides) never pushes it
     if (card && L + dx < card.right + 8 && bot + dy > card.top - 8) { const up = card.top - 8 - bot; const right = card.right + 8 - (L + dx); if (-up < right) dy = up; else dx += right; }
     if (!dx && !dy) return;
-    if (d.moveGroup) { const g = d.moveGroup, sw = new THREE.Vector3(dx / ppw, -dy / ppw, 0).applyQuaternion(lq); g.parent.getWorldQuaternion(wq2).invert(); sw.applyQuaternion(wq2).divide(g.parent.getWorldScale(new THREE.Vector3())); g.position.add(sw); return; }
+    if (d.moveGroup) { const g = d.moveGroup, sw = new THREE.Vector3(dx / ppw, -dy / ppw, 0).applyQuaternion(lq); g.parent.getWorldQuaternion(wq2).invert(); sw.applyQuaternion(wq2).divide(g.parent.getWorldScale(new THREE.Vector3())); g.position.add(sw);
+      fixShift(o, g, sw, sx, sy, dx, dy);
+      return; }
     const shift = new THREE.Vector3(dx / ppw, -dy / ppw, 0).applyQuaternion(lq); o.parent.getWorldQuaternion(wq2).invert(); shift.applyQuaternion(wq2).divide(ps);
     o.position.add(shift);
-    { o.updateWorldMatrix(true, false); o.getWorldPosition(lp); sp2.copy(lp).project(camera); const ax = (sp2.x + 1) / 2 * layout.w - sx, ay = (1 - sp2.y) / 2 * layout.h - sy, big = Math.abs(dx) >= Math.abs(dy), f = big ? (Math.abs(ax) > 0.5 ? dx / ax : 1) : (Math.abs(ay) > 0.5 ? dy / ay : 1);
-      if (f > 0 && Math.abs(f - 1) > 0.02) o.position.addScaledVector(shift, f - 1); }   // one correction step: the px-to-world guess is off when the view is offset or zoomed
+    fixShift(o, o, shift, sx, sy, dx, dy);   // the px-to-world guess is off when the view is offset or zoomed, so measure and correct
     if (d.line) { d.line.setXYZ(d.lineIdx != null ? d.lineIdx : 1, o.position.x, o.position.y, o.position.z); d.line.needsUpdate = true; } });
   // the scale bar keeps the same margin from the bottom edge in every scene (desktop: 7 percent of the height; phone: just above the sheet)
   if (!xr && sbar.visible) {
