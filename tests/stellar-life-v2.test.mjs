@@ -10,7 +10,7 @@ import { createFlow } from "../public/stellar-life/sl-flow.js";
 import { LANES, LANE_ARROW, SHELF, LANE_NOTE, laneSub, stageLines } from "../public/stellar-life/sl-lanes.js";
 import { uiModel, ONLY_CHOICE, PREDICT_HEAD, SPEEDS, PRESETS, GALLERY_TITLE, PREDICT_TOGGLE } from "../public/stellar-life/sl-ui.js";
 import { buildQuillSurface, buildQuillHalo, buildQuillRim, buildQuillWind, buildProminence, buildWisps, QUILL } from "../public/stellar-life/sl-quill.js";
-import { lookFor, bandTarget, springStep, dollyStep, FRAME, AU_RSUN, ORBIT_AU, MODEL_NODES, MODEL_BASE, TEX_STARS, texName, drawnBigger, GLOW, LIMB_QUAD, SIZES } from "../public/stellar-life/sl-world.js";
+import { lookFor, bandTarget, springStep, dollyStep, FRAME, AU_RSUN, ORBIT_AU, MODEL_NODES, MODEL_BASE, TEX_STARS, texName, drawnBigger, GLOW, LIMB_QUAD, SIZES, starTex } from "../public/stellar-life/sl-world.js";
 
 const pub = new URL("../public/", import.meta.url);
 const read = (p) => readFileSync(new URL(p, pub), "utf8");
@@ -158,11 +158,14 @@ test("guided by default (Dimitry, round 14): a gallery preset plays its whole li
 test("LIFE LANES (Leo round 3): five lanes after D17 slide 4, quill arrows in the D17 tan, a curved tilted shelf, no cards", () => {
   assert.deepEqual(LANES.map((l) => l.m), PRESETS.map((p) => p.id), "one lane per preset, 0.2 to 40 Suns, top to bottom");
   assert.deepEqual(LANES.map((l) => l.stages.map((s) => s.name)), [
-    ["red dwarf", "slightly hotter red dwarf", "helium white dwarf", "predicted"],
+    ["red dwarf", "hotter, orange dwarf", "helium white dwarf", "predicted"],
     ["main sequence", "red giant", "planetary nebula", "white dwarf"],
     ["blue-white main sequence", "red giant", "planetary nebula", "white dwarf"],
     ["blue main sequence", "red supergiant", "supernova", "neutron star"],
-    ["blue main sequence", "red supergiant", "supernova", "black hole (most likely)"]]);
+    ["blue main sequence", "yellow supergiant", "supernova or quiet collapse", "black hole (most likely)"]]);
+  // Tesla round 3: stage colours follow the model temperature (tracks.json): 4,206 K orange dwarf, 4,822 K yellow supergiant at 1,057 Suns
+  assert.equal(LANES[0].stages[1].teff, 4206); assert.deepEqual([LANES[4].stages[1].teff, LANES[4].stages[1].rm], [4822, 1057]); assert.equal(LANES[3].stages[1].name, "red supergiant");
+  assert.equal(starTex(4822, 1057, "star"), "sun", "the yellow supergiant takes a bake its blackbody tint can reach"); assert.equal(starTex(3600, 700, "star"), "rsg");
   assert.deepEqual(LANES.map((l) => l.stages.map((s) => s.k).join(",")), ["star,star,wd,pred", "star,star,neb,wd", "star,star,neb,wd", "star,star,sn,ns", "star,star,sn,bh"]);
   for (const l of LANES) { const r = l.stages.map((s) => s.r); assert.ok(r[1] > r[0] || l.m === "0.2", "giants drawn bigger than the starting star (relative within a lane)"); }
   // the D17 arrow ink over white composites to the tan we draw on the dark sky

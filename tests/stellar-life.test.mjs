@@ -78,6 +78,7 @@ test("help level 2 only from the URL; lock stops changes", () => {
 
 test("boundary rules: red supergiant label, shells start at EEP 707, MIST ends", () => {
   assert.equal(typeLabel("15", { phase: 3, logT: 3.55 }), "Red supergiant");
+  assert.equal(typeLabel("40", { phase: 2, logT: Math.log10(4822) }), "Yellow supergiant", "Tesla: 40 Suns peaks as a yellow supergiant (4,822 K at 1,057 Suns)");
   assert.notEqual(typeLabel("15", { phase: 3, logT: 3.61 }), "Red supergiant");
   assert.notEqual(typeLabel("15", { phase: 0, logT: 3.55 }), "Red supergiant");
   assert.ok(isRSG({ phase: 2, logT: 3.59 }) && !isRSG({ phase: 1, logT: 3.59 }));

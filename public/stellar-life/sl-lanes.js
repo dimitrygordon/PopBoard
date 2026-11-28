@@ -6,13 +6,14 @@ import { PRESETS } from "./sl-ui.js";
 import { MASS_LABEL } from "./sl-data.js";
 
 /** Stage rows. r: drawn radius in lane units (relative within a lane only, like the D17 key); rm: model radius in Suns (texture
- *  choice). Words for Tesla: the stage names are D17's own where it has one. */
+ *  choice). teff is the model's: the 0.2 Sun star's hottest point (4,206 K) and the 40 Sun star's biggest point (4,822 K at 1,057 Suns,
+ *  a yellow supergiant in tracks.json) take the blackbody tint for that temperature. Stage names: D17's own where it has one, as Tesla checked them. */
 export const LANES = Object.freeze([
-  { m: "0.2", stages: [{ k: "star", teff: 3229, rm: 0.21, r: 0.13, name: "red dwarf" }, { k: "star", teff: 3700, rm: 0.25, r: 0.14, name: "slightly hotter red dwarf" }, { k: "wd", teff: 9000, r: 0.05, name: "helium white dwarf" }, { k: "pred", r: 0.05, name: "predicted" }] },
+  { m: "0.2", stages: [{ k: "star", teff: 3229, rm: 0.21, r: 0.13, name: "red dwarf" }, { k: "star", teff: 4206, rm: 0.25, r: 0.14, name: "hotter, orange dwarf" }, { k: "wd", teff: 9000, r: 0.05, name: "helium white dwarf" }, { k: "pred", r: 0.05, name: "predicted" }] },
   { m: "1", stages: [{ k: "star", teff: 5772, rm: 0.89, r: 0.15, name: "main sequence" }, { k: "star", teff: 4300, rm: 30, r: 0.34, name: "red giant" }, { k: "neb", r: 0.28, name: "planetary nebula" }, { k: "wd", teff: 25000, r: 0.05, name: "white dwarf" }] },
   { m: "3", stages: [{ k: "star", teff: 12368, rm: 1.6, r: 0.17, name: "blue-white main sequence" }, { k: "star", teff: 4200, rm: 60, r: 0.36, name: "red giant" }, { k: "neb", r: 0.3, name: "planetary nebula" }, { k: "wd", teff: 30000, r: 0.05, name: "white dwarf" }] },
   { m: "15", stages: [{ k: "star", teff: 31293, rm: 4.8, r: 0.19, name: "blue main sequence" }, { k: "star", teff: 3600, rm: 700, r: 0.4, name: "red supergiant" }, { k: "sn", r: 0.33, name: "supernova" }, { k: "ns", teff: 60000, r: 0.045, name: "neutron star" }] },
-  { m: "40", stages: [{ k: "star", teff: 43704, rm: 8, r: 0.22, name: "blue main sequence" }, { k: "star", teff: 3700, rm: 1100, r: 0.43, name: "red supergiant" }, { k: "sn", r: 0.35, name: "supernova" }, { k: "bh", r: 0.075, name: "black hole (most likely)" }] },
+  { m: "40", stages: [{ k: "star", teff: 43704, rm: 8, r: 0.22, name: "blue main sequence" }, { k: "star", teff: 4822, rm: 1057, r: 0.43, name: "yellow supergiant" }, { k: "sn", r: 0.35, name: "supernova or quiet collapse" }, { k: "bh", r: 0.075, name: "black hole (most likely)" }] },
 ]);
 /** D17 arrow ink: #8A5B3A at about 0.57 alpha on white composites to about #BCA28F; on the dark sky we draw the composite. */
 export const LANE_ARROW = Object.freeze({ ink: "#8A5B3A", inkAlpha: 0.57, color: "#BCA28F", flowPeriod: 3.5 });
@@ -113,11 +114,11 @@ export class Lanes {
       const wrap = ph || mode === "xr"; ln.label = wrap ? ln.labelP : ln.labelD; ln.labelD.visible = !wrap; ln.labelP.visible = wrap;   // phone and headset: the smaller line wraps in two
       ln.g.position.set(ph ? this.scroll[ln.i] : 0, (2 - ln.i) * sy, 0); ln.label.position.copy(curve(x0));
       ln.items.forEach((it, j) => { const r = it.s.k === "pred" ? 0.05 : kR(it.s.r); it.r = r; if (it.s.k === "pred") xs[j] = xs[j - 1] + ln.items[j - 1].r + 0.08;
-        it.o.g.position.copy(curve(xs[j])); it.o.g.scale.setScalar(r); it.nmY = -(Math.max(r, 0.12) + 0.05); it.nmX = it.s.k === "pred" ? (ph ? 0.3 : mode === "xr" ? 0.66 : 0.42) : 0; });
+        it.o.g.position.copy(curve(xs[j])); it.o.g.scale.setScalar(r); it.nmY = -(Math.max(r, 0.12) + 0.05); it.nmX = it.s.k === "pred" ? (ph ? 0.3 : mode === "xr" ? 0.72 : 0.58) : 0; });
       let ai = 0; ln.items.forEach((it, j) => { if (j === 0 || it.s.k === "pred") return; const pr = ln.items[j - 1]; const a = curve(xs[j - 1] + pr.r + 0.08), b = curve(xs[j] - it.r - 0.1);
         const m = ln.arrows[ai++]; const d = b.clone().sub(a); m.position.copy(a); m.scale.set(d.length(), 1, 1); m.quaternion.setFromUnitVectors(new T.Vector3(1, 0, 0), d.normalize()); });
       ln.x0 = x0; ln.x1 = Math.max(xs[3] + ln.items[3].r, xs[2] + ln.items[2].r) + (ln.items[3].s.k === "pred" ? 0.85 : 0.1); ln.contentW = ln.x1 - ln.x0; }
-    this.note.position.copy(curve(0)).setY(ph ? 2 * sy + 0.5 * sy : -2 * sy - 0.98); if (ph) this.note.position.x = 0;   // phone: above the lanes, clear of the sheet
+    this.note.position.copy(curve(0)).setY(ph ? 2 * sy + 0.5 * sy : -2 * sy - 1.16); if (ph) this.note.position.x = 0;   // phone: above the lanes, clear of the sheet
   }
   /** Screen box (px) of the shelf: label left edges, the right end of each lane, the top label and the note. */
   bounds(project) { let L = 1e9, R = -1e9, Tp = 1e9, B = -1e9; const T = this.T, v = new T.Vector3();

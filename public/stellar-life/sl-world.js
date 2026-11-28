@@ -78,6 +78,7 @@ const logLerp = (a, b, t) => Math.pow(10, Math.log10(a) + (Math.log10(b) - Math.
 export function starTex(teff, R, scene) {
   if (scene === "disk") return "protostar";
   if (teff < 4200 && R > 250) return "rsg";
+  if (teff >= 4600 && R > 250) return "sun";   // a yellow supergiant (40 Suns peaks at 4,822 K): the orange giant bakes cannot tint up to its colour
   if (teff < 5400 && R > 6) return "rg";
   if (teff > 15000) return "zams15";
   return "sun";
@@ -354,7 +355,7 @@ export class LifeWorld {
     const u = { uA0: { value: p0[0] }, uA1: { value: p0[1] }, uA2: { value: p0[2] }, uB0: { value: p0[0] }, uB1: { value: p0[1] }, uB2: { value: p0[2] }, uW: { value: new T.Vector3(1, 0, 0) }, uMixB: { value: 0 }, uMode: { value: new T.Vector2(0, 0) },
       uKA: { value: new T.Vector3(1, 1, 1) }, uKB: { value: new T.Vector3(1, 1, 1) }, uBase: { value: new T.Color(...base) }, uLimb: { value: new T.Vector3(1, 1, 1) }, uLimbK: { value: 1 }, uAmp: { value: 0.55 }, uBoilT: this.uni.uBoilT, uBoil: this.uni.uBoil,
       uRot: { value: 0 }, uPxR: { value: 100 }, uAlpha: { value: 1 }, uBright: { value: 1 }, uCut: { value: 0 }, uCtr: { value: new T.Vector3() }, uRadV: { value: 1 }, uInside: { value: new T.Color(...base) }, uInk: { value: 1 }, uCore: { value: new T.Color(...hex("#F1F2F7")) }, uCoreOn: { value: 0 },
-      uExpo: { value: teff < 4200 && rModel > 6 ? GLOW.rsg.expo : GLOW.sun.expo }, uCoreK: { value: GLOW.ns.core }, uLdA: { value: new T.Vector3(...LIMB_QUAD.a) }, uLdB: { value: new T.Vector3(...LIMB_QUAD.b) }, uCon: { value: 0 }, uInLift: { value: new T.Vector3() } };
+      uExpo: { value: 1.0 },   /* Tesla round 3: gallery stars show the blackbody colour of their model temperature, so no overexposure toward white */ uCoreK: { value: GLOW.ns.core }, uLdA: { value: new T.Vector3(...LIMB_QUAD.a) }, uLdB: { value: new T.Vector3(...LIMB_QUAD.b) }, uCon: { value: 0 }, uInLift: { value: new T.Vector3() } };
     if (teff < 4600) { u.uLdA.value.set(0.5, 0.5, 0.5); u.uLdB.value.set(0.15, 0.15, 0.15); }
     const mesh = new T.Mesh(new T.SphereGeometry(1, 64, 40), new T.ShaderMaterial({ vertexShader: SPHERE_VERT, fragmentShader: STAR_FRAG, uniforms: u })); mesh.name = "tile_star"; mesh.renderOrder = 10;
     const bloom = this.bloomMesh(); bloom.name = "tile_bloom"; const g = new T.Group(); g.name = "gallery_tile"; g.add(mesh, bloom);
