@@ -13,7 +13,7 @@ import { LifeWorld } from "./sl-world.js";
 import { Lanes, SHELF } from "./sl-lanes.js";
 import { uiModel, MASS_TEFF, SPEEDS, PRESETS, GALLERY_TITLE, PIN_TITLE } from "./sl-ui.js";
 import { ZONES, cardComplete, FRAME_WORDS, TICKET, logPos, LOGCLOCK, COMPARE_TEXT } from "./sl-compare.js";
-import { XRPanel, XRP, panelInputAt, PANEL_SPAWN } from "./sl-xrpanel.js";
+import { XRPanel, XRP, panelInputAt } from "./sl-xrpanel.js";
 import { temperatureToSRGB } from "../night-sky/ns-astro.js";
 
 const $ = (id) => document.getElementById(id);
@@ -415,7 +415,7 @@ function updatePanelGrab(hp) {
 }
 function xrPanelFrame(xc) {
   const hp = new THREE.Vector3(); xc.getWorldPosition(hp); const hq = xc.getWorldQuaternion(new THREE.Quaternion());
-  panel.spawnYaw = lanesLive() ? -PANEL_SPAWN.galleryRightDeg * D2R : 0;   // the gallery panel spawns 35 degrees to the right, still world-locked
+  panel.pose = lanesLive() ? "lectern" : "journey";   // Leo round 5: a lectern under the shelf on the gallery, the journey spawn once a lane is picked
   if (!panel.frame(hp, hq)) return;   // waits a few frames for the real viewer pose, then spawns once; never follows the head
   // left thumbstick press: bring the panel back front and centre
   for (let i = 0; i < 2; i++) { const st = xin.ctrl[i]; const src = st && st.source; const gp = src && src.gamepad; const down = !!(src && src.handedness === "left" && gp && gp.buttons[3] && gp.buttons[3].pressed);
@@ -530,20 +530,21 @@ const sp2 = new THREE.Vector3(), lq = new THREE.Quaternion(), wq2 = new THREE.Qu
 // ---------------- the life lanes shelf, sized in px: desktop about 70 percent of the width (inside the free view), phone with a
 // 44 px starting star and lanes that scroll sideways, headset at a fixed size with 56 px names ----------------
 const lanesView = { ppl: 100, top: 15, k: 1, shift: 0 };
+const SHELF_XR = { lift: 0.8, U: 115 };   // headset gallery: shelf height above the eyes (m) and its scale (px per lane unit at a 1024 px view)
 function hubFrame(cam, ph, xr, tanH, vpH, dtReal, qFace) {
   const camW = cam.getWorldPosition(new THREE.Vector3()), o = hub.getWorldPosition(new THREE.Vector3()), ws = world.scale.x;
   const ppw = vpH / (2 * Math.max(1e-6, o.distanceTo(camW)) * tanH);   // px per world unit at the shelf
   const stageU = 0.34 + 3 * 1.42 + 0.62; let U, v, heroPx;
-  hub.position.set(0, xr ? 0.12 / ws : 0, 0);   // headset: the shelf sits just above eye level; the gallery panel spawns off to the right
-  if (xr) { U = 140; v = { labW: lanes.labelPx(SHELF.vrNamePx, true) / U + 0.05, sy: 1.25, rK: 1.2 }; heroPx = 300; }
+  hub.position.set(0, xr ? SHELF_XR.lift / ws : 0, 0);   // headset: the shelf sits above eye level, fully clear of the lectern panel below it (Leo round 5)
+  if (xr) { U = SHELF_XR.U; v = { labW: lanes.labelPx(SHELF.vrNamePx * SHELF_XR.U / 140, true) / U + 0.05, sy: 1.25, rK: 1.2 }; heroPx = 300; }
   else if (ph) {   // Leo round 4: a name line, then a 300 px row per lane, no sideways scroll; the starting star is 44 px when the strip has room
-    const strip = layout.free ? layout.free.bottom - layout.free.top : layout.h * 0.45, laneH = (strip - 24 - 30) / 5,   /* each lane: its name line (20 px) and its row; 30 px at the bottom so the tapped lane can open for its stage names */ starPx = Math.max(18, Math.min(SHELF.phoneStarPx, (laneH - 24) / 1.4));
+    const strip = layout.free ? layout.free.bottom - layout.free.top : layout.h * 0.45, laneH = (strip - 24 - 30 - SHELF.phoneClearPx) / 5,   /* each lane: its name line (20 px) and its row; 30 px at the bottom so the tapped lane can open for its stage names, and the 40 px the sheet gave back stays clear above it */ starPx = Math.max(18, Math.min(SHELF.phoneStarPx, (laneH - 24) / 1.4));
     U = starPx / 0.32; v = { sy: laneH / U, rowW: SHELF.phoneRowPx / U, left: (-layout.w / 2 + 12) / U, nameH: 20 / U, namesH: 30 / U, rs: 0.16, rowR: 0.16 * 1.2, dt: dtReal }; heroPx = strip * 0.32; }
   else { const right = (layout.panel ? layout.panel.left : layout.w) - 16, wpx = Math.min(SHELF.widthFrac * layout.w, right - 30), labPx = lanes.labelPx(SHELF.namePx);
     U = Math.min((wpx - labPx) / stageU, (layout.h - 70 - 24) / (5 * 1.12 + 1.0)) * lanesView.k; v = { labW: labPx / U, sy: 1.12, rK: 1.2, shift: lanesView.shift }; heroPx = layout.h * 0.3; }
   lanes.place(xr ? "xr" : ph ? "phone" : "desk", v); lanesView.ppl = U;
   const S = U / (ppw * ws); lanesView.top = (2 * v.sy + (xr ? 1.2 : 0.95)) * S;   // headset: clear of the three-line top label
-  lanes.update({ quat: xr ? new THREE.Quaternion() : qFace, S, ppl: U, camW, viewMatrix: cam.matrixWorldInverse, vpH, tanH, time: clock, dt: dtReal, dtReal, calm, xr, phone: ph, heroPx });
+  lanes.update({ xrK: SHELF_XR.U / 140, quat: xr ? new THREE.Quaternion() : qFace, S, ppl: U, camW, viewMatrix: cam.matrixWorldInverse, vpH, tanH, time: clock, dt: dtReal, dtReal, calm, xr, phone: ph, heroPx });
   // desktop: the arc and the tilt bring the edges closer, so measure the drawn shelf and settle its size and centre inside the free view
   if (!xr && !ph && !lanes.flying) { camera.updateMatrixWorld(); hub.updateMatrixWorld(true);
     const proj = (p) => { const d = p.distanceTo(camW), q = p.clone().project(camera); return { x: (q.x + 1) / 2 * layout.w, y: (1 - q.y) / 2 * layout.h, ppw: vpH / (2 * d * tanH) }; };

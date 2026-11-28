@@ -9,7 +9,7 @@
 import { drawHR } from "./sl-hr.js";
 
 export const XRP = { W: 1024, H: 1536, M: 0.8 };
-export const PANEL_SPAWN = { dist: 1.0, below: 0.3, afterFrames: 3, galleryRightDeg: 35 };   // 0.9 to 1.1 m ahead, centre a little below the eyes   // texture px and panel width in metres (1280 px per metre, as Gravity Force)
+export const PANEL_SPAWN = { dist: 1.0, below: 0.3, afterFrames: 3, lectern: { dist: 0.9, below: 0.65, tiltDeg: 30, scale: 0.6 } };   // Leo round 5: on the gallery a lectern below the shelf, about 0.9 m out at waist height, tilted up 30 deg;   // 0.9 to 1.1 m ahead, centre a little below the eyes   // texture px and panel width in metres (1280 px per metre, as Gravity Force)
 const FONT = (px, w = 600) => `${w} ${px}px Inter, -apple-system, system-ui, sans-serif`;
 export const XRL = { pad: 40, hrH: 500, ctlTop: 1536 - 330, tlY: 1536 - 316, tlH: 56, togY: 1536 - 236, btnY: 1536 - 128, btnH: 88 };
 /** Word-wrap that never drops a word. measure(text) returns width in the current font. */
@@ -41,15 +41,19 @@ export class XRPanel {
    *  centre, from the real viewer pose a few frames into the session; after that only a grab (or "bring panel here") moves it. */
   spawnPose(headPos, headQuat) {
     const T = this.T; const f = new T.Vector3(0, 0, -1).applyQuaternion(headQuat); f.y = 0; if (f.lengthSq() < 1e-6) f.set(0, 0, -1); f.normalize();
-    if (this.spawnYaw) f.applyAxisAngle(new T.Vector3(0, 1, 0), this.spawnYaw);   // Leo round 4: on the gallery it spawns off to the right, clear of the shelf
+    if (this.pose === "lectern") {   // Leo round 5 (gallery): centred, about 0.9 m out at waist height, its face tilted up 30 deg toward you, clear under the shelf
+      const L = PANEL_SPAWN.lectern; const pos = headPos.clone().addScaledVector(f, L.dist); pos.y = headPos.y - L.below;
+      const m = new T.Object3D(); m.position.copy(pos); m.lookAt(headPos.x, pos.y, headPos.z); m.rotateX(-L.tiltDeg * Math.PI / 180); return { pos, quat: m.quaternion.clone(), scale: L.scale };
+    }
     const pos = headPos.clone().addScaledVector(f, PANEL_SPAWN.dist); pos.y = headPos.y - PANEL_SPAWN.below;
-    const m = new T.Object3D(); m.position.copy(pos); m.lookAt(headPos.x, headPos.y, headPos.z); return { pos, quat: m.quaternion.clone() };
+    const m = new T.Object3D(); m.position.copy(pos); m.lookAt(headPos.x, headPos.y, headPos.z); return { pos, quat: m.quaternion.clone(), scale: 1 };
   }
   /** Put the panel front and centre now (first spawn, and the "bring panel here" action). */
-  bringHere(headPos, headQuat) { const p = this.spawnPose(headPos, headQuat); this.mesh.position.copy(p.pos); this.mesh.quaternion.copy(p.quat); this.mesh.visible = true; this.spawned = true; this.mesh.updateMatrixWorld(); }
+  bringHere(headPos, headQuat) { const p = this.spawnPose(headPos, headQuat); this.mesh.position.copy(p.pos); this.mesh.quaternion.copy(p.quat); this.mesh.scale.setScalar(p.scale); this.spawnedAs = this.pose || "journey"; this.mesh.visible = true; this.spawned = true; this.mesh.updateMatrixWorld(); }
   /** Once per XR frame. Spawns after the first frames when the viewer pose is real; otherwise it does nothing at all to the panel. */
   frame(headPos, headQuat) {
     this.frames++;
+    if (this.spawned && (this.pose || "journey") !== this.spawnedAs && headPos && headPos.y > 0.3) this.bringHere(headPos, headQuat);   // picking a lane (or going back to the gallery) re-spawns once in that screen's pose; world-locked in between
     if (!this.spawned && this.frames > PANEL_SPAWN.afterFrames && headPos && headPos.y > 0.3) this.bringHere(headPos, headQuat);
     return this.spawned;
   }

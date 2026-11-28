@@ -166,7 +166,7 @@ test("LIFE LANES (Leo round 3): five lanes after D17 slide 4, quill arrows in th
   // Tesla round 3: stage colours follow the model temperature (tracks.json): 4,206 K orange dwarf, 4,822 K yellow supergiant at 1,057 Suns
   assert.equal(LANES[0].stages[1].teff, 4206); assert.deepEqual([LANES[4].stages[1].teff, LANES[4].stages[1].rm], [4822, 1057]); assert.equal(LANES[3].stages[1].name, "red supergiant");
   assert.equal(starTex(4822, 1057, "star"), "sun", "the yellow supergiant takes a bake its blackbody tint can reach"); assert.equal(starTex(3600, 700, "star"), "rsg");
-  assert.deepEqual(LANES.map((l) => l.stages.map((s) => s.k).join(",")), ["star,star,wd,pred", "star,star,neb,wd", "star,star,neb,wd", "star,star,sn,ns", "star,star,sn,bh"]);
+  assert.deepEqual(LANES.map((l) => l.stages.map((s) => s.k).join(",")), ["star,star,wd,pred", "star,star,neb,wd", "star,star,neb,wd", "star,star,sn,ns", "star,star,quiet,bh"]);
   for (const l of LANES) { const r = l.stages.map((s) => s.r); assert.ok(r[1] > r[0] || l.m === "0.2", "giants drawn bigger than the starting star (relative within a lane)"); }
   // the D17 arrow ink over white composites to the tan we draw on the dark sky
   const ink = LANE_ARROW.ink.match(/\w\w/g).map((h) => parseInt(h, 16)), tan = LANE_ARROW.color.match(/\w\w/g).map((h) => parseInt(h, 16));
@@ -186,24 +186,62 @@ test("LIFE LANES (Leo round 3): five lanes after D17 slide 4, quill arrows in th
   assert.match(read("study-stellar-life.html"), /id="slHRToggle" aria-expanded="false"/, "the H-R card starts folded under the shelf");
 });
 
-test("Leo round 4: true-3D supernova and remnant in H-alpha and [O III], phone lanes with no sideways scroll, tap twice to play, headset gallery panel 35 deg right", async () => {
+test("Leo rounds 4 and 5: true-3D supernova and remnant of smooth tapered H-alpha and [O III] arcs, phone lanes with no sideways scroll, tap twice to play", async () => {
   const W = await import("../public/stellar-life/sl-world.js");
   assert.deepEqual({ ...W.SN_LINES }, { halpha: "#FF6A7C", oiii: "#4FD8C0" });
-  const g = W.filamentShell(THREE, { seed: 63, n: 40, steps: 8, r0: 0.9, r1: 1.0 }); const pos = g.getAttribute("position"), col = g.getAttribute("color");
-  assert.equal(pos.count, 40 * 7 * 2, "line segments, one wandering filament per strand"); let rMin = 9, rMax = 0, ha = 0;
-  for (let i = 0; i < pos.count; i++) { const r = Math.hypot(pos.getX(i), pos.getY(i), pos.getZ(i)); rMin = Math.min(rMin, r); rMax = Math.max(rMax, r); if (col.getX(i) > col.getZ(i)) ha++; }
-  assert.ok(rMin >= 0.9 - 1e-6 && rMax <= 1.0 + 1e-6, "a hollow shell: every filament point stays between r0 and r1");
-  assert.ok(ha > 0 && ha < pos.count, "both lines present");
+  const g = W.filamentShell(THREE, { seed: 63, n: 12, samples: 40, r0: 0.9, r1: 1.0 }); const pos = g.getAttribute("position"), col = g.getAttribute("aCol"), side = g.getAttribute("aSide"), at = g.getAttribute("aT");
+  assert.equal(pos.count, 12 * 40 * 2, "a ribbon per filament: two vertices per curve sample"); let ha = 0;
+  for (let i = 0; i < pos.count; i++) { const r = Math.hypot(pos.getX(i), pos.getY(i), pos.getZ(i)); assert.ok(r >= 0.9 * 0.97 && r <= 1.0 * 1.01, "a hollow shell: the curves stay near r0 to r1, got " + r); if (col.getX(i) > col.getZ(i)) ha++; }
+  assert.ok(ha > 0 && ha < pos.count, "both lines present"); assert.ok(side.getX(0) === -1 && side.getX(1) === 1 && at.getX(0) === 0 && at.getX(2 * 40 - 1) === 1);
+  // smooth, not zigzag: along each filament the direction turns only a little from one sample to the next, and arcs are long
+  for (let f = 0; f < 12; f++) { let len = 0, maxTurn = 0; const P = (k) => new THREE.Vector3(pos.getX((f * 40 + k) * 2), pos.getY((f * 40 + k) * 2), pos.getZ((f * 40 + k) * 2));
+    for (let k = 1; k < 40; k++) { const d = P(k).sub(P(k - 1)); len += d.length(); if (k > 1) maxTurn = Math.max(maxTurn, d.angleTo(P(k - 1).sub(P(k - 2)))); }
+    assert.ok(maxTurn < 0.35, "filament " + f + " turns at most 20 deg per step, got " + (maxTurn * 57.3).toFixed(1)); assert.ok(len > 0.9, "a long arc, got " + len.toFixed(2)); }
+  const wsrc = read("stellar-life/sl-world.js");
+  assert.match(wsrc, /taper = pow\(sin\(3\.14159265 \* aT\), 0\.7\)/, "tapered to a point at both ends, like a quill stroke");
+  assert.ok(!/AdditiveBlending/.test(wsrc.slice(wsrc.indexOf("export function filamentMaterial"), wsrc.indexOf("export function filamentMaterial") + 400)), "normal blending stays");
+  assert.match(wsrc, /vec3 c = mix\(uIn, uCol, rim\)/, "the skin is brightest at the limb with a darker interior");
   const src = read("stellar-life/sl-lanes.js"), world = read("stellar-life/sl-world.js"), main = read("stellar-life/sl-main.js"), ui = read("stellar-life/sl-ui.js");
   assert.ok(!/spike|rays?\b/i.test(src.slice(src.indexOf('k === "sn"'), src.indexOf('k === "sn"') + 900).replace(/\/\/.*$/gm, "")), "no radial rays or spikes on the supernova");
   assert.match(world, /rem = new T\.Group\(\)/, "the remnant behind the neutron star is a group: rim shell plus filaments");
   assert.ok(!/M\.masses = PRESETS/.test(ui), "no preset buttons in the side panel");
   assert.equal(SHELF.phoneRowPx, 300); assert.ok(!/lanes\.drag\(|this\.scroll/.test(src + main), "no sideways scroll on phone");
   assert.match(main, /\(layout\.phone \|\| type === "touch"\) && lanes\.focus !== i\) \{ lanes\.focus = i; return; \}/, "the first tap shows the names, the second plays");
-  assert.equal(PANEL_SPAWN.galleryRightDeg, 35); assert.match(main, /panel\.spawnYaw = lanesLive\(\) \? -PANEL_SPAWN\.galleryRightDeg \* D2R : 0/);
-  // the panel spawn turns 35 deg to the right of the head, world-locked
-  const p = new XRPanel(THREE); p.spawnYaw = -35 * Math.PI / 180; const pose = p.spawnPose(new THREE.Vector3(0, 1.6, 0), new THREE.Quaternion());
-  const ang = Math.atan2(pose.pos.x, -pose.pos.z) * 180 / Math.PI; assert.ok(Math.abs(ang - 35) < 0.5, "35 deg right, got " + ang);
+});
+
+test("Leo round 5: the headset gallery panel is a lectern below the shelf (centred, 0.9 m, waist height, tilted up 30 deg); a picked lane brings back the journey spawn; world-locked", () => {
+  const main = read("stellar-life/sl-main.js"); assert.match(main, /panel\.pose = lanesLive\(\) \? "lectern" : "journey"/);
+  const head = new THREE.Vector3(0, 1.6, 0), hq = new THREE.Quaternion(); const p = new XRPanel(THREE); p.pose = "lectern"; const L = p.spawnPose(head, hq);
+  assert.ok(Math.abs(L.pos.x) < 1e-6 && Math.abs(-L.pos.z - 0.9) < 1e-6, "centred, 0.9 m out"); assert.ok(Math.abs(L.pos.y - 0.95) < 1e-6, "waist height for a 1.6 m eye");
+  const n = new THREE.Vector3(0, 0, 1).applyQuaternion(L.quat); assert.ok(Math.abs(Math.asin(n.y) * 180 / Math.PI - 30) < 0.5 && n.z > 0, "faces you, tilted up 30 deg");
+  const top = new THREE.Vector3(0, XRP.M * 1.5 / 2 + 0.05, 0).multiplyScalar(L.scale).applyQuaternion(L.quat).add(L.pos); assert.ok(top.y < head.y - 0.15, "its top edge (with the handle) stays well under the eyes, under the shelf");
+  p.bringHere(head, hq); assert.equal(p.mesh.position.z.toFixed(3), (-0.9).toFixed(3));
+  for (let i = 0; i < 5; i++) p.frame(new THREE.Vector3(0.3, 1.6, 0.2), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.5));
+  assert.equal(p.mesh.position.z.toFixed(3), (-0.9).toFixed(3), "world-locked: head moves do not move it");
+  p.pose = "journey"; p.frame(head, hq); const J = new XRPanel(THREE).spawnPose(head, hq);
+  assert.ok(p.mesh.position.distanceTo(J.pos) < 1e-6 && p.mesh.scale.x === 1, "a picked lane re-spawns once in the journey pose");
+  p.frame(new THREE.Vector3(0.5, 1.6, 0), hq); assert.ok(p.mesh.position.distanceTo(J.pos) < 1e-6, "then stays put");
+});
+
+test("Tesla ruling (b): 40 Suns stage 3 keeps the name 'supernova or quiet collapse' from one source; the star fades and shrinks to the dark disk inside a ghost shell dimmer than the 15 Sun supernova", async () => {
+  const W = await import("../public/stellar-life/sl-world.js"); const { Lanes } = await import("../public/stellar-life/sl-lanes.js");
+  assert.equal(W.STAGE_40_COLLAPSE.name, "supernova or quiet collapse"); assert.equal(LANES[4].stages[2].name, W.STAGE_40_COLLAPSE.name); assert.equal(LANES[4].stages[2].k, "quiet");
+  assert.ok(W.SN_GHOST >= 0.25 && W.SN_GHOST <= 0.30);
+  const tile = () => ({ g: new THREE.Group(), mesh: { material: {} }, update() {} }); const life = { tileStar: () => tile(), shellMat: () => new THREE.ShaderMaterial({ uniforms: { uAlpha: { value: 1 } } }), bloomMesh: () => new THREE.Object3D(), setBloom() {} };
+  const lanes = new Lanes(THREE, life, { uBoilT: { value: 0 }, uBoil: { value: 0 } }); const ctx = { camW: new THREE.Vector3(0, 0, 10), vpH: 800, tanH: 0.5, viewMatrix: new THREE.Matrix4(), calm: true, time: 0 };
+  const sn = lanes.lanes[3].items[2], q = lanes.lanes[4].items[2]; lanes.drawMini(sn, ctx, 1, 1, false); lanes.drawMini(q, ctx, 1, 1, false);
+  // mean opacity over the disc: skin 0.32 + 0.6 * 0.149 * limb (the area mean of (1 - mu)^2.2 is 0.149); filaments: their alpha
+  const skinMean = (m) => m.uniforms.uAlpha.value * (0.32 + 0.6 * 0.149 * m.uniforms.uLimb.value); const [s15, f15] = sn.o.mats, [s40, f40] = q.o.mats;
+  const rs = skinMean(s40) / skinMean(s15), rf = f40.uniforms.uAlpha.value / f15.uniforms.uAlpha.value;
+  assert.ok(rs >= 0.25 && rs <= 0.30 && rf >= 0.25 && rf <= 0.30, `the 40 Sun shell is a ghost at 25 to 30 percent of the 15 Sun one (skin ${rs.toFixed(3)}, filaments ${rf.toFixed(3)})`);
+  assert.equal(s40.uniforms.uLimb.value, 0, "no bright limb on the ghost"); assert.equal(s15.uniforms.uLimb.value, 1);
+  assert.ok(q.o.tiles[0].g.scale.x < 0.8 * 0.5 && q.o.tileDim < 0.5, "held at Calm lines mid-collapse: the star has shrunk and faded");
+  // the journey (V5 "two paths"): the same ghost share, limb off, the star shrinking toward the black hole
+  const w = read("stellar-life/sl-world.js"); assert.match(w, /su\.uLimbK\.value = 1 - gh; su\.uAlpha\.value = as \* 0\.7 \* \(gh \? SN_GHOST \* GHOST_FLAT : 1\); this\.rem\.fil\.material\.uniforms\.uAlpha\.value = as \* 0\.9 \* \(gh \? SN_GHOST : 1\)/);
+  const f = started("40"); answerAll(f); const i5 = f.st.stages.findIndex((x) => x.scene === "twopaths"); f.enter(i5); answerAll(f);
+  const at = (t) => { f.setT(t); return lookFor(f.view(), "40", f.st); }; const a = at(0.05), b = at(0.5), c = at(0.98);
+  assert.ok(b.star.R < a.star.R * 0.7 && c.star.R < a.star.R * 0.2 && c.star.a < 0.1, "the star fades and shrinks");
+  assert.ok(b.sn.ghost === 1 && b.sn.a > 0.9 && b.sn.r > a.sn.r, "while the ghost shell expands round it"); assert.ok(c.bh.a > 0.9, "down to the dark disk");
 });
 
 test("Tesla round 4: the nebula keeps its true size and the enlarged white dwarf says so, only while the nebula is on screen", async () => {

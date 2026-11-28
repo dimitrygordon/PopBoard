@@ -3,7 +3,7 @@
 // star spheres and the journey's shells), warm tan quill arrows between the stages, and text with a soft dark glow. No cards.
 // Hover or point at a lane to bring it forward; click, tap or pinch anywhere in it to fly into its first star and play that life.
 import { PRESETS } from "./sl-ui.js";
-import { filamentShell, SN_LINES } from "./sl-world.js";
+import { filamentShell, filamentMaterial, skinMaterial, SN_LINES, SN_GHOST, STAGE_40_COLLAPSE } from "./sl-world.js";
 import { MASS_LABEL } from "./sl-data.js";
 
 /** Stage rows. r: drawn radius in lane units (relative within a lane only, like the D17 key); rm: model radius in Suns (texture
@@ -14,18 +14,20 @@ export const LANES = Object.freeze([
   { m: "1", stages: [{ k: "star", teff: 5772, rm: 0.89, r: 0.15, name: "main sequence" }, { k: "star", teff: 4300, rm: 30, r: 0.34, name: "red giant" }, { k: "neb", r: 0.28, name: "planetary nebula" }, { k: "wd", teff: 25000, r: 0.05, name: "white dwarf" }] },
   { m: "3", stages: [{ k: "star", teff: 12368, rm: 1.6, r: 0.17, name: "blue-white main sequence" }, { k: "star", teff: 4200, rm: 60, r: 0.36, name: "red giant" }, { k: "neb", r: 0.3, name: "planetary nebula" }, { k: "wd", teff: 30000, r: 0.05, name: "white dwarf" }] },
   { m: "15", stages: [{ k: "star", teff: 31293, rm: 4.8, r: 0.19, name: "blue main sequence" }, { k: "star", teff: 3600, rm: 700, r: 0.4, name: "red supergiant" }, { k: "sn", r: 0.33, name: "supernova" }, { k: "ns", teff: 60000, r: 0.045, name: "neutron star" }] },
-  { m: "40", stages: [{ k: "star", teff: 43704, rm: 8, r: 0.22, name: "blue main sequence" }, { k: "star", teff: 4822, rm: 1057, r: 0.43, name: "yellow supergiant" }, { k: "sn", r: 0.35, name: "supernova or quiet collapse" }, { k: "bh", r: 0.075, name: "black hole (most likely)" }] },
+  { m: "40", stages: [{ k: "star", teff: 43704, rm: 8, r: 0.22, name: "blue main sequence" }, { k: "star", teff: 4822, rm: 1057, r: 0.43, name: "yellow supergiant" }, { k: STAGE_40_COLLAPSE.art, r: 0.35, name: STAGE_40_COLLAPSE.name }, { k: "bh", r: 0.075, name: "black hole (most likely)" }] },
 ]);
 /** D17 arrow ink: #8A5B3A at about 0.57 alpha on white composites to about #BCA28F; on the dark sky we draw the composite. */
 export const LANE_ARROW = Object.freeze({ ink: "#8A5B3A", inkAlpha: 0.57, color: "#BCA28F", flowPeriod: 3.5 });
 export const LANE_NOTE = "Sizes are relative within each lane, not to scale";
-export const SHELF = Object.freeze({ arcDeg: 15, tiltDeg: 8, widthFrac: 0.7, dim: 0.4, push: 0.05, phoneStarPx: 44, phoneRowPx: 300, namePx: 24, vrNamePx: 56, flySec: 1.25, playAt: 0.8 });
+export const SHELF = Object.freeze({ arcDeg: 15, tiltDeg: 8, widthFrac: 0.7, dim: 0.4, push: 0.05, phoneStarPx: 44, phoneRowPx: 300, phoneClearPx: 40, namePx: 24, vrNamePx: 56, flySec: 1.25, playAt: 0.8 });
 /** Long stage names wrap at the space nearest the middle, so neighbours never touch (display only; the words stay the same). */
 export const stageLines = (t) => { if (t.length <= 14) return [t]; const mid = t.length / 2; let best = -1; for (let i = 0; i < t.length; i++) if (t[i] === " " && (best < 0 || Math.abs(i - mid) < Math.abs(best - mid))) best = i; return best < 0 ? [t] : [t.slice(0, best), t.slice(best + 1)]; };
 export const laneSub = (m) => { const p = PRESETS.find((x) => x.id === m); return `${MASS_LABEL[m]}, ends as a ${p.fate}`; };
 
 const SN_GLOW = Object.freeze({ mode: 0, s: [0.12, 0.4, 1.0, 1.7], w: [0.32, 0.26, 0.16, 0.07], fade: 0.7, ext: 3.4 });   // the D17 burst's soft warm disc, sized to the burst
 const BH_GLOW = Object.freeze({ mode: 0, s: [0.05, 0.14, 0.35, 0.7], w: [0.3, 0.12, 0.04, 0], fade: 0.6, ext: 1.8 });
+/** Skin with the limb off: mean opacity 0.32 instead of 0.32 + 0.6 * 0.149 (the area mean of (1 - mu)^2.2), so the ghost skin is raised by this much. */
+const SKIN_FLAT = (0.32 + 0.6 * 0.149) / 0.32;
 const SLOT_DX = 1.42;   // desktop and headset: stage slot spacing in lane units (the label column is measured)
 const ARROW_VERT = `attribute float aT; attribute vec3 aDir; uniform float uBoilT; uniform float uBoil; varying float vT; varying float vSide;
 float h1(float n) { return fract(sin(n) * 43758.5453); }
@@ -95,12 +97,22 @@ export class Lanes {
       const inner = new T.Mesh(new T.SphereGeometry(0.62, 48, 32), life.shellMat("#4FD8C0", "#7FE8D2", { seed: 1.7, rim: 1.8 })); inner.scale.set(1, 0.86, 1);
       const outer = new T.Mesh(new T.SphereGeometry(1, 48, 32), life.shellMat("#FF5A6A", "#FF7A8E", { seed: 4.2, rim: 2.6 })); outer.scale.set(1.12, 0.86, 1);
       inner.renderOrder = 13; outer.renderOrder = 14; g.add(inner, outer); o.mats.push(inner.material, outer.material); tile(30000, 0.012, 0.13);
-    } else if (s.k === "sn") {   // Leo round 4: a true-3D stand-in, no rays or spikes: a hollow H-alpha and [O III] filament bubble round a glowing [O III] core shell
-      const fil = new T.LineSegments(filamentShell(T, { seed: 17 + (s.seed || 0), n: 110, steps: 9, r0: 0.84, r1: 1.0 }), new T.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false })); fil.renderOrder = 14;   // normal blend: added together the two lines would wash to white fil.rotation.set(0.4, 0.3, 0.2);
-      const core = new T.Mesh(new T.SphereGeometry(0.55, 40, 28), life.shellMat(SN_LINES.oiii, "#9FF2E2", { seed: 2.1, rim: 1.4 })); core.renderOrder = 12;
-      const edge = new T.Mesh(new T.SphereGeometry(1, 40, 28), life.shellMat(SN_LINES.halpha, "#FF9AA6", { seed: 5.2, rim: 3.0 })); edge.renderOrder = 13;
-      g.add(core, edge, fil); o.mats.push(core.material, edge.material); o.basic = [fil.material];
-      const b = life.bloomMesh(); g.add(b); o.blooms.push({ b, glow: SN_GLOW, col: [1, 0.55, 0.62], core: 0.55, k: 0.5 });
+    } else if (s.k === "sn") {   // Leo round 5: smooth tapered H-alpha and [O III] arcs over a soft skin that is brightest at the limb, darker inside; no rays or spikes
+      const skin = new T.Mesh(new T.SphereGeometry(1, 40, 28), skinMaterial(T, SN_LINES.halpha, "#2E2A4A")); skin.renderOrder = 12;
+      const fil = new T.Mesh(filamentShell(T, { seed: 17 + (s.seed || 0), n: 16, share: 0.5, r0: 0.9, r1: 1.0, arc: [1.4, 2.4] }), filamentMaterial(T, 0.03)); fil.renderOrder = 14; fil.rotation.set(0.4, 0.3, 0.2); fil.frustumCulled = false;
+      g.add(skin, fil); o.mats.push(skin.material, fil.material);
+      const b = life.bloomMesh(); g.add(b); o.blooms.push({ b, glow: SN_GLOW, col: [1, 0.55, 0.62], core: 0.9, k: 0.35 });
+    } else if (s.k === "quiet") {   // Tesla ruling (b), 40 Suns: the star fades and shrinks to the dark disk while a faint ghost shell expands round it (loops; Calm lines holds it)
+      const t = tile(4822, 1057, 0.8);
+      const disk = new T.Mesh(new T.SphereGeometry(0.22, 32, 20), new T.MeshBasicMaterial({ color: 0x030308, transparent: true, opacity: 0 })); disk.renderOrder = 15;
+      const ghost = new T.Group(); const skin = new T.Mesh(new T.SphereGeometry(1, 40, 28), skinMaterial(T, SN_LINES.halpha, "#1A1030", 0)); skin.renderOrder = 12;
+      const fil = new T.Mesh(filamentShell(T, { seed: 29, n: 16, r0: 0.9, r1: 1.0, arc: [1.4, 2.4] }), filamentMaterial(T, 0.03)); fil.renderOrder = 14; fil.rotation.set(0.2, 0.5, 0.1); fil.frustumCulled = false;
+      ghost.add(skin, fil); g.add(ghost, disk); o.mats.push(skin.material, fil.material);
+      skin.material.userData.k = SN_GHOST * SKIN_FLAT; fil.material.userData.k = SN_GHOST;   // the same share of the 15 Sun supernova's opacity, and no bright limb
+      o.ghost = { skin: skin.material, fil: fil.material };
+      o.anim = (p) => { const sm = (a, b, x) => { const v = Math.min(1, Math.max(0, (x - a) / (b - a))); return v * v * (3 - 2 * v); };
+        t.g.scale.setScalar(0.8 * (1 - 0.8 * sm(0.05, 0.8, p))); o.tileDim = 1 - 0.85 * sm(0.1, 0.8, p); disk.material.opacity = sm(0.55, 0.85, p) * (o.a || 1);
+        ghost.scale.setScalar(0.45 + 0.55 * sm(0, 0.9, p)); o.ghostK = sm(0, 0.15, p) * (1 - sm(0.9, 1, p)); };
     } else if (s.k === "bh") {
       const sh = new T.Mesh(new T.SphereGeometry(1, 40, 28), new T.MeshBasicMaterial({ color: 0x030308, transparent: true })); sh.renderOrder = 12; g.add(sh); o.basic = [sh.material];
       const b = life.bloomMesh(); b.renderOrder = 13; g.add(b); o.blooms.push({ b, glow: BH_GLOW, col: [1.0, 0.86, 0.68] });
@@ -186,21 +198,22 @@ export class Lanes {
       ln.g.scale.setScalar(ln.k); ln.g.position.z = (ln.k - 1) * 6;
       // dim: brightness (40 percent for the other lanes while one is hovered); fade: alpha (the fly-in clears everything but its star)
       const dim = ln.a, flown = this.fly && ln.i === hv, fadeLane = fadeAll * (this.fly && !flown ? 1 - fe : 1), fadeText = fadeLane * (this.fly ? 1 - fe : 1);
-      const name = ctx.xr ? SHELF.vrNamePx : ctx.phone ? 15 : SHELF.namePx, stagePx = ctx.xr ? 26 : ctx.phone ? 11 : 13;
+      const xk = ctx.xrK || 1, name = ctx.xr ? SHELF.vrNamePx * xk : ctx.phone ? 15 : SHELF.namePx, stagePx = ctx.xr ? 26 * xk : ctx.phone ? 11 : 13;   // headset text keeps its size relative to the shelf
       const ud = ln.label.userData, lh = labPx(name) * (ud.canvasH || 256) / 256; ln.label.scale.set(lh * (ud.aspect || 4), lh, 1); ln.label.material.opacity = fadeText * (0.35 + 0.65 * dim); ln.label.visible = fadeText > 0.01;
       const showNames = ctx.xr || hv === ln.i;   // desktop: hover or focus; phone: the first tap; headset: always
       ln.items.forEach((it, j) => { const first = j === 0; const fa = flown && !first ? fadeLane * (1 - fe) : fadeLane;
         const sh = labPx(stagePx * 76 / 64); it.nm.scale.set(sh * 4, sh, 1); it.nm.position.set(it.o.g.position.x + it.nmX, it.nmY - sh * 0.5 * it.nm.userData.ph, it.o.g.position.z); it.nm.visible = showNames && fadeText > 0.05; it.nm.material.opacity = fadeText * dim;
         this.drawMini(it, ctx, fa, dim, first); });
       ln.arrows.forEach((m) => { m.material.uniforms.uAlpha.value = fadeText * dim; m.visible = m.material.uniforms.uAlpha.value > 0.01; }); }
-    const nh = labPx(ctx.xr ? 30 : ctx.phone ? 12 : 15) * 76 / 46; this.note.scale.set(nh * 4, nh, 1); this.note.material.opacity = 0.9 * fadeAll * (1 - fe);
+    const nh = labPx(ctx.xr ? 30 * (ctx.xrK || 1) : ctx.phone ? 12 : 15) * 76 / 46; this.note.scale.set(nh * 4, nh, 1); this.note.material.opacity = 0.9 * fadeAll * (1 - fe);
   }
   drawMini(it, ctx, a, dim, first) {
     const T = this.T, o = it.o; o.g.visible = a > 0.01; if (!o.g.visible) return;
     const wp = new T.Vector3(); const dist = (obj) => Math.max(1e-6, obj.getWorldPosition(wp).distanceTo(ctx.camW));
     const ppw = (obj) => ctx.vpH / (2 * dist(obj) * ctx.tanH);
-    for (const t of o.tiles) { const ws = t.g.getWorldScale(new T.Vector3()).x; const pxR = ws * ppw(t.g); t.update(ctx.viewMatrix, ws, pxR, first ? (ctx.calm ? 0 : ctx.time * 4) : 0, a, dim); }
-    for (const m of o.mats) m.uniforms.uAlpha.value = a * dim;
+    if (o.anim) { o.a = a; o.anim(ctx.calm ? 0.6 : (ctx.time * 0.22) % 1); }
+    for (const t of o.tiles) { const ws = t.g.getWorldScale(new T.Vector3()).x; const pxR = ws * ppw(t.g); t.update(ctx.viewMatrix, ws, pxR, first ? (ctx.calm ? 0 : ctx.time * 4) : 0, a, dim * (o.tileDim ?? 1)); }
+    for (const m of o.mats) m.uniforms.uAlpha.value = a * dim * (m.userData.k ?? 1) * (o.ghost && (m === o.ghost.skin || m === o.ghost.fil) ? o.ghostK : 1);
     if (o.basic) for (const m of o.basic) m.opacity = a * (o.s.k === "bh" ? 1 : dim);
     for (const bl of o.blooms) { const ws = o.g.getWorldScale(new T.Vector3()).x; const ctr = o.g.getWorldPosition(new T.Vector3()).applyMatrix4(ctx.viewMatrix); const k = bl.core || 1; this.life.setBloom(bl.b, bl.glow, bl.col, a * dim * (bl.k || 1), ctr, ws * k, ws * k * ppw(o.g), k); }   // the glow starts at the solid core (inside it the shell only darkens)
   }
