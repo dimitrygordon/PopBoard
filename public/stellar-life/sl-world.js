@@ -43,9 +43,9 @@ export const GLOW = Object.freeze({
 // and stay until a model loads. A file is only fetched when tex/manifest.json lists it under "models" (so the
 // hosted page never asks for a GLB that is not there, and the placeholder keeps rendering until Dimitry OKs hosting it).
 export const MODEL_BASE = "models/";
-export const MODEL_FILES = Object.freeze({ protostar: "protostar.glb" });
+export const MODEL_FILES = Object.freeze({ protostar: "protostar.glb", planetary_nebula: "planetary_nebula.glb" });   // Angelo protostar v3.6, planetary nebula v6.1
 // Angelo's boil atlases: three painted poses swapped at 8 fps (p1, p2, p3, p2, ...); p1 is the Calm lines hold
-export const MODEL_ATLAS = Object.freeze({ protostar: ["protostar_atlas_p1.webp", "protostar_atlas_p2.webp", "protostar_atlas_p3.webp"] });
+export const MODEL_ATLAS = Object.freeze({ protostar: ["protostar_atlas_p1.webp", "protostar_atlas_p2.webp", "protostar_atlas_p3.webp"], planetary_nebula: ["planetary_nebula_atlas_p1.webp", "planetary_nebula_atlas_p2.webp", "planetary_nebula_atlas_p3.webp"] });
 export const PROTO_SCALE = Object.freeze({ cloud: 1.6, disk: 1.0 });   // Angelo v3.6: unit = outer disk radius; the cloud reaches about 1.6
 export const MODEL_NODES = Object.freeze({
   protostar: ["cloud_shell", "disk", "jet_n", "jet_s", "core_anchor"],
@@ -372,6 +372,7 @@ export class LifeWorld {
    *  size and fade), and the placeholder's own surface is hidden. Nodes are authored at unit radius about core_anchor. */
   attachModel(name, scene) {
     if (name === "protostar") return this.attachProtostar(scene);
+    if (name === "planetary_nebula") return this.attachNebula(scene);
     const holder = this.holders[name]; if (!holder) return 0; let n = 0;
     for (const node of MODEL_NODES[name]) { if (node === "core_anchor" || node === "spin_axis") continue; const src = scene.getObjectByName(node), dst = holder.getObjectByName(node); if (!src || !dst) continue;
       const c = src.clone(true); c.position.set(0, 0, 0); c.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.toneMapped = false; o.material.transparent = true; o.material.depthWrite = false; o.userData.sculpt = true; } });
@@ -392,6 +393,20 @@ export class LifeWorld {
     P.shell.children.forEach((m) => { m.material.visible = false; }); P.disk.material.visible = false; P.jetMat.visible = false;
     const L = new T.TextureLoader(); P.atlas = MODEL_ATLAS.protostar.map((f) => { const t = L.load(new URL(MODEL_BASE + f, this.base).href); t.flipY = false; t.colorSpace = T.SRGBColorSpace; return t; });
     P.g.userData.sculpted = true; return Object.keys(P.sculpt).length;
+  }
+  /** Angelo's planetary nebula (v6.1): shell_inner, shell_outer, halo and the core_anchor children, all at one scale (unit = the
+   *  mid-outer radius, our nebula radius). pn_additive draws additive with no depth write (so teal over red reads pink-white, never
+   *  muddy); pn_core is a normal blend. Our white dwarf sphere stays at core_anchor; the placeholder shells hide. */
+  attachNebula(scene) {
+    const T = this.T, N = this.neb; const hold = new T.Group(); hold.name = "planetary_nebula_sculpt"; N.g.add(hold); const mats = [];
+    for (const node of ["shell_inner", "shell_outer", "halo", "core_anchor"]) { const src = scene.getObjectByName(node); if (!src) continue; const c = src.clone(true); c.position.set(0, 0, 0);
+      c.traverse((o) => { if (!o.isMesh) return; const m = o.material.clone(); m.toneMapped = false; m.transparent = true; m.depthWrite = false; m.side = T.DoubleSide;
+        const add = /additive/i.test(m.name); if (add) m.blending = T.AdditiveBlending; m.userData.base = m.opacity; o.renderOrder = 13; o.material = m; o.userData.sculpt = true; mats.push(m); });
+      hold.add(c); }
+    if (!mats.length) { N.g.remove(hold); return 0; }
+    N.parts.forEach((m) => { m.material.visible = false; }); N.sculpt = { hold, mats };
+    const L = new T.TextureLoader(); N.atlas = MODEL_ATLAS.planetary_nebula.map((f) => { const t = L.load(new URL(MODEL_BASE + f, this.base).href); t.flipY = false; t.colorSpace = T.SRGBColorSpace; return t; });
+    N.g.userData.sculpted = true; return mats.length;
   }
   bloomMesh() { const T = this.T; const m = new T.Mesh(new T.SphereGeometry(1, 64, 40), new T.ShaderMaterial({ vertexShader: SPHERE_VERT, fragmentShader: BLOOM_FRAG, transparent: true, depthWrite: false, depthTest: true, premultipliedAlpha: true, blending: T.AdditiveBlending,
     uniforms: { uCtr: { value: new T.Vector3() }, uRadV: { value: 1 }, uPxR: { value: 100 }, uGlow: { value: new T.Color(1, 1, 1) }, uRingCol: { value: new T.Color(...hex("#C8D8FF")) }, uS: { value: new T.Vector4() }, uW: { value: new T.Vector4() }, uMode: { value: 0 }, uFade: { value: 0.6 }, uAlpha: { value: 1 }, uRing: { value: new T.Vector3(0, 0, 1) } } }));
@@ -554,6 +569,8 @@ export class LifeWorld {
       set("cloud_shell", k, ac); set("disk", k, ad); set("jet_n", k, aj); set("jet_s", k, aj); }
     // nebula
     const an = this.ease("neb", look.nebula.a, dt, 0.8); this.neb.g.visible = an > 0.01; this.neb.g.scale.setScalar(u(look.nebula.r)); this.neb.parts.forEach((m, i) => { m.material.uniforms.uAlpha.value = an * [0.8, 0.9, 0.25][i]; });
+    if (this.neb.sculpt) { const bt = this.uni.uBoil.value > 0.5 ? [0, 1, 2, 1][Math.floor((this.uni.uBoilT.value || 0) * 8) % 4] : 0, at = this.neb.atlas;   // Angelo's boil: p1, p2, p3, p2 at 8 fps; p1 holds with Calm lines
+      for (const m of this.neb.sculpt.mats) { m.opacity = an * (m.userData.base ?? 1); if (at && at[bt] && at[bt].image && m.map !== at[bt]) m.map = at[bt]; } }
     // Tesla round 4: the white dwarf note, only while the nebula is on screen, just right of the (enlarged) white dwarf
     { const on = an > 0.5 && aStar > 0.5 && !c.xr; this.wdlab.visible = on; if (on) { this.wdlab.position.copy(new T.Vector3(drawn * 1.3 + 0.04, drawn * 0.3, 0).applyQuaternion(q)); this.wdlab.quaternion.copy(q); } }
     // supernova remnant (a ghost for the 40 Sun "explode first" path)
