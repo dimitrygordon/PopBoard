@@ -123,6 +123,7 @@ test("Angelo's GLB node names and Leo's texture names are wired; no GLB is commi
   assert.match(world, /color: 0x02030A/);
   assert.ok(!/applySnrFresnelLimb\(m\).*bh_ring|bhLimbMaterial[\s\S]*applySnrFresnelLimb/.test(world.split("attachBlackHole")[1] || ""), "the BH limb does not reuse the SNR fresnel");
   assert.match(world, /attachFarRemnant/);
+  assert.match(world, /bhEnsureRadialNormals/);
 });
 
 test("art is 3D: spheres plus an animated quill overlay built as geometry; no camera-facing card anywhere", () => {

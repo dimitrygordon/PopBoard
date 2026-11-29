@@ -147,7 +147,7 @@ const BH_STROKE_DRIFT = 0.006;
 const BH_RING_COL = [0.904661, 0.879622, 1.0];   // linear #F4F1FF
 const BH_BLEED_COL = [0.623960, 0.745404, 1.0];   // linear #CFE0FF
 const BH_LIMB_VERT = /* glsl */`
-#if defined(HAS_BH_COLOR) && HAS_BH_COLOR
+#if defined(HAS_BH_COLOR) && HAS_BH_COLOR && !defined(USE_COLOR) && !defined(USE_COLOR_ALPHA)
 attribute vec4 color;
 #endif
 varying vec3 vFresnelNormal;
@@ -156,7 +156,11 @@ varying vec2 vBhUv;
 varying vec4 vCol;
 void main(){
   vBhUv = uv;
-#if defined(HAS_BH_COLOR) && HAS_BH_COLOR
+#ifdef USE_COLOR_ALPHA
+  vCol = color;
+#elif defined(USE_COLOR)
+  vCol = vec4(color, 1.0);
+#elif defined(HAS_BH_COLOR) && HAS_BH_COLOR
   vCol = color;
 #else
   vCol = vec4(1.0);
@@ -222,8 +226,18 @@ export function bhLimbMaterial(T, { kind = "ring", map = null, vertexColors = fa
     vertexShader: BH_LIMB_VERT, fragmentShader: BH_LIMB_FRAG,
     uniforms: { uMap: { value: map }, uTime: { value: 0 }, uShell: { value: ring ? 0 : 1 }, uGain: { value: ring ? 0.62 : 0.08 }, uCol: { value: new T.Vector3(...(ring ? BH_RING_COL : BH_BLEED_COL)) }, uAlpha: { value: 1 } },
     defines: { HAS_BH_COLOR: vertexColors ? 1 : 0 },
-    transparent: true, depthTest: true, depthWrite: false, side: T.FrontSide, blending: T.AdditiveBlending, toneMapped: false,
+    transparent: true, depthTest: true, depthWrite: false, side: T.FrontSide, blending: T.AdditiveBlending, toneMapped: false, vertexColors,
   });
+}
+
+/** The meshopt GLB has no normals. The v1.3 limb term needs them; for these spherical shells, the normal is the radial direction. */
+export function bhEnsureRadialNormals(T, geometry) {
+  if (!geometry || geometry.getAttribute("normal")) return geometry;
+  const pos = geometry.getAttribute("position"); if (!pos) return geometry;
+  const nrm = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), len = Math.hypot(x, y, z) || 1; nrm[i * 3] = x / len; nrm[i * 3 + 1] = y / len; nrm[i * 3 + 2] = z / len; }
+  geometry.setAttribute("normal", new T.BufferAttribute(nrm, 3));
+  return geometry;
 }
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -634,18 +648,20 @@ export class LifeWorld {
     for (const node of MODEL_NODES.blackhole_disk) { const src = scene.getObjectByName(node); if (!src) continue; const c = src.clone(true); c.position.set(0, 0, 0);
       c.traverse((o) => {
         if (!o.isMesh) return;
+        if (o.geometry) o.geometry = o.geometry.clone();
         const matName = (o.material && o.material.name) || "";
         if (o.name === "shadow" || /bh_shadow/i.test(matName)) {
           const m = o.material.clone(); m.toneMapped = false; m.transparent = false; m.opacity = 1; m.depthWrite = true; m.depthTest = true; m.color = new T.Color(0x02030A);
           o.material = m; o.userData.sculpt = true; o.userData.bhShadow = true; shadow = o; return;
         }
         if (o.name === "horizon_annotation" || /bh_horizon/i.test(matName)) {
-          const m = o.material.clone(); m.toneMapped = false; m.transparent = true; m.opacity = 0.5; m.color = new T.Color(0xBFD4F5); m.depthTest = false; m.depthWrite = false; m.side = T.FrontSide;
+          const m = o.material.clone(); m.toneMapped = false; m.transparent = true; m.opacity = 0.5; m.color = new T.Color(0xBFD4F5); m.depthTest = false; m.depthWrite = false; m.side = T.DoubleSide; m.vertexColors = !!o.geometry.getAttribute("color");
           o.material = m; o.userData.sculpt = true; o.userData.bhHorizon = true; o.renderOrder = 20; horizon = o; return;
         }
         const ring = o.name === "photon_ring" || /bh_ring/i.test(matName);
         const bleed = o.name === "disk" || /bh_bleed/i.test(matName);
         if (!ring && !bleed) return;
+        bhEnsureRadialNormals(T, o.geometry);
         const col = o.geometry && o.geometry.getAttribute("color"); let hasCol = !!col;
         if (col && col.itemSize === 3) { const n = col.count, a = new Float32Array(n * 4); for (let i = 0; i < n; i++) { a[i * 4] = col.getX(i); a[i * 4 + 1] = col.getY(i); a[i * 4 + 2] = col.getZ(i); a[i * 4 + 3] = 1; } o.geometry.setAttribute("color", new T.BufferAttribute(a, 4)); }
         const map = (atlas && atlas[0]) || (o.material && o.material.map) || null;
