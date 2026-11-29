@@ -10,7 +10,10 @@
   var reduce = win.matchMedia && win.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var qs = new URLSearchParams(location.search), dbgSky = qs.get("sky"), dbgWx = qs.get("wx"), dbgMode = qs.get("mode");
   // "weather": real sun-based sky + live weather (login always uses this). "astro": always-night stars, no weather.
-  var skyMode = dbgMode === "astro" ? "astro" : (win.__laSkyMode === "astro" ? "astro" : "weather"), effMode = null;
+  var attrSky = doc.documentElement.getAttribute("data-sky");
+  var skyMode = dbgMode === "astro" || dbgMode === "weather" ? dbgMode
+    : (win.__laSkyMode === "astro" || attrSky === "astro") ? "astro"
+    : "weather", effMode = null;
   var loc = { lat: 38.3914, lon: -86.9311, src: "fallback" }; // Jasper, IN 47546
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function lerp(a, b, t) { return a + (b - a) * t; }

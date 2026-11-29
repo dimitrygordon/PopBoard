@@ -1,6 +1,7 @@
 /* astro-mode.js — sky themes layered on the app's light/dark toggle.
    Cycle: Light → Dark → Weather → Astronomy → Light. The button shows the CURRENT mode.
    Storage: app.js keeps "theme" (light|dark); this file keeps "skyMode" (off|weather|astro).
+   No saved skyMode defaults to Astronomy (and dark theme, which sky modes need).
    Legacy astroMode=1 (the old name for what is now Weather) migrates to skyMode=weather.
    Sky modes keep data-theme="dark" (dark tokens) and set html[data-astro] (sky on, glass UI)
    plus html[data-sky="weather"|"astro"]. The sky itself is login-sky.js. */
@@ -24,8 +25,10 @@
       var v = localStorage.getItem(KEY);
       if (!v && localStorage.getItem("astroMode") === "1") { v = "weather"; localStorage.setItem(KEY, v); }
       localStorage.removeItem("astroMode");
-      return v === "weather" || v === "astro" ? v : "off";
-    } catch (e) { return "off"; }
+      // Saved Weather, Astronomy, or off (Light/Dark) is kept. No key, or any
+      // other value, is treated as no saved choice and defaults to Astronomy.
+      return v === "weather" || v === "astro" || v === "off" ? v : "astro";
+    } catch (e) { return "astro"; }
   }
   function store(v) { try { localStorage.setItem(KEY, v || "off"); } catch (e) {} }
   function relabel() {
@@ -59,10 +62,17 @@
     if (root.getAttribute("data-theme") !== "dark" && sky()) { root.removeAttribute("data-astro"); root.removeAttribute("data-sky"); store("off"); }
     relabel(); setTimeout(relabel, 0); // after app.js setTheme() finishes writing its own labels
   }).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+  function ensureDark() {
+    if (root.getAttribute("data-theme") === "dark") return;
+    root.setAttribute("data-theme", "dark");
+    try { localStorage.setItem("theme", "dark"); } catch (e) {}
+    var meta = doc.getElementById("themeColorMeta");
+    if (meta) meta.setAttribute("content", "#0a0a0a");
+  }
   function init() {
     var v = load();
-    if (v !== "off" && root.getAttribute("data-theme") === "dark") setSky(v);
-    else { if (v !== "off") store("off"); relabel(); }
+    if (v !== "off") { ensureDark(); setSky(v); }
+    else relabel();
   }
   window.__astroMode = { mode: mode, set: setSky };
   if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", init); else init();

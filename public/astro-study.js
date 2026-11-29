@@ -1,14 +1,27 @@
 /* astro-study.js — Weather / Astronomy sky modes for the Study pages. Reads the
    same saved theme as the main app (theme=dark + skyMode=weather|astro; legacy
-   astroMode=1 → weather) and, if on, shows the sky (login-sky.js) behind the page. */
+   astroMode=1 → weather). No saved skyMode defaults to Astronomy. If on, shows
+   the sky (login-sky.js) behind the page. */
 (function () {
   "use strict";
-  var mode = "off";
+  var mode = "astro";
   try {
-    mode = localStorage.getItem("skyMode") || "off";
-    if (mode === "off" && localStorage.getItem("astroMode") === "1") { mode = "weather"; localStorage.setItem("skyMode", mode); }
+    var saved = localStorage.getItem("skyMode");
+    if (!saved && localStorage.getItem("astroMode") === "1") { saved = "weather"; localStorage.setItem("skyMode", saved); }
     localStorage.removeItem("astroMode");
-    if (localStorage.getItem("theme") !== "dark") mode = "off";
+    if (saved === "weather" || saved === "astro" || saved === "off") mode = saved;
+    else mode = "astro";
+    var theme = localStorage.getItem("theme");
+    if (theme !== "dark") {
+      if (mode === "weather" || mode === "astro") {
+        try { localStorage.setItem("theme", "dark"); } catch (e2) {}
+      } else {
+        mode = "off";
+      }
+    }
+    if ((mode === "weather" || mode === "astro") && !saved) {
+      try { localStorage.setItem("skyMode", mode); } catch (e2) {}
+    }
   } catch (e) {}
   if (mode !== "weather" && mode !== "astro") return;
   window.__laSkyMode = mode;
@@ -24,7 +37,7 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", backCanvases); else backCanvases();
   var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (document.getElementById("sandboxCanvas") || /study-sandbox/.test(location.pathname)) return; // sky would be fully hidden behind the sandbox canvas
-  var s = document.createElement("script"); s.src = "/login-sky.js?v=20261021k"; s.defer = true;
+  var s = document.createElement("script"); s.src = "/login-sky.js?v=20261129a"; s.defer = true;
   s.onload = function () {
     var last = performance.now();
     function loop(now) { // the sky's only rAF loop on this page; sims keep their own
