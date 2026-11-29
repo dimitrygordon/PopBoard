@@ -224,11 +224,12 @@ test("Leo rounds 4 to 6: true-3D supernova and remnant of many short, curled, ta
   assert.match(main, /\(layout\.phone \|\| type === "touch"\) && lanes\.focus !== i\) \{ lanes\.focus = i; return; \}/, "the first tap shows the names, the second plays");
 });
 
-test("Leo rounds 5 and 6: the headset gallery panel is a full-size lectern below the shelf (centred, 0.9 m, waist height about 42 deg down, tilted up 30 deg); a picked lane brings back the journey spawn; world-locked", () => {
+test("Leo rounds 5 to 7: the headset gallery panel is a full-size lectern below the shelf (centred, 0.9 m out, about 55 deg down, its face tilted up toward you); a picked lane brings back the journey spawn; world-locked", () => {
   const main = read("stellar-life/sl-main.js"); assert.match(main, /panel\.pose = lanesLive\(\) \? "lectern" : "journey"/);
   const head = new THREE.Vector3(0, 1.6, 0), hq = new THREE.Quaternion(); const p = new XRPanel(THREE); p.pose = "lectern"; const L = p.spawnPose(head, hq);
-  assert.ok(Math.abs(L.pos.x) < 1e-6 && Math.abs(-L.pos.z - 0.9) < 1e-6, "centred, 0.9 m out"); const down = Math.atan2(head.y - L.pos.y, 0.9) * 180 / Math.PI; assert.ok(down >= 40 && down <= 45 && L.scale === 1, "full size, 40 to 45 deg down (waist height), got " + down.toFixed(1));
-  const n = new THREE.Vector3(0, 0, 1).applyQuaternion(L.quat); assert.ok(Math.abs(Math.asin(n.y) * 180 / Math.PI - 30) < 0.5 && n.z > 0, "faces you, tilted up 30 deg");
+  assert.ok(Math.abs(L.pos.x) < 1e-6 && Math.abs(-L.pos.z - 0.9) < 1e-6, "centred, 0.9 m out"); const down = Math.atan2(head.y - L.pos.y, 0.9) * 180 / Math.PI; assert.ok(down >= 53 && down <= 57 && L.scale === 1, "full size, about 55 deg down, got " + down.toFixed(1));
+  const n = new THREE.Vector3(0, 0, 1).applyQuaternion(L.quat), toEye = head.clone().sub(L.pos).normalize(); assert.ok(n.angleTo(toEye) * 180 / Math.PI < 12 && n.z > 0, "faces you: within 12 deg of your line of sight");
+  const bot = new THREE.Vector3(0, -XRP.M * 1.5 / 2, 0).applyQuaternion(L.quat).add(L.pos); assert.ok(bot.y > 0, "its bottom edge stays above the floor for a 1.6 m eye");
   const top = new THREE.Vector3(0, XRP.M * 1.5 / 2 + 0.05, 0).multiplyScalar(L.scale).applyQuaternion(L.quat).add(L.pos); assert.ok(top.y < head.y - 0.15, "its top edge (with the handle) stays well under the eyes, under the shelf");
   p.bringHere(head, hq); assert.equal(p.mesh.position.z.toFixed(3), (-0.9).toFixed(3));
   for (let i = 0; i < 5; i++) p.frame(new THREE.Vector3(0.3, 1.6, 0.2), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.5));
@@ -236,6 +237,19 @@ test("Leo rounds 5 and 6: the headset gallery panel is a full-size lectern below
   p.pose = "journey"; p.frame(head, hq); const J = new XRPanel(THREE).spawnPose(head, hq);
   assert.ok(p.mesh.position.distanceTo(J.pos) < 1e-6 && p.mesh.scale.x === 1, "a picked lane re-spawns once in the journey pose");
   p.frame(new THREE.Vector3(0.5, 1.6, 0), hq); assert.ok(p.mesh.position.distanceTo(J.pos) < 1e-6, "then stays put");
+});
+
+test("Leo round 7: the 15 Sun supernova glows: a white-hot #FDF3F1 core bleeding to 40 percent of the radius in a pink-magenta skin brightest at the limb; the 40 Sun ghost and the NS remnant stay dark", async () => {
+  const W = await import("../public/stellar-life/sl-world.js"); assert.equal(W.SN_CORE, "#FDF3F1"); assert.equal(W.SN_BODY.coreR, 0.4);
+  const lumOf = (h) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  assert.ok(lumOf(W.SN_BODY.limb) > lumOf(W.SN_BODY.inner), "brightest at the limb"); const [r, g, b] = [1, 3, 5].map((i) => parseInt(W.SN_BODY.inner.slice(i, i + 2), 16)); assert.ok(r > g + 60 && b > g + 30, "pink-magenta");
+  const m = W.snBodyMaterial(THREE, 1); assert.deepEqual(m.uniforms.uCore.value.toArray().map((x) => Math.round(x * 255)), [0xFD, 0xF3, 0xF1], "the core colour goes out as #FDF3F1");
+  const src = read("stellar-life/sl-lanes.js"), sn = src.slice(src.indexOf('k === "sn"'), src.indexOf('k === "quiet"')), quiet = src.slice(src.indexOf('k === "quiet"'), src.indexOf('k === "quiet"') + 1200);
+  assert.match(sn, /snBodyMaterial\(T, 1\)/, "the gallery icon wears the body at full strength"); assert.ok(!/snBodyMaterial/.test(quiet), "the 40 Sun ghost does not");
+  const w = read("stellar-life/sl-world.js"); assert.match(w, /this\.rem\.body\.material\.uniforms\.uAlpha\.value = gh \? 0 : as \* SN_BODY\.journey;/, "the journey: the 15 Sun shell glows, the 40 Sun ghost does not");
+  const pul = w.slice(w.indexOf("buildPulsar()"), w.indexOf("buildPulsar()") + 3000); assert.ok(!/snBodyMaterial/.test(pul), "the NS remnant keeps its hollow, dark middle");
+  // the measured check (mean luminance over each drawn disc, and the centre colour) runs in tests/stellar-life-v2-browser.py
+  assert.match(read("../tests/stellar-life-v2-browser.py"), /the supernova is not the brightest object/);
 });
 
 test("Tesla ruling (b): 40 Suns stage 3 keeps the name 'supernova or quiet collapse' from one source; the star fades and shrinks to the dark disk inside a ghost shell dimmer than the 15 Sun supernova", async () => {

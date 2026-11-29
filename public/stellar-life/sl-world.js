@@ -132,6 +132,17 @@ void main(){ float mu = abs(dot(normalize(vVN), normalize(-vVP))); float rim = $
   vec3 c = mix(uIn, uCol, rim); float a = (0.32 + 0.6 * rim) * uAlpha * ${SOFT_EDGE}; gl_FragColor = vec4(c * a, a); }`;
 export function skinMaterial(T, col, inner, limb = 1) { return new T.ShaderMaterial({ vertexShader: SPHERE_VERT, fragmentShader: SKIN_FRAG, transparent: true, depthWrite: false, premultipliedAlpha: true, side: T.FrontSide,
   uniforms: { uCol: { value: new T.Color(col) }, uIn: { value: new T.Color(inner) }, uAlpha: { value: 1 }, uLimb: { value: limb } } }); }
+/** Leo round 7: the 15 Sun supernova's glowing body, between the skin and the arcs: a white-hot core (SN_CORE at the centre, an even soft
+ *  bleed out to 40 percent of the radius) inside a pink-magenta skin that is brightest at the limb, fading out before the silhouette.
+ *  Only the 15 Sun supernova wears it (gallery and journey); the 40 Sun ghost and the neutron star remnant stay dark and hollow. */
+export const SN_CORE = "#FDF3F1";
+export const SN_BODY = Object.freeze({ inner: "#F08CCA", limb: "#FFC4E4", coreR: 0.4, journey: 0.6 });   // journey: the body's opacity in the journey (the gallery icon is pushed to 1)
+const SN_BODY_FRAG = /* glsl */`uniform vec3 uCore; uniform vec3 uIn; uniform vec3 uLimbC; uniform float uAlpha; uniform float uCoreR; varying vec3 vObj; varying vec3 vVN; varying vec3 vVP;
+void main(){ float mu = abs(dot(normalize(vVN), normalize(-vVP))); float rho = sqrt(max(0.0, 1.0 - mu * mu));
+  vec3 c = mix(uIn, uLimbC, smoothstep(0.35, 0.85, rho)); float core = 1.0 - smoothstep(0.3 * uCoreR, uCoreR, rho);   // brightest at the limb; the white-hot core bleeds evenly out to uCoreR
+  c = mix(c, uCore, core); float a = clamp(uAlpha * (1.0 - smoothstep(0.9, 1.0, rho)) + core * uAlpha, 0.0, 1.0); gl_FragColor = vec4(c * a, a); }`;   // a soft edge, no outline
+export function snBodyMaterial(T, alpha = 1) { return new T.ShaderMaterial({ vertexShader: SPHERE_VERT, fragmentShader: SN_BODY_FRAG, transparent: true, depthWrite: false, premultipliedAlpha: true, side: T.FrontSide,
+  uniforms: { uCore: { value: new T.Color().setRGB(...hexOf(SN_CORE)) }, uIn: { value: new T.Color().setRGB(...hexOf(SN_BODY.inner)) }, uLimbC: { value: new T.Color().setRGB(...hexOf(SN_BODY.limb)) }, uAlpha: { value: alpha }, uCoreR: { value: SN_BODY.coreR } } }); }
 /** Tesla's ruling (b) for 40 Suns stage 3, "supernova or quiet collapse": the star fades and shrinks to the dark disk while a faint ghosted
  *  shell expands round it. The ghost shell's opacity is this share of the 15 Sun supernova's, with no bright limb. */
 export const SN_GHOST = 0.27;
@@ -491,7 +502,8 @@ export class LifeWorld {
   buildRemnant() { const T = this.T; const g = new T.Group(); g.name = "supernova_remnant";
     const shock = new T.Mesh(new T.SphereGeometry(1, 64, 40), this.shellMat("#8FA8FF", "#FF7A8E", { seed: 2.5, rim: 3.0 })); shock.name = "shock_shell"; shock.material.uniforms.uSoft.value = 1;   // Leo round 6: the limb glow fades out, no outline ring
     const fil = new T.Mesh(filamentShell(T, { seed: 91, n: 120 }), filamentMaterial(T, 0.006)); fil.name = "filaments"; fil.frustumCulled = false;   // Leo round 6: many short curled arcs, two bright upper lobes
-    const anchor = new T.Object3D(); anchor.name = "core_anchor"; shock.renderOrder = 14; fil.renderOrder = 15; g.add(shock, fil, anchor); this.root.add(g); this.rem = { g, shock, fil }; }
+    const body = new T.Mesh(new T.SphereGeometry(0.97, 48, 32), snBodyMaterial(T, 0)); body.name = "sn_body"; body.renderOrder = 13;   // Leo round 7: white-hot core and glowing pink-magenta skin (15 Suns only)
+    const anchor = new T.Object3D(); anchor.name = "core_anchor"; shock.renderOrder = 14; fil.renderOrder = 15; g.add(body, shock, fil, anchor); this.root.add(g); this.rem = { g, shock, fil, body }; }
   /** pulsar_beams.glb placeholder: beam_n, beam_s, field_lines (dipole loops), spin_axis (an empty along +Y). The neutron star sphere is ours. */
   buildPulsar() { const T = this.T; const g = new T.Group(); g.name = "pulsar_beams"; const axis = new T.Object3D(); axis.name = "spin_axis";
     const bg = new T.CylinderGeometry(0.06, 0.004, 1, 24, 6, true); bg.translate(0, 0.5, 0); const bm = this.jetMat("#8FA8FF");   // narrow, soft synchrotron blue
@@ -590,7 +602,7 @@ export class LifeWorld {
     // Tesla round 4: the white dwarf note, only while the nebula is on screen, just right of the (enlarged) white dwarf
     { const on = an > 0.5 && aStar > 0.5 && !c.xr; this.wdlab.visible = on; if (on) { this.wdlab.position.copy(new T.Vector3(drawn * 1.3 + 0.04, drawn * 0.3, 0).applyQuaternion(q)); this.wdlab.quaternion.copy(q); } }
     // supernova remnant (a ghost for the 40 Sun "explode first" path)
-    const as = this.ease("sn", look.sn.a, dt, 0.5); this.rem.g.visible = as > 0.01; this.rem.g.scale.setScalar(u(look.sn.r)); this.rem.g.quaternion.copy(shellFacing(T, q, c.time, c.calm)); const gh = look.sn.ghost ? 1 : 0; const su = this.rem.shock.material.uniforms; su.uLimbK.value = 1 - gh; su.uAlpha.value = as * 0.7 * (gh ? SN_GHOST * GHOST_FLAT : 1); this.rem.fil.material.uniforms.uAlpha.value = as * 0.9 * (gh ? SN_GHOST : 1);   // Tesla (b): the 40 Sun shell is a ghost, about 27 percent of the 15 Sun shell's opacity, no bright limb
+    const as = this.ease("sn", look.sn.a, dt, 0.5); this.rem.g.visible = as > 0.01; this.rem.g.scale.setScalar(u(look.sn.r)); this.rem.g.quaternion.copy(shellFacing(T, q, c.time, c.calm)); const gh = look.sn.ghost ? 1 : 0; const su = this.rem.shock.material.uniforms; su.uLimbK.value = 1 - gh; su.uAlpha.value = as * 0.7 * (gh ? SN_GHOST * GHOST_FLAT : 1); this.rem.fil.material.uniforms.uAlpha.value = as * 0.9 * (gh ? SN_GHOST : 1); this.rem.body.material.uniforms.uAlpha.value = gh ? 0 : as * SN_BODY.journey;   // Tesla (b): the 40 Sun shell is a ghost, about 27 percent of the 15 Sun shell's opacity, no bright limb
     // neutron star (12 km sphere, NS colour #95B1FF with a white-hot core) and its beams
     const ans = this.ease("ns", look.ns.a, dt, 0.5); this.pulsar.g.visible = ans > 0.01 && look.ns.beams > 0; const nsR = Math.max(u(SIZES.ns), FRAME.minX);
     this.pulsar.g.scale.setScalar(nsR); this.pulsar.axis.rotation.y = (c.time || 0) * (c.calm ? 0.6 : 2.4); this.pulsar.beamMat.uniforms.uAlpha.value = ans; this.pulsar.beamMat.uniforms.uT.value = c.time || 0;

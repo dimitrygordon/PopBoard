@@ -3,7 +3,7 @@
 // star spheres and the journey's shells), warm tan quill arrows between the stages, and text with a soft dark glow. No cards.
 // Hover or point at a lane to bring it forward; click, tap or pinch anywhere in it to fly into its first star and play that life.
 import { PRESETS } from "./sl-ui.js";
-import { filamentShell, filamentMaterial, skinMaterial, SN_LINES, SN_GHOST, STAGE_40_COLLAPSE } from "./sl-world.js";
+import { filamentShell, filamentMaterial, skinMaterial, snBodyMaterial, SN_LINES, SN_GHOST, STAGE_40_COLLAPSE } from "./sl-world.js";
 import { MASS_LABEL } from "./sl-data.js";
 
 /** Stage rows. r: drawn radius in lane units (relative within a lane only, like the D17 key); rm: model radius in Suns (texture
@@ -101,7 +101,8 @@ export class Lanes {
       const skin = new T.Mesh(new T.SphereGeometry(1, 40, 28), skinMaterial(T, SN_LINES.halpha, "#2E2A4A")); skin.renderOrder = 12;
       const fil = new T.Mesh(filamentShell(T, { seed: 17 + (s.seed || 0), n: 100, share: 0.5 }), filamentMaterial(T, 0.016)); fil.renderOrder = 14;   // Leo round 6: short curled arcs, lobes upper left and right (the tile faces the viewer)
       fil.frustumCulled = false;
-      g.add(skin, fil); o.mats.push(skin.material, fil.material);
+      const body = new T.Mesh(new T.SphereGeometry(0.99, 40, 28), snBodyMaterial(T, 1)); body.renderOrder = 13;   // Leo round 7: the brightest thing in its lane, a white-hot core in a glowing pink-magenta shell
+      g.add(skin, body, fil); o.mats.push(skin.material, fil.material); o.body = body.material;
       const b = life.bloomMesh(); g.add(b); o.blooms.push({ b, glow: SN_GLOW, col: [1, 0.55, 0.62], core: 0.9, k: 0.35 });
     } else if (s.k === "quiet") {   // Tesla ruling (b), 40 Suns: the star fades and shrinks to the dark disk while a faint ghost shell expands round it (loops; Calm lines holds it)
       const t = tile(4822, 1057, 0.8);
@@ -141,11 +142,11 @@ export class Lanes {
       const wrap = mode === "xr"; ln.label = wrap ? ln.labelX : ln.labelD; ln.labelD.visible = !wrap; ln.labelX.visible = wrap; ln.labelP.visible = false;
       ln.g.position.set(0, (2 - ln.i) * sy, 0); ln.label.position.copy(curve(x0));
       ln.items.forEach((it, j) => { const r = it.s.k === "pred" ? 0.05 : kR(it.s.r); it.r = r; if (it.s.k === "pred") xs[j] = xs[j - 1] + ln.items[j - 1].r + 0.08;
-        it.o.g.position.copy(curve(xs[j])); it.o.g.scale.setScalar(r); it.nmY = -(Math.max(r, 0.12) + 0.05); it.nmX = it.s.k === "pred" ? (ph ? 0.3 : mode === "xr" ? 0.78 : 0.58) : 0; });
+        it.o.g.position.copy(curve(xs[j])); it.o.g.scale.setScalar(r); it.nmY = -(Math.max(r, 0.12) + 0.05); it.nmX = it.s.k === "pred" ? (ph ? 0.3 : mode === "xr" ? 0.92 : 0.58) : 0; });
       let ai = 0; ln.items.forEach((it, j) => { if (j === 0 || it.s.k === "pred") return; const pr = ln.items[j - 1]; const a = curve(xs[j - 1] + pr.r + 0.08), b = curve(xs[j] - it.r - 0.1);
         const m = ln.arrows[ai++]; const d = b.clone().sub(a); m.position.copy(a); m.scale.set(d.length(), 1, 1); m.quaternion.setFromUnitVectors(new T.Vector3(1, 0, 0), d.normalize()); });
       ln.x0 = x0; ln.x1 = Math.max(xs[3] + ln.items[3].r, xs[2] + ln.items[2].r) + (ln.items[3].s.k === "pred" ? 0.85 : 0.1); ln.contentW = ln.x1 - ln.x0; }
-    this.note.position.copy(curve(0)).setY(ph ? 2 * sy + 0.5 * sy : -2 * sy - 1.16); if (ph) this.note.position.x = 0;   // phone: above the lanes, clear of the sheet
+    this.note.position.copy(curve(0)).setY(ph ? 2 * sy + 0.5 * sy : -2 * sy - (mode === "xr" ? 1.3 : 1.16)); if (ph) this.note.position.x = 0;   // phone: above the lanes, clear of the sheet
   }
   /** Phone (Leo round 4): each lane is a name line, then a 300 px row of the four stages, no sideways scroll.
    *  v: { sy (lane pitch), rowW (300 px), left (name line start), nameH (name line height), namesH (stage names under the open lane), rs (starting star radius), rowR (largest radius), dt }, lane units. */
