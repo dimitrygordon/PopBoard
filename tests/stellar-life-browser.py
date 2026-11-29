@@ -9,7 +9,8 @@ from playwright.sync_api import sync_playwright
 from PIL import Image
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8765"
-OUT = pathlib.Path("/workspace/vr-stellar/build-shots"); OUT.mkdir(parents=True, exist_ok=True)
+import os
+OUT = pathlib.Path(os.environ.get("SL_SHOTS", "/workspace/vr-stellar/build-shots")); OUT.mkdir(parents=True, exist_ok=True)
 ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--no-sandbox"]
 CHROME = "/usr/bin/google-chrome"
 FRAMES = {   # mass: [(label, stage, t)]
@@ -86,18 +87,20 @@ with sync_playwright() as p:
     check(pg.locator("#slStatus").is_visible() and "Could not start VR" in pg.inner_text("#slStatus"), "mocked XR: a failed session shows a message")
     check(not errs, f"mocked XR: no console errors ({errs[:3]})")
     pg.screenshot(path=str(OUT / "1280x800-xr-mock.png")); ctx.close()
-    # flow by clicks: hub -> pick 1 Sun -> end guess -> pins -> start
+    # flow by clicks (Leo round 4: the gallery is the only way to pick a preset): click the 1 Sun lane, it flies in and plays from F1
     ctx, pg, errs = open_page(br, 1280, 800, NO_XR, query="manual=1")
-    pg.click("[data-act='mass:1']"); pg.evaluate("__stellar.renderAt(1.1)")
-    pg.click("[data-act='end:white dwarf']"); pg.evaluate("__stellar.renderAt(1.2)")
-    box = pg.locator("#slHR").bounding_box()
-    for i, (fx, fy) in enumerate([(0.62, 0.62), (0.75, 0.4), (0.5, 0.5)]):
-        pg.mouse.click(box["x"] + box["width"] * fx, box["y"] + box["height"] * fy); pg.evaluate(f"__stellar.renderAt({1.3 + i * 0.1})")
-    pins = pg.evaluate("__stellar.flow.st.pins.length"); check(pins == 3, f"H-Path: three pins placed by tapping the H-R card ({pins})")
-    pg.click("[data-act='start']"); pg.evaluate("__stellar.renderAt(2)")
-    check(pg.evaluate("__stellar.flow.stage().id") == "F1", "Start opens F1")
-    pg.click("[data-act='next']"); pg.evaluate("__stellar.renderAt(2.1)")
-    check(pg.evaluate("__stellar.flow.stage().id") == "F2", "Next stage moves on")
+    check(pg.locator("[data-act^='mass:']").count() == 0, "no preset buttons beside the gallery")
+    for k in range(10): pg.evaluate(f"__stellar.renderAt({1 + k / 20}, 0.05)")
+    q = pg.evaluate("""(() => { const S = __stellar, c = S.camera, it = S.lanes.lanes[1].items[0]; S.lanes.root.updateMatrixWorld(true); const v = it.o.g.getWorldPosition(c.position.clone()).project(c); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; })()""")
+    pg.mouse.move(q["x"], q["y"]); pg.evaluate("__stellar.renderAt(1.6, 0.05)"); check(pg.evaluate("__stellar.lanes.hover") == 1, "hovering the 1 Sun lane picks it out")
+    pg.mouse.click(q["x"], q["y"])
+    for k in range(60): pg.evaluate(f"__stellar.renderAt({2 + k / 20}, 0.05)")
+    check(pg.evaluate("[__stellar.flow.st.screen, __stellar.flow.st.mass, __stellar.flow.stage().id]") == ["stage", "1", "F1"], "a click on the 1 Sun lane flies in and opens its life at F1")
+    t0 = pg.evaluate("__stellar.flow.st.t")
+    if not pg.evaluate("__stellar.flow.st.playing"): pg.click("[data-act='play']")
+    for k in range(40): pg.evaluate(f"__stellar.renderAt({5 + k / 20}, 0.05)")
+    check(pg.evaluate("__stellar.flow.st.t") != t0 or pg.evaluate("__stellar.flow.stage().id") != "F1", "it plays on along the timeline")
+    pg.click("[data-act='hub']"); pg.evaluate("__stellar.renderAt(8)"); check(pg.evaluate("__stellar.flow.st.screen") == "hub", "All stars goes back to the gallery")
     pg.click("#slCalm"); check(pg.evaluate("__stellar.uni.uBoil.value") == 0, "Calm lines stops the boil")
     check(not errs, f"click flow: no console errors ({errs[:3]})"); ctx.close()
     br.close()
