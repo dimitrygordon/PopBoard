@@ -79,6 +79,8 @@ const logLerp = (a, b, t) => Math.pow(10, Math.log10(a) + (Math.log10(b) - Math.
 /** Which of Leo's stroke textures a star wears now (by surface temperature, radius and stage). */
 /** Leo round 4: supernova and remnant line colours, H-alpha and [O III]. */
 export const SN_LINES = Object.freeze({ halpha: "#FF6A7C", oiii: "#4FD8C0" });
+/** Leo round 8: the 15 Sun supernova close-up's arcs, lightened toward the glow; half width, 60 percent opacity, about 30 percent fewer. */
+export const SN_ARCS_LIGHT = Object.freeze({ halpha: "#FFB0C4", oiii: "#A0EADC", n: 70, w: 0.008, op: 0.6 });
 /** Leo round 6: where a remnant shell's filaments crowd, in the shell's own frame (+z faces the viewer, +y up): two bright lobes, upper
  *  left and upper right, and a sparse, frayed patch at lower left (his frame3c look). The shells are turned to face the camera so the lobes stay put. */
 export const SHELL_LOBES = Object.freeze({ ul: [-0.68, 0.5, 0.53], ur: [0.68, 0.5, 0.53], ll: [-0.6, -0.6, 0.53] });
@@ -88,9 +90,9 @@ export const SHELL_LOBES = Object.freeze({ ul: [-0.68, 0.5, 0.53], ur: [0.68, 0.
  *  the two SHELL_LOBES and thinnest at lower left, where the filaments are also shorter, curlier and dimmer (frayed). Each is drawn as a
  *  camera-facing ribbon that tapers to a point at both ends, like a quill stroke. share: the H-alpha share (the rest is [O III]).
  *  Attributes: position (the curve point), aTan (its tangent), aSide (-1 or 1 across the ribbon), aT (0 to 1 along it), aCol. */
-export function filamentShell(T, { seed = 91, n = 110, samples = 14, r0 = 0.95, r1 = 1.0, share = 0.6, span = [15, 40], curl = 0.7 } = {}) {
+export function filamentShell(T, { seed = 91, n = 110, samples = 14, r0 = 0.95, r1 = 1.0, share = 0.6, span = [15, 40], curl = 0.7, lines = SN_LINES } = {}) {
   const pos = [], tan = [], side = [], at = [], col = [], idx = [], arcs = []; let s = seed; const R = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
-  const ha = hexOf(SN_LINES.halpha), o3 = hexOf(SN_LINES.oiii); const V = T.Vector3; const L = (a) => new V(...a).normalize();
+  const ha = hexOf(lines.halpha), o3 = hexOf(lines.oiii); const V = T.Vector3; const L = (a) => new V(...a).normalize();
   const ul = L(SHELL_LOBES.ul), ur = L(SHELL_LOBES.ur), ll = L(SHELL_LOBES.ll), mz = (v) => new V(v.x, v.y, -v.z);
   const bump = (d, c, w) => Math.exp((d.dot(c) - 1) / w), weight = (d) => (0.03 + bump(d, ul, 0.1) + bump(d, ur, 0.1) + 0.35 * (bump(d, mz(ul), 0.1) + bump(d, mz(ur), 0.1))) * (1 - 0.6 * Math.max(bump(d, ll, 0.25), bump(d, mz(ll), 0.25)));
   const D = Math.PI / 180;
@@ -119,9 +121,9 @@ void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vec3 tv = (modelVi
   mv.xy += vec2(-d.y, d.x) * aSide * uW * sc * taper;
   vec3 cn = (modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz; float front = clamp(normalize(mv.xyz - cn).z * 0.5 + 0.5, 0.0, 1.0);   // the far side of the bubble is fainter
   vA = uAlpha * (0.12 + 0.88 * front * front) * smoothstep(0.0, 0.12, aT) * smoothstep(1.0, 0.88, aT); vC = aCol; vS = aSide; gl_Position = projectionMatrix * mv; }`;
-const FIL_FRAG = /* glsl */`varying vec3 vC; varying float vA; varying float vS; void main(){ float a = vA * smoothstep(0.0, 0.75, 1.0 - vS * vS); gl_FragColor = vec4(vC * a, a); }`;
+const FIL_FRAG = /* glsl */`uniform float uOp; varying vec3 vC; varying float vA; varying float vS; void main(){ float a = uOp * vA * smoothstep(0.0, 0.75, 1.0 - vS * vS); gl_FragColor = vec4(vC * a, a); }`;
 /** The filament ribbons' material: normal blending (added together the two lines would wash to white). w: half-width, object units. */
-export function filamentMaterial(T, w = 0.012) { return new T.ShaderMaterial({ vertexShader: FIL_VERT, fragmentShader: FIL_FRAG, transparent: true, depthWrite: false, premultipliedAlpha: true, side: T.DoubleSide, uniforms: { uW: { value: w }, uAlpha: { value: 1 } } }); }
+export function filamentMaterial(T, w = 0.012, op = 1) { return new T.ShaderMaterial({ vertexShader: FIL_VERT, fragmentShader: FIL_FRAG, transparent: true, depthWrite: false, premultipliedAlpha: true, side: T.DoubleSide, uniforms: { uW: { value: w }, uAlpha: { value: 1 }, uOp: { value: op } } }); }   // op: a fixed opacity factor on top of uAlpha
 /** Leo round 5: the soft emissive skin under the filaments: brightest at the limb, a darker interior, normal blending. limb 0 gives an even, dim
  *  skin with no bright edge (the 40 Sun ghost shell). */
 /** Leo round 6: no hard outline at the limb. By projected radius rho (0 centre, 1 silhouette): a gentle limb glow rises from rho 0.45 to 0.92,
@@ -136,13 +138,15 @@ export function skinMaterial(T, col, inner, limb = 1) { return new T.ShaderMater
  *  bleed out to 40 percent of the radius) inside a pink-magenta skin that is brightest at the limb, fading out before the silhouette.
  *  Only the 15 Sun supernova wears it (gallery and journey); the 40 Sun ghost and the neutron star remnant stay dark and hollow. */
 export const SN_CORE = "#FDF3F1";
-export const SN_BODY = Object.freeze({ inner: "#F08CCA", limb: "#FFC4E4", coreR: 0.4, journey: 0.6 });   // journey: the body's opacity in the journey (the gallery icon is pushed to 1)
-const SN_BODY_FRAG = /* glsl */`uniform vec3 uCore; uniform vec3 uIn; uniform vec3 uLimbC; uniform float uAlpha; uniform float uCoreR; varying vec3 vObj; varying vec3 vVN; varying vec3 vVP;
+export const SN_BODY = Object.freeze({ inner: "#F08CCA", limb: "#FFC4E4", coreR: 0.4, journey: 0.6, mid: "#FFA4CB", lift: "#FFB9D9" });   // mid, lift: the gallery icon (Leo round 8)   // journey: the body's opacity in the journey (the gallery icon is pushed to 1)
+const SN_BODY_FRAG = /* glsl */`uniform vec3 uCore; uniform vec3 uIn; uniform vec3 uLimbC; uniform float uAlpha; uniform float uCoreR; uniform float uSteady; uniform vec3 uMid; uniform vec3 uLift; varying vec3 vObj; varying vec3 vVN; varying vec3 vVP;
 void main(){ float mu = abs(dot(normalize(vVN), normalize(-vVP))); float rho = sqrt(max(0.0, 1.0 - mu * mu));
   vec3 c = mix(uIn, uLimbC, smoothstep(0.35, 0.85, rho)); float core = 1.0 - smoothstep(0.3 * uCoreR, uCoreR, rho);   // brightest at the limb; the white-hot core bleeds evenly out to uCoreR
-  c = mix(c, uCore, core); float a = clamp(uAlpha * (1.0 - smoothstep(0.9, 1.0, rho)) + core * uAlpha, 0.0, 1.0); gl_FragColor = vec4(c * a, a); }`;   // a soft edge, no outline
-export function snBodyMaterial(T, alpha = 1) { return new T.ShaderMaterial({ vertexShader: SPHERE_VERT, fragmentShader: SN_BODY_FRAG, transparent: true, depthWrite: false, premultipliedAlpha: true, side: T.FrontSide,
-  uniforms: { uCore: { value: new T.Color().setRGB(...hexOf(SN_CORE)) }, uIn: { value: new T.Color().setRGB(...hexOf(SN_BODY.inner)) }, uLimbC: { value: new T.Color().setRGB(...hexOf(SN_BODY.limb)) }, uAlpha: { value: alpha }, uCoreR: { value: SN_BODY.coreR } } }); }
+  c = mix(c, uCore, core);
+  // uSteady 1 (Leo round 8, the gallery icon, the journey look): brightness falls steadily from the core to the limb, no darker ring, then lifts a little
+  vec3 st = mix(uCore, uMid, pow(clamp(rho / 0.9, 0.0, 1.0), 0.8)); st = mix(st, uLift, 0.7 * smoothstep(0.74, 0.9, rho)); c = mix(c, st, uSteady); float a = clamp(uAlpha * (1.0 - smoothstep(0.9, 1.0, rho)) + core * uAlpha, 0.0, 1.0); gl_FragColor = vec4(c * a, a); }`;   // a soft edge, no outline
+export function snBodyMaterial(T, alpha = 1, steady = false) { return new T.ShaderMaterial({ vertexShader: SPHERE_VERT, fragmentShader: SN_BODY_FRAG, transparent: true, depthWrite: false, premultipliedAlpha: true, side: T.FrontSide,
+  uniforms: { uCore: { value: new T.Color().setRGB(...hexOf(SN_CORE)) }, uIn: { value: new T.Color().setRGB(...hexOf(SN_BODY.inner)) }, uLimbC: { value: new T.Color().setRGB(...hexOf(SN_BODY.limb)) }, uAlpha: { value: alpha }, uCoreR: { value: SN_BODY.coreR }, uSteady: { value: steady ? 1 : 0 }, uMid: { value: new T.Color().setRGB(...hexOf(SN_BODY.mid)) }, uLift: { value: new T.Color().setRGB(...hexOf(SN_BODY.lift)) } } }); }
 /** Tesla's ruling (b) for 40 Suns stage 3, "supernova or quiet collapse": the star fades and shrinks to the dark disk while a faint ghosted
  *  shell expands round it. The ghost shell's opacity is this share of the 15 Sun supernova's, with no bright limb. */
 export const SN_GHOST = 0.27;

@@ -3,7 +3,7 @@
 // star spheres and the journey's shells), warm tan quill arrows between the stages, and text with a soft dark glow. No cards.
 // Hover or point at a lane to bring it forward; click, tap or pinch anywhere in it to fly into its first star and play that life.
 import { PRESETS } from "./sl-ui.js";
-import { filamentShell, filamentMaterial, skinMaterial, snBodyMaterial, SN_LINES, SN_GHOST, STAGE_40_COLLAPSE } from "./sl-world.js";
+import { filamentShell, filamentMaterial, skinMaterial, snBodyMaterial, SN_ARCS_LIGHT, SN_LINES, SN_GHOST, STAGE_40_COLLAPSE } from "./sl-world.js";
 import { MASS_LABEL } from "./sl-data.js";
 
 /** Stage rows. r: drawn radius in lane units (relative within a lane only, like the D17 key); rm: model radius in Suns (texture
@@ -99,9 +99,9 @@ export class Lanes {
       inner.renderOrder = 13; outer.renderOrder = 14; g.add(inner, outer); o.mats.push(inner.material, outer.material); tile(30000, 0.012, 0.13);
     } else if (s.k === "sn") {   // Leo round 5/6: short tapered H-alpha and [O III] arcs over a soft skin that is brightest near the limb (no outline), darker inside; no rays or spikes
       const skin = new T.Mesh(new T.SphereGeometry(1, 40, 28), skinMaterial(T, SN_LINES.halpha, "#2E2A4A")); skin.renderOrder = 12;
-      const fil = new T.Mesh(filamentShell(T, { seed: 17 + (s.seed || 0), n: 100, share: 0.5 }), filamentMaterial(T, 0.016)); fil.renderOrder = 14;   // Leo round 6: short curled arcs, lobes upper left and right (the tile faces the viewer)
+      const fil = new T.Mesh(filamentShell(T, { seed: 17 + (s.seed || 0), n: SN_ARCS_LIGHT.n, share: 0.5, lines: SN_ARCS_LIGHT }), filamentMaterial(T, SN_ARCS_LIGHT.w, SN_ARCS_LIGHT.op)); fil.renderOrder = 14;   // Leo round 6: short curled arcs, lobes upper left and right (the tile faces the viewer); round 8: lighter, thinner, fainter, fewer (this icon only)
       fil.frustumCulled = false;
-      const body = new T.Mesh(new T.SphereGeometry(0.99, 40, 28), snBodyMaterial(T, 1)); body.renderOrder = 13;   // Leo round 7: the brightest thing in its lane, a white-hot core in a glowing pink-magenta shell
+      const body = new T.Mesh(new T.SphereGeometry(0.99, 40, 28), snBodyMaterial(T, 1, true)); body.renderOrder = 13;   // Leo round 7: the brightest thing in its lane, a white-hot core in a glowing pink-magenta shell
       g.add(skin, body, fil); o.mats.push(skin.material, fil.material); o.body = body.material;
       const b = life.bloomMesh(); g.add(b); o.blooms.push({ b, glow: SN_GLOW, col: [1, 0.55, 0.62], core: 0.9, k: 0.35 });
     } else if (s.k === "quiet") {   // Tesla ruling (b), 40 Suns: the star fades and shrinks to the dark disk while a faint ghost shell expands round it (loops; Calm lines holds it)

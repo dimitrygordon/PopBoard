@@ -17,6 +17,9 @@ export const GALLERY_TITLE = "Pick a star to watch its life";
 export const GALLERY_TEXT = "Each star here comes from a published computer model. Pick one and its whole life plays as one guided journey. Pause, scrub or change speed any time, or just watch.";
 export const PREDICT_TOGGLE = "Pause to predict";
 export const GALLERY_CHIP = "In this model, mass is the only difference between these stars.";
+/** Leo round 8: the headset lectern's opening card (short, 56 px text); the rest of the gallery text follows one sentence per card. */
+export const LECTERN_TEXT = "Point at a star on the shelf to watch its whole life.";
+const sentences = (s) => s.split(/(?<=[.!?])\s+(?=[A-Z"])/);
 export const MASS_TEFF = { "0.2": 3229, "1": 5772, "3": 12368, "15": 31293, "40": 43704 };   // ZAMS colours for the hub orbs (LOOK-SPEC 2 table)
 
 export function uiModel(flow, x = {}) {
@@ -26,7 +29,7 @@ export function uiModel(flow, x = {}) {
     M.kicker = st.runs.length ? `Runs so far: ${st.runs.map((m) => MASS_LABEL[m]).join(", ")}` : "Life of a star";
     M.title = st.predict ? "Pick a starting mass" : GALLERY_TITLE;
     // Leo round 4: no preset buttons in the side panel or the headset panel; the life lanes gallery is the only way to pick a preset
-    if (st.hubStep === "pick") M.cards = [st.predict ? S.hub[0].caption : GALLERY_TEXT];
+    if (st.hubStep === "pick") M.cards = x.lectern ? (st.predict ? sentences(S.hub[0].caption) : [LECTERN_TEXT, GALLERY_CHIP]).concat(sentences(YOUR_JOB)) : [st.predict ? S.hub[0].caption : GALLERY_TEXT];   // headset lectern: one short card at a time
     if (st.hubStep === "end") { const a0 = S.hub[1].act[0]; M.cards = [S.hub[1].caption]; M.question = { key: "H-End", head: PREDICT_HEAD, text: S.hub[1].caption, choices: tierChoices(a0.choices, a0.answerBy && a0.answerBy[st.mass], st.tier).map((c) => ({ label: c, picked: st.answers["H-End"] === c })) }; }
     if (st.hubStep === "pins" || st.hubStep === "ready") {
       M.cards = [S.hub[2].caption]; if (st.hubStep === "pins") M.title = PIN_TITLE;

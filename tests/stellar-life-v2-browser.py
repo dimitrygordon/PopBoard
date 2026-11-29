@@ -2,7 +2,9 @@
 Also checks the nebula's white dwarf note shows with the nebula and nowhere else.
 Leo round 7: the headset gallery (?xrsim=1, the default standing spot: eye at 1.6 m, 90 deg view) has no floating title, no
 overlapping labels, and nothing under the lectern, whose top edge sits at least 3 deg below the shelf; and the 15 Sun supernova is the
-brightest object in its lane with a near-#FDF3F1 centre.
+brightest object in its lane with a near-#FDF3F1 centre. Leo round 8: its brightness falls steadily from the core to the limb
+(no darker ring: the ring-by-ring profile never dips by more than a few levels before rising again), and the headset check runs
+for a standing (1.6 m) and a seated (1.2 m) eye.
 Checks every stage of every mass at three moments: DOM text never overlaps other DOM text, 3D labels never overlap each
 other, and no 3D label sits under the page's cards (the panel, the H-R card, the top bar). Also checks that the H-R card's
 in-plot labels never overlap each other or a marker (they are placed by placeLabels).
@@ -98,7 +100,8 @@ LANE_JS = r"""() => { const S = __stellar, c = S.camera, L = S.lanes, V = c.posi
     out.push({ i: ln.i, k: it.s.k, x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight, r: Math.abs(e.x - v.x) / 2 * innerWidth }); } return out; }"""
 PANEL_JS = r"""() => { const P = __stellar.panel, c = __stellar.camera, V = c.position.constructor; P.mesh.updateMatrixWorld(true); const g = P.mesh.geometry.parameters;
   const pr = (x, y) => { const v = P.mesh.localToWorld(new V(x, y, 0)).project(c); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; };
-  const a = pr(-g.width / 2, g.height / 2 + 0.05), b = pr(g.width / 2, g.height / 2 + 0.05); return { x: a[0], y: Math.min(a[1], b[1]), w: b[0] - a[0], h: innerHeight - Math.min(a[1], b[1]), visible: P.mesh.visible }; }"""
+  const a = pr(-g.width / 2, g.height / 2 + 0.05), b = pr(g.width / 2, g.height / 2 + 0.05), e = c.getWorldPosition(new V()), m = P.mesh.getWorldPosition(new V()), d = Math.hypot(m.x - e.x, m.z - e.z);
+  return { x: a[0], y: Math.min(a[1], b[1]), w: b[0] - a[0], h: innerHeight - Math.min(a[1], b[1]), visible: P.mesh.visible, botY: P.mesh.localToWorld(new V(0, -g.height / 2, 0)).y, dist: d, down: Math.atan2(e.y - m.y, d) * 180 / Math.PI }; }"""
 
 def run_extras():
     import io, math
@@ -122,25 +125,48 @@ def run_extras():
         if max(abs(c[0] - 0xFD), abs(c[1] - 0xF3), abs(c[2] - 0xF1)) > 24: fails.append(f"15 Suns supernova centre {c} is not near #FDF3F1")
         if os.environ.get("SL_DEBUG"): print("15 Suns lane mean luminance", {k: round(v, 1) for k, v in lum.items()}, "supernova centre", c)
         pg.close(); n += 1
-        # the headset gallery from the default standing spot
+        # the close-up (3x): mean luminance ring by ring from the centre to 0.9 of the radius; a "dip" is how far a ring falls below
+        # both the brightest ring inside it and the brightest ring outside it (a darker band between the core and the limb)
+        pg = b.new_page(viewport={"width": 1280, "height": 800}, device_scale_factor=3); pg.goto(BASE); pg.wait_for_function("window.__stellar && window.__stellar.flow", timeout=60000)
+        pg.add_style_tag(content="body > *:not(canvas){visibility:hidden!important}"); pg.evaluate("__stellar.flow.toHub()")
+        for k in range(40): pg.evaluate(f"__stellar.renderAt({k}/20, 0.05)")
+        sn = [q for q in pg.evaluate(LANE_JS) if q["k"] == "sn"][0]; R = sn["r"]; im = Image.open(io.BytesIO(pg.screenshot(clip={"x": sn["x"] - R, "y": sn["y"] - R, "width": 2 * R, "height": 2 * R}))).convert("RGB"); px = im.load(); c0 = im.width / 2
+        rings = [[0.0, 0] for _ in range(18)]
+        for y in range(im.height):
+            for x in range(im.width):
+                f = math.hypot(x + 0.5 - c0, y + 0.5 - c0) / c0
+                if f < 0.9: c = px[x, y]; k = int(f / 0.05); rings[k][0] += 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; rings[k][1] += 1
+        prof = [t / max(1, m) for t, m in rings]; dip = max(min(max(prof[:i]), max(prof[i + 1:])) - prof[i] for i in range(1, len(prof) - 1))
+        if dip > 6: fails.append(f"15 Suns supernova close-up: the brightness dips by {dip:.1f} between the core and the limb (a darker ring); profile {[round(v) for v in prof]}")
+        if prof[0] < max(prof) - 0.5: fails.append(f"15 Suns supernova close-up: the core is not the brightest ring; profile {[round(v) for v in prof]}")
+        if os.environ.get("SL_DEBUG"): print("15 Suns supernova profile", [round(v, 1) for v in prof], "dip", round(dip, 1))
+        pg.close(); n += 1
+        for eye in (1.6, 1.2): n += headset(b, eye)
+        b.close()
+    return n
+
+def headset(b, eye):
+        """The headset gallery from the default spot, standing (1.6 m eye) or seated (1.2 m)."""
+        import math
+        tag = f"headset gallery ({'standing' if eye >= 1.5 else 'seated'}, {eye} m eye)"
         pg = b.new_page(viewport={"width": 1024, "height": 1024}); errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
-        pg.goto(BASE + "&xrsim=1"); pg.wait_for_function("window.__stellar && window.__stellar.flow", timeout=60000)
+        pg.goto(BASE + f"&xrsim=1&xr_eye={eye}"); pg.wait_for_function("window.__stellar && window.__stellar.flow", timeout=60000)
         for k in range(40): pg.evaluate(f"__stellar.renderAt({k}/20, 0.05)")
         deg = lambda y: math.degrees(math.atan((512 - y) / 512))
         L = pg.evaluate("__stellar.labelRects()"); P = pg.evaluate(PANEL_JS); D = [{"x": q["x"] - q["r"], "y": q["y"] - q["r"], "w": 2 * q["r"], "h": 2 * q["r"], "text": q["k"]} for q in pg.evaluate(LANE_JS)]
-        if any("Pick a star" in l["text"] for l in L): fails.append("headset gallery: the floating title is back (the lectern carries it)")
+        if any("Pick a star" in l["text"] for l in L): fails.append(f"{tag}: the floating title is back (the lectern carries it)")
         for i in range(len(L)):
             for j in range(i + 1, len(L)):
-                if ov(L[i], L[j], 2): fails.append(f"headset gallery: label '{L[i]['text']}' overlaps '{L[j]['text']}'")
-        if not P["visible"]: fails.append("headset gallery: the lectern is not showing")
+                if ov(L[i], L[j], 2): fails.append(f"{tag}: label '{L[i]['text']}' overlaps '{L[j]['text']}'")
+        if not P["visible"]: fails.append(f"{tag}: the lectern is not showing")
         for r in L + D:
-            if ov(r, P, 0): fails.append(f"headset gallery: '{r['text']}' sits under the lectern")
+            if ov(r, P, 0): fails.append(f"{tag}: '{r['text']}' sits under the lectern")
         bottom = max(r["y"] + r["h"] for r in L + D); gap = deg(bottom) - deg(P["y"])
-        if gap < 3: fails.append(f"headset gallery: the lectern's top edge is only {gap:.1f} deg below the shelf (needs 3)")
-        if os.environ.get("SL_DEBUG"): print(f"headset gallery: shelf {deg(min(r['y'] for r in L + D)):.1f} to {deg(bottom):.1f} deg, lectern top {deg(P['y']):.1f} deg (gap {gap:.1f})")
-        for e in errs: fails.append(f"headset: page error {e}")
-        pg.close(); n += 1; b.close()
-    return n
+        if gap < 3: fails.append(f"{tag}: the lectern's top edge is only {gap:.1f} deg below the shelf (needs 3)")
+        if P["botY"] < 0.35: fails.append(f"{tag}: the lectern's bottom edge is only {P['botY']:.2f} m above the floor (needs 0.35)")
+        if os.environ.get("SL_DEBUG"): print(f"{tag}: shelf {deg(min(r['y'] for r in L + D)):.1f} to {deg(bottom):.1f} deg, lectern top {deg(P['y']):.1f} deg (gap {gap:.1f}), {P['dist']:.2f} m out, centre {P['down']:.1f} deg down, bottom {P['botY']:.2f} m above the floor")
+        for e in errs: fails.append(f"{tag}: page error {e}")
+        pg.close(); return 1
 
 if __name__ == "__main__":
     total = run(1280, 800, "desktop") + run(390, 844, "phone", mobile=True) + (run_extras() if not STAGES else 0)

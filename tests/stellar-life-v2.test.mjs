@@ -224,13 +224,21 @@ test("Leo rounds 4 to 6: true-3D supernova and remnant of many short, curled, ta
   assert.match(main, /\(layout\.phone \|\| type === "touch"\) && lanes\.focus !== i\) \{ lanes\.focus = i; return; \}/, "the first tap shows the names, the second plays");
 });
 
-test("Leo rounds 5 to 7: the headset gallery panel is a full-size lectern below the shelf (centred, 0.9 m out, about 55 deg down, its face tilted up toward you); a picked lane brings back the journey spawn; world-locked", () => {
+test("Leo rounds 5 to 8: the headset gallery panel is a short lectern below the shelf (same width, 60 percent tall, about 45 deg down, clear of the floor standing and seated); a picked lane brings back the journey spawn; world-locked", () => {
   const main = read("stellar-life/sl-main.js"); assert.match(main, /panel\.pose = lanesLive\(\) \? "lectern" : "journey"/);
-  const head = new THREE.Vector3(0, 1.6, 0), hq = new THREE.Quaternion(); const p = new XRPanel(THREE); p.pose = "lectern"; const L = p.spawnPose(head, hq);
-  assert.ok(Math.abs(L.pos.x) < 1e-6 && Math.abs(-L.pos.z - 0.9) < 1e-6, "centred, 0.9 m out"); const down = Math.atan2(head.y - L.pos.y, 0.9) * 180 / Math.PI; assert.ok(down >= 53 && down <= 57 && L.scale === 1, "full size, about 55 deg down, got " + down.toFixed(1));
-  const n = new THREE.Vector3(0, 0, 1).applyQuaternion(L.quat), toEye = head.clone().sub(L.pos).normalize(); assert.ok(n.angleTo(toEye) * 180 / Math.PI < 12 && n.z > 0, "faces you: within 12 deg of your line of sight");
-  const bot = new THREE.Vector3(0, -XRP.M * 1.5 / 2, 0).applyQuaternion(L.quat).add(L.pos); assert.ok(bot.y > 0, "its bottom edge stays above the floor for a 1.6 m eye");
-  const top = new THREE.Vector3(0, XRP.M * 1.5 / 2 + 0.05, 0).multiplyScalar(L.scale).applyQuaternion(L.quat).add(L.pos); assert.ok(top.y < head.y - 0.15, "its top edge (with the handle) stays well under the eyes, under the shelf");
+  const hq = new THREE.Quaternion(); const hs = XRP.M * XRP.HC / XRP.W; assert.ok(Math.abs(XRP.HC / XRP.H - 0.6) < 0.01, "60 percent of the full height");
+  for (const eye of [1.6, 1.2]) {   // standing and seated
+    const head = new THREE.Vector3(0, eye, 0), p = new XRPanel(THREE); p.pose = "lectern"; const L = p.spawnPose(head, hq); const dist = -L.pos.z, down = Math.atan2(head.y - L.pos.y, dist) * 180 / Math.PI;
+    assert.ok(Math.abs(L.pos.x) < 1e-6 && L.scale === 1, "centred, full width");
+    if (eye === 1.6) assert.ok(Math.abs(dist - 0.9) < 1e-6 && down >= 44 && down <= 50, `standing: 0.9 m out, about 45 deg down, got ${dist.toFixed(2)} m, ${down.toFixed(1)} deg`); else assert.ok(down <= 55, "seated: no steeper than 55 deg, got " + down.toFixed(1));
+    const n = new THREE.Vector3(0, 0, 1).applyQuaternion(L.quat), toEye = head.clone().sub(L.pos).normalize(); assert.ok(n.angleTo(toEye) * 180 / Math.PI < 35 && n.y > 0.3, "tilted up toward you (within 35 deg of your line of sight)");
+    const bot = new THREE.Vector3(0, -hs / 2, 0).applyQuaternion(L.quat).add(L.pos); assert.ok(bot.y >= 0.35 - 1e-6, `well clear of the floor (35 cm or more) for a ${eye} m eye, got ${bot.y.toFixed(2)} m`);
+    const top = new THREE.Vector3(0, hs / 2 + 0.05, 0).applyQuaternion(L.quat).add(L.pos), topDeg = Math.atan2(head.y - top.y, Math.hypot(top.x, top.z)) * 180 / Math.PI;
+    assert.ok(topDeg >= 32.7, `its top edge (with the handle) at least 3 deg under the shelf's lowest text (29.7 deg down), got ${topDeg.toFixed(1)}`);
+    p.bringHere(head, hq); assert.ok(p.short && Math.abs(p.mesh.geometry.parameters.height - hs) < 1e-9 && Math.abs(p.handle.position.y - (hs / 2 + 0.03)) < 1e-9, "the short geometry and its handle");
+    assert.equal(p.idAtLocal(new THREE.Vector3(0, hs / 2 - 0.001, 0)), "panel"); assert.equal(p.idAtLocal(new THREE.Vector3(0, -hs / 2 - 0.01, 0)), null, "nothing below the short panel");
+  }
+  const head = new THREE.Vector3(0, 1.6, 0), p = new XRPanel(THREE); p.pose = "lectern";
   p.bringHere(head, hq); assert.equal(p.mesh.position.z.toFixed(3), (-0.9).toFixed(3));
   for (let i = 0; i < 5; i++) p.frame(new THREE.Vector3(0.3, 1.6, 0.2), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.5));
   assert.equal(p.mesh.position.z.toFixed(3), (-0.9).toFixed(3), "world-locked: head moves do not move it");
@@ -239,13 +247,36 @@ test("Leo rounds 5 to 7: the headset gallery panel is a full-size lectern below 
   p.frame(new THREE.Vector3(0.5, 1.6, 0), hq); assert.ok(p.mesh.position.distanceTo(J.pos) < 1e-6, "then stays put");
 });
 
-test("Leo round 7: the 15 Sun supernova glows: a white-hot #FDF3F1 core bleeding to 40 percent of the radius in a pink-magenta skin brightest at the limb; the 40 Sun ghost and the NS remnant stay dark", async () => {
+test("Leo round 8: the gallery lectern draws one short card at a time, every word 56 px or more, inside its 60 percent height, nothing overlapping, in every gallery state", () => {
+  const { LECTERN_PX } = XRP_MOD; assert.equal(LECTERN_PX, 56); let n = 0;
+  for (const predict of [false, true]) for (const runs of [[], ["1", "15", "40"]]) for (const calm of [false, true]) {
+    const f = createFlow(S, T, { predict }); f.st.runs = runs.slice(); const panel = makePanel(); panel.pose = "lectern";
+    for (let c = 0; c < 8; c++) { f.st.cardIdx = c; const M = drawState(panel, f, { lectern: true, calm }); n++; const label = `predict ${predict} runs ${runs.length} calm ${calm} card ${c}`;
+      assert.ok(M.cards.length >= 3 && M.cards.every((t) => t.length <= 130), label + ": short cards, one at a time");
+      const B = panel.boxes; assert.ok(B.some((b) => b.kind === "text"), label + ": text drawn");
+      for (const b of B) { assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.w <= XRP.W + 0.5 && b.y + b.h <= XRP.HC + 0.5, `${label}: ${b.kind} inside the short panel ${JSON.stringify(b)}`);
+        if (b.kind === "text") assert.ok(b.h >= LECTERN_PX * 1.25 - 0.01, label + ": text at 56 px or more"); if (b.kind === "button") assert.ok(b.h >= 96, label + ": buttons tall enough for 56 px labels"); }
+      for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) assert.ok(!overlaps(B[i], B[j]), `${label}: ${B[i].kind} overlaps ${B[j].kind}`);
+      const ids = panel.hits.map((h) => h.id); assert.ok(ids.includes("calm") && ids.includes("predict"), label + ": the controls are there"); if (runs.length) assert.ok(ids.includes("compare"), label + ": Compare after a run"); }
+  }
+  assert.ok(n >= 64);
+  const src = read("stellar-life/sl-xrpanel.js"), short = src.slice(src.indexOf("drawShort(M) {"), src.indexOf("  timeline(tl) {")); assert.ok(!/FONT\((?:[1-4]\d|5[0-5])\b/.test(short), "no font under 56 px in the lectern drawing");
+  const main = read("stellar-life/sl-main.js"); assert.ok(!/GALLERY_TITLE/.test(main.slice(main.indexOf("scenes.setLabel(hubTitle"), main.indexOf("scenes.setLabel(hubTitle") + 400).replace(/flow\.st\.predict \? "Pick a starting mass" : layout\.phone \? GALLERY_TITLE/, "")), "no floating title in the headset");
+});
+
+test("Leo rounds 7 and 8: the 15 Sun supernova glows: a white-hot #FDF3F1 core bleeding to 40 percent of the radius in a pink-magenta skin brightest at the limb; the 40 Sun ghost and the NS remnant stay dark", async () => {
   const W = await import("../public/stellar-life/sl-world.js"); assert.equal(W.SN_CORE, "#FDF3F1"); assert.equal(W.SN_BODY.coreR, 0.4);
   const lumOf = (h) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   assert.ok(lumOf(W.SN_BODY.limb) > lumOf(W.SN_BODY.inner), "brightest at the limb"); const [r, g, b] = [1, 3, 5].map((i) => parseInt(W.SN_BODY.inner.slice(i, i + 2), 16)); assert.ok(r > g + 60 && b > g + 30, "pink-magenta");
   const m = W.snBodyMaterial(THREE, 1); assert.deepEqual(m.uniforms.uCore.value.toArray().map((x) => Math.round(x * 255)), [0xFD, 0xF3, 0xF1], "the core colour goes out as #FDF3F1");
   const src = read("stellar-life/sl-lanes.js"), sn = src.slice(src.indexOf('k === "sn"'), src.indexOf('k === "quiet"')), quiet = src.slice(src.indexOf('k === "quiet"'), src.indexOf('k === "quiet"') + 1200);
-  assert.match(sn, /snBodyMaterial\(T, 1\)/, "the gallery icon wears the body at full strength"); assert.ok(!/snBodyMaterial/.test(quiet), "the 40 Sun ghost does not");
+  assert.match(sn, /snBodyMaterial\(T, 1, true\)/, "the gallery icon wears the body at full strength, in the steady (journey) look");
+  // Leo round 8: the close-up: brightness falls steadily from the core with only a slight lift at the limb (measured in the browser test), and lighter, thinner, fainter, fewer arcs on this icon only
+  const wsrc = read("stellar-life/sl-world.js"); assert.match(wsrc, /vec3 st = mix\(uCore, uMid, pow\(clamp\(rho \/ 0\.9, 0\.0, 1\.0\), 0\.8\)\); st = mix\(st, uLift, 0\.7 \* smoothstep\(0\.74, 0\.9, rho\)\)/);
+  assert.ok(lumOf(W.SN_BODY.lift) - lumOf(W.SN_BODY.mid) < 20 && lumOf(W.SN_BODY.mid) < lumOf(W.SN_CORE), "a falling profile with only a slight lift");
+  assert.deepEqual({ ...W.SN_ARCS_LIGHT }, { halpha: "#FFB0C4", oiii: "#A0EADC", n: 70, w: 0.008, op: 0.6 }); assert.match(sn, /n: SN_ARCS_LIGHT\.n, share: 0\.5, lines: SN_ARCS_LIGHT \}\), filamentMaterial\(T, SN_ARCS_LIGHT\.w, SN_ARCS_LIGHT\.op\)\)/);
+  assert.match(quiet, /filamentShell\(T, \{ seed: 29, n: 100 \}\), filamentMaterial\(T, 0\.016\)\)/, "the 40 Sun ghost keeps its arcs"); assert.match(wsrc, /filamentShell\(T, \{ seed: 63, n: 110 \}\), filamentMaterial\(T, 0\.007\)\)/, "the NS remnant keeps its arcs");
+  assert.match(read("../tests/stellar-life-v2-browser.py"), /dips by/); assert.ok(!/snBodyMaterial/.test(quiet), "the 40 Sun ghost does not");
   const w = read("stellar-life/sl-world.js"); assert.match(w, /this\.rem\.body\.material\.uniforms\.uAlpha\.value = gh \? 0 : as \* SN_BODY\.journey;/, "the journey: the 15 Sun shell glows, the 40 Sun ghost does not");
   const pul = w.slice(w.indexOf("buildPulsar()"), w.indexOf("buildPulsar()") + 3000); assert.ok(!/snBodyMaterial/.test(pul), "the NS remnant keeps its hollow, dark middle");
   // the measured check (mean luminance over each drawn disc, and the centre colour) runs in tests/stellar-life-v2-browser.py
@@ -303,7 +334,7 @@ function stubCanvas() {
   const mk = () => { const st = { font: "600 30px Inter" }; return new Proxy(st, { get(t, p) { if (p === "measureText") return (s) => ({ width: String(s).length * 0.56 * (+(/(\d+(?:\.\d+)?)px/.exec(t.font) || [0, 30])[1]) }); if (p === "createLinearGradient" || p === "createRadialGradient") return () => ({ addColorStop() {} }); if (p in t) return t[p]; return () => {}; }, set(t, p, v) { t[p] = v; return true; } }); };
   globalThis.document = { createElement: () => { const c = { width: 0, height: 0 }; const g = mk(); c.getContext = () => g; return c; } };
 }
-const { XRPanel, XRP, XRL, PANEL_SPAWN, panelInputAt, overlaps } = await (stubCanvas(), import("../public/stellar-life/sl-xrpanel.js"));
+const XRP_MOD = await (stubCanvas(), import("../public/stellar-life/sl-xrpanel.js")); const { XRPanel, XRP, XRL, PANEL_SPAWN, panelInputAt, overlaps } = XRP_MOD;
 const HM = XRP.M * XRP.H / XRP.W;
 function makePanel() { const panel = new XRPanel(THREE); panel.mesh.visible = true; return panel; }
 const yawQ = (yaw, pitch = 0) => new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, 0, "YXZ"));

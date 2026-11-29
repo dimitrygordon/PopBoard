@@ -557,8 +557,10 @@ function hubFrame(cam, ph, xr, tanH, vpH, dtReal, qFace) {
 
 // test hook only (?manual=1&xrsim=1): draw the headset layout from a fixed eye at 1.6 m with a 90 degree view, for review stills
 const xrSim = manual && q.get("xrsim") === "1";
-if (xrSim) { for (const k of ["centreDeg", "U", "sy"]) if (q.get("xr_" + k)) SHELF_XR[k] = +q.get("xr_" + k); for (const k of ["downDeg", "tiltDeg"]) if (q.get("xr_" + k)) PANEL_SPAWN.lectern[k] = +q.get("xr_" + k); }   // test hook only: try headset shelf and lectern layouts
-function simHead() { camera.clearViewOffset(); camera.fov = 90; camera.position.set(0, 1.6, 0); camera.lookAt(0, 1.6, -2.3); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); if (!simHead.on) { simHead.on = true; placeForXr(true); } return camera; }
+if (xrSim) { for (const k of ["centreDeg", "U", "sy"]) if (q.get("xr_" + k)) SHELF_XR[k] = +q.get("xr_" + k); for (const k of ["downDeg", "tiltDeg"]) if (q.get("xr_" + k)) PANEL_SPAWN.lectern[k] = +q.get("xr_" + k); }
+const SIM_EYE = xrSim && q.get("xr_eye") ? +q.get("xr_eye") : 1.6;   // test hook only: the sim eye height (1.2 m for a seated viewer)
+const SIM_PITCH = xrSim && q.get("xr_pitch") ? +q.get("xr_pitch") : 0;   // test hook only: look down this many degrees (review stills of the lectern)   // test hook only: try headset shelf and lectern layouts
+function simHead() { camera.clearViewOffset(); camera.fov = 90; camera.position.set(0, SIM_EYE, 0); camera.lookAt(0, SIM_EYE - 2.3 * Math.tan(SIM_PITCH * Math.PI / 180), -2.3); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); if (!simHead.on) { simHead.on = true; placeForXr(true); } return camera; }
 // ---------------- frame loop ----------------
 const tmp = new THREE.Vector3(), camLocal = new THREE.Vector3(), qW = new THREE.Quaternion(), qL = new THREE.Quaternion(), wq = new THREE.Quaternion();
 const MOTION_FPS = 8;   /* the boil cadence (strokeVert: floor(uBoilT * 8)) */
@@ -624,7 +626,7 @@ function frame(now) {
   if (transient.skip && clock > transient.skipUntil) { transient.skip = null; uiDirty = true; }
   // UI
   if (flow.st.phase === "play" || uiDirty || cmpRunning()) {
-    const M = uiModel(flow, { view: v || undefined, calm, zoom: transient.zoom, skip: transient.skip, sceneChips: sc && sc.chips, stageSpan: v ? stageSpan() : null });
+    const M = uiModel(flow, { lectern: presenting && panel.pose === "lectern", view: v || undefined, calm, zoom: transient.zoom, skip: transient.skip, sceneChips: sc && sc.chips, stageSpan: v ? stageSpan() : null });
     if (M.masses) M.masses.forEach((m) => { const c = scenes.T && temperatureCss(m.teff); m.css = c; });
     if (!presenting) renderUI(M); else panel.draw(M, hrModel(v || {}), performance.now(), uiDirty);
     uiDirty = false; window.__stellarUI = M;

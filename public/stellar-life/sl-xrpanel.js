@@ -8,9 +8,15 @@
 // (tests/stellar-life-v2.test.mjs checks the boxes never overlap in every state).
 import { drawHR } from "./sl-hr.js";
 
-export const XRP = { W: 1024, H: 1536, M: 0.8 };   // texture px and panel width in metres (1280 px per metre, as Gravity Force)
-export const PANEL_SPAWN = { dist: 1.0, below: 0.3, afterFrames: 3, lectern: { dist: 0.9, downDeg: 55, tiltDeg: 62, scale: 1 } };   // Leo round 7: on the gallery a full-size lectern 0.9 m out (level distance), its centre 55 deg below eye level, its face tilted up 62 deg from upright (about 7 deg off your line of sight), its top edge clear under the shelf's bottom row;   // journey: 0.9 to 1.1 m ahead, centre a little below the eyes
+export const XRP = { W: 1024, H: 1536, M: 0.8, HC: 922 };   // HC: the gallery lectern's height in texture px (Leo round 8: 60 percent, same width)   // texture px and panel width in metres (1280 px per metre, as Gravity Force)
+export const PANEL_SPAWN = { dist: 1.0, below: 0.3, afterFrames: 3,   // journey: 0.9 to 1.1 m ahead, centre a little below the eyes
+  // Leo round 8, gallery lectern: the short panel (XRP.HC) placed for the viewer's own eye height. It aims for downDeg below the eyes at
+  // dist (level distance) and tries the nearest poses until its bottom edge is at least floorClear above the floor and its top edge (with
+  // the handle) at least clearDeg below eye level, under the shelf's lowest text (about 29.7 deg down) plus 3 deg; tilt: the face turned up from upright.
+  lectern: { dist: 0.9, downDeg: 45, tiltDeg: 70, floorClear: 0.35, clearDeg: 33.2, scale: 1 } };
 const FONT = (px, w = 600) => `${w} ${px}px Inter, -apple-system, system-ui, sans-serif`;
+/** Leo round 8: the smallest text on the gallery lectern, texture px. */
+export const LECTERN_PX = 56;
 export const XRL = { pad: 40, hrH: 500, ctlTop: 1536 - 330, tlY: 1536 - 316, tlH: 56, togY: 1536 - 236, btnY: 1536 - 128, btnH: 88 };
 /** Word-wrap that never drops a word. measure(text) returns width in the current font. */
 export function wrapLines(measure, text, maxW) {
@@ -21,13 +27,27 @@ export function wrapLines(measure, text, maxW) {
 /** True when two boxes {x, y, w, h} overlap by more than a pixel. */
 export const overlaps = (a, b) => a.x < b.x + b.w - 1 && b.x < a.x + a.w - 1 && a.y < b.y + b.h - 1 && b.y < a.y + a.h - 1;
 
+/** Leo round 8: the gallery lectern's pose for this eye height (metres above the floor): the first of the nearest poses to the aim
+ *  (downDeg at dist, tiltDeg) whose bottom edge clears the floor by floorClear and whose top edge (with the handle) is clearDeg or more
+ *  below eye level. Returns { dist, downDeg, tiltDeg, bottom, topDeg }. */
+export function lecternPose(eyeY) {
+  const L = PANEL_SPAWN.lectern, hh = XRP.M * XRP.HC / XRP.W / 2, D = Math.PI / 180; let best = null;
+  const at = (dist, downDeg, tiltDeg) => { const c = eyeY - dist * Math.tan(downDeg * D), t = tiltDeg * D, yt = c + (hh + 0.05) * Math.cos(t), xt = dist + (hh + 0.05) * Math.sin(t);
+    return { dist, downDeg, tiltDeg, bottom: c - hh * Math.cos(t), topDeg: Math.atan2(eyeY - yt, xt) / D }; };
+  for (let dd = 0; dd <= 30; dd++) for (let k = 0; k <= 8; k++) for (const tilt of [L.tiltDeg, L.tiltDeg + 5, L.tiltDeg - 5, L.tiltDeg + 10]) {
+    const p = at(Math.max(0.45, L.dist - 0.05 * k), L.downDeg + dd * 0.5, tilt); const cost = dd * 0.5 + k * 1.5 + Math.abs(tilt - L.tiltDeg) * 0.2;
+    if (p.bottom >= L.floorClear && p.topDeg >= L.clearDeg && (!best || cost < best.cost)) best = { ...p, cost }; }
+  return best || at(L.dist, L.downDeg, L.tiltDeg);
+}
 export class XRPanel {
   constructor(THREE) {
     this.T = THREE; const c = document.createElement("canvas"); c.width = XRP.W; c.height = XRP.H; this.c = c; this.g = c.getContext("2d");
     this.hr = document.createElement("canvas"); this.hr.width = XRP.W - 2 * XRL.pad; this.hr.height = XRL.hrH; this.hrRect = { x: XRL.pad, y: 24, w: this.hr.width, h: this.hr.height };
     this.tex = new THREE.CanvasTexture(c); this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.minFilter = THREE.LinearFilter; this.tex.generateMipmaps = false;
-    const h = XRP.M * XRP.H / XRP.W;
-    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(XRP.M, h), new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
+    const h = XRP.M * XRP.H / XRP.W; this.geoFull = new THREE.PlaneGeometry(XRP.M, h);
+    // the short lectern shows only the top HC px of the texture, so a hit's uv still maps straight to texture px
+    this.geoShort = new THREE.PlaneGeometry(XRP.M, XRP.M * XRP.HC / XRP.W); const uv = this.geoShort.getAttribute("uv"); for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - (1 - uv.getY(i)) * XRP.HC / XRP.H);
+    this.mesh = new THREE.Mesh(this.geoFull, new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
     this.mesh.renderOrder = 60; this.mesh.frustumCulled = false; this.mesh.visible = false;
     this.cursor = new THREE.Mesh(new THREE.RingGeometry(0.006, 0.011, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, depthWrite: false, transparent: true }));
     this.cursor.renderOrder = 61; this.cursor.visible = false; this.mesh.add(this.cursor);
@@ -41,15 +61,17 @@ export class XRPanel {
    *  centre, from the real viewer pose a few frames into the session; after that only a grab (or "bring panel here") moves it. */
   spawnPose(headPos, headQuat) {
     const T = this.T; const f = new T.Vector3(0, 0, -1).applyQuaternion(headQuat); f.y = 0; if (f.lengthSq() < 1e-6) f.set(0, 0, -1); f.normalize();
-    if (this.pose === "lectern") {   // Leo rounds 5 to 7 (gallery): centred, 0.9 m out and 55 deg down, its face tilted up toward you, below the shelf
-      const L = PANEL_SPAWN.lectern; const pos = headPos.clone().addScaledVector(f, L.dist); pos.y = headPos.y - L.dist * Math.tan(L.downDeg * Math.PI / 180);
-      const m = new T.Object3D(); m.position.copy(pos); m.lookAt(headPos.x, pos.y, headPos.z); m.rotateX(-L.tiltDeg * Math.PI / 180); return { pos, quat: m.quaternion.clone(), scale: L.scale };
+    if (this.pose === "lectern") {   // Leo rounds 5 to 8 (gallery): the short lectern, centred below the shelf, its face tilted up toward you, clear of the floor
+      const L = lecternPose(headPos.y); const pos = headPos.clone().addScaledVector(f, L.dist); pos.y = headPos.y - L.dist * Math.tan(L.downDeg * Math.PI / 180);
+      const m = new T.Object3D(); m.position.copy(pos); m.lookAt(headPos.x, pos.y, headPos.z); m.rotateX(-L.tiltDeg * Math.PI / 180); return { pos, quat: m.quaternion.clone(), scale: 1, ...L };
     }
     const pos = headPos.clone().addScaledVector(f, PANEL_SPAWN.dist); pos.y = headPos.y - PANEL_SPAWN.below;
     const m = new T.Object3D(); m.position.copy(pos); m.lookAt(headPos.x, headPos.y, headPos.z); return { pos, quat: m.quaternion.clone(), scale: 1 };
   }
   /** Put the panel front and centre now (first spawn, and the "bring panel here" action). */
-  bringHere(headPos, headQuat) { const p = this.spawnPose(headPos, headQuat); this.mesh.position.copy(p.pos); this.mesh.quaternion.copy(p.quat); this.mesh.scale.setScalar(p.scale); this.spawnedAs = this.pose || "journey"; this.mesh.visible = true; this.spawned = true; this.mesh.updateMatrixWorld(); }
+  bringHere(headPos, headQuat) { const p = this.spawnPose(headPos, headQuat); this.setShort(this.pose === "lectern"); this.mesh.position.copy(p.pos); this.mesh.quaternion.copy(p.quat); this.mesh.scale.setScalar(p.scale); this.spawnedAs = this.pose || "journey"; this.mesh.visible = true; this.spawned = true; this.mesh.updateMatrixWorld(); }
+  /** Swap between the full panel and the short gallery lectern (same width, the top HC px of the texture). */
+  setShort(on) { this.short = on; this.mesh.geometry = on ? this.geoShort : this.geoFull; this.handle.position.y = this.mesh.geometry.parameters.height / 2 + 0.03; }
   /** Once per XR frame. Spawns after the first frames when the viewer pose is real; otherwise it does nothing at all to the panel. */
   frame(headPos, headQuat) {
     this.frames++;
@@ -72,9 +94,9 @@ export class XRPanel {
   }
   /** Map a local point on the panel (metres, origin at the centre, +y up) to a button id, or "panel", or null if off the card. */
   idAtLocal(local) {
-    const hm = XRP.M * XRP.H / XRP.W, hw = XRP.M / 2, hh = hm / 2;
+    const hm = this.mesh.geometry.parameters.height, hw = XRP.M / 2, hh = hm / 2;
     if (Math.abs(local.x) > hw || Math.abs(local.y) > hh) return null;
-    return this.idAtPx((local.x / XRP.M + 0.5) * XRP.W, (0.5 - local.y / hm) * XRP.H);
+    return this.idAtPx((local.x / XRP.M + 0.5) * XRP.W, (0.5 - local.y / hm) * (this.short ? XRP.HC : XRP.H));
   }
   pick(origin, dir) {
     if (!this.mesh.visible) return null; this.mesh.updateMatrixWorld();
@@ -90,9 +112,10 @@ export class XRPanel {
     return this.idAtLocal(local);
   }
   draw(M, hrModel, now, force = false) {
-    const tl = M.timeline; const key = JSON.stringify([M.title, M.kicker, M.cards, M.cardIdx, M.question && M.question.key, M.buttons, M.toggles, M.chips, M.readouts, M.reveal, M.masses, M.pinPrompt, M.calm, tl && Math.round(tl.T * 200), this.hover]);
+    const tl = M.timeline; const lect = this.pose === "lectern"; const key = JSON.stringify([lect, M.title, M.kicker, M.cards, M.cardIdx, M.question && M.question.key, M.buttons, M.toggles, M.chips, M.readouts, M.reveal, M.masses, M.pinPrompt, M.calm, tl && Math.round(tl.T * 200), this.hover]);
     if (!force && key === this.key && now - this.last < 200) return; if (!force && key === this.key && !(hrModel && hrModel.live)) return;
     this.key = key; this.last = now;
+    if (lect) { this.drawShort(M); this.tex.needsUpdate = true; return; }
     const g = this.g, W = XRP.W, H = XRP.H, P = XRL.pad; g.clearRect(0, 0, W, H); this.hits = []; this.boxes = [];
     g.fillStyle = "rgba(10,13,32,0.92)"; g.beginPath(); g.roundRect ? g.roundRect(0, 0, W, H, 40) : g.rect(0, 0, W, H); g.fill();
     g.strokeStyle = "rgba(255,255,255,0.18)"; g.lineWidth = 3; g.stroke();
@@ -120,6 +143,27 @@ export class XRPanel {
     bx = P; for (const b of M.buttons || []) { g.font = FONT(34, 650); const w = Math.max(170, Math.min(340, g.measureText(b.label).width + 56)); if (bx + w > W - P) break; this.btn(b.id, b.label, bx, XRL.btnY, w, XRL.btnH, !!b.primary, b.disabled); bx += w + 12; }
     this.tex.needsUpdate = true;
   }
+  /** Leo round 8: the gallery lectern. Same width, HC px tall, every word at 56 px or more, one short card at a time (paged with
+   *  Next card), the controls at the bottom. Nothing ever draws over anything else: text stops at the control band. */
+  drawShort(M) {
+    const g = this.g, W = XRP.W, H = XRP.HC, P = XRL.pad, px = LECTERN_PX, bh = 96, gap = 12; g.clearRect(0, 0, W, XRP.H); this.hits = []; this.boxes = [];
+    g.fillStyle = "rgba(10,13,32,0.92)"; g.beginPath(); g.roundRect ? g.roundRect(0, 0, W, H, 40) : g.rect(0, 0, W, H); g.fill(); g.strokeStyle = "rgba(255,255,255,0.18)"; g.lineWidth = 3; g.stroke();
+    // the control band, laid out from the bottom up
+    const items = (M.toggles || []).concat([{ id: "calm", label: M.calm ? "Calm lines: on" : "Calm lines", on: !!M.calm }]).map((t) => ({ ...t, tog: true })).concat(M.buttons || []);
+    g.font = FONT(px, 650); const rows = [[]]; let rw = 0;
+    for (const it of items) { const w = Math.min(W - 2 * P, g.measureText(it.label).width + 64); if (rw && rw + gap + w > W - 2 * P) { rows.push([]); rw = 0; } rows[rows.length - 1].push({ it, w }); rw += (rw ? gap : 0) + w; }
+    let by = H - 28 - rows.length * bh - (rows.length - 1) * gap; const limit = by - 16;
+    for (const r of rows) { let bx = P; for (const { it, w } of r) { this.btn(it.id, it.label, bx, by, w, bh, it.tog ? it.on : !!it.primary, it.disabled, px); bx += w + gap; } by += bh + gap; }
+    let y = 28;
+    const wrap = (text, size, col, maxLines, w = 600) => { g.font = FONT(size, w); const lines = wrapLines((t) => g.measureText(t).width, text, W - 2 * P);
+      for (let i = 0; i < Math.min(lines.length, maxLines); i++) { if (y + size * 1.3 > limit) return false; const t = i === maxLines - 1 && lines.length > maxLines ? lines[i].replace(/\s*\S+$/, "") + "..." : lines[i];
+        g.fillStyle = col; g.fillText(t, P, y + size, W - 2 * P); this.box("text", P, y, Math.min(W - 2 * P, g.measureText(t).width), size * 1.25); y += size * 1.3; } return true; };
+    if (M.title) wrap(M.title, px + 8, "#FFFFFF", 2, 700); y += 8;
+    const cards = M.cards || [], i = Math.min(M.cardIdx || 0, Math.max(0, cards.length - 1));
+    if (cards.length) wrap(cards[i], px, "#F2F4FF", 4, 550);
+    if (cards.length > 1 && y + 8 + bh <= limit) { y += 8; g.font = FONT(px, 600); g.fillStyle = "#A9B0D0"; const t = `${i + 1} of ${cards.length}`; g.fillText(t, P, y + bh * 0.66); this.box("text", P, y + bh * 0.66 - px, g.measureText(t).width, px * 1.25);
+      if (i > 0) this.btn("card-", "Back", W - P - 2 * 230 - gap, y, 230, bh, false, false, px); if (i < cards.length - 1) this.btn("card+", "Next", W - P - 230, y, 230, bh, false, false, px); y += bh; }
+  }
   timeline(tl) {
     const g = this.g, P = XRL.pad, W = XRP.W, x = P, w = W - 2 * P, y = XRL.tlY, h = XRL.tlH, n = tl.span;
     g.fillStyle = "rgba(255,255,255,0.10)"; g.beginPath(); g.roundRect ? g.roundRect(x, y + h / 2 - 10, w, 20, 10) : g.rect(x, y + h / 2 - 10, w, 20); g.fill();
@@ -136,11 +180,11 @@ export class XRPanel {
     this.cy = y + bh + 14;
   }
   box(kind, x, y, w, h) { this.boxes.push({ kind, x, y, w, h }); }
-  btn(id, label, x, y, w, h, on, disabled) {
+  btn(id, label, x, y, w, h, on, disabled, px) {
     const g = this.g; const hov = this.hover === id;
     g.fillStyle = disabled ? "rgba(255,255,255,0.05)" : on ? "rgba(127,178,255,0.42)" : hov ? "rgba(255,255,255,0.22)" : "rgba(255,255,255,0.12)";
     g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, h / 2) : g.rect(x, y, w, h); g.fill(); if (on || hov) { g.strokeStyle = "rgba(170,205,255,0.9)"; g.lineWidth = 3; g.stroke(); }
-    g.fillStyle = disabled ? "#7A809E" : "#FFFFFF"; g.font = FONT(Math.min(36, Math.round(h * 0.45)), 650); g.textAlign = "center"; g.fillText(label, x + w / 2, y + h * 0.64, w - 24); g.textAlign = "left";
+    g.fillStyle = disabled ? "#7A809E" : "#FFFFFF"; g.font = FONT(px || Math.min(36, Math.round(h * 0.45)), 650); g.textAlign = "center"; g.fillText(label, x + w / 2, y + h * (px ? 0.66 : 0.64), w - 24); g.textAlign = "left";
     this.box("button", x, y, w, h); if (!disabled) this.hits.push({ id, x, y, w, h });
   }
 }
