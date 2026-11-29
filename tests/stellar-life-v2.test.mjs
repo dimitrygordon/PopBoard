@@ -10,7 +10,7 @@ import { createFlow } from "../public/stellar-life/sl-flow.js";
 import { LANES, LANE_ARROW, SHELF, LANE_NOTE, laneSub, stageLines } from "../public/stellar-life/sl-lanes.js";
 import { uiModel, ONLY_CHOICE, PREDICT_HEAD, SPEEDS, PRESETS, GALLERY_TITLE, PREDICT_TOGGLE } from "../public/stellar-life/sl-ui.js";
 import { buildQuillSurface, buildQuillHalo, buildQuillRim, buildQuillWind, buildProminence, buildWisps, QUILL } from "../public/stellar-life/sl-quill.js";
-import { lookFor, bandTarget, springStep, dollyStep, FRAME, AU_RSUN, ORBIT_AU, MODEL_NODES, MODEL_BASE, TEX_STARS, texName, drawnBigger, GLOW, LIMB_QUAD, SIZES, starTex } from "../public/stellar-life/sl-world.js";
+import { lookFor, bandTarget, springStep, dollyStep, FRAME, AU_RSUN, ORBIT_AU, MODEL_NODES, MODEL_FILES, MODEL_ATLAS, MODEL_BASE, TEX_STARS, texName, drawnBigger, GLOW, LIMB_QUAD, SIZES, starTex } from "../public/stellar-life/sl-world.js";
 
 const pub = new URL("../public/", import.meta.url);
 const read = (p) => readFileSync(new URL(p, pub), "utf8");
@@ -100,12 +100,20 @@ test("Angelo's GLB node names and Leo's texture names are wired; no GLB is commi
   assert.equal(MODEL_BASE, "models/");
   assert.deepEqual([...MODEL_NODES.protostar].sort(), ["core_anchor", "cloud_shell", "disk", "jet_n", "jet_s"].sort());
   assert.deepEqual([...MODEL_NODES.planetary_nebula].sort(), ["core_anchor", "shell_inner", "shell_outer", "halo"].sort());
-  assert.deepEqual([...MODEL_NODES.supernova_remnant].sort(), ["core_anchor", "filaments", "shock_shell"].sort());
+  assert.deepEqual([...MODEL_NODES.supernova_remnant].sort(), ["core_anchor", "filaments", "halo_shell", "shock_shell"].sort());
   assert.deepEqual([...MODEL_NODES.pulsar_beams].sort(), ["core_anchor", "beam_n", "beam_s", "field_lines", "spin_axis"].sort());
   assert.deepEqual([...MODEL_NODES.blackhole_disk].sort(), ["core_anchor", "disk", "photon_ring"].sort());
   assert.deepEqual([...TEX_STARS], ["sun", "rsg", "zams15", "rg", "protostar"]);
   assert.equal(texName("sun", 2, "2k"), "sun_v2_2k.webp");
   const world = read("stellar-life/sl-world.js"); for (const k of Object.keys(MODEL_NODES)) for (const n of MODEL_NODES[k]) assert.ok(world.includes(`"${n}"`), `placeholder node ${n} named in code`);
+  assert.equal(MODEL_FILES.supernova_remnant, "supernova_remnant.glb");
+  assert.deepEqual(MODEL_ATLAS.supernova_remnant, ["supernova_remnant_atlas_p1.webp", "supernova_remnant_atlas_p2.webp", "supernova_remnant_atlas_p3.webp"]);
+  assert.match(world, /applyAdditiveColorClamp/);
+  assert.match(world, /applySnrFresnelLimb/);
+  assert.match(world, /mix\(0\.15, 1\.0, pow\(1\.0 - abs\(dot\(normalize\(vFresnelNormal\), normalize\(vFresnelViewDir\)\)\), 1\.5\)\)/);
+  assert.match(world, /gl_FragColor\.rgb = min\(gl_FragColor\.rgb, vec3\(1\.0\)\)/);
+  assert.match(world, /o\.name === "ns_core"/);
+  assert.match(world, /halo\.name = "halo_shell"/);
 });
 
 test("art is 3D: spheres plus an animated quill overlay built as geometry; no camera-facing card anywhere", () => {
