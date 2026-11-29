@@ -147,14 +147,17 @@ const BH_STROKE_DRIFT = 0.006;
 const BH_RING_COL = [0.904661, 0.879622, 1.0];   // linear #F4F1FF
 const BH_BLEED_COL = [0.623960, 0.745404, 1.0];   // linear #CFE0FF
 const BH_LIMB_VERT = /* glsl */`
+#if defined(HAS_BH_COLOR) && HAS_BH_COLOR
+attribute vec4 color;
+#endif
 varying vec3 vFresnelNormal;
 varying vec3 vFresnelViewDir;
 varying vec2 vBhUv;
 varying vec4 vCol;
 void main(){
   vBhUv = uv;
-#ifdef USE_COLOR
-  vCol = vec4(color, 1.0);
+#if defined(HAS_BH_COLOR) && HAS_BH_COLOR
+  vCol = color;
 #else
   vCol = vec4(1.0);
 #endif
@@ -218,7 +221,8 @@ export function bhLimbMaterial(T, { kind = "ring", map = null, vertexColors = fa
   return new T.ShaderMaterial({
     vertexShader: BH_LIMB_VERT, fragmentShader: BH_LIMB_FRAG,
     uniforms: { uMap: { value: map }, uTime: { value: 0 }, uShell: { value: ring ? 0 : 1 }, uGain: { value: ring ? 0.62 : 0.08 }, uCol: { value: new T.Vector3(...(ring ? BH_RING_COL : BH_BLEED_COL)) }, uAlpha: { value: 1 } },
-    transparent: true, depthTest: true, depthWrite: false, side: T.FrontSide, blending: T.AdditiveBlending, toneMapped: false, vertexColors,
+    defines: { HAS_BH_COLOR: vertexColors ? 1 : 0 },
+    transparent: true, depthTest: true, depthWrite: false, side: T.FrontSide, blending: T.AdditiveBlending, toneMapped: false,
   });
 }
 
@@ -642,7 +646,8 @@ export class LifeWorld {
         const ring = o.name === "photon_ring" || /bh_ring/i.test(matName);
         const bleed = o.name === "disk" || /bh_bleed/i.test(matName);
         if (!ring && !bleed) return;
-        const hasCol = !!(o.geometry && o.geometry.getAttribute("color"));
+        const col = o.geometry && o.geometry.getAttribute("color"); let hasCol = !!col;
+        if (col && col.itemSize === 3) { const n = col.count, a = new Float32Array(n * 4); for (let i = 0; i < n; i++) { a[i * 4] = col.getX(i); a[i * 4 + 1] = col.getY(i); a[i * 4 + 2] = col.getZ(i); a[i * 4 + 3] = 1; } o.geometry.setAttribute("color", new T.BufferAttribute(a, 4)); }
         const map = (atlas && atlas[0]) || (o.material && o.material.map) || null;
         const sm = bhLimbMaterial(T, { kind: ring ? "ring" : "bleed", map, vertexColors: hasCol });
         o.material = sm; o.renderOrder = ring ? 15 : 14; o.userData.sculpt = true; mats.push(sm);
