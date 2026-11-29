@@ -63,6 +63,7 @@
   "protostar",
   "planetary_nebula",
   "supernova_remnant",
-  "blackhole_disk"
+  "blackhole_disk",
+  "pulsar_beams"
  ]
 }

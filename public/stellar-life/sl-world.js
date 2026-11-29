@@ -43,15 +43,15 @@ export const GLOW = Object.freeze({
 // and stay until a model loads. A file is only fetched when tex/manifest.json lists it under "models" (so the
 // hosted page never asks for a GLB that is not there, and the placeholder keeps rendering until Dimitry OKs hosting it).
 export const MODEL_BASE = "models/";
-export const MODEL_FILES = Object.freeze({ protostar: "protostar.glb", planetary_nebula: "planetary_nebula.glb", supernova_remnant: "supernova_remnant.glb", blackhole_disk: "blackhole_disk.glb" });   // Angelo protostar v3.6, planetary nebula v6.1, supernova remnant v3.3, black hole v1.3
+export const MODEL_FILES = Object.freeze({ protostar: "protostar.glb", planetary_nebula: "planetary_nebula.glb", supernova_remnant: "supernova_remnant.glb", blackhole_disk: "blackhole_disk.glb", pulsar_beams: "pulsar_beams.glb" });   // Angelo protostar v3.6, planetary nebula v6.1, supernova remnant v3.3, black hole v1.3, pulsar v1.3
 // Angelo's boil atlases: three painted poses swapped at 8 fps (p1, p2, p3, p2, ...); p1 is the Calm lines hold
-export const MODEL_ATLAS = Object.freeze({ protostar: ["protostar_atlas_p1.webp", "protostar_atlas_p2.webp", "protostar_atlas_p3.webp"], planetary_nebula: ["planetary_nebula_atlas_p1.webp", "planetary_nebula_atlas_p2.webp", "planetary_nebula_atlas_p3.webp"], supernova_remnant: ["supernova_remnant_atlas_p1.webp", "supernova_remnant_atlas_p2.webp", "supernova_remnant_atlas_p3.webp"], blackhole_disk: ["blackhole_disk_atlas_p1.webp", "blackhole_disk_atlas_p2.webp", "blackhole_disk_atlas_p3.webp"] });
+export const MODEL_ATLAS = Object.freeze({ protostar: ["protostar_atlas_p1.webp", "protostar_atlas_p2.webp", "protostar_atlas_p3.webp"], planetary_nebula: ["planetary_nebula_atlas_p1.webp", "planetary_nebula_atlas_p2.webp", "planetary_nebula_atlas_p3.webp"], supernova_remnant: ["supernova_remnant_atlas_p1.webp", "supernova_remnant_atlas_p2.webp", "supernova_remnant_atlas_p3.webp"], blackhole_disk: ["blackhole_disk_atlas_p1.webp", "blackhole_disk_atlas_p2.webp", "blackhole_disk_atlas_p3.webp"], pulsar_beams: ["pulsar_beams_atlas_p1.webp", "pulsar_beams_atlas_p2.webp", "pulsar_beams_atlas_p3.webp"] });
 export const PROTO_SCALE = Object.freeze({ cloud: 1.6, disk: 1.0 });   // Angelo v3.6: unit = outer disk radius; the cloud reaches about 1.6
 export const MODEL_NODES = Object.freeze({
   protostar: ["cloud_shell", "disk", "jet_n", "jet_s", "core_anchor"],
   planetary_nebula: ["shell_inner", "shell_outer", "halo", "core_anchor"],
   supernova_remnant: ["filaments", "shock_shell", "halo_shell", "core_anchor"],
-  pulsar_beams: ["beam_n", "beam_s", "field_lines", "spin_axis", "core_anchor"],
+  pulsar_beams: ["pulsar_rig", "ns_core", "spin_axis", "mag_tilt", "beams", "field_lines"],
   blackhole_disk: ["disk", "photon_ring", "core_anchor", "horizon_annotation"],
 });
 // Leo's painted stroke textures: tex/<star>_v<1-3>_<2k|1k>.webp (2048x1024 and 1024x512, no limb darkening baked in).
@@ -247,6 +247,97 @@ export function bhEnsureRadialNormals(T, geometry) {
   for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), len = Math.hypot(x, y, z) || 1; nrm[i * 3] = x / len; nrm[i * 3 + 1] = y / len; nrm[i * 3 + 2] = z / len; }
   geometry.setAttribute("normal", new T.BufferAttribute(nrm, 3));
   return geometry;
+}
+
+export const PULSAR_FIELD_DRIFT = 0.12;
+export const PULSAR_SPIN = 0.5;
+export const PULSAR_SPIN_CALM = 0.05;
+export const PULSAR_BEAM_GAIN = 0.22;
+export const PULSAR_GLOW_GAIN = 0.13;
+export const PULSAR_FIELD_GAIN = 1.0;
+export const PULSAR_NS_COL = Object.freeze([0.300544, 0.439657, 1.0]);
+export const PULSAR_GLOW_COL = Object.freeze([0.57758, 0.686685, 1.0]);
+export const PULSAR_FIELD_COL = Object.freeze([0.274677, 0.391572, 1.0]);
+const PULSAR_VERT = /* glsl */`
+#if defined(HAS_PULSAR_COLOR) && HAS_PULSAR_COLOR && !defined(USE_COLOR) && !defined(USE_COLOR_ALPHA)
+attribute vec4 color;
+#endif
+varying vec3 vFresnelNormal;
+varying vec3 vFresnelViewDir;
+varying vec2 vPulUv;
+varying vec4 vCol;
+void main(){
+  vPulUv = uv;
+#ifdef USE_COLOR_ALPHA
+  vCol = color;
+#elif defined(USE_COLOR)
+  vCol = vec4(color, 1.0);
+#elif defined(HAS_PULSAR_COLOR) && HAS_PULSAR_COLOR
+  vCol = color;
+#else
+  vCol = vec4(1.0);
+#endif
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vFresnelNormal = normalize(normalMatrix * normal);
+  vFresnelViewDir = normalize(-mv.xyz);
+  gl_Position = projectionMatrix * mv;
+}`;
+const PULSAR_FRAG = /* glsl */`
+uniform sampler2D uMap;
+uniform float uTime;
+uniform float uKind;
+uniform float uGain;
+uniform vec3 uCol;
+uniform float uAlpha;
+varying vec3 vFresnelNormal;
+varying vec3 vFresnelViewDir;
+varying vec2 vPulUv;
+varying vec4 vCol;
+const float PULSAR_FIELD_DRIFT = 0.12;
+float pulsar_smoothstep(float e0, float e1, float x){ float t = clamp((x - e0) / (e1 - e0), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+float pulsar_mu(vec3 n, vec3 v){ return clamp(abs(dot(normalize(n), normalize(v))), 0.0, 1.0); }
+float pulsar_ns_I(float mu, float texA){ float limb = mix(0.62, 1.0, pow(mu, 0.55)); return limb * (0.65 + 0.55 * texA); }
+float pulsar_glow(float u){ return exp(-7.0 * u) * (1.0 - pulsar_smoothstep(0.45, 1.20, u)); }
+float pulsar_beam_axial(float v){ return 0.22 + 0.78 * (1.0 - pulsar_smoothstep(0.12, 0.88, abs(v))); }
+float pulsar_beam_limb(float mu){ return pulsar_smoothstep(0.10, 0.34, mu); }
+void main(){
+  float mu = pulsar_mu(vFresnelNormal, vFresnelViewDir);
+  vec4 tex = texture2D(uMap, vPulUv);
+  vec3 col = uCol;
+  float a = 1.0;
+  if (uKind < 0.5) {
+    a = pulsar_ns_I(mu, tex.a);
+    gl_FragColor = vec4(min(col * a, vec3(1.0)), 1.0);
+  } else if (uKind < 1.5) {
+    a = pulsar_glow(vPulUv.x) * uGain * uAlpha;
+    gl_FragColor = vec4(min(col * a, vec3(1.0)), 1.0);
+  } else if (uKind < 2.5) {
+    a = pulsar_beam_limb(mu) * pulsar_beam_axial(vPulUv.x) * vCol.a * uGain * uAlpha;
+    col = vCol.rgb;
+    gl_FragColor = vec4(min(col * a, vec3(1.0)), 1.0);
+  } else if (uKind < 3.5) {
+    vec2 uvF = vec2(fract(vPulUv.x + uTime * PULSAR_FIELD_DRIFT), vPulUv.y);
+    tex = texture2D(uMap, uvF);
+    a = tex.a * vCol.a * uGain * uAlpha;
+    gl_FragColor = vec4(min(col * a, vec3(1.0)), 1.0);
+  } else {
+    gl_FragColor = vec4(min(col * uAlpha, vec3(1.0)), 1.0);
+  }
+}`;
+export function pulsarMaterial(T, { kind = "beam", map = null, vertexColors = false } = {}) {
+  const kinds = { core: 0, glow: 1, beam: 2, field: 3, axis: 4 };
+  const id = kinds[kind] ?? 2;
+  const core = id === 0;
+  const col = kind === "core" ? PULSAR_NS_COL : kind === "glow" ? PULSAR_GLOW_COL : kind === "field" ? PULSAR_FIELD_COL : kind === "axis" ? [0.30, 0.30, 0.30] : [1, 1, 1];
+  const gain = kind === "glow" ? PULSAR_GLOW_GAIN : kind === "beam" ? PULSAR_BEAM_GAIN : kind === "field" ? PULSAR_FIELD_GAIN : 1;
+  if (map) { map.wrapS = T.RepeatWrapping; map.flipY = false; }
+  return new T.ShaderMaterial({
+    vertexShader: PULSAR_VERT, fragmentShader: PULSAR_FRAG,
+    uniforms: { uMap: { value: map }, uTime: { value: 0 }, uKind: { value: id }, uGain: { value: gain }, uCol: { value: new T.Vector3(...col) }, uAlpha: { value: 1 } },
+    defines: { HAS_PULSAR_COLOR: vertexColors ? 1 : 0 },
+    transparent: !core, depthTest: true, depthWrite: core, side: kind === "beam" ? T.DoubleSide : T.FrontSide,
+    blending: core ? T.NormalBlending : T.AdditiveBlending, toneMapped: false, vertexColors,
+  });
 }
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -583,6 +674,7 @@ export class LifeWorld {
     if (name === "planetary_nebula") return this.attachNebula(scene);
     if (name === "supernova_remnant") return this.attachRemnant(scene);
     if (name === "blackhole_disk") return this.attachBlackHole(scene);
+    if (name === "pulsar_beams") return this.attachPulsar(scene);
     const holder = this.holders[name]; if (!holder) return 0; let n = 0;
     for (const node of MODEL_NODES[name]) { if (node === "core_anchor" || node === "spin_axis") continue; const src = scene.getObjectByName(node), dst = holder.getObjectByName(node); if (!src || !dst) continue;
       const c = src.clone(true); c.position.set(0, 0, 0); c.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.toneMapped = false; o.material.transparent = true; o.material.depthWrite = false; o.userData.sculpt = true; } });
@@ -682,6 +774,39 @@ export class LifeWorld {
     [B.shadow, B.ring, B.glow, B.disk, B.horizon].forEach((m) => { if (!m) return; m.visible = false; if (m.material) m.material.visible = false; });
     B.sculpt = { hold, mats, horizon, shadow }; B.atlas = atlas; B.g.userData.sculpted = true; return mats.length;
   }
+  /** Angelo's pulsar (v1.3): clone pulsar_rig so mag_tilt keeps its 30 deg tilt. Spin only the rig around +Y.
+   *  ns_core is opaque and writes depth. Beams, field_lines, glow and spin_axis are additive, depthTest on, depthWrite off, RGB clamp at 1.
+   *  Every primitive already has NORMAL, so the BH radial-normal patch is not applied unless a primitive is truly missing them.
+   *  When the sculpt attaches, our own NS sphere hides so it does not double up with ns_core. The placeholder still draws if the GLB is absent. */
+  attachPulsar(scene) {
+    const T = this.T, P = this.pulsar; const src = scene.getObjectByName("pulsar_rig") || scene;
+    const hold = src.clone(true); hold.name = "pulsar_rig"; hold.position.set(0, 0, 0);
+    const mats = []; let axis = null, core = null, patchedNormals = 0;
+    const L = new T.TextureLoader(); const atlas = MODEL_ATLAS.pulsar_beams.map((f) => { const t = L.load(new URL(MODEL_BASE + f, this.base).href); t.flipY = false; t.wrapS = T.RepeatWrapping; t.colorSpace = T.NoColorSpace; return t; });
+    hold.traverse((o) => {
+      if (!o.isMesh) return;
+      if (o.geometry) o.geometry = o.geometry.clone();
+      if (o.geometry && !o.geometry.getAttribute("normal")) { bhEnsureRadialNormals(T, o.geometry); patchedNormals++; }
+      const col = o.geometry && o.geometry.getAttribute("color"); let hasCol = !!col;
+      if (col && col.itemSize === 3) { const n = col.count, a = new Float32Array(n * 4); for (let i = 0; i < n; i++) { a[i * 4] = col.getX(i); a[i * 4 + 1] = col.getY(i); a[i * 4 + 2] = col.getZ(i); a[i * 4 + 3] = 1; } o.geometry.setAttribute("color", new T.BufferAttribute(a, 4)); }
+      const matName = (o.material && o.material.name) || "";
+      let kind = null;
+      if (/pulsar_ns_glow/i.test(matName)) kind = "glow";
+      else if (/pulsar_ns_core/i.test(matName) || o.name === "ns_core") kind = "core";
+      else if (/pulsar_beams/i.test(matName) || o.name === "beams") kind = "beam";
+      else if (/pulsar_field/i.test(matName) || o.name === "field_lines") kind = "field";
+      else if (/pulsar_spin_axis/i.test(matName) || o.name === "spin_axis") kind = "axis";
+      else return;
+      const useCol = hasCol && (kind === "beam" || kind === "field");
+      const map = (atlas && atlas[0]) || (o.material && o.material.map) || null;
+      const sm = pulsarMaterial(T, { kind, map, vertexColors: useCol });
+      o.material = sm; o.userData.sculpt = true; o.renderOrder = kind === "core" ? 10 : kind === "glow" ? 12 : kind === "field" ? 15 : kind === "beam" ? 16 : 20;
+      if (kind === "core") core = o; if (kind === "axis") axis = o; mats.push(sm);
+    });
+    if (!mats.length) return 0;
+    if (P.rig) P.rig.visible = false;
+    P.g.add(hold); P.sculpt = { hold, mats, axis, core, patchedNormals }; P.atlas = atlas; P.g.userData.sculpted = true; return mats.length;
+  }
   bloomMesh() { const T = this.T; const m = new T.Mesh(new T.SphereGeometry(1, 64, 40), new T.ShaderMaterial({ vertexShader: SPHERE_VERT, fragmentShader: BLOOM_FRAG, transparent: true, depthWrite: false, depthTest: true, premultipliedAlpha: true, blending: T.AdditiveBlending,
     uniforms: { uCtr: { value: new T.Vector3() }, uRadV: { value: 1 }, uPxR: { value: 100 }, uGlow: { value: new T.Color(1, 1, 1) }, uRingCol: { value: new T.Color(...hex("#C8D8FF")) }, uS: { value: new T.Vector4() }, uW: { value: new T.Vector4() }, uMode: { value: 0 }, uFade: { value: 0.6 }, uAlpha: { value: 1 }, uRing: { value: new T.Vector3(0, 0, 1) } } }));
     m.renderOrder = 11; m.frustumCulled = false; m.visible = false; return m; }
@@ -752,20 +877,26 @@ export class LifeWorld {
     const body = new T.Mesh(new T.SphereGeometry(0.97, 48, 32), snBodyMaterial(T, 0)); body.name = "sn_body"; body.renderOrder = 13;   // Leo round 7: white-hot core and glowing pink-magenta skin (15 Suns only)
     const halo = new T.Mesh(new T.SphereGeometry(1.15, 48, 32), this.shellMat("#FF7A8E", "#8FA8FF", { seed: 6.0, rim: 3.2 })); halo.name = "halo_shell"; halo.material.uniforms.uSoft.value = 1;
     const anchor = new T.Object3D(); anchor.name = "core_anchor"; shock.renderOrder = 14; fil.renderOrder = 15; halo.renderOrder = 13; g.add(body, shock, fil, halo, anchor); this.root.add(g); this.rem = { g, shock, fil, body, halo }; }
-  /** pulsar_beams.glb placeholder: beam_n, beam_s, field_lines (dipole loops), spin_axis (an empty along +Y). The neutron star sphere is ours. */
-  buildPulsar() { const T = this.T; const g = new T.Group(); g.name = "pulsar_beams"; const axis = new T.Object3D(); axis.name = "spin_axis";
+  /** pulsar_beams.glb placeholder: pulsar_rig (spin around +Y only) holds ns_core, spin_axis, and mag_tilt (already 30 deg) with beams and field_lines. If the GLB is absent, this still draws. Our own NS sphere is the no-GLB core; it hides once the sculpted ns_core attaches. */
+  buildPulsar() { const T = this.T; const g = new T.Group(); g.name = "pulsar_beams"; const rig = new T.Group(); rig.name = "pulsar_rig";
+    const core = new T.Mesh(new T.SphereGeometry(1, 48, 32), new T.MeshBasicMaterial({ color: 0x95B1FF, depthWrite: true, depthTest: true, transparent: false })); core.name = "ns_core"; core.renderOrder = 10; core.visible = false;
+    const axisPts = []; for (let i = 0; i <= 24; i++) axisPts.push(new T.Vector3(0, -4 + 8 * (i / 24), 0));
+    const axis = new T.Line(new T.BufferGeometry().setFromPoints(axisPts), new T.LineDashedMaterial({ color: 0xFFFFFF, transparent: true, opacity: 0.3, dashSize: 0.12, gapSize: 0.12, depthTest: true, depthWrite: false })); axis.computeLineDistances(); axis.name = "spin_axis"; axis.renderOrder = 20;
+    const tilt = new T.Group(); tilt.name = "mag_tilt"; tilt.rotation.x = 30 * Math.PI / 180;
+    const beams = new T.Group(); beams.name = "beams";
     const bg = new T.CylinderGeometry(0.06, 0.004, 1, 24, 6, true); bg.translate(0, 0.5, 0); const bm = this.jetMat("#8FA8FF");   // narrow, soft synchrotron blue
     bm.uniforms.uGain.value = 0.75; const bn = new T.Mesh(bg, bm); bn.name = "beam_n"; bn.scale.set(1, 5, 1); const bs = new T.Mesh(bg, bm); bs.name = "beam_s"; bs.scale.set(1, 5, 1); bs.rotation.z = Math.PI;
+    beams.add(bn, bs);
     // Leo round 3: the field loops are thin boiling quill strokes (about 2 px), not hairlines
     const fl = quillMesh(T, buildFieldQuills(53), this.uni, 15, true); fl.name = "field_lines"; fl.material.uniforms.uBase.value.setRGB(...hex("#8FA8FF")); fl.material.uniforms.uBase2.value.setRGB(...hex("#C8D8FF")); fl.material.uniforms.uMinW.value = 0.0022;
-    axis.add(bn, bs, fl); bn.renderOrder = bs.renderOrder = 16; const anchor = new T.Object3D(); anchor.name = "core_anchor"; g.add(axis, anchor); g.rotation.z = 0.35; this.root.add(g);
+    tilt.add(beams, fl); bn.renderOrder = bs.renderOrder = 16; rig.add(core, axis, tilt); g.add(rig); this.root.add(g);
     // a faint supernova remnant far behind the neutron star (frame3b), labelled "not to scale"
     // Leo round 4: the remnant is a hollow shell of H-alpha and [O III] filaments with only a faint edge glow, nothing filled in
     const rem = new T.Group(); rem.name = "ns_remnant"; rem.visible = false; this.root.add(rem);
     const remFil = new T.Mesh(filamentShell(T, { seed: 63, n: 110 }), filamentMaterial(T, 0.007)); remFil.name = "remnant_filaments"; remFil.renderOrder = 3; remFil.frustumCulled = false;
     const remRim = new T.Mesh(new T.SphereGeometry(1, 48, 32), skinMaterial(T, "#C85A78", "#160C22")); remRim.name = "remnant_edge"; remRim.renderOrder = 2; rem.add(remRim, remFil); rem.userData = { fil: remFil, rim: remRim };   // Leo round 5: a soft skin, bright at the limb, darker inside
     const remlab = this.scenes.label(NS_REMNANT[0], { size: 0.04, plate: true, sub: NS_REMNANT[1] }); remlab.visible = false; remlab.userData.clamp = true; this.root.add(remlab);
-    this.pulsar = { g, axis, beamMat: bm, fl, rem, remlab };
+    this.pulsar = { g, rig, axis, beamMat: bm, fl, rem, remlab };
     const wdlab = this.scenes.label(WD_NOTE[0], { size: 0.04, plate: true, sub: WD_NOTE[1], align: "left" }); wdlab.visible = false; wdlab.userData.clamp = true; this.root.add(wdlab); this.wdlab = wdlab; }
   /** Black hole placeholder: opaque shadow at 2.6 horizon radii, photon_ring, disk (bleed stand-in, not an accretion disk), horizon_annotation. */
   buildLens() { const T = this.T; const g = new T.Group(); g.name = "black_hole";
@@ -859,13 +990,20 @@ export class LifeWorld {
       const fade = as * (gh ? SN_GHOST * GHOST_FLAT : 1); for (const m of this.rem.sculpt.mats) { m.opacity = fade * (m.userData.base ?? 1); if (at && at[bt] && at[bt].image && m.map !== at[bt]) m.map = at[bt]; } }
     // neutron star (12 km sphere, NS colour #95B1FF with a white-hot core) and its beams
     const ans = this.ease("ns", look.ns.a, dt, 0.5); this.pulsar.g.visible = ans > 0.01 && look.ns.beams > 0; const nsR = Math.max(u(SIZES.ns), FRAME.minX);
-    this.pulsar.g.scale.setScalar(nsR); this.pulsar.axis.rotation.y = (c.time || 0) * (c.calm ? 0.6 : 2.4); this.pulsar.beamMat.uniforms.uAlpha.value = ans; this.pulsar.beamMat.uniforms.uT.value = c.time || 0;
-    if (ans > 0.01 && aStar < 0.05) { this.star.visible = true; this.star.scale.setScalar(nsR); sm.uBase.value.setRGB(...hex("#95B1FF")); sm.uLimb.value.set(1, 1, 1); sm.uLimbK.value = 1; sm.uCoreOn.value = 1; sm.uAlpha.value = ans; this.starMat.transparent = ans < 0.99; this.starMat.depthWrite = true; sm.uLdA.value.set(0, 0, 0); sm.uLdB.value.set(0, 0, 0); sm.uAmp.value = 0.2; sm.uCut.value = 0;
+    this.pulsar.g.scale.setScalar(nsR); const spinY = (c.time || 0) * Math.PI * 2 * (c.calm ? PULSAR_SPIN_CALM : PULSAR_SPIN); const spinNode = this.pulsar.sculpt ? this.pulsar.sculpt.hold : this.pulsar.rig; if (spinNode) spinNode.rotation.y = spinY;   // 0.5 rev/s, or 0.05 in Calm lines / reduced motion; spin only pulsar_rig around +Y
+    if (this.pulsar.beamMat) { this.pulsar.beamMat.uniforms.uAlpha.value = ans; this.pulsar.beamMat.uniforms.uT.value = c.time || 0; }
+    const axOn = !!(c.help || c.calm); if (this.pulsar.axis) this.pulsar.axis.visible = axOn;   // spin_axis follows the Numbers / Calm-lines toggle
+    if (this.pulsar.sculpt) { const bt = this.uni.uBoil.value > 0.5 ? [0, 1, 2, 1][Math.floor((this.uni.uBoilT.value || 0) * 8) % 4] : 0, at = this.pulsar.atlas;
+      for (const m of this.pulsar.sculpt.mats) { m.uniforms.uAlpha.value = ans; m.uniforms.uTime.value = c.time || 0; if (at && at[bt] && at[bt].image && m.uniforms.uMap && m.uniforms.uMap.value !== at[bt]) m.uniforms.uMap.value = at[bt]; }
+      if (this.pulsar.sculpt.axis) this.pulsar.sculpt.axis.visible = axOn; }
+    if (ans > 0.01 && aStar < 0.05) { this.qG.visible = false; this.limbG.visible = false; this.qSurf.visible = false;
+      if (this.pulsar.sculpt) { this.star.visible = false; this.bloom.visible = false; }   // Angelo's ns_core (opaque, depth write) is the star; ours would double up
+      else { this.star.visible = true; this.star.scale.setScalar(nsR); sm.uBase.value.setRGB(...hex("#95B1FF")); sm.uLimb.value.set(1, 1, 1); sm.uLimbK.value = 1; sm.uCoreOn.value = 1; sm.uAlpha.value = ans; this.starMat.transparent = ans < 0.99; this.starMat.depthWrite = true; sm.uLdA.value.set(0, 0, 0); sm.uLdB.value.set(0, 0, 0); sm.uAmp.value = 0.2; sm.uCut.value = 0;
       // white-hot and emissive (LOOK-SPEC 3.4): core #F1F2F7, edge #95B1FF, a crisp edge and a tight blue-white bloom; no fur, no ink
-      sm.uPxR.value = nsR * ppu; sm.uInk.value = 0; sm.uBright.value = 1; sm.uExpo.value = 1; this.qG.visible = false; this.limbG.visible = false; this.qSurf.visible = false; const radN = nsR * (c.worldScale || 1);
+      sm.uPxR.value = nsR * ppu; sm.uInk.value = 0; sm.uBright.value = 1; sm.uExpo.value = 1; const radN = nsR * (c.worldScale || 1);
       this.star.updateMatrixWorld(); ctr.setFromMatrixPosition(this.star.matrixWorld); if (c.viewMatrix) ctr.applyMatrix4(c.viewMatrix); sm.uCtr.value.copy(ctr); sm.uRadV.value = radN;
       this.setBloom(this.bloom, GLOW.ns, hex("#95B1FF").map((x) => x + (1 - x) * 0.3), ans, ctr, radN, nsR * ppu, nsR);
-      const fu = this.pulsar.fl.material.uniforms; fu.uCtr.value.copy(ctr); fu.uRadV.value = radN; fu.uAlpha.value = ans; }
+      const fu = this.pulsar.fl.material.uniforms; fu.uCtr.value.copy(ctr); fu.uRadV.value = radN; fu.uAlpha.value = ans; } }
     // the faint remnant far behind (only with the neutron star on screen): up and to the left, well behind, not to scale
     { const P = this.pulsar, on = ans > 0.01 && look.ns.beams > 0 && !c.xr; P.rem.visible = on; P.remlab.visible = on && ans > 0.5;
       if (on) { P.rem.position.copy(new T.Vector3(-2.3, 0.75, -3.2).applyQuaternion(q)); P.rem.scale.setScalar(1.25); P.rem.quaternion.copy(shellFacing(T, q, c.time, c.calm));

@@ -101,7 +101,7 @@ test("Angelo's GLB node names and Leo's texture names are wired; no GLB is commi
   assert.deepEqual([...MODEL_NODES.protostar].sort(), ["core_anchor", "cloud_shell", "disk", "jet_n", "jet_s"].sort());
   assert.deepEqual([...MODEL_NODES.planetary_nebula].sort(), ["core_anchor", "shell_inner", "shell_outer", "halo"].sort());
   assert.deepEqual([...MODEL_NODES.supernova_remnant].sort(), ["core_anchor", "filaments", "halo_shell", "shock_shell"].sort());
-  assert.deepEqual([...MODEL_NODES.pulsar_beams].sort(), ["core_anchor", "beam_n", "beam_s", "field_lines", "spin_axis"].sort());
+  assert.deepEqual([...MODEL_NODES.pulsar_beams].sort(), ["pulsar_rig", "ns_core", "spin_axis", "mag_tilt", "beams", "field_lines"].sort());
   assert.deepEqual([...MODEL_NODES.blackhole_disk].sort(), ["core_anchor", "disk", "horizon_annotation", "photon_ring"].sort());
   assert.deepEqual([...TEX_STARS], ["sun", "rsg", "zams15", "rg", "protostar"]);
   assert.equal(texName("sun", 2, "2k"), "sun_v2_2k.webp");
@@ -131,6 +131,16 @@ test("Angelo's GLB node names and Leo's texture names are wired; no GLB is commi
   assert.equal(bhPlateFactor(200), 0);
   assert.ok(bhPlateFactor(145) > 0.2 && bhPlateFactor(145) < 0.8);
   assert.match(world, /0\.034 \* uWidthK/);
+  assert.equal(MODEL_FILES.pulsar_beams, "pulsar_beams.glb");
+  assert.deepEqual(MODEL_ATLAS.pulsar_beams, ["pulsar_beams_atlas_p1.webp", "pulsar_beams_atlas_p2.webp", "pulsar_beams_atlas_p3.webp"]);
+  assert.match(world, /pulsarMaterial/);
+  assert.match(world, /attachPulsar/);
+  assert.match(world, /PULSAR_FIELD_DRIFT = 0\.12/);
+  assert.match(world, /pulsar_beam_limb/);
+  assert.match(world, /PULSAR_SPIN_CALM/);
+  assert.match(world, /rig\.name = "pulsar_rig"/);
+  assert.match(world, /tilt\.name = "mag_tilt"/);
+  assert.ok(!/applySnrFresnelLimb\(m\).*pulsar_|pulsarMaterial[\s\S]*applySnrFresnelLimb/.test(world.split("attachPulsar")[1] || ""), "the pulsar limb does not reuse the SNR fresnel");
 
 });
 
