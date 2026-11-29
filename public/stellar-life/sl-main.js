@@ -559,7 +559,7 @@ function hubFrame(cam, ph, xr, tanH, vpH, dtReal, qFace) {
 const xrSim = manual && q.get("xrsim") === "1";
 if (xrSim) { for (const k of ["centreDeg", "U", "sy"]) if (q.get("xr_" + k)) SHELF_XR[k] = +q.get("xr_" + k); for (const k of ["downDeg", "tiltDeg"]) if (q.get("xr_" + k)) PANEL_SPAWN.lectern[k] = +q.get("xr_" + k); }
 const SIM_EYE = xrSim && q.get("xr_eye") ? +q.get("xr_eye") : 1.6;   // test hook only: the sim eye height (1.2 m for a seated viewer)
-const SIM_PITCH = xrSim && q.get("xr_pitch") ? +q.get("xr_pitch") : 0;   // test hook only: look down this many degrees (review stills of the lectern)   // test hook only: try headset shelf and lectern layouts
+const SIM_PITCH = xrSim && q.get("xr_pitch") ? +q.get("xr_pitch") : 0;   // test hook only: look down this many degrees (review stills of the lectern)
 function simHead() { camera.clearViewOffset(); camera.fov = 90; camera.position.set(0, SIM_EYE, 0); camera.lookAt(0, SIM_EYE - 2.3 * Math.tan(SIM_PITCH * Math.PI / 180), -2.3); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); if (!simHead.on) { simHead.on = true; placeForXr(true); } return camera; }
 // ---------------- frame loop ----------------
 const tmp = new THREE.Vector3(), camLocal = new THREE.Vector3(), qW = new THREE.Quaternion(), qL = new THREE.Quaternion(), wq = new THREE.Quaternion();

@@ -17,6 +17,7 @@ export const PANEL_SPAWN = { dist: 1.0, below: 0.3, afterFrames: 3,   // journey
 const FONT = (px, w = 600) => `${w} ${px}px Inter, -apple-system, system-ui, sans-serif`;
 /** Leo round 8: the smallest text on the gallery lectern, texture px. */
 export const LECTERN_PX = 56;
+export const LECTERN_DOCK = 24;   // Leo round 9: px between the lectern text and the controls docked under it
 export const XRL = { pad: 40, hrH: 500, ctlTop: 1536 - 330, tlY: 1536 - 316, tlH: 56, togY: 1536 - 236, btnY: 1536 - 128, btnH: 88 };
 /** Word-wrap that never drops a word. measure(text) returns width in the current font. */
 export function wrapLines(measure, text, maxW) {
@@ -46,7 +47,7 @@ export class XRPanel {
     this.tex = new THREE.CanvasTexture(c); this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.minFilter = THREE.LinearFilter; this.tex.generateMipmaps = false;
     const h = XRP.M * XRP.H / XRP.W; this.geoFull = new THREE.PlaneGeometry(XRP.M, h);
     // the short lectern shows only the top HC px of the texture, so a hit's uv still maps straight to texture px
-    this.geoShort = new THREE.PlaneGeometry(XRP.M, XRP.M * XRP.HC / XRP.W); const uv = this.geoShort.getAttribute("uv"); for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - (1 - uv.getY(i)) * XRP.HC / XRP.H);
+    this.fitH = 0; this.geoShort = null; this.fitShort(XRP.HC);
     this.mesh = new THREE.Mesh(this.geoFull, new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
     this.mesh.renderOrder = 60; this.mesh.frustumCulled = false; this.mesh.visible = false;
     this.cursor = new THREE.Mesh(new THREE.RingGeometry(0.006, 0.011, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, depthWrite: false, transparent: true }));
@@ -71,7 +72,15 @@ export class XRPanel {
   /** Put the panel front and centre now (first spawn, and the "bring panel here" action). */
   bringHere(headPos, headQuat) { const p = this.spawnPose(headPos, headQuat); this.setShort(this.pose === "lectern"); this.mesh.position.copy(p.pos); this.mesh.quaternion.copy(p.quat); this.mesh.scale.setScalar(p.scale); this.spawnedAs = this.pose || "journey"; this.mesh.visible = true; this.spawned = true; this.mesh.updateMatrixWorld(); }
   /** Swap between the full panel and the short gallery lectern (same width, the top HC px of the texture). */
-  setShort(on) { this.short = on; this.mesh.geometry = on ? this.geoShort : this.geoFull; this.handle.position.y = this.mesh.geometry.parameters.height / 2 + 0.03; }
+  setShort(on) { this.short = on; this.mesh.geometry = on ? this.geoShort : this.geoFull; this.handle.position.y = (on ? XRP.M * XRP.HC / XRP.W : this.geoFull.parameters.height) / 2 + 0.03; }
+  /** Leo round 9: the lectern card shrinks to fit what it shows. Its top edge (and the handle) stays where the HC px pose put it,
+   *  so the gap under the shelf never changes, and only the bottom edge moves up (further from the floor). hpx: card height in texture px. */
+  fitShort(hpx) {
+    hpx = Math.round(Math.min(XRP.HC, Math.max(120, hpx))); if (hpx === this.fitH) return; this.fitH = hpx;
+    const T = this.T, hm = XRP.M * hpx / XRP.W, top = XRP.M * XRP.HC / XRP.W / 2, g = new T.PlaneGeometry(XRP.M, hm); g.translate(0, top - hm / 2, 0);
+    const uv = g.getAttribute("uv"); for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - (1 - uv.getY(i)) * hpx / XRP.H);   // a hit's uv still maps straight to texture px
+    const old = this.geoShort; this.geoShort = g; if (this.mesh && this.short) this.mesh.geometry = g; if (old) old.dispose();
+  }
   /** Once per XR frame. Spawns after the first frames when the viewer pose is real; otherwise it does nothing at all to the panel. */
   frame(headPos, headQuat) {
     this.frames++;
@@ -94,9 +103,9 @@ export class XRPanel {
   }
   /** Map a local point on the panel (metres, origin at the centre, +y up) to a button id, or "panel", or null if off the card. */
   idAtLocal(local) {
-    const hm = this.mesh.geometry.parameters.height, hw = XRP.M / 2, hh = hm / 2;
-    if (Math.abs(local.x) > hw || Math.abs(local.y) > hh) return null;
-    return this.idAtPx((local.x / XRP.M + 0.5) * XRP.W, (0.5 - local.y / hm) * (this.short ? XRP.HC : XRP.H));
+    const hw = XRP.M / 2; if (Math.abs(local.x) > hw) return null; const x = (local.x / XRP.M + 0.5) * XRP.W;
+    if (this.short) { const y = (XRP.M * XRP.HC / XRP.W / 2 - local.y) / XRP.M * XRP.W; return y < 0 || y > this.fitH ? null : this.idAtPx(x, y); }   // top-anchored short card
+    const hm = this.geoFull.parameters.height; if (Math.abs(local.y) > hm / 2) return null; return this.idAtPx(x, (0.5 - local.y / hm) * XRP.H);
   }
   pick(origin, dir) {
     if (!this.mesh.visible) return null; this.mesh.updateMatrixWorld();
@@ -147,14 +156,11 @@ export class XRPanel {
    *  Next card), the controls at the bottom. Nothing ever draws over anything else: text stops at the control band. */
   drawShort(M) {
     const g = this.g, W = XRP.W, H = XRP.HC, P = XRL.pad, px = LECTERN_PX, bh = 96, gap = 12; g.clearRect(0, 0, W, XRP.H); this.hits = []; this.boxes = [];
-    g.fillStyle = "rgba(10,13,32,0.92)"; g.beginPath(); g.roundRect ? g.roundRect(0, 0, W, H, 40) : g.rect(0, 0, W, H); g.fill(); g.strokeStyle = "rgba(255,255,255,0.18)"; g.lineWidth = 3; g.stroke();
-    // the control band, laid out from the bottom up
+    // Leo round 9: measure the control rows first, draw the text from the top, dock the controls right under it, then fit the card to that
     const items = (M.toggles || []).concat([{ id: "calm", label: M.calm ? "Calm lines: on" : "Calm lines", on: !!M.calm }]).map((t) => ({ ...t, tog: true })).concat(M.buttons || []);
     g.font = FONT(px, 650); const rows = [[]]; let rw = 0;
     for (const it of items) { const w = Math.min(W - 2 * P, g.measureText(it.label).width + 64); if (rw && rw + gap + w > W - 2 * P) { rows.push([]); rw = 0; } rows[rows.length - 1].push({ it, w }); rw += (rw ? gap : 0) + w; }
-    let by = H - 28 - rows.length * bh - (rows.length - 1) * gap; const limit = by - 16;
-    for (const r of rows) { let bx = P; for (const { it, w } of r) { this.btn(it.id, it.label, bx, by, w, bh, it.tog ? it.on : !!it.primary, it.disabled, px); bx += w + gap; } by += bh + gap; }
-    let y = 28;
+    const ctlH = rows.length * bh + (rows.length - 1) * gap, limit = H - 28 - ctlH - LECTERN_DOCK; let y = 28;
     const wrap = (text, size, col, maxLines, w = 600) => { g.font = FONT(size, w); const lines = wrapLines((t) => g.measureText(t).width, text, W - 2 * P);
       for (let i = 0; i < Math.min(lines.length, maxLines); i++) { if (y + size * 1.3 > limit) return false; const t = i === maxLines - 1 && lines.length > maxLines ? lines[i].replace(/\s*\S+$/, "") + "..." : lines[i];
         g.fillStyle = col; g.fillText(t, P, y + size, W - 2 * P); this.box("text", P, y, Math.min(W - 2 * P, g.measureText(t).width), size * 1.25); y += size * 1.3; } return true; };
@@ -163,6 +169,12 @@ export class XRPanel {
     if (cards.length) wrap(cards[i], px, "#F2F4FF", 4, 550);
     if (cards.length > 1 && y + 8 + bh <= limit) { y += 8; g.font = FONT(px, 600); g.fillStyle = "#A9B0D0"; const t = `${i + 1} of ${cards.length}`; g.fillText(t, P, y + bh * 0.66); this.box("text", P, y + bh * 0.66 - px, g.measureText(t).width, px * 1.25);
       if (i > 0) this.btn("card-", "Back", W - P - 2 * 230 - gap, y, 230, bh, false, false, px); if (i < cards.length - 1) this.btn("card+", "Next", W - P - 230, y, 230, bh, false, false, px); y += bh; }
+    let by = Math.min(y, limit) + LECTERN_DOCK;   // the controls dock right under the text: no empty band
+    for (const r of rows) { let bx = P; for (const { it, w } of r) { this.btn(it.id, it.label, bx, by, w, bh, it.tog ? it.on : !!it.primary, it.disabled, px); bx += w + gap; } by += bh + gap; }
+    const fh = Math.round(by - gap + 28); this.fitShort(fh); this.ctlTop = by - gap - ctlH; this.textBottom = y;
+    // the card background goes in behind what was drawn, sized to fit it
+    g.globalCompositeOperation = "destination-over"; g.fillStyle = "rgba(10,13,32,0.92)"; g.beginPath(); g.roundRect ? g.roundRect(0, 0, W, fh, 40) : g.rect(0, 0, W, fh); g.fill(); g.globalCompositeOperation = "source-over";
+    g.strokeStyle = "rgba(255,255,255,0.18)"; g.lineWidth = 3; g.beginPath(); g.roundRect ? g.roundRect(0, 0, W, fh, 40) : g.rect(0, 0, W, fh); g.stroke();
   }
   timeline(tl) {
     const g = this.g, P = XRL.pad, W = XRP.W, x = P, w = W - 2 * P, y = XRL.tlY, h = XRL.tlH, n = tl.span;

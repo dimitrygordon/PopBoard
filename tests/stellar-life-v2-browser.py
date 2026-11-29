@@ -98,10 +98,10 @@ def run(w, h, tag, mobile=False):
 LANE_JS = r"""() => { const S = __stellar, c = S.camera, L = S.lanes, V = c.position.constructor; L.root.updateMatrixWorld(true); const right = new V(1, 0, 0).applyQuaternion(c.getWorldQuaternion(new c.quaternion.constructor())); const out = [];
   for (const ln of L.lanes) for (const it of ln.items) { const w = it.o.g.getWorldPosition(new V()), s = it.o.g.getWorldScale(new V()).x, v = w.clone().project(c), e = w.clone().addScaledVector(right, s).project(c);
     out.push({ i: ln.i, k: it.s.k, x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight, r: Math.abs(e.x - v.x) / 2 * innerWidth }); } return out; }"""
-PANEL_JS = r"""() => { const P = __stellar.panel, c = __stellar.camera, V = c.position.constructor; P.mesh.updateMatrixWorld(true); const g = P.mesh.geometry.parameters;
+PANEL_JS = r"""() => { const P = __stellar.panel, c = __stellar.camera, V = c.position.constructor; P.mesh.updateMatrixWorld(true); P.mesh.geometry.computeBoundingBox(); const bb = P.mesh.geometry.boundingBox, g = { width: bb.max.x - bb.min.x, height: 2 * bb.max.y }, gb = bb.min.y;
   const pr = (x, y) => { const v = P.mesh.localToWorld(new V(x, y, 0)).project(c); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; };
   const a = pr(-g.width / 2, g.height / 2 + 0.05), b = pr(g.width / 2, g.height / 2 + 0.05), e = c.getWorldPosition(new V()), m = P.mesh.getWorldPosition(new V()), d = Math.hypot(m.x - e.x, m.z - e.z);
-  return { x: a[0], y: Math.min(a[1], b[1]), w: b[0] - a[0], h: innerHeight - Math.min(a[1], b[1]), visible: P.mesh.visible, botY: P.mesh.localToWorld(new V(0, -g.height / 2, 0)).y, dist: d, down: Math.atan2(e.y - m.y, d) * 180 / Math.PI }; }"""
+  return { x: a[0], y: Math.min(a[1], b[1]), w: b[0] - a[0], h: innerHeight - Math.min(a[1], b[1]), visible: P.mesh.visible, botY: P.mesh.localToWorld(new V(0, gb, 0)).y, fitH: P.fitH, dist: d, down: Math.atan2(e.y - m.y, d) * 180 / Math.PI }; }"""
 
 def run_extras():
     import io, math
@@ -163,8 +163,9 @@ def headset(b, eye):
             if ov(r, P, 0): fails.append(f"{tag}: '{r['text']}' sits under the lectern")
         bottom = max(r["y"] + r["h"] for r in L + D); gap = deg(bottom) - deg(P["y"])
         if gap < 3: fails.append(f"{tag}: the lectern's top edge is only {gap:.1f} deg below the shelf (needs 3)")
+        if not (120 <= P["fitH"] < 922): fails.append(f"{tag}: the lectern card is {P['fitH']} px tall, not fitted to its text (Leo round 9)")
         if P["botY"] < 0.35: fails.append(f"{tag}: the lectern's bottom edge is only {P['botY']:.2f} m above the floor (needs 0.35)")
-        if os.environ.get("SL_DEBUG"): print(f"{tag}: shelf {deg(min(r['y'] for r in L + D)):.1f} to {deg(bottom):.1f} deg, lectern top {deg(P['y']):.1f} deg (gap {gap:.1f}), {P['dist']:.2f} m out, centre {P['down']:.1f} deg down, bottom {P['botY']:.2f} m above the floor")
+        if os.environ.get("SL_DEBUG"): print(f"{tag}: shelf {deg(min(r['y'] for r in L + D)):.1f} to {deg(bottom):.1f} deg, lectern top {deg(P['y']):.1f} deg (gap {gap:.1f}), {P['dist']:.2f} m out, centre {P['down']:.1f} deg down, bottom {P['botY']:.2f} m above the floor, card {P['fitH']} of 922 px")
         for e in errs: fails.append(f"{tag}: page error {e}")
         pg.close(); return 1
 

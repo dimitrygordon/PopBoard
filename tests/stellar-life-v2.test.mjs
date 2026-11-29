@@ -235,7 +235,7 @@ test("Leo rounds 5 to 8: the headset gallery panel is a short lectern below the 
     const bot = new THREE.Vector3(0, -hs / 2, 0).applyQuaternion(L.quat).add(L.pos); assert.ok(bot.y >= 0.35 - 1e-6, `well clear of the floor (35 cm or more) for a ${eye} m eye, got ${bot.y.toFixed(2)} m`);
     const top = new THREE.Vector3(0, hs / 2 + 0.05, 0).applyQuaternion(L.quat).add(L.pos), topDeg = Math.atan2(head.y - top.y, Math.hypot(top.x, top.z)) * 180 / Math.PI;
     assert.ok(topDeg >= 32.7, `its top edge (with the handle) at least 3 deg under the shelf's lowest text (29.7 deg down), got ${topDeg.toFixed(1)}`);
-    p.bringHere(head, hq); assert.ok(p.short && Math.abs(p.mesh.geometry.parameters.height - hs) < 1e-9 && Math.abs(p.handle.position.y - (hs / 2 + 0.03)) < 1e-9, "the short geometry and its handle");
+    p.bringHere(head, hq); p.mesh.geometry.computeBoundingBox(); assert.ok(p.short && p.mesh.geometry.parameters.height <= hs + 1e-9 && Math.abs(p.mesh.geometry.boundingBox.max.y - hs / 2) < 1e-6 && Math.abs(p.handle.position.y - (hs / 2 + 0.03)) < 1e-9, "the short geometry (top edge fixed) and its handle");
     assert.equal(p.idAtLocal(new THREE.Vector3(0, hs / 2 - 0.001, 0)), "panel"); assert.equal(p.idAtLocal(new THREE.Vector3(0, -hs / 2 - 0.01, 0)), null, "nothing below the short panel");
   }
   const head = new THREE.Vector3(0, 1.6, 0), p = new XRPanel(THREE); p.pose = "lectern";
@@ -260,6 +260,21 @@ test("Leo round 8: the gallery lectern draws one short card at a time, every wor
       const ids = panel.hits.map((h) => h.id); assert.ok(ids.includes("calm") && ids.includes("predict"), label + ": the controls are there"); if (runs.length) assert.ok(ids.includes("compare"), label + ": Compare after a run"); }
   }
   assert.ok(n >= 64);
+});
+
+test("Leo round 9: the lectern card shrinks to fit its text, the controls dock right under it (no empty band), and its top edge never moves", () => {
+  const { LECTERN_DOCK } = XRP_MOD; const hs = XRP.M * XRP.HC / XRP.W; let n = 0, minH = Infinity;
+  for (const predict of [false, true]) for (const runs of [[], ["1", "15", "40"]]) for (const calm of [false, true]) {
+    const f = createFlow(S, T, { predict }); f.st.runs = runs.slice(); const panel = makePanel(); panel.pose = "lectern"; panel.bringHere(new THREE.Vector3(0, 1.6, 0), new THREE.Quaternion());
+    for (let c = 0; c < 8; c++) { f.st.cardIdx = c; drawState(panel, f, { lectern: true, calm }); n++; const label = `predict ${predict} runs ${runs.length} calm ${calm} card ${c}`;
+      const B = panel.boxes, txt = B.filter((b) => b.kind === "text"), ctl = B.filter((b) => b.kind === "button" && b.y >= panel.ctlTop - 0.5);
+      const textBot = Math.max(...txt.concat(B.filter((b) => b.kind === "button" && b.y < panel.ctlTop - 0.5)).map((b) => b.y + b.h)), ctlTop = Math.min(...ctl.map((b) => b.y)), bot = Math.max(...B.map((b) => b.y + b.h));
+      assert.ok(ctl.length && ctlTop - textBot <= LECTERN_DOCK + 24 + 0.5 && ctlTop >= textBot, `${label}: controls dock under the text (gap ${ctlTop - textBot} px)`);
+      assert.ok(panel.fitH <= XRP.HC && Math.abs(panel.fitH - (bot + 28)) <= 1, `${label}: the card fits its content (${panel.fitH} px, content to ${bot})`);
+      const g = panel.mesh.geometry; g.computeBoundingBox(); assert.ok(Math.abs(g.boundingBox.max.y - hs / 2) < 1e-6 && Math.abs(g.parameters.height - XRP.M * panel.fitH / XRP.W) < 1e-9, label + ": top edge fixed, height fitted");
+      assert.equal(panel.idAtLocal(new THREE.Vector3(0, hs / 2 - XRP.M * (panel.fitH + 4) / XRP.W, 0)), null, label + ": nothing to hit below the fitted card"); minH = Math.min(minH, panel.fitH); }
+  }
+  assert.ok(n >= 64 && minH < XRP.HC * 0.9, "short cards really do shrink, smallest " + minH + " px");
   const src = read("stellar-life/sl-xrpanel.js"), short = src.slice(src.indexOf("drawShort(M) {"), src.indexOf("  timeline(tl) {")); assert.ok(!/FONT\((?:[1-4]\d|5[0-5])\b/.test(short), "no font under 56 px in the lectern drawing");
   const main = read("stellar-life/sl-main.js"); assert.ok(!/GALLERY_TITLE/.test(main.slice(main.indexOf("scenes.setLabel(hubTitle"), main.indexOf("scenes.setLabel(hubTitle") + 400).replace(/flow\.st\.predict \? "Pick a starting mass" : layout\.phone \? GALLERY_TITLE/, "")), "no floating title in the headset");
 });
