@@ -129,7 +129,7 @@
         "caption": "Scientists are not sure how stars this massive die. Some may explode first. Others may collapse with little or no visible explosion. A few candidates have been seen, such as N6946-BH1, but none is confirmed yet.",
         "chips": ["Both possible endings at once: the faint shell shows an explosion, the star itself shows a quiet collapse. Scientists are still not sure which happens."], "act": [{ "code": "O" }] },
       { "id": "V6", "title": "Black hole", "scene": "bh", "seg": { "type": "gone" }, "dur": 14, "massLabel": "about 10 Suns (example)",
-        "caption": "Most stars this massive are expected to leave black holes, but some may leave neutron stars. Far from it, a black hole pulls like any object of the same mass.",
+        "caption": "With no disk, a black hole is very hard to see. The ring is light from stars behind it, bent around the hole and brightened in this drawing. The dark shadow is about 2.6 times wider than the event horizon (dashed).",
         "labels": ["A black hole, probably 5 to 20 or more times the Sun's mass. Black holes from stars in our galaxy measured so far mostly fall in this range.", "about 3 km of radius for each Sun of mass"],
         "act": [{ "code": "P", "q": "A planet sits at the same distance from this black hole as it would from a star with the same mass. Is the pull stronger, the same, or weaker?", "choices": ["stronger", "the same", "weaker"], "answer": "the same", "optionalReveal": "This black hole has less mass than the star had, so from its old distance the pull is actually weaker." }, { "code": "K", "kind": "checkEnd" }], "mis": [11], "remnant": true }
     ]
