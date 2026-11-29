@@ -61,6 +61,7 @@
  },
  "models": [
   "protostar",
-  "planetary_nebula"
+  "planetary_nebula",
+  "supernova_remnant"
  ]
 }

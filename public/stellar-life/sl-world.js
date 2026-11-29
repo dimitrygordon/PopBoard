@@ -43,14 +43,14 @@ export const GLOW = Object.freeze({
 // and stay until a model loads. A file is only fetched when tex/manifest.json lists it under "models" (so the
 // hosted page never asks for a GLB that is not there, and the placeholder keeps rendering until Dimitry OKs hosting it).
 export const MODEL_BASE = "models/";
-export const MODEL_FILES = Object.freeze({ protostar: "protostar.glb", planetary_nebula: "planetary_nebula.glb" });   // Angelo protostar v3.6, planetary nebula v6.1
+export const MODEL_FILES = Object.freeze({ protostar: "protostar.glb", planetary_nebula: "planetary_nebula.glb", supernova_remnant: "supernova_remnant.glb" });   // Angelo protostar v3.6, planetary nebula v6.1, supernova remnant v3.3
 // Angelo's boil atlases: three painted poses swapped at 8 fps (p1, p2, p3, p2, ...); p1 is the Calm lines hold
-export const MODEL_ATLAS = Object.freeze({ protostar: ["protostar_atlas_p1.webp", "protostar_atlas_p2.webp", "protostar_atlas_p3.webp"], planetary_nebula: ["planetary_nebula_atlas_p1.webp", "planetary_nebula_atlas_p2.webp", "planetary_nebula_atlas_p3.webp"] });
+export const MODEL_ATLAS = Object.freeze({ protostar: ["protostar_atlas_p1.webp", "protostar_atlas_p2.webp", "protostar_atlas_p3.webp"], planetary_nebula: ["planetary_nebula_atlas_p1.webp", "planetary_nebula_atlas_p2.webp", "planetary_nebula_atlas_p3.webp"], supernova_remnant: ["supernova_remnant_atlas_p1.webp", "supernova_remnant_atlas_p2.webp", "supernova_remnant_atlas_p3.webp"] });
 export const PROTO_SCALE = Object.freeze({ cloud: 1.6, disk: 1.0 });   // Angelo v3.6: unit = outer disk radius; the cloud reaches about 1.6
 export const MODEL_NODES = Object.freeze({
   protostar: ["cloud_shell", "disk", "jet_n", "jet_s", "core_anchor"],
   planetary_nebula: ["shell_inner", "shell_outer", "halo", "core_anchor"],
-  supernova_remnant: ["filaments", "shock_shell", "core_anchor"],
+  supernova_remnant: ["filaments", "shock_shell", "halo_shell", "core_anchor"],
   pulsar_beams: ["beam_n", "beam_s", "field_lines", "spin_axis", "core_anchor"],
   blackhole_disk: ["disk", "photon_ring", "core_anchor"],
 });
@@ -72,6 +72,76 @@ export function loadModel(name, base = import.meta.url) {
   })();
   return GLTF[name];
 }
+
+/** Patch an unlit material so overlapping additive colour cannot exceed 1 (Angelo: PN and SNR). */
+export function applyAdditiveColorClamp(material) {
+  if (!material || (material.userData && material.userData._additiveClamp)) return material;
+  material.userData = material.userData || {};
+  material.userData._additiveClamp = true;
+  const prev = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    if (prev) prev(shader, renderer);
+    if (shader.fragmentShader.includes("__additiveClamp")) return;
+    if (shader.fragmentShader.includes("#include <dithering_fragment>")) {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <dithering_fragment>",
+        `#include <dithering_fragment>
+         gl_FragColor.rgb = min(gl_FragColor.rgb, vec3(1.0)); // __additiveClamp`
+      );
+    } else shader.fragmentShader += "\n  gl_FragColor.rgb = min(gl_FragColor.rgb, vec3(1.0)); // __additiveClamp\n";
+  };
+  material.needsUpdate = true;
+  return material;
+}
+
+/** Angelo SNR v3.3: fresnel limb on snr_additive only (face 0.15, power 1.5), plus the RGB clamp at 1. */
+export function applySnrFresnelLimb(material) {
+  if (!material || (material.userData && material.userData._snrFresnelLimb)) return material;
+  material.userData = material.userData || {};
+  material.userData._snrFresnelLimb = true;
+  material.transparent = true;
+  material.depthWrite = false;
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+         varying vec3 vFresnelNormal;
+         varying vec3 vFresnelViewDir;`
+      )
+      .replace(
+        "#include <project_vertex>",
+        `#include <project_vertex>
+         vFresnelNormal = normalize(normalMatrix * normal);
+         vFresnelViewDir = normalize(-mvPosition.xyz);`
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+         varying vec3 vFresnelNormal;
+         varying vec3 vFresnelViewDir;`
+      )
+      .replace(
+        "#include <map_fragment>",
+        `#include <map_fragment>
+         diffuseColor.a *= mix(0.15, 1.0, pow(1.0 - abs(dot(normalize(vFresnelNormal), normalize(vFresnelViewDir))), 1.5));`
+      );
+    if (!shader.fragmentShader.includes("__additiveClamp")) {
+      if (shader.fragmentShader.includes("#include <dithering_fragment>")) {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          "#include <dithering_fragment>",
+          `#include <dithering_fragment>
+         gl_FragColor.rgb = min(gl_FragColor.rgb, vec3(1.0)); // __additiveClamp`
+        );
+      } else shader.fragmentShader += "\n  gl_FragColor.rgb = min(gl_FragColor.rgb, vec3(1.0)); // __additiveClamp\n";
+    }
+  };
+  material.userData._additiveClamp = true;
+  material.needsUpdate = true;
+  return material;
+}
+
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const logLerp = (a, b, t) => Math.pow(10, Math.log10(a) + (Math.log10(b) - Math.log10(a)) * clamp(t, 0, 1));
@@ -404,6 +474,7 @@ export class LifeWorld {
   attachModel(name, scene) {
     if (name === "protostar") return this.attachProtostar(scene);
     if (name === "planetary_nebula") return this.attachNebula(scene);
+    if (name === "supernova_remnant") return this.attachRemnant(scene);
     const holder = this.holders[name]; if (!holder) return 0; let n = 0;
     for (const node of MODEL_NODES[name]) { if (node === "core_anchor" || node === "spin_axis") continue; const src = scene.getObjectByName(node), dst = holder.getObjectByName(node); if (!src || !dst) continue;
       const c = src.clone(true); c.position.set(0, 0, 0); c.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.toneMapped = false; o.material.transparent = true; o.material.depthWrite = false; o.userData.sculpt = true; } });
@@ -432,12 +503,28 @@ export class LifeWorld {
     const T = this.T, N = this.neb; const hold = new T.Group(); hold.name = "planetary_nebula_sculpt"; N.g.add(hold); const mats = [];
     for (const node of ["shell_inner", "shell_outer", "halo", "core_anchor"]) { const src = scene.getObjectByName(node); if (!src) continue; const c = src.clone(true); c.position.set(0, 0, 0);
       c.traverse((o) => { if (!o.isMesh) return; const m = o.material.clone(); m.toneMapped = false; m.transparent = true; m.depthWrite = false; m.side = T.DoubleSide;
-        const add = /additive/i.test(m.name); if (add) m.blending = T.AdditiveBlending; m.userData.base = m.opacity; o.renderOrder = 13; o.material = m; o.userData.sculpt = true; mats.push(m); });
+        const add = /additive/i.test(m.name); if (add) { m.blending = T.AdditiveBlending; applyAdditiveColorClamp(m); } m.userData.base = m.opacity; o.renderOrder = 13; o.material = m; o.userData.sculpt = true; mats.push(m); });
       hold.add(c); }
     if (!mats.length) { N.g.remove(hold); return 0; }
     N.parts.forEach((m) => { m.material.visible = false; }); N.sculpt = { hold, mats };
     const L = new T.TextureLoader(); N.atlas = MODEL_ATLAS.planetary_nebula.map((f) => { const t = L.load(new URL(MODEL_BASE + f, this.base).href); t.flipY = false; t.colorSpace = T.SRGBColorSpace; return t; });
     N.g.userData.sculpted = true; return mats.length;
+  }
+  /** Angelo's supernova remnant (v3.3): filaments, shock_shell, halo_shell and core_anchor, all at one scale (unit = the
+   *  shock radius, our remnant radius). snr_additive draws additive with no depth write, a colour clamp at 1, and a fresnel
+   *  limb (face 0.15, power 1.5). ns_core is hidden: we draw our own neutron star. The placeholder shells hide. */
+  attachRemnant(scene) {
+    const T = this.T, R = this.rem; const hold = new T.Group(); hold.name = "supernova_remnant_sculpt"; R.g.add(hold); const mats = [];
+    for (const node of MODEL_NODES.supernova_remnant) { const src = scene.getObjectByName(node); if (!src) continue; const c = src.clone(true); c.position.set(0, 0, 0);
+      c.traverse((o) => { if (o.name === "ns_core" || (o.material && /snr_core/i.test(o.material.name))) { o.visible = false; return; }   // we draw our own neutron star
+        if (!o.isMesh) return; const m = o.material.clone(); m.toneMapped = false; m.transparent = true; m.depthWrite = false; m.side = T.DoubleSide;
+        const add = /snr_additive/i.test(m.name) || /additive/i.test(m.name); if (add) { m.blending = T.AdditiveBlending; applySnrFresnelLimb(m); }
+        m.userData.base = m.opacity; o.renderOrder = 14; o.material = m; o.userData.sculpt = true; mats.push(m); });
+      hold.add(c); }
+    if (!mats.length) { R.g.remove(hold); return 0; }
+    [R.shock, R.fil, R.body, R.halo].forEach((m) => { if (m && m.material) m.material.visible = false; }); R.sculpt = { hold, mats };
+    const L = new T.TextureLoader(); R.atlas = MODEL_ATLAS.supernova_remnant.map((f) => { const t = L.load(new URL(MODEL_BASE + f, this.base).href); t.flipY = false; t.colorSpace = T.SRGBColorSpace; return t; });
+    R.g.userData.sculpted = true; return mats.length;
   }
   bloomMesh() { const T = this.T; const m = new T.Mesh(new T.SphereGeometry(1, 64, 40), new T.ShaderMaterial({ vertexShader: SPHERE_VERT, fragmentShader: BLOOM_FRAG, transparent: true, depthWrite: false, depthTest: true, premultipliedAlpha: true, blending: T.AdditiveBlending,
     uniforms: { uCtr: { value: new T.Vector3() }, uRadV: { value: 1 }, uPxR: { value: 100 }, uGlow: { value: new T.Color(1, 1, 1) }, uRingCol: { value: new T.Color(...hex("#C8D8FF")) }, uS: { value: new T.Vector4() }, uW: { value: new T.Vector4() }, uMode: { value: 0 }, uFade: { value: 0.6 }, uAlpha: { value: 1 }, uRing: { value: new T.Vector3(0, 0, 1) } } }));
@@ -502,12 +589,13 @@ export class LifeWorld {
     const outer = new T.Mesh(new T.SphereGeometry(1, 64, 40), this.shellMat("#FF5A6A", "#FF7A8E", { seed: 4.2, rim: 2.6 })); outer.name = "shell_outer"; outer.scale.set(1.08, 0.9, 1);
     const halo = new T.Mesh(new T.SphereGeometry(1.5, 48, 32), this.shellMat("#8FA8FF", "#FF7A8E", { seed: 8.0, rim: 3.5 })); halo.name = "halo";
     const anchor = new T.Object3D(); anchor.name = "core_anchor"; [inner, outer, halo].forEach((m, i) => { m.renderOrder = 13 + i; }); g.add(inner, outer, halo, anchor); this.root.add(g); this.neb = { g, parts: [inner, outer, halo] }; }
-  /** supernova_remnant.glb placeholder: filaments (wobbling strands on a torn shell) and shock_shell. */
+  /** supernova_remnant.glb placeholder: filaments (wobbling strands on a torn shell), shock_shell and halo_shell. */
   buildRemnant() { const T = this.T; const g = new T.Group(); g.name = "supernova_remnant";
     const shock = new T.Mesh(new T.SphereGeometry(1, 64, 40), this.shellMat("#8FA8FF", "#FF7A8E", { seed: 2.5, rim: 3.0 })); shock.name = "shock_shell"; shock.material.uniforms.uSoft.value = 1;   // Leo round 6: the limb glow fades out, no outline ring
     const fil = new T.Mesh(filamentShell(T, { seed: 91, n: 120 }), filamentMaterial(T, 0.006)); fil.name = "filaments"; fil.frustumCulled = false;   // Leo round 6: many short curled arcs, two bright upper lobes
     const body = new T.Mesh(new T.SphereGeometry(0.97, 48, 32), snBodyMaterial(T, 0)); body.name = "sn_body"; body.renderOrder = 13;   // Leo round 7: white-hot core and glowing pink-magenta skin (15 Suns only)
-    const anchor = new T.Object3D(); anchor.name = "core_anchor"; shock.renderOrder = 14; fil.renderOrder = 15; g.add(body, shock, fil, anchor); this.root.add(g); this.rem = { g, shock, fil, body }; }
+    const halo = new T.Mesh(new T.SphereGeometry(1.15, 48, 32), this.shellMat("#FF7A8E", "#8FA8FF", { seed: 6.0, rim: 3.2 })); halo.name = "halo_shell"; halo.material.uniforms.uSoft.value = 1;
+    const anchor = new T.Object3D(); anchor.name = "core_anchor"; shock.renderOrder = 14; fil.renderOrder = 15; halo.renderOrder = 13; g.add(body, shock, fil, halo, anchor); this.root.add(g); this.rem = { g, shock, fil, body, halo }; }
   /** pulsar_beams.glb placeholder: beam_n, beam_s, field_lines (dipole loops), spin_axis (an empty along +Y). The neutron star sphere is ours. */
   buildPulsar() { const T = this.T; const g = new T.Group(); g.name = "pulsar_beams"; const axis = new T.Object3D(); axis.name = "spin_axis";
     const bg = new T.CylinderGeometry(0.06, 0.004, 1, 24, 6, true); bg.translate(0, 0.5, 0); const bm = this.jetMat("#8FA8FF");   // narrow, soft synchrotron blue
@@ -606,7 +694,9 @@ export class LifeWorld {
     // Tesla round 4: the white dwarf note, only while the nebula is on screen, just right of the (enlarged) white dwarf
     { const on = an > 0.5 && aStar > 0.5 && !c.xr; this.wdlab.visible = on; if (on) { this.wdlab.position.copy(new T.Vector3(drawn * 1.3 + 0.04, drawn * 0.3, 0).applyQuaternion(q)); this.wdlab.quaternion.copy(q); } }
     // supernova remnant (a ghost for the 40 Sun "explode first" path)
-    const as = this.ease("sn", look.sn.a, dt, 0.5); this.rem.g.visible = as > 0.01; this.rem.g.scale.setScalar(u(look.sn.r)); this.rem.g.quaternion.copy(shellFacing(T, q, c.time, c.calm)); const gh = look.sn.ghost ? 1 : 0; const su = this.rem.shock.material.uniforms; su.uLimbK.value = 1 - gh; su.uAlpha.value = as * 0.7 * (gh ? SN_GHOST * GHOST_FLAT : 1); this.rem.fil.material.uniforms.uAlpha.value = as * 0.9 * (gh ? SN_GHOST : 1); this.rem.body.material.uniforms.uAlpha.value = gh ? 0 : as * SN_BODY.journey;   // Tesla (b): the 40 Sun shell is a ghost, about 27 percent of the 15 Sun shell's opacity, no bright limb
+    const as = this.ease("sn", look.sn.a, dt, 0.5); this.rem.g.visible = as > 0.01; this.rem.g.scale.setScalar(u(look.sn.r)); this.rem.g.quaternion.copy(shellFacing(T, q, c.time, c.calm)); const gh = look.sn.ghost ? 1 : 0; const su = this.rem.shock.material.uniforms; su.uLimbK.value = 1 - gh; su.uAlpha.value = as * 0.7 * (gh ? SN_GHOST * GHOST_FLAT : 1); this.rem.fil.material.uniforms.uAlpha.value = as * 0.9 * (gh ? SN_GHOST : 1); this.rem.body.material.uniforms.uAlpha.value = gh ? 0 : as * SN_BODY.journey; this.rem.halo.material.uniforms.uAlpha.value = as * 0.25 * (gh ? SN_GHOST : 1);   // Tesla (b): the 40 Sun shell is a ghost, about 27 percent of the 15 Sun shell's opacity, no bright limb
+    if (this.rem.sculpt) { const bt = this.uni.uBoil.value > 0.5 ? [0, 1, 2, 1][Math.floor((this.uni.uBoilT.value || 0) * 8) % 4] : 0, at = this.rem.atlas;   // Angelo's boil: p1, p2, p3, p2 at 8 fps; p1 holds with Calm lines
+      const fade = as * (gh ? SN_GHOST * GHOST_FLAT : 1); for (const m of this.rem.sculpt.mats) { m.opacity = fade * (m.userData.base ?? 1); if (at && at[bt] && at[bt].image && m.map !== at[bt]) m.map = at[bt]; } }
     // neutron star (12 km sphere, NS colour #95B1FF with a white-hot core) and its beams
     const ans = this.ease("ns", look.ns.a, dt, 0.5); this.pulsar.g.visible = ans > 0.01 && look.ns.beams > 0; const nsR = Math.max(u(SIZES.ns), FRAME.minX);
     this.pulsar.g.scale.setScalar(nsR); this.pulsar.axis.rotation.y = (c.time || 0) * (c.calm ? 0.6 : 2.4); this.pulsar.beamMat.uniforms.uAlpha.value = ans; this.pulsar.beamMat.uniforms.uT.value = c.time || 0;
@@ -658,7 +748,7 @@ export class LifeWorld {
     labs.sort((p, q2) => p.rr - q2.rr).forEach(({ o, rr }, i) => { o.lab.quaternion.copy(q); o.lab.position.copy(new T.Vector3(0, Math.max(drawn * 1.06, Math.min(rr, drawn * 1.3)) + 0.06 + i * 0.1, 0).applyQuaternion(q)); }); this.labRows = labs.length;
     // sculpted GLB pieces fade with the placeholder they replace
     const fades = { protostar: Math.max(ac, ad, aj), planetary_nebula: an, supernova_remnant: as, pulsar_beams: ans };
-    for (const [k, h] of Object.entries(this.holders)) if (h.userData.sculpted && k !== "protostar") h.traverse((o) => { if (o.userData.sculpt) o.material.opacity = fades[k]; });
+    for (const [k, h] of Object.entries(this.holders)) if (h.userData.sculpted && k !== "protostar" && k !== "supernova_remnant") h.traverse((o) => { if (o.userData.sculpt) o.material.opacity = fades[k]; });
     // pieces far outside the view (or far too small to see) are hidden, so nothing huge sits past the far plane
     for (const o of [this.proto.shell, this.proto.disk, this.neb.g, this.rem.g]) { const k = o.scale.x; if (k > 400 || k < 1e-4) o.visible = false; }
     if (!this.neb.g.visible) this.wdlab.visible = false;   // the white dwarf note goes with the nebula
