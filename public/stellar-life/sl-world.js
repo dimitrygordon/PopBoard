@@ -146,6 +146,14 @@ export function applySnrFresnelLimb(material) {
 const BH_STROKE_DRIFT = 0.006;
 const BH_RING_COL = [0.904661, 0.879622, 1.0];   // linear #F4F1FF
 const BH_BLEED_COL = [0.623960, 0.745404, 1.0];   // linear #CFE0FF
+export const BH_RING_WIDTH_PLATE = 1.6;   // V6 plate camera only; 1 when the hole is large (Angelo's closer stills)
+export const BH_BLEED_GAIN = 0.08;
+export const BH_BLEED_GAIN_PLATE = 0.11;
+/** 1 at the V6 plate framing (shadow radius about 60 px), 0 once the hole is large enough that the authored 0.034 width already reads. */
+export function bhPlateFactor(pxShadowRadius) {
+  const t = Math.max(0, Math.min(1, (pxShadowRadius - 90) / 110));
+  return 1 - t * t * (3 - 2 * t);
+}
 const BH_LIMB_VERT = /* glsl */`
 #if defined(HAS_BH_COLOR) && HAS_BH_COLOR && !defined(USE_COLOR) && !defined(USE_COLOR_ALPHA)
 attribute vec4 color;
@@ -175,6 +183,7 @@ uniform sampler2D uMap;
 uniform float uTime;
 uniform float uShell;
 uniform float uGain;
+uniform float uWidthK;
 uniform vec3 uCol;
 uniform float uAlpha;
 varying vec3 vFresnelNormal;
@@ -191,7 +200,7 @@ float bh_width_noise(float u){
   return clamp(n, -1.0, 1.0);
 }
 float bh_ring_rim(float b, float u){
-  float w = 0.034 * (1.0 + 0.20 * bh_width_noise(u));
+  float w = 0.034 * uWidthK * (1.0 + 0.20 * bh_width_noise(u));
   float inner = bh_smoothstep(1.000, 1.002, b);
   float feather = 0.007;
   float outer = 1.0 - bh_smoothstep(1.0 + w - feather, 1.0 + w, b);
@@ -224,7 +233,7 @@ export function bhLimbMaterial(T, { kind = "ring", map = null, vertexColors = fa
   if (map) { map.wrapS = T.RepeatWrapping; map.flipY = false; }
   return new T.ShaderMaterial({
     vertexShader: BH_LIMB_VERT, fragmentShader: BH_LIMB_FRAG,
-    uniforms: { uMap: { value: map }, uTime: { value: 0 }, uShell: { value: ring ? 0 : 1 }, uGain: { value: ring ? 0.62 : 0.08 }, uCol: { value: new T.Vector3(...(ring ? BH_RING_COL : BH_BLEED_COL)) }, uAlpha: { value: 1 } },
+    uniforms: { uMap: { value: map }, uTime: { value: 0 }, uShell: { value: ring ? 0 : 1 }, uGain: { value: ring ? 0.62 : 0.08 }, uWidthK: { value: 1 }, uCol: { value: new T.Vector3(...(ring ? BH_RING_COL : BH_BLEED_COL)) }, uAlpha: { value: 1 } },
     defines: { HAS_BH_COLOR: vertexColors ? 1 : 0 },
     transparent: true, depthTest: true, depthWrite: false, side: T.FrontSide, blending: T.AdditiveBlending, toneMapped: false, vertexColors,
   });
@@ -870,7 +879,8 @@ export class LifeWorld {
     if (this.lens.visible) { this.lens.updateMatrixWorld(); const bc = new T.Vector3().setFromMatrixPosition(this.lens.matrixWorld); if (c.viewMatrix) bc.applyMatrix4(c.viewMatrix); const br = rsU * 2.6 * (c.worldScale || 1);
       if (this.bh.sculpt) {
         const bt = this.uni.uBoil.value > 0.5 ? [0, 1, 2, 1][Math.floor((this.uni.uBoilT.value || 0) * 8) % 4] : 0, at = this.bh.atlas;
-        for (const m of this.bh.sculpt.mats) { m.uniforms.uAlpha.value = ab; m.uniforms.uTime.value = c.time || 0; if (at && at[bt] && at[bt].image && m.uniforms.uMap.value !== at[bt]) m.uniforms.uMap.value = at[bt]; }
+        const plate = bhPlateFactor((rsU * 2.6) * ppu);   // V6 plate: widen the ring *1.6 and lift bleed gain to 0.11; closer stills keep the authored width and 0.08
+        for (const m of this.bh.sculpt.mats) { m.uniforms.uAlpha.value = ab; m.uniforms.uTime.value = c.time || 0; m.uniforms.uWidthK.value = 1 + (BH_RING_WIDTH_PLATE - 1) * plate; if (m.uniforms.uShell.value > 0.5) m.uniforms.uGain.value = BH_BLEED_GAIN + (BH_BLEED_GAIN_PLATE - BH_BLEED_GAIN) * plate; if (at && at[bt] && at[bt].image && m.uniforms.uMap.value !== at[bt]) m.uniforms.uMap.value = at[bt]; }
         const sh = this.bh.sculpt.shadow; if (sh && sh.material) { sh.material.transparent = false; sh.material.opacity = 1; sh.material.depthWrite = true; }
       } else {
         { const uq = this.bh.ring.material.uniforms; uq.uAlpha.value = ab; uq.uCtr.value.copy(bc); uq.uRadV.value = br * 1.01; uq.uT.value = c.time || 0; }

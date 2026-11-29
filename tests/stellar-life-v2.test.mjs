@@ -10,7 +10,7 @@ import { createFlow } from "../public/stellar-life/sl-flow.js";
 import { LANES, LANE_ARROW, SHELF, LANE_NOTE, laneSub, stageLines } from "../public/stellar-life/sl-lanes.js";
 import { uiModel, ONLY_CHOICE, PREDICT_HEAD, SPEEDS, PRESETS, GALLERY_TITLE, PREDICT_TOGGLE } from "../public/stellar-life/sl-ui.js";
 import { buildQuillSurface, buildQuillHalo, buildQuillRim, buildQuillWind, buildProminence, buildWisps, QUILL } from "../public/stellar-life/sl-quill.js";
-import { lookFor, bandTarget, springStep, dollyStep, FRAME, AU_RSUN, ORBIT_AU, MODEL_NODES, MODEL_FILES, MODEL_ATLAS, MODEL_BASE, TEX_STARS, texName, drawnBigger, GLOW, LIMB_QUAD, SIZES, starTex } from "../public/stellar-life/sl-world.js";
+import { lookFor, bandTarget, springStep, dollyStep, FRAME, AU_RSUN, ORBIT_AU, MODEL_NODES, MODEL_FILES, MODEL_ATLAS, MODEL_BASE, TEX_STARS, texName, drawnBigger, GLOW, LIMB_QUAD, SIZES, starTex, BH_RING_WIDTH_PLATE, BH_BLEED_GAIN, BH_BLEED_GAIN_PLATE, bhPlateFactor } from "../public/stellar-life/sl-world.js";
 
 const pub = new URL("../public/", import.meta.url);
 const read = (p) => readFileSync(new URL(p, pub), "utf8");
@@ -124,6 +124,14 @@ test("Angelo's GLB node names and Leo's texture names are wired; no GLB is commi
   assert.ok(!/applySnrFresnelLimb\(m\).*bh_ring|bhLimbMaterial[\s\S]*applySnrFresnelLimb/.test(world.split("attachBlackHole")[1] || ""), "the BH limb does not reuse the SNR fresnel");
   assert.match(world, /attachFarRemnant/);
   assert.match(world, /bhEnsureRadialNormals/);
+  assert.equal(BH_RING_WIDTH_PLATE, 1.6);
+  assert.equal(BH_BLEED_GAIN, 0.08);
+  assert.equal(BH_BLEED_GAIN_PLATE, 0.11);
+  assert.equal(bhPlateFactor(60), 1);
+  assert.equal(bhPlateFactor(200), 0);
+  assert.ok(bhPlateFactor(145) > 0.2 && bhPlateFactor(145) < 0.8);
+  assert.match(world, /0\.034 \* uWidthK/);
+
 });
 
 test("art is 3D: spheres plus an animated quill overlay built as geometry; no camera-facing card anywhere", () => {
