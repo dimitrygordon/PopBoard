@@ -107,7 +107,7 @@
         "chips": ["Supernovae make many elements and scatter them into space, including some heavier than iron."],
         "act": [{ "code": "C", "kind": "speedBar" }], "card2": "nife", "mis": [15, 10] },
       { "id": "H6", "title": "Neutron star", "scene": "ns", "seg": { "type": "gone" }, "dur": 12, "massLabel": "about 1.4 Suns",
-        "caption": "At 15 Suns, a neutron star is the most likely result: about 1.4 Suns in a ball about 12 km in radius.",
+        "caption": "Radio beams and magnetic field lines, drawn so you can see them. We only detect a beam when it sweeps across Earth, like a lighthouse. Spin slowed way down; a young one spins many times per second.",
         "chips": ["Neutron star mergers also make elements heavier than iron, such as gold.", "It glows mostly in X-rays."],
         "act": [{ "code": "K", "kind": "checkEnd" }, { "code": "O" }], "mis": [10], "remnant": true }
     ],

@@ -152,8 +152,8 @@ test("disk follows the v4 layout: 61 washes and 145 marks in the plane, painted 
 
 test("caption splitter never breaks after a digit or an abbreviation (Tesla F4)", () => {
   const h6 = stagesFor(S, "15").find((x) => x.id === "H6").caption;
-  assert.deepEqual(splitCaption(h6), [h6], "H6 stays one card with 1.4 Suns whole");
-  assert.ok(splitCaption(h6)[0].includes("about 1.4 Suns in a ball about 12 km in radius"));
+  const h6Cards = ["Radio beams and magnetic field lines, drawn so you can see them. We only detect a beam when it sweeps across Earth, like a lighthouse.", "Spin slowed way down; a young one spins many times per second."];
+  assert.deepEqual(splitCaption(h6), h6Cards, "H6 splits into Tesla's caption and the slowed-spin line");
   assert.deepEqual(splitCaption("It has 0.7 Suns. It is small. Then 2.5 more. Mr. Dimitry says so."), ["It has 0.7 Suns. It is small.", "Then 2.5 more. Mr. Dimitry says so."]);
   assert.deepEqual(splitCaption("A cloud at 10 to 20 K. It glows."), ["A cloud at 10 to 20 K. It glows."]);
   // every caption with a decimal keeps the number whole in one card, and no card is lost
@@ -167,6 +167,7 @@ test("Tesla fixes: remnant masses, V5 and T5 wording, no 'Suns wide', no solar s
   const st = (m, id) => stagesFor(S, m).find((x) => x.id === id);
   assert.equal(st("40", "V6").massLabel, "about 10 Suns (example)");
   assert.equal(st("15", "H6").massLabel, "about 1.4 Suns");
+  assert.equal(st("15", "H6").caption, "Radio beams and magnetic field lines, drawn so you can see them. We only detect a beam when it sweeps across Earth, like a lighthouse. Spin slowed way down; a young one spins many times per second.");
   assert.ok(st("40", "V5").caption.endsWith("A few candidates have been seen, such as N6946-BH1, but none is confirmed yet."));
   assert.equal(st("3", "T5").caption, "A second swelling with strong winds, lasting several million years.");
   assert.equal(st("40", "V6").caption, "With no disk, a black hole is very hard to see. The ring is light from stars behind it, bent around the hole and brightened in this drawing. The dark shadow is about 2.6 times wider than the event horizon (dashed).");
