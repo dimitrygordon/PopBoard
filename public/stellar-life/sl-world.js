@@ -43,16 +43,16 @@ export const GLOW = Object.freeze({
 // and stay until a model loads. A file is only fetched when tex/manifest.json lists it under "models" (so the
 // hosted page never asks for a GLB that is not there, and the placeholder keeps rendering until Dimitry OKs hosting it).
 export const MODEL_BASE = "models/";
-export const MODEL_FILES = Object.freeze({ protostar: "protostar.glb", planetary_nebula: "planetary_nebula.glb", supernova_remnant: "supernova_remnant.glb" });   // Angelo protostar v3.6, planetary nebula v6.1, supernova remnant v3.3
+export const MODEL_FILES = Object.freeze({ protostar: "protostar.glb", planetary_nebula: "planetary_nebula.glb", supernova_remnant: "supernova_remnant.glb", blackhole_disk: "blackhole_disk.glb" });   // Angelo protostar v3.6, planetary nebula v6.1, supernova remnant v3.3, black hole v1.3
 // Angelo's boil atlases: three painted poses swapped at 8 fps (p1, p2, p3, p2, ...); p1 is the Calm lines hold
-export const MODEL_ATLAS = Object.freeze({ protostar: ["protostar_atlas_p1.webp", "protostar_atlas_p2.webp", "protostar_atlas_p3.webp"], planetary_nebula: ["planetary_nebula_atlas_p1.webp", "planetary_nebula_atlas_p2.webp", "planetary_nebula_atlas_p3.webp"], supernova_remnant: ["supernova_remnant_atlas_p1.webp", "supernova_remnant_atlas_p2.webp", "supernova_remnant_atlas_p3.webp"] });
+export const MODEL_ATLAS = Object.freeze({ protostar: ["protostar_atlas_p1.webp", "protostar_atlas_p2.webp", "protostar_atlas_p3.webp"], planetary_nebula: ["planetary_nebula_atlas_p1.webp", "planetary_nebula_atlas_p2.webp", "planetary_nebula_atlas_p3.webp"], supernova_remnant: ["supernova_remnant_atlas_p1.webp", "supernova_remnant_atlas_p2.webp", "supernova_remnant_atlas_p3.webp"], blackhole_disk: ["blackhole_disk_atlas_p1.webp", "blackhole_disk_atlas_p2.webp", "blackhole_disk_atlas_p3.webp"] });
 export const PROTO_SCALE = Object.freeze({ cloud: 1.6, disk: 1.0 });   // Angelo v3.6: unit = outer disk radius; the cloud reaches about 1.6
 export const MODEL_NODES = Object.freeze({
   protostar: ["cloud_shell", "disk", "jet_n", "jet_s", "core_anchor"],
   planetary_nebula: ["shell_inner", "shell_outer", "halo", "core_anchor"],
   supernova_remnant: ["filaments", "shock_shell", "halo_shell", "core_anchor"],
   pulsar_beams: ["beam_n", "beam_s", "field_lines", "spin_axis", "core_anchor"],
-  blackhole_disk: ["disk", "photon_ring", "core_anchor"],
+  blackhole_disk: ["disk", "photon_ring", "core_anchor", "horizon_annotation"],
 });
 // Leo's painted stroke textures: tex/<star>_v<1-3>_<2k|1k>.webp (2048x1024 and 1024x512, no limb darkening baked in).
 // tex/manifest.json lists the ones that exist, so a missing bake never makes a 404; until then the placeholder paints.
@@ -140,6 +140,86 @@ export function applySnrFresnelLimb(material) {
   material.userData._additiveClamp = true;
   material.needsUpdate = true;
   return material;
+}
+
+/** Angelo black hole v1.3 limb term (bh_limb.glsl). Do not reuse the SNR fresnel. */
+const BH_STROKE_DRIFT = 0.006;
+const BH_RING_COL = [0.904661, 0.879622, 1.0];   // linear #F4F1FF
+const BH_BLEED_COL = [0.623960, 0.745404, 1.0];   // linear #CFE0FF
+const BH_LIMB_VERT = /* glsl */`
+varying vec3 vFresnelNormal;
+varying vec3 vFresnelViewDir;
+varying vec2 vBhUv;
+varying vec4 vCol;
+void main(){
+  vBhUv = uv;
+#ifdef USE_COLOR
+  vCol = vec4(color, 1.0);
+#else
+  vCol = vec4(1.0);
+#endif
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vFresnelNormal = normalize(normalMatrix * normal);
+  vFresnelViewDir = normalize(-mv.xyz);
+  gl_Position = projectionMatrix * mv;
+}`;
+const BH_LIMB_FRAG = /* glsl */`
+uniform sampler2D uMap;
+uniform float uTime;
+uniform float uShell;
+uniform float uGain;
+uniform vec3 uCol;
+uniform float uAlpha;
+varying vec3 vFresnelNormal;
+varying vec3 vFresnelViewDir;
+varying vec2 vBhUv;
+varying vec4 vCol;
+const float BH_STROKE_DRIFT = 0.006;
+float bh_mu(vec3 n, vec3 v){ return abs(dot(normalize(n), normalize(v))); }
+float bh_b(float mu, float shellRadius){ return shellRadius * sqrt(max(0.0, 1.0 - mu * mu)); }
+float bh_smoothstep(float e0, float e1, float x){ float t = clamp((x - e0) / (e1 - e0), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+float bh_width_noise(float u){
+  float az = u * 6.28318530718;
+  float n = 0.55 * sin(2.0 * az + 0.40) + 0.30 * sin(3.0 * az + 1.10) + 0.15 * cos(az - 0.70);
+  return clamp(n, -1.0, 1.0);
+}
+float bh_ring_rim(float b, float u){
+  float w = 0.034 * (1.0 + 0.20 * bh_width_noise(u));
+  float inner = bh_smoothstep(1.000, 1.002, b);
+  float feather = 0.007;
+  float outer = 1.0 - bh_smoothstep(1.0 + w - feather, 1.0 + w, b);
+  return min(inner * outer, 1.0);
+}
+float bh_bleed_rim(float b){
+  const float r0 = 1.04;
+  const float r1 = 1.35;
+  const float k  = 3.0;
+  float gate = step(r0, b) * step(b, r1);
+  float x = clamp((b - r0) / (r1 - r0), 0.0, 1.0);
+  float e = (exp(-k * x) - exp(-k)) / (1.0 - exp(-k));
+  return max(gate * e, 0.0);
+}
+float bh_bleed_stroke_amt(float b){ return 1.0 - bh_smoothstep(1.04, 1.143, b); }
+void main(){
+  float shellRadius = (uShell < 0.5) ? 1.08 : 1.50;
+  float mu = bh_mu(vFresnelNormal, vFresnelViewDir);
+  float b = bh_b(mu, shellRadius);
+  vec2 uvS = vec2(fract(vBhUv.x + uTime * BH_STROKE_DRIFT), vBhUv.y);
+  vec4 tex = texture2D(uMap, uvS);
+  float rim = (uShell < 0.5) ? bh_ring_rim(b, vBhUv.x) : bh_bleed_rim(b);
+  float texA = tex.a;
+  if (uShell > 0.5) texA = mix(1.0, tex.a, bh_bleed_stroke_amt(b));
+  float a = texA * vCol.a * rim * uGain * uAlpha;
+  gl_FragColor = vec4(min(uCol * a, vec3(1.0)), 1.0);
+}`;
+export function bhLimbMaterial(T, { kind = "ring", map = null, vertexColors = false } = {}) {
+  const ring = kind === "ring";
+  if (map) { map.wrapS = T.RepeatWrapping; map.flipY = false; }
+  return new T.ShaderMaterial({
+    vertexShader: BH_LIMB_VERT, fragmentShader: BH_LIMB_FRAG,
+    uniforms: { uMap: { value: map }, uTime: { value: 0 }, uShell: { value: ring ? 0 : 1 }, uGain: { value: ring ? 0.62 : 0.08 }, uCol: { value: new T.Vector3(...(ring ? BH_RING_COL : BH_BLEED_COL)) }, uAlpha: { value: 1 } },
+    transparent: true, depthTest: true, depthWrite: false, side: T.FrontSide, blending: T.AdditiveBlending, toneMapped: false, vertexColors,
+  });
 }
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -475,6 +555,7 @@ export class LifeWorld {
     if (name === "protostar") return this.attachProtostar(scene);
     if (name === "planetary_nebula") return this.attachNebula(scene);
     if (name === "supernova_remnant") return this.attachRemnant(scene);
+    if (name === "blackhole_disk") return this.attachBlackHole(scene);
     const holder = this.holders[name]; if (!holder) return 0; let n = 0;
     for (const node of MODEL_NODES[name]) { if (node === "core_anchor" || node === "spin_axis") continue; const src = scene.getObjectByName(node), dst = holder.getObjectByName(node); if (!src || !dst) continue;
       const c = src.clone(true); c.position.set(0, 0, 0); c.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.toneMapped = false; o.material.transparent = true; o.material.depthWrite = false; o.userData.sculpt = true; } });
@@ -524,7 +605,52 @@ export class LifeWorld {
     if (!mats.length) { R.g.remove(hold); return 0; }
     [R.shock, R.fil, R.body, R.halo].forEach((m) => { if (m && m.material) m.material.visible = false; }); R.sculpt = { hold, mats };
     const L = new T.TextureLoader(); R.atlas = MODEL_ATLAS.supernova_remnant.map((f) => { const t = L.load(new URL(MODEL_BASE + f, this.base).href); t.flipY = false; t.colorSpace = T.SRGBColorSpace; return t; });
-    R.g.userData.sculpted = true; return mats.length;
+    R.g.userData.sculpted = true; this.attachFarRemnant(scene); return mats.length;
+  }
+  /** Cheap swap: the faint 'not to scale' remnant behind the 15 Sun neutron star uses the same SNR GLB. */
+  attachFarRemnant(scene) {
+    const T = this.T, P = this.pulsar; if (!P || !P.rem || P.remSculpt) return 0; const hold = new T.Group(); hold.name = "ns_remnant_sculpt"; const mats = [];
+    for (const node of MODEL_NODES.supernova_remnant) { const src = scene.getObjectByName(node); if (!src) continue; const c = src.clone(true); c.position.set(0, 0, 0);
+      c.traverse((o) => { if (o.name === "ns_core" || (o.material && /snr_core/i.test(o.material.name))) { o.visible = false; return; }
+        if (!o.isMesh) return; const m = o.material.clone(); m.toneMapped = false; m.transparent = true; m.depthWrite = false; m.side = T.DoubleSide;
+        const add = /snr_additive/i.test(m.name) || /additive/i.test(m.name); if (add) { m.blending = T.AdditiveBlending; applySnrFresnelLimb(m); }
+        m.userData.base = m.opacity; o.renderOrder = 3; o.material = m; o.userData.sculpt = true; mats.push(m); });
+      hold.add(c); }
+    if (!mats.length) return 0;
+    if (P.rem.userData.fil && P.rem.userData.fil.material) P.rem.userData.fil.material.visible = false;
+    if (P.rem.userData.rim && P.rem.userData.rim.material) P.rem.userData.rim.material.visible = false;
+    P.rem.add(hold); P.remSculpt = { hold, mats }; return mats.length;
+  }
+  /** Angelo's black hole (v1.3): disk (the 1.50 cool bleed shell, not an accretion disk), photon_ring, core_anchor
+   *  with an opaque #02030A shadow, and horizon_annotation. Additive shells use the v1.3 limb term, not the SNR fresnel.
+   *  Placeholder surfaces hide. The shadow is never made transparent. */
+  attachBlackHole(scene) {
+    const T = this.T, B = this.bh; const hold = new T.Group(); hold.name = "blackhole_disk_sculpt"; B.g.add(hold); const mats = []; let horizon = null, shadow = null;
+    const L = new T.TextureLoader(); const atlas = MODEL_ATLAS.blackhole_disk.map((f) => { const t = L.load(new URL(MODEL_BASE + f, this.base).href); t.flipY = false; t.wrapS = T.RepeatWrapping; t.colorSpace = T.NoColorSpace; return t; });
+    for (const node of MODEL_NODES.blackhole_disk) { const src = scene.getObjectByName(node); if (!src) continue; const c = src.clone(true); c.position.set(0, 0, 0);
+      c.traverse((o) => {
+        if (!o.isMesh) return;
+        const matName = (o.material && o.material.name) || "";
+        if (o.name === "shadow" || /bh_shadow/i.test(matName)) {
+          const m = o.material.clone(); m.toneMapped = false; m.transparent = false; m.opacity = 1; m.depthWrite = true; m.depthTest = true; m.color = new T.Color(0x02030A);
+          o.material = m; o.userData.sculpt = true; o.userData.bhShadow = true; shadow = o; return;
+        }
+        if (o.name === "horizon_annotation" || /bh_horizon/i.test(matName)) {
+          const m = o.material.clone(); m.toneMapped = false; m.transparent = true; m.opacity = 0.5; m.color = new T.Color(0xBFD4F5); m.depthTest = false; m.depthWrite = false; m.side = T.FrontSide;
+          o.material = m; o.userData.sculpt = true; o.userData.bhHorizon = true; o.renderOrder = 20; horizon = o; return;
+        }
+        const ring = o.name === "photon_ring" || /bh_ring/i.test(matName);
+        const bleed = o.name === "disk" || /bh_bleed/i.test(matName);
+        if (!ring && !bleed) return;
+        const hasCol = !!(o.geometry && o.geometry.getAttribute("color"));
+        const map = (atlas && atlas[0]) || (o.material && o.material.map) || null;
+        const sm = bhLimbMaterial(T, { kind: ring ? "ring" : "bleed", map, vertexColors: hasCol });
+        o.material = sm; o.renderOrder = ring ? 15 : 14; o.userData.sculpt = true; mats.push(sm);
+      });
+      hold.add(c); }
+    if (!mats.length && !shadow) { B.g.remove(hold); return 0; }
+    [B.shadow, B.ring, B.glow, B.disk, B.horizon].forEach((m) => { if (!m) return; m.visible = false; if (m.material) m.material.visible = false; });
+    B.sculpt = { hold, mats, horizon, shadow }; B.atlas = atlas; B.g.userData.sculpted = true; return mats.length;
   }
   bloomMesh() { const T = this.T; const m = new T.Mesh(new T.SphereGeometry(1, 64, 40), new T.ShaderMaterial({ vertexShader: SPHERE_VERT, fragmentShader: BLOOM_FRAG, transparent: true, depthWrite: false, depthTest: true, premultipliedAlpha: true, blending: T.AdditiveBlending,
     uniforms: { uCtr: { value: new T.Vector3() }, uRadV: { value: 1 }, uPxR: { value: 100 }, uGlow: { value: new T.Color(1, 1, 1) }, uRingCol: { value: new T.Color(...hex("#C8D8FF")) }, uS: { value: new T.Vector4() }, uW: { value: new T.Vector4() }, uMode: { value: 0 }, uFade: { value: 0.6 }, uAlpha: { value: 1 }, uRing: { value: new T.Vector3(0, 0, 1) } } }));
@@ -611,12 +737,16 @@ export class LifeWorld {
     const remlab = this.scenes.label(NS_REMNANT[0], { size: 0.04, plate: true, sub: NS_REMNANT[1] }); remlab.visible = false; remlab.userData.clamp = true; this.root.add(remlab);
     this.pulsar = { g, axis, beamMat: bm, fl, rem, remlab };
     const wdlab = this.scenes.label(WD_NOTE[0], { size: 0.04, plate: true, sub: WD_NOTE[1], align: "left" }); wdlab.visible = false; wdlab.userData.clamp = true; this.root.add(wdlab); this.wdlab = wdlab; }
-  /** Black hole: a black sphere at the shadow radius (2.6 horizon radii, schematic) with a warm photon ring of rim quills and faint halo quills. */
+  /** Black hole placeholder: opaque shadow at 2.6 horizon radii, photon_ring, disk (bleed stand-in, not an accretion disk), horizon_annotation. */
   buildLens() { const T = this.T; const g = new T.Group(); g.name = "black_hole";
-    const shadow = new T.Mesh(new T.SphereGeometry(1, 48, 32), new T.MeshBasicMaterial({ color: 0x000000 })); shadow.name = "shadow"; shadow.renderOrder = 10;
+    const anchor = new T.Object3D(); anchor.name = "core_anchor";
+    const shadow = new T.Mesh(new T.SphereGeometry(1, 48, 32), new T.MeshBasicMaterial({ color: 0x02030A, depthWrite: true, depthTest: true, transparent: false })); shadow.name = "shadow"; shadow.renderOrder = 10; anchor.add(shadow);
     const ring = quillMesh(T, buildQuillRim(37, 420, 1.0), this.uni, 14); ring.name = "photon_ring"; ring.scale.setScalar(1.01); ring.material.uniforms.uBase.value.setRGB(1.0, 0.86, 0.68);
+    const disk = new T.Mesh(new T.SphereGeometry(1.5, 48, 32), this.shellMat("#CFE0FF", "#F4F1FF", { seed: 9.1, rim: 3.4 })); disk.name = "disk"; disk.material.uniforms.uSoft.value = 1; disk.renderOrder = 13; disk.material.side = T.FrontSide;
+    const hzPts = []; for (let i = 0; i <= 96; i++) { const a = i / 96 * Math.PI * 2; hzPts.push(new T.Vector3(Math.cos(a) * 0.385, Math.sin(a) * 0.385, 0)); }
+    const horizon = new T.Line(new T.BufferGeometry().setFromPoints(hzPts), new T.LineDashedMaterial({ color: 0xBFD4F5, transparent: true, opacity: 0.5, dashSize: 0.025, gapSize: 0.025, depthTest: false, depthWrite: false })); horizon.computeLineDistances(); horizon.name = "horizon_annotation"; horizon.renderOrder = 20;
     const glow = this.bloomMesh(); glow.name = "lensed_light"; glow.renderOrder = 13;
-    g.add(shadow, ring, glow); this.root.add(g); this.lens = g; this.bh = { g, shadow, ring, glow }; }
+    g.add(anchor, ring, disk, horizon, glow); this.root.add(g); this.lens = g; this.bh = { g, shadow, ring, glow, disk, horizon, anchor }; }
   buildEarth() { const T = this.T; this.earth = new T.Mesh(new T.SphereGeometry(1, 48, 32), new T.ShaderMaterial({ vertexShader: SPHERE_VERT, fragmentShader: EARTH_FRAG, transparent: true, uniforms: { uSun: { value: new T.Vector3(-1, 0.2, 0.4) }, uPxR: { value: 40 }, uAlpha: { value: 1 } } })); this.earth.name = "earth"; this.root.add(this.earth); }
   buildWinds() { this.winds = this.qWind; }   // winds are quills now (sl-quill.js kind 3)
   buildOrbits() { const T = this.T; this.orbitObjs = {}; const pts = []; for (let i = 0; i <= 160; i++) { const a = i / 160 * Math.PI * 2; pts.push(new T.Vector3(Math.cos(a), 0, Math.sin(a))); }
@@ -708,14 +838,28 @@ export class LifeWorld {
       const fu = this.pulsar.fl.material.uniforms; fu.uCtr.value.copy(ctr); fu.uRadV.value = radN; fu.uAlpha.value = ans; }
     // the faint remnant far behind (only with the neutron star on screen): up and to the left, well behind, not to scale
     { const P = this.pulsar, on = ans > 0.01 && look.ns.beams > 0 && !c.xr; P.rem.visible = on; P.remlab.visible = on && ans > 0.5;
-      if (on) { P.rem.position.copy(new T.Vector3(-2.3, 0.75, -3.2).applyQuaternion(q)); P.rem.scale.setScalar(1.25); P.rem.quaternion.copy(shellFacing(T, q, c.time, c.calm)); P.rem.userData.fil.material.uniforms.uAlpha.value = 0.8 * ans; P.rem.userData.rim.material.uniforms.uAlpha.value = 0.22 * ans;
+      if (on) { P.rem.position.copy(new T.Vector3(-2.3, 0.75, -3.2).applyQuaternion(q)); P.rem.scale.setScalar(1.25); P.rem.quaternion.copy(shellFacing(T, q, c.time, c.calm));
+        if (P.remSculpt) { const bt = this.uni.uBoil.value > 0.5 ? [0, 1, 2, 1][Math.floor((this.uni.uBoilT.value || 0) * 8) % 4] : 0, at = this.rem.atlas;
+          for (const m of P.remSculpt.mats) { m.opacity = 0.8 * ans * (m.userData.base ?? 1); if (at && at[bt] && at[bt].image && m.map !== at[bt]) m.map = at[bt]; } }
+        else { P.rem.userData.fil.material.uniforms.uAlpha.value = 0.8 * ans; P.rem.userData.rim.material.uniforms.uAlpha.value = 0.22 * ans; }
         P.remlab.position.copy(new T.Vector3(-0.82, 0.42, 0).applyQuaternion(q)); P.remlab.quaternion.copy(q); } }
     if (ans > 0.01 && drawnBigger(u(SIZES.ns))) chips.push("The neutron star is drawn bigger than scale here. It is only about 24 km across.");
     // black hole lens
     const ab = this.ease("bh", look.bh.a, dt, 0.6); this.lens.visible = ab > 0.01; const rsU = Math.max(u(look.bh.rs), FRAME.minX / 2.6); this.lens.scale.setScalar(rsU * 2.6);
     if (this.lens.visible) { this.lens.updateMatrixWorld(); const bc = new T.Vector3().setFromMatrixPosition(this.lens.matrixWorld); if (c.viewMatrix) bc.applyMatrix4(c.viewMatrix); const br = rsU * 2.6 * (c.worldScale || 1);
-      { const uq = this.bh.ring.material.uniforms; uq.uAlpha.value = ab; uq.uCtr.value.copy(bc); uq.uRadV.value = br * 1.01; uq.uT.value = c.time || 0; }
-      this.setBloom(this.bh.glow, GLOW.bh, [1.0, 0.86, 0.68], ab * 0.8, bc, br * 1.01, br / (c.worldScale || 1) * ppu, 1.01); this.bh.shadow.material.transparent = ab < 0.99; this.bh.shadow.material.opacity = ab; }
+      if (this.bh.sculpt) {
+        const bt = this.uni.uBoil.value > 0.5 ? [0, 1, 2, 1][Math.floor((this.uni.uBoilT.value || 0) * 8) % 4] : 0, at = this.bh.atlas;
+        for (const m of this.bh.sculpt.mats) { m.uniforms.uAlpha.value = ab; m.uniforms.uTime.value = c.time || 0; if (at && at[bt] && at[bt].image && m.uniforms.uMap.value !== at[bt]) m.uniforms.uMap.value = at[bt]; }
+        const sh = this.bh.sculpt.shadow; if (sh && sh.material) { sh.material.transparent = false; sh.material.opacity = 1; sh.material.depthWrite = true; }
+      } else {
+        { const uq = this.bh.ring.material.uniforms; uq.uAlpha.value = ab; uq.uCtr.value.copy(bc); uq.uRadV.value = br * 1.01; uq.uT.value = c.time || 0; }
+        this.setBloom(this.bh.glow, GLOW.bh, [1.0, 0.86, 0.68], ab * 0.8, bc, br * 1.01, br / (c.worldScale || 1) * ppu, 1.01); this.bh.shadow.material.transparent = ab < 0.99; this.bh.shadow.material.opacity = ab;
+        if (this.bh.disk && this.bh.disk.material.uniforms) this.bh.disk.material.uniforms.uAlpha.value = ab * 0.35;
+      }
+      const hz = (this.bh.sculpt && this.bh.sculpt.horizon) || this.bh.horizon;
+      if (hz) { hz.visible = ab > 0.01;   // the dashed horizon is a label; shown with the BH (Numbers starts off, but the caption names it)
+        if (hz.visible && q) { const p = new T.Quaternion(), r = new T.Quaternion(); if (hz.parent) hz.parent.getWorldQuaternion(p); this.root.getWorldQuaternion(r); hz.quaternion.copy(p).invert().multiply(r).multiply(q); } }
+    }
     // Earth beside the white dwarf, same scale
     const ae = this.ease("earth", look.earth.a, dt, 0.6); this.earth.visible = ae > 0.01; this.earth.scale.setScalar(u(SIZES.earth)); this.earth.position.set(xr * 2.4 + u(SIZES.earth) * 1.2, 0, 0); this.earth.material.uniforms.uAlpha.value = ae; this.earth.material.uniforms.uPxR.value = u(SIZES.earth) * ppu; this.earth.material.transparent = ae < 0.99;
     // winds

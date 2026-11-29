@@ -169,6 +169,7 @@ test("Tesla fixes: remnant masses, V5 and T5 wording, no 'Suns wide', no solar s
   assert.equal(st("15", "H6").massLabel, "about 1.4 Suns");
   assert.ok(st("40", "V5").caption.endsWith("A few candidates have been seen, such as N6946-BH1, but none is confirmed yet."));
   assert.equal(st("3", "T5").caption, "A second swelling with strong winds, lasting several million years.");
+  assert.equal(st("40", "V6").caption, "With no disk, a black hole is very hard to see. The ring is light from stars behind it, bent around the hole and brightened in this drawing. The dark shadow is about 2.6 times wider than the event horizon (dashed).");
   const all = [read("study-stellar-life.html"), read("stellar-life/data/stages.json"), ...readdirSync(new URL("stellar-life/", pub)).filter((f) => /\.js$/.test(f)).map((f) => read("stellar-life/" + f))].join("\n");
   assert.ok(!/suns wide/i.test(all), "no 'Suns wide' anywhere");
   assert.ok(!/solar system/i.test(read("stellar-life/data/stages.json")), "no caption calls the 3-core disk our solar system");

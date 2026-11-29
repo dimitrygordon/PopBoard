@@ -62,6 +62,7 @@
  "models": [
   "protostar",
   "planetary_nebula",
-  "supernova_remnant"
+  "supernova_remnant",
+  "blackhole_disk"
  ]
 }

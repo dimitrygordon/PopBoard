@@ -102,7 +102,7 @@ test("Angelo's GLB node names and Leo's texture names are wired; no GLB is commi
   assert.deepEqual([...MODEL_NODES.planetary_nebula].sort(), ["core_anchor", "shell_inner", "shell_outer", "halo"].sort());
   assert.deepEqual([...MODEL_NODES.supernova_remnant].sort(), ["core_anchor", "filaments", "halo_shell", "shock_shell"].sort());
   assert.deepEqual([...MODEL_NODES.pulsar_beams].sort(), ["core_anchor", "beam_n", "beam_s", "field_lines", "spin_axis"].sort());
-  assert.deepEqual([...MODEL_NODES.blackhole_disk].sort(), ["core_anchor", "disk", "photon_ring"].sort());
+  assert.deepEqual([...MODEL_NODES.blackhole_disk].sort(), ["core_anchor", "disk", "horizon_annotation", "photon_ring"].sort());
   assert.deepEqual([...TEX_STARS], ["sun", "rsg", "zams15", "rg", "protostar"]);
   assert.equal(texName("sun", 2, "2k"), "sun_v2_2k.webp");
   const world = read("stellar-life/sl-world.js"); for (const k of Object.keys(MODEL_NODES)) for (const n of MODEL_NODES[k]) assert.ok(world.includes(`"${n}"`), `placeholder node ${n} named in code`);
@@ -114,6 +114,15 @@ test("Angelo's GLB node names and Leo's texture names are wired; no GLB is commi
   assert.match(world, /gl_FragColor\.rgb = min\(gl_FragColor\.rgb, vec3\(1\.0\)\)/);
   assert.match(world, /o\.name === "ns_core"/);
   assert.match(world, /halo\.name = "halo_shell"/);
+  assert.equal(MODEL_FILES.blackhole_disk, "blackhole_disk.glb");
+  assert.deepEqual(MODEL_ATLAS.blackhole_disk, ["blackhole_disk_atlas_p1.webp", "blackhole_disk_atlas_p2.webp", "blackhole_disk_atlas_p3.webp"]);
+  assert.match(world, /bhLimbMaterial/);
+  assert.match(world, /BH_STROKE_DRIFT = 0\.006/);
+  assert.match(world, /bh_ring_rim/);
+  assert.match(world, /horizon\.name = "horizon_annotation"/);
+  assert.match(world, /color: 0x02030A/);
+  assert.ok(!/applySnrFresnelLimb\(m\).*bh_ring|bhLimbMaterial[\s\S]*applySnrFresnelLimb/.test(world.split("attachBlackHole")[1] || ""), "the BH limb does not reuse the SNR fresnel");
+  assert.match(world, /attachFarRemnant/);
 });
 
 test("art is 3D: spheres plus an animated quill overlay built as geometry; no camera-facing card anywhere", () => {
