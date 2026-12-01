@@ -470,3 +470,23 @@ test("panel: no text, button, timeline or diagram box overlaps another, in any s
   }
   assert.ok(checked > 150, "checked " + checked + " panel states");
 });
+
+test("stereo: star centres are never turned into view space on the CPU (a headset draws two eyes from one stale head matrix)", () => {
+  // uCtr is a world-space centre; every fragment shader that gates on it applies the per-eye viewMatrix built-in itself.
+  // A CPU-side centre in the head camera's view space lands half an eye separation off the star in each eye, which drew a
+  // dark star-sized circle beside every star in the headset.
+  for (const f of ["stellar-life/sl-world.js", "stellar-life/sl-quill.js", "stellar-life/sl-lanes.js", "stellar-life/sl-main.js"]) {
+    const s = read(f);
+    assert.ok(!/applyMatrix4\(\s*(c|ctx)\.viewMatrix\s*\)/.test(s), `${f} applies a camera view matrix to a centre on the CPU`);
+    assert.ok(!/applyMatrix4\(\s*viewMatrix\s*\)/.test(s), `${f} applies a view matrix argument to a centre on the CPU`);
+    assert.ok(!/viewMatrix:\s*cam\.matrixWorldInverse/.test(s), `${f} still passes the head camera's view matrix to the scenes`);
+  }
+  for (const f of ["stellar-life/sl-world.js", "stellar-life/sl-quill.js"]) {
+    let n = 0;
+    for (const line of read(f).split("\n")) {
+      if (!/\b(rel|tt|rr) = |\bvec3 C = /.test(line) || !/uCtr/.test(line)) continue;   // shader lines that read the centre (not the uniform declarations)
+      n++; assert.ok(/viewMatrix \* vec4\(uCtr, 1\.0\)/.test(line), `${f}: a shader reads uCtr without the per-eye viewMatrix: ${line.trim().slice(0, 90)}`);
+    }
+    assert.ok(n >= 1, `${f}: found the shader lines that read uCtr`);
+  }
+});

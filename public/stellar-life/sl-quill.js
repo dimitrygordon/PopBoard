@@ -110,7 +110,7 @@ uniform vec3 uBase; uniform vec3 uBase2; uniform float uExpo; uniform float uAlp
 varying vec2 vUV; varying vec4 vCol; varying float vVis; varying vec3 vVP; varying float vKind; varying float vSeed; varying float vBr;
 float qh(float n){ return fract(sin(n * 12.9898 + 78.233) * 43758.5453); }
 void main(){
-  vec3 Dv = normalize(vVP); float rr = length(uCtr - Dv * dot(uCtr, Dv)) / max(uRadV, 1e-6); float vis = vVis;   // how far this pixel's view ray passes from the centre, in radii (1 = the limb, perspective-exact)
+  vec3 Dv = normalize(vVP); vec3 C = (viewMatrix * vec4(uCtr, 1.0)).xyz; float rr = length(C - Dv * dot(C, Dv)) / max(uRadV, 1e-6); float vis = vVis;   // how far this pixel's view ray passes from the centre, in radii (1 = the limb, perspective-exact)
   if (vKind > 0.5 && vKind < 1.5 || vKind > 2.5 && vKind < 3.5) vis *= smoothstep(0.995, 1.02, rr);       // limb and wind quills: off the disc only
   if (vKind > 3.5) vis *= smoothstep(0.975, 1.0, rr);
   if (vKind < 0.5) vis *= 1.0 - smoothstep(0.985, 1.0, rr);                                                 // surface quills never poke out past the limb (no fur)                                                       // prominences: rooted on the limb, rising off it
@@ -122,7 +122,7 @@ void main(){
   if (uExpo > 1.001) { vec3 l = pow(max(col, vec3(0.0)), vec3(2.2)) * uExpo; float o = max(max(l.r, l.g), l.b) - 1.0; if (o > 0.0) l = min(l, vec3(1.0)) + o * 0.9; col = pow(min(l, vec3(1.0)), vec3(1.0 / 2.2)); }   // the star's exposure
   gl_FragColor = vec4(min(col, vec3(1.0)) * a, a); }`;
 
-/** One quill stroke set as a mesh. Shares the boil clock; uCtr and uRadV (view-space centre and radius of the sphere) gate visibility. */
+/** One quill stroke set as a mesh. Shares the boil clock; uCtr (world-space centre, turned into each eye's view space in the shader) and uRadV (view-space radius of the sphere) gate visibility. */
 export function quillMesh(THREE, builder, uni, order = 12, additive = false) {
   const m = new THREE.Mesh(builder.geometry(THREE), new THREE.ShaderMaterial({ vertexShader: QUILL_VERT, fragmentShader: QUILL_FRAG, transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide, premultipliedAlpha: true, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     uniforms: { uBoilT: uni.uBoilT, uBoil: uni.uBoil, uT: { value: 0 }, uLen: { value: 1 }, uMinW: { value: 0.0015 }, uBase: { value: new THREE.Color(1, 1, 1) }, uBase2: { value: new THREE.Color(1, 1, 1) }, uExpo: { value: 1 }, uAlpha: { value: 1 }, uCtr: { value: new THREE.Vector3() }, uRadV: { value: 1 } } }));
