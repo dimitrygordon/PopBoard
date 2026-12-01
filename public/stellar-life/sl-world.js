@@ -514,7 +514,7 @@ varying vec3 vObj; varying vec3 vVN; varying vec3 vVP;
 ${NOISE}
 vec3 tex3(sampler2D a, sampler2D b, sampler2D c, vec2 uv){ return uW.x * texture2D(a, uv).rgb + uW.y * texture2D(b, uv).rgb + uW.z * texture2D(c, uv).rgb; }
 void main(){
-  vec3 rel = vVP - uCtr;
+  vec3 rel = vVP - (viewMatrix * vec4(uCtr, 1.0)).xyz;
   if (uCut > 0.5 && rel.x > 0.0 && rel.y > 0.0 && rel.z > 0.0) discard;   // cutaway: the octant facing the student is removed
   if (!gl_FrontFacing) { float d = length(rel) / max(uRadV, 1e-6); gl_FragColor = vec4(uInside * (0.78 + 0.22 * d), uAlpha); return; }
   vec3 n = normalize(vObj);
@@ -546,7 +546,7 @@ const LAYER_FRAG = /* glsl */`
 uniform vec3 uCol; uniform float uAlpha; uniform float uCut; uniform vec3 uCtr; uniform float uGlow; uniform float uBoilT; uniform float uBoil;
 varying vec3 vObj; varying vec3 vVN; varying vec3 vVP;
 ${NOISE}
-void main(){ vec3 rel = vVP - uCtr; if (uCut > 0.5 && rel.x > 0.0 && rel.y > 0.0 && rel.z > 0.0) discard;
+void main(){ vec3 rel = vVP - (viewMatrix * vec4(uCtr, 1.0)).xyz; if (uCut > 0.5 && rel.x > 0.0 && rel.y > 0.0 && rel.z > 0.0) discard;
   float bf = floor(uBoilT * 8.0) * uBoil; float n = fbm(normalize(vObj) * 4.0 + bf * 0.05);
   vec3 c = uCol * (gl_FrontFacing ? 0.92 : 0.78 + 0.25 * n); c = bleed(c * (1.0 + uGlow * 2.5));
   gl_FragColor = vec4(c, uAlpha); }`;
@@ -588,7 +588,7 @@ ${NOISE}
 float erfcA(float x){ float z = abs(x); float t = 1.0 / (1.0 + 0.5 * z);
   float y = t * exp(-z * z - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))));
   return x >= 0.0 ? y : 2.0 - y; }
-void main(){ vec3 D = normalize(vVP); float tt = dot(uCtr, D); float d = length(uCtr - D * tt) / max(uRadV, 1e-6) - 1.0; if (d < 0.0 || tt < 0.0) discard;
+void main(){ vec3 D = normalize(vVP); vec3 C = (viewMatrix * vec4(uCtr, 1.0)).xyz; float tt = dot(C, D); float d = length(C - D * tt) / max(uRadV, 1e-6) - 1.0; if (d < 0.0 || tt < 0.0) discard;
   float I = 0.0; vec3 lin;
   if (uMode < 0.5) { I = uW.x * 0.5 * erfcA(d / (uS.x * 1.41421356)) + uW.y * 0.5 * erfcA(d / (uS.y * 1.41421356)) + uW.z * 0.5 * erfcA(d / (uS.z * 1.41421356)) + uW.w * 0.5 * erfcA(d / (uS.w * 1.41421356));
     I *= 1.0 - smoothstep(uFade * 0.4, uFade, d); lin = toLin(uGlow) * I; }
@@ -810,7 +810,7 @@ export class LifeWorld {
   bloomMesh() { const T = this.T; const m = new T.Mesh(new T.SphereGeometry(1, 64, 40), new T.ShaderMaterial({ vertexShader: SPHERE_VERT, fragmentShader: BLOOM_FRAG, transparent: true, depthWrite: false, depthTest: true, premultipliedAlpha: true, blending: T.AdditiveBlending,
     uniforms: { uCtr: { value: new T.Vector3() }, uRadV: { value: 1 }, uPxR: { value: 100 }, uGlow: { value: new T.Color(1, 1, 1) }, uRingCol: { value: new T.Color(...hex("#C8D8FF")) }, uS: { value: new T.Vector4() }, uW: { value: new T.Vector4() }, uMode: { value: 0 }, uFade: { value: 0.6 }, uAlpha: { value: 1 }, uRing: { value: new T.Vector3(0, 0, 1) } } }));
     m.renderOrder = 11; m.frustumCulled = false; m.visible = false; return m; }
-  /** Set a bloom shell: g is a GLOW entry, col the glow colour (sRGB), ctr the view-space centre, radV the view radius, pxR px per radius. */
+  /** Set a bloom shell: g is a GLOW entry, col the glow colour (sRGB), ctr the world-space centre, radV the view radius, pxR px per radius. */
   setBloom(m, g, col, a, ctr, radV, pxR, scale) { const u = m.material.uniforms; u.uMode.value = g.mode; u.uS.value.set(...g.s); u.uW.value.set(...g.w); u.uFade.value = g.fade || 0.6; u.uGlow.value.setRGB(...col); u.uAlpha.value = a; u.uCtr.value.copy(ctr); u.uRadV.value = radV; u.uPxR.value = Math.max(pxR, 0.5);
     u.uRing.value.set(g.ring ? g.ring[0] : 0, 0.016 * pxR, g.ring ? g.ring[1] : 1); const ext = g.mode ? 1 + Math.min(40, 3.2 * g.s[2] / Math.max(pxR, 0.5)) : g.ext; m.scale.setScalar(scale * ext); m.visible = a > 0.01; }
   /** A gallery tile star (round 14): a real sphere with the same painted star shader, Leo's bake (tinted to the model colour)
@@ -825,12 +825,12 @@ export class LifeWorld {
     const mesh = new T.Mesh(new T.SphereGeometry(1, 64, 40), new T.ShaderMaterial({ vertexShader: SPHERE_VERT, fragmentShader: STAR_FRAG, uniforms: u })); mesh.name = "tile_star"; mesh.renderOrder = 10;
     const bloom = this.bloomMesh(); bloom.name = "tile_bloom"; const g = new T.Group(); g.name = "gallery_tile"; g.add(mesh, bloom);
     const ctr = new T.Vector3(); const tile = { g, mesh, bloom, name, base, tex: null };
-    /** viewMatrix: the camera's world-to-view matrix; radV: the sphere's radius in view units; pxR: its radius on screen in px. */
-    tile.update = (viewMatrix, radV, pxR, time = 0, alpha = 1, bright = 1) => {
+    /** radV: the sphere's radius in view units; pxR: its radius on screen in px. The centre is read in world space; the shader turns it into each eye's view space. */
+    tile.update = (radV, pxR, time = 0, alpha = 1, bright = 1) => {
       if (!tile.tex && this.manifest) { const t = this.starTextures(name, "1k"); tile.tex = t;
         if (t.mode) { ["uA0", "uA1", "uA2"].forEach((k, i) => { u[k].value = t.tex[i]; }); ["uB0", "uB1", "uB2"].forEach((k, i) => { u[k].value = t.tex[i]; }); u.uMode.value.set(1, 1); const kk = base.map((b, i) => Math.min(1.1, b / Math.max(0.05, t.mean ? t.mean[i] : b))); u.uKA.value.set(...kk); u.uKB.value.set(...kk); } }
       if (this.uni.uBoil.value > 0.5) { const bt = (this.uni.uBoilT.value || 0) * 8, f = Math.floor(bt), fr = bt - f; const w = [0, 0, 0]; w[f % 3] = 1 - fr; w[(f + 1) % 3] += fr; u.uW.value.set(...w); } else u.uW.value.set(1, 0, 0);
-      mesh.updateMatrixWorld(); ctr.setFromMatrixPosition(mesh.matrixWorld).applyMatrix4(viewMatrix); u.uCtr.value.copy(ctr); u.uRadV.value = radV; u.uPxR.value = pxR; u.uInk.value = 0; u.uRot.value = time * 0.006; u.uAlpha.value = alpha; u.uBright.value = bright;   // Leo round 3: no dark ink rim on the gallery spheres, only the hero stars' soft halo
+      mesh.updateMatrixWorld(); ctr.setFromMatrixPosition(mesh.matrixWorld); u.uCtr.value.copy(ctr); u.uRadV.value = radV; u.uPxR.value = pxR; u.uInk.value = 0; u.uRot.value = time * 0.006; u.uAlpha.value = alpha; u.uBright.value = bright;   // Leo round 3: no dark ink rim on the gallery spheres, only the hero stars' soft halo
       this.setBloom(bloom, GLOW.sun, base, alpha * Math.min(1, bright * 1.15), ctr, radV, pxR, 1); };
     return tile;
   }
@@ -950,7 +950,7 @@ export class LifeWorld {
     { const st = this.texSet; st.mix = Math.min(1, st.mix + dt / 1.0); if (st.mix >= 1) st.mixDone = true; const A = st.A.tex || this.ph.fine, B = st.B.tex; sm.uA0.value = A[0]; sm.uA1.value = A[1]; sm.uA2.value = A[2]; sm.uB0.value = B[0]; sm.uB1.value = B[1]; sm.uB2.value = B[2]; sm.uMixB.value = st.mix; sm.uMode.value.set(st.A.mode || 0, st.B.mode || 0);
       // a colour bake keeps its painted detail but takes the model's surface colour: multiply by (star colour / bake average)
       const k = (set, u) => { if (!set.mean) { u.set(1, 1, 1); return; } u.set(...base.map((b, i) => Math.min(1.1, b / Math.max(0.05, set.mean[i])))); }; k(st.A, sm.uKA.value); k(st.B, sm.uKB.value); }
-    this.star.updateMatrixWorld(); const ctr = new T.Vector3().setFromMatrixPosition(this.star.matrixWorld); if (c.viewMatrix) ctr.applyMatrix4(c.viewMatrix); sm.uCtr.value.copy(ctr); sm.uRadV.value = drawn * (c.worldScale || 1);
+    this.star.updateMatrixWorld(); const ctr = new T.Vector3().setFromMatrixPosition(this.star.matrixWorld); sm.uCtr.value.copy(ctr); sm.uRadV.value = drawn * (c.worldScale || 1);
     // layers (cutaway)
     const Ly = S.layers; const fr = [0.62, 0.47, 0.36, 0.27, 0.2, 0.14, 0.09];
     this.layers.forEach((m, i) => { const on = S.on && S.cut > 0 && Ly && i < Ly.n; const a = this.ease("layer" + i, on ? 1 : 0, dt, 0.4); m.visible = a > 0.02 && this.star.visible; let k = fr[i] * (Ly && Ly.n === 2 ? (i === 0 ? 0.4 : 0.18) / fr[i] : 1);
@@ -1001,7 +1001,7 @@ export class LifeWorld {
       else { this.star.visible = true; this.star.scale.setScalar(nsR); sm.uBase.value.setRGB(...hex("#95B1FF")); sm.uLimb.value.set(1, 1, 1); sm.uLimbK.value = 1; sm.uCoreOn.value = 1; sm.uAlpha.value = ans; this.starMat.transparent = ans < 0.99; this.starMat.depthWrite = true; sm.uLdA.value.set(0, 0, 0); sm.uLdB.value.set(0, 0, 0); sm.uAmp.value = 0.2; sm.uCut.value = 0;
       // white-hot and emissive (LOOK-SPEC 3.4): core #F1F2F7, edge #95B1FF, a crisp edge and a tight blue-white bloom; no fur, no ink
       sm.uPxR.value = nsR * ppu; sm.uInk.value = 0; sm.uBright.value = 1; sm.uExpo.value = 1; const radN = nsR * (c.worldScale || 1);
-      this.star.updateMatrixWorld(); ctr.setFromMatrixPosition(this.star.matrixWorld); if (c.viewMatrix) ctr.applyMatrix4(c.viewMatrix); sm.uCtr.value.copy(ctr); sm.uRadV.value = radN;
+      this.star.updateMatrixWorld(); ctr.setFromMatrixPosition(this.star.matrixWorld); sm.uCtr.value.copy(ctr); sm.uRadV.value = radN;
       this.setBloom(this.bloom, GLOW.ns, hex("#95B1FF").map((x) => x + (1 - x) * 0.3), ans, ctr, radN, nsR * ppu, nsR);
       const fu = this.pulsar.fl.material.uniforms; fu.uCtr.value.copy(ctr); fu.uRadV.value = radN; fu.uAlpha.value = ans; } }
     // the faint remnant far behind (only with the neutron star on screen): up and to the left, well behind, not to scale
@@ -1014,7 +1014,7 @@ export class LifeWorld {
     if (ans > 0.01 && drawnBigger(u(SIZES.ns))) chips.push("The neutron star is drawn bigger than scale here. It is only about 24 km across.");
     // black hole lens
     const ab = this.ease("bh", look.bh.a, dt, 0.6); this.lens.visible = ab > 0.01; const rsU = Math.max(u(look.bh.rs), FRAME.minX / 2.6); this.lens.scale.setScalar(rsU * 2.6);
-    if (this.lens.visible) { this.lens.updateMatrixWorld(); const bc = new T.Vector3().setFromMatrixPosition(this.lens.matrixWorld); if (c.viewMatrix) bc.applyMatrix4(c.viewMatrix); const br = rsU * 2.6 * (c.worldScale || 1);
+    if (this.lens.visible) { this.lens.updateMatrixWorld(); const bc = new T.Vector3().setFromMatrixPosition(this.lens.matrixWorld); const br = rsU * 2.6 * (c.worldScale || 1);
       if (this.bh.sculpt) {
         const bt = this.uni.uBoil.value > 0.5 ? [0, 1, 2, 1][Math.floor((this.uni.uBoilT.value || 0) * 8) % 4] : 0, at = this.bh.atlas;
         const plate = bhPlateFactor((rsU * 2.6) * ppu);   // V6 plate: widen the ring *1.6 and lift bleed gain to 0.11; closer stills keep the authored width and 0.08

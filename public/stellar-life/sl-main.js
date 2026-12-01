@@ -545,7 +545,7 @@ function hubFrame(cam, ph, xr, tanH, vpH, dtReal, qFace) {
     U = Math.min((wpx - labPx) / stageU, (layout.h - 70 - 24) / (5 * 1.12 + 1.0)) * lanesView.k; v = { labW: labPx / U, sy: 1.12, rK: 1.2, shift: lanesView.shift }; heroPx = layout.h * 0.3; }
   lanes.place(xr ? "xr" : ph ? "phone" : "desk", v); lanesView.ppl = U;
   const S = U / (ppw * ws); lanesView.top = xr ? dH * (Math.tan(SHELF_XR.titleDeg * D2R) - Math.tan(SHELF_XR.centreDeg * D2R)) / ws : (2 * v.sy + 0.95) * S;
-  lanes.update({ xrK: 1, quat: xr ? new THREE.Quaternion() : qFace, S, ppl: U, camW, viewMatrix: cam.matrixWorldInverse, vpH, tanH, time: clock, dt: dtReal, dtReal, calm, xr, phone: ph, heroPx });
+  lanes.update({ xrK: 1, quat: xr ? new THREE.Quaternion() : qFace, S, ppl: U, camW, vpH, tanH, time: clock, dt: dtReal, dtReal, calm, xr, phone: ph, heroPx });
   // desktop: the arc and the tilt bring the edges closer, so measure the drawn shelf and settle its size and centre inside the free view
   if (!xr && !ph && !lanes.flying) { camera.updateMatrixWorld(); hub.updateMatrixWorld(true);
     const proj = (p) => { const d = p.distanceTo(camW), q = p.clone().project(camera); return { x: (q.x + 1) / 2 * layout.w, y: (1 - q.y) / 2 * layout.h, ppw: vpH / (2 * d * tanH) }; };
@@ -605,7 +605,7 @@ function frame(now) {
   uni.uCamLocal.value.copy(camLocal); uni.uCosElev.value = Math.max(0.25, Math.hypot(camLocal.x, camLocal.z) / (camLocal.length() || 1));
   bg.root.position.copy(camLocal);   // the sky stays at infinity
   const extra = {};
-  if (sc) sc.update({ frameK: presenting || layout.phone ? 1 : Math.min(1, (layout.h / 2) / Math.max(1, lifePpu)), ppu: presenting ? 320 : lifePpu, viewMatrix: cam.matrixWorldInverse, worldScale: world.scale.x, xr: presenting, v, st: flow.st, help: flow.st.help, calm, now: performance.now(), time: clock, dt: sdt, flowT: flowS, flowSmooth: flowT, camLocal, camQuatLocal: qL, extra, phone: layout.phone && !presenting, lam: presenting ? 1 : viewLam, halfH: presenting ? (sc ? sc.camDist * 0.45 : 20) : viewHalfH });
+  if (sc) sc.update({ frameK: presenting || layout.phone ? 1 : Math.min(1, (layout.h / 2) / Math.max(1, lifePpu)), ppu: presenting ? 320 : lifePpu, worldScale: world.scale.x, xr: presenting, v, st: flow.st, help: flow.st.help, calm, now: performance.now(), time: clock, dt: sdt, flowT: flowS, flowSmooth: flowT, camLocal, camQuatLocal: qL, extra, phone: layout.phone && !presenting, lam: presenting ? 1 : viewLam, halfH: presenting ? (sc ? sc.camDist * 0.45 : 20) : viewHalfH });
   else { const ph = layout.phone && !presenting; let tanH = Math.tan(camera.fov * Math.PI / 360), vpH = layout.h;
     if (presenting) { const sub = cam.cameras && cam.cameras[0]; vpH = sub && sub.viewport ? sub.viewport.w : 1800; tanH = sub ? 1 / sub.projectionMatrix.elements[5] : 1; }
     hubFrame(cam, ph, presenting, tanH, vpH, dt, qL);

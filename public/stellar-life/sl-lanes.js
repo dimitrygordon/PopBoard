@@ -178,7 +178,7 @@ export class Lanes {
   }
   play(i) { if (this.fly || i < 0) return; this.fly = { i, t: 0, fired: false }; }
   get flying() { return !!this.fly; }
-  /** ctx: { quat (shelf facing), S (world units per lane unit before root scale), camW, viewMatrix, vpH, tanH, time, dt, calm, xr, phone, heroPx } */
+  /** ctx: { quat (shelf facing), S (world units per lane unit before root scale), camW, vpH, tanH, time, dt, calm, xr, phone, heroPx } */
   update(ctx) {
     const T = this.T; const tilt = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -SHELF.tiltDeg * Math.PI / 180);
     this.root.quaternion.copy(ctx.quat).multiply(tilt); let S = ctx.S; this.root.position.set(0, 0, 0);
@@ -214,9 +214,9 @@ export class Lanes {
     const wp = new T.Vector3(); const dist = (obj) => Math.max(1e-6, obj.getWorldPosition(wp).distanceTo(ctx.camW));
     const ppw = (obj) => ctx.vpH / (2 * dist(obj) * ctx.tanH);
     if (o.anim) { o.a = a; o.anim(ctx.calm ? 0.6 : (ctx.time * 0.22) % 1); }
-    for (const t of o.tiles) { const ws = t.g.getWorldScale(new T.Vector3()).x; const pxR = ws * ppw(t.g); t.update(ctx.viewMatrix, ws, pxR, first ? (ctx.calm ? 0 : ctx.time * 4) : 0, a, dim * (o.tileDim ?? 1)); }
+    for (const t of o.tiles) { const ws = t.g.getWorldScale(new T.Vector3()).x; const pxR = ws * ppw(t.g); t.update(ws, pxR, first ? (ctx.calm ? 0 : ctx.time * 4) : 0, a, dim * (o.tileDim ?? 1)); }
     for (const m of o.mats) m.uniforms.uAlpha.value = a * dim * (m.userData.k ?? 1) * (o.ghost && (m === o.ghost.skin || m === o.ghost.fil) ? o.ghostK : 1);
     if (o.basic) for (const m of o.basic) m.opacity = a * (o.s.k === "bh" ? 1 : dim);
-    for (const bl of o.blooms) { const ws = o.g.getWorldScale(new T.Vector3()).x; const ctr = o.g.getWorldPosition(new T.Vector3()).applyMatrix4(ctx.viewMatrix); const k = bl.core || 1; this.life.setBloom(bl.b, bl.glow, bl.col, a * dim * (bl.k || 1), ctr, ws * k, ws * k * ppw(o.g), k); }   // the glow starts at the solid core (inside it the shell only darkens)
+    for (const bl of o.blooms) { const ws = o.g.getWorldScale(new T.Vector3()).x; const ctr = o.g.getWorldPosition(new T.Vector3()); const k = bl.core || 1; this.life.setBloom(bl.b, bl.glow, bl.col, a * dim * (bl.k || 1), ctr, ws * k, ws * k * ppw(o.g), k); }   // the glow starts at the solid core (inside it the shell only darkens)
   }
 }
