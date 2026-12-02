@@ -1,7 +1,8 @@
 // Stellar Life (Dec 2026, Dimitry): no text floats over the model in the journey (the scale, the true size, the orbit note and
 // the remnant notes are on the panel), and three LOCKED scale regimes with no auto-zoom inside one: Cloud / Nebula, Star (one
-// fixed ratio, 1 Sun = 10 cm across in the headset) and Compact. A star big enough to reach the viewer drops straight down so its
-// surface stays at least 1.5 m from the eye: by the red supergiant the student hovers over its surface.
+// fixed ratio, 1 Sun = 10 cm across in the headset) and Compact. A star big enough to reach the viewer is pushed back along the
+// 16 degree downward viewing ray so its near surface stays about 2 m ahead: the student stands in front of a red giant or
+// supergiant and still looks slightly down at it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -18,7 +19,7 @@ const { uiModel } = await import("../public/stellar-life/sl-ui.js");
 const { Scenes } = await import("../public/stellar-life/sl-scenes.js");
 const W = await import("../public/stellar-life/sl-world.js");
 const { XRPanel, XRP, XRL, overlaps } = await import("../public/stellar-life/sl-xrpanel.js");
-const { LifeWorld, SCALE, REGIME_OF, regimeOf, lockedFrame, clearanceDrop, CLEARANCE, XR_UNIT_M, STAR_M_PER_SUN, compactHero, lookFor, orbitNote, radiusText, lenText } = W;
+const { LifeWorld, SCALE, REGIME_OF, regimeOf, lockedFrame, clearancePush, clearanceOffset, CLEARANCE, XR_UNIT_M, STAR_M_PER_SUN, compactHero, lookFor, orbitNote, radiusText, lenText } = W;
 
 const pub = new URL("../public/", import.meta.url);
 const read = (p) => readFileSync(new URL(p, pub), "utf8");
@@ -71,19 +72,43 @@ test("no auto-zoom inside a regime: the frame holds still through every star sta
   }
 });
 
-test("surface clearance: a swelling star never swallows the viewer; it drops so its surface stays 1.5 m from the eye (hovering over a supergiant)", () => {
-  const C = CLEARANCE.xrM / XR_UNIT_M; let maxR = 0, hovered = 0;
-  for (const m of RUN) journey(m, ({ life, id, t }) => {
-    if (!life.star.visible || life.star.scale.x < 0.01) return; const r = life.star.scale.x, ctr = new THREE.Vector3(0, -life.drop, 0); assert.ok(Math.abs(life.root.position.y + life.drop) < 1e-9, "the drop is applied to the life world");
-    const gap = camXR.distanceTo(ctr) - r; assert.ok(gap >= C * 0.97, `${m} ${id} t=${t}: the surface is ${(gap * XR_UNIT_M).toFixed(2)} m from the eye (radius ${(r * XR_UNIT_M).toFixed(1)} m)`);
-    if (life.regime === "star") { maxR = Math.max(maxR, r); if (r * XR_UNIT_M > 10) { hovered++; assert.ok(gap * XR_UNIT_M < 2.2, `${m} ${id}: a giant sits just under the viewer, ${(gap * XR_UNIT_M).toFixed(2)} m away`); } }
-    if (r < 0.3) assert.ok(life.drop < 0.02, `${m} ${id}: a star that fits stays put (drop ${life.drop})`);
+test("surface clearance: a swelling star is pushed back along the 16 degree downward ray, so the student stands in front of it and still looks slightly down", () => {
+  const C = CLEARANCE.xrM / XR_UNIT_M, D = Math.hypot(EYE.h, EYE.y), pitch = Math.atan2(EYE.y, EYE.h);
+  assert.equal(CLEARANCE.xrM, 2.0); assert.ok(Math.abs(pitch * 180 / Math.PI - 16) < 1e-9, "the stage ray is 16 degrees down");
+  let maxR = 0, faced = 0;
+  for (const m of RUN) journey(m, ({ life, id, t, scene }) => {
+    const r = life.star.visible ? life.star.scale.x : 0, off = life.root.position, s = life.push;
+    if (scene === "disk" || scene === "wd" || scene === "ns" || scene === "bh") {
+      assert.ok(s < 1e-9 && off.length() < 1e-9, `${m} ${id}: the protostar disk and compact remnants stay at the normal stage`);
+      return;
+    }
+    if (!life.star.visible) { assert.ok(s < 1e-6, `${m} ${id}: no star, no push`); return; }
+    const want = clearanceOffset(s, EYE); assert.ok(off.distanceTo(want) < 1e-9, "the push is applied along the eye-to-stage ray");
+    if (s > 1e-6) {
+      const ang = Math.atan2(-off.y, -off.z); assert.ok(Math.abs(ang - pitch) < 1e-6, `${m} ${id}: push angle ${(ang * 180 / Math.PI).toFixed(2)} deg, not straight down or flat`);
+      assert.ok(off.z < 0 && off.y < 0 && Math.abs(off.x) < 1e-12, `${m} ${id}: away along -Z and slightly down`);
+    }
+    const ctr = new THREE.Vector3(off.x, off.y, off.z), gap = camXR.distanceTo(ctr) - r;
+    assert.ok(gap >= C * 0.97, `${m} ${id} t=${t}: the surface is ${(gap * XR_UNIT_M).toFixed(2)} m from the eye (radius ${(r * XR_UNIT_M).toFixed(1)} m)`);
+    // the centre stays on the 16 degree ray, so the viewer still looks slightly down at the glowing front
+    const toCtr = ctr.clone().sub(camXR), lookDown = Math.atan2(-toCtr.y, Math.hypot(toCtr.x, toCtr.z));
+    assert.ok(Math.abs(lookDown - pitch) < 1e-6, `${m} ${id}: look-down ${(lookDown * 180 / Math.PI).toFixed(2)} deg`);
+    if (life.regime === "star") {
+      maxR = Math.max(maxR, r);
+      if (r * XR_UNIT_M > 10) { faced++; const gm = gap * XR_UNIT_M; assert.ok(gm >= 1.8 && gm <= 2.5, `${m} ${id}: a giant's near face is ${gm.toFixed(2)} m ahead (want 1.8 to 2.5)`); }
+    }
+    if (r < 0.3) assert.ok(s < 0.02, `${m} ${id}: a star that fits stays put (push ${s})`);
   });
-  assert.ok(maxR * XR_UNIT_M > 40 && hovered > 3, `the supergiants really are huge (largest radius ${(maxR * XR_UNIT_M).toFixed(0)} m)`);
-  // the rule itself: exactly zero while the star fits, smooth where it starts (no kink), never closer than the hard rule allows
-  let prev = clearanceDrop(0.01 / 1.01, EYE, C), prevD = 0;
-  for (let r = 0.01; r < 70; r *= 1.01) { const d = clearanceDrop(r, EYE, C); const gap = Math.hypot(EYE.h, EYE.y + d) - r; assert.ok(gap >= C * 0.97, `r ${r}: gap ${gap}`); const dd = (d - prev) / (r * 0.01 / 1.01); assert.ok(d >= prev - 1e-12 && Math.abs(dd - prevD) < 0.35, `r ${r.toFixed(3)}: smooth drop`); prev = d; prevD = dd; }
-  assert.equal(clearanceDrop(0, EYE, C), 0); assert.ok(clearanceDrop(1 / 18, EYE, C) < 0.005, "the Sun moves by millimetres at most");
+  assert.ok(maxR * XR_UNIT_M > 40 && faced > 3, `the supergiants really are huge (largest radius ${(maxR * XR_UNIT_M).toFixed(0)} m)`);
+  // the rule itself: zero while the star fits, smooth where it starts (no kink), never closer than the hard rule allows
+  let prev = clearancePush(0.01 / 1.01, EYE, C), prevD = 0;
+  for (let r = 0.01; r < 70; r *= 1.01) {
+    const s = clearancePush(r, EYE, C), gap = D + s - r;
+    assert.ok(gap >= C * 0.97, `r ${r}: gap ${gap}`);
+    const dd = (s - prev) / (r * 0.01 / 1.01); assert.ok(s >= prev - 1e-12 && Math.abs(dd - prevD) < 0.35, `r ${r.toFixed(3)}: smooth push`);
+    prev = s; prevD = dd;
+  }
+  assert.equal(clearancePush(0, EYE, C), 0); assert.ok(clearancePush(1 / 18, EYE, C) < 0.005, "the Sun moves by millimetres at most");
 });
 
 test("compact regime: the white dwarf, the pulsar and the black hole are magnified once to about 0.4 to 0.8 m and held there", () => {

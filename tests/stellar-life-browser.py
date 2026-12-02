@@ -79,9 +79,11 @@ with sync_playwright() as p:
                     res, fit = hue_residual(rgb, tint)
                     notes.append(f"hue {m} {sid}: Teff {c['teff']:.0f} K, centre rgb {[round(v) for v in rgb]}, temperatureToSRGB {tint}, residual {res:.3f}")
                     # a looming giant is only seen obliquely (mu < 0.8 at the bottom of the view), where the per-channel limb darkening
-                    # (LOOK-SPEC 3.2) dims and reddens it, so the hue must stay near the tint, not on it
+                    # (LOOK-SPEC 3.2) dims and reddens it, so the hue must stay near the tint, not on it. A face-on close-up
+                    # (the locked scale, standing in front of a giant) shows more of the painted stroke texture, so 0.08 is allowed.
                     lim = 0.06 if (c.get("mu") or 1) >= 0.8 else 0.22
-                    if lim > 0.06: notes.append(f"hue {m} {sid}: oblique view, mu {c['mu']:.2f}, limit {lim}")
+                    if (c.get("starPx") or 0) > 200: lim = max(lim, 0.08)
+                    if lim > 0.06: notes.append(f"hue {m} {sid}: mu {c.get('mu') and round(c['mu'],2)}, starPx {c.get('starPx') and round(c['starPx'])}, limit {lim}")
                     check(res < lim, f"{m} {sid}: centre colour lies on the temperatureToSRGB({c['teff']:.0f} K) hue plus white (residual {res:.3f})")
         check(not errs, f"{tag}: no console errors ({errs[:3]})")
         ctx.close()

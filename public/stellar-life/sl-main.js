@@ -31,7 +31,7 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType("local-floor"); renderer.xr.setFramebufferScaleFactor(1.0);
 renderer.setClearColor(0x050a1e, 0);   // the navy to violet wash of the style-B frames is the page background (sl.css); the headset clears its own
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(48, 1, 0.05, 6000);
+const camera = new THREE.PerspectiveCamera(48, 1, 0.05, 6000);   // far 6000 m: a 97 m star pushed back by its radius still fits (far side under 200 m)
 const world = new THREE.Group(); scene.add(world);   // XR scales and places this group; desktop leaves it at identity
 const calm0 = q.get("calm") === "1" || (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
 const uni = {
@@ -604,6 +604,7 @@ function frame(now) {
     viewHalfH = dist * Math.tan(camera.fov * Math.PI / 360) * (region ? Math.min(1, 2 * region.maxR / layout.h + 0.1) : 1);
     const cp = Math.cos(view.pitch);
     camera.position.set(Math.sin(view.yaw) * cp, Math.sin(view.pitch), Math.cos(view.yaw) * cp).multiplyScalar(dist); camera.lookAt(0, 0, 0);
+    // a pushed giant is further along the 16 degree ray, so lookAt is applied again after life.update (see lookTarget below)
   }
   const cam = presenting && !xrSim ? renderer.xr.getCamera() : camera;
   world.updateMatrixWorld(true); cam.getWorldPosition(tmp); camLocal.copy(tmp); world.worldToLocal(camLocal);
@@ -612,6 +613,7 @@ function frame(now) {
   bg.root.position.copy(camLocal);   // the sky stays at infinity
   const extra = {};
   if (sc) sc.update({ frameK: presenting || layout.phone ? 1 : Math.min(1, (layout.h / 2) / Math.max(1, lifePpu)), ppu: presenting ? 320 : lifePpu, worldScale: world.scale.x, xr: presenting, v, st: flow.st, help: flow.st.help, calm, now: performance.now(), time: clock, dt: sdt, flowT: flowS, flowSmooth: flowT, camLocal, camQuatLocal: qL, extra, phone: layout.phone && !presenting, lam: presenting ? 1 : viewLam, eyeRef: presenting ? { h: XR_STAGE.dist / XR_UNIT_M, y: XR_STAGE.dist * Math.tan(XR_STAGE.downDeg * D2R) / XR_UNIT_M } : null, halfH: presenting ? (sc ? sc.camDist * 0.45 : 20) : viewHalfH });
+  if (!presenting && sc === life && life.push > 0) { camera.lookAt(life.root.getWorldPosition(tmp)); camera.updateMatrixWorld(); }
   else { const ph = layout.phone && !presenting; let tanH = Math.tan(camera.fov * Math.PI / 360), vpH = layout.h;
     if (presenting) { const sub = cam.cameras && cam.cameras[0]; vpH = sub && sub.viewport ? sub.viewport.w : 1800; tanH = sub ? 1 / sub.projectionMatrix.elements[5] : 1; }
     hubFrame(cam, ph, presenting, tanH, vpH, dt, qL);
@@ -707,7 +709,7 @@ const stellarHook = {
     if (cur === life && life.star.visible) {   // the journey's star: the point of its surface nearest the camera (the disc centre when it fits; on a looming giant, the surface under the view)
       life.star.updateMatrixWorld(); const c = life.star.getWorldPosition(new THREE.Vector3()), rw = life.star.getWorldScale(new THREE.Vector3()).x, cp = camera.getWorldPosition(new THREE.Vector3());
       wp = c.clone().add(cp.clone().sub(c).normalize().multiplyScalar(rw * 0.999)); const a = c.clone().project(camera), e = c.clone().add(new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion).multiplyScalar(rw)).project(camera); rpx = Math.hypot((e.x - a.x) / 2 * r.width, (e.y - a.y) / 2 * r.height);
-      mu = 1; if (life.drop > 0 && wp.clone().project(camera).y < -0.93) {   // only when the face-on point is below the view   // a looming giant: the first surface point straight up from the bottom of the view, above the star's centre line
+      mu = 1; if (life.push > 0 && wp.clone().project(camera).y < -0.93) {   // only if the face-on point is below the view (a leftover of the old downward drop; a front-facing giant should already be in frame)
         const sx = Math.max(-0.9, Math.min(0.9, a.x)); for (let ny = -0.93; ny < 0.9; ny += 0.02) { const pt = new THREE.Vector3(sx, ny, 0.5).unproject(camera), d = pt.sub(cp).normalize(), oc = cp.clone().sub(c), bq = oc.dot(d), disc = bq * bq - (oc.lengthSq() - rw * rw);
           if (disc > 0 && -bq - Math.sqrt(disc) > 0) { wp = cp.clone().addScaledVector(d, -bq - Math.sqrt(disc)); break; } } }
       mu = wp.clone().sub(c).normalize().dot(cp.clone().sub(wp).normalize()); }   // mu: the view angle there (1 face-on); limb darkening reddens an oblique look

@@ -39,10 +39,12 @@ export const SCALE = Object.freeze({
 export const REGIME_OF = Object.freeze({ cloud: "cloud", collapse: "cloud", disk: "cloud", nebula: "cloud", supernova: "cloud",
   ignite: "star", star: "star", cutaway: "star", twopaths: "star", wd: "compact", ns: "compact", bh: "compact" });
 export const regimeOf = (scene) => REGIME_OF[scene] || "star";
-/** Surface clearance: a star that would reach the viewer is moved straight down (its centre, so it stays round) until its
- *  surface is at least C from the eye: the student hovers over a red giant's surface instead of being swallowed by it.
- *  xr: metres in the headset; desk: a share of the camera's distance on screen. soft: the smooth start (frame units squared), so the drop eases in. */
-export const CLEARANCE = Object.freeze({ xrM: 1.5, desk: 0.45, soft: 1.0 });
+/** Surface clearance: a star that would reach the viewer is pushed back along the 16 degree downward viewing ray (from
+ *  the eye through the stage centre), so the student stands in front of a swelling giant and still looks slightly down
+ *  at it. The near surface stays about C from the eye (about 1.8 to 2.5 m in the headset). Only the Star regime moves;
+ *  the Sun, the protostar disk and compact remnants stay at the normal stage. xrM: metres in the headset; desk: a share
+ *  of the camera's distance on screen; soft: the smooth start in frame units; pitchDeg: the stage look-down. */
+export const CLEARANCE = Object.freeze({ xrM: 2.0, desk: 0.45, soft: 0.15, pitchDeg: 16 });
 /** The compact objects' framing radius: the white dwarf at 1.7 R (about 0.48 m across in the headset as it enters), the neutron
  *  star at 7 R (its beams span about 0.8 m), the black hole at 5 Schwarzschild radii (the shadow is about 0.43 m across). */
 export function compactHero(look, scene) { if (scene === "wd") return look.star.R * 1.7; if (scene === "ns") return SIZES.ns * 7; if (scene === "bh") return look.bh.rs * 5; return look.hero; }
@@ -53,14 +55,20 @@ export function lockedFrame(regime, heroMax, K = 1) {
   return Math.log10(heroMax) - Math.log10((regime === "compact" ? SCALE.compact.x : SCALE.cloud.x) * K);
 }
 const softMax0 = (x, e) => (x + Math.sqrt(x * x + e * e)) / 2;
-/** How far to move a sphere of radius r straight down so its surface stays at least C from an eye at horizontal distance h and
- *  height y above the stage centre (all in frame units). The hard rule is |eye - centre| = r + C, i.e. (y + d)^2 = y^2 + s with
- *  s = (r + C)^2 - (h^2 + y^2); s is softened (a smooth max with 0), so the drop eases in with no kink. 0 at r = 0, a few mm for
- *  a Sun, and never more than a few cm short of the hard rule. soft: frame units squared. */
-export function clearanceDrop(r, eye, C, soft = CLEARANCE.soft) {
-  const h = Math.max(0, eye.h), y = Math.max(0, eye.y), D2 = h * h + y * y;
-  const at = (rr) => Math.sqrt(y * y + softMax0((rr + C) * (rr + C) - D2, soft)) - y;
+/** How far to push a sphere of radius r back along the eye-to-stage ray so its near surface stays at least C from an
+ *  eye at horizontal distance h and height y above the stage centre (all in frame units). The ray is the 16 degree
+ *  downward look: the unit away from the eye is (0, -y/D, -h/D). The hard rule is |eye - centre| = r + C, i.e.
+ *  D + s = r + C, so s = r + C - D. s is a softened max with 0, so the push eases in with no kink. 0 at r = 0, a few
+ *  millimetres for a Sun, and never more than a few centimetres short of the hard rule. soft: frame units. */
+export function clearancePush(r, eye, C, soft = CLEARANCE.soft) {
+  const D = Math.hypot(Math.max(0, eye.h), Math.max(0, eye.y));
+  const at = (rr) => softMax0(rr + C - D, soft);
   return Math.max(0, at(r) - at(0));
+}
+/** The life-world root offset for a push of s along the eye-to-stage ray (away from the eye). out may be a Vector3. */
+export function clearanceOffset(s, eye, out) {
+  const h = Math.max(0, eye.h), y = Math.max(0, eye.y), D = Math.hypot(h, y) || 1;
+  const v = out || { x: 0, y: 0, z: 0 }; v.x = 0; v.y = -s * (y / D); v.z = -s * (h / D); return v;
 }
 const sig2 = (v) => about(v, 2);
 /** A size in the room, in words: "9 cm", "1.4 m", "97 m". */
@@ -700,7 +708,7 @@ export class LifeWorld {
     const T = THREE; this.T = T; this.uni = uni; this.scenes = scenes; this.base = base; this.kind = "life"; this.centered = true; this.strokes = 0; this.chips = [];
     this.root = new T.Group(); this.root.name = "life_world"; this.cam = { L: 0, v: 0 }; this.fresh = true; this.radius = 0.4; this.camDist = 6;
     // locked: the journey (sl-main) uses the three locked scale regimes and keeps every word on the panel (this.info); COMPARE's two lives keep the dolly and their labels
-    this.locked = false; this.regime = null; this.lockKey = null; this.lockL = null; this.drop = 0; this.info = null;
+    this.locked = false; this.regime = null; this.lockKey = null; this.lockL = null; this.push = 0; this.drop = 0; this.info = null; this._off = new T.Vector3();
     this.fade = {}; this.texCache = {}; this.manifest = null; this.models = {};
     const ph = this.placeholderTex(); this.texSet = { A: { name: "sun", tex: ph.fine }, B: { name: "sun", tex: ph.fine }, mix: 1 };
     // the star
@@ -1004,11 +1012,14 @@ export class LifeWorld {
     if (S.kind === "ns" || look.ns.a > 0.01) { /* the neutron star is drawn below */ }
     const drawn = Math.max(xr, FRAME.minX); if (S.on && drawnBigger(xr) && aStar > 0.5) chips.push("The star is drawn bigger than scale here, so you can see where it is.");
     this.star.visible = aStar > 0.01; this.star.scale.setScalar(drawn);
-    // surface clearance (locked journey only): a star big enough to reach the viewer drops straight down, so its surface stays C below and in front of the eye
-    if (this.locked) { const xrEye = c.xr && c.eyeRef; const D = c.camLocal ? c.camLocal.length() : 2.8, pitch = 16 * Math.PI / 180;
+    // surface clearance (locked Star regime only): a star big enough to reach the viewer is pushed back along the 16 degree
+    // downward ray (from the eye through the stage centre), so its near surface stays C ahead and the student still looks slightly down at it
+    if (this.locked) { const xrEye = c.xr && c.eyeRef; const D = c.camLocal ? c.camLocal.length() : 2.8, pitch = (CLEARANCE.pitchDeg || 16) * Math.PI / 180;
       const eye = xrEye ? c.eyeRef : { h: D * Math.cos(pitch), y: D * Math.sin(pitch) };   // screen: the default 16 degree view at the current distance, so orbiting never moves the star
-      const C = xrEye ? CLEARANCE.xrM / XR_UNIT_M : CLEARANCE.desk * D; this.drop = S.on && aStar > 0.01 ? clearanceDrop(drawn, eye, C) : 0;
-      if (this.root.position.y !== -this.drop) { this.root.position.set(0, -this.drop, 0); this.root.updateMatrixWorld(true); } }
+      const C = xrEye ? CLEARANCE.xrM / XR_UNIT_M : CLEARANCE.desk * D;
+      this.push = regime === "star" && S.on && aStar > 0.01 ? clearancePush(drawn, eye, C) : 0; this.drop = this.push;
+      clearanceOffset(this.push, eye, this._off);
+      if (!this.root.position.equals(this._off)) { this.root.position.copy(this._off); this.root.updateMatrixWorld(true); } }
     const sm = this.starMat.uniforms; const base = S.kind === "proto" && S.teff < 5000 ? hex("#FFDCB8") : srgb(S.teff); sm.uBase.value.setRGB(...base);
     const [limb, lk] = limbFor(S.teff); sm.uLimb.value.set(...limb); sm.uLimbK.value = lk; sm.uAlpha.value = aStar; this.starMat.transparent = aStar < 0.99; this.starMat.depthWrite = aStar >= 0.99;
     const rsgLike = S.teff < 4200 && R > 6, point = drawn > xr * 1.5 && S.kind !== "wd"; const gl = point ? GLOW.point : rsgLike ? GLOW.rsg : GLOW.sun; sm.uExpo.value = gl.expo;
@@ -1036,7 +1047,7 @@ export class LifeWorld {
     const compact = S.kind === "wd" || drawn > xr * 1.5; const hLen = compact ? (drawn > xr * 1.5 ? 2.5 : 0.4) : 1.0;
     const qa = aStar * Math.min(1, S.bright); const radV = drawn * (c.worldScale || 1);
     // a star close enough to loom over the viewer has a horizon, not a round limb: the quill strokes (surface, rim, halo, prominences, wisps, winds) would be metres-long flat ribbons, so they fade out; the painted texture, the ink rim and the bloom are perspective-exact and stay
-    const loom = this.locked && c.camLocal ? drawn / Math.max(1e-6, Math.hypot(c.camLocal.x, c.camLocal.y + this.drop, c.camLocal.z)) : 0; const qaL = qa * (1 - smooth(0.3, 0.5, loom)); this.loom = loom;
+    const loom = this.locked && c.camLocal ? drawn / Math.max(1e-6, Math.hypot(c.camLocal.x - this.root.position.x, c.camLocal.y - this.root.position.y, c.camLocal.z - this.root.position.z)) : 0; const qaL = qa * (1 - smooth(0.3, 0.5, loom)); this.loom = loom;
     const qset = (m, a, len) => { const uq = m.material.uniforms; uq.uAlpha.value = a; uq.uCtr.value.copy(ctr); uq.uRadV.value = radV; uq.uT.value = c.time || 0; if (len != null) uq.uLen.value = len; m.visible = a > 0.01; };
     this.qG.position.copy(this.star.position); this.qG.scale.setScalar(drawn); this.qG.visible = this.star.visible;
     qset(this.qSurf, S.cut > 0.01 ? 0 : qaL * 0.5); this.qSurf.material.uniforms.uExpo.value = gl.expo; this.qSurf.material.uniforms.uBase.value.setRGB(...base); this.qSurf.rotation.y = sm.uRot.value * 6.2831853;
