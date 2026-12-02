@@ -9,7 +9,7 @@
 import { drawHR } from "./sl-hr.js";
 
 export const XRP = { W: 1024, H: 1536, M: 0.8, HC: 922 };   // HC: the gallery lectern's height in texture px (Leo round 8: 60 percent, same width)   // texture px and panel width in metres (1280 px per metre, as Gravity Force)
-export const PANEL_SPAWN = { dist: 1.0, below: 0.3, afterFrames: 3,   // journey: 0.9 to 1.1 m ahead, centre a little below the eyes
+export const PANEL_SPAWN = { dist: 1.0, below: 0.3, afterFrames: 3, leftDeg: 46,   // journey: 1.0 m out, centre a little below the eyes, turned leftDeg to the viewer's left so a star opens unblocked (it still faces the viewer; a grab moves it anywhere)
   // Leo round 8, gallery lectern: the short panel (XRP.HC) placed for the viewer's own eye height. It aims for downDeg below the eyes at
   // dist (level distance) and tries the nearest poses until its bottom edge is at least floorClear above the floor and its top edge (with
   // the handle) at least clearDeg below eye level, under the shelf's lowest text (about 29.7 deg down) plus 3 deg; tilt: the face turned up from upright.
@@ -60,17 +60,18 @@ export class XRPanel {
   }
   /** WORLD-LOCKED (Dimitry, after testing Gravity VR on the Quest): the panel never follows the head. It spawns once, front and
    *  centre, from the real viewer pose a few frames into the session; after that only a grab (or "bring panel here") moves it. */
-  spawnPose(headPos, headQuat) {
+  spawnPose(headPos, headQuat, centred = false) {
     const T = this.T; const f = new T.Vector3(0, 0, -1).applyQuaternion(headQuat); f.y = 0; if (f.lengthSq() < 1e-6) f.set(0, 0, -1); f.normalize();
     if (this.pose === "lectern") {   // Leo rounds 5 to 8 (gallery): the short lectern, centred below the shelf, its face tilted up toward you, clear of the floor
       const L = lecternPose(headPos.y); const pos = headPos.clone().addScaledVector(f, L.dist); pos.y = headPos.y - L.dist * Math.tan(L.downDeg * Math.PI / 180);
       const m = new T.Object3D(); m.position.copy(pos); m.lookAt(headPos.x, pos.y, headPos.z); m.rotateX(-L.tiltDeg * Math.PI / 180); return { pos, quat: m.quaternion.clone(), scale: 1, ...L };
     }
+    if (!centred) f.applyAxisAngle(new T.Vector3(0, 1, 0), PANEL_SPAWN.leftDeg * Math.PI / 180);   // a positive turn about +Y swings the forward direction to the left
     const pos = headPos.clone().addScaledVector(f, PANEL_SPAWN.dist); pos.y = headPos.y - PANEL_SPAWN.below;
     const m = new T.Object3D(); m.position.copy(pos); m.lookAt(headPos.x, headPos.y, headPos.z); return { pos, quat: m.quaternion.clone(), scale: 1 };
   }
-  /** Put the panel front and centre now (first spawn, and the "bring panel here" action). */
-  bringHere(headPos, headQuat) { const p = this.spawnPose(headPos, headQuat); this.setShort(this.pose === "lectern"); this.mesh.position.copy(p.pos); this.mesh.quaternion.copy(p.quat); this.mesh.scale.setScalar(p.scale); this.spawnedAs = this.pose || "journey"; this.mesh.visible = true; this.spawned = true; this.mesh.updateMatrixWorld(); }
+  /** Put the panel at its spawn pose now (first spawn, and a lane pick). centred: the "bring panel here" action puts it dead ahead instead of off to the left. */
+  bringHere(headPos, headQuat, centred = false) { const p = this.spawnPose(headPos, headQuat, centred); this.setShort(this.pose === "lectern"); this.mesh.position.copy(p.pos); this.mesh.quaternion.copy(p.quat); this.mesh.scale.setScalar(p.scale); this.spawnedAs = this.pose || "journey"; this.mesh.visible = true; this.spawned = true; this.mesh.updateMatrixWorld(); }
   /** Swap between the full panel and the short gallery lectern (same width, the top HC px of the texture). */
   setShort(on) { this.short = on; this.mesh.geometry = on ? this.geoShort : this.geoFull; this.handle.position.y = (on ? XRP.M * XRP.HC / XRP.W : this.geoFull.parameters.height) / 2 + 0.03; }
   /** Leo round 9: the lectern card shrinks to fit what it shows. Its top edge (and the handle) stays where the HC px pose put it,
