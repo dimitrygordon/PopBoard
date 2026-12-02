@@ -85,8 +85,13 @@ def run(w, h, tag, mobile=False):
                 pg.evaluate(f"__stellar.goto('{m}','{sid}',{t})")
                 for k in range(24): pg.evaluate(f"__stellar.renderAt({k}/20, 0.05)")
                 check_page(pg, f"{tag} {m} {sid} t={t}"); n += 1
-                # Tesla round 4: the "White dwarf, enlarged, not to scale" note shows with the nebula (fully grown by t=1) and nowhere else
-                neb = pg.evaluate("__stellar.life.neb.g.visible"); wd = any(l["text"].startswith("White dwarf|enlarged") for l in pg.evaluate("__stellar.labelRects()"))
+                # Dec 2026: nothing floats over the model in the journey: no 3D label at all (the scale, orbit and remnant notes are on the panel)
+                L3 = pg.evaluate("__stellar.labelRects()")
+                if L3: fails.append(f"{tag} {m} {sid} t={t}: floating 3D text in the journey: {[l['text'] for l in L3]}")
+                sc = pg.evaluate("window.__stellarUI && window.__stellarUI.scale")
+                if not sc or not sc.get("head"): fails.append(f"{tag} {m} {sid} t={t}: no scale card on the panel")
+                # Tesla round 4: the "White dwarf, enlarged, not to scale" note shows with the nebula (fully grown by t=1) and nowhere else (now on the panel card)
+                neb = pg.evaluate("__stellar.life.neb.g.visible"); wd = any(n.startswith("White dwarf: enlarged") for n in ((sc or {}).get("notes") or []))
                 if wd and not neb: fails.append(f"{tag} {m} {sid} t={t}: white dwarf note without the nebula on screen")
                 if neb and t == 1.0 and not wd: fails.append(f"{tag} {m} {sid} t={t}: the nebula's white dwarf note is missing")
                 seen_wd[0] += wd

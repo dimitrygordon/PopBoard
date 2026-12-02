@@ -182,3 +182,8 @@ body.sl-has-sheet .sl-hrcard, body.sl-has-sheet .sl-panel, body.sl-has-sheet .sl
 .sl-life .tl-track input { position: absolute; inset: 0; width: 100%; margin: 0; background: transparent; }
 .sl-life .tl-tick { position: absolute; top: 4px; width: 2px; height: 24px; margin-left: -1px; background: rgba(255, 255, 255, 0.28); pointer-events: none; }
 .sl-life .tl-tick.on { background: #7FB2FF; }
+/* the scale card (Dec 2026): the locked scale regime, the true size and the notes that used to float over the model */
+.sl-scale { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: calc(var(--r-10, 10px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; background: rgba(255, 210, 127, 0.08); border: 1px solid rgba(255, 210, 127, 0.30); font-size: 13px; line-height: 1.35; }
+.sl-scale b { color: #FFD27F; font-weight: 650; }
+.sl-scale span { color: var(--sl-text-2, #D9DDF2); }
+.sl-scale .sl-scale-note { color: var(--sl-text-3, #A9B0D0); }

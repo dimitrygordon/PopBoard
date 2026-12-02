@@ -122,14 +122,17 @@ export class XRPanel {
     return this.idAtLocal(local);
   }
   draw(M, hrModel, now, force = false) {
-    const tl = M.timeline; const lect = this.pose === "lectern"; const key = JSON.stringify([lect, M.title, M.kicker, M.cards, M.cardIdx, M.question && M.question.key, M.buttons, M.toggles, M.chips, M.readouts, M.reveal, M.masses, M.pinPrompt, M.calm, tl && Math.round(tl.T * 200), this.hover]);
+    const tl = M.timeline; const lect = this.pose === "lectern"; const key = JSON.stringify([lect, M.title, M.kicker, M.cards, M.cardIdx, M.question && M.question.key, M.buttons, M.toggles, M.chips, M.readouts, M.reveal, M.masses, M.pinPrompt, M.calm, M.scale, tl && Math.round(tl.T * 200), this.hover]);
     if (!force && key === this.key && now - this.last < 200) return; if (!force && key === this.key && !(hrModel && hrModel.live)) return;
     this.key = key; this.last = now;
     if (lect) { this.drawShort(M); this.tex.needsUpdate = true; return; }
     const g = this.g, W = XRP.W, H = XRP.H, P = XRL.pad; g.clearRect(0, 0, W, H); this.hits = []; this.boxes = [];
     g.fillStyle = "rgba(10,13,32,0.92)"; g.beginPath(); g.roundRect ? g.roundRect(0, 0, W, H, 40) : g.rect(0, 0, W, H); g.fill();
     g.strokeStyle = "rgba(255,255,255,0.18)"; g.lineWidth = 3; g.stroke();
-    let y = 24; const limit = XRL.ctlTop - 12;
+    let y = 24; let limit = XRL.ctlTop - 12;
+    // the scale card (Dec 2026) is docked right above the control band and measured first, so it is never cut off and the text
+    // above stops short of it: the regime, the true size and the notes that used to float over the model
+    if (M.scale && M.scale.head) limit = this.scaleCard(M.scale, limit) - 14;
     if (hrModel) { const hg = this.hr.getContext("2d"); if (hg) drawHR(hg, this.hr.width, this.hr.height, hrModel, 2.1); g.drawImage(this.hr, P, y); this.box("hr", P, y, this.hr.width, this.hr.height); if (M.screen === "hub" && M.pinPrompt) this.hits.push({ id: "hr", x: P, y, w: this.hr.width, h: this.hr.height }); y += this.hr.height + 18; }
     const line = (text, px, col, w = 600) => { if (y + px * 1.3 > limit) return false; g.font = FONT(px, w); g.fillStyle = col; g.fillText(text, P, y + px, W - 2 * P); this.box("text", P, y, Math.min(W - 2 * P, g.measureText(text).width), px * 1.25); y += px * 1.3; return true; };
     // text block: wraps, and stops at the control band with an ellipsis rather than ever drawing over it
@@ -176,6 +179,17 @@ export class XRPanel {
     // the card background goes in behind what was drawn, sized to fit it
     g.globalCompositeOperation = "destination-over"; g.fillStyle = "rgba(10,13,32,0.92)"; g.beginPath(); g.roundRect ? g.roundRect(0, 0, W, fh, 40) : g.rect(0, 0, W, fh); g.fill(); g.globalCompositeOperation = "source-over";
     g.strokeStyle = "rgba(255,255,255,0.18)"; g.lineWidth = 3; g.beginPath(); g.roundRect ? g.roundRect(0, 0, W, fh, 40) : g.rect(0, 0, W, fh); g.stroke();
+  }
+  /** Draw the scale card ending at yBottom; returns its top edge. At most 2 lines for the regime, 2 for the size and 4 for notes. */
+  scaleCard(S, yBottom) {
+    const g = this.g, P = XRL.pad, W = XRP.W, ip = 16, tw = W - 2 * P - 2 * ip, rows = [];
+    const add = (text, px, col, w, max) => { g.font = FONT(px, w); const L = wrapLines((t) => g.measureText(t).width, text, tw); L.slice(0, max).forEach((t, i) => rows.push({ t: i === max - 1 && L.length > max ? t.replace(/\s*\S+$/, "") + "..." : t, px, col, w })); };
+    add(S.head, 30, "#FFD27F", 650, 2); if (S.size) add(S.size, 29, "#E6E9F8", 550, 2);
+    let n = 0; for (const t of S.notes || []) { const before = rows.length; add(t, 27, "#B8BFDD", 500, Math.max(0, 4 - n)); n += rows.length - before; if (n >= 4) break; }
+    const h = rows.reduce((a, r) => a + r.px * 1.3, 0) + 2 * ip, top = yBottom - h;
+    g.fillStyle = "rgba(255,210,127,0.08)"; g.beginPath(); g.roundRect ? g.roundRect(P, top, W - 2 * P, h, 18) : g.rect(P, top, W - 2 * P, h); g.fill(); g.strokeStyle = "rgba(255,210,127,0.32)"; g.lineWidth = 2; g.stroke();
+    let y = top + ip; for (const r of rows) { g.font = FONT(r.px, r.w); g.fillStyle = r.col; g.fillText(r.t, P + ip, y + r.px, tw); this.box("text", P + ip, y, Math.min(tw, g.measureText(r.t).width), r.px * 1.25); y += r.px * 1.3; }
+    return top;
   }
   timeline(tl) {
     const g = this.g, P = XRL.pad, W = XRP.W, x = P, w = W - 2 * P, y = XRL.tlY, h = XRL.tlH, n = tl.span;

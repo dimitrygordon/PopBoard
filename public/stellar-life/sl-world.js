@@ -9,6 +9,7 @@
 // Every size is the model's: the star radius is MIST (or Bedard cooling) at this moment, never an eased "drawn" radius.
 import { temperatureToSRGB } from "../night-sky/ns-astro.js";
 import { ONION } from "./sl-strokes.js";
+import { about } from "./sl-data.js";
 import { quillMesh, buildQuillSurface, buildQuillHalo, buildQuillRim, buildQuillWind, buildProminence, buildWisps, buildFieldQuills, QUILL } from "./sl-quill.js";
 
 export const RSUN_KM = 695700;
@@ -20,6 +21,73 @@ export const ORBIT_AU = Object.freeze({ Mercury: 0.387, Venus: 0.723, Earth: 1.0
 /** Framing (Leo, round 2): the hero spans 40 to 50 percent of the frame height in every stage, and the pull-back holds it.
  *  x = radius / frame unit; on screen the page passes frameK (half the view height in frame units), so x = band x frameK. */
 export const FRAME = Object.freeze({ star: [0.42, 0.50], wide: [0.42, 0.50], minX: 0.006, omega: 3.0, vmax: 4.0, amax: 30 });
+/** Dimitry (Dec 2026): three LOCKED scale regimes and no auto-zoom inside one. The journey's view only changes scale when the
+ *  regime changes (a smooth, labelled ease); inside a regime the scale holds, so a swelling star really grows in front of the
+ *  student. Frame units are 0.9 m each in the headset (sl-main: world.scale 0.9 for the life world).
+ *   cloud:   the cloud, the collapse, the disk, the planetary nebula and the supernova shell; locked per stage at that stage's
+ *            largest extent (0.46 of the frame), so a shell grows into the view instead of the view backing away from it.
+ *   star:    ONE fixed ratio for every star stage: 1 Sun of radius = 5 cm (the Sun is 10 cm across, a 974 Sun red supergiant
+ *            is about 97 m across). 0.9 m / 0.05 m = 18 Suns of radius per frame unit.
+ *   compact: the white dwarf, the neutron star and the black hole, each magnified once to a fixed size (about 0.4 to 0.8 m)
+ *            and held there; the panel says how much it is magnified and its true size. */
+export const XR_UNIT_M = 0.9;
+export const STAR_M_PER_SUN = 0.05;
+export const SCALE = Object.freeze({
+  cloud: Object.freeze({ name: "Cloud / Nebula scale", x: 0.46 }),
+  star: Object.freeze({ name: "Star scale", rf: XR_UNIT_M / STAR_M_PER_SUN }),
+  compact: Object.freeze({ name: "Compact scale", x: 0.46 }) });
+export const REGIME_OF = Object.freeze({ cloud: "cloud", collapse: "cloud", disk: "cloud", nebula: "cloud", supernova: "cloud",
+  ignite: "star", star: "star", cutaway: "star", twopaths: "star", wd: "compact", ns: "compact", bh: "compact" });
+export const regimeOf = (scene) => REGIME_OF[scene] || "star";
+/** Surface clearance: a star that would reach the viewer is pushed back along the 16 degree downward viewing ray (from
+ *  the eye through the stage centre), so the student stands in front of a swelling giant and still looks slightly down
+ *  at it. The near surface stays about C from the eye (about 1.8 to 2.5 m in the headset). Only the Star regime moves;
+ *  the Sun, the protostar disk and compact remnants stay at the normal stage. xrM: metres in the headset; desk: a share
+ *  of the camera's distance on screen; soft: the smooth start in frame units; pitchDeg: the stage look-down. */
+export const CLEARANCE = Object.freeze({ xrM: 2.0, desk: 0.45, soft: 0.15, pitchDeg: 16 });
+/** The compact objects' framing radius: the white dwarf at 1.7 R (about 0.48 m across in the headset as it enters), the neutron
+ *  star at 7 R (its beams span about 0.8 m), the black hole at 5 Schwarzschild radii (the shadow is about 0.43 m across). */
+export function compactHero(look, scene) { if (scene === "wd") return look.star.R * 1.7; if (scene === "ns") return SIZES.ns * 7; if (scene === "bh") return look.bh.rs * 5; return look.hero; }
+/** log10 of the locked frame radius (Suns of radius per frame unit). heroMax is the stage's largest extent (cloud) or the
+ *  compact framing radius; K is half the view height in frame units (1 in the headset). The star regime ignores both. */
+export function lockedFrame(regime, heroMax, K = 1) {
+  if (regime === "star") return Math.log10(SCALE.star.rf);
+  return Math.log10(heroMax) - Math.log10((regime === "compact" ? SCALE.compact.x : SCALE.cloud.x) * K);
+}
+const softMax0 = (x, e) => (x + Math.sqrt(x * x + e * e)) / 2;
+/** How far to push a sphere of radius r back along the eye-to-stage ray so its near surface stays at least C from an
+ *  eye at horizontal distance h and height y above the stage centre (all in frame units). The ray is the 16 degree
+ *  downward look: the unit away from the eye is (0, -y/D, -h/D). The hard rule is |eye - centre| = r + C, i.e.
+ *  D + s = r + C, so s = r + C - D. s is a softened max with 0, so the push eases in with no kink. 0 at r = 0, a few
+ *  millimetres for a Sun, and never more than a few centimetres short of the hard rule. soft: frame units. */
+export function clearancePush(r, eye, C, soft = CLEARANCE.soft) {
+  const D = Math.hypot(Math.max(0, eye.h), Math.max(0, eye.y));
+  const at = (rr) => softMax0(rr + C - D, soft);
+  return Math.max(0, at(r) - at(0));
+}
+/** The life-world root offset for a push of s along the eye-to-stage ray (away from the eye). out may be a Vector3. */
+export function clearanceOffset(s, eye, out) {
+  const h = Math.max(0, eye.h), y = Math.max(0, eye.y), D = Math.hypot(h, y) || 1;
+  const v = out || { x: 0, y: 0, z: 0 }; v.x = 0; v.y = -s * (y / D); v.z = -s * (h / D); return v;
+}
+const sig2 = (v) => about(v, 2);
+/** A size in the room, in words: "9 cm", "1.4 m", "97 m". */
+export const acrossHere = (m) => m < 1 ? `${Math.max(1, Math.round(m * 100))} cm` : `${m < 10 ? m.toFixed(1) : Math.round(m)} m`;
+/** A length (given in Suns of radius) in words: km, Suns, AU or light-years. */
+export function lenText(rSun) {
+  const km = rSun * RSUN_KM, au = km / 1.495978707e8, ly = km / 9.4607e12;
+  if (km < 3e5) return `${sig2(km)} km`; if (au < 0.3) return `${sig2(rSun)} Suns`; if (ly < 0.05) return `${sig2(au)} AU`; return `${sig2(ly)} light-years`;
+}
+/** The star's radius for the panel: "about 974 Suns (4.5 AU)", "about 1 Sun". */
+export function radiusText(R) { const n = sig2(R); const au = R / AU_RSUN; return `about ${n} ${n === "1" ? "Sun" : "Suns"}` + (au >= 0.5 ? ` (${sig2(au)} AU)` : ""); }
+/** The orbit note that used to float over the star (Tesla round 3 wording): Earth's line only from 215 Suns (1 AU); "deep inside" above 2 AU. */
+export function orbitNote(R, inside, outside) {
+  const names = (L) => { const n = L.map((x) => `${x}'s`); return (n.length > 1 ? n.slice(0, -1).join(", ") + " and " + n[n.length - 1] : n[0]) + (L.length > 1 ? " orbits" : " orbit"); };
+  const parts = []; const ins = R >= 215 ? inside : inside.filter((n) => n !== "Earth");
+  if (ins.length) parts.push(ins.includes("Earth") ? `Earth's orbit (1 AU) ${R / AU_RSUN > 2 ? "would be deep inside" : "would be inside the star"}` : `Inside the star: ${names(ins)}`);
+  if (outside.length) parts.push(`${names(outside)} ${outside.length > 1 ? "ring" : "rings"} it`);
+  return parts.length ? parts.join("; ") + "." : "";
+}
 /** The "drawn bigger than scale" chip: true whenever the minimum drawn size (the floor) is in use (Tesla, round 13). */
 export const drawnBigger = (x) => x < FRAME.minX;
 /** LOOK-SPEC 3.2 Sun limb darkening, I(mu) = 1 - a(1 - mu) - b(1 - mu)^2 per channel (R, G, B). */
@@ -440,7 +508,10 @@ export function limbFor(teff) {
 }
 
 /** What the world shows at this moment: a pure function of the flow's view (node tests run it). Sizes in Suns of radius. */
-export function lookFor(v, mass, st = {}) {
+export function lookFor(v, mass, st = {}, opts = {}) {
+  // opts.locked (the journey's locked Cloud / Nebula scale): shells expand at a steady speed (radius linear in time, as real ejecta
+  // coast) instead of the log growth the old auto-zoom was built round, so a shell is on screen and growing for the whole stage
+  const lin = !!opts.locked, lerp = (a, b, x) => a + (b - a) * clamp(x, 0, 1);
   const s = v.stage || {}; const sc = v.sceneKind === "wd" ? "wd" : s.scene; const t = v.t || 0; const row = v.cooling || v.row;
   const tg = st.toggles || {};
   const L = { star: { on: false, R: 1, teff: 5772, a: 1, bright: 1, kind: "star", cut: 0, layers: null, flash: 0 }, cloud: { a: 0, r: SIZES.cloud0, ir: 0 }, disk: { a: 0, r: SIZES.disk }, jets: { a: 0 },
@@ -459,9 +530,9 @@ export function lookFor(v, mass, st = {}) {
     else if (s.cut === "collapse") L.star.layers = { n, flash: smooth(0.75, 0.95, t) * (1 - smooth(0.95, 1, t)), collapse: smooth(0.35, 0.8, t) };
     else L.star.layers = { n: 1 + Math.min(n - 1, Math.floor((v.onion != null ? v.onion : t) * n)), flash: 0, collapse: 0 };
   }
-  else if (sc === "nebula") { star(); const r0 = Math.max(200, R); L.nebula = { a: smooth(0, 0.2, t), r: logLerp(r0 * 1.6, SIZES.nebula, Math.pow(t, 0.6)) }; L.hero = L.nebula.r * (tg.scope ? 3 : 1); L.band = "wide"; if (v.cooling) L.star.kind = "wd"; }
+  else if (sc === "nebula") { star(); const r0 = Math.max(200, R); L.nebula = { a: smooth(0, 0.2, t), r: lin ? lerp(r0 * 1.6, SIZES.nebula, t) : logLerp(r0 * 1.6, SIZES.nebula, Math.pow(t, 0.6)) }; L.hero = L.nebula.r * (tg.scope ? 3 : 1); L.band = "wide"; if (v.cooling) L.star.kind = "wd"; }
   else if (sc === "wd") { star({ kind: "wd" }); L.earth.a = 1; L.hero = R * 3.2; L.band = "wide"; }
-  else if (sc === "supernova") { star({ a: 1 - smooth(0.04, 0.3, t), bright: 1 + 6 * (1 - smooth(0, 0.12, t)) * smooth(0, 0.02, t) }); const r = logLerp(R * 1.3, SIZES.snShell, smooth(0, 1, t)); L.sn = { a: 1, r, ghost: 0 }; L.ns = { a: smooth(0.2, 0.5, t), beams: 0 }; L.hero = r; L.band = "wide"; }
+  else if (sc === "supernova") { star({ a: 1 - smooth(0.04, 0.3, t), bright: 1 + 6 * (1 - smooth(0, 0.12, t)) * smooth(0, 0.02, t) }); const r = lin ? lerp(R * 1.3, SIZES.snShell, t) : logLerp(R * 1.3, SIZES.snShell, smooth(0, 1, t)); L.sn = { a: 1, r, ghost: 0 }; L.ns = { a: smooth(0.2, 0.5, t), beams: 0 }; L.hero = r; L.band = "wide"; }
   else if (sc === "ns") { L.ns = { a: 1, beams: 1 }; L.sn = { a: 1 - smooth(0, 0.35, t), r: SIZES.snShell * (1 + 0.2 * t), ghost: 0 }; L.hero = SIZES.ns * 7; L.band = "wide"; }   // tiny and white-hot: about 13 percent of the frame height, as in frame 3b
   else if (sc === "twopaths") {   // Tesla ruling (b): the star fades and shrinks toward the dark disk while a faint ghost shell expands round it
     star({ a: 1 - smooth(0.25, 0.95, t), bright: 1 - 0.6 * smooth(0.1, 0.9, t), R: R * (1 - 0.85 * smooth(0.1, 0.95, t)) }); L.sn = { a: smooth(0, 0.2, t) * (1 - 0.4 * smooth(0.85, 1, t)), r: R * (1.2 + 2.2 * smooth(0, 1, t)), ghost: 1 }; L.bh = { ...L.bh, a: smooth(0.6, 1, t) }; L.hero = R * 1.25; }
@@ -636,6 +707,8 @@ export class LifeWorld {
   constructor(THREE, uni, scenes, base = import.meta.url) {
     const T = THREE; this.T = T; this.uni = uni; this.scenes = scenes; this.base = base; this.kind = "life"; this.centered = true; this.strokes = 0; this.chips = [];
     this.root = new T.Group(); this.root.name = "life_world"; this.cam = { L: 0, v: 0 }; this.fresh = true; this.radius = 0.4; this.camDist = 6;
+    // locked: the journey (sl-main) uses the three locked scale regimes and keeps every word on the panel (this.info); COMPARE's two lives keep the dolly and their labels
+    this.locked = false; this.regime = null; this.lockKey = null; this.lockL = null; this.push = 0; this.drop = 0; this.info = null; this._off = new T.Vector3();
     this.fade = {}; this.texCache = {}; this.manifest = null; this.models = {};
     const ph = this.placeholderTex(); this.texSet = { A: { name: "sun", tex: ph.fine }, B: { name: "sun", tex: ph.fine }, mix: 1 };
     // the star
@@ -812,7 +885,7 @@ export class LifeWorld {
     m.renderOrder = 11; m.frustumCulled = false; m.visible = false; return m; }
   /** Set a bloom shell: g is a GLOW entry, col the glow colour (sRGB), ctr the world-space centre, radV the view radius, pxR px per radius. */
   setBloom(m, g, col, a, ctr, radV, pxR, scale) { const u = m.material.uniforms; u.uMode.value = g.mode; u.uS.value.set(...g.s); u.uW.value.set(...g.w); u.uFade.value = g.fade || 0.6; u.uGlow.value.setRGB(...col); u.uAlpha.value = a; u.uCtr.value.copy(ctr); u.uRadV.value = radV; u.uPxR.value = Math.max(pxR, 0.5);
-    u.uRing.value.set(g.ring ? g.ring[0] : 0, 0.016 * pxR, g.ring ? g.ring[1] : 1); const ext = g.mode ? 1 + Math.min(40, 3.2 * g.s[2] / Math.max(pxR, 0.5)) : g.ext; m.scale.setScalar(scale * ext); m.visible = a > 0.01; }
+    u.uRing.value.set(g.ring ? g.ring[0] : 0, 0.016 * pxR, g.ring ? g.ring[1] : 1); const ext = g.mode ? 1 + Math.min(40, 3.2 * g.s[2] / Math.max(pxR, 0.5)) : g.ext; m.scale.setScalar(scale * Math.max(ext, 1.02)); m.visible = a > 0.01; }   // the shell sits at least 2 percent out, so a huge star's faceted shell never dips inside the limb
   /** A gallery tile star (round 14): a real sphere with the same painted star shader, Leo's bake (tinted to the model colour)
    *  and the same bloom shell as the life, so the gallery shows our own 3D stars, never a flat card. rModel is its radius in Suns. */
   tileStar(teff, rModel) {
@@ -923,12 +996,15 @@ export class LifeWorld {
   kmPerUnit() { return Math.pow(10, this.cam.L) * RSUN_KM; }
   /** c: { v, st, dt, time, camLocal, camQuatLocal, ppu (px per world unit), calm, phone } */
   update(c) {
-    const T = this.T; const v = c.v; if (!v || !v.stage) return; const dt = this.fresh ? 0 : Math.max(0, Math.min(0.1, c.dt || 0)); const look = lookFor(v, c.st && c.st.mass, c.st || {}); this.look = look;
+    const T = this.T; const v = c.v; if (!v || !v.stage) return; const dt = this.fresh ? 0 : Math.max(0, Math.min(0.1, c.dt || 0)); const look = lookFor(v, c.st && c.st.mass, c.st || {}, { locked: this.locked }); this.look = look;
     // the dolly
     // frameK: half the view height in frame units (the page passes it), so the band is a share of the frame height
-    const K = c.frameK || 1; const hero = look.hero * (this.labRows ? 1 + 0.3 * this.labRows : 1);
-    const target = bandTarget(this.fresh ? Math.log10(hero) - Math.log10(0.46 * K) : this.cam.L, hero, look.band, K);
+    const K = c.frameK || 1; const sceneKey = v.sceneKind === "wd" ? "wd" : v.stage.scene; const regime = this.locked ? regimeOf(sceneKey) : null; this.regime = regime;
+    let target;
+    if (regime) target = this.lockTarget(regime, sceneKey, look, v, c, K);   // locked: constant inside a regime, so the spring only moves on a regime change
+    else { const hero = look.hero * (this.labRows ? 1 + 0.3 * this.labRows : 1); target = bandTarget(this.fresh ? Math.log10(hero) - Math.log10(0.46 * K) : this.cam.L, hero, look.band, K); }
     if (this.fresh) { this.cam.L = target; this.cam.v = 0; this.cam.vRef = 0; this.cam.lastT = target; } else dollyStep(this.cam, target, dt);
+    if (regime && Math.abs(target - this.cam.L) < 2e-3 && Math.abs(this.cam.v) < 0.03) { this.cam.L = target; this.cam.v = 0; }   // locked: once the ease lands it holds exactly, with no spring tail
     const Rf = Math.pow(10, this.cam.L); const u = (rSun) => rSun / Rf; this.Rf = Rf;
     const q = c.camQuatLocal; const ppu = c.ppu || 300; const chips = [];
     // star
@@ -936,6 +1012,14 @@ export class LifeWorld {
     if (S.kind === "ns" || look.ns.a > 0.01) { /* the neutron star is drawn below */ }
     const drawn = Math.max(xr, FRAME.minX); if (S.on && drawnBigger(xr) && aStar > 0.5) chips.push("The star is drawn bigger than scale here, so you can see where it is.");
     this.star.visible = aStar > 0.01; this.star.scale.setScalar(drawn);
+    // surface clearance (locked Star regime only): a star big enough to reach the viewer is pushed back along the 16 degree
+    // downward ray (from the eye through the stage centre), so its near surface stays C ahead and the student still looks slightly down at it
+    if (this.locked) { const xrEye = c.xr && c.eyeRef; const D = c.camLocal ? c.camLocal.length() : 2.8, pitch = (CLEARANCE.pitchDeg || 16) * Math.PI / 180;
+      const eye = xrEye ? c.eyeRef : { h: D * Math.cos(pitch), y: D * Math.sin(pitch) };   // screen: the default 16 degree view at the current distance, so orbiting never moves the star
+      const C = xrEye ? CLEARANCE.xrM / XR_UNIT_M : CLEARANCE.desk * D;
+      this.push = regime === "star" && S.on && aStar > 0.01 ? clearancePush(drawn, eye, C) : 0; this.drop = this.push;
+      clearanceOffset(this.push, eye, this._off);
+      if (!this.root.position.equals(this._off)) { this.root.position.copy(this._off); this.root.updateMatrixWorld(true); } }
     const sm = this.starMat.uniforms; const base = S.kind === "proto" && S.teff < 5000 ? hex("#FFDCB8") : srgb(S.teff); sm.uBase.value.setRGB(...base);
     const [limb, lk] = limbFor(S.teff); sm.uLimb.value.set(...limb); sm.uLimbK.value = lk; sm.uAlpha.value = aStar; this.starMat.transparent = aStar < 0.99; this.starMat.depthWrite = aStar >= 0.99;
     const rsgLike = S.teff < 4200 && R > 6, point = drawn > xr * 1.5 && S.kind !== "wd"; const gl = point ? GLOW.point : rsgLike ? GLOW.rsg : GLOW.sun; sm.uExpo.value = gl.expo;
@@ -947,9 +1031,13 @@ export class LifeWorld {
     // stroke texture by star type and on-screen size (strokes stay about the same size on screen)
     const tname = starTex(S.teff, R, v.stage.scene), lvl = pxR > 260 ? "2k" : "1k"; const want = tname + ":" + lvl;
     if (this.texSet.want !== want) { const nt = this.starTextures(tname, lvl); const st = this.texSet; st.A = st.mixDone ? st.B : st.A; st.B = { name: want, ...nt }; st.want = want; st.mix = this.fresh ? 1 : 0; st.mixDone = false; }
-    { const st = this.texSet; st.mix = Math.min(1, st.mix + dt / 1.0); if (st.mix >= 1) st.mixDone = true; const A = st.A.tex || this.ph.fine, B = st.B.tex; sm.uA0.value = A[0]; sm.uA1.value = A[1]; sm.uA2.value = A[2]; sm.uB0.value = B[0]; sm.uB1.value = B[1]; sm.uB2.value = B[2]; sm.uMixB.value = st.mix; sm.uMode.value.set(st.A.mode || 0, st.B.mode || 0);
+    { const st = this.texSet; const rdy = (set) => !!set.tex && (!set.mode || set.tex.every((t) => t && t.image)); const aR = rdy(st.A), bR = rdy(st.B);
+      // never fade toward a bake that has not arrived yet (it samples black): hold the old one (or the painted placeholder) until it loads.
+      // The locked Star scale draws big stars with the 2k bakes, which can still be loading when a giant first swells.
+      if (bR) { st.mix = Math.min(1, st.mix + dt / 1.0); if (st.mix >= 1) st.mixDone = true; } else st.mix = 0;
+      const A = aR ? st.A.tex : this.ph.fine, B = bR ? st.B.tex : A, mA = aR ? st.A.mode || 0 : 0; sm.uA0.value = A[0]; sm.uA1.value = A[1]; sm.uA2.value = A[2]; sm.uB0.value = B[0]; sm.uB1.value = B[1]; sm.uB2.value = B[2]; sm.uMixB.value = st.mix; sm.uMode.value.set(mA, bR ? st.B.mode || 0 : mA);
       // a colour bake keeps its painted detail but takes the model's surface colour: multiply by (star colour / bake average)
-      const k = (set, u) => { if (!set.mean) { u.set(1, 1, 1); return; } u.set(...base.map((b, i) => Math.min(1.1, b / Math.max(0.05, set.mean[i])))); }; k(st.A, sm.uKA.value); k(st.B, sm.uKB.value); }
+      const k = (set, u) => { if (!set.mean) { u.set(1, 1, 1); return; } u.set(...base.map((b, i) => Math.min(1.1, b / Math.max(0.05, set.mean[i])))); }; k(aR ? st.A : {}, sm.uKA.value); k(bR ? st.B : aR ? st.A : {}, sm.uKB.value); }
     this.star.updateMatrixWorld(); const ctr = new T.Vector3().setFromMatrixPosition(this.star.matrixWorld); sm.uCtr.value.copy(ctr); sm.uRadV.value = drawn * (c.worldScale || 1);
     // layers (cutaway)
     const Ly = S.layers; const fr = [0.62, 0.47, 0.36, 0.27, 0.2, 0.14, 0.09];
@@ -958,17 +1046,21 @@ export class LifeWorld {
     // quill overlay: surface quills on the near side, halo quills 1.05 to 1.2 R (longer only when the star is drawn bigger than scale), rim quills at the silhouette
     const compact = S.kind === "wd" || drawn > xr * 1.5; const hLen = compact ? (drawn > xr * 1.5 ? 2.5 : 0.4) : 1.0;
     const qa = aStar * Math.min(1, S.bright); const radV = drawn * (c.worldScale || 1);
+    // a star close enough to loom over the viewer has a horizon, not a round limb: the quill strokes (surface, rim, halo, prominences, wisps, winds) would be metres-long flat ribbons, so they fade out; the painted texture, the ink rim and the bloom are perspective-exact and stay
+    const loom = this.locked && c.camLocal ? drawn / Math.max(1e-6, Math.hypot(c.camLocal.x - this.root.position.x, c.camLocal.y - this.root.position.y, c.camLocal.z - this.root.position.z)) : 0; const qaL = qa * (1 - smooth(0.3, 0.5, loom)); this.loom = loom;
     const qset = (m, a, len) => { const uq = m.material.uniforms; uq.uAlpha.value = a; uq.uCtr.value.copy(ctr); uq.uRadV.value = radV; uq.uT.value = c.time || 0; if (len != null) uq.uLen.value = len; m.visible = a > 0.01; };
     this.qG.position.copy(this.star.position); this.qG.scale.setScalar(drawn); this.qG.visible = this.star.visible;
-    qset(this.qSurf, S.cut > 0.01 ? 0 : qa * 0.5); this.qSurf.material.uniforms.uExpo.value = gl.expo; this.qSurf.material.uniforms.uBase.value.setRGB(...base); this.qSurf.rotation.y = sm.uRot.value * 6.2831853;
+    qset(this.qSurf, S.cut > 0.01 ? 0 : qaL * 0.5); this.qSurf.material.uniforms.uExpo.value = gl.expo; this.qSurf.material.uniforms.uBase.value.setRGB(...base); this.qSurf.rotation.y = sm.uRot.value * 6.2831853;
     this.limbG.position.copy(this.star.position); this.limbG.quaternion.copy(q); this.limbG.scale.setScalar(drawn); this.limbG.visible = this.star.visible;
-    qset(this.qHalo, pxR > 30 && S.cut < 0.01 ? qa : 0, 1); this.qHalo.material.uniforms.uBase.value.setRGB(...base);
-    qset(this.qRim, pxR > 6 ? qa : 0); this.qRim.material.uniforms.uBase.value.setRGB(...base);
+    qset(this.qHalo, pxR > 30 && S.cut < 0.01 ? qaL : 0, 1); this.qHalo.material.uniforms.uBase.value.setRGB(...base);
+    qset(this.qRim, pxR > 6 ? qaL : 0); this.qRim.material.uniforms.uBase.value.setRGB(...base);
     // the bloom shell: soft emissive glow outside the limb, in the limb colour (Sun) or the star colour (red supergiant)
     const glowCol = base; this.bloom.position.copy(this.star.position); this.setBloom(this.bloom, gl, glowCol, aStar * Math.min(1, S.bright) * (S.cut > 0.01 ? 0.5 : 1), ctr, radV, pxR, drawn);
+    // a looming star: its glow shell (up to 2 R) would wrap round the viewer's head, so it fades out with the quills and never reaches the eye
+    if (this.locked) { const bu = this.bloom.material.uniforms; bu.uAlpha.value *= 1 - smooth(0.3, 0.5, loom); this.bloom.visible = this.bloom.visible && bu.uAlpha.value > 0.01; const eyeD = loom > 0 ? drawn / loom : Infinity; if (this.bloom.scale.x > eyeD * 0.95) this.bloom.scale.setScalar(Math.max(drawn * 1.02, eyeD * 0.95)); }
     // prominences: the Sun's H-alpha loop; a few wisps on red supergiants (both rooted on the limb, boiling at 8 fps)
-    const ap = this.ease("proms", look.proms && S.on && S.cut < 0.01 ? 1 : 0, dt); qset(this.promSun, pxR > 30 ? 0.95 * ap * qa : 0);
-    const aw2 = this.ease("wisps", S.on && S.teff < 4200 && R > 100 && S.cut < 0.01 ? 1 : 0, dt); qset(this.wisps, pxR > 30 ? aw2 * qa : 0);
+    const ap = this.ease("proms", look.proms && S.on && S.cut < 0.01 ? 1 : 0, dt); qset(this.promSun, pxR > 30 ? 0.95 * ap * qaL : 0);
+    const aw2 = this.ease("wisps", S.on && S.teff < 4200 && R > 100 && S.cut < 0.01 ? 1 : 0, dt); qset(this.wisps, pxR > 30 ? aw2 * qaL : 0);
     // protostar pieces
     const ac = this.ease("cloud", look.cloud.a, dt, 0.8); this.proto.shell.visible = ac > 0.01; this.proto.shell.scale.setScalar(u(look.cloud.r)); this.proto.shell.children.forEach((m) => { m.material.uniforms.uAlpha.value = ac * (look.cloud.ir ? 0.35 : 0.8); });
     const ad = this.ease("disk", look.disk.a, dt, 0.8); this.proto.disk.visible = ad > 0.01; this.proto.disk.scale.setScalar(u(look.disk.r)); this.proto.disk.material.uniforms.uAlpha.value = ad; this.proto.disk.material.uniforms.uT.value = (c.flowT || 0) * 0.5; this.proto.disk.material.uniforms.uIn.value = clamp(u(R * 4) / Math.max(u(look.disk.r), 1e-9), 0.012, 0.2);
@@ -1032,10 +1124,12 @@ export class LifeWorld {
     // Earth beside the white dwarf, same scale
     const ae = this.ease("earth", look.earth.a, dt, 0.6); this.earth.visible = ae > 0.01; this.earth.scale.setScalar(u(SIZES.earth)); this.earth.position.set(xr * 2.4 + u(SIZES.earth) * 1.2, 0, 0); this.earth.material.uniforms.uAlpha.value = ae; this.earth.material.uniforms.uPxR.value = u(SIZES.earth) * ppu; this.earth.material.transparent = ae < 0.99;
     // winds
-    const aw = this.ease("winds", look.winds.a, dt); { const uq = this.qWind.material.uniforms; this.qWind.visible = aw > 0.01 && this.star.visible; uq.uAlpha.value = aw * qa; uq.uT.value = c.flowT || 0; uq.uBase.value.setRGB(...base); uq.uCtr.value.copy(ctr); uq.uRadV.value = radV; uq.uLen.value = 1; }
+    const aw = this.ease("winds", look.winds.a, dt); { const uq = this.qWind.material.uniforms; this.qWind.visible = aw > 0.01 && this.star.visible; uq.uAlpha.value = aw * qaL; uq.uT.value = c.flowT || 0; uq.uBase.value.setRGB(...base); uq.uCtr.value.copy(ctr); uq.uRadV.value = radV; uq.uLen.value = 1; }
     // orbit rings (same scale) and comparison rings
     const want2 = {}; const labs = []; const inside = [], outside = []; for (const o of look.orbits) want2[o.name] = o.r; look.rings.forEach((r, i) => { want2["ring" + i] = r.r; });
-    for (const [name, o] of Object.entries(this.orbitObjs)) { const r = want2[name]; const a = this.ease("orb" + name, r != null && u(r) < 4 && u(r) > 0.04 ? 1 : 0, dt, 0.5); o.line.visible = a > 0.02; if (r != null) { o.r = r; } const rr = u(o.r || 1); o.line.scale.setScalar(rr); o.line.material.opacity = 0.85 * a; o.line.material.dashSize = 0.04 / Math.max(rr, 1e-6) * 0.6; o.line.material.gapSize = 0.03 / Math.max(rr, 1e-6) * 0.6;
+    for (const [name, o] of Object.entries(this.orbitObjs)) { const r = want2[name]; const a = this.ease("orb" + name, r != null && u(r) < (this.locked ? 400 : 4) && u(r) > 0.04 ? 1 : 0, dt, 0.5); o.line.visible = a > 0.02; if (r != null) { o.r = r; } const rr = u(o.r || 1); o.line.scale.setScalar(rr); o.line.material.opacity = 0.85 * a;
+      // dashes: a fixed size up to a ring of about 1 unit, then a fixed share of the ring (about 120 dashes), so a huge ring round a supergiant never shimmers
+      o.line.material.dashSize = Math.min(0.04 / Math.max(rr, 1e-6) * 0.6, 0.03); o.line.material.gapSize = Math.min(0.03 / Math.max(rr, 1e-6) * 0.6, 0.022);
       const ringLab = name.startsWith("ring") ? (look.rings[+name.slice(4)] || {}).label : null; if (ringLab) this.scenes.setLabel(o.lab, ringLab);
       const show = o.line.visible && a > 0.5; o.rr = rr; if (!name.startsWith("ring")) { o.lab.visible = false; if (show) (rr < drawn ? inside : outside).push(name); continue; }
       o.lab.visible = show; if (show) labs.push({ o, rr }); }
@@ -1067,6 +1161,42 @@ export class LifeWorld {
     if (!this.neb.g.visible) this.wdlab.visible = false;   // the white dwarf note goes with the nebula
     for (const j of this.proto.jets) if (j.scale.y > 400 || j.scale.y < 1e-4) j.visible = false;
     this.radius = clamp(u(look.hero), 0.2, 1); const by = Math.min(Math.max(drawn * 1.04, look.band === "wide" ? 0.5 : 0) + 0.07, 0.62); this.barAt = c.phone ? [-0.34, -0.47] : [0, -by]; this.barMax = c.phone ? 0.24 : 0.3;   // phone: the bar sits in the free lower-left corner of the strip, off the star   // the bar always sits inside the scene region, so it never goes under a card
+    if (this.locked) this.panelInfo(look, sceneKey, R, drawn, inside, outside, c);
     this.chips = chips; this.strokes = 0; this.fresh = false;
+  }
+  /** The locked regime's frame target, held for the whole stage (cloud and compact) or for every star stage (star). */
+  lockTarget(regime, sceneKey, look, v, c, K) {
+    if (regime === "star") return lockedFrame("star");
+    const tg = (c.st && c.st.toggles) || {}; const key = [regime, sceneKey, c.st && c.st.mass, v.stage.id, tg.scope ? 1 : 0, Math.round(K * 100)].join("|");
+    if (this.lockKey !== key || this.lockL == null) {
+      let hero;
+      if (regime === "compact") hero = compactHero(look, sceneKey);
+      else { const m = c.st && c.st.mass, st = c.st || {}; hero = Math.max(look.hero, lookFor({ ...v, t: 0 }, m, st, { locked: true }).hero, lookFor({ ...v, t: 1 }, m, st, { locked: true }).hero); }   // the stage's largest extent
+      this.lockKey = key; this.lockL = lockedFrame(regime, hero, K);
+    }
+    return this.lockL;
+  }
+  /** Every word that used to float in 3D now goes to the panel (Dimitry, Dec 2026): the regime, the true size, the orbit note
+   *  and the remnant notes. The floating plates are hidden in the locked journey; COMPARE keeps its own labels. */
+  panelInfo(look, sceneKey, R, drawn, inside, outside, c) {
+    for (const o of [this.wdlab, this.pulsar.remlab, ...this.orbRows, ...Object.values(this.orbitObjs).map((x) => x.lab)]) o.visible = false;
+    const regime = this.regime, xr = !!c.xr, Rf = this.Rf; let head, size = "", notes = [];
+    if (regime === "star") head = xr ? `${SCALE.star.name}: 1 Sun = ${Math.round(STAR_M_PER_SUN * 200)} cm across, locked` : `${SCALE.star.name}: locked, so the star really grows and shrinks`;
+    else if (regime === "compact") { const mag = SCALE.star.rf / Rf; head = `${SCALE.compact.name}: magnified ${about(mag, 2)} times compared with Star scale, locked`; }
+    else head = `${SCALE.cloud.name}: locked for this stage, ` + (xr ? `1 m here = about ${lenText(Rf / XR_UNIT_M)}` : `the view is about ${lenText(2 * Rf)} across`);
+    const S = look.star;
+    if (sceneKey === "wd") size = `White dwarf: ${radiusText(R).replace("about", "radius about")}, about ${lenText(2 * R)} across (about Earth's size)`;
+    else if (sceneKey === "ns") size = `Neutron star: about ${lenText(2 * SIZES.ns)} across`;
+    else if (sceneKey === "bh") size = `Black hole: event horizon about ${lenText(2 * look.bh.rs)} across`;
+    else if (sceneKey === "nebula") size = `Planetary nebula: about ${lenText(2 * look.nebula.r)} across`;
+    else if (sceneKey === "supernova") size = `Supernova shell: about ${lenText(2 * look.sn.r)} across`;
+    else if (sceneKey === "disk") size = `Disk: about ${lenText(2 * look.disk.r)} across`;
+    else if (sceneKey === "cloud" || sceneKey === "collapse") size = `Cloud: about ${lenText(2 * look.cloud.r)} across`;
+    else if (S.on) size = `Radius: ${radiusText(S.R)}` + (xr ? `, ${acrossHere(drawn * 2 * XR_UNIT_M)} across here` : "");
+    const on = orbitNote(R, inside, outside); if (on) notes.push(on);
+    look.rings.forEach((r, i) => { const o = this.orbitObjs["ring" + i]; if (o && o.line.visible) notes.push(`Dashed ring: ${r.label}.`); });
+    if (this.neb.g.visible && (this.fade.neb || 0) > 0.5 && (this.fade.star || 0) > 0.5) notes.push(`${WD_NOTE[0]}: ${WD_NOTE[1]}.`);
+    if (this.pulsar.rem.visible) notes.push(`${NS_REMNANT[0]} (upper left): ${NS_REMNANT[1]}.`);
+    this.info = { regime, head, size, notes };
   }
 }

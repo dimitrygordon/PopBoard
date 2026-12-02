@@ -84,6 +84,7 @@ export function uiModel(flow, x = {}) {
   if (v.hideDotNote) M.chips.push(v.hideDotNote);
   if (s.dashed && st.mass === "0.2") M.chips.push("Predicted: no red dwarf has lived long enough to do this.");
   if (st.mass === "40" && v.fork) M.chips.push("40 Suns: models differ from here");
+  if (x.sceneInfo && x.sceneInfo.head) M.scale = { ...x.sceneInfo, notes: [...(x.sceneInfo.notes || [])] };   // the scale card (regime, true size, orbit and remnant notes)
   if (x.zoom) M.chips.unshift(x.zoom);
   if (x.skip) M.chips.unshift(x.skip);
   // K and C actions
