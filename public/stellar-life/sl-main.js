@@ -9,7 +9,7 @@ import { createFlow } from "./sl-flow.js";
 import { drawHR, plotRect, fromXY, VIEWS } from "./sl-hr.js";
 import { Scenes, scaleBar, zoomText, KM } from "./sl-scenes.js";
 import { ONION } from "./sl-strokes.js";
-import { LifeWorld } from "./sl-world.js";
+import { LifeWorld, XR_UNIT_M } from "./sl-world.js";
 import { Lanes, SHELF } from "./sl-lanes.js";
 import { uiModel, MASS_TEFF, SPEEDS, PRESETS, GALLERY_TITLE, PIN_TITLE } from "./sl-ui.js";
 import { ZONES, cardComplete, FRAME_WORDS, TICKET, logPos, LOGCLOCK, COMPARE_TEXT } from "./sl-compare.js";
@@ -41,6 +41,7 @@ const uni = {
 const scenes = new Scenes(THREE, uni);
 const bg = scenes.background(); world.add(bg.root);
 const life = new LifeWorld(THREE, uni, scenes);   // the whole life: one world, never swapped between stages
+life.locked = true;   // Dimitry (Dec 2026): three locked scale regimes, no auto-zoom inside one, and no floating text over the model (it is all on the panel)
 
 // help level (teaching spec T6): 0 by default; ?help=1 or ?help=2 (level 2 only from the URL, e.g. a QR code); ?lock=1 locks it
 const helpQ = Math.max(0, Math.min(2, parseInt(q.get("help") || "0", 10) || 0));
@@ -166,7 +167,7 @@ function renderUI(M) {
   $("slWidgets").innerHTML = (M.widgets || []).filter((w) => w.kind !== "logclock").map(widgetHTML).join("");
   const dock = $("slDock"); if (dock) { dock.innerHTML = docked.map(widgetHTML).join(""); dock.hidden = !docked.length; }
   $("slReadouts").innerHTML = (M.readouts || []).map(([k, v]) => `<div class="sl-ro"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("");
-  $("slChips").innerHTML = (M.chips || []).map((c) => `<div class="sl-chip">${esc(c)}</div>`).join("");
+  $("slChips").innerHTML = scaleHTML(M.scale) + (M.chips || []).map((c) => `<div class="sl-chip">${esc(c)}</div>`).join("");
   $("slCredit").textContent = M.credit || ""; $("slCredit").hidden = !M.credit;
   // the controls (with the timeline) are rebuilt only when they change, so a drag on the scrub bar is never interrupted
   const tlk = M.timeline ? { ...M.timeline, T: 0 } : null; const ck = JSON.stringify([tlk, M.toggles, M.buttons]);
@@ -178,6 +179,8 @@ function renderUI(M) {
   const tb = $("slTimebar"); if (tb) tb.addEventListener("input", () => { flow.st.timebar = +tb.value; hrDirty = true; });
   resizeSoon();
 }
+/** The scale card: the locked regime, the true size and the notes that used to float over the model. */
+function scaleHTML(S) { if (!S || !S.head) return ""; return `<div class="sl-scale" data-regime="${esc(S.regime || "")}"><b>${esc(S.head)}</b>${S.size ? `<span>${esc(S.size)}</span>` : ""}${(S.notes || []).map((n) => `<span class="sl-scale-note">${esc(n)}</span>`).join("")}</div>`; }
 /** The life timeline: one scrub bar for the whole life, stage ticks along it, not to scale in time (teaching spec T10). */
 let scrubbing = false, ctlKey = "";
 function timelineHTML(tl) {
@@ -589,7 +592,7 @@ function frame(now) {
     if (!placed) { const d = new THREE.Vector3(0, 0, -1).applyQuaternion(xc.getWorldQuaternion(wq)); const yaw = Math.atan2(-d.x, -d.z); xrPlace.pos.set(tmp.x - Math.sin(yaw) * XR_STAGE.dist, Math.max(1.2, tmp.y) - XR_STAGE.dist * Math.tan(XR_STAGE.downDeg * D2R), tmp.z - Math.cos(yaw) * XR_STAGE.dist); xrPlace.yaw = yaw; placed = true; }
     xrPanelFrame(xc);
     // the life world is a fixed size in the room (0.9 m per frame unit): the dolly scales the star world, so the room, horizon and panel stay still
-    const dist = sc ? sc.camDist : 80; world.scale.setScalar(sc === life ? 0.9 : 1.9 / dist); world.position.copy(xrPlace.pos); world.rotation.set(0, xrPlace.yaw || 0, 0);
+    const dist = sc ? sc.camDist : 80; world.scale.setScalar(sc === life ? XR_UNIT_M : 1.9 / dist); world.position.copy(xrPlace.pos); world.rotation.set(0, xrPlace.yaw || 0, 0);
   } else {
     const fit = layout.phone ? Math.max(1.15, 0.95 / Math.max(0.3, camera.aspect)) : camera.aspect < 1.2 ? 1.2 : 1;   // portrait: fit the scene across the narrow width
     // style B framing: scenes with a fit (radius in world units and its share of the frame height in Leo's 1080 px frames)
@@ -608,7 +611,7 @@ function frame(now) {
   uni.uCamLocal.value.copy(camLocal); uni.uCosElev.value = Math.max(0.25, Math.hypot(camLocal.x, camLocal.z) / (camLocal.length() || 1));
   bg.root.position.copy(camLocal);   // the sky stays at infinity
   const extra = {};
-  if (sc) sc.update({ frameK: presenting || layout.phone ? 1 : Math.min(1, (layout.h / 2) / Math.max(1, lifePpu)), ppu: presenting ? 320 : lifePpu, worldScale: world.scale.x, xr: presenting, v, st: flow.st, help: flow.st.help, calm, now: performance.now(), time: clock, dt: sdt, flowT: flowS, flowSmooth: flowT, camLocal, camQuatLocal: qL, extra, phone: layout.phone && !presenting, lam: presenting ? 1 : viewLam, halfH: presenting ? (sc ? sc.camDist * 0.45 : 20) : viewHalfH });
+  if (sc) sc.update({ frameK: presenting || layout.phone ? 1 : Math.min(1, (layout.h / 2) / Math.max(1, lifePpu)), ppu: presenting ? 320 : lifePpu, worldScale: world.scale.x, xr: presenting, v, st: flow.st, help: flow.st.help, calm, now: performance.now(), time: clock, dt: sdt, flowT: flowS, flowSmooth: flowT, camLocal, camQuatLocal: qL, extra, phone: layout.phone && !presenting, lam: presenting ? 1 : viewLam, eyeRef: presenting ? { h: XR_STAGE.dist / XR_UNIT_M, y: XR_STAGE.dist * Math.tan(XR_STAGE.downDeg * D2R) / XR_UNIT_M } : null, halfH: presenting ? (sc ? sc.camDist * 0.45 : 20) : viewHalfH });
   else { const ph = layout.phone && !presenting; let tanH = Math.tan(camera.fov * Math.PI / 360), vpH = layout.h;
     if (presenting) { const sub = cam.cameras && cam.cameras[0]; vpH = sub && sub.viewport ? sub.viewport.w : 1800; tanH = sub ? 1 / sub.projectionMatrix.elements[5] : 1; }
     hubFrame(cam, ph, presenting, tanH, vpH, dt, qL);
@@ -617,9 +620,9 @@ function frame(now) {
   // scale bar and zoom labels (labelled zoom changes, never a fake scale)
   const km = sc && sc.kmPerUnit ? sc.kmPerUnit() : null;
   // lastKm is the scale of the last label (or of the scene's start), so slow drifts add up and small steps never label
-  if (km && lastKm) { const t = zoomText(lastKm, km); if (t) { transient.zoom = t; transient.zoomUntil = clock + 4; uiDirty = true; lastKm = km; } }
+  if (km && lastKm) { let t = zoomText(lastKm, km); if (t && sc === life) t = t.replace("Watch the scale bar.", "The new scale is on the panel."); if (t) { transient.zoom = t; transient.zoomUntil = clock + 4; uiDirty = true; lastKm = km; } }
   if (km && !lastKm) lastKm = km;
-  const bar = km ? scaleBar(km, sc.barMax || (sc.radius || 10) * 0.8) : null; sbar.visible = !!bar && !(sc && (sc.kind === "twopaths"));
+  const bar = km ? scaleBar(km, sc.barMax || (sc.radius || 10) * 0.8) : null; sbar.visible = !!bar && sc !== life && !(sc && (sc.kind === "twopaths"));   // the journey has no floating scale bar: the scale is on the panel
   { const want = sc === life ? 0.042 : 1.4; if (sbarLab.userData.size !== want) { sbarLab.userData.size = want; sbarLab.userData.text = null; } }
   const tick = sc === life ? 0.035 : Math.max(0.6 * viewLam, ((sc && sc.radius) || 10) * 0.05);
   if (bar) { sbarBody.scale.set(bar.units, tick, 1); scenes.setLabel(sbarLab, bar.label); sbar.quaternion.copy(qL); sbar.position.copy((sc.barAt ? new THREE.Vector3(...sc.barAt, 0) : new THREE.Vector3(0, -((sc.radius || 10) * 1.3 + 4 * viewLam), 0)).applyQuaternion(qL)); sbarLab.position.set(0, -(sbarLab.scale.y * (sbarLab.userData.ph || 0.45) * 0.5 + tick * 0.5 + sbarLab.scale.y * 0.06), 0);   /* the label clears the bar at any label size */ }
@@ -629,7 +632,7 @@ function frame(now) {
   if (transient.skip && clock > transient.skipUntil) { transient.skip = null; uiDirty = true; }
   // UI
   if (flow.st.phase === "play" || uiDirty || cmpRunning()) {
-    const M = uiModel(flow, { lectern: presenting && panel.pose === "lectern", view: v || undefined, calm, zoom: transient.zoom, skip: transient.skip, sceneChips: sc && sc.chips, stageSpan: v ? stageSpan() : null });
+    const M = uiModel(flow, { lectern: presenting && panel.pose === "lectern", view: v || undefined, calm, zoom: transient.zoom, skip: transient.skip, sceneChips: sc && sc.chips, sceneInfo: sc === life ? life.info : null, stageSpan: v ? stageSpan() : null });
     if (M.masses) M.masses.forEach((m) => { const c = scenes.T && temperatureCss(m.teff); m.css = c; });
     if (!presenting) renderUI(M); else panel.draw(M, hrModel(v || {}), performance.now(), uiDirty);
     uiDirty = false; window.__stellarUI = M;
@@ -700,9 +703,17 @@ const stellarHook = {
   /** CSS px of the current star body's centre, plus the Teff the scene is drawing (for the hue check). */
   centerOf() {
     sceneRegion(cur); camera.updateMatrixWorld();   // a resize (screenshots fire one) resets the view offset until the next frame
-    const b = cur && cur.body ? cur.body : cur ? cur.root : hub; const p = b.getWorldPosition(new THREE.Vector3()).project(camera); const r = canvas.getBoundingClientRect();
+    const b = cur && cur.body ? cur.body : cur ? cur.root : hub; let wp = b.getWorldPosition(new THREE.Vector3()), rpx = null, mu = null; const r = canvas.getBoundingClientRect();
+    if (cur === life && life.star.visible) {   // the journey's star: the point of its surface nearest the camera (the disc centre when it fits; on a looming giant, the surface under the view)
+      life.star.updateMatrixWorld(); const c = life.star.getWorldPosition(new THREE.Vector3()), rw = life.star.getWorldScale(new THREE.Vector3()).x, cp = camera.getWorldPosition(new THREE.Vector3());
+      wp = c.clone().add(cp.clone().sub(c).normalize().multiplyScalar(rw * 0.999)); const a = c.clone().project(camera), e = c.clone().add(new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion).multiplyScalar(rw)).project(camera); rpx = Math.hypot((e.x - a.x) / 2 * r.width, (e.y - a.y) / 2 * r.height);
+      mu = 1; if (life.drop > 0 && wp.clone().project(camera).y < -0.93) {   // only when the face-on point is below the view   // a looming giant: the first surface point straight up from the bottom of the view, above the star's centre line
+        const sx = Math.max(-0.9, Math.min(0.9, a.x)); for (let ny = -0.93; ny < 0.9; ny += 0.02) { const pt = new THREE.Vector3(sx, ny, 0.5).unproject(camera), d = pt.sub(cp).normalize(), oc = cp.clone().sub(c), bq = oc.dot(d), disc = bq * bq - (oc.lengthSq() - rw * rw);
+          if (disc > 0 && -bq - Math.sqrt(disc) > 0) { wp = cp.clone().addScaledVector(d, -bq - Math.sqrt(disc)); break; } } }
+      mu = wp.clone().sub(c).normalize().dot(cp.clone().sub(wp).normalize()); }   // mu: the view angle there (1 face-on); limb darkening reddens an oblique look
+    const p = wp.project(camera);
     const v = flow && flow.st.screen === "stage" ? flow.view() : null; const row = v ? (v.cooling || v.row) : null;
-    return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height, teff: row ? Math.pow(10, row.logT) : null, radiusPx: cur && cur.radius ? cur.radius : null, scene: cur ? cur.kind : "hub" };
+    return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height, teff: row ? Math.pow(10, row.logT) : null, radiusPx: cur && cur.radius ? cur.radius : null, starPx: rpx, mu, scene: cur ? cur.kind : "hub" };
   },
 };
 /* manual (test) mode: the baked star textures are fetched first, so a headless check never samples a texture that has not arrived; live mode loads them one stage early */

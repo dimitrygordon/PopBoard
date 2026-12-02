@@ -69,12 +69,20 @@ with sync_playwright() as p:
                 counts[f"{m} {sid}"] = pg.evaluate("__stellar.info()")
                 if w == 1280 and (m, sid) in HUE:
                     c = pg.evaluate("__stellar.centerOf()"); im = Image.open(f).convert("RGB")
-                    px = [im.getpixel((int(c["x"]) + dx, int(c["y"]) + dy)) for dx in range(-4, 5, 2) for dy in range(-4, 5, 2)]
+                    # Dec 2026: locked Star scale, so a red dwarf is a few px across and a giant looms past the frame: centerOf gives the
+                    # star's surface point nearest the camera and its radius in px, and the sample grid stays inside the inner half of the disc
+                    st = 2 if (c.get("starPx") or 99) >= 16 else 1 if (c.get("starPx") or 99) >= 6 else 0
+                    px = [im.getpixel((min(im.width - 1, max(0, int(c["x"]) + dx)), min(im.height - 1, max(0, int(c["y"]) + dy)))) for dx in range(-2 * st, 2 * st + 1, max(1, st)) for dy in range(-2 * st, 2 * st + 1, max(1, st))]
                     rgb = [sum(q[k] for q in px) / len(px) for k in range(3)]
                     tint = pg.evaluate(f"import('/night-sky/ns-astro.js').then(m => m.temperatureToSRGB({c['teff']}).map(v => Math.round(Math.max(0, Math.min(1, v)) * 255)))")
+                    if (c.get("starPx") or 99) < 12: notes.append(f"hue {m} {sid}: skipped, the star is {c['starPx']:.1f} px across at the locked Star scale"); continue
                     res, fit = hue_residual(rgb, tint)
                     notes.append(f"hue {m} {sid}: Teff {c['teff']:.0f} K, centre rgb {[round(v) for v in rgb]}, temperatureToSRGB {tint}, residual {res:.3f}")
-                    check(res < 0.06, f"{m} {sid}: centre colour lies on the temperatureToSRGB({c['teff']:.0f} K) hue plus white (residual {res:.3f})")
+                    # a looming giant is only seen obliquely (mu < 0.8 at the bottom of the view), where the per-channel limb darkening
+                    # (LOOK-SPEC 3.2) dims and reddens it, so the hue must stay near the tint, not on it
+                    lim = 0.06 if (c.get("mu") or 1) >= 0.8 else 0.22
+                    if lim > 0.06: notes.append(f"hue {m} {sid}: oblique view, mu {c['mu']:.2f}, limit {lim}")
+                    check(res < lim, f"{m} {sid}: centre colour lies on the temperatureToSRGB({c['teff']:.0f} K) hue plus white (residual {res:.3f})")
         check(not errs, f"{tag}: no console errors ({errs[:3]})")
         ctx.close()
     # mocked WebXR: Enter VR visible and asks for immersive-vr with local-floor

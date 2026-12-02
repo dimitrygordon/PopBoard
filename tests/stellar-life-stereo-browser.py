@@ -1,7 +1,7 @@
 """Stellar Life Cycle VR: the glow shell, cutaway and quill gates must stay centred on the star in BOTH eyes.
 A headset draws an ArrayCamera (one camera per eye) from a head camera whose view matrix is one frame old, so a star centre
 turned into view space once per frame on the CPU lands about half an eye separation off the star in each eye and leaves a
-dark star-sized circle beside every star. This renders the Sun and a red supergiant through two eye cameras (headless
+dark star-sized circle beside every star. This renders the Sun and a 15 Sun main-sequence star through two eye cameras (headless
 Chromium, software GL) and checks the glow just outside the limb is the same on the left and right of the star.
 Usage: python3 stellar-life-stereo-browser.py [base_url] (default http://localhost:8765)."""
 import sys, math, io
@@ -51,8 +51,10 @@ with sync_playwright() as p:
     pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.goto(f"{BASE}/study-stellar-life.html?manual=1&shot=1"); pg.wait_for_function("window.__stellar && window.__stellar.flow", timeout=40000)
     pg.evaluate(PATCH, IPD)
-    for mass, sid, label in [("1", "S1", "the Sun"), ("15", "H2", "a red supergiant")]:
-        pg.evaluate(f"__stellar.goto('{mass}', '{sid}', 1.0)")
+    # Dec 2026: the locked Star scale makes the 15 Sun red supergiant (H2) a looming horizon with no round limb to sample, so the
+    # second star is the 15 Sun main-sequence star (H1), which is still framed whole
+    for mass, sid, t, label in [("1", "S1", 1.0, "the Sun"), ("15", "H1", 0.2, "a 15 Sun main-sequence star")]:
+        pg.evaluate(f"__stellar.goto('{mass}', '{sid}', {t})")
         for k in range(4): pg.evaluate(f"__stellar.renderAt({3 + k / 20})")
         g = pg.evaluate(GEOM); im = Image.open(io.BytesIO(pg.screenshot())).convert("RGB")
         l, r = ring(im, g, -1), ring(im, g, 1)
