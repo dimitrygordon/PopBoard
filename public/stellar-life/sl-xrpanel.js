@@ -17,6 +17,10 @@ export const PANEL_SPAWN = { dist: 1.0, below: 0.3, afterFrames: 3, leftDeg: 46,
 const FONT = (px, w = 600) => `${w} ${px}px Inter, -apple-system, system-ui, sans-serif`;
 /** Leo round 8: the smallest text on the gallery lectern, texture px. */
 export const LECTERN_PX = 56;
+/** Calm lines, then the two sound toggles (both off until the student turns them on). */
+export const soundToggles = (M) => [{ id: "calm", label: M.calm ? "Calm lines: on" : "Calm lines", on: !!M.calm },
+  { id: "narration", label: M.sound && M.sound.narration ? "Narration: on" : "Narration", on: !!(M.sound && M.sound.narration) },
+  { id: "music", label: M.sound && M.sound.music ? "Music: on" : "Music", on: !!(M.sound && M.sound.music) }];
 export const LECTERN_DOCK = 24;   // Leo round 9: px between the lectern text and the controls docked under it
 export const XRL = { pad: 40, hrH: 500, ctlTop: 1536 - 330, tlY: 1536 - 316, tlH: 56, togY: 1536 - 236, btnY: 1536 - 128, btnH: 88 };
 /** Word-wrap that never drops a word. measure(text) returns width in the current font. */
@@ -122,7 +126,7 @@ export class XRPanel {
     return this.idAtLocal(local);
   }
   draw(M, hrModel, now, force = false) {
-    const tl = M.timeline; const lect = this.pose === "lectern"; const key = JSON.stringify([lect, M.title, M.kicker, M.cards, M.cardIdx, M.question && M.question.key, M.buttons, M.toggles, M.chips, M.readouts, M.reveal, M.masses, M.pinPrompt, M.calm, M.scale, tl && Math.round(tl.T * 200), this.hover]);
+    const tl = M.timeline; const lect = this.pose === "lectern"; const key = JSON.stringify([lect, M.title, M.kicker, M.cards, M.cardIdx, M.question && M.question.key, M.buttons, M.toggles, M.chips, M.readouts, M.reveal, M.masses, M.pinPrompt, M.calm, M.sound, M.scale, tl && Math.round(tl.T * 200), this.hover]);
     if (!force && key === this.key && now - this.last < 200) return; if (!force && key === this.key && !(hrModel && hrModel.live)) return;
     this.key = key; this.last = now;
     if (lect) { this.drawShort(M); this.tex.needsUpdate = true; return; }
@@ -151,8 +155,10 @@ export class XRPanel {
     if (M.credit) wrap(M.credit, 26, "#8E95B8", 2);
     // the control band, always at the bottom and never shared with content: timeline, toggles, buttons
     if (tl) this.timeline(tl);
-    let bx = P; const tgs = (M.toggles || []).concat([{ id: "calm", label: M.calm ? "Calm lines: on" : "Calm lines", on: !!M.calm }]);
-    for (const t of tgs) { g.font = FONT(32, 650); const w = Math.max(220, Math.min(420, g.measureText(t.label).width + 60)); if (bx + w > W - P) break; this.btn(t.id, t.label, bx, XRL.togY, w, 72, t.on); bx += w + 12; }
+    // one toggle row; the font shrinks (never below 24 px) so Narration and Music always fit beside the rest
+    let bx = P; const tgs = (M.toggles || []).concat(soundToggles(M)); let tpx = 32, ws = [];
+    for (; tpx >= 24; tpx -= 2) { g.font = FONT(tpx, 650); ws = tgs.map((t) => Math.max(tpx * 5, Math.min(420, g.measureText(t.label).width + tpx * 1.6))); if (ws.reduce((a, w) => a + w, 0) + 12 * (ws.length - 1) <= W - 2 * P) break; }
+    tgs.forEach((t, i) => { const w = ws[i]; if (bx + w > W - P) return; this.btn(t.id, t.label, bx, XRL.togY, w, 72, t.on, false, tpx); bx += w + 12; });
     bx = P; for (const b of M.buttons || []) { g.font = FONT(34, 650); const w = Math.max(170, Math.min(340, g.measureText(b.label).width + 56)); if (bx + w > W - P) break; this.btn(b.id, b.label, bx, XRL.btnY, w, XRL.btnH, !!b.primary, b.disabled); bx += w + 12; }
     this.tex.needsUpdate = true;
   }
@@ -161,7 +167,7 @@ export class XRPanel {
   drawShort(M) {
     const g = this.g, W = XRP.W, H = XRP.HC, P = XRL.pad, px = LECTERN_PX, bh = 96, gap = 12; g.clearRect(0, 0, W, XRP.H); this.hits = []; this.boxes = [];
     // Leo round 9: measure the control rows first, draw the text from the top, dock the controls right under it, then fit the card to that
-    const items = (M.toggles || []).concat([{ id: "calm", label: M.calm ? "Calm lines: on" : "Calm lines", on: !!M.calm }]).map((t) => ({ ...t, tog: true })).concat(M.buttons || []);
+    const items = (M.toggles || []).concat(soundToggles(M)).map((t) => ({ ...t, tog: true })).concat(M.buttons || []);
     g.font = FONT(px, 650); const rows = [[]]; let rw = 0;
     for (const it of items) { const w = Math.min(W - 2 * P, g.measureText(it.label).width + 64); if (rw && rw + gap + w > W - 2 * P) { rows.push([]); rw = 0; } rows[rows.length - 1].push({ it, w }); rw += (rw ? gap : 0) + w; }
     const ctlH = rows.length * bh + (rows.length - 1) * gap, limit = H - 28 - ctlH - LECTERN_DOCK; let y = 28;

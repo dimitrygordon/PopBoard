@@ -24,7 +24,7 @@ export const MASS_TEFF = { "0.2": 3229, "1": 5772, "3": 12368, "15": 31293, "40"
 
 export function uiModel(flow, x = {}) {
   const st = flow.st; const S = flow.S;
-  const M = { screen: st.screen, help: st.help, calm: !!x.calm, chips: [], buttons: [], toggles: [], readouts: [], widgets: [], reveal: [], cards: [], credit: "", question: null };
+  const M = { screen: st.screen, help: st.help, calm: !!x.calm, sound: { narration: !!(x.sound && x.sound.narration), music: !!(x.sound && x.sound.music) }, chips: [], buttons: [], toggles: [], readouts: [], widgets: [], reveal: [], cards: [], credit: "", question: null };
   if (st.screen === "hub") {
     M.kicker = st.runs.length ? `Runs so far: ${st.runs.map((m) => MASS_LABEL[m]).join(", ")}` : "Life of a star";
     M.title = st.predict ? "Pick a starting mass" : GALLERY_TITLE;

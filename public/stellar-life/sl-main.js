@@ -15,6 +15,7 @@ import { uiModel, MASS_TEFF, SPEEDS, PRESETS, GALLERY_TITLE, PIN_TITLE } from ".
 import { ZONES, cardComplete, FRAME_WORDS, TICKET, logPos, LOGCLOCK, COMPARE_TEXT } from "./sl-compare.js";
 import { XRPanel, XRP, panelInputAt, PANEL_SPAWN } from "./sl-xrpanel.js";
 import { temperatureToSRGB } from "../night-sky/ns-astro.js";
+import { createStellarAudio } from "./sl-audio.js";
 
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
@@ -294,6 +295,8 @@ function act(id) {
   else if (k === "card-") st.cardIdx = Math.max(0, st.cardIdx - 1);
   else if (k === "optional") st.optionalShown[rest] = true;
   else if (k === "calm") setCalm(!calm);
+  else if (k === "narration") setNarration(!sound.state.narration);
+  else if (k === "music") setMusic(!sound.state.music);
   else if (k === "help") { const h = (st.help + 1) % 2; flow.setHelp(h); }
   uiDirty = true; hrDirty = true;
 }
@@ -303,6 +306,18 @@ let calm = calm0;
 function setCalm(on) { calm = !!on; uni.uBoil.value = on ? 0 : 1; uni.uBreath.value = on ? 0 : 1; const b = $("slCalm"); if (b) { b.setAttribute("aria-pressed", on ? "true" : "false"); b.classList.toggle("on", on); } uiDirty = true; }
 if ($("slCalm")) $("slCalm").addEventListener("click", () => setCalm(!calm));
 setCalm(calm);
+// ---------------- Narration and Music (both off until the student turns them on; sl-audio.js) ----------------
+const sound = createStellarAudio({ base: new URL("./audio/", import.meta.url).href });
+function syncSound() {
+  for (const [id, on, name] of [["slNarr", sound.state.narration, "Narration"], ["slMusic", sound.state.music, "Music"]]) { const b = $(id); if (b) { b.setAttribute("aria-pressed", on ? "true" : "false"); b.classList.toggle("on", on); b.textContent = on ? `${name}: on` : name; } }
+  uiDirty = true;
+}
+function setNarration(on) { sound.setNarration(on); syncSound(); }
+function setMusic(on) { sound.setMusic(on); syncSound(); }
+if ($("slNarr")) $("slNarr").addEventListener("click", () => setNarration(!sound.state.narration));
+if ($("slMusic")) $("slMusic").addEventListener("click", () => setMusic(!sound.state.music));
+addEventListener("pointerdown", () => sound.unlock(), { passive: true });
+syncSound();
 const helpBtn = $("slHelp");
 function syncHelp() { if (!helpBtn || !flow) return; helpBtn.textContent = flow.st.help >= 2 ? "Numbers: level 2" : flow.st.help ? "Numbers: on" : "Numbers: off"; helpBtn.setAttribute("aria-pressed", flow.st.help ? "true" : "false"); helpBtn.disabled = flow.st.lockHelp || flow.st.help >= 2; }
 if (helpBtn) helpBtn.addEventListener("click", () => { act("help"); syncHelp(); });
@@ -582,6 +597,8 @@ function frame(now) {
   uni.uBoilT.value = boilT; uni.uFlowT.value = flowS; uni.uBreathT.value = flowS;
   if (!flow) { renderer.render(scene, camera); return; }
   const before = flow.st.phase; flow.tick(sdt); if (flow.st.phase !== before) uiDirty = true;
+  { const fs = flow.st, stg = fs.screen === "stage" ? flow.stage() : null;
+    sound.update({ screen: fs.screen, stage: stg, next: stg ? fs.stages[fs.si + 1] : null, t: fs.t, speed: fs.speed || 1, playing: !!fs.playing, phase: fs.phase, holding: fs.hold > 0, calm }); }
   if (flow.st.screen === "compare") { const s0 = flow.cmp.c.step; flow.cmp.tick(sdt); if (flow.cmp.c.step !== s0) { uiDirty = hrDirty = true; if (flow.cmp.c.step === "done") flow.compareDone(); } }
   const v = flow.st.screen === "stage" ? flow.view() : null;
   const sc = sceneFor(v); showScene(sc);
@@ -634,7 +651,7 @@ function frame(now) {
   if (transient.skip && clock > transient.skipUntil) { transient.skip = null; uiDirty = true; }
   // UI
   if (flow.st.phase === "play" || uiDirty || cmpRunning()) {
-    const M = uiModel(flow, { lectern: presenting && panel.pose === "lectern", view: v || undefined, calm, zoom: transient.zoom, skip: transient.skip, sceneChips: sc && sc.chips, sceneInfo: sc === life ? life.info : null, stageSpan: v ? stageSpan() : null });
+    const M = uiModel(flow, { lectern: presenting && panel.pose === "lectern", view: v || undefined, calm, sound: sound.state, zoom: transient.zoom, skip: transient.skip, sceneChips: sc && sc.chips, sceneInfo: sc === life ? life.info : null, stageSpan: v ? stageSpan() : null });
     if (M.masses) M.masses.forEach((m) => { const c = scenes.T && temperatureCss(m.teff); m.css = c; });
     if (!presenting) renderUI(M); else panel.draw(M, hrModel(v || {}), performance.now(), uiDirty);
     uiDirty = false; window.__stellarUI = M;
@@ -667,7 +684,7 @@ checkXr(); resize(); boot();
 // ---------------- test hook (headless checks; no effect on students) ----------------
 const stellarHook = {
   THREE_REVISION: THREE.REVISION,
-  get flow() { return flow; }, get camera() { return camera; }, act, setCalm, view, scenes, uni, life, lanes,
+  get flow() { return flow; }, get camera() { return camera; }, act, setCalm, setNarration, setMusic, get sound() { return sound; }, view, scenes, uni, life, lanes,
   /** Jump straight to a stage (by id) of a mass at fraction t, answering any predictions with the first choice. */
   goto(mass, id, t = 1, opts = {}) {
     flow.toHub(); flow.st.skipFormation = false; flow.pickMass(mass); flow.answerHub("white dwarf"); [[3.74, 0.3], [3.56, 2.6], [4.45, -2.2]].forEach(([logT, logL]) => flow.addPin({ logT, logL })); flow.start();
