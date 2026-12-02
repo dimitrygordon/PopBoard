@@ -419,15 +419,15 @@ test("panel: grab by the handle only, move it, it faces you, hit-tests follow it
   const mh = aimAt(handleWorld(panel), head); const sg = panelInputAt(panel, mh.origin, mh.dir, null, "select"); assert.equal(sg.grab, true); assert.equal(sg.click, undefined);
 });
 
-test("panel is WORLD-LOCKED: it spawns once front and centre inside the view, then never moves with the head", () => {
+test("panel is WORLD-LOCKED: it spawns once off to the left of the star, inside the view when looked at, then never moves with the head", () => {
   const panel = new XRPanel(THREE); panel.reset(); assert.equal(panel.mesh.visible, false);
   // the first frames carry no real pose yet (origin, identity): no spawn there
   panel.frame(ZERO, new THREE.Quaternion()); panel.frame(ZERO, new THREE.Quaternion()); assert.equal(panel.spawned, false, "waits for the real viewer pose");
   const head = new THREE.Vector3(0.4, 1.62, -0.3), q = yawQ(0.7, -0.1); spawnAt(panel, head, q); assert.ok(panel.spawned && panel.mesh.visible);
   const d = panel.mesh.position.clone().sub(head); const flat = Math.hypot(d.x, d.z);
   assert.ok(flat >= 0.9 && flat <= 1.1, "0.9 to 1.1 m ahead: " + flat); assert.ok(d.y < 0 && d.y > -0.5, "slightly below eye level: " + d.y);
-  // inside a Quest-like view frustum (about 90 degrees vertical), all four corners
-  const cam = new THREE.PerspectiveCamera(90, 1, 0.05, 100); cam.position.copy(head); cam.quaternion.copy(q); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
+  // inside a Quest-like view frustum (about 90 degrees vertical) once the viewer turns to look at it (it opens off to the left), all four corners
+  const cam = new THREE.PerspectiveCamera(90, 1, 0.05, 100); cam.position.copy(head); cam.quaternion.copy(yawQ(0.7 + PANEL_SPAWN.leftDeg * Math.PI / 180, -0.1)); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
   panel.mesh.updateMatrixWorld(); const hw = XRP.M / 2, hh = HM / 2;
   for (const [x, y] of [[-hw, -hh], [hw, -hh], [-hw, hh], [hw, hh], [0, 0]]) { const p = panel.mesh.localToWorld(new THREE.Vector3(x, y, 0)).project(cam); assert.ok(Math.abs(p.x) <= 1 && Math.abs(p.y) <= 1 && p.z < 1, `corner ${x},${y} in view: ${p.x.toFixed(2)},${p.y.toFixed(2)}`); }
   assert.ok(faceDot(panel, head) > 0.95, "faces the student at spawn");
@@ -441,10 +441,32 @@ test("panel is WORLD-LOCKED: it spawns once front and centre inside the view, th
   for (let i = 0; i < 120; i++) panel.frame(new THREE.Vector3(i * 0.01, 1.6, 0), yawQ(-i * 0.05)); assert.ok(panel.mesh.position.distanceTo(pos1) < 1e-9, "pinned after release");
   assert.ok(faceDot(panel, head2) > 0.95, "faces the student after release");
   // bring panel here (left thumbstick press): front and centre of the current pose
-  const head3 = new THREE.Vector3(2, 1.5, 2), q3 = yawQ(Math.PI); panel.bringHere(head3, q3); const d3 = panel.mesh.position.clone().sub(head3);
+  const head3 = new THREE.Vector3(2, 1.5, 2), q3 = yawQ(Math.PI); panel.bringHere(head3, q3, true); const d3 = panel.mesh.position.clone().sub(head3);
   const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(q3); assert.ok(Math.abs(Math.hypot(d3.x, d3.z) - PANEL_SPAWN.dist) < 1e-6 && d3.x * fwd.x + d3.z * fwd.z > 0.9, "brought in front of the new pose");
   const main = read("stellar-life/sl-main.js"); assert.ok(!/panel\.place\(|captureOffset|defaultPose/.test(main + read("stellar-life/sl-xrpanel.js")), "no head-follow code from Gravity Force"); assert.match(main, /buttons\[3\]/, "left thumbstick press is wired");
 });
+test("Dimitry: a star opens with the control panel off to the left (not blocking the star) and the stage sitting below eye level; the panel can still be grabbed and recentred", () => {
+  const D = 180 / Math.PI, main = read("stellar-life/sl-main.js");
+  for (const [eye, yaw] of [[1.6, 0], [1.2, 0], [1.6, 1.1], [1.5, -2.4]]) {   // standing, seated, and a viewer who is facing some other way
+    const head = new THREE.Vector3(0.4, eye, -0.3), hq = yawQ(yaw), p = new XRPanel(THREE); p.pose = "journey"; p.bringHere(head, hq);
+    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(hq); fwd.y = 0; fwd.normalize(); const d = p.mesh.position.clone().sub(head); const left = new THREE.Vector3(0, 1, 0).cross(fwd);   // +Y x forward = the viewer's left
+    const az = Math.atan2(d.dot(left), d.dot(fwd)) * D, hd = Math.hypot(d.x, d.z);
+    assert.ok(Math.abs(az - PANEL_SPAWN.leftDeg) < 1e-6 && az > 30, `the panel opens ${PANEL_SPAWN.leftDeg} deg to the viewer's left, got ${az.toFixed(1)}`);
+    assert.ok(Math.abs(hd - PANEL_SPAWN.dist) < 1e-6 && Math.abs(head.y - p.mesh.position.y - PANEL_SPAWN.below) < 1e-6, "still 1.0 m out and a little below the eyes");
+    assert.ok(new THREE.Vector3(0, 0, 1).applyQuaternion(p.mesh.quaternion).dot(head.clone().sub(p.mesh.position).normalize()) > 0.99, "turned in to face the viewer");
+    // the star stage floats 2.3 m ahead and about 0.9 m per frame unit wide: its edge is atan(0.9 / 2.3) = 21 deg off the line of sight, so the panel's near edge must sit beyond that
+    const near = az - Math.atan2(XRP.M / 2, PANEL_SPAWN.dist) * D; assert.ok(near > 17, `the panel's near edge is ${near.toFixed(1)} deg off ahead, clear of the star and its scale label`);
+    const q = new XRPanel(THREE); q.pose = "journey"; q.bringHere(head, hq, true); const e = q.mesh.position.clone().sub(head); assert.ok(Math.abs(Math.atan2(e.dot(left), e.dot(fwd))) < 1e-6, "bring panel here still puts it dead ahead");
+    p.pose = "journey"; for (let i = 0; i < 5; i++) p.frame(new THREE.Vector3(1, eye, 1), yawQ(yaw + 0.7)); assert.ok(p.mesh.position.distanceTo(head.clone().add(d)) < 1e-9, "world-locked after the spawn");
+  }
+  const lect = new XRPanel(THREE); lect.pose = "lectern"; const Lp = lect.spawnPose(new THREE.Vector3(0, 1.6, 0), new THREE.Quaternion()); assert.ok(Math.abs(Lp.pos.x) < 1e-9, "the gallery lectern stays centred under the shelf");
+  assert.match(main, /bringHere\(hp, hq, true\)/, "the left thumbstick recentres the panel dead ahead");
+  // stage height: downDeg below the eyes at dist, matching the 16 deg tilt the desktop view already has
+  const m = main.match(/const XR_STAGE = \{ dist: ([\d.]+), downDeg: ([\d.]+) \}/); assert.ok(m, "XR_STAGE is declared"); assert.equal(+m[2], 16); assert.equal(+m[1], 2.3);
+  assert.match(main, /Math\.max\(1\.2, tmp\.y\) - XR_STAGE\.dist \* Math\.tan\(XR_STAGE\.downDeg \* D2R\)/, "the stage is lowered by dist * tan(downDeg) from the eye");
+  assert.match(main, /const view = \{ yaw: 14 \* D2R, pitch: 16 \* D2R/, "desktop tilt is 16 deg");
+});
+
 
 test("panel: the timeline is a scrub target that reports a fraction", () => {
   const panel = makePanel(); const f = started("1"); answerAll(f); drawState(panel, f); const head = new THREE.Vector3(0, 1.6, 0); spawnAt(panel, head);

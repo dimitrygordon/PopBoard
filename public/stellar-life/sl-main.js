@@ -345,7 +345,9 @@ async function checkXr() {
   let ok = false; if (navigator.xr && navigator.xr.isSessionSupported) { try { ok = await navigator.xr.isSessionSupported("immersive-vr"); } catch { ok = false; } }
   if (vrBtn) vrBtn.hidden = !ok; if (vrNote) vrNote.hidden = ok;
 }
-const xrPlace = { pos: new THREE.Vector3(0, 1.45, -2.3) };
+// the stage floats dist metres ahead and sits downDeg below eye level, so the viewer looks down on it (the desktop view is also tilted 16 deg) and a disk reads as a disk, not an edge-on line
+const XR_STAGE = { dist: 2.3, downDeg: 16 };
+const xrPlace = { pos: new THREE.Vector3(0, 1.45 - 2.3 * Math.tan(16 * Math.PI / 180), -2.3) };
 function placeForXr(on) {
   if (!on) { world.scale.setScalar(1); world.position.set(0, 0, 0); world.quaternion.identity(); panel.mesh.visible = false; return; }
   placed = false; panel.reset();
@@ -419,7 +421,7 @@ function xrPanelFrame(xc) {
   if (!panel.frame(hp, hq)) return;   // waits a few frames for the real viewer pose, then spawns once; never follows the head
   // left thumbstick press: bring the panel back front and centre
   for (let i = 0; i < 2; i++) { const st = xin.ctrl[i]; const src = st && st.source; const gp = src && src.gamepad; const down = !!(src && src.handedness === "left" && gp && gp.buttons[3] && gp.buttons[3].pressed);
-    if (down && !stickWas[i] && !panelGrab) panel.bringHere(hp, hq); stickWas[i] = down; }
+    if (down && !stickWas[i] && !panelGrab) panel.bringHere(hp, hq, true); stickWas[i] = down; }
   updatePanelGrab(hp);
   pokePanel();
 }
@@ -557,10 +559,11 @@ function hubFrame(cam, ph, xr, tanH, vpH, dtReal, qFace) {
 
 // test hook only (?manual=1&xrsim=1): draw the headset layout from a fixed eye at 1.6 m with a 90 degree view, for review stills
 const xrSim = manual && q.get("xrsim") === "1";
-if (xrSim) { for (const k of ["centreDeg", "U", "sy"]) if (q.get("xr_" + k)) SHELF_XR[k] = +q.get("xr_" + k); for (const k of ["downDeg", "tiltDeg"]) if (q.get("xr_" + k)) PANEL_SPAWN.lectern[k] = +q.get("xr_" + k); }
+if (xrSim) { for (const k of ["centreDeg", "U", "sy"]) if (q.get("xr_" + k)) SHELF_XR[k] = +q.get("xr_" + k); for (const k of ["downDeg", "tiltDeg"]) if (q.get("xr_" + k)) PANEL_SPAWN.lectern[k] = +q.get("xr_" + k); if (q.get("xr_stageDown")) XR_STAGE.downDeg = +q.get("xr_stageDown"); if (q.get("xr_leftDeg")) PANEL_SPAWN.leftDeg = +q.get("xr_leftDeg"); }
 const SIM_EYE = xrSim && q.get("xr_eye") ? +q.get("xr_eye") : 1.6;   // test hook only: the sim eye height (1.2 m for a seated viewer)
+const SIM_FOV = xrSim && q.get("xr_fov") ? +q.get("xr_fov") : 90;   // test hook only: the sim view angle (a Quest eye sees about 100 deg)
 const SIM_PITCH = xrSim && q.get("xr_pitch") ? +q.get("xr_pitch") : 0;   // test hook only: look down this many degrees (review stills of the lectern)
-function simHead() { camera.clearViewOffset(); camera.fov = 90; camera.position.set(0, SIM_EYE, 0); camera.lookAt(0, SIM_EYE - 2.3 * Math.tan(SIM_PITCH * Math.PI / 180), -2.3); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); if (!simHead.on) { simHead.on = true; placeForXr(true); } return camera; }
+function simHead() { camera.clearViewOffset(); camera.fov = SIM_FOV; camera.position.set(0, SIM_EYE, 0); camera.lookAt(0, SIM_EYE - 2.3 * Math.tan(SIM_PITCH * Math.PI / 180), -2.3); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); if (!simHead.on) { simHead.on = true; placeForXr(true); } return camera; }
 // ---------------- frame loop ----------------
 const tmp = new THREE.Vector3(), camLocal = new THREE.Vector3(), qW = new THREE.Quaternion(), qL = new THREE.Quaternion(), wq = new THREE.Quaternion();
 const MOTION_FPS = 8;   /* the boil cadence (strokeVert: floor(uBoilT * 8)) */
@@ -583,7 +586,7 @@ function frame(now) {
   // XR placement: the scene floats about 2.3 m ahead at eye height, sized so the scene fills a comfortable view
   if (presenting) {
     const xc = xrSim ? simHead() : renderer.xr.getCamera(); xc.getWorldPosition(tmp);
-    if (!placed) { const d = new THREE.Vector3(0, 0, -1).applyQuaternion(xc.getWorldQuaternion(wq)); const yaw = Math.atan2(-d.x, -d.z); xrPlace.pos.set(tmp.x - Math.sin(yaw) * 2.3, Math.max(1.2, tmp.y), tmp.z - Math.cos(yaw) * 2.3); xrPlace.yaw = yaw; placed = true; }
+    if (!placed) { const d = new THREE.Vector3(0, 0, -1).applyQuaternion(xc.getWorldQuaternion(wq)); const yaw = Math.atan2(-d.x, -d.z); xrPlace.pos.set(tmp.x - Math.sin(yaw) * XR_STAGE.dist, Math.max(1.2, tmp.y) - XR_STAGE.dist * Math.tan(XR_STAGE.downDeg * D2R), tmp.z - Math.cos(yaw) * XR_STAGE.dist); xrPlace.yaw = yaw; placed = true; }
     xrPanelFrame(xc);
     // the life world is a fixed size in the room (0.9 m per frame unit): the dolly scales the star world, so the room, horizon and panel stay still
     const dist = sc ? sc.camDist : 80; world.scale.setScalar(sc === life ? 0.9 : 1.9 / dist); world.position.copy(xrPlace.pos); world.rotation.set(0, xrPlace.yaw || 0, 0);
