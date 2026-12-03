@@ -8,6 +8,8 @@
 // (tests/stellar-life-v2.test.mjs checks the boxes never overlap in every state).
 import { drawHR } from "./sl-hr.js";
 
+/** Least time between two unforced repaints of the headset panel texture (ms): about 3 per second while a life plays. */
+export const PANEL_REDRAW_MS = 330;
 export const XRP = { W: 1024, H: 1536, M: 0.8, HC: 922 };   // HC: the gallery lectern's height in texture px (Leo round 8: 60 percent, same width)   // texture px and panel width in metres (1280 px per metre, as Gravity Force)
 export const PANEL_SPAWN = { dist: 1.0, below: 0.3, afterFrames: 3, leftDeg: 46,   // journey: 1.0 m out, centre a little below the eyes, turned leftDeg to the viewer's left so a star opens unblocked (it still faces the viewer; a grab moves it anywhere)
   // Leo round 8, gallery lectern: the short panel (XRP.HC) placed for the viewer's own eye height. It aims for downDeg below the eyes at
@@ -128,7 +130,11 @@ export class XRPanel {
   draw(M, hrModel, now, force = false) {
     const tl = M.timeline; const lect = this.pose === "lectern"; const key = JSON.stringify([lect, M.title, M.kicker, M.cards, M.cardIdx, M.question && M.question.key, M.buttons, M.toggles, M.chips, M.readouts, M.reveal, M.masses, M.pinPrompt, M.calm, M.sound, M.scale, tl && Math.round(tl.T * 200), this.hover]);
     if (!force && key === this.key && now - this.last < 200) return; if (!force && key === this.key && !(hrModel && hrModel.live)) return;
-    this.key = key; this.last = now;
+    // Dec 2026 (Quest stutter): while a life plays, the readouts and timeline change on every 8 Hz motion step, and each redraw repaints
+    // this 1024 x 1536 canvas and re-uploads a 6 MB texture. Unforced changes repaint at most PANEL_REDRAW_MS apart; a hover change or
+    // a click (force) still repaints at once, so the panel never feels laggy to point at
+    if (!force && this.hover === this.hoverDrawn && now - this.last < PANEL_REDRAW_MS) return;
+    this.key = key; this.last = now; this.hoverDrawn = this.hover;
     if (lect) { this.drawShort(M); this.tex.needsUpdate = true; return; }
     const g = this.g, W = XRP.W, H = XRP.H, P = XRL.pad; g.clearRect(0, 0, W, H); this.hits = []; this.boxes = [];
     g.fillStyle = "rgba(10,13,32,0.92)"; g.beginPath(); g.roundRect ? g.roundRect(0, 0, W, H, 40) : g.rect(0, 0, W, H); g.fill();

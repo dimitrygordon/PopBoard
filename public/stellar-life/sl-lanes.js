@@ -18,6 +18,8 @@ export const LANES = Object.freeze([
 ]);
 /** D17 arrow ink: #8A5B3A at about 0.57 alpha on white composites to about #BCA28F; on the dark sky we draw the composite. */
 export const LANE_ARROW = Object.freeze({ ink: "#8A5B3A", inkAlpha: 0.57, color: "#BCA28F", flowPeriod: 3.5 });
+/** The shelf is drawn on the gallery (no scene yet) and while a picked lane flies in, never under a running life (Dec 2026 fix). */
+export const hubShown = (scene, flying) => !scene || !!flying;
 export const LANE_NOTE = "Sizes are relative within each lane, not to scale";
 export const SHELF = Object.freeze({ arcDeg: 15, tiltDeg: 8, widthFrac: 0.7, dim: 0.4, push: 0.05, phoneStarPx: 44, phoneRowPx: 300, phoneClearPx: 40, namePx: 24, vrNamePx: 56, flySec: 1.25, playAt: 0.8 });
 /** Long stage names wrap at the space nearest the middle, so neighbours never touch (display only; the words stay the same). */
