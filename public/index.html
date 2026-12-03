@@ -5,6 +5,28 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
   <meta name="color-scheme" content="light dark" />
   <meta name="theme-color" id="themeColorMeta" content="#f5f5f7" />
+  <script>
+    // Apply the saved (or default Astronomy) mode before paint so the first
+    // frame is not Light/Dark while app.js and astro-mode.js are still loading.
+    (function () {
+      try {
+        var root = document.documentElement;
+        var t = localStorage.getItem("theme");
+        var s = localStorage.getItem("skyMode");
+        if (!s && localStorage.getItem("astroMode") === "1") s = "weather";
+        if (s !== "weather" && s !== "astro" && s !== "off") s = "astro";
+        if (s === "weather" || s === "astro") {
+          root.setAttribute("data-theme", "dark");
+          root.setAttribute("data-astro", "");
+          root.setAttribute("data-sky", s);
+          var meta = document.getElementById("themeColorMeta");
+          if (meta) meta.setAttribute("content", "#0a0a0a");
+        } else if (t === "dark" || t === "light") {
+          root.setAttribute("data-theme", t);
+        }
+      } catch (e) {}
+    })();
+  </script>
   <title>PopBoard</title>
   <link rel="icon" type="image/png" sizes="any" href="/popboard-logo.png" />
   <link rel="shortcut icon" type="image/png" href="/popboard-logo.png" />
@@ -391,10 +413,10 @@
 <script type="module" src="app.js?v=20261102a"></script>
 <script defer src="ui-toast.js?v=20261021k"></script>
 <script defer src="ui-polish.js?v=20261021k"></script>
-<script defer src="login-sky.js?v=20261021k"></script>
+<script defer src="login-sky.js?v=20261129a"></script>
 <script type="module" src="study-portal.js?v=20261021j"></script>
 <script defer src="portal-moon.js?v=dv2"></script>
 <script defer src="login-alive.js?v=20261021k"></script>
-<script defer src="astro-mode.js?v=20261021k"></script>
+<script defer src="astro-mode.js?v=20261129a"></script>
 </body>
 </html>
