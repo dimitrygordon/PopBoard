@@ -80,8 +80,8 @@ test("narration follows the stage clock: t * dur, pause, scrub, restart, hold an
   assert.match(el.src, /audio\/F1\.mp3$/); assert.equal(made[1] && made[1].src.endsWith("F2.mp3"), true, "next clip preloaded");
   assert.equal(el.paused, false); assert.ok(Math.abs(el.currentTime - 4.5) < 1e-9, "9 s stage at t=0.5 is 4.5 s in");
   a.update(frame("F1", 0.5, { playing: false })); assert.equal(el.paused, true, "pause");
-  a.update(frame("F1", 0.2, { playing: false })); assert.ok(Math.abs(el.currentTime - 1.8) < 1e-9, "scrub while paused seeks");
-  a.update(frame("F1", 0.8)); assert.ok(Math.abs(el.currentTime - 7.2) < 1e-9, "scrub while playing seeks"); assert.equal(el.paused, false);
+  a.update(frame("F1", 0.2, { playing: false })); assert.ok(Math.abs(el.currentTime - 4.5) < 1e-9, "scrub while paused does not seek yet (Dec 2026: resume places it once)");
+  a.update(frame("F1", 0.8)); assert.ok(Math.abs(el.currentTime - 7.2) < 1e-9, "resume after a scrub seeks once to the new spot"); assert.equal(el.paused, false);
   a.update(frame("F1", 0, {})); assert.equal(el.currentTime, 0, "restart");
   a.update(frame("F1", 0.3, { holding: true })); assert.equal(el.paused, true, "the S7-style hold pauses the voice");
   a.update(frame("F2", 0.05)); assert.equal(el.paused, true); assert.equal(a.currentId, "F2");

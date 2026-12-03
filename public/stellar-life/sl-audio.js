@@ -15,6 +15,12 @@ export const SN_PEAK = Object.freeze({ H5: 0.06, V5: 0.1 });
 /** Beam sweeps per second: two beams on a rig turning PULSAR_SPIN (0.5 rev/s) or PULSAR_SPIN_CALM (0.05 rev/s) in sl-world. */
 export const PULSE_HZ = Object.freeze({ normal: 1.0, calm: 0.1 });
 
+/** Narration sync (Dec 2026): seek only to place a clip; a drift fix needs this much drift (s, times the speed) and this long between fixes. */
+export const DRIFT_MAX_S = 1.5, DRIFT_COOLDOWN_MS = 6000, SEEK_EPS_S = 0.25, STAGE_JUMP_S = 1.0;
+/** The light hall (seconds, feedback): three feedback delays instead of a long convolution impulse. */
+export const VERB_TAPS = Object.freeze([[0.137, 0.6], [0.191, 0.56], [0.263, 0.52]]);
+/** The score updates its sound settings this often (s), and only the ones that moved. */
+export const SCORE_STEP_S = 0.25, IDLE_SUSPEND_MS = 2500;
 export const clipUrl = (id, base = "audio/") => `${base}${id}.mp3`;
 /** Where the narration should be, in seconds into the clip, for stage progress t (0..1) of a stage lasting dur seconds at 1x. */
 export const narrationTarget = (stage, t) => Math.max(0, Math.min(1, t || 0)) * ((stage && stage.dur) || 10);
@@ -22,6 +28,7 @@ export const narrationTarget = (stage, t) => Math.max(0, Math.min(1, t || 0)) * 
 export function applyRate(el, speed) {
   const r = Math.max(0.25, Math.min(4, +speed || 1));
   if (!el) return r;
+  if (el._slRate === r) return r; el._slRate = r;
   if ("preservesPitch" in el || !("mozPreservesPitch" in el || "webkitPreservesPitch" in el)) el.preservesPitch = true;
   if ("mozPreservesPitch" in el) el.mozPreservesPitch = true;
   if ("webkitPreservesPitch" in el) el.webkitPreservesPitch = true;
@@ -124,48 +131,74 @@ export function createStellarAudio(o = {}) {
   const quietPlay = (el) => { try { const p = el.play(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* blocked or missing: stay quiet */ } };
   function stopNarration() { if (cur) { try { cur.pause(); } catch (e) { /* ignore */ } } speaking = false; }
 
+  // Dec 2026 (Quest: the voice cut in and out and repeated a phrase while the view stuttered): the old sync compared the clip
+  // with the stage clock on EVERY frame and seeked whenever they were 0.35 s apart. On the headset an <audio> seek takes 50 to 300 ms
+  // (currentTime does not move while it decodes), and any frame hitch slows the stage clock (its step is capped at 0.1 s) while the
+  // clip keeps playing in real time, so the drift tripped again and again: each seek replayed the same words and stalled the main
+  // thread, which caused the next hitch. Now the clip plays on its own at playbackRate = speed. It is placed (one seek) only when a
+  // clip starts, on a restart or scrub (resync, or the stage clock jumping), and on resume after a pause. If the picture hitches and
+  // the voice gets more than DRIFT_MAX_S ahead, the voice simply waits (pause, no seek) for the picture to catch up, so words are never
+  // replayed; if it falls that far behind, it skips ahead, never while a seek is running or it is buffering, and once per DRIFT_COOLDOWN_MS.
+  const nowMs = o.now || (() => (typeof performance !== "undefined" ? performance.now() : Date.now()));
+  let needSeek = true, wasRun = false, lastT = null, lastSeekAt = -Infinity, waiting = false;
+  api.seeks = 0;
+  function seekTo(el, target) { try { el.currentTime = target; api.seeks++; lastSeekAt = nowMs(); } catch (e) { /* not seekable yet: stays pending */ return false; } return true; }
+  /** A restart, scrub or stage jump: place the clip once on the next frame. */
+  api.resync = () => { needSeek = true; };
+
   function narrate(f) {
     const on = S.narration && f.screen === "stage" && f.stage;
-    if (!on) { stopNarration(); return; }
+    if (!on) { stopNarration(); wasRun = false; lastT = null; return; }
     const id = f.stage.id;
-    if (id !== curId) { stopNarration(); curId = id; cur = clip(id); if (f.next) clip(f.next.id); }
+    if (id !== curId) { stopNarration(); curId = id; cur = clip(id); if (f.next) clip(f.next.id); needSeek = true; wasRun = false; lastT = null; }
     if (!cur) return;
     const rate = applyRate(cur, f.speed), target = narrationTarget(f.stage, f.t), len = isFinite(cur.duration) && cur.duration > 0 ? cur.duration : Infinity;
+    const dur = (f.stage && f.stage.dur) || 10, t = Math.max(0, Math.min(1, f.t || 0));
+    if (lastT != null) { const jump = (t - lastT) * dur; if (jump < -SEEK_EPS_S || jump > STAGE_JUMP_S * Math.max(1, rate)) needSeek = true; }   // restart or scrub inside the stage
+    lastT = t;
     const run = f.playing && f.phase === "play" && !f.holding;
-    if (target >= len - 0.05) { if (!cur.paused) try { cur.pause(); } catch (e) { /* ignore */ } speaking = false; return; }
-    const drift = (cur.currentTime || 0) - target;
-    if (run) {
-      if (Math.abs(drift) > 0.35 * Math.max(1, rate) || cur.paused && Math.abs(drift) > 0.15) { try { cur.currentTime = target; } catch (e) { /* not seekable yet */ } }
-      if (cur.paused) quietPlay(cur);
-      speaking = true;
-    } else {
-      if (!cur.paused) try { cur.pause(); } catch (e) { /* ignore */ }
-      if (Math.abs(drift) > 0.15) { try { cur.currentTime = target; } catch (e) { /* ignore */ } }
-      speaking = false;
+    if (target >= len - 0.05) { if (!cur.paused) try { cur.pause(); } catch (e) { /* ignore */ } speaking = false; wasRun = run; return; }
+    if (!run) { if (!cur.paused) try { cur.pause(); } catch (e) { /* ignore */ } speaking = false; wasRun = false; return; }   // no seeking while paused: resume places it
+    if (!wasRun) needSeek = true;   // resume after a pause, a hold or a question
+    wasRun = true;
+    const drift = (cur.currentTime || 0) - target, ready = !cur.seeking && (cur.readyState == null || cur.readyState >= 1);
+    if (needSeek) { waiting = false; if (ready) { if (Math.abs(drift) > SEEK_EPS_S && !seekTo(cur, target)) return; needSeek = false; } }
+    else if (waiting || (!cur.seeking && drift > DRIFT_MAX_S * Math.max(1, rate))) {   // the voice is ahead (the picture hitched): wait for it, never replay words
+      waiting = drift > 0.05; if (waiting) { if (!cur.paused) try { cur.pause(); } catch (e) { /* ignore */ } speaking = false; return; }
     }
+    else if (!cur.seeking && !cur.paused && (cur.readyState == null || cur.readyState >= 3) && -drift > DRIFT_MAX_S * Math.max(1, rate) && nowMs() - lastSeekAt > DRIFT_COOLDOWN_MS) seekTo(cur, target);   // behind: skip ahead, rarely
+    if (cur.ended && !needSeek) { speaking = false; return; }   // the voice ran a touch ahead and finished: play() now would start it over from the top
+    if (cur.paused) quietPlay(cur);
+    speaking = true;
   }
 
   // ---- Web Audio score ----
-  let ctx = null, out = null, duck = null, filt = null, wet = null, conv = null, layer = null, layerKey = "", shim = null, subOsc = null, subG = null, tens = null, pulse = null, lastAt = -1;
+  let ctx = null, out = null, duck = null, filt = null, wet = null, verb = null, layer = null, layerKey = "", shim = null, subOsc = null, subG = null, tens = null, pulse = null, lastAt = -1;
   function ensureCtx() {
     if (ctx || !CtxImpl) return ctx;
     try {
       ctx = new CtxImpl();
       out = ctx.createGain(); out.gain.value = 0; duck = ctx.createGain(); duck.gain.value = 1;
       filt = ctx.createBiquadFilter(); filt.type = "lowpass"; filt.frequency.value = 900; filt.Q.value = 0.4;
-      conv = ctx.createConvolver(); conv.buffer = impulse(ctx, 4.5); wet = ctx.createGain(); wet.gain.value = 0.55;
+      verb = makeVerb(); wet = ctx.createGain(); wet.gain.value = 0.55;
       const dry = ctx.createGain(); dry.gain.value = 0.6;
-      filt.connect(dry); filt.connect(conv); conv.connect(wet); dry.connect(out); wet.connect(out); out.connect(duck); duck.connect(ctx.destination);
+      filt.connect(dry); filt.connect(verb.input); verb.output.connect(wet); dry.connect(out); wet.connect(out); out.connect(duck); duck.connect(ctx.destination);
       shim = makeShimmer(); subG = ctx.createGain(); subG.gain.value = 0; subG.connect(out); for (const [n, a] of [[26, 1], [38, 0.45]]) { subOsc = ctx.createOscillator(); subOsc.type = "sine"; subOsc.frequency.value = midiHz(n); const sa = ctx.createGain(); sa.gain.value = a; subOsc.connect(sa); sa.connect(subG); subOsc.start(); }   // D1 with a soft D2 so small speakers still feel it
       tens = ctx.createGain(); tens.gain.value = 0; const to = ctx.createOscillator(); to.type = "triangle"; to.frequency.value = midiHz(45); const tf = ctx.createBiquadFilter(); tf.type = "lowpass"; tf.frequency.value = 320; to.connect(tf); tf.connect(tens); tens.connect(filt); to.start(); tens._f = tf;
       pulse = makePulse();
     } catch (e) { ctx = null; }
     return ctx;
   }
-  function impulse(c, secs) {   // a soft, dark hall: decaying filtered noise, stereo
-    const n = Math.floor(c.sampleRate * secs), b = c.createBuffer(2, n, c.sampleRate);
-    for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); let lp = 0; for (let i = 0; i < n; i++) { lp += 0.25 * ((Math.random() * 2 - 1) - lp); d[i] = lp * Math.pow(1 - i / n, 3.2); } }
-    return b;
+  // Dec 2026 (Quest stutter): the hall was a ConvolverNode with a 4.5 s stereo impulse (about 430,000 samples per channel at 48 kHz),
+  // heavy for the headset's phone-class CPU on top of a 72 to 90 Hz render. Three short feedback delays through a dark low-pass
+  // give the same soft tail (about 2.5 s) for a tiny fraction of the work.
+  function makeVerb() {
+    const input = ctx.createGain(), output = ctx.createGain(); output.gain.value = 0.5;
+    for (const [sec, fb] of VERB_TAPS) {
+      const d = ctx.createDelay(1); d.delayTime.value = sec; const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 2000; const g = ctx.createGain(); g.gain.value = fb;
+      input.connect(d); d.connect(lp); lp.connect(g); g.connect(d); lp.connect(output);
+    }
+    return { input, output };
   }
   function makeLayer(chord) {   // each note: a sine and a soft triangle a few cents apart, slow independent swells
     const g = ctx.createGain(); g.gain.value = 0; g.connect(filt); const parts = [];
@@ -180,7 +213,7 @@ export function createStellarAudio(o = {}) {
   }
   function dropLayer(L, tc) { if (!L) return; const now = ctx.currentTime; L.g.gain.cancelScheduledValues(now); L.g.gain.setTargetAtTime(0, now, tc); setTimeout(() => { for (const p of L.parts) try { p.stop(); } catch (e) { /* ignore */ } try { L.g.disconnect(); } catch (e) { /* ignore */ } }, tc * 6000 + 200); }
   function makeShimmer() {   // airy high partials breathing in and out very slowly
-    const g = ctx.createGain(); g.gain.value = 0; const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 1500; g.connect(hp); hp.connect(conv);
+    const g = ctx.createGain(); g.gain.value = 0; const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 1500; g.connect(hp); hp.connect(verb.input);
     const parts = [];
     for (const [n, r] of [[D.A5, 0.031], [D.E5 + 12, 0.043], [D.Fs5 + 12, 0.027]]) { const o = ctx.createOscillator(); o.type = "sine"; o.frequency.value = midiHz(n); const a = ctx.createGain(); a.gain.value = 0.012; const l = ctx.createOscillator(); l.frequency.value = r; const lg = ctx.createGain(); lg.gain.value = 0.011; l.connect(lg); lg.connect(a.gain); o.connect(a); a.connect(g); o.start(); l.start(); l._base = r; parts.push(l); }
     return { g, lfos: parts };
@@ -191,31 +224,45 @@ export function createStellarAudio(o = {}) {
     return { g, lfo: l };
   }
 
+  // Dec 2026 (Quest stutter): the idle branch used to queue a new gain ramp on EVERY frame (72 to 90 a second) for as long as the
+  // context lived, and the active branch re-queued every setting 10 times a second whether it moved or not. Now a setting is only
+  // touched when it changes, the score steps SCORE_STEP_S apart, and a score that has been silent for IDLE_SUSPEND_MS suspends the
+  // audio context so its oscillators cost nothing while Music is off or the life is paused.
+  let idle = true, idleSince = 0;
+  const glide = (param, v, tc, now) => { if (param._v != null && Math.abs(v - param._v) <= Math.max(1e-4, Math.abs(v) * 0.01)) return; param._v = v; param.setTargetAtTime(v, now, tc); };
+  api.scoreRamps = 0;
   function score(f) {
     if (!ctx) return;
     const now = ctx.currentTime, speed = Math.max(0.5, Math.min(4, +f.speed || 1)), pace = Math.sqrt(speed);
     const active = S.music && f.screen === "stage" && f.stage && f.playing && f.phase === "play";
-    if (!active) { out.gain.setTargetAtTime(0, now, 0.8); return; }
-    if (now - lastAt < 0.1) return; lastAt = now;
+    if (!active) {
+      if (!idle) { idle = true; idleSince = nowMs(); out.gain._v = 0; out.gain.setTargetAtTime(0, now, 0.8); api.scoreRamps++; lastAt = -1; }
+      else if (ctx.state === "running" && ctx.suspend && nowMs() - idleSince > IDLE_SUSPEND_MS) ctx.suspend().catch(() => {});
+      return;
+    }
+    if (idle) { idle = false; if (ctx.state === "suspended" && ctx.resume) ctx.resume().catch(() => {}); }
+    if (lastAt >= 0 && now - lastAt < SCORE_STEP_S) return; lastAt = now;
     const m = musicState(f.stage, f.t, { calm: f.calm, formationIndex: f.formationIndex });
     const key = m.mood + ":" + m.chordIdx;
     const fade = 2.4 / pace;   // envelopes move faster at 2x or 4x, but pitches never bend
     if (key !== layerKey) { dropLayer(layer, fade); layer = makeLayer(m.chord); layer.g.gain.setTargetAtTime(1, now, fade); layerKey = key; }
-    out.gain.setTargetAtTime(MUSIC_LEVEL * m.level, now, m.peak > 0.05 ? 0.25 : 1.2 / pace);
-    filt.frequency.setTargetAtTime(m.cutoff, now, m.peak > 0.05 ? 0.3 : 1.5 / pace);
-    shim.g.gain.setTargetAtTime(m.shimmer, now, 1.5 / pace);
-    for (const l of shim.lfos) l.frequency.setTargetAtTime(l._base * pace, now, 1);
-    subG.gain.setTargetAtTime(m.sub * 0.9, now, m.sub > 0.1 ? 0.12 : 0.9);
-    tens.gain.setTargetAtTime(m.tension * 0.5, now, 0.4); tens._f.frequency.setTargetAtTime(260 + 500 * m.tension, now, 0.4);
-    pulse.lfo.frequency.setTargetAtTime(m.pulseHz || PULSE_HZ.normal, now, 0.2); pulse.g.gain.setTargetAtTime(m.pulseHz ? 0.05 : 0, now, 1.2);
-    duck.gain.setTargetAtTime(speaking && S.narration ? Math.pow(10, DUCK_DB / 20) : 1, now, 0.35);
+    const r0 = api.scoreRamps, g = (param, v, tc) => { const was = param._v; glide(param, v, tc, now); if (param._v !== was || was == null) api.scoreRamps++; };
+    g(out.gain, MUSIC_LEVEL * m.level, m.peak > 0.05 ? 0.25 : 1.2 / pace);
+    g(filt.frequency, m.cutoff, m.peak > 0.05 ? 0.3 : 1.5 / pace);
+    g(shim.g.gain, m.shimmer, 1.5 / pace);
+    for (const l of shim.lfos) g(l.frequency, l._base * pace, 1);
+    g(subG.gain, m.sub * 0.9, m.sub > 0.1 ? 0.12 : 0.9);
+    g(tens.gain, m.tension * 0.5, 0.4); g(tens._f.frequency, 260 + 500 * m.tension, 0.4);
+    g(pulse.lfo.frequency, m.pulseHz || PULSE_HZ.normal, 0.2); g(pulse.g.gain, m.pulseHz ? 0.05 : 0, 1.2);
+    g(duck.gain, speaking && S.narration ? Math.pow(10, DUCK_DB / 20) : 1, 0.35);
+    return api.scoreRamps - r0;
   }
 
   api.setNarration = (on) => { S.narration = !!on; if (!S.narration) { stopNarration(); curId = null; cur = null; } return S.narration; };
-  api.setMusic = (on) => { S.music = !!on; if (S.music) { ensureCtx(); if (ctx && ctx.state === "suspended" && ctx.resume) ctx.resume().catch(() => {}); } else if (ctx) out.gain.setTargetAtTime(0, ctx.currentTime, 0.6); return S.music; };
+  api.setMusic = (on) => { S.music = !!on; if (S.music) { ensureCtx(); if (ctx && ctx.state === "suspended" && ctx.resume) ctx.resume().catch(() => {}); } else if (ctx) { out.gain._v = 0; out.gain.setTargetAtTime(0, ctx.currentTime, 0.6); if (!idle) { idle = true; idleSince = nowMs(); } } return S.music; };
   /** Call from any click or select: resumes a suspended context (Quest and Safari start it suspended). */
-  api.unlock = () => { if (ctx && ctx.state === "suspended" && ctx.resume) ctx.resume().catch(() => {}); };
+  api.unlock = () => { if (S.music && ctx && ctx.state === "suspended" && ctx.resume) ctx.resume().catch(() => {}); };   // a context resting while Music is off stays asleep
   api.update = (f) => { narrate(f); score(f); };
-  api.stopAll = () => { stopNarration(); if (ctx) out.gain.setTargetAtTime(0, ctx.currentTime, 0.4); };
+  api.stopAll = () => { stopNarration(); if (ctx) { out.gain._v = 0; out.gain.setTargetAtTime(0, ctx.currentTime, 0.4); } };
   return api;
 }

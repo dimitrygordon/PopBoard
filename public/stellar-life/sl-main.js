@@ -10,7 +10,7 @@ import { drawHR, plotRect, fromXY, VIEWS } from "./sl-hr.js";
 import { Scenes, scaleBar, zoomText, KM } from "./sl-scenes.js";
 import { ONION } from "./sl-strokes.js";
 import { LifeWorld, XR_UNIT_M } from "./sl-world.js";
-import { Lanes, SHELF } from "./sl-lanes.js";
+import { Lanes, SHELF, hubShown } from "./sl-lanes.js";
 import { uiModel, MASS_TEFF, SPEEDS, PRESETS, GALLERY_TITLE, PIN_TITLE } from "./sl-ui.js";
 import { ZONES, cardComplete, FRAME_WORDS, TICKET, logPos, LOGCLOCK, COMPARE_TEXT } from "./sl-compare.js";
 import { XRPanel, XRP, panelInputAt, PANEL_SPAWN } from "./sl-xrpanel.js";
@@ -349,11 +349,11 @@ function sceneFor(v) {
   if (!flow || flow.st.screen !== "stage") return null;
   return life;   // every stage of every mass plays in the same world: stages are chapters, not scenes
 }
-function onStageChange() { uiDirty = true; hrDirty = true; flow && (flow.st.cardIdx = Math.max(0, flow.st.cardIdx)); }
+function onStageChange() { uiDirty = true; hrDirty = true; flow && (flow.st.cardIdx = Math.max(0, flow.st.cardIdx)); sound.resync(); }   // a restart or scrub places the voice once (sl-audio never re-seeks frame by frame)
 function showScene(sc) {
   const key = sc ? sc.kind : "hub";
   if (key === curKey) return; if (cur) world.remove(cur.root); cur = sc; curKey = key;
-  hub.visible = !sc || lanes.flying; if (sc) { world.add(sc.root); if (sc === life) life.reset(); }   // a run starts framed; after that the dolly only eases
+  if (sc) { world.add(sc.root); if (sc === life) life.reset(); }   // a run starts framed; after that the dolly only eases (hub.visible: hubShown, every frame)
 }
 
 // ---------------- WebXR (Night Sky pattern: the button shows only when immersive-vr is supported) ----------------
@@ -631,10 +631,15 @@ function frame(now) {
   const extra = {};
   if (sc) sc.update({ frameK: presenting || layout.phone ? 1 : Math.min(1, (layout.h / 2) / Math.max(1, lifePpu)), ppu: presenting ? 320 : lifePpu, worldScale: world.scale.x, xr: presenting, v, st: flow.st, help: flow.st.help, calm, now: performance.now(), time: clock, dt: sdt, flowT: flowS, flowSmooth: flowT, camLocal, camQuatLocal: qL, extra, phone: layout.phone && !presenting, lam: presenting ? 1 : viewLam, eyeRef: presenting ? { h: XR_STAGE.dist / XR_UNIT_M, y: XR_STAGE.dist * Math.tan(XR_STAGE.downDeg * D2R) / XR_UNIT_M } : null, halfH: presenting ? (sc ? sc.camDist * 0.45 : 20) : viewHalfH });
   if (!presenting && sc === life && life.push > 0) { camera.lookAt(life.root.getWorldPosition(tmp)); camera.updateMatrixWorld(); }
-  else { const ph = layout.phone && !presenting; let tanH = Math.tan(camera.fov * Math.PI / 360), vpH = layout.h;
+  // Dec 2026 fix: the shelf shows on the gallery and during a lane's fly-in only. Decided every frame, not once per scene switch:
+  // a lane starts its life (onPlay) part-way through the fly, so the switch to the journey happened while lanes.flying was still
+  // true and left the whole gallery drawn over the running star (in the headset and on desktop) once the fly-in ended
+  const hubOn = hubShown(sc, lanes.flying);
+  if (hubOn) { const ph = layout.phone && !presenting; let tanH = Math.tan(camera.fov * Math.PI / 360), vpH = layout.h;
     if (presenting) { const sub = cam.cameras && cam.cameras[0]; vpH = sub && sub.viewport ? sub.viewport.w : 1800; tanH = sub ? 1 / sub.projectionMatrix.elements[5] : 1; }
     hubFrame(cam, ph, presenting, tanH, vpH, dt, qL);
     hubTitle.visible = !ph || flow.st.hubStep !== "pick"; hubTitle.position.copy(new THREE.Vector3(0, ph ? 40 : lanesView.top, 0).applyQuaternion(presenting ? new THREE.Quaternion() : qL)); }
+  hub.visible = hubShown(sc, lanes.flying);
   hubTitle.quaternion.copy(qL); scenes.setLabel(hubTitle, flow.st.screen === "compare" ? (flow.cmp.c.step === "setup" ? "Pick two masses" : "") : flow.st.hubStep === "pins" ? PIN_TITLE : flow.st.predict ? "Pick a starting mass" : layout.phone ? GALLERY_TITLE : "");   // desktop and headset: the panel (the lectern in the headset) already says it
   // scale bar and zoom labels (labelled zoom changes, never a fake scale)
   const km = sc && sc.kmPerUnit ? sc.kmPerUnit() : null;
