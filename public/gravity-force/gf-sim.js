@@ -163,7 +163,13 @@ function poundsText(pounds, huge) {
  */
 export function lbFromN(n) {
   if (!Number.isFinite(n)) return { lbf: NaN, pounds: NaN, text: "" };
-  const lbf = n / GF.lbfN;
+  return lbText(n / GF.lbfN);
+}
+
+/** The same rounding and label as lbFromN, for a pound-force value already in hand (S3 "my weight": the student's
+ *  Earth pounds times g_world / g_earth). */
+export function lbText(lbf) {
+  if (!Number.isFinite(lbf)) return { lbf: NaN, pounds: NaN, text: "" };
   const huge = Math.abs(lbf) >= HUGE_LBF;
   const pounds = huge ? roundSig(lbf, 2) : Math.round(lbf);
   return { lbf, pounds, text: poundsText(pounds, huge) };
@@ -172,10 +178,11 @@ export function lbFromN(n) {
 /**
  * Student newton caption for an S3 platform (section 4.3), without the pound half.
  * Nearest newton, except Jupiter at three significant figures (1,240)
- * and the neutron star at two (about 6.5 x 10^13 N).
+ * and the neutron star at two (about 6.5 x 10^13 N). kg defaults to the 50 kg robot; S3 "my weight" passes the
+ * student's own mass.
  */
-export function s3NewtonText(world) {
-  const n = weighN(world, GF.travelerKg);
+export function s3NewtonText(world, kg = GF.travelerKg) {
+  const n = weighN(world, kg);
   if (!Number.isFinite(n)) return "";
   if (world === "ns") return `about ${formatSci(n, 2)} N`;
   if (world === "jupiter") return `${groupInt(roundSig(n, 3))} N`;

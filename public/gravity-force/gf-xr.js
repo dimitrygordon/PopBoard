@@ -91,7 +91,7 @@ export class XRPanel {
     return this.idAtLocal(local);
   }
   draw(M, controls, tabs, helps, force = false) {
-    const key = JSON.stringify([M.title, M.lines, M.cards, M.predict, M.reveal, M.result, M.readout, controls, tabs, helps, this.hover, M.sort, M.wrongOpen, M.whyOpen]);
+    const key = JSON.stringify([M.title, M.lines, M.cards, M.predict, M.reveal, M.result, M.readout, controls, tabs, helps, this.hover, M.sort, M.wrongOpen, M.whyOpen, M.log]);
     if (!force && key === this.key) return; this.key = key;
     const g = this.g, W = XRP.W, H = XRP.H, hy = H - 92; g.clearRect(0, 0, W, H); this.hits = [];
     g.fillStyle = "rgba(10,13,32,0.93)"; g.beginPath(); g.roundRect ? g.roundRect(0, 0, W, H, 40) : g.rect(0, 0, W, H); g.fill();
@@ -115,10 +115,19 @@ export class XRPanel {
     if (M.reveal) { wrap(`You picked: ${M.reveal.picked}`, 30, "#C9BDFF", 2); wrap(`The model: ${M.reveal.model}`, 30, "#AACDFF", 2); if (M.result) wrap(M.result, 32, "#F2F4FF", 3, 600); y += 4; }
     // readout dial (Leo): Inter semibold tabular figures, warm ink on a cream dial, 2% inner shadow, no glow
     if (M.readout) {
-      const second = M.readout.second; const dw = second ? (W - 100) * 0.62 : W - 80, dh = M.figure ? 168 : 230;
+      const second = M.readout.second; const dw = second ? (W - 100) * 0.62 : W - 80, dh = M.figure ? (M.readout.sub ? 222 : 168) : 230;   // 222: room for the pound line under the newtons
       this.dial(40, y, dw, dh, M.readout.label, M.readout.main, M.readout.sub || M.readout.unit, !M.readout.sub);
       if (second) this.dial(40 + dw + 20, y, W - 100 - dw, dh, second.label, second.main, null);
       y += dh + 16;
+    }
+    // S3 recorded readings: one compact row per world already weighed (only the student's, or only the robot's)
+    if (M.log && M.log.rows.length) {
+      g.fillStyle = "#A9B0D0"; g.font = FONT(28, 650); g.fillText(M.log.title, 40, y + 28); y += 40;
+      const cols = M.log.rows.length > 2 ? 2 : 1, cw = (W - 80 - (cols - 1) * 20) / cols, rh = 46;
+      M.log.rows.forEach((r, i) => { const cx = 40 + (i % cols) * (cw + 20), cy = y + Math.floor(i / cols) * rh;
+        g.fillStyle = "#E6E9F8"; g.font = FONT(34, 650); g.fillText(r.name, cx, cy + 34, cw * 0.42);
+        g.fillStyle = "#C3C9E6"; g.font = FONT(34, 550); g.fillText(`${pretty(r.main)}, ${r.sub.replace(/^about /, "")}`, cx + cw * 0.44, cy + 34, cw * 0.56); });
+      y += Math.ceil(M.log.rows.length / cols) * rh + 10;
     }
     // S6: the live equation tiles (Leo's round 8 frame), drawn on cream like the dial
     if (M.tiles) {
@@ -136,16 +145,20 @@ export class XRPanel {
     }
     if (M.figure && M.view !== "sort") {
       const mainBody = [...(M.cards || []).slice(0, 1).map((c) => [c, "#E6E9F8"]), ...(M.lines || []).slice(0, 2).map((l) => [l, "#C3C9E6"])];
-      g.font = FONT(bodyPx, 550);
-      let units = 0; for (const [text] of mainBody) units += bodyPx * wrapLines((s) => g.measureText(s).width, text, W - 80).length;
-      const room = Math.max(units, (hy - 130) - y);
+      // the controls always fit: reserve their rows first, then size the body text into what is left (56 px, down to 40)
+      const ctrRoom = this.controlRows(controls) * 64 + 16;
+      let px = bodyPx; const linesAt = (q) => { g.font = FONT(q, 550); let u = 0; for (const [text] of mainBody) u += q * wrapLines((s) => g.measureText(s).width, text, W - 80).length; return u; };
+      while (px > 40 && linesAt(px) * 1.0 > hy - ctrRoom - y) px -= 4;
+      const bodyPx2 = px; g.font = FONT(bodyPx2, 550);
+      let units = linesAt(bodyPx2);
+      const room = Math.max(units, (hy - Math.max(130, ctrRoom)) - y);
       lead = Math.min(1.16, Math.max(1.0, room / Math.max(1, units)));
-      for (const [text, col] of mainBody) wrap(text, bodyPx, col);
+      for (const [text, col] of mainBody) wrap(text, bodyPx2, col);
       const extra = (M.lines || []).slice(2, 5);
       if (extra.length) {
         g.font = FONT(40, 550);
         let need = 0; for (const text of extra) need += 40 * wrapLines((s) => g.measureText(s).width, text, W - 80).length;
-        if (y + need * Math.min(lead, 1.08) + 130 <= hy) { const saved = lead; lead = Math.min(lead, 1.08); for (const text of extra) wrap(text, 40, "#C3C9E6"); lead = saved; }
+        if (y + need * Math.min(lead, 1.08) + Math.max(130, ctrRoom) <= hy) { const saved = lead; lead = Math.min(lead, 1.08); for (const text of extra) wrap(text, 40, "#C3C9E6"); lead = saved; }
       }
     } else {
       if (M.view !== "sort") for (const c of (M.cards || []).slice(0, 1)) wrap(c, bodyPx, "#E6E9F8");
@@ -182,6 +195,12 @@ export class XRPanel {
     for (const h of helps) { this.btn(h.id, h.label, x, hy, 200, 62, h.on, h.disabled); x += 210; }
     this.tex.needsUpdate = true;
   }
+  /** Rows the control buttons take, with the same wrap as draw(). */
+  controlRows(controls) {
+    const g = this.g; let x = 40, rows = 1; g.font = FONT(28, 650);
+    for (const b of controls.filter((c) => !/^sort:/.test(c.id))) { const w = Math.max(130, Math.min(420, g.measureText(b.label).width + 44)); if (x + w > XRP.W - 30) { x = 40; rows++; } x += w + 8; }
+    return rows;
+  }
   dial(x, y, w, h, label, main, sub, subIsUnit) {
     const g = this.g; main = pretty(main); g.fillStyle = READOUT.dial; g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, 28) : g.rect(x, y, w, h); g.fill();
     const sh = g.createLinearGradient(0, y, 0, y + h * 0.2); sh.addColorStop(0, "rgba(42,36,32,0.02)"); sh.addColorStop(1, "rgba(42,36,32,0)"); g.fillStyle = sh; g.fill();
@@ -214,15 +233,37 @@ export function panelInputAt(panel, origin, dir, gripPoint, mode = "select") {
   return { id: null };
 }
 
+/** S3 walking in the headset (Dimitry t507). The lab never moves the student's body: it shifts the reference space by a
+ *  rig offset, so world = real room position + rig. Real steps always count; the rig only helps a small room reach
+ *  every pad. RIG.glide is the right-thumbstick walk speed in m/s (gentle, comfort first); RIG.dead is the stick dead zone. */
+export const RIG = Object.freeze({ glide: 0.9, dead: 0.2, maxR: 4 });
+/** Teleport so the head lands on target (XZ): the new rig offset. */
+export function rigTeleport(rig, head, target) {
+  const r = { x: rig.x + target.x - head.x, z: rig.z + target.z - head.z };
+  const d = Math.hypot(r.x, r.z); if (d > RIG.maxR) { r.x *= RIG.maxR / d; r.z *= RIG.maxR / d; }
+  return r;
+}
+/** Right-stick glide, relative to where the head faces (yaw, radians, 0 = -Z). Stick up (negative y) walks forward. */
+export function rigGlide(rig, sx, sy, yaw, dt) {
+  const ax = Math.abs(sx) > RIG.dead ? sx : 0, ay = Math.abs(sy) > RIG.dead ? sy : 0;
+  if (!ax && !ay) return rig;
+  const f = -ay * RIG.glide * dt, st = ax * RIG.glide * dt; const c = Math.cos(yaw), s = Math.sin(yaw);
+  const r = { x: rig.x + (-s) * f + c * st, z: rig.z + (-c) * f + (-s) * st };
+  const d = Math.hypot(r.x, r.z); if (d > RIG.maxR) { r.x *= RIG.maxR / d; r.z *= RIG.maxR / d; }
+  return r;
+}
+/** The XRRigidTransform position for getOffsetReferenceSpace: the offset space's origin sits at -rig in the room. */
+export function rigOrigin(rig) { return { x: -rig.x, y: 0, z: -rig.z, w: 1 }; }
+
 /** Gamepad mapping (xr-standard): right A fires a marble, right thumbstick press next scene, left thumbstick X steps a chip,
  *  left thumbstick press brings the panel in front, left X held pauses motion, grip or a hand pinch on the panel handle
  *  moves the panel and pins it in world space, B or Y shows or hides the panel (handled in ns-input). Returns edge events for this frame. */
 export function readPads(sources, prev) {
-  const ev = { fire: false, nextScene: false, chip: 0, pause: false, stickX: 0, bringPanel: false };
+  const ev = { fire: false, nextScene: false, chip: 0, pause: false, stickX: 0, stickY: 0, bringPanel: false };
   for (const src of sources || []) {
     const gp = src && src.gamepad; if (!gp) continue; const hand = src.handedness; const p = prev[hand] || (prev[hand] = { a: false, stick: false, chip: 0 });
     const pressed = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
-    if (hand === "right") { const a = pressed(4); if (a && !p.a) ev.fire = true; p.a = a; const st = pressed(3); if (st && !p.stick) ev.nextScene = true; p.stick = st; ev.stickX = gp.axes.length >= 4 ? gp.axes[2] : 0; }
+    if (hand === "right") { const a = pressed(4); if (a && !p.a) ev.fire = true; p.a = a; const st = pressed(3); if (st && !p.stick) ev.nextScene = true; p.stick = st; ev.stickX = gp.axes.length >= 4 ? gp.axes[2] : 0; ev.stickY = gp.axes.length >= 4 ? gp.axes[3] : 0; }
     if (hand === "left") { ev.pause = pressed(4); const st = pressed(3); if (st && !p.stick) ev.bringPanel = true; p.stick = st; const x = gp.axes.length >= 4 ? gp.axes[2] : 0; const d = x > 0.7 ? 1 : x < -0.7 ? -1 : 0; if (d && d !== p.chip) ev.chip = d; p.chip = d; }
   }
   return ev;

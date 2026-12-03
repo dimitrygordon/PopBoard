@@ -9,8 +9,10 @@ export const CHIPS = Object.freeze(["ball", "earth", "sun", "wd"]);
 export const WORLDS = Object.freeze(["earth", "moon", "mars", "jupiter", "ns"]);
 export const ALTS = Object.freeze([0, 100, 400, 35786, 384400]);
 export const SHEET_OBJS = Object.freeze(["earth", "wd", "sun", "bh"]);
+/** S3: who stands on the scales. "me" is the student (their own weight, never in the URL); "robot" is the 50 kg robot. */
+export const WHO = Object.freeze(["me", "robot"]);
 
-const KNOWN = new Set(["scene", "help", "lock", "dist", "a", "b", "world", "alt", "obj", "twin", "ui", "v"]);
+const KNOWN = new Set(["scene", "help", "lock", "dist", "a", "b", "world", "alt", "obj", "twin", "ui", "v", "who"]);
 
 /**
  * QR gating for help level 2 is undecided (Dimitry).
@@ -37,6 +39,7 @@ export function defaultState() {
     alt: 0,
     obj: "earth",
     twin: false,
+    who: "me",
     ui: true,
     extra: [],
   };
@@ -114,6 +117,7 @@ export function parseState(input) {
     const alt = parseAlt(params.get("alt"));
     const obj = oneOf(params.get("obj"), SHEET_OBJS);
     const twin = parseBit(params.get("twin"));
+    const who = oneOf(params.get("who"), WHO);
     const ui = parseBit(params.get("ui"));
     const v = parseV(params.get("v"));
     if (scene !== undefined) st.scene = scene;
@@ -126,6 +130,7 @@ export function parseState(input) {
     if (alt !== undefined) st.alt = alt;
     if (obj !== undefined) st.obj = obj;
     if (twin !== undefined) st.twin = twin;
+    if (who !== undefined) st.who = who;
     if (ui !== undefined) st.ui = ui;
     if (v !== undefined) st.v = v;
     for (const [k, val] of params) if (!KNOWN.has(k)) st.extra.push([k, val]);
@@ -157,6 +162,7 @@ export function serializeState(state) {
   if (s.alt) p.push(["alt", String(s.alt)]);
   if (s.obj && s.obj !== "earth") p.push(["obj", s.obj]);
   if (s.twin) p.push(["twin", "1"]);
+  if (s.who === "robot") p.push(["who", "robot"]);
   if (s.ui === false) p.push(["ui", "0"]);
   if (s.v != null && s.v !== 1) p.push(["v", String(s.v)]);
   for (const kv of s.extra || []) p.push(kv);

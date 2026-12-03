@@ -98,3 +98,12 @@ body.gf-phone .gf-side { left: 8px; right: 8px; top: calc(50vh + 6px); bottom: c
 .gf-pin { padding: 8px 10px; border-radius: calc(var(--r-12, 12px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; background: var(--gf-cream); color: var(--gf-ink); }
 .gf-pin .gf-cardtitle { color: var(--gf-ink); display: flex; justify-content: space-between; }
 .gf-pin svg { width: 100%; height: auto; display: block; font: 600 11px Inter, system-ui, sans-serif; fill: #2A2420; }
+/* S3 "my weight" entry and the recorded readings (Dimitry t507) */
+.gf-controls[data-group="who"] { align-items: center; padding: 10px; border-radius: calc(var(--r-14, 14px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; background: var(--gf-card-2); border: 1px solid var(--gf-border); }
+.gf-wt { display: flex; align-items: center; gap: 8px; flex: 1 1 100%; font-size: 14px; font-weight: 600; color: var(--gf-text-2); }
+.gf-wt input { width: 120px; min-height: 44px; box-sizing: border-box; padding: 6px 10px; border-radius: calc(var(--r-10, 10px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; border: 1px solid rgba(170, 205, 255, 0.7); background: rgba(5, 10, 30, 0.6); color: var(--gf-text); font: inherit; font-size: 18px; font-variant-numeric: tabular-nums; }
+.gf-wt input:focus-visible { outline: 2px solid var(--gf-accent); outline-offset: 1px; }
+.gf-log { margin: 8px 0 10px; }
+.gf-log table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.gf-log th { text-align: left; font-weight: 650; color: var(--gf-text); padding: 3px 0; }
+.gf-log td { color: var(--gf-text-2); padding: 3px 0 3px 8px; text-align: right; white-space: nowrap; }

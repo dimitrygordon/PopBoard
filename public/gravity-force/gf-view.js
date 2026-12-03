@@ -1,7 +1,7 @@
 // Gravity Force Lab VR: the 3D scenes. Lab coordinates are real metres: the student stands at the origin, looking
 // down -Z, floor at y = 0 (WebXR local-floor). The flat page renders the same world from a fixed camera per scene.
 import { GF, wellDepth, stepMarble } from "./gf-sim.js";
-import { S1, S2, S4, SHEET, SCENE_WORLDS, WORLD_NAME, OBJ_NAME, s4Height, needleAngleDeg, stepSheet } from "./gf-scenes.js";
+import { S1, S2, S4, SHEET, SCENE_WORLDS, WORLD_NAME, OBJ_NAME, s4Height, needleAngleDeg, stepSheet, S3_X, S3_Z, padLoad } from "./gf-scenes.js";
 import { SORT_CARDS, pretty } from "./gf-scenes.js";
 import { springScale, balance, traveler, robot, station, stepPlatform, loadModel, cloneModel, rigSpringScaleGLB, rigBalanceGLB, PROP_SIZE, ROBOT, INK, CREAM } from "./gf-props.js";
 import { paintUniforms, paintTree, outlineMaterial, skipOutline, FatLine, PAINT } from "./gf-paint.js";
@@ -21,7 +21,7 @@ export const VIEWS = {   // flat-screen cameras, framed for a 16:10 stage; gf-ma
  * angular size as 56 px on the 1280 px per metre panel at 1.2 m, so 0.0365 m of text per metre of distance. Labels are
  * sized every frame from their distance, so they never shrink as the camera pulls back. */
 export const LABEL = { phonePx: 15, deskPx: 16, xrPerM: 56 / 1280 / 1.2, bg: CREAM, ink: INK, fontPx: 64 };
-export const S3_X = (i) => (i - 2) * 0.62;
+export { S3_X };   // the pad row lives in gf-scenes (pure), so the tests can walk onto it
 
 export class LabView {
   constructor(THREE) {
@@ -184,18 +184,20 @@ export class LabView {
   setKind(mesh, kind) { if (mesh.userData.kind === kind) return; mesh.userData.kind = kind; mesh.material.map = this.sphereTex(kind); mesh.material.needsUpdate = true; }
   // ---------------- S3 Weigh Yourself Anywhere ----------------
   buildWeigh() {
-    const T = this.T, g = this.groups.weigh; const z = -1.6; this.s3 = { plats: {}, z };
+    const T = this.T, g = this.groups.weigh; const z = S3_Z; this.s3 = { plats: {}, z, pads: [] };
     const deck = { earth: 0x5C8E5A, moon: 0xA6A6AE, mars: 0xB5674A, jupiter: 0xD8B48A, ns: 0xC6D6F2 };
     SCENE_WORLDS.forEach((w, i) => {
       const x = S3_X(i); const p = new T.Group(); p.position.set(x, 0, z); g.add(p);
       const plat = stepPlatform(T); p.add(plat); plat.userData.noOutline = false;
-      const tint = new T.Mesh(new T.CircleGeometry(PROP_SIZE.platform.r * 0.92, 48), this.mat(deck[w])); tint.rotation.x = -Math.PI / 2; tint.position.y = PROP_SIZE.platform.h + 0.0008; p.add(tint);
+      const tint = new T.Mesh(new T.CircleGeometry(PROP_SIZE.platform.r * 0.92, 48), this.mat(deck[w])); tint.rotation.x = -Math.PI / 2; tint.position.y = PROP_SIZE.platform.h + 0.0008; tint.userData.world = w; p.add(tint); this.s3.pads.push(tint);
+      // lights up while someone stands on this pad (Dimitry t507): a warm ring on the floor around the platform
+      const glow = new T.Mesh(new T.RingGeometry(PROP_SIZE.platform.r * 1.06, PROP_SIZE.platform.r * 1.3, 48), new T.MeshBasicMaterial({ color: 0xFFD27A, transparent: true, opacity: 0, depthWrite: false, toneMapped: false })); glow.rotation.x = -Math.PI / 2; glow.position.y = 0.004; glow.userData.noPaint = true; glow.userData.noOutline = true; p.add(glow);
       if (w === "jupiter") { const cl = this.body("jupiter", 0.24); cl.scale.y = 0.18; cl.position.y = -0.02; p.add(cl); }
       let nsL = null;
       if (w === "ns") { const ns = new T.Mesh(new T.SphereGeometry(0.05, 24, 16), new T.MeshBasicMaterial({ color: 0xCFE3FF })); ns.position.set(0, 0.0, 0.32); p.add(ns); const halo = new T.Mesh(new T.SphereGeometry(0.075, 24, 16), new T.MeshBasicMaterial({ color: 0x9CC2FF, transparent: true, opacity: 0.25, depthWrite: false })); halo.position.copy(ns.position); p.add(halo); nsL = this.label("about 24 km across,\nthe size of a city"); nsL.position.set(0, 0.14, 0.28); p.add(nsL); }
       const sc = springScale(T); sc.position.y = PROP_SIZE.platform.h; p.add(sc);
       const sign = this.label(WORLD_NAME[w] === "Jupiter" ? "Jupiter\n(near the cloud tops)" : WORLD_NAME[w]); sign.position.set(0, 1.78, 0); p.add(sign);
-      this.s3.plats[w] = { p, sc, x, plat, sign, nsL };
+      this.s3.plats[w] = { p, sc, x, plat, sign, nsL, glow, ang: needleAngleDeg(0) };
     });
     // Dimitry t435: the student is the traveler on Earth, Moon, Mars and Jupiter; the robot is only at the neutron star
     this.s3.traveler = traveler(T); g.add(this.s3.traveler);
@@ -204,7 +206,7 @@ export class LabView {
     const stand = new T.Group(); const col = new T.Mesh(new T.CylinderGeometry(0.03, 0.05, 0.78, 16), this.mat(0x5A6498)); col.position.y = 0.39; stand.add(col);
     const top = new T.Mesh(new T.CylinderGeometry(0.16, 0.16, 0.02, 32), this.mat(0xD9B98A)); top.position.y = 0.79; top.userData.noOutline = true; stand.add(top);
     const bal = balance(T); bal.position.y = 0.8; stand.add(bal); g.add(stand); this.s3.stand = stand; this.s3.bal = bal;
-    const balL = this.label("Balance: 50 kg"); balL.position.set(0.02, 1.36, 0.08); stand.add(balL);
+    const balL = this.label("Balance: 50 kg"); balL.position.set(0.02, 1.36, 0.08); stand.add(balL); this.s3.balL = balL;
     const bar = this.label("", { size: 0.034, color: "#FFE3A6" }); g.add(bar); this.s3.bar = bar;
   }
   /** Swap in Angelo's GLBs (gf-props MODEL_BASE). The code-built props stay until each file loads, and stay for good if
@@ -235,15 +237,27 @@ export class LabView {
     for (let i = 0; i < p.count; i++) { const k = key(i); const a = acc.get(k) || [0, 0, 0]; a[0] += n.getX(i); a[1] += n.getY(i); a[2] += n.getZ(i); acc.set(k, a); }
     for (let i = 0; i < p.count; i++) { const a = acc.get(key(i)); const l = Math.hypot(a[0], a[1], a[2]) || 1; n.setXYZ(i, a[0] / l, a[1] / l, a[2] / l); }
     this._weld.set(geo, g); return g; }
-  updateWeigh(m, lab) {
-    const s = this.s3; for (const w of SCENE_WORLDS) { const P = s.plats[w]; const n = GF.travelerKg * GF.G * GF.worlds[w].massKg / GF.worlds[w].radiusM ** 2; P.sc.userData.setReading(needleAngleDeg(n), w === lab.url.world ? m.spring.main : "", w === lab.url.world ? m.spring.sub : ""); P.p.scale.setScalar(w === lab.url.world ? 1 : 0.92); }
-    const P = s.plats[lab.url.world];
-    for (const w of SCENE_WORLDS) { const Q = s.plats[w]; Q.sign.visible = w === lab.url.world; if (Q.nsL) Q.nsL.visible = lab.url.world === "ns"; }
-    const useRobot = lab.url.world === "ns"; s.robot.visible = useRobot; s.traveler.visible = !useRobot;
-    const fig = useRobot ? s.robot : s.traveler; const sk = P.p.scale.x;   // stand on the scale at (0, 0.0485, -0.086) (Angelo)
-    fig.position.set(P.x + ROBOT.onScale[0] * sk, (PROP_SIZE.platform.h + ROBOT.onScale[1]) * sk, s.z + ROBOT.onScale[2] * sk); fig.rotation.y = 0; fig.scale.setScalar(sk);
+  /** S3. Each pad reads what is on it right now (gf-scenes padLoad): the robot in "Use robot", the student in "my weight",
+   *  0 when empty. Needles ease toward the reading, so stepping off lets the dial settle back to 0. In the headset the
+   *  student is the one on the scale, so no figure is drawn for them; on a flat screen the traveler stands in for them. */
+  updateWeigh(m, lab, dt = 0.016, xr = false) {
+    const s = this.s3; const robotMode = lab.url.who === "robot"; const k = 1 - Math.exp(-7 * Math.max(0.001, dt));
+    for (const w of SCENE_WORLDS) {
+      const P = s.plats[w]; const load = padLoad(lab, w); const goal = needleAngleDeg(load ? load.n : 0);
+      P.ang = Math.abs(goal - P.ang) < 0.05 ? goal : P.ang + (goal - P.ang) * (this.calm ? 1 : k);
+      P.sc.userData.setReading(P.ang, load ? load.main : "", load ? load.sub : "");
+      P.p.scale.setScalar(w === m.world ? 1 : 0.92);
+      P.glow.material.opacity += ((load ? 0.85 : 0) - P.glow.material.opacity) * k;
+      P.sign.visible = robotMode ? w === m.world : true; if (P.nsL) P.nsL.visible = m.world === "ns";
+    }
+    const P = s.plats[m.world];
+    s.robot.visible = robotMode; s.traveler.visible = !robotMode && !xr;
+    const fig = robotMode ? s.robot : s.traveler;
+    if (robotMode || m.on) { const Q = s.plats[robotMode ? m.world : m.on]; const sk = Q.p.scale.x;   // stand on the scale at (0, 0.0485, -0.086) (Angelo)
+      fig.position.set(Q.x + ROBOT.onScale[0] * sk, (PROP_SIZE.platform.h + ROBOT.onScale[1]) * sk, s.z + ROBOT.onScale[2] * sk); fig.rotation.y = 0; fig.scale.setScalar(sk); }
+    else { const pos = lab.s3.pos; fig.position.set(pos.x, 0, pos.z); fig.rotation.y = 0; fig.scale.setScalar(0.92); }
     s.stand.position.set(P.x + 0.64, 0, s.z + 0.38); s.stand.rotation.y = -0.28;
-    s.bar.userData.set(`${m.name}: ${m.lines[0].split(":")[0] === m.name ? m.lines[0].slice(m.name.length + 2) : m.spring.main}`); s.bar.position.set(P.x, 1.66, s.z);
+    s.balL.userData.set(`Balance: ${m.balance.main}`);
     s.bar.visible = false;
   }
   // ---------------- S4 Astronauts Still Have Gravity ----------------
@@ -416,7 +430,7 @@ export class LabView {
   update(m, lab, dt, cam) {
     this.t += this.paused ? 0 : dt; const sc = lab.url.scene; const view = m.view || null; this.show(sc, view);
     this.calm = !!lab.calm; this.U.uBoil.value = this.calm ? 0 : 1; if (!this.calm && !this.paused) this.U.uBoilT.value += dt;
-    if (sc === "pull") this.updatePull(m, lab); else if (sc === "mass") this.updateMass(m, lab); else if (sc === "weigh") this.updateWeigh(m, lab); else if (sc === "iss") this.updateIss(m, lab, this.paused ? 0 : dt); else if (view === "sort") this.updateSort(m, lab, dt); else this.updateWell(m, lab, dt);
+    if (sc === "pull") this.updatePull(m, lab); else if (sc === "mass") this.updateMass(m, lab); else if (sc === "weigh") this.updateWeigh(m, lab, dt, !!(cam && cam.xr)); else if (sc === "iss") this.updateIss(m, lab, this.paused ? 0 : dt); else if (view === "sort") this.updateSort(m, lab, dt); else this.updateWell(m, lab, dt);
     if (cam) this.placeLabels(cam);
   }
   /** Upright, camera-facing, constant on-screen size. Flat: parallel to the screen (no tilt from the off-centre view).
@@ -469,6 +483,6 @@ export class LabView {
     }
   }
   /** Pickable things for a ray or a tap: the S1 Moon and the S5 start ball. */
-  pickables(scene) { return scene === "pull" ? [this.s1.moon] : scene === "well" ? [this.s5.start] : []; }
+  pickables(scene) { return scene === "pull" ? [this.s1.moon] : scene === "well" ? [this.s5.start] : scene === "weigh" ? this.s3.pads : []; }
 }
 function mulberry(a) { return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }

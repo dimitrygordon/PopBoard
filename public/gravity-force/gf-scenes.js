@@ -3,7 +3,7 @@
 // sceneModel(), so the flat screen and the headset always say the same thing.
 //   node --test tests/gravity-force-vr.test.mjs
 import {
-  GF, pull, surfaceG, weighN, timesEarth, worldsBySurfaceG, lbFromN, s3NewtonText, bhHorizonText,
+  GF, pull, surfaceG, weighN, timesEarth, worldsBySurfaceG, lbFromN, lbText, s3NewtonText, bhHorizonText,
   issAt, moonDistanceRatio, distanceFactor, accelOf, pairForce, s1ArrowLength, s2Arrows, formatSci, roundSig,
 } from "./gf-sim.js";
 import { formatNewtons } from "./gf-panel.js";
@@ -55,6 +55,7 @@ export function createLab(urlState) {
     order: [],              // weigh: worlds tapped so far
     pins: [],               // S1 pins: { dist, pull }
     massMode: "A", mA: 1, mB: 1, multB: { a: 1, b: 1 },
+    s3: s3Fresh(s),
     view: null, issStep: "ride", visited: {}, sortPicks: {}, speed: "medium", marbles: [], whyCard: false, wrongCard: false, wordsSeen: false,
   };
 }
@@ -220,47 +221,175 @@ function chipLabel(id, m) { return m === 1 ? CHIP_NAME[id] : `${CHIP_NAME[id]} $
 export const SCALE_FULL_N = 1500;   // spring scale full scale (Angelo: angle_Y = -45 deg - 270 deg x f)
 export function needleAngleDeg(n) { const f = Math.min(1, Math.max(0, n / SCALE_FULL_N)); return -45 - 270 * f; }
 
+// Dimitry t507: by default the student weighs themselves. They enter their own Earth weight and walk (or step) onto
+// the five scale pads. "Use robot" swaps every reading for the 50 kg robot, so student and robot numbers never mix.
+// The weight lives only in this tab's memory: never in the URL, never saved, never sent.
+// Lab coordinates: the five pads sit in a row at z = S3_Z, metres, the student starts at the origin facing -Z.
+export const S3_Z = -1.6;
+export const S3_X = (i) => (i - 2) * 0.62;
+/** Pad footprint (the platform is 0.50 m across). The head must come within `enter` of a pad centre to stand on it and
+ *  leaves it past `leave`, so leaning over the dial does not flicker the reading. `offZ` is where "Step off" puts you. */
+export const S3_PAD = { r: 0.25, enter: 0.27, leave: 0.33, offZ: 0.5 };
+/** Walkable area for desktop keys (metres) and the desktop walking speed (m/s). */
+export const S3_WALK = { minX: -1.9, maxX: 1.9, minZ: -2.4, maxZ: 0.4, speed: 1.2 };
+export const S3_ME = Object.freeze({
+  kgPerLb: 0.45359237,
+  lb: Object.freeze({ min: 40, max: 450, start: 120 }),
+  kg: Object.freeze({ min: 18, max: 204, start: 54 }),
+});
+export function padCenter(world) { const i = SCENE_WORLDS.indexOf(world); return i < 0 ? null : { x: S3_X(i), z: S3_Z }; }
+/** Which pad a point (the headset's XZ, or the desktop walker) is standing on, with hysteresis on the pad already held. */
+export function padUnder(x, z, prev = null) {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
+  const held = prev && padCenter(prev);
+  if (held && Math.hypot(x - held.x, z - held.z) <= S3_PAD.leave) return prev;
+  let best = null, bd = Infinity;
+  for (const w of SCENE_WORLDS) { const c = padCenter(w); const d = Math.hypot(x - c.x, z - c.z); if (d < bd) { bd = d; best = w; } }
+  return bd <= S3_PAD.enter ? best : null;
+}
+/** A typed or stepped weight, as a whole number inside the unit's range. Returns null for anything that is not a number. */
+export function clampWeight(v, unit = "lb") {
+  const R = unit === "kg" ? S3_ME.kg : S3_ME.lb; const n = typeof v === "string" ? Number(v.trim()) : v;
+  if (typeof n !== "number" || !Number.isFinite(n) || (typeof v === "string" && v.trim() === "")) return null;
+  return Math.min(R.max, Math.max(R.min, Math.round(n)));
+}
+/** The student's mass and Earth weight from what they typed. null until they enter a weight. */
+export function myBody(s3) {
+  if (!s3 || s3.wt == null) return null;
+  const kg = s3.unit === "kg" ? s3.wt : s3.wt * S3_ME.kgPerLb;
+  const earthLb = s3.unit === "kg" ? s3.wt / S3_ME.kgPerLb : s3.wt;
+  return { kg, earthLb };
+}
+/** One scale reading. weight_N = m g_world; weight_lb = Earth lb x g_world / g_earth (the student's own pounds). */
+export function myWeigh(world, earthLb) {
+  const kg = earthLb * S3_ME.kgPerLb; const n = weighN(world, kg); const lbf = earthLb * timesEarth(world);
+  return { world, who: "me", kg, n, lbf, main: s3NewtonText(world, kg), sub: lbText(lbf).text };
+}
+export function robotWeigh(world) {
+  const n = weighN(world, GF.travelerKg); const lb = lbFromN(n);
+  return { world, who: "robot", kg: GF.travelerKg, n, lbf: lb.lbf, main: s3NewtonText(world), sub: lb.text };
+}
+/** What one pad reads right now: the robot on its pad, the student on the pad under them, or null (an empty pad reads 0). */
+export function padLoad(lab, world) {
+  const s = lab.s3;
+  if (lab.url.who === "robot") return world === lab.url.world ? robotWeigh(world) : null;
+  const me = myBody(s); return me && s.on === world ? myWeigh(world, me.earthLb) : null;
+}
+/** The recorded readings for whoever is on the scales now, in pad order. Student values follow the weight they entered. */
+export function s3Readings(lab) {
+  const robot = lab.url.who === "robot"; const seen = robot ? lab.s3.seen.robot : lab.s3.seen.me; const me = myBody(lab.s3);
+  if (!robot && !me) return [];
+  return SCENE_WORLDS.filter((w) => seen[w]).map((w) => { const r = robot ? robotWeigh(w) : myWeigh(w, me.earthLb); return { world: w, name: WORLD_NAME[w], main: r.main, sub: r.sub }; });
+}
+function s3Fresh(u) {
+  const c = padCenter(u.world) || { x: 0 };
+  return { wt: null, unit: "lb", pos: { x: c.x, z: S3_Z + S3_PAD.offZ }, on: null, teleport: null, seen: { me: {}, robot: u.who === "robot" ? { [u.world]: true } : {} } };
+}
+/** Move the student (headset XZ or the desktop walker). Returns true when the pad under them changed. */
+export function s3MoveTo(lab, x, z) {
+  const s = lab.s3; if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
+  s.pos = { x, z }; const on = padUnder(x, z, s.on); if (on === s.on) return false;
+  s.on = on;
+  if (on && lab.url.who !== "robot") { lab.url.world = on; lab.visited[on] = true; if (myBody(s)) s.seen.me[on] = true; }   // the robot only moves by its own buttons
+  return true;
+}
+/** Desktop and phone walking (keys), kept inside the room. */
+export function s3Walk(lab, dx, dz) {
+  const p = lab.s3.pos;
+  return s3MoveTo(lab, Math.min(S3_WALK.maxX, Math.max(S3_WALK.minX, p.x + dx)), Math.min(S3_WALK.maxZ, Math.max(S3_WALK.minZ, p.z + dz)));
+}
+function s3SetWeight(lab, v, w) {
+  const s = lab.s3; const R = s.unit === "kg" ? S3_ME.kg : S3_ME.lb;
+  let next;
+  if (v === "set") next = clampWeight(w, s.unit);
+  else if (/^[-+]\d+$/.test(v || "")) next = clampWeight((s.wt == null ? R.start : s.wt) + Number(v), s.unit);
+  else if (v === "clear") next = null;
+  else return false;
+  if (next == null && v !== "clear") return false;
+  if (next === s.wt) return false;
+  s.wt = next; if (s.wt != null && s.on) s.seen.me[s.on] = true;
+  if (s.wt == null) s.seen.me = {};
+  return true;
+}
+function s3SetUnit(lab, unit) {
+  const s = lab.s3; if ((unit !== "lb" && unit !== "kg") || unit === s.unit) return false;
+  const me = myBody(s); s.unit = unit;
+  if (me) s.wt = clampWeight(unit === "kg" ? me.kg : me.earthLb, unit);
+  return true;
+}
+function s3SetWho(lab, who) {
+  const u = lab.url; if ((who !== "me" && who !== "robot") || u.who === who) return false;
+  u.who = who; if (who === "robot") lab.s3.seen.robot[u.world] = true;
+  return true;
+}
+
 const S3_RATIO = { earth: "the starting pull", moon: "about 1/6 of Earth's", mars: "about 2/5 of Earth's", jupiter: "about 2 and a half times Earth's", ns: "over a hundred billion times Earth's" };
-const S3_LINE = {
-  earth: () => `A 50 kg traveler like you. On Earth the pull on you is ${s3NewtonText("earth")} (${lbFromN(weighN("earth", GF.travelerKg)).text}). That is your weight here.`,
-  moon: () => `On the Moon: ${s3NewtonText("moon")} (${lbFromN(weighN("moon", GF.travelerKg)).text}), about one sixth of Earth's. Your mass is still 50 kg.`,
-  mars: () => `On Mars: ${s3NewtonText("mars")} (${lbFromN(weighN("mars", GF.travelerKg)).text}), about two fifths of Earth's.`,
-  jupiter: () => `Near Jupiter's cloud tops: ${s3NewtonText("jupiter")} (${lbFromN(weighN("jupiter", GF.travelerKg)).text}), about 2.5 times Earth's. Jupiter has no solid ground. This is near where the thick clouds are.`,
-  ns: () => `On a neutron star: ${s3NewtonText("ns")} (${lbFromN(weighN("ns", GF.travelerKg)).text}), over 100 billion times Earth's. This star is a ball about 24 km across (about 12 km in radius), with about 1.4 Suns of mass. Imagine the 50 kg robot here. A real one would be crushed flat.`,
+const S3_LINE = {   // the 50 kg robot
+  earth: (r) => `The 50 kg robot. On Earth the pull on it is ${r.main} (${r.sub}). That is its weight here.`,
+  moon: (r) => `On the Moon: ${r.main} (${r.sub}), about one sixth of Earth's. The robot's mass is still 50 kg.`,
+  mars: (r) => `On Mars: ${r.main} (${r.sub}), about two fifths of Earth's.`,
+  jupiter: (r) => `Near Jupiter's cloud tops: ${r.main} (${r.sub}), about 2.5 times Earth's. Jupiter has no solid ground. This is near where the thick clouds are.`,
+  ns: (r) => `On a neutron star: ${r.main} (${r.sub}), over 100 billion times Earth's. This star is a ball about 24 km across (about 12 km in radius), with about 1.4 Suns of mass. Imagine the 50 kg robot here. A real one would be crushed flat.`,
+};
+const S3_ME_LINE = {   // the student, on their own weight
+  earth: (r, kg) => `On Earth the scale reads ${r.main} (${r.sub}). That is your weight here, the pull of Earth on your ${kg} kg.`,
+  moon: (r, kg) => `On the Moon: ${r.main} (${r.sub}), about one sixth of Earth's. Your mass is still ${kg} kg.`,
+  mars: (r) => `On Mars: ${r.main} (${r.sub}), about two fifths of Earth's.`,
+  jupiter: (r) => `Near Jupiter's cloud tops: ${r.main} (${r.sub}), about 2.5 times Earth's. Jupiter has no solid ground. This is near where the thick clouds are.`,
+  ns: (r) => `On a neutron star: ${r.main} (${r.sub}), over 100 billion times Earth's. This star is a ball about 24 km across (about 12 km in radius), with about 1.4 Suns of mass. A real person here would be crushed flat.`,
 };
 export const S3_TEXT = {
   words: "In this lab, 'weight' means the pull of the world on you. Mass is how much matter you are made of.",
-  reveal: "Your mass stays 50 kg. The pull on you changes.",
+  reveal: "Your mass stays the same. The pull on you changes.",
+  revealRobot: "The robot's mass stays 50 kg. The pull on it changes.",
   scaleHelp: "The scale shows newtons and pounds. Pounds here are a measure of pull, rounded. Mass stays in kilograms.",
   spin: "Real worlds spin, which makes a scale read a little less than the pull, most at the equator. This lab ignores spin.",
   einstein: "Close to a neutron star, Einstein's gravity gives a stronger pull than Newton's, about 1.2 times more. This lab uses Newton's law, so its neutron star numbers are about 20 percent low.",
   nsSign: "about 24 km across, the size of a city",
+  enter: "Set your Earth weight below, then walk onto a scale. Your weight stays on this device. Rather not? Tap Use robot.",
+  step: "Walk or step onto any scale to weigh yourself on that world.",
+  robot: "The 50 kg robot is on the scales. Pick a world to move it.",
+  privacy: "Your weight is never saved or sent. It is gone when you close the page.",
 };
+const kgShown = (kg) => String(Math.round(kg));
 export function s3Model(lab) {
-  const { help, world } = lab.url;
-  const n = weighN(world, GF.travelerKg);
-  const lb = lbFromN(n);
-  const g = surfaceG(world);
-  const W = GF.worlds[world];
+  const { help } = lab.url; const robot = lab.url.who === "robot"; const s = lab.s3;
+  const me = robot ? null : myBody(s);
+  const world = robot ? lab.url.world : (s.on || lab.url.world);
+  const load = padLoad(lab, world);
+  const g = surfaceG(world); const W = GF.worlds[world];
+  const massKg = robot ? GF.travelerKg : me ? me.kg : null;
+  const zero = { main: "0 N", sub: "about 0 lb" };
+  const shown = load || zero;
+  const balance = massKg == null ? "not set" : `${kgShown(massKg)} kg`;
   const out = {
-    world, name: WORLD_NAME[world], figure: world === "ns" ? "robot" : "traveler",
-    balance: { main: "50 kg", label: "Balance" },
-    spring: { main: s3NewtonText(world), sub: lb.text, label: "Spring scale" },
-    needleDeg: needleAngleDeg(n), offDial: n > SCALE_FULL_N,
+    world, name: WORLD_NAME[world], who: robot ? "robot" : "me", figure: robot ? "robot" : "you",
+    on: robot ? world : s.on, weight: robot ? null : { value: s.wt, unit: s.unit, kg: me ? me.kg : null, earthLb: me ? me.earthLb : null, min: (s.unit === "kg" ? S3_ME.kg : S3_ME.lb).min, max: (s.unit === "kg" ? S3_ME.kg : S3_ME.lb).max },
+    balance: { main: balance, label: "Balance" },
+    spring: { main: shown.main, sub: shown.sub, label: "Spring scale" },
+    needleDeg: needleAngleDeg(load ? load.n : 0), offDial: !!load && load.n > SCALE_FULL_N,
     bar: timesEarth(world),
-    readout: { label: "Spring scale", main: s3NewtonText(world), sub: lb.text, second: { label: "Balance", main: "50 kg" } },
-    lines: [help >= 1 ? S3_LINE[world]() : `${WORLD_NAME[world]}: ${S3_RATIO[world]}.`, S3_TEXT.scaleHelp],
-    eq: { m1: GF.travelerKg, m2: W.massKg, r: W.radiusM },
+    readout: { label: load ? `Spring scale, ${WORLD_NAME[world]}` : "Spring scale", main: shown.main, sub: load ? shown.sub : robot ? shown.sub : me ? "Step onto a scale" : "Set your weight first", second: { label: "Balance", main: balance } },
+    lines: [],
+    eq: { m1: massKg == null ? GF.travelerKg : massKg, m2: W.massKg, r: W.radiusM },
     cards: [S3_TEXT.words],
-    notes: [S3_TEXT.spin, S3_TEXT.einstein],
+    notes: [S3_TEXT.spin, S3_TEXT.einstein, ...(robot ? [] : [S3_TEXT.privacy])],
     order: lab.order.slice(),
+    log: { title: robot ? "Robot's readings" : "Your readings", rows: s3Readings(lab) },
   };
-  if (help >= 2) {
-    out.lines.push(world === "ns"
-      ? `g: about ${formatSci(g, 2)} m/s^2 by Newton's law. F = G m M / R^2 with M = ${formatSci(W.massKg, 3)} kg and R = 12 km.`
-      : `g: ${trim(roundSig(g, 3), 2)} m/s^2. F = G m M / R^2 with M = ${formatSci(W.massKg, 4)} kg and R = ${group(W.radiusM / 1000)} km.`);
+  if (robot) out.lines.push(help >= 1 ? S3_LINE[world](load) : `Robot on ${WORLD_NAME[world]}: ${S3_RATIO[world]}.`);
+  else {
+    out.lines.push(!me ? S3_TEXT.enter : s.unit === "kg" ? `Your mass: ${s.wt} kg, so your Earth weight is about ${Math.round(me.earthLb)} lb.` : `Your Earth weight: ${s.wt} lb, so your mass is about ${kgShown(me.kg)} kg.`);
+    if (me) out.lines.push(!load ? S3_TEXT.step : help >= 1 ? S3_ME_LINE[world](load, kgShown(me.kg)) : `${WORLD_NAME[world]}: ${load.main} (${load.sub}), ${S3_RATIO[world]}.`);
   }
-  if (committed(lab, "weigh")) out.result = S3_TEXT.reveal;
+  out.lines.push(S3_TEXT.scaleHelp);
+  if (help >= 2 && (robot || load)) {
+    const m = robot ? "m = 50 kg" : `m = ${kgShown(massKg)} kg`;
+    out.lines.push(world === "ns"
+      ? `g: about ${formatSci(g, 2)} m/s^2 by Newton's law. F = G m M / R^2 with ${m}, M = ${formatSci(W.massKg, 3)} kg and R = 12 km.`
+      : `g: ${trim(roundSig(g, 3), 2)} m/s^2. F = G m M / R^2 with ${m}, M = ${formatSci(W.massKg, 4)} kg and R = ${group(W.radiusM / 1000)} km.`);
+  }
+  if (committed(lab, "weigh")) out.result = robot ? S3_TEXT.revealRobot : S3_TEXT.reveal;
   return out;
 }
 
@@ -496,7 +625,17 @@ export function controlsFor(lab) {
       out.push(b("a:x2", "A x2"), b("a:half", "A half"), b("b:x2", "B x2"), b("b:half", "B half"), b("mode:A", "Doubling"));
     }
   } else if (u.scene === "weigh") {
-    for (const w of SCENE_WORLDS) out.push(b(`world:${w}`, WORLD_NAME[w], { on: u.world === w }));
+    if (u.who === "robot") {
+      out.push(b("who:me", "Use my weight", { group: "who" }));
+      for (const w of SCENE_WORLDS) out.push(b(`world:${w}`, WORLD_NAME[w], { on: u.world === w }));
+    } else {
+      const un = lab.s3.unit; const R = un === "kg" ? S3_ME.kg : S3_ME.lb; const wt = lab.s3.wt;
+      out.push(b("wt:-10", `-10 ${un}`, { group: "who", disabled: wt != null && wt <= R.min }), b("wt:-1", `-1 ${un}`, { group: "who", disabled: wt != null && wt <= R.min }),
+        b("wt:+1", `+1 ${un}`, { group: "who", disabled: wt != null && wt >= R.max }), b("wt:+10", `+10 ${un}`, { group: "who", disabled: wt != null && wt >= R.max }),
+        b(un === "kg" ? "unit:lb" : "unit:kg", un === "kg" ? "Use lb" : "Use kg", { group: "who" }), b("who:robot", "Use robot", { group: "who", primary: true }));
+      for (const w of SCENE_WORLDS) out.push(b(`world:${w}`, `Step on ${WORLD_NAME[w]}`, { on: lab.s3.on === w }));
+      out.push(b("stepoff", "Step off", { disabled: !lab.s3.on }));
+    }
   } else if (u.scene === "iss") {
     for (const a of [0, 100, 400, 35786, 384400]) out.push(b(`alt:${a}`, a === 0 ? "Ground" : a === 384400 ? "Moon's distance" : `${group(a)} km`, { on: u.alt === a && lab.issStep === "ride" }));
     out.push(b("cut", "Cut the cable", { disabled: u.alt !== 400 || lab.issStep !== "ride", on: lab.issStep === "cut" }));
@@ -534,7 +673,20 @@ export function act(lab, id, canHelp) {
     if (k === "mode") { lab.massMode = v === "B" ? "B" : "A"; return true; }
     massAct(lab, id); return true;
   }
-  if (u.scene === "weigh" && k === "world" && WORLD_NAME[v]) { u.world = v; lab.visited[v] = true; return true; }
+  if (u.scene === "weigh") {
+    const s = lab.s3;
+    if (k === "who") return s3SetWho(lab, v);
+    if (k === "unit") return s3SetUnit(lab, v);
+    if (k === "wt") return s3SetWeight(lab, v, w);
+    if (k === "world" && WORLD_NAME[v]) {
+      u.world = v; lab.visited[v] = true;
+      if (u.who === "robot") { s.seen.robot[v] = true; return true; }
+      const c = padCenter(v); s.teleport = { x: c.x, z: c.z }; s3MoveTo(lab, c.x, c.z); return true;
+    }
+    if (k === "stepoff" && u.who !== "robot") {
+      if (!s.on) return false; const c = padCenter(s.on); const z = c.z + S3_PAD.offZ; s.teleport = { x: c.x, z }; s3MoveTo(lab, c.x, z); return true;
+    }
+  }
   if (u.scene === "iss") {
     if (k === "alt") { u.alt = +v; lab.issStep = "ride"; return true; }
     if (k === "cut" && u.alt === 400) { lab.issStep = "cut"; return true; }
@@ -556,7 +708,10 @@ export function resetScene(lab) {
   const u = lab.url;
   if (u.scene === "pull") { u.dist = 1; lab.pins = []; lab.whyCard = false; }
   else if (u.scene === "mass") { lab.mA = 1; lab.mB = 1; lab.multB = { a: 1, b: 1 }; u.a = "earth"; u.b = "sun"; lab.massMode = "A"; }
-  else if (u.scene === "weigh") { u.world = "earth"; lab.order = []; if (!isLocked(u, "predict")) delete lab.predict.weigh; }
+  else if (u.scene === "weigh") {
+    u.world = "earth"; lab.order = []; if (!isLocked(u, "predict")) delete lab.predict.weigh;
+    const keep = lab.s3; lab.s3 = s3Fresh(u); lab.s3.wt = keep.wt; lab.s3.unit = keep.unit; lab.s3.teleport = { ...lab.s3.pos, home: true };   // the weight they typed stays; the headset walks you home
+  }
   else if (u.scene === "iss") { u.alt = 0; lab.issStep = "ride"; }
   else { u.obj = "earth"; u.twin = false; lab.marbles = []; lab.speed = "medium"; lab.wrongCard = false; lab.sortPicks = {}; }
 }
