@@ -41,7 +41,8 @@ weighN(world, kg) -> newtons
 timesEarth(world) -> g / g_earth
 worldsBySurfaceG() -> ["moon", "mars", "earth", "jupiter", "ns"]
 lbFromN(n) -> { lbf, pounds, text }
-s3NewtonText(world) -> "491 N" or "1,240 N" or "about 6.5 x 10^13 N"
+s3NewtonText(world, kg = 50) -> "491 N" or "1,240 N" or "about 6.5 x 10^13 N"
+lbText(lbf) -> the same rounding and label as lbFromN, for pound-force already in hand
 issAt(altKm) -> { ratio, g, pull, speedKms, periodMin }
 moonDistanceRatio() -> (R_earth / Earth-Moon distance)^2
 distanceFactor(times) -> 1 / times^2
@@ -61,7 +62,7 @@ formatSci(n, sig) -> "1.98 x 10^20"
 
 `issAt(altKm).pull` is the pull on the 50 kg traveler. `speedKms` and `periodMin` are the circular orbit at that radius. The URL only allows altitudes 0, 100, 400, 35786, and 384400. `issAt` itself accepts any altitude, including 420.
 
-`lbFromN` is the only pound conversion. S3 calls it. Nobody else should. It divides newtons by `4.4482216152605`, then rounds to the nearest pound. At or above a million pounds-force it keeps two significant figures. The neutron star label is `about 15 trillion pounds`. Pass the unrounded `weighN` result, not a pre-rounded newton value. `lbf` is the exact quotient, `pounds` is the rounded number, and `text` is the label (`about 110 lb`).
+`lbFromN` (and `lbText`, its pound-force twin for the student's own Earth pounds) is the only pound conversion. S3 calls it. Nobody else should. It divides newtons by `4.4482216152605`, then rounds to the nearest pound. At or above a million pounds-force it keeps two significant figures. The neutron star label is `about 15 trillion pounds`. Pass the unrounded `weighN` result, not a pre-rounded newton value. `lbf` is the exact quotient, `pounds` is the rounded number, and `text` is the label (`about 110 lb`).
 
 Build the spring-scale face from the two pieces. Newtons from `s3NewtonText`, pounds from `lbFromN`:
 
@@ -108,6 +109,7 @@ All params are optional. A bad value falls back to the default and does not thro
 | `alt` | 0, 100, 400, 35786, 384400 | 0 |
 | `obj` | `earth`, `wd`, `sun`, `bh` | `earth` |
 | `twin` | 0 or 1 | 0 |
+| `who` | `me` or `robot` (S3: the student or the 50 kg robot on the scales; the student's weight is never in the URL) | `me` |
 | `ui` | 0 or 1 | 1 |
 | `v` | integer | 1 |
 
@@ -162,6 +164,6 @@ Run `node --test tests/gravity-force-vr.test.mjs`. It covers T13 to T19 that can
 **Labels.** One style: a cream pill with warm ink Inter semibold, upright and facing the camera, sized every frame from distance (16 CSS px, 15 on phones, and 56 panel px at 1.2 m in the headset), with a small declutter pass on flat screens, a 12 px clamp to the visible stage (clear of the side panel and the phone header), and a last-resort hide if two pills would still overlap. Camera reframes ease smoothly; they do not jump. S1 pull arrows are solid ink (MeshBasic, no transparency). On a phone the Pull Meter camera pulls back farther so the Pin it graph stays in the frame under the header.
 S5c floating cards sit in one fanned row with small gaps and no overlap; leftover cards close up into a neat row as others drop into the bins. In the headset, S3 body copy and S5c card text are 56 px, and a card may wrap to four lines rather than drop words.
 
-**Headset controls.** Ray plus trigger (or a hand pinch) presses panel buttons, drags the S1 Moon and flicks from the S5 start ball. Right A flicks a marble. Right thumbstick press goes to the next scene. Left thumbstick steps through the scene's chips. Right thumbstick left and right nudges the Moon. Left X held pauses motion. The headset panel is world-locked: it is a child of the scene, never the camera, and it does not follow the head. At session start, after the real XR viewer pose has settled, it is placed once about 1.05 m in front of where the student is facing, slightly below eye level, and fully in view (no side offset). Grip, trigger on the handle, or a hand pinch carries it; on release it stays pinned in world space and faces the student at that moment. Left thumbstick press brings the panel back in front. A scene change re-places it only if the student has not moved it. Trigger, pinch, or a fingertip poke still clicks every chip after the move. Grabbing the handle never clicks a button. B or Y shows or hides the panel. The rail gives a haptic tick at each whole number.
+**Headset controls.** Ray plus trigger (or a hand pinch) presses panel buttons, drags the S1 Moon and flicks from the S5 start ball. Right A flicks a marble. Right thumbstick press goes to the next scene. Left thumbstick steps through the scene's chips. Right thumbstick left and right nudges the Moon. Left X held pauses motion. In S3 "my weight" the student's real headset position decides which pad they stand on (the room counts, plus a reference-space rig offset): Step on buttons and the left thumbstick teleport onto a pad, Step off moves half a metre back, the right thumbstick glides at 0.9 m/s for small rooms, and leaving S3 puts the rig back to zero. The headset panel is world-locked: it is a child of the scene, never the camera, and it does not follow the head. At session start, after the real XR viewer pose has settled, it is placed once about 1.05 m in front of where the student is facing, slightly below eye level, and fully in view (no side offset). Grip, trigger on the handle, or a hand pinch carries it; on release it stays pinned in world space and faces the student at that moment. Left thumbstick press brings the panel back in front. A scene change re-places it only if the student has not moved it. Trigger, pinch, or a fingertip poke still clicks every chip after the move. Grabbing the handle never clicks a button. B or Y shows or hides the panel. The rail gives a haptic tick at each whole number.
 
 **Flat keys.** 1 to 5 pick a scene, 6 opens S5c and 7 opens S6, arrow keys move the Moon, Space pins (S1, S6) or flicks (S5), C toggles Calm lines, E shows or hides the equation (help 1 and 2).

@@ -55,7 +55,9 @@ test("T18: a result shows only after a commit, and the reveal never says wrong",
   S.act(M, "mode:B"); assert.equal(S.sceneModel(M).result, undefined); S.act(M, "predict:the same"); assert.equal(S.sceneModel(M).result, "Same size, opposite directions.");
   const W = lab("scene=weigh"); for (const w of ["moon", "mars", "earth", "jupiter"]) S.act(W, "predict:" + w);
   assert.equal(S.sceneModel(W).result, undefined, "four of five is not a commit"); S.act(W, "predict:ns");
-  assert.equal(S.sceneModel(W).reveal.picked, "Moon, Mars, Earth, Jupiter, Neutron star"); assert.equal(S.sceneModel(W).result, "Your mass stays 50 kg. The pull on you changes.");
+  assert.equal(S.sceneModel(W).reveal.picked, "Moon, Mars, Earth, Jupiter, Neutron star"); assert.equal(S.sceneModel(W).result, "Your mass stays the same. The pull on you changes.");
+  const WR = lab("scene=weigh&who=robot"); for (const w of ["moon", "mars", "earth", "jupiter", "ns"]) S.act(WR, "predict:" + w);
+  assert.equal(S.sceneModel(WR).result, "The robot's mass stays 50 kg. The pull on it changes.");
   const locked = lab("scene=pull&lock=predict"); S.act(locked, "predict:stronger"); assert.equal(S.act(locked, "predict:the same"), false);
 });
 
@@ -91,19 +93,20 @@ test("T13 and T14: S2 arrows are always the same length on A and B", () => {
   const L2 = lab("scene=mass"); S.act(L2, "A:x2"); S.act(L2, "B:x2"); assert.equal(S.s2Model(L2).readout.main, "x4"); S.act(L2, "A:x3"); assert.equal(L2.mA, 4, "capped at x4 each"); assert.equal(S.s2Model(L2).mult, 8); assert.ok(S.s2Model(L2).keepsGoing);
 });
 
-test("T19: the S3 spring scale shows newtons and pounds; the balance shows 50 kg on every world; pounds appear nowhere else", () => {
+test("T19: the S3 spring scale shows newtons and pounds; in Use robot the balance shows 50 kg on every world; pounds appear nowhere else", () => {
   const want = { earth: ["491 N", "about 110 lb"], moon: ["81 N", "about 18 lb"], mars: ["186 N", "about 42 lb"], jupiter: ["1,240 N", "about 279 lb"], ns: ["about 6.5 x 10^13 N", "about 15 trillion pounds"] };
   for (const [w, [n, lb]] of Object.entries(want)) {
-    const L = lab("scene=weigh&world=" + w); const m = S.s3Model(L);
+    const L = lab("scene=weigh&who=robot&world=" + w); const m = S.s3Model(L);
     assert.equal(m.spring.main, n); assert.equal(m.spring.sub, lb); assert.equal(m.balance.main, "50 kg"); assert.equal(m.readout.second.main, "50 kg");
   }
-  for (const w of S.SCENE_WORLDS) assert.equal(S.s3Model(lab("scene=weigh&world=" + w)).figure, w === "ns" ? "robot" : "traveler", w);
-  const e1 = S.s3Model(lab("scene=weigh&world=earth&help=1")).lines[0];
-  assert.match(e1, /A 50 kg traveler like you/); assert.match(e1, /On Earth the pull on you is 491 N/);
-  assert.match(S.s3Model(lab("scene=weigh&world=moon&help=1")).lines[0], /Your mass is still 50 kg/);
-  assert.match(S.s3Model(lab("scene=weigh&world=ns&help=1")).lines[0], /Imagine the 50 kg robot here\. A real one would be crushed flat/);
+  // Dimitry t507: in Use robot the robot stands on every world, not only the neutron star
+  for (const w of S.SCENE_WORLDS) assert.equal(S.s3Model(lab("scene=weigh&who=robot&world=" + w)).figure, "robot", w);
+  const e1 = S.s3Model(lab("scene=weigh&who=robot&world=earth&help=1")).lines[0];
+  assert.match(e1, /The 50 kg robot/); assert.match(e1, /On Earth the pull on it is 491 N/);
+  assert.match(S.s3Model(lab("scene=weigh&who=robot&world=moon&help=1")).lines[0], /The robot's mass is still 50 kg/);
+  assert.match(S.s3Model(lab("scene=weigh&who=robot&world=ns&help=1")).lines[0], /Imagine the 50 kg robot here\. A real one would be crushed flat/);
   assert.ok(read("gravity-force/gf-panel.js").includes("Imagine a 50 kg robot on a neutron star"));
-  assert.ok(S.s3Model(lab("scene=weigh&world=jupiter&help=1")).lines[0].startsWith("Near Jupiter's cloud tops: 1,240 N (about 279 lb)"));
+  assert.ok(S.s3Model(lab("scene=weigh&who=robot&world=jupiter&help=1")).lines[0].startsWith("Near Jupiter's cloud tops: 1,240 N (about 279 lb)"));
   for (const sc of ["pull", "mass", "iss", "well"]) for (const h of [0, 1, 2]) assert.ok(!/\blb\b|pound/i.test(JSON.stringify(S.sceneModel(lab(`scene=${sc}&help=${h}`)))), `${sc} help ${h}`);
   assert.equal(S.needleAngleDeg(0), -45); assert.equal(S.needleAngleDeg(1e9), -315); assert.equal(dialClockDeg(-45), -135);
 });
@@ -234,9 +237,10 @@ test("headset text is never truncated: wrap keeps every word at 56 px, and S5c c
   const texts = [
     ...S.SORT_CARDS.map((c) => c.text),
     S.S3_TEXT.words, S.S3_TEXT.scaleHelp,
-    S.s3Model(lab("scene=weigh&world=moon&help=1")).lines[0],
-    S.s3Model(lab("scene=weigh&world=ns&help=1")).lines[0],
-    S.s3Model(lab("scene=weigh&world=earth&help=1")).lines[0],
+    S.s3Model(lab("scene=weigh&who=robot&world=moon&help=1")).lines[0],
+    S.s3Model(lab("scene=weigh&who=robot&world=ns&help=1")).lines[0],
+    S.s3Model(lab("scene=weigh&who=robot&world=earth&help=1")).lines[0],
+    S.S3_TEXT.enter, S.S3_TEXT.step,
   ];
   for (const text of texts) {
     const lines = wrapLines(measure, text, maxW);

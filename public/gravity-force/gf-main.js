@@ -5,9 +5,9 @@ import * as THREE from "../vendor/three/three.module.min.js";
 import { XRInput } from "../night-sky/ns-input.js";
 import { parseState, serializeState, canSetHelp } from "./gf-state.js";
 import { renderPanel, helpButtons } from "./gf-panel.js";
-import { createLab, sceneModel, controlsFor, act, SCENE_ORDER, S1, clampDist, SORT_CARDS, tabsFor, TAB_ORDER, VIEWS_OF, pretty } from "./gf-scenes.js";
-import { LabView, VIEWS, S3_X } from "./gf-view.js";
-import { XRPanel, readPads, panelInputAt, panelPoseReady } from "./gf-xr.js";
+import { createLab, sceneModel, controlsFor, act, SCENE_ORDER, S1, clampDist, SORT_CARDS, tabsFor, TAB_ORDER, VIEWS_OF, pretty, s3MoveTo, s3Walk, padCenter, S3_WALK } from "./gf-scenes.js";
+import { LabView, VIEWS } from "./gf-view.js";
+import { XRPanel, readPads, panelInputAt, panelPoseReady, rigTeleport, rigGlide, rigOrigin } from "./gf-xr.js";
 
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
@@ -34,7 +34,7 @@ function doAct(id) {
   if (!id) return; const before = lab.url.scene + lab.view;
   if (act(lab, id, canSetHelp)) { if (lab.url.scene + lab.view !== before) { viewOff.yaw = 0; viewOff.pitch = 0; } syncUrl(); renderPanelDom(); }
 }
-window.__gf = { lab, act: doAct, model: () => sceneModel(lab), frames: 0, models: null, view };
+window.__gf = { lab, act: doAct, model: () => sceneModel(lab), ctr: () => controlsFor(lab), frames: 0, models: null, view, camera };
 addEventListener("gf-models", (e) => { window.__gf.models = e.detail; });
 
 // ---------------- page panel ----------------
@@ -48,7 +48,7 @@ function dialHtml(r) {
 }
 function renderPanelDom(force = false) {
   const M = sceneModel(lab); const ctr = controlsFor(lab);
-  const key = JSON.stringify([M.title, M.lines, M.cards, M.predict, M.reveal, M.result, M.readout, ctr, lab.url.help, lab.url.lock, M.sort, M.sortReveal, lab.whyCard, lab.wrongCard, M.link, M.tryLink, lab.massMode, M.tiles, M.pins]);
+  const key = JSON.stringify([M.title, M.lines, M.cards, M.predict, M.reveal, M.result, M.readout, ctr, lab.url.help, lab.url.lock, M.sort, M.sortReveal, lab.whyCard, lab.wrongCard, M.link, M.tryLink, lab.massMode, M.tiles, M.pins, M.log, M.weight]);
   if (!force && key === domKey) return; domKey = key;
   const P = M.predict || { ids: [], chips: [] };
   const chips = P.ids.map((id, i) => { const lab_ = P.chips[i]; const on = P.order ? (P.progress || []).includes(lab_) : P.picked === lab_; const n = P.order && on ? `${P.progress.indexOf(lab_) + 1}. ` : "";
@@ -56,7 +56,10 @@ function renderPanelDom(force = false) {
   const reveal = M.reveal ? `<div class="gf-reveal"><p><span>You picked</span>${esc(M.reveal.picked)}</p><p><span>The model</span>${esc(M.reveal.model)}</p>${M.result ? `<p class="gf-result">${esc(M.result)}</p>` : ""}${M.followUp ? `<p class="gf-follow">${esc(M.followUp)}</p>` : ""}</div>` : "";
   const groups = {}; for (const c of ctr.filter((c) => !/^sort:/.test(c.id))) { const g = c.group || (c.id === "reset" || c.id === "next" ? "nav" : "main"); (groups[g] = groups[g] || []).push(c); }
   const btns = (list) => list.map((c) => `<button type="button" class="gf-btn${c.on ? " on" : ""}${c.primary ? " primary" : ""}" data-act="${esc(c.id)}"${c.disabled ? " disabled" : ""} aria-pressed="${!!c.on}">${esc(c.label)}</button>`).join("");
+  const wt = M.weight ? `<label class="gf-wt"><span>Your Earth ${M.weight.unit === "kg" ? "mass" : "weight"}</span><input id="gfWt" type="number" inputmode="numeric" min="${M.weight.min}" max="${M.weight.max}" step="1" placeholder="${M.weight.unit === "kg" ? "e.g. 60" : "e.g. 130"}" value="${M.weight.value == null ? "" : M.weight.value}" aria-label="Your Earth weight in ${M.weight.unit === "kg" ? "kilograms" : "pounds"}"><span>${M.weight.unit}</span></label>` : "";
+  const whoHtml = groups.who ? `<div class="gf-controls" data-group="who">${wt}${btns(groups.who)}</div>` : "";   // S3: weight entry and Use robot, near the top
   const ctrHtml = ["a", "b", "main", "nav"].filter((g) => groups[g]).map((g) => `<div class="gf-controls" data-group="${g}">${g === "a" || g === "b" ? `<span class="gf-glabel">${g.toUpperCase()}</span>` : ""}${btns(groups[g])}</div>`).join("");
+  const log = M.log && M.log.rows.length ? `<div class="gf-log"><p class="gf-cardtitle">${esc(M.log.title)}</p><table>${M.log.rows.map((r) => `<tr><th>${esc(r.name)}</th><td>${esc(r.main)}</td><td>${esc(r.sub)}</td></tr>`).join("")}</table></div>` : "";
   const why = lab.whyCard && M.why ? `<div class="gf-card"><p>${esc(M.why.text)}</p><p class="gf-foot">${esc(M.why.foot)}</p></div>` : "";
   const wrong = (lab.wrongCard || M.view === "sort") && M.wrong ? `<div class="gf-card"><p class="gf-cardtitle">What the picture gets wrong</p><ol>${M.wrong.map((w) => `<li>${esc(w)}</li>`).join("")}</ol></div>` : "";
   const sort = M.view === "sort" ? `<div class="gf-sort"><p class="gf-cardtitle">${esc(M.sub)}</p>${M.sort.map((c) => { const r = M.sortReveal.find((x) => x.id === c.id);
@@ -67,9 +70,9 @@ function renderPanelDom(force = false) {
   const tabs = tabsOf().map((t) => `<button type="button" class="gf-tab${t.on ? " on" : ""}" data-act="${t.id}"${t.disabled ? " disabled" : ""} aria-pressed="${t.on}">${esc(t.label)}</button>`).join("");
   panelEl.innerHTML = `<nav class="gf-tabs" aria-label="Scenes">${tabs}</nav>
     <p class="gf-kicker">${esc(M.kicker)}</p><h2 class="gf-title">${esc(M.title)}</h2>
-    ${(M.cards || []).map((c) => `<p class="gf-cardline">${esc(c)}</p>`).join("")}
+    ${(M.cards || []).map((c) => `<p class="gf-cardline">${esc(c)}</p>`).join("")}${whoHtml}
     ${M.predict ? `<div class="gf-q"><p class="gf-qtext">Predict: ${esc(P.text)}</p><div class="gf-chips">${chips}</div></div>` : ""}${reveal}${M.view === "sort" && M.result ? `<p class="gf-result">${esc(M.result)}</p>` : ""}
-    ${dialHtml(M.readout)}${eqHtml(M)}
+    ${dialHtml(M.readout)}${log}${eqHtml(M)}
     <div class="gf-lines">${(M.lines || []).map((l) => `<p>${esc(l)}</p>`).join("")}</div>${why}${M.view === "sort" ? "" : wrong}${link}${tryL}
     ${M.view === "sort" ? sort + wrong + ctrHtml : ctrHtml + sort}
     <div class="gf-eqwrap${lab.eqHidden || M.view ? " hidden" : ""}"><p class="gf-cardtitle">${lab.url.help >= 1 ? "Equation" : "Help level"}</p>${M.eqNote && lab.url.help >= 2 ? `<p class="gf-foot">${esc(M.eqNote)}</p>` : ""}<div id="gfEq"></div></div>${notes}`;
@@ -89,6 +92,8 @@ function eqHtml(M) {
     <div class="gf-pin"><p class="gf-cardtitle">${esc(M.pinTitle)} <span>${M.pins.length} ${M.pins.length === 1 ? "pin" : "pins"}</span></p>
     <svg viewBox="0 0 290 196" role="img" aria-label="${esc(M.pinY)} against ${esc(M.pinX)}"><path d="M34 20 V150 H274" fill="none" stroke="#6B6158" stroke-width="2"/>${ticks}<text x="154" y="190" text-anchor="middle">${esc(M.pinX)}</text>${pins}</svg></div></div>`;
 }
+panelEl.addEventListener("change", (e) => { if (e.target && e.target.id === "gfWt") { const v = e.target.value.trim(); doAct(v === "" ? "wt:clear" : "wt:set:" + v); renderPanelDom(true); } });
+panelEl.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target && e.target.id === "gfWt") e.target.blur(); });
 panelEl.addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b || b.disabled) return;
   if (b.dataset.act) doAct(b.dataset.act); else if (b.dataset.helpLevel != null) doAct("help:" + b.dataset.helpLevel);
@@ -111,7 +116,7 @@ const camEase = { pos: new THREE.Vector3(), tgt: new THREE.Vector3(), fov: 44, r
 function flatCamera(dt) {
   const sc = lab.url.scene; let V = VIEWS[sc]; if (sc === "iss" && lab.issStep === "station") V = VIEWS.issStation; if (lab.view === "sort" && sc === "well") V = VIEWS.sort;
   const tgt = new THREE.Vector3(...V.target), pos = new THREE.Vector3(...V.pos);
-  if (sc === "weigh") { const x = S3_X(["earth", "moon", "mars", "jupiter", "ns"].indexOf(lab.url.world)); tgt.x += x; pos.x += x * 0.85; }
+  if (sc === "weigh") { const on = lab.url.who === "robot" ? lab.url.world : lab.s3.on; const x = on ? padCenter(on).x : Math.max(-1.24, Math.min(1.24, lab.s3.pos.x)); tgt.x += x; pos.x += x * 0.85; }
   const pr = !layout.phone ? panelEl.getBoundingClientRect() : null;
   const visW = pr && pr.width ? pr.left : layout.w;
   const effAspect = visW / layout.h;
@@ -132,22 +137,35 @@ canvas.style.touchAction = "none";
 canvas.addEventListener("pointerdown", (e) => {
   canvas.setPointerCapture(e.pointerId); ray.setFromCamera(ndc(e), camera);
   const hit = ray.intersectObjects(view.pickables(lab.url.scene), false)[0];
-  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, what: hit ? (lab.url.scene === "pull" ? "moon" : "start") : "look", yaw: viewOff.yaw, pitch: viewOff.pitch };
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, what: hit ? (lab.url.scene === "pull" ? "moon" : lab.url.scene === "weigh" ? "pad" : "start") : "look", pad: hit && hit.object.userData.world, yaw: viewOff.yaw, pitch: viewOff.pitch };
 });
 canvas.addEventListener("pointermove", (e) => {
   if (!drag || e.pointerId !== drag.id) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.hypot(dx, dy) > 5) drag.moved = true;
   if (drag.what === "moon") { ray.setFromCamera(ndc(e), camera); const p = new THREE.Vector3(); if (ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), -view.s1.z), p)) moveMoon(p.x); }
   else if (drag.what === "look" && drag.moved) { viewOff.yaw = Math.max(-0.5, Math.min(0.5, drag.yaw - dx * 0.004)); viewOff.pitch = Math.max(-0.3, Math.min(0.3, drag.pitch - dy * 0.004)); }
 });
-const endDrag = (e) => { if (!drag || e.pointerId !== drag.id) return; if (drag.what === "moon") syncUrl(); if (lab.view !== "sort" && (drag.what === "start" || (!drag.moved && lab.url.scene === "well"))) doAct("flick"); drag = null; renderPanelDom(); };
+const endDrag = (e) => { if (!drag || e.pointerId !== drag.id) return; if (drag.what === "moon") syncUrl(); if (drag.what === "pad" && !drag.moved && drag.pad && e.type === "pointerup") doAct("world:" + drag.pad); if (lab.view !== "sort" && (drag.what === "start" || (!drag.moved && lab.url.scene === "well"))) doAct("flick"); drag = null; renderPanelDom(); };
 canvas.addEventListener("pointerup", endDrag); canvas.addEventListener("pointercancel", endDrag);
 let lastTick = Math.round(lab.url.dist);
 function moveMoon(x) {
   const d = clampDist((x - view.s1.x0) / S1.startM); if (d === lab.url.dist) return; lab.url.dist = d;
   const t = Math.round(d); if (Math.abs(d - t) < 0.04 && t !== lastTick) { lastTick = t; tick(); } renderPanelDom();
 }
+// S3 "my weight": WASD or the arrow keys walk you around the pads (held keys, read every frame)
+const WALK_KEYS = { w: [0, -1], arrowup: [0, -1], s: [0, 1], arrowdown: [0, 1], a: [-1, 0], arrowleft: [-1, 0], d: [1, 0], arrowright: [1, 0] };
+const held = new Set();
+const walking = () => lab.url.scene === "weigh" && lab.url.who !== "robot" && !lab.view;
+addEventListener("keyup", (e) => { held.delete(String(e.key).toLowerCase()); });
+addEventListener("blur", () => held.clear());
+function walkFrame(dt) {
+  if (!held.size || !walking()) return; let dx = 0, dz = 0;
+  for (const k of held) { const v = WALK_KEYS[k]; if (v) { dx += v[0]; dz += v[1]; } }
+  const l = Math.hypot(dx, dz); if (!l) return; const st = S3_WALK.speed * dt / l;
+  if (s3Walk(lab, dx * st, dz * st)) { syncUrl(); renderPanelDom(); }
+}
 addEventListener("keydown", (e) => {
-  if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return; if (e.target && e.target.closest && e.target.closest("button") && (e.key === " " || e.key === "Enter")) return;
+  if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+  if (walking() && WALK_KEYS[String(e.key).toLowerCase()] && !e.metaKey && !e.ctrlKey && !e.altKey) { held.add(String(e.key).toLowerCase()); e.preventDefault(); return; } if (e.target && e.target.closest && e.target.closest("button") && (e.key === " " || e.key === "Enter")) return;
   const sc = lab.url.scene;
   if (/^[1-7]$/.test(e.key)) { const [s2, v2] = TAB_ORDER[+e.key - 1]; doAct(v2 ? "view:" + v2 : "scene:" + s2); }
   else if (sc === "pull" && (e.key === "ArrowRight" || e.key === "ArrowLeft")) { doAct(e.key === "ArrowRight" ? "dist:farther" : "dist:closer"); e.preventDefault(); }
@@ -165,13 +183,22 @@ async function checkXr() {
   if (vrBtn) vrBtn.hidden = !ok; if (vrNote) vrNote.hidden = ok;
 }
 let placed = false; let xrPoseFrames = 0; let lastSceneKey = "";
+// S3 walking in the headset: real steps always count; the rig offset (teleport to a pad, right-stick glide) lets a small
+// room reach every pad. world = room + rig. Leaving S3 puts the rig back to 0.
+let baseRef = null; let rig = { x: 0, z: 0 }; let rigKey = "0,0";
+function applyRig() {
+  const k = rig.x.toFixed(4) + "," + rig.z.toFixed(4); if (k === rigKey || !baseRef || typeof XRRigidTransform === "undefined") return; rigKey = k;
+  try { renderer.xr.setReferenceSpace(baseRef.getOffsetReferenceSpace(new XRRigidTransform(rigOrigin(rig)))); } catch (err) { console.warn(err); }
+}
+window.__gf.rig = () => ({ ...rig });
 if (vrBtn) vrBtn.addEventListener("click", async () => {
   if (xrSession) { await xrSession.end(); return; }
   try {
     const session = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "bounded-floor", "hand-tracking"] });
     xrSession = session; placed = false; xrPoseFrames = 0; lastSceneKey = ""; panel.userMoved = false; panelGrab = null; pokePrev[0] = pokePrev[1] = null;
-    session.addEventListener("end", () => { xrSession = null; panel.mesh.visible = false; vrBtn.querySelector(".lbl").textContent = "Enter VR"; resize(); });
+    session.addEventListener("end", () => { xrSession = null; baseRef = null; rig = { x: 0, z: 0 }; rigKey = "0,0"; panel.mesh.visible = false; vrBtn.querySelector(".lbl").textContent = "Enter VR"; resize(); });
     camera.clearViewOffset(); await renderer.xr.setSession(session); vrBtn.querySelector(".lbl").textContent = "In VR";
+    baseRef = renderer.xr.getReferenceSpace(); rig = { x: 0, z: 0 };
   } catch (err) { xrSession = null; console.warn(err); fail("Could not start VR: " + (err && err.message ? err.message : err)); }
 });
 const xdrag = [null, null]; let paused = false;
@@ -232,6 +259,20 @@ function updatePanelGrab(hp, yaw) {
 function headQuatOf(xc) { return xc.getWorldQuaternion(new THREE.Quaternion()); }
 function sceneKeyOf() { return (lab.url.scene || "") + ":" + (lab.view || ""); }
 function spawnPanel(hp, hq) { panel.spawnInView(hp, hq); panel.mesh.visible = true; placed = true; }
+let xrDt = 0.016;
+function xrWalk(hp, hq, xc, ev) {
+  const s3 = lab.s3;
+  if (lab.url.scene !== "weigh" || lab.view) { s3.teleport = null; if (rig.x || rig.z) { hp.x -= rig.x; hp.z -= rig.z; rig = { x: 0, z: 0 }; applyRig(); } return; }
+  if (lab.url.who === "robot") { s3.teleport = null; return; }
+  if (s3.teleport) {   // a Step on button, the left stick, Step off or Reset: land the head on the spot, keep real steps after
+    const t = s3.teleport; s3.teleport = null;
+    const next = t.home ? { x: 0, z: 0 } : rigTeleport(rig, hp, t); hp.x += next.x - rig.x; hp.z += next.z - rig.z; rig = next; applyRig();
+    if (!panel.userMoved) spawnPanel(hp, hq);
+    return;
+  }
+  if (!panelGrab && (ev.stickX || ev.stickY)) { const r = rigGlide(rig, ev.stickX, ev.stickY, headYawOf(xc), xrDt); if (r !== rig) { rig = r; applyRig(); } }
+  if (s3MoveTo(lab, hp.x, hp.z)) { syncUrl(); renderPanelDom(); tick(); }
+}
 function xrFrame() {
   const xc = renderer.xr.getCamera(); const hp = new THREE.Vector3(); xc.getWorldPosition(hp);
   const hq = headQuatOf(xc);
@@ -242,6 +283,7 @@ function xrFrame() {
   pokePanel();
   const ev = readPads(xrSession ? [...xrSession.inputSources] : [], padPrev);
   paused = ev.pause; view.paused = paused;
+  xrWalk(hp, hq, xc, ev);
   if (ev.fire && lab.url.scene === "well" && lab.view !== "sort") doAct("flick");
   if (ev.nextScene) doAct("next");
   if (ev.bringPanel) spawnPanel(hp, hq);
@@ -259,7 +301,8 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
   const presenting = renderer.xr.isPresenting; let camPos;
-  if (presenting) camPos = xrFrame(); else { flatCamera(dt); camPos = camera.position; }
+  xrDt = dt;
+  if (presenting) camPos = xrFrame(); else { lab.s3.teleport = null; walkFrame(dt); flatCamera(dt); camPos = camera.position; }
   if (xin) xin.update(dt);
   let cam;
   if (presenting) { const xc = renderer.xr.getCamera(); cam = { pos: camPos, quat: xc.getWorldQuaternion(new THREE.Quaternion()), fov: 90, xr: true }; view.U.uRes.value.set(1700, 1700); }

@@ -19,7 +19,10 @@ const C = { navy: 0x1F2D5C, navy2: 0x283A72, brass: 0xB8893A, cream: 0xF3E9D2, m
 export function numeralTexture(THREE, main, sub, w = 512, h = 256) {
   const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d");
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  let last = null;
+  if (typeof document !== "undefined" && document.fonts && document.fonts.ready) document.fonts.ready.then(() => { last = null; });   // repaint once Inter arrives
   tex.userData.draw = (m, s) => {
+    const key = m + "\n" + (s || ""); if (key === last) return; last = key;   // S3 calls this every frame: repaint only on change
     g.clearRect(0, 0, w, h); g.fillStyle = CREAM; g.fillRect(0, 0, w, h);
     const sh = g.createLinearGradient(0, 0, 0, h * 0.18); sh.addColorStop(0, "rgba(42,36,32,0.02)"); sh.addColorStop(1, "rgba(42,36,32,0)"); g.fillStyle = sh; g.fillRect(0, 0, w, h);
     g.fillStyle = INK; g.textAlign = "center"; g.textBaseline = "middle";
