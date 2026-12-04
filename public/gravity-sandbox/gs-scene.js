@@ -4,7 +4,7 @@
 import { ROOM, RIBBON, WORLD_ORDER } from "./gs-config.js";
 import { SIDES, TABLE_Z, setRigAnchors, setContactRadius, setTraySlots, ribbonLife } from "./gs-sim.js";
 import { WORLD_NAMES } from "./gs-strings.js";
-import { placeholderThrowable, placeholderRig, placeholderTray, prepareThrowable, prepareRig, prepareTray, prepareEnv, loadModel, loadAlbedoB, applyAlbedoB, loadEnv, loadSky, TINT } from "./gs-assets.js";
+import { placeholderThrowable, placeholderRig, placeholderTray, prepareThrowable, prepareRig, prepareTray, prepareEnv, loadModel, loadAlbedoB, applyAlbedoB, loadEnv, loadSky, LIGHTEN_B, lightVariant, TINT } from "./gs-assets.js";
 import { WORLD_ICON, iconImage } from "./gs-icons.js";
 
 /** Ribbon look (Leo, ribbons/tints.md): thickness carries identity; tint is a helper. After the border, mix 45 percent toward white. */
@@ -66,7 +66,7 @@ class RibbonMesh {
     const st = RIBBON_STYLE[kind] || RIBBON_STYLE.rock; const t = new THREE.Color(st.tint); const t2 = st.tint2 ? new THREE.Color(st.tint2) : t.clone().lerp(new THREE.Color(0xffffff), 0.45);
     this.mat = new THREE.ShaderMaterial({ vertexShader: RIBBON_VS, fragmentShader: RIBBON_FS, transparent: true, depthWrite: false, blending: THREE.NormalBlending, side: THREE.DoubleSide,
       uniforms: { uNow: { value: 0 }, uLife: { value: RIBBON.life }, uWidth: { value: st.w }, uTint: { value: t }, uTint2: { value: t2 }, uEdge: { value: 0.35 } } });
-    this.matAdd = this.mat.clone(); this.matAdd.blending = THREE.AdditiveBlending; this.matAdd.uniforms.uEdge.value = 1.0;
+    this.w = st.w; this.matAdd = this.mat.clone(); this.matAdd.blending = THREE.AdditiveBlending; this.matAdd.uniforms.uEdge.value = 1.0;
     this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 20; this.geo = g; this.first = null;
   }
   /** Sync with a sim ribbon (append-only; a pruned or compacted ribbon is rebuilt). */
@@ -145,6 +145,29 @@ function bandsTexture(THREE) {
   for (let y = 0; y < 512;) { const h = 12 + r() * 40; g.fillStyle = cols[Math.floor(r() * cols.length)]; g.fillRect(0, y, 64, h); y += h; }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
+let EARTH_TEX = null;
+/** Earth day map (Solar System Scope, CC BY 4.0, via Angelo's space-assets), shared by the Moon sky and the ISS window. */
+function earthTexture(THREE) {
+  if (!EARTH_TEX) { EARTH_TEX = new THREE.TextureLoader().load(new URL("./art/earth_1k.webp", import.meta.url).href); EARTH_TEX.colorSpace = THREE.SRGBColorSpace; EARTH_TEX.anisotropy = 4; }
+  return EARTH_TEX;
+}
+/** The ISS port: Earth's day side scrolling slowly past, with a dark band of space above a soft limb. */
+function windowView(THREE) {
+  const [c, g] = canvas2d(512, 512); const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const src = earthTexture(THREE); const draw = (off) => {
+    g.fillStyle = "#02030a"; g.fillRect(0, 0, 512, 512);
+    const im = src.image; if (im && im.width) {
+      g.save(); g.beginPath(); g.ellipse(256, 900, 760, 640, 0, 0, Math.PI * 2); g.clip();
+      const sw = im.width * 0.22, sx = ((off % 1) + 1) % 1 * (im.width - sw);
+      g.drawImage(im, sx, im.height * 0.3, sw, im.height * 0.3, -40, 200, 592, 330); g.restore();
+      const glow = g.createLinearGradient(0, 250, 0, 300); glow.addColorStop(0, "rgba(120,170,255,0)"); glow.addColorStop(0.5, "rgba(140,190,255,0.55)"); glow.addColorStop(1, "rgba(120,170,255,0)");
+      g.fillStyle = glow; g.fillRect(0, 240, 512, 70);
+    }
+    tex.needsUpdate = true;
+  };
+  tex.userData.draw = draw; tex.userData.off = 0; draw(0);
+  return new THREE.MeshBasicMaterial({ map: tex, fog: false });
+}
 function buildWorld(THREE, side, world) {
   const g = new THREE.Group(); g.name = side + ":" + world; const s = side === "left" ? -1 : 1;
   const L = WORLD_LIGHT[world];
@@ -152,7 +175,10 @@ function buildWorld(THREE, side, world) {
   if (world === "moon") {
     // Vacuum: black sky, hard sunlight, no daylight stars. Fill is only dim earthshine.
     g.add(halfDome(THREE, side, 0x000000, 0x000000)); g.add(ground(THREE, side, 0x7d7d7b, 0x8c8c89));
-    const earth = new THREE.Mesh(new THREE.SphereGeometry(1.3, 24, 16), lam(THREE, 0x4a86d8, { emissive: 0x0c1a33 })); earth.position.set(s * 16, 3.2, -48); g.add(earth);
+    // Earth from the Moon: about 2 degrees across, a lit sphere with a real day map (sun from the key light, so it shows a phase)
+    const ep = new THREE.Vector3(s * 16, 9, -47); const er = ep.length() * Math.tan(Math.PI / 180);
+    const earth = new THREE.Mesh(new THREE.SphereGeometry(er, 48, 24), new THREE.MeshLambertMaterial({ map: earthTexture(THREE), fog: false }));
+    earth.position.copy(ep); earth.rotation.set(0.4, s * 1.2, 0.2); g.add(earth); g.userData.earth = earth;
     for (const [x, y, rr] of [[1.6, -1.2, 0.22], [2.4, -3.0, 0.3], [0.9, -4.6, 0.26]]) { const c = new THREE.Mesh(new THREE.CircleGeometry(rr, 20), lam(THREE, 0x6c6c6a)); c.rotation.x = -Math.PI / 2; c.position.set(s * x, 0.004, y); g.add(c); }
   }
   if (world === "mars") { g.add(halfDome(THREE, side, L.sky, L.horizon)); g.add(ground(THREE, side, 0x9c4b2b, 0xab5a36)); }
@@ -176,14 +202,21 @@ function buildWorld(THREE, side, world) {
     const rail = lam(THREE, 0xd9b64a);
     for (const y of [0.9, 1.9]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, DEPTH - 0.4), rail); r.position.set(s * (ROOM.halfWidth - 0.08), y, ZMID); g.add(r); }
     const hatch = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.06, 8, 32), lam(THREE, 0x8d95a6)); hatch.position.set(s * ROOM.halfWidth / 2, 1.2, -ROOM.depthFront + 0.02); g.add(hatch);
-    const win = new THREE.Mesh(new THREE.CircleGeometry(0.42, 32), basic(THREE, 0x02030a)); win.position.set(s * (ROOM.halfWidth - 0.01), 1.45, -2.2); win.rotation.y = -s * Math.PI / 2; g.add(win);
-    const earth = new THREE.Mesh(new THREE.SphereGeometry(0.6, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2), basic(THREE, 0x3f7fd0)); earth.position.set(s * (ROOM.halfWidth + 0.7), 0.95, -2.2); earth.rotation.z = s * 0.3; g.add(earth); g.userData.spin = earth;
+    const win = new THREE.Mesh(new THREE.CircleGeometry(0.42, 32), windowView(THREE)); win.position.set(s * (ROOM.halfWidth - 0.01), 1.45, -2.2); win.rotation.y = -s * Math.PI / 2; g.add(win);
+    // Earth below the window: a big textured sphere whose limb fills the lower half of the port, turning slowly
+    g.userData.winTex = win.material.map;
     const frame = new THREE.Mesh(new THREE.TorusGeometry(0.44, 0.04, 8, 32), trim); frame.position.copy(win.position); frame.rotation.y = win.rotation.y; g.add(frame);
     const dark = new THREE.Mesh(new THREE.SphereGeometry(3, 16, 8), basic(THREE, 0x02030a, { side: THREE.BackSide })); dark.position.set(s * (ROOM.halfWidth + 3.05), 1.45, -2.2); g.add(dark);
   }
   // key + fill, tinted per world; they fade with the scenery so two halves can differ
   if (L) {
     const key = new THREE.DirectionalLight(L.sun, L.sunI); key.position.set(s * (L.hard ? 8 : 4), L.hard ? 14 : 8, 3); key.userData.baseIntensity = L.sunI; g.add(key);
+    if (L.hard) {
+      // one shadow map per Moon half: 1024, hard (no PCF soft), frustum just over this half of the table
+      key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.0005; key.shadow.normalBias = 0.01;
+      const c = key.shadow.camera; c.left = -1.4; c.right = 1.4; c.top = 1.4; c.bottom = -1.4; c.near = 4; c.far = 30; c.updateProjectionMatrix();
+      key.target.position.set(s * 0.7, 0.9, 0); g.add(key.target);
+    }
     const fill = new THREE.HemisphereLight(L.fill, L.hard ? 0x05060a : L.fill, L.fillI); fill.userData.baseIntensity = L.fillI; g.add(fill);
     g.userData.lights = [key, fill];
   }
@@ -192,7 +225,7 @@ function buildWorld(THREE, side, world) {
 function setOpacity(group, a) {
   group.visible = a > 0.001;
   group.traverse((o) => {
-    if (o.isLight && o.userData.baseIntensity != null) { o.intensity = o.userData.baseIntensity * a; return; }
+    if (o.isLight && o.userData.baseIntensity != null) { o.intensity = o.userData.baseIntensity * a; if (o.shadow && o.userData.casts == null) o.userData.casts = o.castShadow; if (o.userData.casts) o.castShadow = a > 0.5; return; }
     const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
     for (const m of ms) { if (m.userData.baseOpacity == null) m.userData.baseOpacity = m.opacity; m.transparent = a < 0.999 || m.userData.baseOpacity < 1; m.opacity = m.userData.baseOpacity * a; }
   });
@@ -201,36 +234,32 @@ function setOpacity(group, a) {
 /** Border styles (Dimitry is still picking). Aurora is the default; lattice and frost stay swappable. No flicker. */
 export function makeBorder(THREE, style = "aurora") {
   const g = new THREE.Group(); g.name = "border"; g.userData.style = BORDER_STYLES.includes(style) ? style : "aurora";
-  const [c, ctx] = canvas2d(64, 512);
-  if (g.userData.style === "lattice") {
-    ctx.fillStyle = "rgba(190, 230, 255, 0.18)"; ctx.fillRect(0, 0, 64, 512);
-    ctx.strokeStyle = "rgba(230, 248, 255, 0.55)"; ctx.lineWidth = 2;
-    for (let y = 0; y < 512; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(64, y); ctx.stroke(); }
-    for (let x = 0; x < 64; x += 16) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 512); ctx.stroke(); }
-  } else if (g.userData.style === "frost") {
-    const gr = ctx.createLinearGradient(0, 0, 0, 512);
-    gr.addColorStop(0, "rgba(236, 246, 255, 0.22)"); gr.addColorStop(0.5, "rgba(210, 230, 245, 0.38)"); gr.addColorStop(1, "rgba(236, 246, 255, 0.22)");
-    ctx.fillStyle = gr; ctx.fillRect(0, 0, 64, 512);
-  } else {
-    // aurora: a steady teal-to-violet curtain, brighter than the first draft, no strobe
-    const gr = ctx.createLinearGradient(0, 0, 0, 512);
-    gr.addColorStop(0, "rgba(80, 255, 210, 0.08)"); gr.addColorStop(0.22, "rgba(120, 220, 255, 0.42)");
-    gr.addColorStop(0.5, "rgba(170, 140, 255, 0.28)"); gr.addColorStop(0.78, "rgba(80, 210, 255, 0.42)");
-    gr.addColorStop(1, "rgba(80, 255, 210, 0.08)");
-    ctx.fillStyle = gr; ctx.fillRect(0, 0, 64, 512);
-    ctx.fillStyle = "rgba(220, 255, 250, 0.18)"; ctx.fillRect(28, 0, 8, 512);
+  // texture u runs along the room depth (z), v runs up; soft falloff at every edge, no hard bands
+  const W = 512, H = 256; const [c, ctx] = canvas2d(W, H); const img = ctx.createImageData(W, H); const d = img.data;
+  const tableU0 = (ROOM.tableFarZ + ROOM.depthFront) / DEPTH, tableU1 = (ROOM.tableNearZ + ROOM.depthFront) / DEPTH, tableV = ROOM.tableTop / ROOM.headroom;
+  const st = g.userData.style;
+  const col = st === "frost" ? [232, 242, 252] : st === "lattice" ? [200, 236, 255] : null;
+  const ss = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const u = x / (W - 1), v = 1 - y / (H - 1);
+    const edge = ss(0, 0.12, u) * ss(0, 0.12, 1 - u) * ss(0, 0.35, 1 - v);   // fade at the ends and toward the ceiling
+    let a = 0.17 * edge, r, gg, b;
+    if (col) { [r, gg, b] = col; if (st === "lattice" && ((x % 32) < 1.5 || (y % 32) < 1.5)) a += 0.12 * edge; }
+    else {
+      // faint, slow aurora: broad vertical curtains drifting from teal to violet (static texture, no animation)
+      const w1 = 0.5 + 0.5 * Math.sin(u * 23 + Math.sin(v * 3.1) * 1.7), w2 = 0.5 + 0.5 * Math.sin(u * 9.0 - v * 2.2 + 1.3);
+      a *= 0.75 + 0.45 * w1 * w2; const k = 0.35 + 0.65 * v;
+      r = 90 + 110 * (1 - k) * w2; gg = 235 - 70 * k * (1 - w1); b = 215 + 30 * k;
+    }
+    // brighter seam only where the sheet meets the floor and the tabletop
+    a += 0.55 * Math.exp(-((v * ROOM.headroom) ** 2) / (2 * 0.02 ** 2)) * ss(0, 0.05, u) * ss(0, 0.05, 1 - u);
+    if (u > tableU0 && u < tableU1) a += 0.5 * Math.exp(-(((v - tableV) * ROOM.headroom) ** 2) / (2 * 0.015 ** 2));
+    const i = (y * W + x) * 4; d[i] = r; d[i + 1] = gg; d[i + 2] = b; d[i + 3] = Math.min(255, a * 255);
   }
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(1, 1);
-  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(DEPTH, ROOM.headroom), basic(THREE, 0xffffff, { map: tex, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(DEPTH, ROOM.headroom), basic(THREE, 0xffffff, { map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
   sheet.rotation.y = Math.PI / 2; sheet.position.set(0, ROOM.headroom / 2, ZMID); sheet.renderOrder = 10; g.add(sheet);
-  // a thin glowing slab so the wall still reads when the viewer stands right on the seam (edge-on)
-  const slab = new THREE.Mesh(new THREE.BoxGeometry(0.03, ROOM.headroom, DEPTH), basic(THREE, g.userData.style === "frost" ? 0xdfeefa : g.userData.style === "lattice" ? 0xcfeeff : 0x7fe9e0, { transparent: true, opacity: 0.35, depthWrite: false }));
-  slab.position.set(0, ROOM.headroom / 2, ZMID); slab.renderOrder = 9; g.add(slab);
-  const band = new THREE.Mesh(new THREE.PlaneGeometry(0.22, DEPTH), basic(THREE, 0x8ff5e6, { transparent: true, opacity: 0.28, depthWrite: false }));
-  band.rotation.x = -Math.PI / 2; band.position.set(0, 0.008, ZMID); g.add(band);
-  for (const y of [0.006, ROOM.headroom]) {
-    const l = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.012, DEPTH), basic(THREE, 0xe8fff8, { transparent: true, opacity: 0.95 })); l.position.set(0, y, ZMID); g.add(l);
-  }
   return g;
 }
 
@@ -246,6 +275,11 @@ export class SandboxView {
     this.border = makeBorder(THREE, this.borderStyle); R.add(this.border);
     this.buildTable(); this.buildSwitchers(); this.buildObjects(); this.buildRigs();
     this.upgrade();
+  }
+  /** Phone widths: the in-world switchers hide and the flat bar carries them. */
+  setSwitchersVisible(on) {
+    for (const side of SIDES) for (const ic of this.icons[side]) { ic.holder.visible = on; ic.plate.visible = on; ic.face.visible = on; }
+    for (const st of this.stands || []) st.visible = on;
   }
   setBorderStyle(style) {
     if (!BORDER_STYLES.includes(style) || style === this.borderStyle) return;
@@ -266,7 +300,7 @@ export class SandboxView {
     for (const side of SIDES) {
       const locked = this.S.lock.has(side);
       const stand = new T.Mesh(new T.BoxGeometry(SW.spacing * 5 + 0.02, 0.012, 0.11), lam(T, 0x222a48)); const mid = switcherIconPos(side, 2);
-      stand.position.set(mid[0], ROOM.tableTop + 0.006, mid[2]); this.root.add(stand);
+      stand.position.set(mid[0], ROOM.tableTop + 0.006, mid[2]); this.root.add(stand); (this.stands ||= []).push(stand);
       WORLD_ORDER.forEach((w, i) => {
         const plate = new T.Mesh(new T.BoxGeometry(SW.size, SW.size, 0.012), lam(T, locked ? 0x1a1f33 : 0x1F2D5C));
         const holder = new T.Group(); holder.position.set(...switcherIconPos(side, i)); holder.rotation.x = SW.tilt; holder.add(plate);
@@ -302,7 +336,13 @@ export class SandboxView {
   }
   mountRig(side, rig) {
     const T = this.THREE; const info = prepareRig(T, rig); if (!info) return false;
-    const old = this.rigs[side]; if (old && old.root !== rig) this.root.remove(old.root);
+    const old = this.rigs[side];
+    if (old && old.root !== rig) {
+      this.root.remove(old.root);
+      for (const nd of [old.info.nodes.ball_a, old.info.nodes.ball_b, old.info.nodes.button, old.info.nodes.base]) { if (nd.parent) nd.parent.remove(nd); const k = this.pickables.indexOf(nd); if (k >= 0) this.pickables.splice(k, 1); }
+    }
+    // lab balls: ball_a cream, ball_b deep navy with a band, so the pair reads at a glance
+    for (const [nd, hex] of [[info.nodes.ball_a, 0xF2E8D0], [info.nodes.ball_b, 0x1B2A55]]) nd.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.color.setHex(hex); if (nd === info.nodes.ball_a) o.material.map = null; o.castShadow = true; } });
     rig.updateMatrixWorld(true); const w = (v) => v.clone().applyMatrix4(rig.matrixWorld);
     const dir = info.dir.clone().transformDirection(rig.matrixWorld);
     const btnW = w(info.buttonAt);
@@ -343,7 +383,8 @@ export class SandboxView {
     }
     for (const kind of ["bowling", "rock", "hammer", "feather", "wrench"]) {
       const scene = await loadModel(T, kind); if (!scene) continue;
-      const texB = await loadAlbedoB(T, kind);
+      let texB = await loadAlbedoB(T, kind);
+      if (texB && LIGHTEN_B.includes(kind)) texB = lightVariant(T, texB);
       for (const o of this.S.objects) if (o.kind === kind) {
         const old = this.meshes.get(o.id); const m = scene.clone(true); const info = prepareThrowable(T, m);
         if (o.id.startsWith("right:")) applyAlbedoB(T, m, texB);
@@ -352,6 +393,7 @@ export class SandboxView {
         this.root.remove(old); this.root.add(m); this.meshes.set(o.id, m); this.pickables.splice(this.pickables.indexOf(old), 1, m);
       }
     }
+    this.enableShadows();
     for (const world of WORLD_ORDER) {
       const env = await loadEnv(T, world); if (!env) continue;
       for (const side of SIDES) {
@@ -360,6 +402,12 @@ export class SandboxView {
         this.root.add(next); if (old) this.root.remove(old); this.worlds[side][world] = next;
       }
     }
+  }
+  enableShadows() {
+    if (this.tray) this.tray.traverse((o) => { if (o.isMesh && o.visible) { o.receiveShadow = true; o.castShadow = true; } });
+    for (const m of this.meshes.values()) m.traverse((o) => { if (o.isMesh && o.visible) o.castShadow = true; });
+    for (const side of SIDES) { const r = this.rigs[side]; if (r) r.root.traverse((o) => { if (o.isMesh && o.visible) { o.castShadow = true; o.receiveShadow = true; } }); }
+    for (const side of SIDES) { const m = this.worlds[side].moon; m.traverse((o) => { if (o.isMesh && o.geometry && o.geometry.type === "PlaneGeometry") o.receiveShadow = true; }); }
   }
   async paintSwitcherIcons() {
     const T = this.THREE;
@@ -383,7 +431,8 @@ export class SandboxView {
       if (f.k < 1) { f.k = Math.min(1, f.k + dt / (this.calm ? 0.12 : ROOM.crossFade)); if (f.from) setOpacity(this.worlds[side][f.from], 1 - f.k); setOpacity(this.worlds[side][f.to], f.k); }
       for (const ic of this.icons[side]) { const on = ic.world === want, z = on ? 0.012 : 0; ic.plate.position.z = z; ic.face.position.z = z + 0.007; ic.label.position.z = 0.008; ic.ring.position.z = z + 0.008; ic.ring.visible = on; }
       const j = this.worlds[side].jupiter; if (j.visible && !this.calm && j.userData.clouds) j.userData.clouds.material.map.offset.y += dt * 0.004;
-      const iss = this.worlds[side].iss; if (iss.visible && !this.calm && iss.userData.spin) iss.userData.spin.rotation.y += dt * 0.02;
+      const iss = this.worlds[side].iss; const wt = iss.userData.winTex;
+      if (wt && iss.visible) { wt.userData.acc = (wt.userData.acc || 0) + dt; if (wt.userData.acc > 0.25) { wt.userData.off += (this.calm ? 0.0008 : 0.003) * wt.userData.acc; wt.userData.draw(wt.userData.off); wt.userData.acc = 0; } }
     }
     // objects (respawn fade: hidden while away)
     for (const o of S.objects) {
@@ -405,7 +454,7 @@ export class SandboxView {
       const useNormal = RIBBON_NORMAL.includes(S.worlds[half]);
       const mat = useNormal ? rm.mat : rm.matAdd;
       if (rm.mesh.material !== mat) rm.mesh.material = mat;
-      mat.uniforms.uNow.value = S.t; mat.uniforms.uLife.value = life;
+      mat.uniforms.uNow.value = S.t; mat.uniforms.uLife.value = life; mat.uniforms.uWidth.value = rm.w * (this.ribbonScale || 1);
     }
     for (const [id, rm] of this.ribbons) if (!seen.has(id)) { this.root.remove(rm.mesh); rm.dispose(); this.ribbons.delete(id); }
   }

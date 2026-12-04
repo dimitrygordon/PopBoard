@@ -32,7 +32,7 @@ catch (e) { fail(UI.noGL); }
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.02, 300);
 const view = new SandboxView(THREE, S, { calm, border: q.get("border") }); scene.add(view.root);
-if (renderer) { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType("local-floor"); renderer.setClearColor(0x050a1e, 1); }
+if (renderer) { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType("local-floor"); renderer.setClearColor(0x050a1e, 1); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.BasicShadowMap; }
 
 // ---------------- actions (one path for the flat bar, keys, 3D picks and the headset) ----------------
 function syncUrl() { url.left = S.worlds.left; url.right = S.worlds.right; const s = serializeState(url); history.replaceState(null, "", location.pathname + (s ? "?" + s : "") + location.hash); }
@@ -102,7 +102,8 @@ const look = { yaw: 0, pitch: -0.36, x: 0, z: 1.7, y: 1.55 };
 const keys = new Set(); const layout = { w: 1, h: 1, phone: false };
 function resize() {
   const w = innerWidth, h = innerHeight; layout.w = w; layout.h = h; layout.phone = w < 760;
-  if (!renderer || renderer.xr.isPresenting) return;
+  if (!renderer || renderer.xr.isPresenting) { view.setSwitchersVisible(true); return; }
+  view.setSwitchersVisible(!layout.phone || xrSim);
   renderer.setSize(w, h, false); camera.aspect = w / h;
   camera.fov = xrSim ? SIM_FOV : w / h < 0.8 ? 80 : w / h < 1.2 ? 70 : 60; camera.updateProjectionMatrix();
 }
@@ -247,6 +248,8 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
   const presenting = renderer.xr.isPresenting;
+  view.ribbonScale = presenting || xrSim ? 2 : 1;   // headset: twice Leo's widths, same ratios
+  if (presenting && !view.switchersOn) { view.setSwitchersVisible(true); view.switchersOn = true; } else if (!presenting && view.switchersOn) { view.switchersOn = false; resize(); }
   if (presenting) xrFrame(); else if (xrSim) simHead(); else flatCamera(dt);
   if (xin) xin.update(dt);
   step(S, dt);

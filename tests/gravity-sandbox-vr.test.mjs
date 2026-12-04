@@ -93,6 +93,7 @@ test("no em or en dashes, no secrets, no GLBs until Angelo delivers", () => {
   const expected = [
     ...A.SHIPPED.map((n) => "gravity-sandbox/models/" + A.MODEL_FILES[n]),
     ...A.SHIPPED_ALBEDO_B.map((n) => "gravity-sandbox/models/" + A.ALBEDO_B_FILES[n]),
+    "gravity-sandbox/art/earth_1k.webp",
   ];
   assert.deepEqual(FILES.filter((f) => /\.(glb|gltf|ktx2|png|jpg|webp)$/i.test(f)).sort(), expected.sort());
 });
@@ -133,4 +134,13 @@ test("Leo art pass: ribbon tints, non-additive bright worlds, swappable border, 
   for (const w of WORLD_ORDER) { assert.equal(A.envPath(w), A.SHIPPED_ENV.includes(w) ? "env/" + A.ENV_FILES[w] : null); assert.equal(A.skyPath(w), A.SHIPPED_SKY.includes(w) ? "env/" + A.SKY_FILES[w] : null); }
   const main = read("gravity-sandbox/gs-main.js"); assert.match(main, /q\.get\("xrsim"\) === "1"/);
   for (const k of A.SHIPPED) assert.ok(FILES.includes("gravity-sandbox/models/" + A.MODEL_FILES[k]), "shipped file exists: " + k);
+});
+
+test("Leo round 2: XR ribbons double width, soft border without a slab, lab ball colors, phone hides switchers", () => {
+  const scene = read("gravity-sandbox/gs-scene.js"), main = read("gravity-sandbox/gs-main.js");
+  assert.match(main, /ribbonScale = presenting \|\| xrSim \? 2 : 1/);
+  assert.ok(!/BoxGeometry\(0\.03, ROOM\.headroom/.test(scene), "no pillar slab");
+  assert.match(scene, /0xF2E8D0/); assert.match(scene, /0x1B2A55/);
+  assert.match(main, /setSwitchersVisible\(!layout\.phone/); assert.match(scene, /castShadow = true; key\.shadow\.mapSize\.set\(1024, 1024\)/);
+  assert.deepEqual(A.LIGHTEN_B, ["bowling"]);
 });

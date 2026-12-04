@@ -80,6 +80,15 @@ export function loadAlbedoB(THREE, kind) {
   return ALBEDO[kind];
 }
 /** Clone every visible material on root and, if a texture is given, assign it as the albedo (same UVs). No-op if texture is null. */
+/** Kinds whose shipped _albedo_b is too close in value to the A texture; the page lightens it until Angelo re-paints. */
+export const LIGHTEN_B = Object.freeze(["bowling"]);
+/** A light-valued copy of a texture: invert lightness, keep hue (same UVs, so the pattern stays). */
+export function lightVariant(THREE, tex) {
+  const img = tex && tex.image; if (!img || typeof document === "undefined") return tex;
+  const c = document.createElement("canvas"); c.width = img.width; c.height = img.height; const g = c.getContext("2d");
+  g.filter = "invert(1) hue-rotate(180deg) saturate(0.8) brightness(1.05)"; g.drawImage(img, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.needsUpdate = true; return t;
+}
 export function applyAlbedoB(THREE, root, texture) {
   if (!texture || !root) return false;
   texture.colorSpace = THREE.SRGBColorSpace; texture.flipY = false;
