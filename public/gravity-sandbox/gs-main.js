@@ -7,7 +7,7 @@ import { XRInput } from "../night-sky/ns-input.js";
 import { WORLD_ORDER } from "./gs-config.js";
 import { parseState, serializeState } from "./gs-state.js";
 import { createSandbox, step, grab, moveHeld, release, setWorld, cycleWorld, fireRig, resetRig, resetAll, setPaused, objectById, SIDES } from "./gs-sim.js";
-import { SandboxView, drawResetGlyph, ENV_UNIFORMS } from "./gs-scene.js";
+import { SandboxView, drawResetGlyph, ENV_UNIFORMS, initLightMask, updateLightMask } from "./gs-scene.js";
 import { WORLD_ICON, TOOL_ICON, iconMarkup } from "./gs-icons.js";
 import { WORLD_NAMES, UI } from "./gs-strings.js";
 
@@ -22,7 +22,7 @@ const S = createSandbox(url, { calm });
 const xrSim = q.get("xrsim") === "1";
 const xrMono = q.get("xr_mono") === "1";
 const SIM_EYE = q.get("xr_eye") ? +q.get("xr_eye") : 1.6, SIM_FOV = q.get("xr_fov") ? +q.get("xr_fov") : 90;
-const SIM_Z = q.get("xr_z") ? +q.get("xr_z") : 1.0, SIM_PITCH = q.get("xr_pitch") ? +q.get("xr_pitch") : 28, SIM_YAW = q.get("xr_yaw") ? +q.get("xr_yaw") : 0;
+const SIM_X = q.get("xr_x") ? +q.get("xr_x") : 0, SIM_Z = q.get("xr_z") ? +q.get("xr_z") : 1.0, SIM_PITCH = q.get("xr_pitch") ? +q.get("xr_pitch") : 28, SIM_YAW = q.get("xr_yaw") ? +q.get("xr_yaw") : 0;
 if (xrSim) document.body.classList.add("gs-xrsim", "gs-noui");
 
 const canvas = $("gsCanvas");
@@ -31,6 +31,7 @@ try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 catch (e) { fail(UI.noGL); }
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.02, 6000);
+initLightMask(THREE);
 const view = new SandboxView(THREE, S, { calm, border: q.get("border") }); scene.add(view.root);
 if (renderer) { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType("local-floor"); renderer.setClearColor(0x050a1e, 1); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.BasicShadowMap; }
 
@@ -257,13 +258,14 @@ function frame(now) {
   if (xin) xin.update(dt);
   step(S, dt);
   view.update(dt, presenting ? Object.fromEntries(hands.filter((h) => h.obj).map((h) => [h.obj, true])) : {});
+  updateLightMask(scene);
   if (xrSim && !presenting && !xrMono) renderStereo(); else renderer.render(scene, camera);
   window.__gs.frames++;
 }
 const stereo = new THREE.StereoCamera(); stereo.eyeSep = 0.064;
 function simHead() {
   camera.fov = SIM_FOV; camera.aspect = xrMono ? layout.w / layout.h : (layout.w / 2) / layout.h; camera.updateProjectionMatrix();
-  camera.position.set(0, SIM_EYE, SIM_Z); camera.rotation.set(-SIM_PITCH * Math.PI / 180, SIM_YAW * Math.PI / 180, 0, "YXZ"); camera.updateMatrixWorld();
+  camera.position.set(SIM_X, SIM_EYE, SIM_Z); camera.rotation.set(-SIM_PITCH * Math.PI / 180, SIM_YAW * Math.PI / 180, 0, "YXZ"); camera.updateMatrixWorld();
 }
 function renderStereo() {
   stereo.update(camera); const w = layout.w, h = layout.h;

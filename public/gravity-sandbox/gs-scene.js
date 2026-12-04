@@ -47,6 +47,37 @@ function patchEnvMaterial(THREE, m, world) {
   m.customProgramCacheKey = () => "gs-env-" + world;
   m.needsUpdate = true; return m;
 }
+/** Per-half light masking. three.js cannot clip a light, so every lit material weights each directional and hemisphere
+ *  light by the side it belongs to: full on its own half, gone 5 cm past X = 0 (a 10 cm band). One uniform array each,
+ *  filled once a frame in three.js's own light order (visible traversal, shadow casters first). */
+export const LIGHT_MASK = { uDirSide: { value: new Float32Array(8) }, uHemiSide: { value: new Float32Array(8) }, band: 0.05 };
+const MASK_HEAD = "uniform float uDirSide[8]; uniform float uHemiSide[8]; varying vec3 vGsLW;\nfloat gsSideW(float s) { return s == 0.0 ? 1.0 : (s < 0.0 ? 1.0 - smoothstep(-0.05, 0.05, vGsLW.x) : smoothstep(-0.05, 0.05, vGsLW.x)); }\n";
+export function maskLights(m) {
+  if (!m || m.userData.gsMasked || m.isMeshBasicMaterial || m.isShaderMaterial || m.isLineBasicMaterial) return m;
+  m.userData.gsMasked = true; const prev = m.onBeforeCompile; const prevKey = m.customProgramCacheKey;
+  m.onBeforeCompile = (sh, r) => {
+    if (prev) prev(sh, r);
+    sh.uniforms.uDirSide = LIGHT_MASK.uDirSide; sh.uniforms.uHemiSide = LIGHT_MASK.uHemiSide;
+    sh.vertexShader = "varying vec3 vGsLW;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\nvGsLW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+    sh.fragmentShader = MASK_HEAD + sh.fragmentShader.replace("#include <lights_fragment_begin>", THREE_LIGHTS_BEGIN
+      .replace("getDirectionalLightInfo( directionalLight, directLight );", "getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= gsSideW( uDirSide[ i ] );")
+      .replace("irradiance += getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal );", "irradiance += gsSideW( uHemiSide[ i ] ) * getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal );"));
+  };
+  m.customProgramCacheKey = () => "gsmask|" + (prevKey && prevKey !== Object.getPrototypeOf(m).customProgramCacheKey ? prevKey.call(m) : "");
+  m.needsUpdate = true; return m;
+}
+let THREE_LIGHTS_BEGIN = "#include <lights_fragment_begin>";
+export function initLightMask(THREE) { if (THREE.ShaderChunk && THREE.ShaderChunk.lights_fragment_begin) THREE_LIGHTS_BEGIN = THREE.ShaderChunk.lights_fragment_begin; }
+/** Fill the side arrays in three.js's order (WebGLLights sorts shadow casters first, stable, else traversal order). */
+export function updateLightMask(scene) {
+  const dir = [], hemi = [];
+  scene.traverseVisible((o) => { if (o.isDirectionalLight) dir.push(o); else if (o.isHemisphereLight) hemi.push(o); });
+  dir.sort((a, b) => (b.castShadow ? 2 : 0) - (a.castShadow ? 2 : 0));
+  const side = (o) => (o.userData.side === "left" ? -1 : o.userData.side === "right" ? 1 : 0);
+  LIGHT_MASK.uDirSide.value.fill(0); LIGHT_MASK.uHemiSide.value.fill(0);
+  dir.slice(0, 8).forEach((o, i) => { LIGHT_MASK.uDirSide.value[i] = side(o); });
+  hemi.slice(0, 8).forEach((o, i) => { LIGHT_MASK.uHemiSide.value[i] = side(o); });
+}
 /** Half sky dome from an equirect WebP (three.js default mapping: u 0.25 = -Z, 0.5 = +X, 0.75 = +Z). */
 function skyHalf(THREE, side, tex, r = 2500) {
   const phiStart = side === "left" ? -Math.PI / 2 : Math.PI / 2;
@@ -59,14 +90,16 @@ function skyHalf(THREE, side, tex, r = 2500) {
 /** Key + fill for a world, the key aimed along Angelo's sun direction (the Moon key casts the one hard shadow per half). */
 function addWorldLights(THREE, g, side, world) {
   const L = WORLD_LIGHT[world], s = side === "left" ? -1 : 1, d = SUN_DIR[world];
-  const key = new THREE.DirectionalLight(L.sun, L.sunI); key.position.set(d[0] * 20, d[1] * 20, d[2] * 20); key.userData.baseIntensity = L.sunI; g.add(key);
+  const key = new THREE.DirectionalLight(L.sun, L.sunI); key.position.set(d[0] * 25, d[1] * 25, d[2] * 25); key.userData.baseIntensity = L.sunI; key.userData.side = side; g.add(key);
   key.target.position.set(s * 0.7, 0.9, 0); key.position.add(key.target.position); g.add(key.target);
   if (L.hard) {
-    // raking 14 degree sun: larger normal bias so the regolith does not stripe (shadow acne)
-    key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.002; key.shadow.normalBias = 0.06;
-    const c = key.shadow.camera; c.left = -1.4; c.right = 1.4; c.top = 1.4; c.bottom = -1.4; c.near = 5; c.far = 40; c.updateProjectionMatrix();
+    // Moon only: one 2048 map per half. At a 14 degree sun the table and legs throw shadows about 4 m long, so the
+    // frustum covers this half's play area (not just the table) and nothing is cut off into a hard band.
+    key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.025;
+    const c = key.shadow.camera; c.left = -4.6; c.right = 4.6; c.top = 3.4; c.bottom = -3.4; c.near = 8; c.far = 50; c.updateProjectionMatrix();
+    key.target.position.set(s * 1.6, 0, -0.6); key.position.copy(key.target.position).add(new THREE.Vector3(d[0] * 25, d[1] * 25, d[2] * 25));
   }
-  const fill = new THREE.HemisphereLight(L.fill, new THREE.Color(L.fill).multiplyScalar(0.4), L.fillI); fill.userData.baseIntensity = L.fillI; g.add(fill);
+  const fill = new THREE.HemisphereLight(L.fill, new THREE.Color(L.fill).multiplyScalar(0.4), L.fillI); fill.userData.baseIntensity = L.fillI; fill.userData.side = side; g.add(fill);
 }
 export const BORDER_STYLES = Object.freeze(["aurora", "lattice", "frost"]);
 const DEPTH = ROOM.depthFront + ROOM.depthBack, ZMID = (ROOM.depthBack - ROOM.depthFront) / 2;
@@ -255,14 +288,14 @@ function buildWorld(THREE, side, world) {
   }
   // key + fill, tinted per world; they fade with the scenery so two halves can differ
   if (L) {
-    const key = new THREE.DirectionalLight(L.sun, L.sunI); key.position.set(s * (L.hard ? 8 : 4), L.hard ? 14 : 8, 3); key.userData.baseIntensity = L.sunI; g.add(key);
+    const key = new THREE.DirectionalLight(L.sun, L.sunI); key.position.set(s * (L.hard ? 8 : 4), L.hard ? 14 : 8, 3); key.userData.baseIntensity = L.sunI; key.userData.side = side; g.add(key);
     if (L.hard) {
       // one shadow map per Moon half: 1024, hard (no PCF soft), frustum just over this half of the table
-      key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.0005; key.shadow.normalBias = 0.01;
-      const c = key.shadow.camera; c.left = -1.4; c.right = 1.4; c.top = 1.4; c.bottom = -1.4; c.near = 4; c.far = 30; c.updateProjectionMatrix();
+      key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.025;
+      const c = key.shadow.camera; c.left = -3.2; c.right = 3.2; c.top = 3.2; c.bottom = -3.2; c.near = 4; c.far = 40; c.updateProjectionMatrix();
       key.target.position.set(s * 0.7, 0.9, 0); g.add(key.target);
     }
-    const fill = new THREE.HemisphereLight(L.fill, L.hard ? 0x05060a : L.fill, L.fillI); fill.userData.baseIntensity = L.fillI; g.add(fill);
+    const fill = new THREE.HemisphereLight(L.fill, L.hard ? 0x05060a : L.fill, L.fillI); fill.userData.baseIntensity = L.fillI; fill.userData.side = side; g.add(fill);
     g.userData.lights = [key, fill];
   }
   return g;
@@ -277,34 +310,47 @@ function setOpacity(group, a) {
 }
 
 /** Border styles (Dimitry is still picking). Aurora is the default; lattice and frost stay swappable. No flicker. */
+export const BORDER_UNIFORMS = { uTime: { value: 0 } };
+const VEIL_VS = `varying vec2 vM; void main() { vM = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+// vM.x runs along the room depth (0..1 = -depthFront..depthBack), vM.y up (0..1 = floor..headroom). Sizes in metres.
+const VEIL_FS = `
+uniform float uTime; uniform vec2 uSize; uniform vec3 uColA; uniform vec3 uColB; uniform float uStyle;
+varying vec2 vM;
+float h(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+void main() {
+  vec2 m = vM * uSize; float y = m.y;
+  float dEnd = min(m.x, uSize.x - m.x), dTop = uSize.y - y;
+  // body: about 25 percent at the floor, 10 percent by head height (1.7 m), easing on up to the top
+  float body = mix(0.25, 0.10, smoothstep(0.0, 1.7, y)) * smoothstep(0.0, 0.35, dEnd);
+  // slow aurora drift (one cheap noise, a minute-scale time uniform, no flicker)
+  float t = uTime * 0.03;
+  float cur = n(vec2(m.x * 0.9 + t, y * 0.25 - t * 0.5)) * 0.6 + n(vec2(m.x * 2.3 - t * 1.3, y * 0.6)) * 0.4;
+  if (uStyle > 1.5) cur = 0.75;                                            // frost: even
+  if (uStyle > 0.5 && uStyle < 1.5) cur = 0.6 + 0.4 * step(0.94, fract(m.x * 4.0)) + 0.4 * step(0.94, fract(y * 4.0));   // lattice
+  body *= 0.7 + 0.6 * cur;
+  // soft 2 to 3 cm glow on the silhouette: both ends and the top
+  float edge = exp(-min(dEnd, dTop) / 0.025) * 0.55;
+  // floor seam: a soft bright foot where the sheet meets the ground
+  float foot = exp(-y / 0.03) * 0.35;
+  float a = clamp(body + edge + foot, 0.0, 0.85);
+  vec3 c = mix(uColA, uColB, clamp(y / uSize.y + 0.3 * (cur - 0.5), 0.0, 1.0)) + vec3(edge + foot) * 0.6;
+  gl_FragColor = vec4(c, a);
+}`;
+/** Border veil (Dimitry is still picking: aurora default, lattice, frost). A walk-through sheet, not a slab. */
 export function makeBorder(THREE, style = "aurora") {
-  const g = new THREE.Group(); g.name = "border"; g.userData.style = BORDER_STYLES.includes(style) ? style : "aurora";
-  // texture u runs along the room depth (z), v runs up; soft falloff at every edge, no hard bands
-  const W = 512, H = 256; const [c, ctx] = canvas2d(W, H); const img = ctx.createImageData(W, H); const d = img.data;
-  const tableU0 = (ROOM.tableFarZ + ROOM.depthFront) / DEPTH, tableU1 = (ROOM.tableNearZ + ROOM.depthFront) / DEPTH, tableV = ROOM.tableTop / ROOM.headroom;
-  const st = g.userData.style;
-  const col = st === "frost" ? [232, 242, 252] : st === "lattice" ? [200, 236, 255] : null;
-  const ss = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const u = x / (W - 1), v = 1 - y / (H - 1);
-    const edge = ss(0, 0.12, u) * ss(0, 0.12, 1 - u) * ss(0, 0.35, 1 - v);   // fade at the ends and toward the ceiling
-    let a = 0.17 * edge, r, gg, b;
-    if (col) { [r, gg, b] = col; if (st === "lattice" && ((x % 32) < 1.5 || (y % 32) < 1.5)) a += 0.12 * edge; }
-    else {
-      // faint, slow aurora: broad vertical curtains drifting from teal to violet (static texture, no animation)
-      const w1 = 0.5 + 0.5 * Math.sin(u * 23 + Math.sin(v * 3.1) * 1.7), w2 = 0.5 + 0.5 * Math.sin(u * 9.0 - v * 2.2 + 1.3);
-      a *= 0.75 + 0.45 * w1 * w2; const k = 0.35 + 0.65 * v;
-      r = 90 + 110 * (1 - k) * w2; gg = 235 - 70 * k * (1 - w1); b = 215 + 30 * k;
-    }
-    // brighter seam only where the sheet meets the floor and the tabletop
-    a += 0.55 * Math.exp(-((v * ROOM.headroom) ** 2) / (2 * 0.02 ** 2)) * ss(0, 0.05, u) * ss(0, 0.05, 1 - u);
-    if (u > tableU0 && u < tableU1) a += 0.5 * Math.exp(-(((v - tableV) * ROOM.headroom) ** 2) / (2 * 0.015 ** 2));
-    const i = (y * W + x) * 4; d[i] = r; d[i + 1] = gg; d[i + 2] = b; d[i + 3] = Math.min(255, a * 255);
-  }
-  ctx.putImageData(img, 0, 0);
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(DEPTH, ROOM.headroom), basic(THREE, 0xffffff, { map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+  const g = new THREE.Group(); g.name = "border"; const st = BORDER_STYLES.includes(style) ? style : "aurora"; g.userData.style = st;
+  const cols = { aurora: [0x6FF2D6, 0x9C8CFF], lattice: [0xBFE8FF, 0xDFF4FF], frost: [0xE4F0FA, 0xF4F8FF] }[st];
+  const mat = new THREE.ShaderMaterial({ vertexShader: VEIL_VS, fragmentShader: VEIL_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: { uTime: BORDER_UNIFORMS.uTime, uSize: { value: new THREE.Vector2(DEPTH, ROOM.headroom) }, uColA: { value: new THREE.Color(cols[0]) }, uColB: { value: new THREE.Color(cols[1]) }, uStyle: { value: BORDER_STYLES.indexOf(st) } } });
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(DEPTH, ROOM.headroom), mat);
   sheet.rotation.y = Math.PI / 2; sheet.position.set(0, ROOM.headroom / 2, ZMID); sheet.renderOrder = 10; g.add(sheet);
+  // soften the hard ground seam between the two worlds: a 30 cm feathered strip of the veil's light on the floor
+  const [c, ctx] = canvas2d(128, 4); const gr = ctx.createLinearGradient(0, 0, 128, 0);
+  gr.addColorStop(0, "rgba(200,245,240,0)"); gr.addColorStop(0.5, "rgba(200,245,240,0.38)"); gr.addColorStop(1, "rgba(200,245,240,0)");
+  ctx.fillStyle = gr; ctx.fillRect(0, 0, 128, 4); const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.3, DEPTH), basic(THREE, 0xffffff, { map: tex, transparent: true, depthWrite: false, toneMapped: false }));
+  strip.rotation.x = -Math.PI / 2; strip.position.set(0, 0.006, ZMID); strip.renderOrder = 9; g.add(strip);
   return g;
 }
 
@@ -502,8 +548,12 @@ export class SandboxView {
   /** Which sim object (or button action) a picked mesh belongs to. */
   static resolve(obj) { for (let o = obj; o; o = o.parent) { if (o.userData.objId) return { obj: o.userData.objId }; if (o.userData.act) return { act: o.userData.act, locked: o.userData.locked }; } return null; }
   pressButton(act) { this.press[act] = 0.18; }
+  /** Put every lit material in the room on the per-half light mask (cheap: one uniform array lookup per light). */
+  maskAll() { this.root.traverse((o) => { if (o.isMesh && o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(maskLights); }); }
   update(dt, held = {}) {
     const T = this.THREE, S = this.S;
+    if (!this.calm) BORDER_UNIFORMS.uTime.value += dt;
+    if ((this.maskTick = (this.maskTick || 0) + 1) % 30 === 1) this.maskAll();
     // world cross-fades (reduced motion: much shorter)
     for (const side of SIDES) {
       const f = this.fade[side], want = S.worlds[side];

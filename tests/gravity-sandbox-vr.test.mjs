@@ -143,7 +143,7 @@ test("Leo round 2: XR ribbons double width, soft border without a slab, lab ball
   assert.match(main, /ribbonScale = presenting \|\| xrSim \? 2 : 1/);
   assert.ok(!/BoxGeometry\(0\.03, ROOM\.headroom/.test(scene), "no pillar slab");
   assert.match(scene, /0xF2E8D0/); assert.match(scene, /0x1B2A55/);
-  assert.match(main, /setSwitchersVisible\(!layout\.phone/); assert.match(scene, /castShadow = true; key\.shadow\.mapSize\.set\(1024, 1024\)/);
+  assert.match(main, /setSwitchersVisible\(!layout\.phone/); assert.match(scene, /castShadow = true; key\.shadow\.mapSize\.set\(2048, 2048\)/);
   assert.deepEqual(A.LIGHTEN_B, ["bowling"]);
 });
 
@@ -153,4 +153,17 @@ test("Angelo env v1: all five worlds shipped with credits, masses from the relay
   assert.equal(OBJECTS.wrench.m, 0.45); assert.equal(OBJECTS.feather.m, 0.0008); assert.equal(OBJECTS.labball.m, 0.15);
   assert.match(read("gravity-sandbox/gs-config.js"), /Angelo relay, Tesla-checked per Angelo; pending Dimitry/);
   const scene = read("gravity-sandbox/gs-scene.js"); assert.match(scene, /disposeEnv\(/); assert.match(scene, /toneMapped = false/);
+});
+
+test("Leo round 3: veil shader with drift and edge glow, Moon-only 2048 shadows, per-half light mask", async () => {
+  const scene = read("gravity-sandbox/gs-scene.js"), main = read("gravity-sandbox/gs-main.js");
+  assert.match(scene, /mix\(0\.25, 0\.10, smoothstep\(0\.0, 1\.7, y\)\)/); assert.match(scene, /exp\(-min\(dEnd, dTop\) \/ 0\.025\)/);
+  assert.equal((scene.match(/castShadow = true; key\.shadow/g) || []).length, 2, "only the Moon key (env and fallback) casts");
+  assert.match(main, /updateLightMask\(scene\)/);
+  const S = await import("../public/gravity-sandbox/gs-scene.js");
+  const THREE = await import("../public/vendor/three/three.module.min.js"); const sc = new THREE.Scene();
+  const a = new THREE.DirectionalLight(); a.userData.side = "left"; const b = new THREE.DirectionalLight(); b.userData.side = "right"; b.castShadow = true;
+  const h = new THREE.HemisphereLight(); h.userData.side = "right"; sc.add(a, b, h); S.updateLightMask(sc);
+  assert.deepEqual([...S.LIGHT_MASK.uDirSide.value.slice(0, 2)], [1, -1], "shadow casters first, as three.js sorts them");
+  assert.equal(S.LIGHT_MASK.uHemiSide.value[0], 1);
 });
