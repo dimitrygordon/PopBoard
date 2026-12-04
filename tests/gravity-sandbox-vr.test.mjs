@@ -89,5 +89,35 @@ test("no em or en dashes, no secrets, no GLBs until Angelo delivers", () => {
     const t = read(f); assert.ok(!/[\u2013\u2014]/.test(t), `dash in ${f}`);
     if (!f.startsWith("..")) assert.ok(!/(SWOLE_OWNER_PASSWORD|FIREBASE_LOGIN_CODE|XAI_API_KEY|sk-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{30,})/.test(t), `secret-like text in ${f}`);
   }
-  assert.deepEqual(FILES.filter((f) => /\.(glb|gltf|ktx2|png|jpg|webp)$/i.test(f)), A.SHIPPED.map((n) => "gravity-sandbox/models/" + A.MODEL_FILES[n]));
+  const expected = [
+    ...A.SHIPPED.map((n) => "gravity-sandbox/models/" + A.MODEL_FILES[n]),
+    ...A.SHIPPED_ALBEDO_B.map((n) => "gravity-sandbox/models/" + A.ALBEDO_B_FILES[n]),
+  ];
+  assert.deepEqual(FILES.filter((f) => /\.(glb|gltf|ktx2|png|jpg|webp)$/i.test(f)).sort(), expected.sort());
+});
+
+test("each throwable pair looks different: placeholders carry a mark, GLB pair B swaps a cloned albedo", () => {
+  for (const kind of TRAY_KINDS) {
+    assert.equal(A.ALBEDO_B_FILES[kind], A.MODEL_FILES[kind].replace(/_meshopt\.glb$/, "_albedo_b.png"), kind);
+    assert.equal(A.albedoBPath(kind), null, "no fetch while the GLB is unshipped: " + kind);
+    const a = A.placeholderThrowable(THREE, kind, undefined, "a"), b = A.placeholderThrowable(THREE, kind, undefined, "b");
+    assert.equal(a.userData.variant, "a"); assert.equal(b.userData.variant, "b");
+    const hex = (root) => { const c = []; root.traverse((o) => { if (o.isMesh && o.visible && o.material && o.material.color) c.push(o.material.color.getHex()); }); return c; };
+    let marks = 0; b.traverse((o) => { if (o.name === "pairMark") marks++; });
+    assert.ok(marks > 0 || JSON.stringify(hex(a)) !== JSON.stringify(hex(b)), kind + " pair is visibly different");
+    const ia = A.prepareThrowable(THREE, a), ib = A.prepareThrowable(THREE, b);
+    assert.ok(ia.hasGrip && ib.hasGrip); assert.ok(Math.abs(ia.collider.contact - ib.collider.contact) < 1e-6, kind + " contact radius matches");
+  }
+  assert.equal(A.albedoBPath("tray"), null);
+  const tex = new THREE.Texture(), root = new THREE.Group();
+  const mat = new THREE.MeshLambertMaterial({ map: new THREE.Texture() }), mesh = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), mat);
+  root.add(mesh); const kept = mesh.material;
+  assert.equal(A.applyAlbedoB(THREE, root, null), false); assert.equal(mesh.material, kept);
+  assert.equal(A.applyAlbedoB(THREE, root, tex), true);
+  assert.notEqual(mesh.material, kept); assert.equal(mesh.material.map, tex);
+  assert.equal(tex.flipY, false); assert.equal(tex.colorSpace, THREE.SRGBColorSpace);
+  assert.match(read("gravity-sandbox/gs-scene.js"), /loadAlbedoB/);
+  assert.match(read("gravity-sandbox/gs-scene.js"), /o\.id\.startsWith\("right:"\) \? "b"/);
+  assert.match(read("gravity-sandbox/gs-scene.js"), /if \(o\.id\.startsWith\("right:"\)\) applyAlbedoB/);
+  for (const n of A.SHIPPED_ALBEDO_B) assert.ok(existsSync(new URL("gravity-sandbox/models/" + A.ALBEDO_B_FILES[n], pub)), "shipped pair albedo exists: " + n);
 });

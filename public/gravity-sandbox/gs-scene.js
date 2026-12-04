@@ -4,7 +4,7 @@
 import { ROOM, RIBBON, WORLD_ORDER } from "./gs-config.js";
 import { SIDES, TABLE_Z, setRigAnchors, setContactRadius, ribbonLife } from "./gs-sim.js";
 import { WORLD_NAMES } from "./gs-strings.js";
-import { placeholderThrowable, placeholderRig, placeholderTray, prepareThrowable, prepareRig, prepareTray, loadModel, TINT } from "./gs-assets.js";
+import { placeholderThrowable, placeholderRig, placeholderTray, prepareThrowable, prepareRig, prepareTray, loadModel, loadAlbedoB, applyAlbedoB, TINT } from "./gs-assets.js";
 
 /** Ribbon look per object type: tint is a helper, thickness carries identity too (color-blind safe). */
 export const RIBBON_STYLE = Object.freeze({
@@ -213,7 +213,7 @@ export class SandboxView {
     const T = this.THREE;
     for (const o of this.S.objects) {
       if (o.kind === "labball") continue;
-      const root = placeholderThrowable(T, o.kind); const info = prepareThrowable(T, root);
+      const root = placeholderThrowable(T, o.kind, undefined, o.id.startsWith("right:") ? "b" : "a"); const info = prepareThrowable(T, root);
       setContactRadius(this.S, o.kind, info.collider.contact);
       root.position.set(...o.p); if (o.id.startsWith("left")) root.rotation.y = Math.PI; root.userData.objId = o.id; root.userData.grip = info.grip;
       this.root.add(root); this.meshes.set(o.id, root); this.pickables.push(root);
@@ -243,8 +243,10 @@ export class SandboxView {
     const T = this.THREE;
     for (const kind of ["bowling", "rock", "hammer", "feather", "wrench"]) {
       const scene = await loadModel(T, kind); if (!scene) continue;
+      const texB = await loadAlbedoB(T, kind);
       for (const o of this.S.objects) if (o.kind === kind) {
         const old = this.meshes.get(o.id); const m = scene.clone(true); const info = prepareThrowable(T, m);
+        if (o.id.startsWith("right:")) applyAlbedoB(T, m, texB);
         setContactRadius(this.S, kind, info.collider.contact); m.userData.objId = o.id; m.userData.grip = info.grip; m.position.copy(old.position); m.quaternion.copy(old.quaternion);
         this.root.remove(old); this.root.add(m); this.meshes.set(o.id, m); this.pickables.splice(this.pickables.indexOf(old), 1, m);
       }

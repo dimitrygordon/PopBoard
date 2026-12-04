@@ -2,9 +2,13 @@
 // contract, so the same prepare*() functions run on a placeholder today and on a delivered GLB later.
 //
 // Contract (settled with Angelo, asset_formats_v1.md): metres, Y up, glTF 2.0 binary (.glb) with EXT_meshopt_compression,
-// one material and one 1024 px texture per asset. Throwables: origin at the center of mass, an optional hidden collider
-// child named collider_sphere, collider_box or collider_capsule (fallback: mesh bounds), a "grip" empty whose -Z points
-// forward along the handle, optional node extras mass_kg (informational; gs-config.js stays the physics source).
+// one material and one 1024 px albedo embedded per asset (variant A). A second 1024 px PNG on the same UVs, named
+// <asset>_albedo_b.png (for example hammer_albedo_b.png), is swapped onto a cloned material for the second instance
+// of each throwable pair (the right-hand object). sRGB, flipY false. The B texture is requested only when both the
+// GLB and the PNG are listed as shipped, so a missing file never 404s. Throwables: origin at the center of mass, an
+// optional hidden collider child named collider_sphere, collider_box or collider_capsule (fallback: mesh bounds), a
+// "grip" empty whose -Z points forward along the handle, optional node extras mass_kg (informational; gs-config.js
+// stays the physics source).
 // Rig: nodes base, button (press travels -Y), ball_a, ball_b, launch_arm; empties ball_a_rest, ball_b_rest,
 // launch_dir (-Z = launch direction), button_travel_end. Tray: a border_line empty at X = 0.
 // Front of every asset faces +Z (toward the student); the student looks down -Z.
@@ -15,6 +19,12 @@ export const MODEL_FILES = Object.freeze({
 });
 /** GLBs actually committed under gravity-sandbox/models/. Empty until Angelo delivers, so nothing 404s on load. */
 export const SHIPPED = Object.freeze([]);
+/** Second-instance albedo, same UVs as the map embedded in the GLB. Requested only when the kind is in both SHIPPED and this list. */
+export const ALBEDO_B_FILES = Object.freeze({
+  bowling: "bowling_ball_albedo_b.png", rock: "rock_albedo_b.png", hammer: "hammer_albedo_b.png",
+  feather: "feather_albedo_b.png", wrench: "iss_wrench_albedo_b.png",
+});
+export const SHIPPED_ALBEDO_B = Object.freeze([]);
 export const RIG_NODES = Object.freeze(["base", "button", "ball_a", "ball_b", "launch_arm", "ball_a_rest", "ball_b_rest", "launch_dir", "button_travel_end"]);
 export const COLLIDER_RE = /^collider_(sphere|box|capsule)/;
 /** Placeholder palette (Leo will replace). Silhouette carries identity; tint is only a helper. */
@@ -32,6 +42,36 @@ export function loadModel(THREE, name) {
     } catch (e) { console.info("Gravity Sandbox: keeping the placeholder " + name + " (" + (e && e.message ? e.message : e) + ")"); return null; }
   })();
   return GLTF[name];
+}
+
+/** Path of the pair-B albedo, or null when it must not be requested (GLB or PNG not shipped). */
+export function albedoBPath(kind) {
+  return SHIPPED.includes(kind) && SHIPPED_ALBEDO_B.includes(kind) && ALBEDO_B_FILES[kind] ? MODEL_BASE + ALBEDO_B_FILES[kind] : null;
+}
+const ALBEDO = {};
+/** Load the pair-B albedo once. Resolves to a texture (sRGB, flipY false) or null; never fetches when albedoBPath is null. */
+export function loadAlbedoB(THREE, kind) {
+  const path = albedoBPath(kind); if (!path) return Promise.resolve(null);
+  if (!ALBEDO[kind]) ALBEDO[kind] = (async () => {
+    try {
+      const tex = await new Promise((resolve, reject) => new THREE.TextureLoader().load(new URL(path, import.meta.url).href, resolve, undefined, reject));
+      tex.colorSpace = THREE.SRGBColorSpace; tex.flipY = false; tex.needsUpdate = true; return tex;
+    } catch (e) { console.info("Gravity Sandbox: keeping the embedded albedo for " + kind + " (" + (e && e.message ? e.message : e) + ")"); return null; }
+  })();
+  return ALBEDO[kind];
+}
+/** Clone every visible material on root and, if a texture is given, assign it as the albedo (same UVs). No-op if texture is null. */
+export function applyAlbedoB(THREE, root, texture) {
+  if (!texture || !root) return false;
+  texture.colorSpace = THREE.SRGBColorSpace; texture.flipY = false;
+  let n = 0;
+  root.traverse((o) => {
+    if (!o.isMesh || o.visible === false || COLLIDER_RE.test(o.name || "")) return;
+    const list = Array.isArray(o.material) ? o.material : [o.material];
+    const next = list.map((m) => { if (!m) return m; const c = m.clone(); c.map = texture; c.needsUpdate = true; n++; return c; });
+    o.material = Array.isArray(o.material) ? next : next[0];
+  });
+  return n > 0;
 }
 
 // ---------------- contract readers (work on GLBs and placeholders alike) ----------------
@@ -88,32 +128,40 @@ function named(o, name) { o.name = name; return o; }
 function hiddenCollider(THREE, type, geo) { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ visible: false })); m.name = "collider_" + type; m.visible = false; return m; }
 function gripEmpty(THREE, pos, yaw = 0, pitch = 0) { const g = new THREE.Object3D(); g.name = "grip"; g.position.set(...pos); g.rotation.set(pitch, yaw, 0, "YXZ"); return g; }
 
-/** A placeholder throwable of this kind, origin at its center of mass. */
-export function placeholderThrowable(THREE, kind, radius) {
-  const g = new THREE.Group(); g.name = kind; const add = (m) => { g.add(m); return m; };
+/** A placeholder throwable of this kind, origin at its center of mass. variant "b" is the second of the pair (a stripe, spots or a warmer tint). */
+export function placeholderThrowable(THREE, kind, radius, variant = "a") {
+  const g = new THREE.Group(); g.name = kind; g.userData.variant = variant === "b" ? "b" : "a"; const pairB = g.userData.variant === "b";
+  const add = (m) => { g.add(m); return m; };
   if (kind === "bowling" || kind === "labball") {
     const r = radius || (kind === "bowling" ? 0.108 : 0.025);
     add(named(new THREE.Mesh(new THREE.SphereGeometry(r, kind === "bowling" ? 28 : 16, kind === "bowling" ? 20 : 12), lam(THREE, TINT[kind])), "body"));
-    if (kind === "bowling") for (const [a, b] of [[0.25, 0.1], [0.38, -0.05], [0.38, 0.25]]) { const h = new THREE.Mesh(new THREE.CircleGeometry(r * 0.13, 12), lam(THREE, 0x101320)); h.position.setFromSphericalCoords(r * 1.002, a, b); h.lookAt(h.position.clone().multiplyScalar(2)); add(h); }
+    if (kind === "bowling") {
+      for (const [a, b] of [[0.25, 0.1], [0.38, -0.05], [0.38, 0.25]]) { const h = new THREE.Mesh(new THREE.CircleGeometry(r * 0.13, 12), lam(THREE, 0x101320)); h.position.setFromSphericalCoords(r * 1.002, a, b); h.lookAt(h.position.clone().multiplyScalar(2)); add(h); }
+      if (pairB) { const stripe = named(new THREE.Mesh(new THREE.TorusGeometry(r * 0.98, r * 0.045, 8, 32), lam(THREE, 0xe8d9a8)), "pairMark"); stripe.rotation.x = Math.PI / 2; add(stripe); }
+    }
     add(hiddenCollider(THREE, "sphere", new THREE.SphereGeometry(r, 8, 6))); add(gripEmpty(THREE, [0, 0, 0]));
   } else if (kind === "rock") {
     const r = radius || 0.037; const geo = new THREE.IcosahedronGeometry(r, 1); geo.scale(1.08, 0.86, 1);
-    add(named(new THREE.Mesh(geo, lam(THREE, TINT.rock, { flatShading: true })), "body"));
+    add(named(new THREE.Mesh(geo, lam(THREE, pairB ? 0xa07a58 : TINT.rock, { flatShading: true })), "body"));
+    if (pairB) { const band = named(new THREE.Mesh(new THREE.TorusGeometry(r * 0.7, r * 0.07, 6, 20), lam(THREE, 0xd9c4a0, { flatShading: true })), "pairMark"); band.rotation.x = Math.PI / 2; add(band); }
     add(hiddenCollider(THREE, "sphere", new THREE.SphereGeometry(r, 8, 6))); add(gripEmpty(THREE, [0, 0, 0]));
   } else if (kind === "hammer") {
     // head forward (-Z), handle back toward the student; origin near the head (center of mass)
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.015, 0.30, 12), lam(THREE, 0x8a5a32)); handle.rotation.x = Math.PI / 2; handle.position.z = 0.10; add(named(handle, "body"));
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.032, 0.032), lam(THREE, 0x6d7480)); head.position.z = -0.045; add(head);
-    const pick = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.06, 8), lam(THREE, 0x6d7480)); pick.rotation.z = -Math.PI / 2; pick.position.set(0.09, 0, -0.045); add(pick);
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.015, 0.30, 12), lam(THREE, pairB ? 0x6e3f1c : 0x8a5a32)); handle.rotation.x = Math.PI / 2; handle.position.z = 0.10; add(named(handle, "body"));
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.032, 0.032), lam(THREE, pairB ? 0x8a94a4 : 0x6d7480)); head.position.z = -0.045; add(head);
+    const pick = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.06, 8), lam(THREE, pairB ? 0x8a94a4 : 0x6d7480)); pick.rotation.z = -Math.PI / 2; pick.position.set(0.09, 0, -0.045); add(pick);
+    if (pairB) { const ring = named(new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.005, 6, 16), lam(THREE, 0xe8d9a8)), "pairMark"); ring.rotation.x = Math.PI / 2; ring.position.z = 0.17; add(ring); }
     const col = hiddenCollider(THREE, "capsule", new THREE.BoxGeometry(0.07, 0.07, 0.34)); col.position.z = 0.06; add(col);
     add(gripEmpty(THREE, [0, 0, 0.17]));
   } else if (kind === "feather") {
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.0012, 0.002, 0.24, 6), lam(THREE, 0xe6dccb)); shaft.rotation.x = Math.PI / 2; add(named(shaft, "body"));
-    const vane = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 8), lam(THREE, TINT.feather, { side: THREE.DoubleSide })); vane.scale.set(0.022, 0.0015, 0.095); vane.position.z = -0.025; add(vane);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.0012, 0.002, 0.24, 6), lam(THREE, pairB ? 0xc4a06a : 0xe6dccb)); shaft.rotation.x = Math.PI / 2; add(named(shaft, "body"));
+    const vane = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 8), lam(THREE, pairB ? 0xe8c48a : TINT.feather, { side: THREE.DoubleSide })); vane.scale.set(0.022, 0.0015, 0.095); vane.position.z = -0.025; add(vane);
+    if (pairB) for (const [z, x] of [[-0.04, 0.008], [0.01, -0.007], [-0.08, 0.002]]) { const spot = named(new THREE.Mesh(new THREE.SphereGeometry(0.004, 8, 6), lam(THREE, 0x6a3a2a)), "pairMark"); spot.position.set(x, 0.002, z); add(spot); }
     add(hiddenCollider(THREE, "box", new THREE.BoxGeometry(0.045, 0.012, 0.24))); add(gripEmpty(THREE, [0, 0, 0.1]));
   } else if (kind === "wrench") {
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.008, 0.20), lam(THREE, TINT.wrench)); add(named(bar, "body"));
-    for (const z of [-0.105, 0.105]) { const jaw = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.008, 6, 14, Math.PI * 1.5), lam(THREE, TINT.wrench)); jaw.rotation.x = Math.PI / 2; jaw.rotation.z = z < 0 ? Math.PI * 0.25 : Math.PI * 1.25; jaw.position.z = z; add(jaw); }
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.008, 0.20), lam(THREE, pairB ? 0x9aa3b0 : TINT.wrench)); add(named(bar, "body"));
+    for (const z of [-0.105, 0.105]) { const jaw = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.008, 6, 14, Math.PI * 1.5), lam(THREE, pairB ? 0x9aa3b0 : TINT.wrench)); jaw.rotation.x = Math.PI / 2; jaw.rotation.z = z < 0 ? Math.PI * 0.25 : Math.PI * 1.25; jaw.position.z = z; add(jaw); }
+    if (pairB) { const band = named(new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.012, 0.028), lam(THREE, 0x2a4a8c)), "pairMark"); band.position.z = 0.02; add(band); }
     add(hiddenCollider(THREE, "box", new THREE.BoxGeometry(0.06, 0.016, 0.26))); add(gripEmpty(THREE, [0, 0, 0.04]));
   }
   return g;
