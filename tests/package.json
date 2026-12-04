@@ -32,6 +32,7 @@
     "test:fourthdimension": "node --test fourth-dimension-math.test.mjs fourth-dimension-vr.test.mjs",
     "test:platetectonics": "node --test plate-tectonics.test.mjs",
     "test:gravitywellgolf": "node --test gravity-well-golf.test.mjs",
+    "test:gravitysandbox": "node --test gs-sim.test.mjs gravity-sandbox-vr.test.mjs",
     "test:powersoften": "node --test powers-of-ten.test.mjs",
     "test:rippletank": "node --test ripple-tank.test.mjs",
     "test:atombuilder": "node --test atom-builder.test.mjs",

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="shared/layout/layout.css">
+<script type="module" src="shared/layout/layout.js"></script>
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#050A1E">
+<title>Split-World Gravity Sandbox // PopBoard</title>
+<link rel="icon" type="image/png" href="popboard-logo.png">
+<link rel="preload" as="font" type="font/woff2" href="night-sky/ui/fonts/inter-latin-var.woff2" crossorigin>
+<link rel="stylesheet" href="gravity-sandbox/gs.css?v=20261204a">
+<link rel="stylesheet" href="/shared/corners/corners.css?v=20261124a">
+<script defer src="/shared/corners/corners.js?v=20261124a"></script>
+<script type="module" src="gravity-sandbox/gs-page-ui.js"></script>
+<script type="module" src="gravity-sandbox/gs-main.js?v=20261204a"></script>
+<script type="module" src="astro-course/story-return.js"></script>
+</head>
+<body>
+<h1 class="sr-only">Split-World Gravity Sandbox</h1>
+<p class="sr-only">One room split down the middle by a glowing wall. Each half can be Earth, the Moon, Mars, Jupiter or the space station. Pick things up, drop them, throw them across the wall, and watch the paths they leave.</p>
+
+<canvas id="gsCanvas" aria-label="The split room. Press and hold an object to carry it, and flick to throw it. Swipe empty space to look around."></canvas>
+
+<header class="gs-top" id="gsTop">
+  <button id="studyBackBtn" class="gs-hbtn" type="button" data-study-back aria-label="Back">
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+    <span class="lbl back-label">Back</span>
+  </button>
+  <p class="title">Split-World Gravity Sandbox</p>
+  <button id="gsVR" class="gs-hbtn gs-vr" type="button" hidden>
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h18v8h-6l-1.5-2.5h-3L9 16H3z"/></svg>
+    <span class="lbl">Enter VR</span>
+  </button>
+  <p id="gsVRNote" class="gs-vrnote" hidden>VR needs a headset browser.</p>
+</header>
+
+<nav class="gs-bar" id="gsBar" aria-label="Sandbox controls"></nav>
+
+<p id="gsStatus" class="gs-status">Loading the sandbox</p>
+</body>
+</html>

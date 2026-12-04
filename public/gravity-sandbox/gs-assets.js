@@ -1,0 +1,146 @@
+// Split-World Gravity Sandbox VR: Angelo's 3D asset contract, plus code-built placeholders that follow the same
+// contract, so the same prepare*() functions run on a placeholder today and on a delivered GLB later.
+//
+// Contract (settled with Angelo, asset_formats_v1.md): metres, Y up, glTF 2.0 binary (.glb) with EXT_meshopt_compression,
+// one material and one 1024 px texture per asset. Throwables: origin at the center of mass, an optional hidden collider
+// child named collider_sphere, collider_box or collider_capsule (fallback: mesh bounds), a "grip" empty whose -Z points
+// forward along the handle, optional node extras mass_kg (informational; gs-config.js stays the physics source).
+// Rig: nodes base, button (press travels -Y), ball_a, ball_b, launch_arm; empties ball_a_rest, ball_b_rest,
+// launch_dir (-Z = launch direction), button_travel_end. Tray: a border_line empty at X = 0.
+// Front of every asset faces +Z (toward the student); the student looks down -Z.
+export const MODEL_BASE = "models/";
+export const MODEL_FILES = Object.freeze({
+  bowling: "bowling_ball_meshopt.glb", rock: "rock_meshopt.glb", hammer: "hammer_meshopt.glb", feather: "feather_meshopt.glb",
+  wrench: "iss_wrench_meshopt.glb", tray: "tray_meshopt.glb", rig: "drop_launch_rig_meshopt.glb",
+});
+/** GLBs actually committed under gravity-sandbox/models/. Empty until Angelo delivers, so nothing 404s on load. */
+export const SHIPPED = Object.freeze([]);
+export const RIG_NODES = Object.freeze(["base", "button", "ball_a", "ball_b", "launch_arm", "ball_a_rest", "ball_b_rest", "launch_dir", "button_travel_end"]);
+export const COLLIDER_RE = /^collider_(sphere|box|capsule)/;
+/** Placeholder palette (Leo will replace). Silhouette carries identity; tint is only a helper. */
+export const TINT = Object.freeze({ bowling: 0x3b4f9a, rock: 0x8c8378, hammer: 0xb0703c, feather: 0xf4efe6, wrench: 0xc9ced6, labball: 0x2b2f3a });
+
+const GLTF = {};
+/** Load one delivered GLB once (GLTFLoader + meshopt decoder). Resolves to the glTF scene, or null (placeholder stays). */
+export function loadModel(THREE, name) {
+  if (!SHIPPED.includes(name) || !MODEL_FILES[name]) return Promise.resolve(null);
+  if (!GLTF[name]) GLTF[name] = (async () => {
+    try {
+      const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([import("../vendor/three/GLTFLoader.js"), import("../vendor/three/meshopt_decoder.mjs")]);
+      const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
+      return (await loader.loadAsync(new URL(MODEL_BASE + MODEL_FILES[name], import.meta.url).href)).scene;
+    } catch (e) { console.info("Gravity Sandbox: keeping the placeholder " + name + " (" + (e && e.message ? e.message : e) + ")"); return null; }
+  })();
+  return GLTF[name];
+}
+
+// ---------------- contract readers (work on GLBs and placeholders alike) ----------------
+/** Throwable: hide the collider, measure it (or the visible bounds), read the grip and mass_kg extras. */
+export function prepareThrowable(THREE, root) {
+  root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  let colNode = null; root.traverse((o) => { if (!colNode && o !== root && COLLIDER_RE.test(o.name || "")) colNode = o; });
+  let collider;
+  if (colNode) {
+    colNode.visible = false; const type = COLLIDER_RE.exec(colNode.name)[1];
+    const box = new THREE.Box3(); const m = new THREE.Matrix4();
+    colNode.traverse((o) => { if (o.isMesh && o.geometry) { o.geometry.computeBoundingBox(); m.multiplyMatrices(inv, o.matrixWorld); box.union(o.geometry.boundingBox.clone().applyMatrix4(m)); } });
+    if (box.isEmpty()) { const s = new THREE.Vector3(); colNode.getWorldScale(s); box.setFromCenterAndSize(new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().multiplyMatrices(inv, colNode.matrixWorld)), s); }
+    collider = shapeFromBox(THREE, type, box, "collider");
+  } else {
+    const box = new THREE.Box3(); const m = new THREE.Matrix4();
+    root.traverse((o) => { if (o.isMesh && o.visible && o.geometry) { o.geometry.computeBoundingBox(); m.multiplyMatrices(inv, o.matrixWorld); box.union(o.geometry.boundingBox.clone().applyMatrix4(m)); } });
+    collider = shapeFromBox(THREE, "sphere", box, "bounds");
+  }
+  const g = root.getObjectByName("grip");
+  const grip = g ? new THREE.Matrix4().multiplyMatrices(inv, g.matrixWorld) : new THREE.Matrix4();
+  let massKg = null; root.traverse((o) => { if (massKg == null && o.userData && Number.isFinite(o.userData.mass_kg)) massKg = o.userData.mass_kg; });
+  return { root, collider, grip, hasGrip: !!g, massKg };
+}
+function shapeFromBox(THREE, type, box, source) {
+  const size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
+  const half = [size.x / 2, size.y / 2, size.z / 2];
+  const sorted = [...half].sort((a, b) => a - b);
+  // contact radius for the sim's floor test: a sphere's radius, a box's or capsule's smallest half extent (it lies flat)
+  const contact = type === "sphere" ? Math.max(...half) : sorted[0];
+  return { type, source, center: [center.x, center.y, center.z], half, radius: Math.max(...half), contact };
+}
+/** Rig: returns the named parts and anchors in the rig's own space, or null if a required node is missing. */
+export function prepareRig(THREE, root) {
+  root.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const n = {}; for (const k of RIG_NODES) { n[k] = root.getObjectByName(k); if (!n[k]) return null; }
+  const local = (o) => new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+  const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().multiplyMatrices(inv, n.launch_dir.matrixWorld));
+  const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(q).normalize();
+  const rest = local(n.button), end = local(n.button_travel_end);
+  return { root, nodes: n, restA: local(n.ball_a_rest), restB: local(n.ball_b_rest), dir, buttonRest: n.button.position.clone(), buttonTravel: Math.max(0.002, rest.y - end.y), buttonAt: rest };
+}
+/** Tray: x offset that puts the border_line empty on the world border (x = 0). */
+export function prepareTray(THREE, root) {
+  root.updateMatrixWorld(true); const b = root.getObjectByName("border_line");
+  const x = b ? new THREE.Vector3().setFromMatrixPosition(b.matrixWorld).x - new THREE.Vector3().setFromMatrixPosition(root.matrixWorld).x : 0;
+  return { root, offsetX: -x, hasBorderLine: !!b };
+}
+
+// ---------------- placeholders (primitives, same node names as the contract) ----------------
+const lam = (THREE, color, o = {}) => new THREE.MeshLambertMaterial({ color, ...o });
+function named(o, name) { o.name = name; return o; }
+function hiddenCollider(THREE, type, geo) { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ visible: false })); m.name = "collider_" + type; m.visible = false; return m; }
+function gripEmpty(THREE, pos, yaw = 0, pitch = 0) { const g = new THREE.Object3D(); g.name = "grip"; g.position.set(...pos); g.rotation.set(pitch, yaw, 0, "YXZ"); return g; }
+
+/** A placeholder throwable of this kind, origin at its center of mass. */
+export function placeholderThrowable(THREE, kind, radius) {
+  const g = new THREE.Group(); g.name = kind; const add = (m) => { g.add(m); return m; };
+  if (kind === "bowling" || kind === "labball") {
+    const r = radius || (kind === "bowling" ? 0.108 : 0.025);
+    add(named(new THREE.Mesh(new THREE.SphereGeometry(r, kind === "bowling" ? 28 : 16, kind === "bowling" ? 20 : 12), lam(THREE, TINT[kind])), "body"));
+    if (kind === "bowling") for (const [a, b] of [[0.25, 0.1], [0.38, -0.05], [0.38, 0.25]]) { const h = new THREE.Mesh(new THREE.CircleGeometry(r * 0.13, 12), lam(THREE, 0x101320)); h.position.setFromSphericalCoords(r * 1.002, a, b); h.lookAt(h.position.clone().multiplyScalar(2)); add(h); }
+    add(hiddenCollider(THREE, "sphere", new THREE.SphereGeometry(r, 8, 6))); add(gripEmpty(THREE, [0, 0, 0]));
+  } else if (kind === "rock") {
+    const r = radius || 0.037; const geo = new THREE.IcosahedronGeometry(r, 1); geo.scale(1.08, 0.86, 1);
+    add(named(new THREE.Mesh(geo, lam(THREE, TINT.rock, { flatShading: true })), "body"));
+    add(hiddenCollider(THREE, "sphere", new THREE.SphereGeometry(r, 8, 6))); add(gripEmpty(THREE, [0, 0, 0]));
+  } else if (kind === "hammer") {
+    // head forward (-Z), handle back toward the student; origin near the head (center of mass)
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.015, 0.30, 12), lam(THREE, 0x8a5a32)); handle.rotation.x = Math.PI / 2; handle.position.z = 0.10; add(named(handle, "body"));
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.032, 0.032), lam(THREE, 0x6d7480)); head.position.z = -0.045; add(head);
+    const pick = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.06, 8), lam(THREE, 0x6d7480)); pick.rotation.z = -Math.PI / 2; pick.position.set(0.09, 0, -0.045); add(pick);
+    const col = hiddenCollider(THREE, "capsule", new THREE.BoxGeometry(0.07, 0.07, 0.34)); col.position.z = 0.06; add(col);
+    add(gripEmpty(THREE, [0, 0, 0.17]));
+  } else if (kind === "feather") {
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.0012, 0.002, 0.24, 6), lam(THREE, 0xe6dccb)); shaft.rotation.x = Math.PI / 2; add(named(shaft, "body"));
+    const vane = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 8), lam(THREE, TINT.feather, { side: THREE.DoubleSide })); vane.scale.set(0.022, 0.0015, 0.095); vane.position.z = -0.025; add(vane);
+    add(hiddenCollider(THREE, "box", new THREE.BoxGeometry(0.045, 0.012, 0.24))); add(gripEmpty(THREE, [0, 0, 0.1]));
+  } else if (kind === "wrench") {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.008, 0.20), lam(THREE, TINT.wrench)); add(named(bar, "body"));
+    for (const z of [-0.105, 0.105]) { const jaw = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.008, 6, 14, Math.PI * 1.5), lam(THREE, TINT.wrench)); jaw.rotation.x = Math.PI / 2; jaw.rotation.z = z < 0 ? Math.PI * 0.25 : Math.PI * 1.25; jaw.position.z = z; add(jaw); }
+    add(hiddenCollider(THREE, "box", new THREE.BoxGeometry(0.06, 0.016, 0.26))); add(gripEmpty(THREE, [0, 0, 0.04]));
+  }
+  return g;
+}
+
+/** Placeholder rig, origin at the base's table contact, front +Z; balls rest past the base along -Z. */
+export function placeholderRig(THREE, ballHeight = 0.10, reach = 0.26) {
+  const g = new THREE.Group(); g.name = "drop_launch_rig";
+  const base = named(new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.05, 0.22), lam(THREE, 0x39425e)), "base"); base.position.y = 0.025; g.add(base);
+  const post = new THREE.Mesh(new THREE.BoxGeometry(0.04, ballHeight + 0.03, 0.04), lam(THREE, 0x4a5578)); post.position.set(0, (ballHeight + 0.03) / 2, -0.08); g.add(post);
+  const arm = named(new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.018, reach - 0.04), lam(THREE, 0x56628a)), "launch_arm"); arm.position.set(0, ballHeight + 0.03, -0.08 - (reach - 0.12) / 2); g.add(arm);
+  const button = named(new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.022, 24), lam(THREE, 0xd2553f)), "button"); button.position.set(0, 0.061, 0.05); g.add(button);
+  const end = named(new THREE.Object3D(), "button_travel_end"); end.position.set(0, 0.051, 0.05); g.add(end);
+  for (const [nm, x] of [["ball_a", -0.06], ["ball_b", 0.06]]) {
+    const rest = named(new THREE.Object3D(), nm + "_rest"); rest.position.set(x, ballHeight, -reach); g.add(rest);
+    const ball = named(new THREE.Mesh(new THREE.SphereGeometry(0.025, 16, 12), lam(THREE, TINT.labball)), nm); ball.position.copy(rest.position); g.add(ball);
+    const cup = new THREE.Mesh(new THREE.TorusGeometry(0.027, 0.004, 6, 16), lam(THREE, 0x8b96b8)); cup.rotation.x = Math.PI / 2; cup.position.set(x, ballHeight - 0.02, -reach); g.add(cup);
+    const fork = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(x) + 0.01, 0.01, 0.012), lam(THREE, 0x56628a)); fork.position.set(x / 2, ballHeight - 0.02, -reach); g.add(fork);
+  }
+  const dir = named(new THREE.Object3D(), "launch_dir"); dir.position.set(0.06, ballHeight, -reach); g.add(dir);   // identity: -Z is the launch direction
+  return g;
+}
+/** Placeholder tray that straddles the border, with a border_line empty at X = 0. */
+export function placeholderTray(THREE, w = 1.3, d = 0.5) {
+  const g = new THREE.Group(); g.name = "tray";
+  const base = new THREE.Mesh(new THREE.BoxGeometry(w, 0.012, d), lam(THREE, 0x2a3150)); base.position.y = 0.006; g.add(base);
+  for (const [sx, sz, lx, lz] of [[0, -1, w, 0.02], [0, 1, w, 0.02], [-1, 0, 0.02, d], [1, 0, 0.02, d]]) { const rim = new THREE.Mesh(new THREE.BoxGeometry(lx, 0.03, lz), lam(THREE, 0x3c4670)); rim.position.set(sx * (w / 2 - 0.01), 0.015, sz * (d / 2 - 0.01)); g.add(rim); }
+  const b = named(new THREE.Object3D(), "border_line"); b.position.set(0, 0.012, 0); g.add(b);
+  return g;
+}

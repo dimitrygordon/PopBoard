@@ -1,0 +1,93 @@
+// Split-World Gravity Sandbox VR: page wiring, the no-text headset rule (T11, T12), URL state, and Angelo's asset
+// contract on the code-built placeholders, without a headset.
+//   node --test tests/gravity-sandbox-vr.test.mjs
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
+import * as THREE from "../public/vendor/three/three.module.min.js";
+import { parseState, serializeState, DEFAULTS } from "../public/gravity-sandbox/gs-state.js";
+import { studentStrings, auditStrings, WORLD_NAMES, UI } from "../public/gravity-sandbox/gs-strings.js";
+import { WORLD_ORDER, TRAY_KINDS, WORLDS, OBJECTS } from "../public/gravity-sandbox/gs-config.js";
+import * as A from "../public/gravity-sandbox/gs-assets.js";
+
+const pub = new URL("../public/", import.meta.url);
+const read = (n) => readFileSync(new URL(n, pub), "utf8");
+const walk = (d) => readdirSync(new URL(d, pub)).flatMap((f) => statSync(new URL(d + f, pub)).isDirectory() ? walk(d + f + "/") : [d + f]);
+const FILES = ["study-gravity-sandbox.html", ...walk("gravity-sandbox/")];
+const JS = FILES.filter((f) => f.endsWith(".js"));
+
+test("page loads the sandbox with one cache-bust version, the Study library lists it with the VR badge", () => {
+  const page = read("study-gravity-sandbox.html");
+  const vers = [...page.matchAll(/gravity-sandbox\/[\w-]+\.(?:js|css)\?v=(\w+)/g)].map((m) => m[1]);
+  assert.ok(vers.length >= 2); assert.equal(new Set(vers).size, 1);
+  assert.match(page, /src="gravity-sandbox\/gs-page-ui\.js"/); assert.match(page, /id="studyBackBtn"/); assert.match(page, /astro-course\/story-return\.js/);
+  for (const m of page.matchAll(/(?:src|href)="(gravity-sandbox\/[\w.-]+)\?/g)) assert.ok(existsSync(new URL(m[1], pub)), m[1]);
+  assert.match(read("study.html"), /id: "gravity-sandbox",\s*kind: "builtin",[\s\S]*?file: "study-gravity-sandbox\.html",\s*vr: true/);
+  const main = read("gravity-sandbox/gs-main.js");
+  assert.match(main, /isSessionSupported\("immersive-vr"\)/); assert.match(main, /"hand-tracking"/); assert.match(main, /setReferenceSpaceType\("local-floor"\)/);
+  assert.match(main, /from "\.\.\/night-sky\/ns-input\.js"/, "same XR input shell as the Gravity Force Lab");
+  for (const f of JS) for (const m of read(f).matchAll(/from "\.\/([\w-]+\.js)"/g)) assert.ok(existsSync(new URL("gravity-sandbox/" + m[1], pub)), f + " imports " + m[1]);
+});
+
+test("T11 and T12: every student-facing string has no digits, no questions, no task copy, and never mentions air or drag", () => {
+  assert.deepEqual(auditStrings(studentStrings()), []);
+  // the static page text and attributes too
+  const page = read("study-gravity-sandbox.html").replace(/<head>[\s\S]*<\/head>/, "").replace(/<svg[\s\S]*?<\/svg>/g, "");
+  const visible = [...page.matchAll(/>([^<>]+)</g)].map((m) => m[1].trim()).filter(Boolean);
+  const attrs = [...page.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(auditStrings([...visible, ...attrs]), []);
+  for (const s of [...visible, ...attrs]) assert.ok(studentStrings().includes(s) || s === "Sandbox controls", "page copy lives in gs-strings.js: " + s);
+  assert.ok(auditStrings(["Predict the landing", "air", "9.8", "How far?"]).length >= 4, "the audit catches violations");
+  assert.deepEqual(Object.keys(WORLD_NAMES), WORLD_ORDER);
+});
+
+test("headset rule: no panel, no HUD, and the only 3D text is a world name on the switcher", () => {
+  const scene = read("gravity-sandbox/gs-scene.js"), main = read("gravity-sandbox/gs-main.js");
+  const fills = [...scene.matchAll(/fillText\(([^,]+),/g)].map((m) => m[1].trim()); assert.deepEqual(fills, ["name"]);
+  assert.match(scene, /const name = WORLD_NAMES\[world\]/);
+  for (const f of JS) { const t = read(f); assert.ok(!/XRPanel|gf-xr|numeralTexture|toFixed\(/.test(t.replace(/\/\/.*$/gm, "")), "no panel or number formatting in " + f); }
+  assert.ok(!/fillText|textContent\s*=\s*[^U]/.test(main.replace(/textContent = UI\.\w+/g, "").replace("statusEl.textContent = msg", "")), "main writes only gs-strings copy");
+  for (const m of main.matchAll(/fail\(([^)]*)\)/g)) if (m[1] !== "msg") assert.match(m[1], /^UI\.\w+$/, "status copy comes from gs-strings");
+  assert.ok(!/toggle|vacuum|air\b/i.test(JSON.stringify(UI)), "no air toggle in the UI");
+});
+
+test("physics constants live only in gs-config.js, with the open Jupiter flag marked TODO-J1", () => {
+  const cfg = read("gravity-sandbox/gs-config.js"); assert.match(cfg, /TODO-J1/); assert.match(cfg, /PROVISIONAL/);
+  for (const f of JS.filter((f) => !f.endsWith("gs-config.js"))) { const t = read(f); assert.ok(!/\b(9\.8|1\.62|3\.73|24\.8|1\.225|7\.26|0\.145)\b/.test(t), "physics literal outside the config in " + f); }
+  assert.deepEqual(Object.keys(WORLDS), WORLD_ORDER); for (const k of [...TRAY_KINDS, "labball"]) assert.ok(OBJECTS[k].m > 0 && OBJECTS[k].cd > 0 && OBJECTS[k].a > 0, k);
+});
+
+test("URL state: defaults, invalid values fall back, unknown params survive a round trip", () => {
+  assert.deepEqual([parseState("").left, parseState("").right], [DEFAULTS.left, DEFAULTS.right]);
+  const s = parseState("?left=ISS&right=pluto&lock=left,bogus&ui=0&v=x&calm=1&utm=a#x");
+  assert.equal(s.left, "iss"); assert.equal(s.right, "moon"); assert.deepEqual(s.lock, ["left"]); assert.equal(s.ui, false); assert.equal(s.v, 1);
+  assert.equal(serializeState(s), "left=iss&lock=left&ui=0&calm=1&utm=a"); assert.equal(serializeState(parseState("")), "");
+  assert.equal(parseState("https://popboard.us/study-gravity-sandbox.html?left=mars").left, "mars");
+  for (const bad of [null, undefined, "%%%", "?lock=", 42]) assert.doesNotThrow(() => parseState(bad));
+});
+
+test("asset contract: placeholders satisfy the same readers Angelo's GLBs will (collider, grip, rig nodes, border line)", () => {
+  for (const kind of [...TRAY_KINDS, "labball"]) {
+    const root = A.placeholderThrowable(THREE, kind); const info = A.prepareThrowable(THREE, root);
+    assert.equal(info.collider.source, "collider", kind); assert.ok(info.collider.contact > 0.001 && info.collider.contact < 0.2, kind);
+    assert.ok(info.hasGrip, kind); root.traverse((o) => { if (A.COLLIDER_RE.test(o.name)) assert.equal(o.visible, false, "collider hidden " + kind); });
+  }
+  // a GLB without a collider child falls back to its bounds; mass_kg extras are read but never override gs-config
+  const bare = new THREE.Group(); bare.add(new THREE.Mesh(new THREE.SphereGeometry(0.05))); bare.userData.mass_kg = 0.2;
+  const bi = A.prepareThrowable(THREE, bare); assert.equal(bi.collider.source, "bounds"); assert.ok(Math.abs(bi.collider.radius - 0.05) < 1e-6); assert.equal(bi.massKg, 0.2); assert.equal(bi.hasGrip, false);
+  const rig = A.placeholderRig(THREE); const ri = A.prepareRig(THREE, rig); assert.ok(ri);
+  assert.ok(Math.abs(ri.dir.z + 1) < 1e-9, "launch_dir -Z"); assert.ok(ri.buttonTravel > 0, "button presses down -Y"); assert.ok(Math.abs(ri.restA.y - ri.restB.y) < 1e-12, "same release height");
+  const broken = A.placeholderRig(THREE); broken.remove(broken.getObjectByName("launch_dir")); assert.equal(A.prepareRig(THREE, broken), null, "missing node: keep the placeholder");
+  const tray = A.placeholderTray(THREE); tray.position.x = 0.3; tray.updateMatrixWorld(true); const ti = A.prepareTray(THREE, tray); assert.ok(ti.hasBorderLine); assert.ok(Math.abs(ti.offsetX) < 1e-12);
+  assert.deepEqual(Object.keys(A.MODEL_FILES).sort(), [...TRAY_KINDS, "rig", "tray"].sort());
+  for (const f of Object.values(A.MODEL_FILES)) assert.match(f, /^[a-z_]+_meshopt\.glb$/);
+  assert.equal(A.MODEL_BASE, "models/"); for (const n of A.SHIPPED) assert.ok(existsSync(new URL("gravity-sandbox/models/" + A.MODEL_FILES[n], pub)), "shipped GLB exists: " + n);
+});
+
+test("no em or en dashes, no secrets, no GLBs until Angelo delivers", () => {
+  for (const f of [...FILES, "../tests/gravity-sandbox-vr.test.mjs", "../tests/gs-sim.test.mjs"]) {
+    const t = read(f); assert.ok(!/[\u2013\u2014]/.test(t), `dash in ${f}`);
+    if (!f.startsWith("..")) assert.ok(!/(SWOLE_OWNER_PASSWORD|FIREBASE_LOGIN_CODE|XAI_API_KEY|sk-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{30,})/.test(t), `secret-like text in ${f}`);
+  }
+  assert.deepEqual(FILES.filter((f) => /\.(glb|gltf|ktx2|png|jpg|webp)$/i.test(f)), A.SHIPPED.map((n) => "gravity-sandbox/models/" + A.MODEL_FILES[n]));
+});
