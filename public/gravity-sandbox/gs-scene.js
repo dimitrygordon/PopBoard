@@ -78,6 +78,25 @@ export function updateLightMask(scene) {
   dir.slice(0, 8).forEach((o, i) => { LIGHT_MASK.uDirSide.value[i] = side(o); });
   hemi.slice(0, 8).forEach((o, i) => { LIGHT_MASK.uHemiSide.value[i] = side(o); });
 }
+/** Moon shadow pass, per half: casters write depth only from their part on the light's own side of X = 0,
+ *  so Earth-side (any non-Moon-side) geometry never shadows the Moon, and the table casts only from its Moon half. */
+let SHADOW_DEPTH = null;
+function shadowDepth(THREE) {
+  if (SHADOW_DEPTH) return SHADOW_DEPTH;
+  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); m.userData.uSide = { value: 0 };
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uShadowSide = m.userData.uSide;
+    sh.vertexShader = "varying float vGsSX;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\nvGsSX = (modelMatrix * vec4(transformed, 1.0)).x;");
+    sh.fragmentShader = "uniform float uShadowSide; varying float vGsSX;\n" + sh.fragmentShader.replace("void main() {", "void main() {\n if (uShadowSide * vGsSX < 0.0) discard;");
+  };
+  m.customProgramCacheKey = () => "gs-shadow-side";
+  SHADOW_DEPTH = m; return m;
+}
+function sideShadowCaster(THREE, o) {
+  if (o.userData.gsSideShadow) return; o.userData.gsSideShadow = true;
+  const dm = shadowDepth(THREE); o.customDepthMaterial = dm;
+  o.onBeforeShadow = (r, obj, cam, shadowCam) => { const sd = shadowCam.userData.side; dm.userData.uSide.value = sd === "left" ? -1 : sd === "right" ? 1 : 0; dm.uniformsNeedUpdate = true; };
+}
 /** Half sky dome from an equirect WebP (three.js default mapping: u 0.25 = -Z, 0.5 = +X, 0.75 = +Z). */
 function skyHalf(THREE, side, tex, r = 2500) {
   const phiStart = side === "left" ? -Math.PI / 2 : Math.PI / 2;
@@ -95,7 +114,7 @@ function addWorldLights(THREE, g, side, world) {
   if (L.hard) {
     // Moon only: one 2048 map per half. At a 14 degree sun the table and legs throw shadows about 4 m long, so the
     // frustum covers this half's play area (not just the table) and nothing is cut off into a hard band.
-    key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.025;
+    key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.025; key.shadow.camera.userData.side = side;
     const c = key.shadow.camera; c.left = -4.6; c.right = 4.6; c.top = 3.4; c.bottom = -3.4; c.near = 8; c.far = 50; c.updateProjectionMatrix();
     key.target.position.set(s * 1.6, 0, -0.6); key.position.copy(key.target.position).add(new THREE.Vector3(d[0] * 25, d[1] * 25, d[2] * 25));
   }
@@ -291,7 +310,7 @@ function buildWorld(THREE, side, world) {
     const key = new THREE.DirectionalLight(L.sun, L.sunI); key.position.set(s * (L.hard ? 8 : 4), L.hard ? 14 : 8, 3); key.userData.baseIntensity = L.sunI; key.userData.side = side; g.add(key);
     if (L.hard) {
       // one shadow map per Moon half: 1024, hard (no PCF soft), frustum just over this half of the table
-      key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.025;
+      key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.025; key.shadow.camera.userData.side = side;
       const c = key.shadow.camera; c.left = -3.2; c.right = 3.2; c.top = 3.2; c.bottom = -3.2; c.near = 4; c.far = 40; c.updateProjectionMatrix();
       key.target.position.set(s * 0.7, 0.9, 0); g.add(key.target);
     }
@@ -534,6 +553,7 @@ export class SandboxView {
     for (const m of this.meshes.values()) m.traverse((o) => { if (o.isMesh && o.visible) o.castShadow = true; });
     for (const side of SIDES) { const r = this.rigs[side]; if (r) r.root.traverse((o) => { if (o.isMesh && o.visible) { o.castShadow = true; o.receiveShadow = true; } }); }
     for (const side of SIDES) { const m = this.worlds[side].moon; m.traverse((o) => { if (o.isMesh && o.geometry && o.geometry.type === "PlaneGeometry") o.receiveShadow = true; }); }
+    this.maskAll();   // casters get the per-half shadow depth material right away
   }
   async paintSwitcherIcons() {
     const T = this.THREE;
@@ -549,7 +569,7 @@ export class SandboxView {
   static resolve(obj) { for (let o = obj; o; o = o.parent) { if (o.userData.objId) return { obj: o.userData.objId }; if (o.userData.act) return { act: o.userData.act, locked: o.userData.locked }; } return null; }
   pressButton(act) { this.press[act] = 0.18; }
   /** Put every lit material in the room on the per-half light mask (cheap: one uniform array lookup per light). */
-  maskAll() { this.root.traverse((o) => { if (o.isMesh && o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(maskLights); }); }
+  maskAll() { const T = this.THREE; this.root.traverse((o) => { if (o.isMesh && o.material) { (Array.isArray(o.material) ? o.material : [o.material]).forEach(maskLights); if (o.castShadow) sideShadowCaster(T, o); } }); }
   update(dt, held = {}) {
     const T = this.THREE, S = this.S;
     if (!this.calm) BORDER_UNIFORMS.uTime.value += dt;

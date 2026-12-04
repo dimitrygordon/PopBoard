@@ -167,3 +167,9 @@ test("Leo round 3: veil shader with drift and edge glow, Moon-only 2048 shadows,
   assert.deepEqual([...S.LIGHT_MASK.uDirSide.value.slice(0, 2)], [1, -1], "shadow casters first, as three.js sorts them");
   assert.equal(S.LIGHT_MASK.uHemiSide.value[0], 1);
 });
+
+test("Moon shadow pass is per half: casters discard depth on the other side of X = 0", () => {
+  const scene = read("gravity-sandbox/gs-scene.js");
+  assert.match(scene, /if \(uShadowSide \* vGsSX < 0\.0\) discard;/); assert.match(scene, /onBeforeShadow = /);
+  assert.equal((scene.match(/key\.shadow\.camera\.userData\.side = side/g) || []).length, 2);
+});
