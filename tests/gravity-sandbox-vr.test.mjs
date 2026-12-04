@@ -44,7 +44,8 @@ test("T11 and T12: every student-facing string has no digits, no questions, no t
 test("headset rule: no panel, no HUD, and the only 3D text is a world name on the switcher", () => {
   const scene = read("gravity-sandbox/gs-scene.js"), main = read("gravity-sandbox/gs-main.js");
   const fills = [...scene.matchAll(/fillText\(([^,]+),/g)].map((m) => m[1].trim()); assert.deepEqual(fills, ["name"]);
-  assert.match(scene, /const name = WORLD_NAMES\[world\]/);
+  assert.match(scene, /nameTexture\(T, WORLD_NAMES\[w\]/);
+  assert.ok(!/<text/.test(read("gravity-sandbox/art/icons/worlds/earth.svg")), "world names are not baked into the SVG");
   for (const f of JS) { const t = read(f); assert.ok(!/XRPanel|gf-xr|numeralTexture|toFixed\(/.test(t.replace(/\/\/.*$/gm, "")), "no panel or number formatting in " + f); }
   assert.ok(!/fillText|textContent\s*=\s*[^U]/.test(main.replace(/textContent = UI\.\w+/g, "").replace("statusEl.textContent = msg", "")), "main writes only gs-strings copy");
   for (const m of main.matchAll(/fail\(([^)]*)\)/g)) if (m[1] !== "msg") assert.match(m[1], /^UI\.\w+$/, "status copy comes from gs-strings");
@@ -99,7 +100,7 @@ test("no em or en dashes, no secrets, no GLBs until Angelo delivers", () => {
 test("each throwable pair looks different: placeholders carry a mark, GLB pair B swaps a cloned albedo", () => {
   for (const kind of TRAY_KINDS) {
     assert.equal(A.ALBEDO_B_FILES[kind], A.MODEL_FILES[kind].replace(/_meshopt\.glb$/, "_albedo_b.png"), kind);
-    assert.equal(A.albedoBPath(kind), null, "no fetch while the GLB is unshipped: " + kind);
+    assert.equal(A.albedoBPath(kind), A.SHIPPED_ALBEDO_B.includes(kind) && A.SHIPPED.includes(kind) ? "models/" + A.ALBEDO_B_FILES[kind] : null, "albedo_b only requested once shipped: " + kind);
     const a = A.placeholderThrowable(THREE, kind, undefined, "a"), b = A.placeholderThrowable(THREE, kind, undefined, "b");
     assert.equal(a.userData.variant, "a"); assert.equal(b.userData.variant, "b");
     const hex = (root) => { const c = []; root.traverse((o) => { if (o.isMesh && o.visible && o.material && o.material.color) c.push(o.material.color.getHex()); }); return c; };
@@ -120,4 +121,16 @@ test("each throwable pair looks different: placeholders carry a mark, GLB pair B
   assert.match(read("gravity-sandbox/gs-scene.js"), /o\.id\.startsWith\("right:"\) \? "b"/);
   assert.match(read("gravity-sandbox/gs-scene.js"), /if \(o\.id\.startsWith\("right:"\)\) applyAlbedoB/);
   for (const n of A.SHIPPED_ALBEDO_B) assert.ok(existsSync(new URL("gravity-sandbox/models/" + A.ALBEDO_B_FILES[n], pub)), "shipped pair albedo exists: " + n);
+});
+
+test("Leo art pass: ribbon tints, non-additive bright worlds, swappable border, no Moon stars, env stubs never 404", async () => {
+  const scene = read("gravity-sandbox/gs-scene.js");
+  for (const hex of ["E69F00", "00C2D7", "E36AA5", "F0E442", "D55E00", "C77DFF"]) assert.match(scene, new RegExp("0x" + hex));
+  assert.match(scene, /RIBBON_NORMAL = Object\.freeze\(\["earth", "jupiter", "iss"\]\)/);
+  assert.match(scene, /BORDER_STYLES = Object\.freeze\(\["aurora", "lattice", "frost"\]\)/);
+  assert.ok(!/PointsMaterial/.test(scene), "no star points (Moon has no daylight stars)");
+  assert.ok(!/KTX2|basis/i.test(JS.map(read).join("\n")), "KTX2 dropped");
+  for (const w of WORLD_ORDER) { assert.equal(A.envPath(w), A.SHIPPED_ENV.includes(w) ? "env/" + A.ENV_FILES[w] : null); assert.equal(A.skyPath(w), A.SHIPPED_SKY.includes(w) ? "env/" + A.SKY_FILES[w] : null); }
+  const main = read("gravity-sandbox/gs-main.js"); assert.match(main, /q\.get\("xrsim"\) === "1"/);
+  for (const k of A.SHIPPED) assert.ok(FILES.includes("gravity-sandbox/models/" + A.MODEL_FILES[k]), "shipped file exists: " + k);
 });

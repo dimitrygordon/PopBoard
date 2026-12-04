@@ -11,14 +11,24 @@ export const SIDES = Object.freeze(["left", "right"]);
 export const sideOf = (x) => (x < 0 ? "left" : "right");
 const mir = (side, x) => (side === "left" ? -x : x);
 
-/** Table layout (geometry, not physics): tray slots per side, mirrored about the border. */
+/** Table layout (geometry, not physics): default seats match Angelo's tray empties; prepareTray can override them. */
 export const TABLE_Z = (ROOM.tableNearZ + ROOM.tableFarZ) / 2;
-const SLOT_XZ = Object.freeze({ rock: [0.12, -0.42], feather: [0.30, -0.42], wrench: [0.48, -0.42], hammer: [0.18, -0.68], bowling: [0.42, -0.68] });
-export function traySlot(side, kind) { const [x, z] = SLOT_XZ[kind]; return [mir(side, x), ROOM.tableTop + OBJECTS[kind].r, z]; }
-/** Default rig anchors (the rig GLB contract can override them): balls sit past the far table edge at RIG.height. */
+export const SLOT_FILE = Object.freeze({ bowling: "bowling_ball", rock: "rock", hammer: "hammer", feather: "feather", wrench: "iss_wrench" });
+const D2R = Math.PI / 180;
+// [x, y, z, yawDeg] in world space with the tray at the origin (top at 0.90 m, far edge at z = -0.31).
+const SLOT_DEF = Object.freeze({
+  bowling: { left: [-0.17, 0.995, 0.14, 0], right: [0.17, 0.995, 0.14, 0] },
+  hammer: { left: [-0.52, 0.9098, 0.13, 90], right: [0.52, 0.9098, 0.13, -90] },
+  wrench: { left: [-0.20, 0.9062, -0.14, 90], right: [0.20, 0.9062, -0.14, -90] },
+  rock: { left: [-0.43, 0.9242, -0.14, 0], right: [0.43, 0.9242, -0.14, 0] },
+  feather: { left: [-0.64, 0.8994, -0.29 / 2, 90], right: [0.64, 0.8994, -0.29 / 2, -90] },
+});
+export function traySlot(side, kind) { const d = SLOT_DEF[kind][side]; return [d[0], d[1], d[2]]; }
+export function trayYaw(side, kind) { return SLOT_DEF[kind][side][3] * D2R; }
+/** Default rig anchors: origin on the far-edge mount, balls 0.100 m above a 0.90 m table (1.00 m release height). */
 export function defaultRigAnchors(side) {
-  const cx = mir(side, 0.85), z = ROOM.tableFarZ - 0.08;
-  return { restA: [cx - 0.06, RIG.height, z], restB: [cx + 0.06, RIG.height, z], dir: [0, 0, -1], button: [cx, ROOM.tableTop + 0.06, -0.66], cradle: [cx, ROOM.tableTop + 0.03, -0.52] };
+  const cx = mir(side, 1.03), z = ROOM.tableFarZ;
+  return { restA: [cx - 0.06, RIG.height, z - 0.045], restB: [cx + 0.06, RIG.height, z - 0.045], dir: [0, 0, -1], button: [cx - 0.075, ROOM.tableTop + 0.079, z + 0.12], cradle: [cx, ROOM.tableTop, z] };
 }
 
 const v3 = (a) => [a[0], a[1], a[2]];
@@ -31,14 +41,26 @@ export function createSandbox(state = {}, opts = {}) {
     worlds: { left: WORLDS[state.left] ? state.left : "earth", right: WORLDS[state.right] ? state.right : "moon" },
     lock: new Set(state.lock || []), objects: [], rigs: {}, ribbons: [], events: [], nextRibbon: 1,
   };
-  for (const side of SIDES) for (const kind of TRAY_KINDS) addObject(S, kind, side + ":" + kind, traySlot(side, kind));
+  for (const side of SIDES) for (const kind of TRAY_KINDS) addObject(S, kind, side + ":" + kind, traySlot(side, kind), trayYaw(side, kind));
   for (const side of SIDES) setRigAnchors(S, side, defaultRigAnchors(side));
   return S;
 }
-function addObject(S, kind, id, slot) {
-  const o = { id, kind, r: OBJECTS[kind].r, slot: v3(slot), p: v3(slot), v: [0, 0, 0], held: null, resting: true, gone: 0, ribbon: null, lastSample: -1, touching: true };
+function addObject(S, kind, id, slot, yaw = 0) {
+  const o = { id, kind, r: OBJECTS[kind].r, slot: v3(slot), slotYaw: yaw, p: v3(slot), v: [0, 0, 0], held: null, resting: true, gone: 0, ribbon: null, lastSample: -1, touching: true };
   S.objects.push(o); return o;
 }
+/** Apply seats and yaws from a prepared tray (GLB empties). Resting free objects move to the new seats. */
+export function setTraySlots(S, slots) {
+  if (!slots) return false;
+  for (const side of SIDES) for (const kind of TRAY_KINDS) {
+    const s = slots[side] && slots[side][kind]; if (!s) continue;
+    const o = objectById(S, side + ":" + kind); if (!o) continue;
+    o.slot = v3(s.p); o.slotYaw = s.yaw || 0;
+    if (o.resting && !o.held && !o.gone) o.p = v3(s.p);
+  }
+  return true;
+}
+
 export const objectById = (S, id) => S.objects.find((o) => o.id === id) || null;
 export const ribbonLife = (S) => (S.calm ? RIBBON.lifeCalm : RIBBON.life);
 export const worldAt = (S, x) => WORLDS[S.worlds[sideOf(x)]];
@@ -92,10 +114,10 @@ export function resetAll(S) {
   for (const side of SIDES) resetRig(S, side);
   S.ribbons = []; S.events.push({ type: "reset" }); return true;
 }
-/** Contact radius from a delivered collider (gs-assets prepareThrowable). Tray slots follow so objects sit on the tray. */
+/** Contact radius from a delivered collider. Slot heights already include the seated origin, so only r is updated. */
 export function setContactRadius(S, kind, r) {
   if (!(r > 0.001 && r < 0.5)) return false;
-  for (const o of S.objects) if (o.kind === kind) { const dy = r - o.r; o.r = r; if (kind !== "labball") { o.slot[1] += dy; if (o.resting && !o.held) o.p[1] += dy; } }
+  for (const o of S.objects) if (o.kind === kind) o.r = r;
   return true;
 }
 export function setPaused(S, on) { S.paused = !!on; return S.paused; }
@@ -140,7 +162,7 @@ export function integrateStep(p0, v0, g, c, dt) {
 export const dragFactor = (kind, W) => (0.5 * W.rho * OBJECTS[kind].cd * OBJECTS[kind].a) / OBJECTS[kind].m;
 
 function supportY(S, o, x, z, prevBottom) {
-  const onTable = Math.abs(x) <= ROOM.tableW / 2 && z <= ROOM.tableNearZ && z >= ROOM.tableFarZ && prevBottom >= ROOM.tableTop - 0.02;
+  const onTable = Math.abs(x) <= ROOM.tableW / 2 && z <= ROOM.tableNearZ && z >= ROOM.tableFarZ && prevBottom >= ROOM.tableTop - 0.03;
   if (onTable) return ROOM.tableTop;
   if (S.worlds[sideOf(x)] === "jupiter") { const onDeck = Math.abs(x) <= ROOM.halfWidth && z >= -ROOM.depthFront && z <= ROOM.depthBack; return onDeck ? 0 : -Infinity; }
   return 0;
@@ -179,7 +201,7 @@ export function step(S, frameDt) {
   while (S.acc >= SIM.dt - 1e-12) {
     S.acc -= SIM.dt; S.t += SIM.dt; n++;
     for (const o of S.objects) {
-      if (o.gone > 0) { o.gone -= SIM.dt; if (o.gone <= 0) { o.gone = 0; o.p = v3(o.slot); o.v = [0, 0, 0]; o.resting = true; if (o.kind === "labball") { o.held = "rig"; const R = S.rigs[o.id.split(":")[0]]; if (R && R.a.held === "rig" && R.b.held === "rig") R.armed = true; } } continue; }
+      if (o.gone > 0) { o.gone -= SIM.dt; if (o.gone <= 0) { o.gone = 0; o.p = v3(o.slot); o.v = [0, 0, 0]; o.resting = true; o.touching = true; if (o.kind === "labball") { o.held = "rig"; const R = S.rigs[o.id.split(":")[0]]; if (R && R.a.held === "rig" && R.b.held === "rig") R.armed = true; } } continue; }
       if (o.held) continue;
       if (o.resting && worldAt(S, o.p[0]).g > 0 && o.touching) { snapToSlot(o); continue; }
       substep(S, o, SIM.dt);
@@ -188,7 +210,7 @@ export function step(S, frameDt) {
   pruneRibbons(S); return n;
 }
 function snapToSlot(o) {
-  if (o.kind === "labball" || Math.abs(o.p[1] - o.slot[1]) > 0.01) return;
+  if (o.kind === "labball" || Math.abs(o.p[1] - o.slot[1]) > 0.04) return;
   const dx = o.slot[0] - o.p[0], dz = o.slot[2] - o.p[2]; const d = Math.hypot(dx, dz);
   if (d > 1e-4 && d < ROOM.snapRadius) { o.p[0] += dx * 0.02; o.p[2] += dz * 0.02; }
 }

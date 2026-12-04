@@ -54,7 +54,7 @@ export const RIBBON = Object.freeze({ life: 30, lifeCalm: 8, hz: 30, maxPoints: 
 /** Room layout (spec 3.1, 3.4). Border plane is x = 0; Left World is x < 0. The student starts on the seam facing -Z. */
 export const ROOM = Object.freeze({
   halfWidth: 3, depthFront: 6, depthBack: 0.8, headroom: 3,
-  tableTop: 0.9, tableW: 2.2, tableNearZ: -0.25, tableFarZ: -0.85,
+  tableTop: 0.9, tableW: 2.4, tableNearZ: 0.31, tableFarZ: -0.31,  // Angelo tray: 2.40 x 0.62 top, origin on the floor, top at 0.90 m
   respawnRadius: 8, respawnBelow: -2, respawnDelay: 2,
   issCeiling: 2.6,      // ISS half has a cabin ceiling and walls with the same damped contact
   snapRadius: 0.08,     // gentle tray snap

@@ -5,14 +5,14 @@
 html, body { margin: 0; height: 100%; background: var(--gs-bg); color: var(--gs-text); font-family: Inter, -apple-system, "SF Pro Text", system-ui, sans-serif; overflow: hidden; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 #gsCanvas { position: fixed; inset: 0; width: 100vw; height: var(--pb-vh, 100vh); display: block; touch-action: none; }
-.gs-top { position: fixed; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: calc(8px + var(--pb-safe-top, 0px)) 12px 8px; background: linear-gradient(rgba(5, 10, 30, 0.8), rgba(5, 10, 30, 0)); z-index: 5; pointer-events: none; }
+.gs-top { position: fixed; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; padding: calc(8px + var(--pb-safe-top, 0px)) 12px 8px; background: linear-gradient(rgba(5, 10, 30, 0.8), rgba(5, 10, 30, 0)); z-index: 5; pointer-events: none; }
 .gs-top > * { pointer-events: auto; }
-.gs-top .title { margin: 0 auto 0 4px; font-weight: 650; font-size: 17px; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6); }
+.gs-top .title { margin: 0 auto 0 4px; min-width: 0; font-weight: 650; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6); }
 .gs-hbtn { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 12px; border-radius: calc(var(--r-10, 10px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; border: 1px solid var(--gs-border); background: rgba(20, 26, 58, 0.72); color: var(--gs-text); font: inherit; font-size: 14px; cursor: pointer; }
 .gs-hbtn:hover { border-color: rgba(170, 205, 255, 0.7); }
 .gs-hbtn[hidden], .gs-vrnote[hidden], .gs-status[hidden] { display: none; }
 .gs-vr { background: rgba(127, 178, 255, 0.30); }
-.gs-vrnote { margin: 0; font-size: 12px; color: var(--gs-text-2); width: 100%; text-align: right; }
+.gs-vrnote { margin: 0; font-size: 12px; color: var(--gs-text-2); white-space: nowrap; }
 .gs-status { position: fixed; left: 50%; top: 45%; transform: translate(-50%, -50%); margin: 0; color: var(--gs-text-2); z-index: 6; }
 
 /* thin icon bar: left world cluster, tools, right world cluster. No numbers, no prompts. */
@@ -29,11 +29,17 @@ html, body { margin: 0; height: 100%; background: var(--gs-bg); color: var(--gs-
 .gs-half svg { width: 18px; height: 18px; display: block; }
 .gs-ib .nm { line-height: 1.1; white-space: nowrap; }
 body.gs-noui .gs-bar { display: none; }
+/* ?xrsim=1 headset-view preview: nothing on screen but the room */
+body.gs-xrsim .gs-top, body.gs-xrsim .gs-bar, body.gs-xrsim .gs-status { display: none !important; }
 @media (max-width: 760px) {
   .gs-bar { flex-wrap: wrap; justify-content: center; gap: 6px; padding: 6px; width: calc(100vw - 12px); }
   .gs-group + .gs-group { padding-left: 0; border-left: 0; }
   .gs-group.tools { order: 3; width: 100%; justify-content: center; border-top: 1px solid var(--gs-border); padding-top: 4px; }
   .gs-ib { min-width: 44px; min-height: 48px; padding: 3px 2px; font-size: 10px; }
   .gs-ib canvas, .gs-ib svg { width: 28px; height: 28px; }
-  .gs-top .title { font-size: 15px; }
+  .gs-top { gap: 6px; padding: calc(6px + var(--pb-safe-top, 0px)) 8px 6px; }
+  .gs-top .title { font-size: 14px; }
+  .gs-hbtn { min-height: 32px; padding: 4px 9px; font-size: 13px; }
+  .gs-vrnote { display: none !important; }   /* one-row bar on phones; the VR hint never covers the sky */
 }
+@media (max-width: 400px) { .gs-top .back-label { display: none; } }

@@ -17,16 +17,35 @@ export const MODEL_FILES = Object.freeze({
   bowling: "bowling_ball_meshopt.glb", rock: "rock_meshopt.glb", hammer: "hammer_meshopt.glb", feather: "feather_meshopt.glb",
   wrench: "iss_wrench_meshopt.glb", tray: "tray_meshopt.glb", rig: "drop_launch_rig_meshopt.glb",
 });
-/** GLBs actually committed under gravity-sandbox/models/. Empty until Angelo delivers, so nothing 404s on load. */
-export const SHIPPED = Object.freeze([]);
+/** GLBs actually committed under gravity-sandbox/models/. A kind is listed only when its file is present, so nothing 404s. */
+export const SHIPPED = Object.freeze(["bowling", "rock", "hammer", "feather", "wrench", "tray", "rig"]);
 /** Second-instance albedo, same UVs as the map embedded in the GLB. Requested only when the kind is in both SHIPPED and this list. */
 export const ALBEDO_B_FILES = Object.freeze({
   bowling: "bowling_ball_albedo_b.png", rock: "rock_albedo_b.png", hammer: "hammer_albedo_b.png",
   feather: "feather_albedo_b.png", wrench: "iss_wrench_albedo_b.png",
 });
-export const SHIPPED_ALBEDO_B = Object.freeze([]);
+export const SHIPPED_ALBEDO_B = Object.freeze(["bowling", "rock", "hammer", "feather", "wrench"]);
 export const RIG_NODES = Object.freeze(["base", "button", "ball_a", "ball_b", "launch_arm", "ball_a_rest", "ball_b_rest", "launch_dir", "button_travel_end"]);
 export const COLLIDER_RE = /^collider_(sphere|box|capsule)/;
+/** Upcoming world environments. A world is requested only when it is in SHIPPED_ENV / SHIPPED_SKY, so nothing 404s. */
+export const ENV_BASE = "env/";
+export const ENV_FILES = Object.freeze({ earth: "earth_meshopt.glb", moon: "moon_meshopt.glb", mars: "mars_meshopt.glb", jupiter: "jupiter_meshopt.glb", iss: "iss_meshopt.glb" });
+export const SKY_FILES = Object.freeze({ earth: "env_earth_sky.webp", moon: "env_moon_sky.webp", mars: "env_mars_sky.webp", jupiter: "env_jupiter_sky.webp", iss: "env_iss_sky.webp" });
+export const SHIPPED_ENV = Object.freeze([]);
+export const SHIPPED_SKY = Object.freeze([]);
+export const envPath = (world) => (SHIPPED_ENV.includes(world) && ENV_FILES[world] ? ENV_BASE + ENV_FILES[world] : null);
+export const skyPath = (world) => (SHIPPED_SKY.includes(world) && SKY_FILES[world] ? ENV_BASE + SKY_FILES[world] : null);
+export const SLOT_NODE = Object.freeze({ bowling: "bowling_ball", rock: "rock", hammer: "hammer", feather: "feather", wrench: "iss_wrench" });
+
+/** Hide collider_* meshes and any node with extras.visible = false (Angelo's contract). */
+export function hideColliders(root) {
+  root.traverse((o) => {
+    const ex = o.userData || {};
+    if (COLLIDER_RE.test(o.name || "") || (o.name || "").startsWith("collider_") || ex.visible === false || ex.collider === true) {
+      o.visible = false; if (o.isMesh) o.castShadow = o.receiveShadow = false;
+    }
+  });
+}
 /** Placeholder palette (Leo will replace). Silhouette carries identity; tint is only a helper. */
 export const TINT = Object.freeze({ bowling: 0x3b4f9a, rock: 0x8c8378, hammer: 0xb0703c, feather: 0xf4efe6, wrench: 0xc9ced6, labball: 0x2b2f3a });
 
@@ -74,18 +93,56 @@ export function applyAlbedoB(THREE, root, texture) {
   return n > 0;
 }
 
+const ENV = {}, SKY = {};
+/** Load one shipped environment GLB (MeshoptDecoder, same path as props). Null when not shipped. */
+export function loadEnv(THREE, world) {
+  const path = envPath(world); if (!path) return Promise.resolve(null);
+  if (!ENV[world]) ENV[world] = (async () => {
+    try {
+      const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([import("../vendor/three/GLTFLoader.js"), import("../vendor/three/meshopt_decoder.mjs")]);
+      const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
+      return (await loader.loadAsync(new URL(path, import.meta.url).href)).scene;
+    } catch (e) { console.info("Gravity Sandbox: keeping the procedural " + world + " (" + (e && e.message ? e.message : e) + ")"); return null; }
+  })();
+  return ENV[world];
+}
+/** Load a shipped 2048 x 1024 sky WebP (sRGB). Null when not shipped. */
+export function loadSky(THREE, world) {
+  const path = skyPath(world); if (!path) return Promise.resolve(null);
+  if (!SKY[world]) SKY[world] = (async () => {
+    try {
+      const tex = await new Promise((resolve, reject) => new THREE.TextureLoader().load(new URL(path, import.meta.url).href, resolve, undefined, reject));
+      tex.colorSpace = THREE.SRGBColorSpace; tex.mapping = THREE.EquirectangularReflectionMapping; tex.needsUpdate = true; return tex;
+    } catch (e) { console.info("Gravity Sandbox: no sky for " + world + " (" + (e && e.message ? e.message : e) + ")"); return null; }
+  })();
+  return SKY[world];
+}
+/** Show only env_left (X < 0) or env_right (X > 0); hide collider_floor. */
+export function prepareEnv(THREE, root, half) {
+  hideColliders(root);
+  const left = root.getObjectByName("env_left"), right = root.getObjectByName("env_right");
+  if (left) left.visible = half !== "right";
+  if (right) right.visible = half !== "left";
+  const floor = root.getObjectByName("collider_floor"); if (floor) floor.visible = false;
+  return { root, left, right, hasHalves: !!(left && right) };
+}
+
 // ---------------- contract readers (work on GLBs and placeholders alike) ----------------
-/** Throwable: hide the collider, measure it (or the visible bounds), read the grip and mass_kg extras. */
+/** Throwable: hide every collider, measure them (or the visible bounds), read the grip and mass_kg extras. */
 export function prepareThrowable(THREE, root) {
+  hideColliders(root);
   root.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
-  let colNode = null; root.traverse((o) => { if (!colNode && o !== root && COLLIDER_RE.test(o.name || "")) colNode = o; });
+  const colNodes = []; root.traverse((o) => { if (o !== root && COLLIDER_RE.test(o.name || "")) colNodes.push(o); });
   let collider;
-  if (colNode) {
-    colNode.visible = false; const type = COLLIDER_RE.exec(colNode.name)[1];
+  if (colNodes.length) {
     const box = new THREE.Box3(); const m = new THREE.Matrix4();
-    colNode.traverse((o) => { if (o.isMesh && o.geometry) { o.geometry.computeBoundingBox(); m.multiplyMatrices(inv, o.matrixWorld); box.union(o.geometry.boundingBox.clone().applyMatrix4(m)); } });
-    if (box.isEmpty()) { const s = new THREE.Vector3(); colNode.getWorldScale(s); box.setFromCenterAndSize(new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().multiplyMatrices(inv, colNode.matrixWorld)), s); }
+    for (const colNode of colNodes) {
+      colNode.visible = false;
+      colNode.traverse((o) => { if (o.isMesh && o.geometry) { o.geometry.computeBoundingBox(); m.multiplyMatrices(inv, o.matrixWorld); box.union(o.geometry.boundingBox.clone().applyMatrix4(m)); } });
+    }
+    if (box.isEmpty()) { const s = new THREE.Vector3(); colNodes[0].getWorldScale(s); box.setFromCenterAndSize(new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().multiplyMatrices(inv, colNodes[0].matrixWorld)), s); }
+    const type = (COLLIDER_RE.exec(colNodes[0].name) || [])[1] || "box";
     collider = shapeFromBox(THREE, type, box, "collider");
   } else {
     const box = new THREE.Box3(); const m = new THREE.Matrix4();
@@ -107,6 +164,7 @@ function shapeFromBox(THREE, type, box, source) {
 }
 /** Rig: returns the named parts and anchors in the rig's own space, or null if a required node is missing. */
 export function prepareRig(THREE, root) {
+  hideColliders(root);
   root.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
   const n = {}; for (const k of RIG_NODES) { n[k] = root.getObjectByName(k); if (!n[k]) return null; }
   const local = (o) => new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
@@ -115,11 +173,27 @@ export function prepareRig(THREE, root) {
   const rest = local(n.button), end = local(n.button_travel_end);
   return { root, nodes: n, restA: local(n.ball_a_rest), restB: local(n.ball_b_rest), dir, buttonRest: n.button.position.clone(), buttonTravel: Math.max(0.002, rest.y - end.y), buttonAt: rest };
 }
-/** Tray: x offset that puts the border_line empty on the world border (x = 0). */
+/** Tray: offset so border_line sits on x = 0, plus slot seats and rig mounts in world space (after the caller places the root). */
 export function prepareTray(THREE, root) {
-  root.updateMatrixWorld(true); const b = root.getObjectByName("border_line");
-  const x = b ? new THREE.Vector3().setFromMatrixPosition(b.matrixWorld).x - new THREE.Vector3().setFromMatrixPosition(root.matrixWorld).x : 0;
-  return { root, offsetX: -x, hasBorderLine: !!b };
+  hideColliders(root);
+  root.updateMatrixWorld(true);
+  const b = root.getObjectByName("border_line");
+  const origin = new THREE.Vector3().setFromMatrixPosition(root.matrixWorld);
+  const x = b ? new THREE.Vector3().setFromMatrixPosition(b.matrixWorld).x - origin.x : 0;
+  const yawOf = (o) => {
+    const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().extractRotation(o.matrixWorld));
+    const e = new THREE.Euler().setFromQuaternion(q, "YXZ"); return e.y;
+  };
+  const pos = (name) => { const o = root.getObjectByName(name); return o ? new THREE.Vector3().setFromMatrixPosition(o.matrixWorld) : null; };
+  const slots = { left: {}, right: {} };
+  for (const [kind, file] of Object.entries(SLOT_NODE)) {
+    for (const [side, tag] of [["left", "L"], ["right", "R"]]) {
+      const n = root.getObjectByName("slot_" + tag + "_" + file);
+      if (n) slots[side][kind] = { p: new THREE.Vector3().setFromMatrixPosition(n.matrixWorld).toArray(), yaw: yawOf(n), node: n.name };
+    }
+  }
+  const mounts = { left: pos("rig_mount_L"), right: pos("rig_mount_R") };
+  return { root, offsetX: -x, hasBorderLine: !!b, slots, mounts };
 }
 
 // ---------------- placeholders (primitives, same node names as the contract) ----------------
@@ -184,11 +258,30 @@ export function placeholderRig(THREE, ballHeight = 0.10, reach = 0.26) {
   const dir = named(new THREE.Object3D(), "launch_dir"); dir.position.set(0.06, ballHeight, -reach); g.add(dir);   // identity: -Z is the launch direction
   return g;
 }
-/** Placeholder tray that straddles the border, with a border_line empty at X = 0. */
-export function placeholderTray(THREE, w = 1.3, d = 0.5) {
+/** Placeholder table (origin on the floor) used only if the tray GLB is missing. Same empties as Angelo's contract. */
+export function placeholderTray(THREE, w = 2.4, d = 0.62, top = 0.9) {
   const g = new THREE.Group(); g.name = "tray";
-  const base = new THREE.Mesh(new THREE.BoxGeometry(w, 0.012, d), lam(THREE, 0x2a3150)); base.position.y = 0.006; g.add(base);
-  for (const [sx, sz, lx, lz] of [[0, -1, w, 0.02], [0, 1, w, 0.02], [-1, 0, 0.02, d], [1, 0, 0.02, d]]) { const rim = new THREE.Mesh(new THREE.BoxGeometry(lx, 0.03, lz), lam(THREE, 0x3c4670)); rim.position.set(sx * (w / 2 - 0.01), 0.015, sz * (d / 2 - 0.01)); g.add(rim); }
-  const b = named(new THREE.Object3D(), "border_line"); b.position.set(0, 0.012, 0); g.add(b);
+  const oak = lam(THREE, 0xc4a06a), legM = lam(THREE, 0x8a6a3c);
+  const topM = new THREE.Mesh(new THREE.BoxGeometry(w, 0.04, d), oak); topM.position.y = top - 0.02; g.add(topM);
+  for (const x of [-1, 1]) for (const z of [-1, 1]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.07, top - 0.04, 0.07), legM);
+    leg.position.set(x * (w / 2 - 0.12), (top - 0.04) / 2, z * (d / 2 - 0.08)); g.add(leg);
+  }
+  const b = named(new THREE.Object3D(), "border_line"); b.position.set(0, top, 0); g.add(b);
+  const seats = {
+    bowling: { x: 0.17, y: 0.995, z: 0.14, yaw: 0 }, hammer: { x: 0.52, y: 0.9098, z: 0.13, yaw: -90 },
+    wrench: { x: 0.20, y: 0.9062, z: -0.14, yaw: -90 }, rock: { x: 0.43, y: 0.9242, z: -0.14, yaw: 0 },
+    feather: { x: 0.64, y: 0.8994, z: -0.29 / 2, yaw: -90 },
+  };
+  for (const [kind, file] of Object.entries(SLOT_NODE)) {
+    const def = seats[kind];
+    for (const [tag, sign, yawOff] of [["L", -1, 180], ["R", 1, 0]]) {
+      const e = named(new THREE.Object3D(), "slot_" + tag + "_" + file);
+      e.position.set(sign * def.x, def.y, def.z);
+      e.rotation.y = ((tag === "L" ? -def.yaw : def.yaw) * Math.PI) / 180;
+      g.add(e);
+    }
+  }
+  for (const [nm, x] of [["rig_mount_L", -1.03], ["rig_mount_R", 1.03]]) { const e = named(new THREE.Object3D(), nm); e.position.set(x, top, -d / 2); g.add(e); }
   return g;
 }

@@ -7,7 +7,8 @@ import { XRInput } from "../night-sky/ns-input.js";
 import { WORLD_ORDER } from "./gs-config.js";
 import { parseState, serializeState } from "./gs-state.js";
 import { createSandbox, step, grab, moveHeld, release, setWorld, cycleWorld, fireRig, resetRig, resetAll, setPaused, objectById, SIDES } from "./gs-sim.js";
-import { SandboxView, drawWorldGlyph, drawResetGlyph } from "./gs-scene.js";
+import { SandboxView, drawResetGlyph } from "./gs-scene.js";
+import { WORLD_ICON, TOOL_ICON, iconMarkup } from "./gs-icons.js";
 import { WORLD_NAMES, UI } from "./gs-strings.js";
 
 const $ = (id) => document.getElementById(id);
@@ -17,6 +18,12 @@ const fail = (msg) => { if (statusEl) { statusEl.hidden = false; statusEl.textCo
 const url = parseState(location.search);
 const calm = q.get("calm") === "1" || (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
 const S = createSandbox(url, { calm });
+// ?xrsim=1: flat headset-view preview (no panels, no text, the same room as in the headset). Side-by-side stereo unless xr_mono=1.
+const xrSim = q.get("xrsim") === "1";
+const xrMono = q.get("xr_mono") === "1";
+const SIM_EYE = q.get("xr_eye") ? +q.get("xr_eye") : 1.6, SIM_FOV = q.get("xr_fov") ? +q.get("xr_fov") : 90;
+const SIM_Z = q.get("xr_z") ? +q.get("xr_z") : 1.0, SIM_PITCH = q.get("xr_pitch") ? +q.get("xr_pitch") : 28, SIM_YAW = q.get("xr_yaw") ? +q.get("xr_yaw") : 0;
+if (xrSim) document.body.classList.add("gs-xrsim", "gs-noui");
 
 const canvas = $("gsCanvas");
 let renderer;
@@ -24,7 +31,7 @@ try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 catch (e) { fail(UI.noGL); }
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.02, 300);
-const view = new SandboxView(THREE, S, { calm }); scene.add(view.root);
+const view = new SandboxView(THREE, S, { calm, border: q.get("border") }); scene.add(view.root);
 if (renderer) { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType("local-floor"); renderer.setClearColor(0x050a1e, 1); }
 
 // ---------------- actions (one path for the flat bar, keys, 3D picks and the headset) ----------------
@@ -67,34 +74,37 @@ const SVG = {
   drop2: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="5" r="2.5"/><circle cx="17" cy="5" r="2.5"/><path d="M7 10v8M4.5 15.5 7 18l2.5-2.5M17 10v8M14.5 15.5 17 18l2.5-2.5"/></svg>',
 };
 function glyphCanvas(draw) { const c = document.createElement("canvas"); c.width = c.height = 64; draw(c.getContext("2d")); return c; }
+const ICON = {};   // Leo's currentColor SVGs, inlined once loaded
+Promise.all([...Object.entries(WORLD_ICON).map(([k, f]) => iconMarkup(f).then((m) => { ICON["w:" + k] = m; })),
+  ...Object.entries(TOOL_ICON).map(([k, f]) => iconMarkup(f).then((m) => { ICON["t:" + k] = m; }))]).catch((e) => console.info("Gravity Sandbox: icons", e)).finally(() => drawBar());
+const ic = (k, fallback) => ICON[k] || fallback || "";
 function drawBar() {
   if (!bar) return; const parts = [];
-  const worldGroup = (side) => `<div class="gs-group world" role="group" aria-label="${side === "left" ? UI.leftWorld : UI.rightWorld}"><span class="gs-half" aria-hidden="true">${SVG.half(side)}</span>${WORLD_ORDER.map((w) => `<button type="button" class="gs-ib" data-act="world:${side}:${w}" data-world="${w}" aria-pressed="${S.worlds[side] === w}" aria-label="${(side === "left" ? UI.leftWorld : UI.rightWorld) + ": " + WORLD_NAMES[w]}"${S.lock.has(side) ? " disabled" : ""}><span class="gl"></span><span class="nm">${WORLD_NAMES[w]}</span></button>`).join("")}</div>`;
+  const worldGroup = (side) => `<div class="gs-group world" role="group" aria-label="${side === "left" ? UI.leftWorld : UI.rightWorld}"><span class="gs-half" aria-hidden="true">${ic("t:" + side, SVG.half(side))}</span>${WORLD_ORDER.map((w) => `<button type="button" class="gs-ib" data-act="world:${side}:${w}" data-world="${w}" aria-pressed="${S.worlds[side] === w}" aria-label="${(side === "left" ? UI.leftWorld : UI.rightWorld) + ": " + WORLD_NAMES[w]}"${S.lock.has(side) ? " disabled" : ""}><span class="gl">${ic("w:" + w)}</span><span class="nm">${WORLD_NAMES[w]}</span></button>`).join("")}</div>`;
   parts.push(worldGroup("left"));
   parts.push(`<div class="gs-group tools">
-    <button type="button" class="gs-ib tool" data-act="rig:left" aria-label="${UI.rigLeft}" title="${UI.rigLeft}" style="transform:scaleX(-1)">${SVG.rig}</button>
-    <button type="button" class="gs-ib tool" data-act="hold2" aria-pressed="${pair.on}" aria-label="${UI.holdTwo}" title="${UI.holdTwo}">${SVG.hold2}</button>
-    <button type="button" class="gs-ib tool" data-act="drop2" aria-label="${UI.dropTogether}" title="${UI.dropTogether}"${pair.ids.length ? "" : " disabled"}>${SVG.drop2}</button>
-    <button type="button" class="gs-ib tool" data-act="reset" aria-label="${UI.reset}" title="${UI.reset}"><span class="gl reset"></span></button>
-    <button type="button" class="gs-ib tool" data-act="pause" aria-pressed="${S.paused}" aria-label="${S.paused ? UI.resume : UI.pause}" title="${S.paused ? UI.resume : UI.pause}">${S.paused ? SVG.play : SVG.pause}</button>
-    <button type="button" class="gs-ib tool" data-act="rig:right" aria-label="${UI.rigRight}" title="${UI.rigRight}">${SVG.rig}</button>
+    <button type="button" class="gs-ib tool" data-act="rig:left" aria-label="${UI.rigLeft}" title="${UI.rigLeft}" style="transform:scaleX(-1)">${ic("t:rig", SVG.rig)}</button>
+    <button type="button" class="gs-ib tool" data-act="hold2" aria-pressed="${pair.on}" aria-label="${UI.holdTwo}" title="${UI.holdTwo}">${ic("t:hold2", SVG.hold2)}</button>
+    <button type="button" class="gs-ib tool" data-act="drop2" aria-label="${UI.dropTogether}" title="${UI.dropTogether}"${pair.ids.length ? "" : " disabled"}>${ic("t:drop2", SVG.drop2)}</button>
+    <button type="button" class="gs-ib tool" data-act="reset" aria-label="${UI.reset}" title="${UI.reset}">${ICON["t:reset"] || '<span class="gl reset"></span>'}</button>
+    <button type="button" class="gs-ib tool" data-act="pause" aria-pressed="${S.paused}" aria-label="${S.paused ? UI.resume : UI.pause}" title="${S.paused ? UI.resume : UI.pause}">${S.paused ? ic("t:resume", SVG.play) : ic("t:pause", SVG.pause)}</button>
+    <button type="button" class="gs-ib tool" data-act="rig:right" aria-label="${UI.rigRight}" title="${UI.rigRight}">${ic("t:rig", SVG.rig)}</button>
   </div>`);
   parts.push(worldGroup("right"));
   bar.innerHTML = parts.join("");
-  for (const el of bar.querySelectorAll("[data-world] .gl")) el.replaceWith(glyphCanvas((g) => drawWorldGlyph(g, el.parentElement.dataset.world, 32, 32, 26)));
   const rs = bar.querySelector(".gl.reset"); if (rs) rs.replaceWith(glyphCanvas((g) => drawResetGlyph(g, 32, 32, 26)));
 }
 if (bar) bar.addEventListener("click", (e) => { const b = e.target.closest("[data-act]"); if (b && !b.disabled) act(b.dataset.act); });
 if (!url.ui) document.body.classList.add("gs-noui");
 
 // ---------------- flat camera: seated on the seam, looking at the table and both worlds ----------------
-const look = { yaw: 0, pitch: -0.3, x: 0, z: 1.25, y: 1.5 };
+const look = { yaw: 0, pitch: -0.36, x: 0, z: 1.7, y: 1.55 };
 const keys = new Set(); const layout = { w: 1, h: 1, phone: false };
 function resize() {
   const w = innerWidth, h = innerHeight; layout.w = w; layout.h = h; layout.phone = w < 760;
   if (!renderer || renderer.xr.isPresenting) return;
   renderer.setSize(w, h, false); camera.aspect = w / h;
-  camera.fov = w / h < 0.8 ? 78 : w / h < 1.2 ? 68 : 58; camera.updateProjectionMatrix();
+  camera.fov = xrSim ? SIM_FOV : w / h < 0.8 ? 80 : w / h < 1.2 ? 70 : 60; camera.updateProjectionMatrix();
 }
 addEventListener("resize", resize);
 function flatCamera(dt) {
@@ -103,7 +113,7 @@ function flatCamera(dt) {
   if (keys.has("s") || keys.has("arrowdown")) { look.x -= f[0] * sp; look.z -= f[1] * sp; }
   if (keys.has("a") || keys.has("arrowleft")) { look.x += f[1] * sp; look.z -= f[0] * sp; }
   if (keys.has("d") || keys.has("arrowright")) { look.x -= f[1] * sp; look.z += f[0] * sp; }
-  look.x = Math.max(-2.8, Math.min(2.8, look.x)); look.z = Math.max(-5.5, Math.min(0.75, look.z));
+  look.x = Math.max(-2.8, Math.min(2.8, look.x)); look.z = Math.max(-5.5, Math.min(2.2, look.z));
   const portrait = layout.w / layout.h < 0.8;
   camera.position.set(look.x, look.y + (portrait ? 0.1 : 0), look.z + (portrait ? 0.4 : 0));
   camera.rotation.set(look.pitch - (portrait ? 0.04 : 0), look.yaw, 0, "YXZ");
@@ -237,11 +247,24 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
   const presenting = renderer.xr.isPresenting;
-  if (presenting) xrFrame(); else flatCamera(dt);
+  if (presenting) xrFrame(); else if (xrSim) simHead(); else flatCamera(dt);
   if (xin) xin.update(dt);
   step(S, dt);
   view.update(dt, presenting ? Object.fromEntries(hands.filter((h) => h.obj).map((h) => [h.obj, true])) : {});
-  renderer.render(scene, camera); window.__gs.frames++;
+  if (xrSim && !presenting && !xrMono) renderStereo(); else renderer.render(scene, camera);
+  window.__gs.frames++;
+}
+const stereo = new THREE.StereoCamera(); stereo.eyeSep = 0.064;
+function simHead() {
+  camera.fov = SIM_FOV; camera.aspect = xrMono ? layout.w / layout.h : (layout.w / 2) / layout.h; camera.updateProjectionMatrix();
+  camera.position.set(0, SIM_EYE, SIM_Z); camera.rotation.set(-SIM_PITCH * Math.PI / 180, SIM_YAW * Math.PI / 180, 0, "YXZ"); camera.updateMatrixWorld();
+}
+function renderStereo() {
+  stereo.update(camera); const w = layout.w, h = layout.h;
+  renderer.setScissorTest(true);
+  renderer.setScissor(0, 0, w / 2, h); renderer.setViewport(0, 0, w / 2, h); renderer.render(scene, stereo.cameraL);
+  renderer.setScissor(w / 2, 0, w / 2, h); renderer.setViewport(w / 2, 0, w / 2, h); renderer.render(scene, stereo.cameraR);
+  renderer.setScissorTest(false); renderer.setViewport(0, 0, w, h);
 }
 if (statusEl) statusEl.hidden = true;
 drawBar(); checkXr(); resize();
