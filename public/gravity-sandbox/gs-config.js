@@ -4,7 +4,7 @@
 // number, so a Tesla pass is a one-file change and the tests re-derive their expectations from this module.
 // Nothing in this file is ever shown to a student (spec section 2, rules 1 and 6). Units: SI (m, kg, s), Y up.
 //
-// Open flags (spec 7.4): J1 Jupiter 1-bar density (OPEN), R1 Mars rho, E1 Earth rho, M1 Moon rho = 0, I1 ISS cabin,
+// Open flags (spec 7.4): J1 Jupiter 1-bar density (RESOLVED by Dimitry: keep, thin 1-bar air), R1 Mars rho, E1 Earth rho, M1 Moon rho = 0, I1 ISS cabin,
 // F1/F2 feather, H1 hammer, W1 wrench, C1 g set locked to the Gravity Force Lab, L1 rig height and speed, S1 time step.
 
 /** World halves: uniform downward g (m/s^2) and still-air density rho (kg/m^3). */
@@ -12,7 +12,7 @@ export const WORLDS = Object.freeze({
   earth: Object.freeze({ g: 9.82, rho: 1.225 }),   // C1: Gravity Force Lab g. E1: ISA sea level, 15 C.
   moon: Object.freeze({ g: 1.62, rho: 0 }),        // M1: exact vacuum, so hammer and feather fall together.
   mars: Object.freeze({ g: 3.73, rho: 0.020 }),    // R1: fact-sheet style; P / R T gives about 0.015.
-  // TODO-J1: Jupiter density is OPEN (spec flag J1). 0.16 kg/m^3 is the spec's placeholder for an honest 1-bar
+  // TODO-J1 resolved: keep, thin 1-bar air (Dimitry, Q1). Value still provisional pending Tesla. 0.16 kg/m^3 is the spec's placeholder for an honest 1-bar
   // H2/He deck, thinner than Earth air, so a feather falls FASTER here than on Earth. Do not invent a thick
   // atmosphere; replace this value only with Tesla's published reference level.
   jupiter: Object.freeze({ g: 24.8, rho: 0.16, todo: "J1" }),
@@ -21,10 +21,12 @@ export const WORLDS = Object.freeze({
 export const WORLD_ORDER = Object.freeze(["earth", "moon", "mars", "jupiter", "iss"]);
 
 /** Objects: mass m (kg), drag coefficient cd, frontal area a (m^2), contact radius r (m, placeholder collider). */
+// Masses: Angelo relay, Tesla-checked per Angelo; pending Dimitry. Rock 0.4 and hammer 1.32 confirmed by Dimitry; all still provisional.
+// Hammer 1.32 kg is the Apollo 15 geology hammer, chosen by Dimitry per Angelo's relay (still provisional).
 export const OBJECTS = Object.freeze({
   bowling: Object.freeze({ m: 7.26, cd: 0.50, a: 0.0366, r: 0.108 }),  // 16 lb, 8.5 in ball.
-  rock: Object.freeze({ m: 0.145, cd: 0.45, a: 0.0043, r: 0.037 }),    // baseball-sized stone.
-  hammer: Object.freeze({ m: 1.32, cd: 0.80, a: 0.010, r: 0.035 }),    // H1: neighborhood value, not cited yet.
+  rock: Object.freeze({ m: 0.4, cd: 0.45, a: 0.0043, r: 0.037 }),    // fist-sized stone (Angelo relay).
+  hammer: Object.freeze({ m: 1.32, cd: 0.80, a: 0.010, r: 0.035 }),    // Apollo 15 geology hammer (Dimitry via Angelo, provisional).
   feather: Object.freeze({ m: 0.00080, cd: 1.2, a: 0.020, r: 0.012 }), // F1: target Earth v_t about 0.7 m/s.
   wrench: Object.freeze({ m: 0.45, cd: 0.80, a: 0.008, r: 0.025 }),    // W1: placeholder crew tool.
   labball: Object.freeze({ m: 0.15, cd: 0.47, a: 0.0020, r: 0.025 }),  // rig balls, dense and low drag.
@@ -56,7 +58,10 @@ export const ROOM = Object.freeze({
   halfWidth: 3, depthFront: 6, depthBack: 0.8, headroom: 3,
   tableTop: 0.9, tableW: 2.4, tableNearZ: 0.31, tableFarZ: -0.31,  // Angelo tray: 2.40 x 0.62 top, origin on the floor, top at 0.90 m
   respawnRadius: 8, respawnBelow: -2, respawnDelay: 2,
-  issCeiling: 2.6,      // ISS half has a cabin ceiling and walls with the same damped contact
+  issCeiling: 2.3,      // ISS half: Angelo's Destiny-like module, 2.3 m floor to ceiling
+  issWallZ: 1.15,       // ISS rack faces at z = +/-1.15 (real module width); objects bounce off them
+  issEndX: 3.7,         // ISS bulkheads at x = +/-3.7
+  jupiterDeckR: 4.98,   // Jupiter: Angelo's octagonal deck, 10.8 m across (inradius); off the deck objects fall and respawn
   snapRadius: 0.08,     // gentle tray snap
   maxThrow: 20,         // m/s cap on a measured release (tracking glitches), well above a real arm
   crossFade: 0.5,       // s, scenery cross-fade on a world switch

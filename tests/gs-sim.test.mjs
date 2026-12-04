@@ -43,7 +43,7 @@ test("T3: ISS half, released at rest, stays put", () => {
 });
 
 test("T4: ISS cabin, a 1 m/s push: both slow, the feather much faster than the wrench", () => {
-  const S = fresh("left=iss"); const w = throwFrom(S, "left:wrench", [-1.5, 1.2, -0.3], [0, 0, -1]); const f = throwFrom(S, "left:feather", [-1, 1.2, -0.3], [0, 0, -1]);
+  const S = fresh("left=iss"); const w = throwFrom(S, "left:wrench", [-1.5, 1.2, -0.3], [-1, 0, 0]); const f = throwFrom(S, "left:feather", [-1, 1.2, -0.3], [-1, 0, 0]);
   run(S, 1); const sw = Math.hypot(...w.v), sf = Math.hypot(...f.v);
   assert.ok(sw < 1 && sf < 1); assert.ok(sw > 0.9, "wrench coasts"); assert.ok(sf < 0.1, "feather puffs and stops"); assert.ok(sf < sw / 5);
 });
@@ -112,5 +112,5 @@ test("objects settle on the table and floor, leave the volume and come back to t
   const o = throwFrom(S, "left:rock", [-0.5, 1.2, -1], [0, 4, -14]); for (let i = 0; i < 4 / SIM.dt && !(o.gone > 0); i++) G.step(S, SIM.dt); assert.ok(o.gone > 0, "out of the play volume");
   run(S, ROOM.respawnDelay + 0.05); assert.equal(o.gone, 0); assert.deepEqual(o.p, o.slot);
   const f = throwFrom(S, "right:bowling", [1.5, 0.5, -2], [0, 0, 0]); run(S, 3); assert.ok(f.resting); near(f.p[1], f.r, 1e-9); assert.ok(!f.ribbon, "ribbon closed at rest");
-  const J = fresh("right=jupiter"); const j = throwFrom(J, "right:rock", [2.9, 1, -1], [3, 0, 0]); run(J, 3); assert.ok(j.gone > 0 || j.p[1] === j.slot[1], "no ground off the Jupiter deck");
+  const J = fresh("right=jupiter"); const j = throwFrom(J, "right:rock", [4.8, 1, -1], [4, 1, 0]); run(J, 3); assert.ok(j.gone > 0 || j.p[1] === j.slot[1], "no ground off the Jupiter deck");
 });

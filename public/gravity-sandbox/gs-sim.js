@@ -164,7 +164,7 @@ export const dragFactor = (kind, W) => (0.5 * W.rho * OBJECTS[kind].cd * OBJECTS
 function supportY(S, o, x, z, prevBottom) {
   const onTable = Math.abs(x) <= ROOM.tableW / 2 && z <= ROOM.tableNearZ && z >= ROOM.tableFarZ && prevBottom >= ROOM.tableTop - 0.03;
   if (onTable) return ROOM.tableTop;
-  if (S.worlds[sideOf(x)] === "jupiter") { const onDeck = Math.abs(x) <= ROOM.halfWidth && z >= -ROOM.depthFront && z <= ROOM.depthBack; return onDeck ? 0 : -Infinity; }
+  if (S.worlds[sideOf(x)] === "jupiter") { const onDeck = Math.hypot(x, z) <= ROOM.jupiterDeckR; return onDeck ? 0 : -Infinity; }
   return 0;
 }
 function substep(S, o, dt) {
@@ -176,9 +176,8 @@ function substep(S, o, dt) {
   if (p1[1] - r < floor) { p1[1] = floor + r; if (v1[1] < 0) { v1[1] = -v1[1] * CONTACT.restitution[o.kind]; if (v1[1] < 0.35) v1[1] = 0; } o.touching = true; }
   if (S.worlds[sideOf(p1[0])] === "iss") {
     if (p1[1] + r > ROOM.issCeiling) { p1[1] = ROOM.issCeiling - r; if (v1[1] > 0) v1[1] *= -CONTACT.restitution[o.kind]; o.touching = true; }
-    const xl = ROOM.halfWidth - r; if (Math.abs(p1[0]) > xl) { p1[0] = Math.sign(p1[0]) * xl; v1[0] *= -CONTACT.restitution[o.kind]; o.touching = true; }
-    if (p1[2] < -ROOM.depthFront + r) { p1[2] = -ROOM.depthFront + r; v1[2] *= -CONTACT.restitution[o.kind]; o.touching = true; }
-    if (p1[2] > ROOM.depthBack - r) { p1[2] = ROOM.depthBack - r; v1[2] *= -CONTACT.restitution[o.kind]; o.touching = true; }
+    const xl = ROOM.issEndX - r; if (Math.abs(p1[0]) > xl) { p1[0] = Math.sign(p1[0]) * xl; v1[0] *= -CONTACT.restitution[o.kind]; o.touching = true; }
+    const zl = ROOM.issWallZ - r; if (Math.abs(p1[2]) > zl) { p1[2] = Math.sign(p1[2]) * zl; v1[2] *= -CONTACT.restitution[o.kind]; o.touching = true; }
   }
   if (o.touching) {
     const f = Math.exp(-CONTACT.friction * dt); v1[0] *= f; v1[2] *= f; if (W.g === 0) v1[1] *= f;

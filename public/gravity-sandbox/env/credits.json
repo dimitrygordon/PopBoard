@@ -1,0 +1,185 @@
+{
+ "note": "Everything is CC0, public domain or made here. No Fab/Megascans/Sketchfab content used. No paid assets or APIs.",
+ "assets": [
+  {
+   "asset": "Kloofendal 48d Partly Cloudy (Pure Sky)",
+   "id": "kloofendal_48d_partly_cloudy_puresky",
+   "source": "Poly Haven",
+   "url": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+   "license": "CC0 1.0 (Poly Haven)",
+   "author": "Greg Zaal, Jarod Guest",
+   "type": "HDRI, tonemapped into env_earth_sky.webp",
+   "used_in": "earth (sky, tree-bake lighting)"
+  },
+  {
+   "asset": "Moon 01",
+   "id": "moon_01",
+   "source": "Poly Haven",
+   "url": "https://polyhaven.com/a/moon_01",
+   "license": "CC0 1.0 (Poly Haven)",
+   "author": "Greg Zaal, Rico Cilliers, Jenelle van Heerden, Dario Barresi",
+   "type": "texture set",
+   "used_in": "moon ground"
+  },
+  {
+   "asset": "Moon Rock 01",
+   "id": "moon_rock_01",
+   "source": "Poly Haven",
+   "url": "https://polyhaven.com/a/moon_rock_01",
+   "license": "CC0 1.0 (Poly Haven)",
+   "author": "Greg Zaal, Rico Cilliers, Jenelle van Heerden, Dario Barresi",
+   "type": "model + textures (decimated, atlased)",
+   "used_in": "moon rocks"
+  },
+  {
+   "asset": "Moon Rock 03",
+   "id": "moon_rock_03",
+   "source": "Poly Haven",
+   "url": "https://polyhaven.com/a/moon_rock_03",
+   "license": "CC0 1.0 (Poly Haven)",
+   "author": "Greg Zaal, Rico Cilliers, Jenelle van Heerden",
+   "type": "model + textures (decimated, atlased)",
+   "used_in": "moon, earth rocks"
+  },
+  {
+   "asset": "Moon Rock 06",
+   "id": "moon_rock_06",
+   "source": "Poly Haven",
+   "url": "https://polyhaven.com/a/moon_rock_06",
+   "license": "CC0 1.0 (Poly Haven)",
+   "author": "Greg Zaal, Jenelle van Heerden, Rico Cilliers",
+   "type": "model + textures (decimated, atlased)",
+   "used_in": "moon, mars rocks"
+  },
+  {
+   "asset": "Moon Rock 07",
+   "id": "moon_rock_07",
+   "source": "Poly Haven",
+   "url": "https://polyhaven.com/a/moon_rock_07",
+   "license": "CC0 1.0 (Poly Haven)",
+   "author": "Greg Zaal, Rico Cilliers, Jenelle van Heerden",
+   "type": "model + textures (decimated, atlased)",
+   "used_in": "moon rocks"
+  },
+  {
+   "asset": "Namaqualand Boulder 02",
+   "id": "namaqualand_boulder_02",
+   "source": "Poly Haven",
+   "url": "https://polyhaven.com/a/namaqualand_boulder_02",
+   "license": "CC0 1.0 (Poly Haven)",
+   "author": "Greg Zaal, Rico Cilliers",
+   "type": "model + textures (decimated, atlased, tinted for Mars)",
+   "used_in": "earth, mars rocks"
+  },
+  {
+   "asset": "Namaqualand Boulder 04",
+   "id": "namaqualand_boulder_04",
+   "source": "Poly Haven",
+   "url": "https://polyhaven.com/a/namaqualand_boulder_04",
+   "license": "CC0 1.0 (Poly Haven)",
+   "author": "Jenelle van Heerden",
+   "type": "model + textures (decimated, atlased, tinted for Mars)",
+   "used_in": "earth, mars rocks"
+  },
+  {
+   "asset": "Rock 07",
+   "id": "rock_07",
+   "source": "Poly Haven",
+   "url": "https://polyhaven.com/a/rock_07",
+   "license": "CC0 1.0 (Poly Haven)",
+   "author": "Jenelle van Heerden",
+   "type": "model + textures (decimated, atlased)",
+   "used_in": "earth, mars rocks"
+  },
+  {
+   "asset": "Island Tree 02",
+   "id": "island_tree_02",
+   "source": "Poly Haven",
+   "url": "https://polyhaven.com/a/island_tree_02",
+   "license": "CC0 1.0 (Poly Haven)",
+   "author": "Rob Tuytel, Rico Cilliers",
+   "type": "model, rendered offline into the tree-line backdrop texture",
+   "used_in": "earth tree line"
+  },
+  {
+   "asset": "Jacaranda Tree",
+   "id": "jacaranda_tree",
+   "source": "Poly Haven",
+   "url": "https://polyhaven.com/a/jacaranda_tree",
+   "license": "CC0 1.0 (Poly Haven)",
+   "author": "Rob Tuytel, Rico Cilliers",
+   "type": "model, rendered offline into the tree-line backdrop texture",
+   "used_in": "earth tree line"
+  },
+  {
+   "asset": "Terrain Red 01",
+   "id": "terrain_red_01",
+   "source": "Poly Haven",
+   "url": "https://polyhaven.com/a/terrain_red_01",
+   "license": "CC0 1.0 (Poly Haven)",
+   "author": "Rob Tuytel",
+   "type": "texture set (tinted, blended with Ground054)",
+   "used_in": "mars ground"
+  },
+  {
+   "asset": "Metal Plate",
+   "id": "metal_plate",
+   "source": "Poly Haven",
+   "url": "https://polyhaven.com/a/metal_plate",
+   "license": "CC0 1.0 (Poly Haven)",
+   "author": "Rob Tuytel",
+   "type": "texture set (desaturated, metal set to 0)",
+   "used_in": "jupiter deck"
+  },
+  {
+   "asset": "Metal Plate 02",
+   "id": "metal_plate_02",
+   "source": "Poly Haven",
+   "url": "https://polyhaven.com/a/metal_plate_02",
+   "license": "CC0 1.0 (Poly Haven)",
+   "author": "Rob Tuytel",
+   "type": "texture set (repainted light grey, metal 0)",
+   "used_in": "jupiter frame/railings"
+  },
+  {
+   "asset": "Grass 004",
+   "id": "Grass004",
+   "source": "ambientCG",
+   "url": "https://ambientcg.com/view?id=Grass004",
+   "license": "CC0 1.0 (ambientCG)",
+   "author": "ambientCG (Lennart Demes)",
+   "type": "texture set (tinted)",
+   "used_in": "earth ground"
+  },
+  {
+   "asset": "Ground 054",
+   "id": "Ground054",
+   "source": "ambientCG",
+   "url": "https://ambientcg.com/view?id=Ground054",
+   "license": "CC0 1.0 (ambientCG)",
+   "author": "ambientCG (Lennart Demes)",
+   "type": "texture set (tinted, blended with Terrain Red 01)",
+   "used_in": "mars ground"
+  },
+  {
+   "asset": "Equirectangular Projected Earth for \"LARGEST\" (Blue Marble Next Generation imagery)",
+   "id": "SVS 3615, flat_earth_Largest_still.0330.jpg",
+   "source": "NASA Goddard Scientific Visualization Studio",
+   "url": "https://svs.gsfc.nasa.gov/3615",
+   "license": "NASA imagery, public domain under NASA media usage guidelines (credit: NASA/Goddard Space Flight Center Scientific Visualization Studio, Blue Marble data by Reto Stockli, NASA Earth Observatory)",
+   "author": "NASA/GSFC SVS",
+   "type": "8k Earth map, sampled into the Moon sky (Earth disc) and the ISS sky",
+   "used_in": "moon sky, iss sky"
+  },
+  {
+   "asset": "Procedural (made for this project)",
+   "id": "-",
+   "source": "Angelo / Grok Bot scripts in env/src",
+   "url": "-",
+   "license": "Project-owned",
+   "author": "Angelo",
+   "type": "Mars, Jupiter, Moon skies; Jupiter cloud-deck texture; all ISS cabin textures (blank placards only); all terrain/deck/module geometry",
+   "used_in": "all"
+  }
+ ]
+}

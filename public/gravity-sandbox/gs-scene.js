@@ -4,7 +4,7 @@
 import { ROOM, RIBBON, WORLD_ORDER } from "./gs-config.js";
 import { SIDES, TABLE_Z, setRigAnchors, setContactRadius, setTraySlots, ribbonLife } from "./gs-sim.js";
 import { WORLD_NAMES } from "./gs-strings.js";
-import { placeholderThrowable, placeholderRig, placeholderTray, prepareThrowable, prepareRig, prepareTray, prepareEnv, loadModel, loadAlbedoB, applyAlbedoB, loadEnv, loadSky, LIGHTEN_B, lightVariant, TINT } from "./gs-assets.js";
+import { placeholderThrowable, placeholderRig, placeholderTray, prepareThrowable, prepareRig, prepareTray, prepareEnv, loadModel, loadAlbedoB, applyAlbedoB, loadEnv, loadSky, dropEnv, LIGHTEN_B, lightVariant, TINT } from "./gs-assets.js";
 import { WORLD_ICON, iconImage } from "./gs-icons.js";
 
 /** Ribbon look (Leo, ribbons/tints.md): thickness carries identity; tint is a helper. After the border, mix 45 percent toward white. */
@@ -23,6 +23,51 @@ export const WORLD_LIGHT = Object.freeze({
   jupiter: { sun: 0xF0E6CC, fill: 0x8A8274, sky: 0xB8B3A8, horizon: 0xC5B8A0, sunI: 0.9, fillI: 0.5, hard: false },
   iss: { sun: 0xFFF8F0, fill: 0xE6EAF2, sky: 0x000000, horizon: 0x000000, sunI: 0.35, fillI: 1.0, hard: false },
 });
+/** Angelo's env NOTES: unit vector toward the sun per world, and Leo's haze (fog) per world. ISS has lamps only. */
+export const SUN_DIR = Object.freeze({ earth: [0.207, 0.743, 0.636], moon: [-0.963, 0.242, -0.122], mars: [0.282, 0.407, 0.869], jupiter: [0.159, 0.530, 0.833], iss: [0, 1, 0] });
+export const HAZE = Object.freeze({ earth: { c: 0xD7E4F0, near: 150, far: 1400, max: 0.8 }, mars: { c: 0xE3C48A, near: 60, far: 900, max: 0.7 }, jupiter: { c: 0xC5B8A0, near: 200, far: 6000, max: 0.9 } });
+/** Shared per-frame uniforms for env materials: the head position (ISS wall fade in XR). */
+export const ENV_UNIFORMS = { uHead: { value: null }, uWallFade: { value: 0 } };
+/** Haze by view depth (each half keeps its own fog colour) and, in the ISS, a dithered fade of wall near the head. */
+function patchEnvMaterial(THREE, m, world) {
+  const hz = HAZE[world], iss = world === "iss";
+  if (m.isMeshBasicMaterial) m.toneMapped = false;   // unlit tree line and clouds stay as painted
+  if (m.transparent) m.depthWrite = false;
+  if (!hz && !iss) return m;
+  if (!ENV_UNIFORMS.uHead.value) ENV_UNIFORMS.uHead.value = new THREE.Vector3(0, -100, 0);
+  m.fog = false;
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uHead = ENV_UNIFORMS.uHead; sh.uniforms.uWallFade = ENV_UNIFORMS.uWallFade;
+    sh.uniforms.uHaze = { value: new THREE.Color(hz ? hz.c : 0) }; sh.uniforms.uHazeR = { value: new THREE.Vector3(hz ? hz.near : 1e6, hz ? hz.far : 1e6 + 1, hz ? hz.max : 0) };
+    sh.vertexShader = "varying vec3 vGsWorld;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\nvGsWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+    sh.fragmentShader = "varying vec3 vGsWorld; uniform vec3 uHead; uniform float uWallFade; uniform vec3 uHaze; uniform vec3 uHazeR;\n" + sh.fragmentShader
+      .replace("void main() {", "void main() {\n if (uWallFade > 0.5 && abs(vGsWorld.z) > 0.95) { float d = distance(vGsWorld, uHead); float k = smoothstep(0.18, 0.32, d); float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (n > k) discard; }")
+      .replace("#include <dithering_fragment>", "#include <dithering_fragment>\n float gsD = gl_FragCoord.z / gl_FragCoord.w; gl_FragColor.rgb = mix(gl_FragColor.rgb, uHaze, uHazeR.z * smoothstep(uHazeR.x, uHazeR.y, gsD));");
+  };
+  m.customProgramCacheKey = () => "gs-env-" + world;
+  m.needsUpdate = true; return m;
+}
+/** Half sky dome from an equirect WebP (three.js default mapping: u 0.25 = -Z, 0.5 = +X, 0.75 = +Z). */
+function skyHalf(THREE, side, tex, r = 2500) {
+  const phiStart = side === "left" ? -Math.PI / 2 : Math.PI / 2;
+  const geo = new THREE.SphereGeometry(r, 64, 32, phiStart, Math.PI);
+  const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, (phiStart + uv.getX(i) * Math.PI) / (2 * Math.PI));
+  tex.wrapS = THREE.RepeatWrapping; tex.mapping = THREE.UVMapping;
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, fog: false, depthWrite: false, toneMapped: false }));
+  m.scale.z = -1; m.renderOrder = -10; m.frustumCulled = false; return m;
+}
+/** Key + fill for a world, the key aimed along Angelo's sun direction (the Moon key casts the one hard shadow per half). */
+function addWorldLights(THREE, g, side, world) {
+  const L = WORLD_LIGHT[world], s = side === "left" ? -1 : 1, d = SUN_DIR[world];
+  const key = new THREE.DirectionalLight(L.sun, L.sunI); key.position.set(d[0] * 20, d[1] * 20, d[2] * 20); key.userData.baseIntensity = L.sunI; g.add(key);
+  key.target.position.set(s * 0.7, 0.9, 0); key.position.add(key.target.position); g.add(key.target);
+  if (L.hard) {
+    // raking 14 degree sun: larger normal bias so the regolith does not stripe (shadow acne)
+    key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.002; key.shadow.normalBias = 0.06;
+    const c = key.shadow.camera; c.left = -1.4; c.right = 1.4; c.top = 1.4; c.bottom = -1.4; c.near = 5; c.far = 40; c.updateProjectionMatrix();
+  }
+  const fill = new THREE.HemisphereLight(L.fill, new THREE.Color(L.fill).multiplyScalar(0.4), L.fillI); fill.userData.baseIntensity = L.fillI; g.add(fill);
+}
 export const BORDER_STYLES = Object.freeze(["aurora", "lattice", "frost"]);
 const DEPTH = ROOM.depthFront + ROOM.depthBack, ZMID = (ROOM.depthBack - ROOM.depthFront) / 2;
 // Switchers sit on the near edge, inset so the left Earth name and ring stay on a 1280 px desktop frame.
@@ -227,7 +272,7 @@ function setOpacity(group, a) {
   group.traverse((o) => {
     if (o.isLight && o.userData.baseIntensity != null) { o.intensity = o.userData.baseIntensity * a; if (o.shadow && o.userData.casts == null) o.userData.casts = o.castShadow; if (o.userData.casts) o.castShadow = a > 0.5; return; }
     const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
-    for (const m of ms) { if (m.userData.baseOpacity == null) m.userData.baseOpacity = m.opacity; m.transparent = a < 0.999 || m.userData.baseOpacity < 1; m.opacity = m.userData.baseOpacity * a; }
+    for (const m of ms) { if (m.userData.baseOpacity == null) { m.userData.baseOpacity = m.opacity; m.userData.baseTransparent = m.transparent; } m.transparent = a < 0.999 || m.userData.baseOpacity < 1 || m.userData.baseTransparent; m.opacity = m.userData.baseOpacity * a; }
   });
 }
 
@@ -394,14 +439,49 @@ export class SandboxView {
       }
     }
     this.enableShadows();
-    for (const world of WORLD_ORDER) {
-      const env = await loadEnv(T, world); if (!env) continue;
-      for (const side of SIDES) {
-        const old = this.worlds[side][world]; const next = env.clone(true); prepareEnv(T, next, side);
-        const on = this.S.worlds[side] === world ? 1 : 0; setOpacity(next, on);
-        this.root.add(next); if (old) this.root.remove(old); this.worlds[side][world] = next;
-      }
+    for (const side of SIDES) this.ensureEnv(side, this.S.worlds[side]);
+  }
+  /** Swap in Angelo's environment for one half: only env_<side>, its own sky half, its own key and fill. */
+  async ensureEnv(side, world) {
+    const T = this.THREE; this.envState ||= {}; const key = side + ":" + world;
+    if (this.envState[key]) return this.envState[key];
+    this.envState[key] = (async () => {
+      const [scene, sky] = await Promise.all([loadEnv(T, world), loadSky(T, world)]);
+      if (!scene) return false;
+      const root = scene.clone(true); const info = prepareEnv(T, root, side);
+      const other = root.getObjectByName(side === "left" ? "env_right" : "env_left"); if (other) other.removeFromParent();
+      for (const n of ["play_area", "spawn"]) { const o = root.getObjectByName(n); if (o) o.removeFromParent(); }
+      root.traverse((o) => {
+        if (!o.isMesh || !o.visible) return;
+        o.material = patchEnvMaterial(T, o.material.clone(), world);
+        o.receiveShadow = !o.material.isMeshBasicMaterial; o.castShadow = false;
+      });
+      const g = new T.Group(); g.name = side + ":" + world + ":env"; g.userData.env = true; g.add(root);
+      if (sky) { const dome = skyHalf(T, side, side === "right" ? sky.clone() : sky); g.add(dome); if (world === "iss") g.userData.issSky = dome; }
+      addWorldLights(T, g, side, world);
+      const proc = this.worlds[side][world]; (this.proc ||= { left: {}, right: {} })[side][world] = proc;
+      const on = this.S.worlds[side] === world ? (this.fade[side].to === world ? this.fade[side].k : 0) : 0;
+      setOpacity(g, on); this.root.add(g); this.root.remove(proc); this.worlds[side][world] = g;
+      this.enableShadows(); return info.hasHalves;
+    })();
+    return this.envState[key];
+  }
+  /** Free a world's GPU memory once neither half shows it (two outdoor worlds are about 100 MB of textures). */
+  disposeEnv(world) {
+    if (SIDES.some((sd) => this.S.worlds[sd] === world || this.fade[sd].from === world)) return;
+    const seen = new Set();
+    for (const side of SIDES) {
+      const g = this.worlds[side][world]; if (!g || !g.userData.env) continue;
+      g.traverse((o) => {
+        if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); }
+        const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+        for (const m of ms) { for (const k of ["map", "normalMap", "roughnessMap", "metalnessMap", "aoMap", "emissiveMap", "alphaMap"]) if (m[k] && !seen.has(m[k])) { seen.add(m[k]); m[k].dispose(); } m.dispose(); }
+        if (o.isLight && o.shadow && o.shadow.map) o.shadow.map.dispose();
+      });
+      this.root.remove(g); const proc = this.proc[side][world]; setOpacity(proc, 0); this.root.add(proc); this.worlds[side][world] = proc;
+      delete this.envState[side + ":" + world];
     }
+    dropEnv(world);
   }
   enableShadows() {
     if (this.tray) this.tray.traverse((o) => { if (o.isMesh && o.visible) { o.receiveShadow = true; o.castShadow = true; } });
@@ -427,11 +507,13 @@ export class SandboxView {
     // world cross-fades (reduced motion: much shorter)
     for (const side of SIDES) {
       const f = this.fade[side], want = S.worlds[side];
-      if (want !== f.to) { f.from = f.to; f.to = want; f.k = 0; }
-      if (f.k < 1) { f.k = Math.min(1, f.k + dt / (this.calm ? 0.12 : ROOM.crossFade)); if (f.from) setOpacity(this.worlds[side][f.from], 1 - f.k); setOpacity(this.worlds[side][f.to], f.k); }
+      if (want !== f.to) { f.from = f.to; f.to = want; f.k = 0; this.ensureEnv(side, want); }
+      if (f.k < 1) { f.k = Math.min(1, f.k + dt / (this.calm ? 0.12 : ROOM.crossFade)); if (f.from) setOpacity(this.worlds[side][f.from], 1 - f.k); setOpacity(this.worlds[side][f.to], f.k);
+        if (f.k >= 1 && f.from) { const gone = f.from; f.from = null; this.disposeEnv(gone); } }
       for (const ic of this.icons[side]) { const on = ic.world === want, z = on ? 0.012 : 0; ic.plate.position.z = z; ic.face.position.z = z + 0.007; ic.label.position.z = 0.008; ic.ring.position.z = z + 0.008; ic.ring.visible = on; }
       const j = this.worlds[side].jupiter; if (j.visible && !this.calm && j.userData.clouds) j.userData.clouds.material.map.offset.y += dt * 0.004;
-      const iss = this.worlds[side].iss; const wt = iss.userData.winTex;
+      const iss = this.worlds[side].iss; if (iss.visible && iss.userData.issSky) iss.userData.issSky.rotation.x += dt * (4 * Math.PI / 180) / 60;   // Earth turns past the window, 4 deg per minute
+      const wt = iss.userData.winTex;
       if (wt && iss.visible) { wt.userData.acc = (wt.userData.acc || 0) + dt; if (wt.userData.acc > 0.25) { wt.userData.off += (this.calm ? 0.0008 : 0.003) * wt.userData.acc; wt.userData.draw(wt.userData.off); wt.userData.acc = 0; } }
     }
     // objects (respawn fade: hidden while away)

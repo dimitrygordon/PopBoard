@@ -86,7 +86,7 @@ test("asset contract: placeholders satisfy the same readers Angelo's GLBs will (
 });
 
 test("no em or en dashes, no secrets, no GLBs until Angelo delivers", () => {
-  for (const f of [...FILES, "../tests/gravity-sandbox-vr.test.mjs", "../tests/gs-sim.test.mjs"]) {
+  for (const f of [...FILES.filter((f) => !/\.(glb|png|jpg|webp)$/i.test(f)), "../tests/gravity-sandbox-vr.test.mjs", "../tests/gs-sim.test.mjs"]) {
     const t = read(f); assert.ok(!/[\u2013\u2014]/.test(t), `dash in ${f}`);
     if (!f.startsWith("..")) assert.ok(!/(SWOLE_OWNER_PASSWORD|FIREBASE_LOGIN_CODE|XAI_API_KEY|sk-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{30,})/.test(t), `secret-like text in ${f}`);
   }
@@ -94,6 +94,8 @@ test("no em or en dashes, no secrets, no GLBs until Angelo delivers", () => {
     ...A.SHIPPED.map((n) => "gravity-sandbox/models/" + A.MODEL_FILES[n]),
     ...A.SHIPPED_ALBEDO_B.map((n) => "gravity-sandbox/models/" + A.ALBEDO_B_FILES[n]),
     "gravity-sandbox/art/earth_1k.webp",
+    ...A.SHIPPED_ENV.map((w) => "gravity-sandbox/env/" + A.ENV_FILES[w]),
+    ...A.SHIPPED_SKY.map((w) => "gravity-sandbox/env/" + A.SKY_FILES[w]),
   ];
   assert.deepEqual(FILES.filter((f) => /\.(glb|gltf|ktx2|png|jpg|webp)$/i.test(f)).sort(), expected.sort());
 });
@@ -143,4 +145,12 @@ test("Leo round 2: XR ribbons double width, soft border without a slab, lab ball
   assert.match(scene, /0xF2E8D0/); assert.match(scene, /0x1B2A55/);
   assert.match(main, /setSwitchersVisible\(!layout\.phone/); assert.match(scene, /castShadow = true; key\.shadow\.mapSize\.set\(1024, 1024\)/);
   assert.deepEqual(A.LIGHTEN_B, ["bowling"]);
+});
+
+test("Angelo env v1: all five worlds shipped with credits, masses from the relay", () => {
+  assert.deepEqual([...A.SHIPPED_ENV], WORLD_ORDER); assert.ok(FILES.includes("gravity-sandbox/env/CREDITS.md"));
+  assert.equal(OBJECTS.bowling.m, 7.26); assert.equal(OBJECTS.rock.m, 0.4); assert.equal(OBJECTS.hammer.m, 1.32);
+  assert.equal(OBJECTS.wrench.m, 0.45); assert.equal(OBJECTS.feather.m, 0.0008); assert.equal(OBJECTS.labball.m, 0.15);
+  assert.match(read("gravity-sandbox/gs-config.js"), /Angelo relay, Tesla-checked per Angelo; pending Dimitry/);
+  const scene = read("gravity-sandbox/gs-scene.js"); assert.match(scene, /disposeEnv\(/); assert.match(scene, /toneMapped = false/);
 });

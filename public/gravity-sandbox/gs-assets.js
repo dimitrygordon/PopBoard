@@ -29,10 +29,10 @@ export const RIG_NODES = Object.freeze(["base", "button", "ball_a", "ball_b", "l
 export const COLLIDER_RE = /^collider_(sphere|box|capsule)/;
 /** Upcoming world environments. A world is requested only when it is in SHIPPED_ENV / SHIPPED_SKY, so nothing 404s. */
 export const ENV_BASE = "env/";
-export const ENV_FILES = Object.freeze({ earth: "earth_meshopt.glb", moon: "moon_meshopt.glb", mars: "mars_meshopt.glb", jupiter: "jupiter_meshopt.glb", iss: "iss_meshopt.glb" });
+export const ENV_FILES = Object.freeze({ earth: "env_earth_meshopt.glb", moon: "env_moon_meshopt.glb", mars: "env_mars_meshopt.glb", jupiter: "env_jupiter_meshopt.glb", iss: "env_iss_meshopt.glb" });
 export const SKY_FILES = Object.freeze({ earth: "env_earth_sky.webp", moon: "env_moon_sky.webp", mars: "env_mars_sky.webp", jupiter: "env_jupiter_sky.webp", iss: "env_iss_sky.webp" });
-export const SHIPPED_ENV = Object.freeze([]);
-export const SHIPPED_SKY = Object.freeze([]);
+export const SHIPPED_ENV = Object.freeze(["earth", "moon", "mars", "jupiter", "iss"]);   // Angelo v1 (credits in env/CREDITS.md)
+export const SHIPPED_SKY = Object.freeze(["earth", "moon", "mars", "jupiter", "iss"]);
 export const envPath = (world) => (SHIPPED_ENV.includes(world) && ENV_FILES[world] ? ENV_BASE + ENV_FILES[world] : null);
 export const skyPath = (world) => (SHIPPED_SKY.includes(world) && SKY_FILES[world] ? ENV_BASE + SKY_FILES[world] : null);
 export const SLOT_NODE = Object.freeze({ bowling: "bowling_ball", rock: "rock", hammer: "hammer", feather: "feather", wrench: "iss_wrench" });
@@ -115,6 +115,8 @@ export function loadEnv(THREE, world) {
   })();
   return ENV[world];
 }
+/** Forget a world's cached GLB and sky so their GPU memory can go (the browser cache makes a reload cheap). */
+export function dropEnv(world) { delete ENV[world]; delete SKY[world]; }
 /** Load a shipped 2048 x 1024 sky WebP (sRGB). Null when not shipped. */
 export function loadSky(THREE, world) {
   const path = skyPath(world); if (!path) return Promise.resolve(null);

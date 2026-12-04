@@ -1,0 +1,23 @@
+# World environment credits
+
+Everything is CC0, public domain or made here. No Fab/Megascans/Sketchfab content used. No paid assets or APIs.
+
+- Kloofendal 48d Partly Cloudy (Pure Sky) (Poly Haven, CC0 1.0 (Poly Haven)), by Greg Zaal, Jarod Guest: earth (sky, tree-bake lighting). https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
+- Moon 01 (Poly Haven, CC0 1.0 (Poly Haven)), by Greg Zaal, Rico Cilliers, Jenelle van Heerden, Dario Barresi: moon ground. https://polyhaven.com/a/moon_01
+- Moon Rock 01 (Poly Haven, CC0 1.0 (Poly Haven)), by Greg Zaal, Rico Cilliers, Jenelle van Heerden, Dario Barresi: moon rocks. https://polyhaven.com/a/moon_rock_01
+- Moon Rock 03 (Poly Haven, CC0 1.0 (Poly Haven)), by Greg Zaal, Rico Cilliers, Jenelle van Heerden: moon, earth rocks. https://polyhaven.com/a/moon_rock_03
+- Moon Rock 06 (Poly Haven, CC0 1.0 (Poly Haven)), by Greg Zaal, Jenelle van Heerden, Rico Cilliers: moon, mars rocks. https://polyhaven.com/a/moon_rock_06
+- Moon Rock 07 (Poly Haven, CC0 1.0 (Poly Haven)), by Greg Zaal, Rico Cilliers, Jenelle van Heerden: moon rocks. https://polyhaven.com/a/moon_rock_07
+- Namaqualand Boulder 02 (Poly Haven, CC0 1.0 (Poly Haven)), by Greg Zaal, Rico Cilliers: earth, mars rocks. https://polyhaven.com/a/namaqualand_boulder_02
+- Namaqualand Boulder 04 (Poly Haven, CC0 1.0 (Poly Haven)), by Jenelle van Heerden: earth, mars rocks. https://polyhaven.com/a/namaqualand_boulder_04
+- Rock 07 (Poly Haven, CC0 1.0 (Poly Haven)), by Jenelle van Heerden: earth, mars rocks. https://polyhaven.com/a/rock_07
+- Island Tree 02 (Poly Haven, CC0 1.0 (Poly Haven)), by Rob Tuytel, Rico Cilliers: earth tree line. https://polyhaven.com/a/island_tree_02
+- Jacaranda Tree (Poly Haven, CC0 1.0 (Poly Haven)), by Rob Tuytel, Rico Cilliers: earth tree line. https://polyhaven.com/a/jacaranda_tree
+- Terrain Red 01 (Poly Haven, CC0 1.0 (Poly Haven)), by Rob Tuytel: mars ground. https://polyhaven.com/a/terrain_red_01
+- Metal Plate (Poly Haven, CC0 1.0 (Poly Haven)), by Rob Tuytel: jupiter deck. https://polyhaven.com/a/metal_plate
+- Metal Plate 02 (Poly Haven, CC0 1.0 (Poly Haven)), by Rob Tuytel: jupiter frame/railings. https://polyhaven.com/a/metal_plate_02
+- Grass 004 (ambientCG, CC0 1.0 (ambientCG)), by ambientCG (Lennart Demes): earth ground. https://ambientcg.com/view?id=Grass004
+- Ground 054 (ambientCG, CC0 1.0 (ambientCG)), by ambientCG (Lennart Demes): mars ground. https://ambientcg.com/view?id=Ground054
+- Equirectangular Projected Earth for "LARGEST" (Blue Marble Next Generation imagery) (NASA Goddard Scientific Visualization Studio, NASA imagery, public domain under NASA media usage guidelines (credit: NASA/Goddard Space Flight Center Scientific Visualization Studio, Blue Marble data by Reto Stockli, NASA Earth Observatory)), by NASA/GSFC SVS: moon sky, iss sky. https://svs.gsfc.nasa.gov/3615
+- Procedural (made for this project) (Angelo / Grok Bot scripts in env/src, Project-owned), by Angelo: all. -
+- Earth day map in art/earth_1k.webp: Solar System Scope (INOVE), CC BY 4.0, based on NASA imagery.

@@ -7,7 +7,7 @@ import { XRInput } from "../night-sky/ns-input.js";
 import { WORLD_ORDER } from "./gs-config.js";
 import { parseState, serializeState } from "./gs-state.js";
 import { createSandbox, step, grab, moveHeld, release, setWorld, cycleWorld, fireRig, resetRig, resetAll, setPaused, objectById, SIDES } from "./gs-sim.js";
-import { SandboxView, drawResetGlyph } from "./gs-scene.js";
+import { SandboxView, drawResetGlyph, ENV_UNIFORMS } from "./gs-scene.js";
 import { WORLD_ICON, TOOL_ICON, iconMarkup } from "./gs-icons.js";
 import { WORLD_NAMES, UI } from "./gs-strings.js";
 
@@ -30,7 +30,7 @@ let renderer;
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: q.has("shot") }); }
 catch (e) { fail(UI.noGL); }
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(60, 1, 0.02, 300);
+const camera = new THREE.PerspectiveCamera(60, 1, 0.02, 6000);
 const view = new SandboxView(THREE, S, { calm, border: q.get("border") }); scene.add(view.root);
 if (renderer) { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType("local-floor"); renderer.setClearColor(0x050a1e, 1); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.BasicShadowMap; }
 
@@ -251,6 +251,9 @@ function frame(now) {
   view.ribbonScale = presenting || xrSim ? 2 : 1;   // headset: twice Leo's widths, same ratios
   if (presenting && !view.switchersOn) { view.setSwitchersVisible(true); view.switchersOn = true; } else if (!presenting && view.switchersOn) { view.switchersOn = false; resize(); }
   if (presenting) xrFrame(); else if (xrSim) simHead(); else flatCamera(dt);
+  // ISS: in the headset, a wall section near the head dithers away so stepping into a rack face is not jarring
+  ENV_UNIFORMS.uWallFade.value = presenting ? 1 : 0;
+  if (presenting && ENV_UNIFORMS.uHead.value) renderer.xr.getCamera().getWorldPosition(ENV_UNIFORMS.uHead.value);
   if (xin) xin.update(dt);
   step(S, dt);
   view.update(dt, presenting ? Object.fromEntries(hands.filter((h) => h.obj).map((h) => [h.obj, true])) : {});
