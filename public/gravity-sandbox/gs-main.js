@@ -9,6 +9,7 @@ import { parseState, serializeState } from "./gs-state.js";
 import { createSandbox, step, grab, moveHeld, release, setWorld, cycleWorld, fireRig, resetRig, resetAll, setPaused, objectById, SIDES } from "./gs-sim.js";
 import { SandboxView, drawResetGlyph, ENV_UNIFORMS, initLightMask, updateLightMask } from "./gs-scene.js";
 import { WORLD_ICON, TOOL_ICON, iconMarkup } from "./gs-icons.js";
+import { isLowEnd } from "./gs-anim.js";
 import { WORLD_NAMES, UI } from "./gs-strings.js";
 
 const $ = (id) => document.getElementById(id);
@@ -33,7 +34,7 @@ catch (e) { fail(UI.noGL); }
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.02, 6000);
 initLightMask(THREE);
-const view = new SandboxView(THREE, S, { calm, border: q.get("border") }); scene.add(view.root);
+const view = new SandboxView(THREE, S, { calm, border: q.get("border"), lowEnd: isLowEnd(q, typeof navigator !== "undefined" ? navigator : null) }); scene.add(view.root);
 if (renderer) { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType("local-floor"); renderer.setClearColor(0x050a1e, 1); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; }
 
 // ---------------- actions (one path for the flat bar, keys, 3D picks and the headset) ----------------

@@ -106,7 +106,7 @@ export function applyAlbedoB(THREE, root, texture) {
   return n > 0;
 }
 
-const ENV = {}, SKY = {};
+const ENV = {}, SKY = {}, SKY_LAYERS = {};
 /** Load one shipped environment GLB (MeshoptDecoder, same path as props). Null when not shipped. */
 export function loadEnv(THREE, world) {
   const path = envPath(world); if (!path) return Promise.resolve(null);
@@ -120,7 +120,7 @@ export function loadEnv(THREE, world) {
   return ENV[world];
 }
 /** Forget a world's cached GLB and sky so their GPU memory can go (the browser cache makes a reload cheap). */
-export function dropEnv(world) { delete ENV[world]; delete SKY[world]; }
+export function dropEnv(world) { delete ENV[world]; delete SKY[world]; delete SKY_LAYERS[world]; }
 /** Load a shipped 2048 x 1024 sky WebP (sRGB). Null when not shipped. */
 export function loadSky(THREE, world) {
   const path = skyPath(world); if (!path) return Promise.resolve(null);
@@ -131,6 +131,20 @@ export function loadSky(THREE, world) {
     } catch (e) { console.info("Gravity Sandbox: no sky for " + world + " (" + (e && e.message ? e.message : e) + ")"); return null; }
   })();
   return SKY[world];
+}
+/** Load Jupiter's four sky layers together (far, mid, near sRGB; flow is data, linear). Resolves to { far, mid, near, flow } or null when any
+ *  layer fails, so the caller falls back to the single v1.5 sky. Repeat in U, clamp in V (equirect). */
+export function loadJupiterLayers(THREE) {
+  if (!SKY_LAYERS.jupiter) SKY_LAYERS.jupiter = (async () => {
+    try {
+      const load = (file, srgb) => new Promise((resolve, reject) => new THREE.TextureLoader().load(new URL(ENV_BASE + file, import.meta.url).href, (tex) => {
+        tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.ClampToEdgeWrapping; tex.needsUpdate = true; resolve(tex);
+      }, undefined, reject));
+      const [far, mid, near, flow] = await Promise.all([load(JUPITER_SKY.far, true), load(JUPITER_SKY.mid, true), load(JUPITER_SKY.near, true), load(JUPITER_SKY.flow, false)]);
+      return { far, mid, near, flow };
+    } catch (e) { console.info("Gravity Sandbox: Jupiter sky layers failed, using the single sky (" + (e && e.message ? e.message : e) + ")"); return null; }
+  })();
+  return SKY_LAYERS.jupiter;
 }
 /** Show only env_left (X < 0) or env_right (X > 0); hide collider_floor. */
 export function prepareEnv(THREE, root, half) {

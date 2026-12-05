@@ -4,8 +4,9 @@
 import { ROOM, RIBBON, WORLD_ORDER } from "./gs-config.js";
 import { SIDES, TABLE_Z, setRigAnchors, setContactRadius, setTraySlots, ribbonLife } from "./gs-sim.js";
 import { WORLD_NAMES } from "./gs-strings.js";
-import { placeholderThrowable, placeholderRig, placeholderTray, prepareThrowable, prepareRig, prepareTray, prepareEnv, loadModel, loadAlbedoB, applyAlbedoB, loadEnv, loadSky, dropEnv, LIGHTEN_B, lightVariant, TINT } from "./gs-assets.js";
+import { placeholderThrowable, placeholderRig, placeholderTray, prepareThrowable, prepareRig, prepareTray, prepareEnv, loadModel, loadAlbedoB, applyAlbedoB, loadEnv, loadSky, loadJupiterLayers, dropEnv, LIGHTEN_B, lightVariant, TINT } from "./gs-assets.js";
 import { WORLD_ICON, iconImage } from "./gs-icons.js";
+import { isWindMaterial, windColorIsFlat, synthWindWeights, windUniformValues, WIND_VERT_HEAD, WIND_VERT_BODY, stepAnimClocks, createJupiterSkyMaterial } from "./gs-anim.js";
 
 /** v2.2 bowling mesh is already rotated 70 deg about X inside the GLB, so the node stays at identity. Other kinds take the tray slot yaw. */
 export function seatRotation(o) {
@@ -33,23 +34,33 @@ export const SUN_DIR = Object.freeze({ earth: [0.2857, 0.742, -0.6065], moon: [-
 export const HAZE = Object.freeze({ earth: { c: 0xBFD3E8, near: 150, far: 1400, max: 0.8 }, mars: { c: 0xE3C48A, near: 60, far: 900, max: 0.7 }, jupiter: { c: 0xC5B8A0, near: 200, far: 6000, max: 0.9 } });
 /** Shared per-frame uniforms for env materials: the head position (ISS wall fade in XR). */
 export const ENV_UNIFORMS = { uHead: { value: null }, uWallFade: { value: 0 } };
+/** Living-world clocks and wind constants, shared by every env material (gs-anim.js, constants in ANIM). uWindT and uSkyT advance in
+ *  SandboxView.update at animRates(): zero while paused, and under reduced motion. */
+const _wv = windUniformValues();
+export const ANIM_UNIFORMS = { uWindT: { value: 0 }, uSkyT: { value: 0 }, uWindA: { value: null }, uWindB: { value: null }, uWindD: { value: null } };
 /** Haze by view depth (each half keeps its own fog colour) and, in the ISS, a dithered fade of wall near the head. */
 function patchEnvMaterial(THREE, m, world) {
   const hz = HAZE[world], iss = world === "iss";
   if (m.isMeshBasicMaterial) m.toneMapped = false;   // unlit tree line and clouds stay as painted
   if (m.transparent) m.depthWrite = false;
-  if (!hz && !iss) return m;
+  // Earth wind: COLOR_0 on wind_* is sway data, not a tint, so vertex colours are off for these (else R, G, B would darken the leaves
+  // and A would fight the MASK cutoff); the vertex shader reads the attribute itself. Leaves are alpha MASK, so alpha-to-coverage keeps edges clean.
+  const wind = world === "earth" && isWindMaterial(m.name);
+  if (wind) { m.vertexColors = false; if (m.alphaTest > 0) m.alphaToCoverage = true; if (!ANIM_UNIFORMS.uWindA.value) { ANIM_UNIFORMS.uWindA.value = new THREE.Vector4(..._wv.uWindA); ANIM_UNIFORMS.uWindB.value = new THREE.Vector4(..._wv.uWindB); ANIM_UNIFORMS.uWindD.value = new THREE.Vector3(..._wv.uWindD); } }
+  if (!hz && !iss && !wind) return m;
   if (!ENV_UNIFORMS.uHead.value) ENV_UNIFORMS.uHead.value = new THREE.Vector3(0, -100, 0);
   m.fog = false;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uHead = ENV_UNIFORMS.uHead; sh.uniforms.uWallFade = ENV_UNIFORMS.uWallFade;
     sh.uniforms.uHaze = { value: new THREE.Color(hz ? hz.c : 0) }; sh.uniforms.uHazeR = { value: new THREE.Vector3(hz ? hz.near : 1e6, hz ? hz.far : 1e6 + 1, hz ? hz.max : 0) };
-    sh.vertexShader = "varying vec3 vGsWorld;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\nvGsWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+    let vs = sh.vertexShader;
+    if (wind) { sh.uniforms.uWindT = ANIM_UNIFORMS.uWindT; sh.uniforms.uWindA = ANIM_UNIFORMS.uWindA; sh.uniforms.uWindB = ANIM_UNIFORMS.uWindB; sh.uniforms.uWindD = ANIM_UNIFORMS.uWindD; vs = WIND_VERT_HEAD + vs.replace("#include <begin_vertex>", "#include <begin_vertex>\n" + WIND_VERT_BODY); }
+    sh.vertexShader = "varying vec3 vGsWorld;\n" + vs.replace("#include <project_vertex>", "#include <project_vertex>\nvGsWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;");
     sh.fragmentShader = "varying vec3 vGsWorld; uniform vec3 uHead; uniform float uWallFade; uniform vec3 uHaze; uniform vec3 uHazeR;\n" + sh.fragmentShader
       .replace("void main() {", "void main() {\n if (uWallFade > 0.5 && abs(vGsWorld.z) > 0.95) { float d = distance(vGsWorld, uHead); float k = smoothstep(0.18, 0.32, d); float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (n > k) discard; }")
       .replace("#include <dithering_fragment>", "#include <dithering_fragment>\n float gsD = gl_FragCoord.z / gl_FragCoord.w; gl_FragColor.rgb = mix(gl_FragColor.rgb, uHaze, uHazeR.z * smoothstep(uHazeR.x, uHazeR.y, gsD));");
   };
-  m.customProgramCacheKey = () => "gs-env-" + world;
+  m.customProgramCacheKey = () => "gs-env-" + world + (wind ? "-wind" : "");
   m.needsUpdate = true; return m;
 }
 /** Per-half light masking. three.js cannot clip a light, so every lit material weights each directional and hemisphere
@@ -103,10 +114,30 @@ function sideShadowCaster(THREE, o) {
   o.onBeforeShadow = (r, obj, cam, shadowCam) => { const sd = shadowCam.userData.side; dm.userData.uSide.value = sd === "left" ? -1 : sd === "right" ? 1 : 0; dm.uniformsNeedUpdate = true; };
 }
 /** Half sky dome from an equirect WebP (three.js default mapping: u 0.25 = -Z, 0.5 = +X, 0.75 = +Z). */
-function skyHalf(THREE, side, tex, r = 2500) {
+function skyHalfGeometry(THREE, side, r = 2500) {
   const phiStart = side === "left" ? -Math.PI / 2 : Math.PI / 2;
   const geo = new THREE.SphereGeometry(r, 64, 32, phiStart, Math.PI);
   const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, (phiStart + uv.getX(i) * Math.PI) / (2 * Math.PI));
+  return geo;
+}
+/** Jupiter's living sky: one half sphere, one ShaderMaterial, one pass over far, mid, near and the flow map (gs-anim.js). */
+function jupiterSkyHalf(THREE, side, layers) {
+  const mat = createJupiterSkyMaterial(THREE, layers, { uT: ANIM_UNIFORMS.uSkyT });
+  const m = new THREE.Mesh(skyHalfGeometry(THREE, side), mat);
+  m.onBeforeRender = () => { mat.uniforms.uOpacity.value = mat.opacity; };   // the cross-fade drives opacity; ShaderMaterial does not read it itself
+  m.scale.z = -1; m.renderOrder = -10; m.frustumCulled = false; m.name = "jupiter_sky"; return m;
+}
+/** wind_* meshes that arrive without usable weights (every R and B identical) get stand-ins from height, so the trees still sway. */
+function prepareWindGeometry(THREE, mesh) {
+  const geo = mesh.geometry; if (!geo || geo.userData.gsWind) return; geo.userData.gsWind = true;
+  if (geo.attributes.position && windColorIsFlat(geo.attributes.color)) {
+    geo.userData.gsWindSynth = true;   // position may be quantized; getX/Y/Z de-quantize
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(synthWindWeights(geo.attributes.position, /leaves/i.test(mesh.material.name)), 4));
+  }
+}
+function skyHalf(THREE, side, tex, r = 2500) {
+  const phiStart = side === "left" ? -Math.PI / 2 : Math.PI / 2;
+  const geo = skyHalfGeometry(THREE, side, r);
   tex.wrapS = THREE.RepeatWrapping; tex.mapping = THREE.UVMapping;
   const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, fog: false, depthWrite: false, toneMapped: false }));
   m.scale.z = -1; m.renderOrder = -10; m.frustumCulled = false; return m;
@@ -412,7 +443,7 @@ export function makeBorder(THREE, style = "aurora") {
 
 export class SandboxView {
   constructor(THREE, S, opts = {}) {
-    this.THREE = THREE; this.S = S; this.calm = !!opts.calm; this.borderStyle = BORDER_STYLES.includes(opts.border) ? opts.border : "aurora";
+    this.THREE = THREE; this.S = S; this.calm = !!opts.calm; this.lowEnd = !!opts.lowEnd; this.windT = 0; this.skyT = 0; this.borderStyle = BORDER_STYLES.includes(opts.border) ? opts.border : "aurora";
     this.root = new THREE.Group(); this.pickables = []; this.ribbons = new Map(); this.meshes = new Map(); this.press = {};
     const R = this.root;
     R.add(new THREE.AmbientLight(0xffffff, 0.08));   // a dim base so a fading half is never pitch black; key and fill live on each world
@@ -557,18 +588,22 @@ export class SandboxView {
     const T = this.THREE; this.envState ||= {}; const key = side + ":" + world;
     if (this.envState[key]) return this.envState[key];
     this.envState[key] = (async () => {
-      const [scene, sky] = await Promise.all([loadEnv(T, world), loadSky(T, world)]);
+      // Jupiter's living sky is four layers in one pass; if any fails to load, or on low-end, it falls back to the single v1.5 sky
+      const layers = world === "jupiter" && !this.lowEnd ? await loadJupiterLayers(T) : null;
+      const [scene, sky] = await Promise.all([loadEnv(T, world), layers ? null : loadSky(T, world)]);
       if (!scene) return false;
       const root = scene.clone(true); const info = prepareEnv(T, root, side);
       const other = root.getObjectByName(side === "left" ? "env_right" : "env_left"); if (other) other.removeFromParent();
       for (const n of ["play_area", "spawn"]) { const o = root.getObjectByName(n); if (o) o.removeFromParent(); }
       root.traverse((o) => {
         if (!o.isMesh || !o.visible) return;
+        if (world === "earth" && isWindMaterial(o.material.name)) prepareWindGeometry(T, o);
         o.material = patchEnvMaterial(T, o.material.clone(), world);
         o.receiveShadow = !o.material.isMeshBasicMaterial; o.castShadow = false;
       });
       const g = new T.Group(); g.name = side + ":" + world + ":env"; g.userData.env = true; g.add(root);
-      if (sky) { const dome = skyHalf(T, side, side === "right" ? sky.clone() : sky); g.add(dome); if (world === "iss") g.userData.issSky = dome; }
+      if (layers) g.add(jupiterSkyHalf(T, side, layers));
+      else if (sky) { const dome = skyHalf(T, side, side === "right" ? sky.clone() : sky); g.add(dome); if (world === "iss") g.userData.issSky = dome; }
       addWorldLights(T, g, side, world);
       const proc = this.worlds[side][world]; (this.proc ||= { left: {}, right: {} })[side][world] = proc;
       const on = this.S.worlds[side] === world ? (this.fade[side].to === world ? this.fade[side].k : 0) : 0;
@@ -586,7 +621,8 @@ export class SandboxView {
       g.traverse((o) => {
         if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); }
         const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
-        for (const m of ms) { for (const k of ["map", "normalMap", "roughnessMap", "metalnessMap", "aoMap", "emissiveMap", "alphaMap"]) if (m[k] && !seen.has(m[k])) { seen.add(m[k]); m[k].dispose(); } m.dispose(); }
+        for (const m of ms) { if (m.userData.gsTextures) for (const t of m.userData.gsTextures) if (t && !seen.has(t)) { seen.add(t); t.dispose(); }
+          for (const k of ["map", "normalMap", "roughnessMap", "metalnessMap", "aoMap", "emissiveMap", "alphaMap"]) if (m[k] && !seen.has(m[k])) { seen.add(m[k]); m[k].dispose(); } m.dispose(); }
         if (o.isLight && o.shadow && o.shadow.map) o.shadow.map.dispose();
       });
       this.root.remove(g); const proc = this.proc[side][world]; setOpacity(proc, 0); this.root.add(proc); this.worlds[side][world] = proc;
@@ -619,6 +655,8 @@ export class SandboxView {
   update(dt, held = {}) {
     const T = this.THREE, S = this.S;
     if (!this.calm) BORDER_UNIFORMS.uTime.value += dt;
+    // living worlds: one wind clock and one cloud clock, frozen by pause (P / B / Y) and by reduced motion
+    stepAnimClocks(this, dt, { calm: this.calm, paused: S.paused }); ANIM_UNIFORMS.uWindT.value = this.windT; ANIM_UNIFORMS.uSkyT.value = this.skyT;
     if ((this.maskTick = (this.maskTick || 0) + 1) % 30 === 1) this.maskAll();
     // world cross-fades (reduced motion: much shorter)
     for (const side of SIDES) {
