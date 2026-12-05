@@ -1,0 +1,45 @@
+/* Split-World Gravity Sandbox VR page. Same shell look as the Gravity Force Lab: navy glass, white text, icons first. */
+@font-face { font-family: "Inter"; src: url("../night-sky/ui/fonts/inter-latin-var.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+:root { --gs-bg: #050A1E; --gs-card: rgba(14, 18, 44, 0.78); --gs-border: rgba(255, 255, 255, 0.16); --gs-text: #F2F4FF; --gs-text-2: #C3C9E6; --gs-accent: #7FB2FF; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--gs-bg); color: var(--gs-text); font-family: Inter, -apple-system, "SF Pro Text", system-ui, sans-serif; overflow: hidden; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+#gsCanvas { position: fixed; inset: 0; width: 100vw; height: var(--pb-vh, 100vh); display: block; touch-action: none; }
+.gs-top { position: fixed; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; padding: calc(8px + var(--pb-safe-top, 0px)) 12px 8px; background: linear-gradient(rgba(5, 10, 30, 0.8), rgba(5, 10, 30, 0)); z-index: 5; pointer-events: none; }
+.gs-top > * { pointer-events: auto; }
+.gs-top .title { margin: 0 auto 0 4px; min-width: 0; font-weight: 650; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6); }
+.gs-hbtn { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 12px; border-radius: calc(var(--r-10, 10px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; border: 1px solid var(--gs-border); background: rgba(20, 26, 58, 0.72); color: var(--gs-text); font: inherit; font-size: 14px; cursor: pointer; }
+.gs-hbtn:hover { border-color: rgba(170, 205, 255, 0.7); }
+.gs-hbtn[hidden], .gs-vrnote[hidden], .gs-status[hidden] { display: none; }
+.gs-vr { background: rgba(127, 178, 255, 0.30); }
+.gs-vrnote { margin: 0; font-size: 12px; color: var(--gs-text-2); white-space: nowrap; }
+.gs-status { position: fixed; left: 50%; top: 45%; transform: translate(-50%, -50%); margin: 0; color: var(--gs-text-2); z-index: 6; }
+
+/* thin icon bar: left world cluster, tools, right world cluster. No numbers, no prompts. */
+.gs-bar { position: fixed; left: 50%; bottom: calc(10px + var(--pb-safe-bottom, 0px)); transform: translateX(-50%); display: flex; align-items: flex-end; gap: 10px; padding: 8px 10px; border-radius: calc(var(--r-16, 16px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; background: var(--gs-card); border: 1px solid var(--gs-border); backdrop-filter: blur(10px); z-index: 5; max-width: calc(100vw - 16px); }
+.gs-group { display: flex; gap: 4px; align-items: flex-end; }
+.gs-group + .gs-group { padding-left: 10px; border-left: 1px solid var(--gs-border); }
+.gs-ib { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 52px; min-height: 52px; padding: 4px 4px 3px; border-radius: calc(var(--r-12, 12px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; border: 1px solid transparent; background: transparent; color: var(--gs-text); font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
+.gs-ib:hover { background: rgba(255, 255, 255, 0.07); }
+.gs-ib canvas, .gs-ib svg { width: 32px; height: 32px; display: block; }
+.gs-ib[aria-pressed="true"] { border-color: rgba(255, 255, 255, 0.85); background: rgba(127, 178, 255, 0.18); transform: translateY(-2px); box-shadow: 0 0 0 2px rgba(127, 178, 255, 0.35); }
+.gs-ib:disabled { opacity: 0.4; cursor: default; }
+.gs-ib.tool { justify-content: center; }
+.gs-half { display: flex; align-self: center; color: var(--gs-text-2); opacity: 0.8; }
+.gs-half svg { width: 18px; height: 18px; display: block; }
+.gs-ib .nm { line-height: 1.1; white-space: nowrap; }
+body.gs-noui .gs-bar { display: none; }
+/* ?xrsim=1 headset-view preview: nothing on screen but the room */
+body.gs-xrsim .gs-top, body.gs-xrsim .gs-bar, body.gs-xrsim .gs-status { display: none !important; }
+@media (max-width: 760px) {
+  .gs-bar { flex-wrap: wrap; justify-content: center; gap: 6px; padding: 6px; width: calc(100vw - 12px); }
+  .gs-group + .gs-group { padding-left: 0; border-left: 0; }
+  .gs-group.tools { order: 3; width: 100%; justify-content: center; border-top: 1px solid var(--gs-border); padding-top: 4px; }
+  .gs-ib { min-width: 44px; min-height: 48px; padding: 3px 2px; font-size: 10px; }
+  .gs-ib canvas, .gs-ib svg { width: 28px; height: 28px; }
+  .gs-top { gap: 6px; padding: calc(6px + var(--pb-safe-top, 0px)) 8px 6px; }
+  .gs-top .title { font-size: 14px; }
+  .gs-hbtn { min-height: 32px; padding: 4px 9px; font-size: 13px; }
+  .gs-vrnote { display: none !important; }   /* one-row bar on phones; the VR hint never covers the sky */
+}
+@media (max-width: 400px) { .gs-top .back-label { display: none; } }
