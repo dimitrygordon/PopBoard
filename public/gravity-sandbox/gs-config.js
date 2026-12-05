@@ -68,7 +68,7 @@ export const ROOM = Object.freeze({
   crossFade: 0.5,       // s, scenery cross-fade on a world switch
 });
 
-/** Living worlds (animation contract v1, Angelo env v1.6 / v1.5). Every speed, amplitude and cycle for the Earth wind and the
+/** Living worlds (animation contract v1, Angelo env v1.8.1 / v1.5). Every speed, amplitude and cycle for the Earth wind and the
  *  Jupiter sky lives here; nothing is shown to a student. Reduced motion and pause scale the clocks, never the picture.
  *  Quest 3 comfort: the far Jupiter layer and the horizon stay at or under 0.12 deg/s; only the near decks move faster. */
 export const ANIM = Object.freeze({
@@ -101,4 +101,8 @@ export const ANIM = Object.freeze({
   reducedMotion: Object.freeze({ wind: 0, clouds: 0 }),
   /** Quest comfort / low-end switch: Jupiter falls back to the single v1.5 sky below this device memory (GB, where reported). */
   lowEndMemoryGB: 2,
+  /** ISS sky (the Earth view past the window) turns about this many degrees per minute. */
+  iss: Object.freeze({ skyDegPerMin: 3.9 }),
+  /** Inset (m) when clipping each half's env to its own side of X = 0, so a cut face at the seam is discarded. */
+  clipInset: 0.005,
 });

@@ -35,7 +35,7 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.02, 6000);
 initLightMask(THREE);
 const view = new SandboxView(THREE, S, { calm, border: q.get("border"), lowEnd: isLowEnd(q, typeof navigator !== "undefined" ? navigator : null) }); scene.add(view.root);
-if (renderer) { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType("local-floor"); renderer.setClearColor(0x050a1e, 1); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; }
+if (renderer) { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType("local-floor"); renderer.setClearColor(0x050a1e, 1); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.localClippingEnabled = true; }
 
 // ---------------- actions (one path for the flat bar, keys, 3D picks and the headset) ----------------
 function syncUrl() { url.left = S.worlds.left; url.right = S.worlds.right; const s = serializeState(url); history.replaceState(null, "", location.pathname + (s ? "?" + s : "") + location.hash); }
@@ -52,7 +52,7 @@ function act(id) {
   if (ok && (k === "rig" || k === "reset")) view.pressButton(k === "rig" ? "rig:" + a : "reset");
   drawBar(); return ok;
 }
-window.__gs = { S, act, view, camera, frames: 0, held: () => ({ ...heldBy }) };
+window.__gs = { S, act, view, camera, renderer, frames: 0, held: () => ({ ...heldBy }) };
 
 // ---------------- held objects ----------------
 const heldBy = {};   // objId -> hand key ("mouse", "pair", "xr0", "xr1")

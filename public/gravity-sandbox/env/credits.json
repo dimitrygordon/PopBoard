@@ -1,5 +1,5 @@
 {
-  "note": "Everything is CC0, public domain or made here. No Fab/Megascans/Sketchfab content used. No paid assets or APIs. v1.1 additions are listed after the v1 entries. v1.2 additions are listed after the v1.1 entries. v1.3 additions are listed after the v1.2 entries. v1.5 additions are listed after the v1.4 entries. v1.6 additions are listed after the v1.5 entries.",
+  "note": "Everything is CC0, public domain or made here. No Fab/Megascans/Sketchfab content used. No paid assets or APIs. v1.1 additions are listed after the v1 entries. v1.2 additions are listed after the v1.1 entries. v1.3 additions are listed after the v1.2 entries. v1.5 additions are listed after the v1.4 entries. v1.6 additions are listed after the v1.5 entries. v1.7 additions are listed after the v1.6 entries. v1.8 additions are listed after the v1.7 entries. v1.8 Earth reuses the v1.7 CC0 ground, bark, rock, and cluster-atlas sources; the new distant clump impostors are graded bakes of the same procedural oak/maple typologies (made here) plus the same CC0 leaf cards. v1.8.1 additions are listed after the v1.8 entries. v1.8.1 adds a small earth_far cylindrical albedo (made here from the v1.8 olive tile) so far haze ships with COLOR_0 in 0..1; the clump impostors are the v1.8 bakes pushed about 10% further toward haze.",
   "assets": [
     {
       "asset": "Kloofendal 48d Partly Cloudy (Pure Sky)",
@@ -423,6 +423,44 @@
       "license": "made for this project",
       "type": "opaque 2048x1024 far WebP; 1024x512 mid/near lossless WebP with alpha; 1024x512 lossless PNG flow (R zonal, G meridional, B convection)",
       "used_in": "jupiter v1.5 animation layers"
+    },
+    {
+      "asset": "Earth v1.7 tree-line impostor (made here from our own oak/maple meshes)",
+      "source": "Cycles bake of the project typologies (ambientCG LeafSet014/017 and Poly Haven bark_brown_01, all CC0), graded toward a soft cool haze. Not a photographic tree line.",
+      "license": "made for this project; source maps CC0 1.0",
+      "type": "alpha MASK impostor strip packed into the wind_leaves atlas (v 0.8-1.0), static COLOR_0",
+      "used_in": "earth v1.7 distant tree line"
+    },
+    {
+      "asset": "Earth v1.7 olive tiled meadow and vertex-colour macro (made here)",
+      "source": "3 m tile blended from ambientCG Grass004/Grass007 and Poly Haven leafy_grass (CC0), olive grade, dual-rotation grain. Unique 2-3 greens, straw and soil live in vertex colours.",
+      "license": "made for this project; source maps CC0 1.0",
+      "url": "https://ambientcg.com/view?id=Grass004",
+      "also": "https://polyhaven.com/a/leafy_grass",
+      "type": "tiling albedo/normal/ORM plus vertex-colour macro",
+      "used_in": "earth v1.7 ground"
+    },
+    {
+      "asset": "Poly Haven kloofendal_48d_partly_cloudy_puresky (reused from v1.5/v1.6)",
+      "source": "Poly Haven (Greg Zaal)",
+      "url": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+      "license": "CC0 1.0",
+      "type": "HDRI, tree-free puresky, same pixels as env_earth_sky_v1_6.webp",
+      "used_in": "earth v1.7 sky"
+    },
+    {
+      "asset": "Earth v1.8.1 earth_far haze albedo (made here)",
+      "source": "Cylindrical 1024x256 map from the v1.8 3 m olive tile (ambientCG Grass004/Grass007 and Poly Haven leafy_grass, all CC0), with the v1.8 far multiply encoded into the texture so COLOR_0 can stay in 0..1.",
+      "license": "made for this project; source maps CC0 1.0",
+      "type": "small far-field albedo plus high-roughness ORM",
+      "used_in": "earth v1.8.1 hills and far meadow (earth_far material)"
+    },
+    {
+      "asset": "Earth v1.8.1 clump impostors (made here, v1.8 bakes + about 10% more haze)",
+      "source": "Cycles bake of the project typologies (ambientCG LeafSet014/017 and Poly Haven bark_brown_01, all CC0), graded about 10% further toward #D7E4F0 than v1.8.",
+      "license": "made for this project; source maps CC0 1.0",
+      "type": "alpha MASK impostor strip packed into the wind_leaves atlas (v 0.8-1.0), static COLOR_0",
+      "used_in": "earth v1.8.1 distant clumps and hedgerows"
     }
   ]
 }

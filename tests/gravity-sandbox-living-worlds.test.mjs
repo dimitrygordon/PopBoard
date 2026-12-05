@@ -12,8 +12,8 @@ const pub = new URL("../public/", import.meta.url);
 const read = (n) => readFileSync(new URL(n, pub), "utf8");
 const glbJson = (n) => { const b = readFileSync(new URL(n, pub)); return JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString()); };
 
-test("asset names: the v1.6 / v1.5 / v1.4 / v1.3 set is shipped, superseded files are gone", () => {
-  assert.equal(A.ENV_FILES.earth, "env_earth_v1_6_meshopt.glb"); assert.equal(A.SKY_FILES.earth, "env_earth_sky_v1_6.webp");
+test("asset names: the v1.8.1 / v1.5 / v1.4 / v1.3 set is shipped, superseded files are gone", () => {
+  assert.equal(A.ENV_FILES.earth, "env_earth_v1_8_1_meshopt.glb"); assert.equal(A.SKY_FILES.earth, "env_earth_sky_v1_8_1.webp");
   assert.equal(A.ENV_FILES.jupiter, "env_jupiter_v1_5_meshopt.glb"); assert.equal(A.ENV_FILES.mars, "env_mars_v1_3_meshopt.glb");
   assert.equal(A.ENV_FILES.iss, "env_iss_v1_4_meshopt.glb"); assert.equal(A.SKY_FILES.iss, "env_iss_sky_v1_4.webp"); assert.equal(A.ENV_FILES.moon, "env_moon_v1_1_meshopt.glb");
   assert.deepEqual({ ...A.JUPITER_SKY }, { far: "env_jupiter_sky_far_v1_5.webp", mid: "env_jupiter_sky_mid_v1_5.webp", near: "env_jupiter_sky_near_v1_5.webp", flow: "env_jupiter_flow_v1_5.png" });
@@ -22,7 +22,7 @@ test("asset names: the v1.6 / v1.5 / v1.4 / v1.3 set is shipped, superseded file
   for (const f of wanted) assert.ok(existsSync(new URL("gravity-sandbox/env/" + f, pub)), f);
   const onDisk = readdirSync(new URL("gravity-sandbox/env/", pub)).filter((f) => /\.(glb|webp|png)$/.test(f)).sort();
   assert.deepEqual(onDisk, [...new Set(wanted)].sort(), "nothing superseded or unused is left in public/");
-  assert.equal(statSync(new URL("gravity-sandbox/env/" + A.ENV_FILES.earth, pub)).size, 2776596);
+  assert.equal(statSync(new URL("gravity-sandbox/env/" + A.ENV_FILES.earth, pub)).size, 2969620);
   const png = readFileSync(new URL("gravity-sandbox/env/" + A.JUPITER_SKY.flow, pub)); assert.equal(png.readUInt32BE(16), 1024); assert.equal(png.readUInt32BE(20), 512);
   assert.equal(statSync(new URL("gravity-sandbox/models/drop_launch_rig_meshopt.glb", pub)).size, 514932, "rig v2.5");
   assert.equal(statSync(new URL("gravity-sandbox/models/tray_meshopt.glb", pub)).size, 485024, "tray v2.3");
@@ -31,29 +31,22 @@ test("asset names: the v1.6 / v1.5 / v1.4 / v1.3 set is shipped, superseded file
 test("contract parsing: Earth materials and COLOR_0 layout", () => {
   const j = glbJson("gravity-sandbox/env/" + A.ENV_FILES.earth);
   const mats = Object.fromEntries(j.materials.map((m) => [m.name, m]));
-  assert.deepEqual(Object.keys(mats).sort(), ["earth_ground", "earth_rock", "wind_bark", "wind_leaves"]);
+  assert.deepEqual(Object.keys(mats).sort(), ["earth_far", "earth_ground", "earth_rock", "wind_bark", "wind_leaves"]);
   assert.equal(mats.wind_leaves.alphaMode, "MASK"); assert.ok(Math.abs(mats.wind_leaves.alphaCutoff - 0.45) < 1e-6, "cutoff 0.45");
   assert.equal(mats.wind_leaves.doubleSided, true);
   const types = {};
   for (const m of j.meshes) for (const p of m.primitives) if (p.material != null) (types[j.materials[p.material].name] ||= new Set()).add(j.accessors[p.attributes.COLOR_0].type);
   for (const w of N.WIND_MATERIALS) assert.deepEqual([...types[w]], ["VEC4"], w + " COLOR_0 is VEC4 wind data");
-  assert.deepEqual(N.WIND_MATERIALS, ["wind_bark", "wind_leaves"]); assert.ok(N.isWindMaterial("wind_leaves") && !N.isWindMaterial("earth_ground"));
+  assert.deepEqual(N.WIND_MATERIALS, ["wind_bark", "wind_leaves"]); assert.ok(N.isWindMaterial("wind_leaves") && !N.isWindMaterial("earth_ground") && !N.isWindMaterial("earth_far"));
   assert.deepEqual(["env_left", "env_right"].filter((n) => j.nodes.some((x) => x.name === n)), ["env_left", "env_right"]);
 });
 
-const fakeAttr = (rows) => ({ count: rows.length, getX: (i) => rows[i][0], getY: (i) => rows[i][1], getZ: (i) => rows[i][2], getW: (i) => rows[i][3] });
-test("contract parsing: flat weights are detected and replaced from height, real weights are kept", () => {
-  assert.equal(N.windColorIsFlat(fakeAttr([[1, 1, 1, 1], [1, 1, 1, 1], [1, 1, 1, 1]])), true);
-  assert.equal(N.windColorIsFlat(fakeAttr([[0, 0.3, 0.9, 0], [1, 0.3, 0.2, 1]])), false);
-  assert.equal(N.windColorIsFlat(null), true);
-  const pos = fakeAttr([[0, 0, 0], [0, 7, 0], [1, 20, 2]]);
-  const w = N.synthWindWeights(pos, true); assert.equal(w.length, 12);
-  assert.equal(w[0], 0, "R is 0 at the root"); assert.ok(w[4] > 0 && w[4] < 1 && w[8] === 1, "R rises with height and reaches 1 at the tips");
-  assert.ok(w[1] >= 0 && w[1] < 1, "G phase in 0..1"); assert.equal(w[3], 1, "A is 1 on leaf cards");
-  assert.equal(N.synthWindWeights(pos, false)[3], 0, "A is 0 on bark");
+test("shipped COLOR_0 is real wind data; there is no height-based fallback", () => {
   const gs = read("gravity-sandbox/gs-scene.js");
   assert.match(gs, /m\.vertexColors = false/, "wind_* COLOR_0 is data, not a tint"); assert.match(gs, /alphaToCoverage = true/);
-  assert.match(gs, /prepareWindGeometry\(T, o\)/);
+  assert.ok(!/prepareWindGeometry|synthWindWeights|windColorIsFlat/.test(gs), "the v1.6 height fallback is gone");
+  assert.ok(!/synthWindWeights|windColorIsFlat/.test(read("gravity-sandbox/gs-anim.js")), "synth helpers are gone too");
+  // COLOR_0 contract is checked in "Earth v1.8.1 COLOR_0 decodes to the wind contract" below.
 });
 
 test("wind sway: bounded by the tip sway, scaled by R and (1 - B), not in lockstep", () => {
@@ -115,4 +108,110 @@ test("living-world constants live in gs-config.js only", () => {
     assert.ok(!/0\.45\b.*deg|0\.85\b.*deg|tipSway\s*[:=]\s*0\.25/.test(src), f + " holds no speed or sway literal");
   }
   assert.match(read("gravity-sandbox/gs-config.js"), /export const ANIM = Object\.freeze/);
+});
+
+test("ISS sky drift is 3.9 deg/min, each half is clipped at X = 0, the veil interior is neutral", () => {
+  assert.equal(ANIM.iss.skyDegPerMin, 3.9);
+  const scene = read("gravity-sandbox/gs-scene.js");
+  assert.match(scene, /ANIM\.iss\.skyDegPerMin/);
+  assert.ok(!/dt \* \(4 \* Math\.PI/.test(scene), "old 4 deg/min is gone");
+  assert.match(scene, /clipToHalf\(/);
+  assert.match(scene, /if \(uClipSide \* vGsClipX < uClipInset\) discard;/);
+  assert.match(scene, /clippingPlanes/);
+  assert.equal(ANIM.clipInset, 0.005);
+  assert.match(read("gravity-sandbox/gs-main.js"), /localClippingEnabled = true/);
+  assert.match(scene, /interior is nearly neutral/);
+  assert.match(scene, /mix\(bodyCol, tint, glow\)/);
+});
+
+test("Earth v1.8.1 COLOR_0 decodes to the wind contract, and earth_far is a tinted haze mesh", async () => {
+  const { MeshoptDecoder } = await import("../public/vendor/three/meshopt_decoder.mjs");
+  await MeshoptDecoder.ready;
+  const buf = readFileSync(new URL("gravity-sandbox/env/" + A.ENV_FILES.earth, pub));
+  const jsonLen = buf.readUInt32LE(12);
+  const j = JSON.parse(buf.subarray(20, 20 + jsonLen).toString());
+  const bin = buf.subarray(12 + 8 + jsonLen + 8);
+  const views = new Map();
+  const viewBytes = (i) => {
+    if (views.has(i)) return views.get(i);
+    const bv = j.bufferViews[i], ext = bv.extensions && bv.extensions.EXT_meshopt_compression;
+    let out;
+    if (ext) {
+      const dst = new Uint8Array(ext.count * ext.byteStride);
+      MeshoptDecoder.decodeGltfBuffer(dst, ext.count, ext.byteStride, bin.subarray(ext.byteOffset, ext.byteOffset + ext.byteLength), ext.mode, ext.filter || "NONE");
+      out = { arr: dst, stride: ext.byteStride };
+    } else out = { arr: bin.subarray(bv.byteOffset, bv.byteOffset + bv.byteLength), stride: bv.byteStride || 0 };
+    views.set(i, out); return out;
+  };
+  const readAttr = (accIdx) => {
+    const a = j.accessors[accIdx], comps = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[a.type];
+    const bv = viewBytes(a.bufferView);
+    const stride = bv.stride || comps * (a.componentType === 5126 ? 4 : a.componentType === 5121 ? 1 : 2);
+    const off = a.byteOffset || 0, out = [];
+    const dv = new DataView(bv.arr.buffer, bv.arr.byteOffset, bv.arr.byteLength);
+    for (let i = 0; i < a.count; i++) {
+      const o = off + i * stride, v = [];
+      for (let c = 0; c < comps; c++) {
+        if (a.componentType === 5126) v.push(dv.getFloat32(o + c * 4, true));
+        else if (a.componentType === 5121) v.push(bv.arr[o + c] / (a.normalized ? 255 : 1));
+        else v.push(dv.getUint16(o + c * 2, true) / (a.normalized ? 65535 : 1));
+      }
+      out.push(v);
+    }
+    return out;
+  };
+  const near = (v, t, eps = 0.05) => v.every((x, i) => Math.abs(x - t[i]) <= eps);
+  const nodeName = {};
+  for (const n of j.nodes) if (n.mesh != null) (nodeName[n.mesh] ||= []).push(n.name);
+  let sawFence = 0, sawClump = 0, sawGrass = false, sawWood = false, sawLeaves = false, sawFar = false;
+  let leftTris = 0, rightTris = 0;
+  for (const n of j.nodes) {
+    if (n.mesh == null || /collider|play_area|spawn/i.test(n.name || "")) continue;
+    for (const pr of j.meshes[n.mesh].primitives) {
+      const acc = pr.indices != null ? j.accessors[pr.indices] : j.accessors[pr.attributes.POSITION];
+      const tris = acc.count / 3;
+      if (/right/.test(n.name || "")) rightTris += tris;
+      else if (/left/.test(n.name || "")) leftTris += tris;
+    }
+  }
+  for (let mi = 0; mi < j.meshes.length; mi++) {
+    for (const pr of j.meshes[mi].primitives) {
+      if (pr.material == null || pr.attributes.COLOR_0 == null) continue;
+      const mat = j.materials[pr.material].name, names = nodeName[mi] || ["?"];
+      const cols = readAttr(pr.attributes.COLOR_0), pos = readAttr(pr.attributes.POSITION);
+      if (mat === "earth_far") {
+        sawFar = true;
+        assert.ok(cols.every((c) => c[3] > 0.95 && c[0] >= 0.9 && c[0] <= 1), "earth_far COLOR_0 is a 0.9-1 tint, not wind");
+        const ys = pos.map((q) => Math.hypot(q[0], q[2]));
+        assert.ok(Math.min(...ys) > 70, "earth_far starts past the 91.6 m split (radial min " + Math.min(...ys) + ")");
+        continue;
+      }
+      if (mat !== "wind_bark" && mat !== "wind_leaves") continue;
+      sawFence += cols.filter((c) => near(c, [0, 0.4, 0.949, 0])).length;
+      sawClump += cols.filter((c) => near(c, [0, 0, 1, 0])).length;
+      if (names.some((n) => /leaves/.test(n) && !/tree|treeline/.test(n))) {
+        const r = cols.map((c) => c[0]), a = cols.map((c) => c[3]), y = pos.map((q) => q[1]);
+        const corr = (x, y) => { const n = x.length, mx = x.reduce((s, v) => s + v, 0) / n, my = y.reduce((s, v) => s + v, 0) / n; let num = 0, d1 = 0, d2 = 0; for (let i = 0; i < n; i++) { const dx = x[i] - mx, dy = y[i] - my; num += dx * dy; d1 += dx * dx; d2 += dy * dy; } return d1 && d2 ? num / Math.sqrt(d1 * d2) : 0; };
+        assert.ok(Math.min(...r) < 0.05 && Math.max(...r) > 0.95, "grass/flower R runs 0 at the root to 1 at the tip");
+        assert.ok(Math.min(...a) < 0.05 && Math.max(...a) > 0.95, "grass/flower A runs 0 at the root to 1 at the tip");
+        assert.ok(corr(r, a) > 0.9, "R and A travel together on the cards");
+        assert.ok(corr(r, y) > 0.8 && corr(a, y) > 0.8, "R and A follow height");
+        assert.ok(cols.some((c) => c[1] > 0.5) && cols.some((c) => c[1] < 0.1), "G phase varies");
+        sawGrass = true;
+      }
+      if (names.some((n) => /tree_/.test(n)) && mat === "wind_bark") {
+        assert.ok(cols.every((c) => c[3] < 0.05), "wood A = 0");
+        assert.ok(Math.max(...cols.map((c) => c[0])) - Math.min(...cols.map((c) => c[0])) > 0.5, "wood R varies up the trunk");
+        sawWood = true;
+      }
+      if (names.some((n) => /tree_/.test(n)) && mat === "wind_leaves") {
+        assert.ok(cols.every((c) => c[3] > 0.95), "leaf A = 1");
+        sawLeaves = true;
+      }
+    }
+  }
+  assert.ok(sawFence >= 1900, "fence COLOR_0 is (0, 0.4, 0.949, 0), got " + sawFence);
+  assert.ok(sawClump >= 300, "far clumps are static (0, 0, 1, 0), got " + sawClump);
+  assert.ok(sawGrass && sawWood && sawLeaves && sawFar, "grass, wood, leaves, and earth_far all present");
+  assert.equal(leftTris, 42920); assert.equal(rightTris, 38299);  // visible env; each hidden collider_floor adds 256, which is how the 43,176 / 38,555 shipped totals are counted
 });

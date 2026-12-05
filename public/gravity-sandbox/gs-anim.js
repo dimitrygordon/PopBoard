@@ -1,6 +1,6 @@
 // Split-World Gravity Sandbox VR: living worlds. The Earth wind and the Jupiter sky, as pure helpers plus the GLSL they run.
 // No DOM and no WebGL here, so node tests can read the clocks, the contract parsing and the shader text. All numbers come from
-// ANIM in gs-config.js. Angelo's Animation contract v1 (env NOTES v1.6 / v1.5) is the spec.
+// ANIM in gs-config.js. Angelo's Animation contract v1 (env NOTES v1.8.1) is the spec.
 import { ANIM } from "./gs-config.js";
 
 const TAU = Math.PI * 2;
@@ -31,24 +31,6 @@ export function isLowEnd(query, nav) {
 export const WIND_CONTRACT = Object.freeze({ itemSize: 4, R: "sway", G: "phase", B: "stiffness", A: "flutter" });
 /** True when a wind mesh carries no usable weights (every sway weight and stiffness identical, e.g. an exporter wrote white).
  *  `attr` is a three.js BufferAttribute or anything with count, getX and getZ. */
-export function windColorIsFlat(attr) {
-  if (!attr || !attr.count) return true;
-  let r0 = attr.getX(0), b0 = attr.getZ(0);
-  for (let i = 1; i < attr.count; i++) if (Math.abs(attr.getX(i) - r0) > 0.01 || Math.abs(attr.getZ(i) - b0) > 0.01) return false;
-  return true;
-}
-/** Stand-in weights from geometry height alone, used only when windColorIsFlat. Returns a Float32Array (count * 4) in the contract layout.
- *  R rises with height above the root, B is stiff on trunks and loose on leaves, G is a smooth spatial phase, A is 1 on leaf cards. */
-export function synthWindWeights(pos, leaves, refHeight = ANIM.wind.refHeight) {
-  const n = pos.count, out = new Float32Array(n * 4);
-  for (let i = 0; i < n; i++) {
-    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-    const r = Math.pow(Math.min(1, Math.max(0, y / refHeight)), 1.3);
-    const ph = x * 0.11 + z * 0.17 + y * 0.03;
-    out.set([r, ph - Math.floor(ph), leaves ? 0.25 : 0.95 - 0.6 * r, leaves ? 1 : 0], i * 4);
-  }
-  return out;
-}
 /** CPU mirror of the vertex shader's sway (world units along the wind direction), for tests and tuning. t is the wind clock. */
 export function windSway({ t, x = 0, hash = 0, r = 1, g = 0, b = 0, rootHeight = 20 }, w = ANIM.wind) {
   const ph = (g + hash) * TAU, gp = t / w.gustPeriod - x * w.gustTravel;
