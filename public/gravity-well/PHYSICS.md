@@ -71,7 +71,7 @@ back inside the rim. A marble can still leave: drop it past the rim, or make the
   toward the new period (4 /s) so the trail does not jump. The point buffer is sized for the cap at the 60 Hz sample
   rate (720 points).
 * Law 2: with the glow fans on, only the most recently thrown or grabbed marble paints fans (a flat-mode launch counts as
-  thrown). Each fan is a translucent wedge from the sun to its path for every 0.5 s of sim time, alternating light then dark of one gold hue (the same hue, different value, so the fans stay distinct for colour-blind students).
+  thrown). Each fan is a translucent wedge from the sun to its path for every 0.5 s of sim time, alternating light then dark of one gold hue (the same hue, different value, so the fans stay distinct for colour-blind students). The light fill is about 35 percent opaque and the dark fill about 12 percent, with a 1.5 mm brighter line on each radial edge so the fans stay countable. Wedges are drawn after the sun's corona, and their alpha is raised near the star, so the glow does not swallow the inner fans.
   Equal times, so equal areas: fat near the sun, long and skinny far out. Throwing or grabbing another marble fades the
   previous fans out in 0.3 s and starts a fresh set on the new one. The toggle still turns fans on and off for the sandbox
   as a whole. Pause freezes the fade; reduced motion leaves this behaviour alone.

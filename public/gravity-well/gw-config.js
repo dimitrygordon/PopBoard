@@ -77,7 +77,19 @@ export const TRAIL = Object.freeze({
   maxPoints: 720,              // maxLife * PHYS.trailHz, the buffer at the cap
 });
 /** Glow wedges (Law 2): a fan from the sun to the marble for every fixed slice of time, alternating two tones. */
-export const WEDGE = Object.freeze({ every: 0.5, life: 4.5, clear: 0.3, alpha: 0.36, lift: 0.002, maxPerMarble: 10 });
+export const WEDGE = Object.freeze({
+  every: 0.5, life: 4.5, clear: 0.3, maxPerMarble: 10,
+  alphaLight: 0.35,            // fill opacity of the light gold fans
+  alphaDark: 0.12,             // fill opacity of the dark gold fans
+  edgeWidth: 0.0015,           // m: 1.5 mm brighter line on each radial boundary
+  edgeAlpha: 0.82,             // edge line opacity (before the near-star boost)
+  lift: 0.003,
+});
+/** Per-body trail colours (Leo). One table; the view must not invent its own tints. */
+export const TRAIL_TINT = Object.freeze({
+  pluto: 0x4c6fff, moon: 0xf2e8d0, mercury: 0xe36aa5, mars: 0xd55e00,
+  earth: 0x00c2d7, neptune: 0xc77dff, saturn: 0xf0e442, jupiter: 0xe69f00,
+});
 /** Chimes (Law 3): once per lap, pitch from the semi-major axis on a major pentatonic scale. Small orbit = high note. */
 export const CHIME = Object.freeze({
   aHigh: 0.10, aLow: 0.62,     // semi-major axes mapped to the top and bottom of the scale
@@ -100,9 +112,11 @@ export const LAYOUT = Object.freeze({
 /** Placeholder look (Leo owns the palette; see asset_formats.md). */
 export const LOOK = Object.freeze({
   clear: 0x03050f, sheet: 0x0b1840, gridLine: 0x5fb4ff, rim: 0x8fd0ff,
-  trail: 0x9fd8ff, wedgeLight: 0xffe199, wedgeDark: 0x9a6418, label: "#e8f0ff", labelBg: "rgba(6,10,28,0.62)",
+  wedgeLight: 0xffe199, wedgeDark: 0x9a6418, wedgeEdge: 0xfff4c4,
+  label: "#e8f0ff", labelBg: "rgba(6,10,28,0.62)",
   pedestal: 0x1a2140, stand: 0x1a2140, metal: 0x8a93a8,
 });
+export const trailTint = (body) => TRAIL_TINT[body] ?? TRAIL_TINT.earth;
 
 /** Angelo's delivered GLBs, by asset key. Empty until he drops files: placeholders draw instead, and nothing 404s. */
 export const SHIPPED = Object.freeze([]);

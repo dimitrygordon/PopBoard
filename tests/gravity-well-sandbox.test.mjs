@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { parseState, serializeState, DEFAULTS } from "../public/gravity-well/gw-state.js";
 import { studentStrings, auditStrings, BODY_NAMES, SUN_NAMES, UI } from "../public/gravity-well/gw-strings.js";
-import { SHEET, SUNS, SUN_ORDER, MARBLES, MARBLE_ORDER, LIMITS, LAYOUT, SHIPPED, ASSET_FILES } from "../public/gravity-well/gw-config.js";
+import { SHEET, SUNS, SUN_ORDER, MARBLES, MARBLE_ORDER, LIMITS, LAYOUT, SHIPPED, ASSET_FILES, TRAIL_TINT, trailTint, WEDGE } from "../public/gravity-well/gw-config.js";
 import * as P from "../public/gravity-well/gw-physics.js";
 
 const pub = new URL("../public/", import.meta.url);
@@ -101,4 +101,11 @@ test("pause mutes the chimes; audio waits for a gesture; Law 2 and Law 3 are wir
   const scene = read("gravity-well/gw-scene.js");
   assert.match(scene, /LOOK\.wedgeLight/); assert.match(scene, /LOOK\.wedgeDark/);
   assert.doesNotMatch(scene, /LOOK\.wedgeA|LOOK\.wedgeB/);
+  assert.doesNotMatch(scene, /TRAIL_TINT\s*=/, "trail tints live in gw-config.js, not the view");
+  assert.equal(WEDGE.alphaLight, 0.35); assert.equal(WEDGE.alphaDark, 0.12);
+  assert.ok(WEDGE.edgeWidth >= 0.001 && WEDGE.edgeWidth <= 0.002);
+  assert.match(scene, /renderOrder = 4/); assert.match(scene, /glow\.renderOrder = 1/);
+  const tints = { pluto: 0x4c6fff, moon: 0xf2e8d0, mercury: 0xe36aa5, mars: 0xd55e00, earth: 0x00c2d7, neptune: 0xc77dff, saturn: 0xf0e442, jupiter: 0xe69f00 };
+  assert.deepEqual({ ...TRAIL_TINT }, tints);
+  for (const b of MARBLE_ORDER) assert.equal(trailTint(b), tints[b]);
 });

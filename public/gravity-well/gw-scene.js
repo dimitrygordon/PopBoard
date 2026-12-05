@@ -1,7 +1,7 @@
 // Gravity Well Sandbox VR: the three.js view. Reads the sim (gw-physics.js) and draws it; never changes physics.
 // The sheet's height is the same scaled -1/r as sheetHeight() in gw-physics.js, computed in the vertex shader, so the
 // sheet, the trails and the wedges all sink together when the sun changes. Placeholders follow asset_formats.md.
-import { SHEET, SUNS, SUN_ORDER, MARBLES, TRAIL, WEDGE, LAYOUT, LOOK, marbleSpec } from "./gw-config.js";
+import { SHEET, SUNS, SUN_ORDER, MARBLES, TRAIL, WEDGE, LAYOUT, LOOK, marbleSpec, trailTint } from "./gw-config.js";
 import { sheetHeight, sunRadius, wedgeAlpha } from "./gw-physics.js";
 import { planetCanvas, ringCanvas, sunCanvas, glowCanvas, labelCanvas } from "./gw-textures.js";
 import { BODY_NAMES, SUN_NAMES } from "./gw-strings.js";
@@ -50,12 +50,23 @@ void main() { float edge = 1.0 - abs(vS); float a = vA * smoothstep(0.0, 0.7, ed
   #include <colorspace_fragment>
 }`;
 const WEDGE_VS = HEIGHT_GLSL + /* glsl */`
-attribute float aT; attribute vec3 aColor; uniform float uNow, uLife, uLift; varying float vA; varying vec3 vC;
-void main() { vec2 p = position.xz; vA = clamp(1.0 - (uNow - aT) / uLife, 0.0, 1.0); vC = aColor;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(p.x, gwH(p) + uLift, p.y, 1.0); }`;
+attribute float aT; attribute vec3 aColor; attribute float aA;
+uniform float uNow, uLife, uLift;
+varying float vA; varying vec3 vC; varying float vBase; varying float vR;
+void main() {
+  vec2 p = position.xz; vC = aColor; vBase = aA; vR = length(p);
+  vA = clamp(1.0 - (uNow - aT) / uLife, 0.0, 1.0);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p.x, gwH(p) + uLift, p.y, 1.0);
+}`;
 const WEDGE_FS = /* glsl */`
-uniform float uAlpha; varying float vA; varying vec3 vC;
-void main() { gl_FragColor = vec4(vC, uAlpha * sqrt(vA)); 
+uniform float uCore;
+varying float vA; varying vec3 vC; varying float vBase; varying float vR;
+void main() {
+  // raise fill near the star so the corona does not swallow the inner fans
+  float near = 1.0 - smoothstep(uCore * 1.15, uCore * 2.8, vR);
+  float a = vBase * sqrt(max(vA, 0.0));
+  a = mix(a, min(0.9, a + 0.22), near);
+  gl_FragColor = vec4(vC, a);
   #include <colorspace_fragment>
 }`;
 const SUN_VS = /* glsl */`varying vec3 vN; varying vec3 vV; varying vec2 vUv;
@@ -96,8 +107,6 @@ class TrailMesh {
   dispose() { this.g.dispose(); this.mat.dispose(); }
 }
 
-const TRAIL_TINT = { pluto: 0xf3d9c0, moon: 0xdfe6f2, mercury: 0xe8c8a8, mars: 0xff9a6a, earth: 0x8fd0ff, neptune: 0x7fa8ff, saturn: 0xffe0a0, jupiter: 0xffc88a };
-export const trailTint = (body) => TRAIL_TINT[body] || LOOK.trail;
 
 export class WellView {
   constructor(T, S, opts = {}) {
@@ -157,7 +166,7 @@ export class WellView {
   sunMesh(id) {
     const T = this.T, s = SUNS[id], g = new T.Group(), m = new T.Mesh(new T.SphereGeometry(s.radius, 48, 32), this.sunMaterial(id)); g.add(m);
     const glow = new T.Sprite(new T.SpriteMaterial({ map: this.coronaTex || (this.coronaTex = this.tex(glowCanvas(128), false)), color: s.glow, transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: 0.75 }));
-    glow.scale.setScalar(s.radius * 4.2); glow.userData.noPick = true; glow.raycast = () => {}; g.add(glow); g.userData.core = m; g.userData.glow = glow; g.name = s.node; return g;
+    glow.scale.setScalar(s.radius * 4.2); glow.renderOrder = 1; glow.userData.noPick = true; glow.raycast = () => {}; g.add(glow); g.userData.core = m; g.userData.glow = glow; g.name = s.node; return g;
   }
   buildSun() {
     const T = this.T; this.sunG = new T.Group(); this.sheetG.add(this.sunG); this.activeSun = null;
@@ -247,21 +256,31 @@ export class WellView {
 
   buildWedges() {
     const T = this.T, g = new T.BufferGeometry(), max = 90000;
-    this.wPos = new Float32Array(max * 3); this.wT = new Float32Array(max); this.wC = new Float32Array(max * 3); this.wMax = max;
-    g.setAttribute("position", new T.BufferAttribute(this.wPos, 3).setUsage(T.DynamicDrawUsage)); g.setAttribute("aT", new T.BufferAttribute(this.wT, 1).setUsage(T.DynamicDrawUsage)); g.setAttribute("aColor", new T.BufferAttribute(this.wC, 3).setUsage(T.DynamicDrawUsage));
+    this.wPos = new Float32Array(max * 3); this.wT = new Float32Array(max); this.wC = new Float32Array(max * 3); this.wA = new Float32Array(max); this.wMax = max;
+    g.setAttribute("position", new T.BufferAttribute(this.wPos, 3).setUsage(T.DynamicDrawUsage));
+    g.setAttribute("aT", new T.BufferAttribute(this.wT, 1).setUsage(T.DynamicDrawUsage));
+    g.setAttribute("aColor", new T.BufferAttribute(this.wC, 3).setUsage(T.DynamicDrawUsage));
+    g.setAttribute("aA", new T.BufferAttribute(this.wA, 1).setUsage(T.DynamicDrawUsage));
     g.setDrawRange(0, 0); this.wG = g;
-    this.wMat = new T.ShaderMaterial({ vertexShader: WEDGE_VS, fragmentShader: WEDGE_FS, transparent: true, depthWrite: false, side: T.DoubleSide,
-      uniforms: { ...this.U, uNow: { value: 0 }, uLife: { value: WEDGE.life }, uLift: { value: WEDGE.lift }, uAlpha: { value: WEDGE.alpha } } });
-    this.wMesh = new T.Mesh(g, this.wMat); this.wMesh.frustumCulled = false; this.wMesh.renderOrder = 2; this.sheetG.add(this.wMesh);
-    this.cA = new T.Color(LOOK.wedgeLight); this.cB = new T.Color(LOOK.wedgeDark);
+    this.wMat = new T.ShaderMaterial({ vertexShader: WEDGE_VS, fragmentShader: WEDGE_FS, transparent: true, depthWrite: false, depthTest: true, side: T.DoubleSide,
+      uniforms: { ...this.U, uNow: { value: 0 }, uLife: { value: WEDGE.life }, uLift: { value: WEDGE.lift } } });
+    this.wMesh = new T.Mesh(g, this.wMat); this.wMesh.frustumCulled = false; this.wMesh.renderOrder = 4; this.sheetG.add(this.wMesh);
+    this.cA = new T.Color(LOOK.wedgeLight); this.cB = new T.Color(LOOK.wedgeDark); this.cEdge = new T.Color(LOOK.wedgeEdge);
   }
   syncWedges() {
-    const S = this.S, K = 6, core = sunRadius(S) * 0.98; let n = 0;
-    const push = (x, z, t, c) => { if (n >= this.wMax) return; this.wPos[n * 3] = x; this.wPos[n * 3 + 1] = 0; this.wPos[n * 3 + 2] = z; this.wT[n] = t; this.wC[n * 3] = c.r; this.wC[n * 3 + 1] = c.g; this.wC[n * 3 + 2] = c.b; n++; };
+    const S = this.S, K = 6, core = sunRadius(S) * 0.98, width = WEDGE.edgeWidth; let n = 0;
+    const push = (x, z, t, c, a) => { if (n >= this.wMax) return; this.wPos[n * 3] = x; this.wPos[n * 3 + 1] = 0; this.wPos[n * 3 + 2] = z; this.wT[n] = t; this.wC[n * 3] = c.r; this.wC[n * 3 + 1] = c.g; this.wC[n * 3 + 2] = c.b; this.wA[n] = a; n++; };
+    const line = (x0, z0, x1, z1, t, c, a) => {
+      const dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz) || 1, ox = -dz / L * width * 0.5, oz = dx / L * width * 0.5;
+      push(x0 + ox, z0 + oz, t, c, a); push(x0 - ox, z0 - oz, t, c, a); push(x1 + ox, z1 + oz, t, c, a);
+      push(x0 - ox, z0 - oz, t, c, a); push(x1 - ox, z1 - oz, t, c, a); push(x1 + ox, z1 + oz, t, c, a);
+    };
+    const edges = [];
     for (const w of S.wedges) {
-      const a = wedgeAlpha(S, w); if (a <= 0) continue;
-      const aT = S.t - (1 - a) * WEDGE.life;
-      const c = w.k % 2 ? this.cB : this.cA, p = w.pts; if (p.length < 2) continue; // light, then dark, of one hue
+      const fade = wedgeAlpha(S, w); if (fade <= 0) continue;
+      const aT = S.t - (1 - fade) * WEDGE.life;
+      const dark = !!(w.k % 2), c = dark ? this.cB : this.cA, fill = (dark ? WEDGE.alphaDark : WEDGE.alphaLight) * fade;
+      const p = w.pts; if (p.length < 2) continue; // light, then dark, of one hue
       const stride = p.length > 16 ? 2 : 1;
       for (let i = 0; i < p.length - 1; i += stride) {
         const a = p[i], b = p[Math.min(p.length - 1, i + stride)];
@@ -270,12 +289,17 @@ export class WellView {
         for (let k = 0; k < K; k++) {
           const s0 = k / K, s1 = (k + 1) / K, f = (s, r) => (core + (r - core) * Math.pow(s, 1.4)) / (r || 1);
           const a0 = f(s0, ra), a1 = f(s1, ra), b0 = f(s0, rb), b1 = f(s1, rb);
-          push(a.x * a0, a.z * a0, aT, c); push(b.x * b0, b.z * b0, aT, c); push(a.x * a1, a.z * a1, aT, c);
-          push(b.x * b0, b.z * b0, aT, c); push(b.x * b1, b.z * b1, aT, c); push(a.x * a1, a.z * a1, aT, c);
+          push(a.x * a0, a.z * a0, aT, c, fill); push(b.x * b0, b.z * b0, aT, c, fill); push(a.x * a1, a.z * a1, aT, c, fill);
+          push(b.x * b0, b.z * b0, aT, c, fill); push(b.x * b1, b.z * b1, aT, c, fill); push(a.x * a1, a.z * a1, aT, c, fill);
         }
       }
+      // 1.5 mm brighter lines on the two radial boundaries, drawn after the fill
+      const first = p[0], last = p[p.length - 1], eA = WEDGE.edgeAlpha * fade;
+      const inward = (q) => { const r = Math.hypot(q.x, q.z) || 1, s = core / r; return [q.x * s, q.z * s]; };
+      edges.push([inward(first), first, aT, eA], [inward(last), last, aT, eA]);
     }
-    const g = this.wG; g.attributes.position.needsUpdate = g.attributes.aT.needsUpdate = g.attributes.aColor.needsUpdate = true; g.setDrawRange(0, n);
+    for (const [[x0, z0], q, aT, eA] of edges) line(x0, z0, q.x, q.z, aT, this.cEdge, eA);
+    const g = this.wG; g.attributes.position.needsUpdate = g.attributes.aT.needsUpdate = g.attributes.aColor.needsUpdate = g.attributes.aA.needsUpdate = true; g.setDrawRange(0, n);
     this.wMat.uniforms.uNow.value = S.t;
   }
 
