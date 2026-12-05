@@ -1,5 +1,5 @@
 {
-  "note": "Everything is CC0, public domain or made here. No Fab/Megascans/Sketchfab content used. No paid assets or APIs. v1.1 additions are listed after the v1 entries. v1.2 additions are listed after the v1.1 entries. v1.3 additions are listed after the v1.2 entries. v1.5 additions are listed after the v1.4 entries. v1.6 additions are listed after the v1.5 entries. v1.7 additions are listed after the v1.6 entries. v1.8 additions are listed after the v1.7 entries. v1.8 Earth reuses the v1.7 CC0 ground, bark, rock, and cluster-atlas sources; the new distant clump impostors are graded bakes of the same procedural oak/maple typologies (made here) plus the same CC0 leaf cards. v1.8.1 additions are listed after the v1.8 entries. v1.8.1 adds a small earth_far cylindrical albedo (made here from the v1.8 olive tile) so far haze ships with COLOR_0 in 0..1; the clump impostors are the v1.8 bakes pushed about 10% further toward haze. v1.8.2 additions are listed after the v1.8.1 entries. v1.8.2 composites ambientCG Grass004/007 (CC0) blade normals into the earth_ground map and rebakes the clump impostors from the same typologies. Mars v1.3.1 reuses the v1.3 Mars ground and rock maps (no new textures). ISS v1.5 additions are listed after the v1.8.2 entries. ISS v1.5 hull and solar-array maps are made here; the sky reuses NASA SVS 3615 Blue Marble (public domain), already credited. ISS v1.5.1 additions are listed after the v1.5 entries. The v1.5.1 sky reuses NASA SVS 3615 Blue Marble (public domain), already credited. Array and radiator maps are made here.",
+  "note": "Everything is CC0, public domain or made here. No Fab/Megascans/Sketchfab content used. No paid assets or APIs. v1.1 additions are listed after the v1 entries. v1.2 additions are listed after the v1.1 entries. v1.3 additions are listed after the v1.2 entries. v1.5 additions are listed after the v1.4 entries. v1.6 additions are listed after the v1.5 entries. v1.7 additions are listed after the v1.6 entries. v1.8 additions are listed after the v1.7 entries. v1.8 Earth reuses the v1.7 CC0 ground, bark, rock, and cluster-atlas sources; the new distant clump impostors are graded bakes of the same procedural oak/maple typologies (made here) plus the same CC0 leaf cards. v1.8.1 additions are listed after the v1.8 entries. v1.8.1 adds a small earth_far cylindrical albedo (made here from the v1.8 olive tile) so far haze ships with COLOR_0 in 0..1; the clump impostors are the v1.8 bakes pushed about 10% further toward haze. v1.8.2 additions are listed after the v1.8.1 entries. v1.8.2 composites ambientCG Grass004/007 (CC0) blade normals into the earth_ground map and rebakes the clump impostors from the same typologies. Mars v1.3.1 reuses the v1.3 Mars ground and rock maps (no new textures). ISS v1.5 additions are listed after the v1.8.2 entries. ISS v1.5 hull and solar-array maps are made here; the sky reuses NASA SVS 3615 Blue Marble (public domain), already credited. ISS v1.5.1 additions are listed after the v1.5 entries. The v1.5.1 sky reuses NASA SVS 3615 Blue Marble (public domain), already credited. Array and radiator maps are made here. ISS v2.0 additions are listed after the v1.5.1 entries. The v2.0 station is the NASA 3D Resources International Space Station (ISS) (B), decimated here. The v2.0 sky reuses NASA SVS 3615 Blue Marble (public domain), already credited. EVA platform maps are made here.",
   "assets": [
     {
       "asset": "Kloofendal 48d Partly Cloudy (Pure Sky)",
@@ -519,6 +519,16 @@
       "license": "NASA / public domain (source map); projection made for this project",
       "type": "2048x1024 WebP environment map",
       "used_in": "iss v1.5.1 sky, window views, and earth-to-iss stills"
+    },
+    {
+      "asset": "International Space Station (ISS) (B)",
+      "id": "iss-b",
+      "source": "NASA 3D Resources",
+      "url": "https://science.nasa.gov/3d-resources/international-space-station-iss-b/",
+      "license": "NASA media (model courtesy NASA)",
+      "author": "NASA",
+      "type": "3D model, decimated and rematerialized for the v2.0 spacewalk",
+      "used_in": "iss v2.0 station mesh"
     }
   ]
 }

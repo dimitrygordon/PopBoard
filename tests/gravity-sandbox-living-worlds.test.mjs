@@ -12,10 +12,10 @@ const pub = new URL("../public/", import.meta.url);
 const read = (n) => readFileSync(new URL(n, pub), "utf8");
 const glbJson = (n) => { const b = readFileSync(new URL(n, pub)); return JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString()); };
 
-test("asset names: the v1.8.2 / v1.5 / v1.3.1 set is shipped, superseded files are gone", () => {
+test("asset names: the v1.8.2 / v1.5 / v1.3.1 / v2.0 set is shipped, superseded files are gone", () => {
   assert.equal(A.ENV_FILES.earth, "env_earth_v1_8_2_meshopt.glb"); assert.equal(A.SKY_FILES.earth, "env_earth_sky_v1_8_1.webp");
   assert.equal(A.ENV_FILES.jupiter, "env_jupiter_v1_5_meshopt.glb"); assert.equal(A.ENV_FILES.mars, "env_mars_v1_3_1_meshopt.glb");
-  assert.equal(A.ENV_FILES.iss, "env_iss_v1_5_1_meshopt.glb"); assert.equal(A.SKY_FILES.iss, "env_iss_sky_v1_5_1.webp"); assert.equal(A.ENV_FILES.moon, "env_moon_v1_1_meshopt.glb");
+  assert.equal(A.ENV_FILES.iss, "env_iss_v2_0_meshopt.glb"); assert.equal(A.SKY_FILES.iss, "env_iss_sky_v2_0.webp"); assert.equal(A.ENV_FILES.moon, "env_moon_v1_1_meshopt.glb");
   assert.deepEqual({ ...A.JUPITER_SKY }, { far: "env_jupiter_sky_far_v1_5.webp", mid: "env_jupiter_sky_mid_v1_5.webp", near: "env_jupiter_sky_near_v1_5.webp", flow: "env_jupiter_flow_v1_5.png" });
   assert.equal(A.SKY_FILES.jupiter, "env_jupiter_sky_v1_5.webp", "the single sky stays as the fallback");
   const wanted = [...Object.values(A.ENV_FILES), ...Object.values(A.SKY_FILES), ...Object.values(A.JUPITER_SKY)];
@@ -114,9 +114,14 @@ test("ISS sky drift is 3.9 deg/min, each half is clipped at X = 0, the veil inte
   assert.equal(ANIM.iss.skyDegPerMin, 3.9);
   const scene = read("gravity-sandbox/gs-scene.js");
   assert.match(scene, /ANIM\.iss\.skyDegPerMin/);
+  assert.match(scene, /issSky\.rotation\.x \+=/);
   assert.ok(!/dt \* \(4 \* Math\.PI/.test(scene), "old 4 deg/min is gone");
   assert.match(scene, /clipToHalf\(/);
   assert.match(scene, /if \(uClipSide \* vGsClipX < uClipInset\) discard;/);
+  assert.match(scene, /gsSkyUnder/);
+  assert.match(scene, /uCamX \* ix > 0\.0 && abs\(ix\) > 0\.05/);
+  assert.match(scene, /updateClipCamera/);
+  assert.match(read("gravity-sandbox/gs-main.js"), /updateClipCamera/);
   assert.match(scene, /clippingPlanes/);
   assert.equal(ANIM.clipInset, 0.005);
   assert.match(read("gravity-sandbox/gs-main.js"), /localClippingEnabled = true/);
@@ -220,7 +225,7 @@ test("Earth v1.8.2 COLOR_0 decodes to the wind contract, and earth_far is a tint
   assert.equal(leftTris, 42894); assert.equal(rightTris, 38275);  // visible env; each hidden collider_floor adds 256, which is how the 43,150 / 38,531 shipped totals are counted
 });
 
-test("Mars v1.3.1 overflows 30 m past X = 0, and ISS v1.5.1 keeps exterior out of the cabin and play area", () => {
+test("Mars v1.3.1 overflows 30 m past X = 0, and ISS v2.0 is a spacewalk with the station off the play area", () => {
   const mars = glbJson("gravity-sandbox/env/" + A.ENV_FILES.mars);
   assert.deepEqual(mars.materials.map((m) => m.name).sort(), ["mars_ground", "mars_rock"]);
   const posMax = (acc) => acc.max || [];
@@ -244,18 +249,34 @@ test("Mars v1.3.1 overflows 30 m past X = 0, and ISS v1.5.1 keeps exterior out o
   assert.ok(Math.abs(leftGroundMax - 30) < 0.05, "left ground overflows ~30 m past X = 0, got " + leftGroundMax);
   assert.ok(Math.abs(rightGroundMin + 30) < 0.05, "right ground overflows ~30 m past X = 0, got " + rightGroundMin);
   const iss = glbJson("gravity-sandbox/env/" + A.ENV_FILES.iss);
-  assert.deepEqual(iss.materials.map((m) => m.name).sort(), ["iss_array", "iss_glass_unlit", "iss_hull", "iss_light", "iss_panels", "iss_radiator", "iss_trim"]);
+  assert.deepEqual(iss.materials.map((m) => m.name).sort(), ["iss_array", "iss_eva", "iss_hull", "iss_radiator"]);
   const names = iss.nodes.map((n) => n.name).filter(Boolean);
-  for (const n of ["iss_right_hull", "iss_right_array", "iss_right_radiator", "iss_right_trim"]) assert.ok(names.includes(n), n);
-  assert.equal(statSync(new URL("gravity-sandbox/env/" + A.ENV_FILES.iss, pub)).size, 500896);
-  assert.equal(statSync(new URL("gravity-sandbox/env/" + A.SKY_FILES.iss, pub)).size, 40398);
+  for (const n of ["iss_right_hull", "iss_right_array", "iss_right_radiator", "iss_right_eva", "iss_left_eva"]) assert.ok(names.includes(n), n);
+  assert.equal(statSync(new URL("gravity-sandbox/env/" + A.ENV_FILES.iss, pub)).size, 1605424);
+  assert.equal(statSync(new URL("gravity-sandbox/env/" + A.SKY_FILES.iss, pub)).size, 61484);
   assert.equal(statSync(new URL("gravity-sandbox/env/" + A.ENV_FILES.mars, pub)).size, 3387684);
-  // new ISS mesh stays on the right of the seam (accessor mins, local = world for these nodes)
+  let issLeftTris = 0, issRightTris = 0, staMin = [Infinity, Infinity, Infinity], staMax = [-Infinity, -Infinity, -Infinity];
   for (const n of iss.nodes) {
-    if (!/iss_right_(hull|array|radiator|trim)/.test(n.name || "") || n.mesh == null) continue;
+    if (n.mesh == null || /collider|play_area|spawn/i.test(n.name || "")) continue;
     for (const pr of iss.meshes[n.mesh].primitives) {
-      const minX = iss.accessors[pr.attributes.POSITION].min[0];
-      assert.ok(minX >= -0.001, n.name + " min X " + minX);
+      const acc = pr.indices != null ? iss.accessors[pr.indices] : iss.accessors[pr.attributes.POSITION];
+      const tris = acc.count / 3;
+      if (/right/.test(n.name || "")) issRightTris += tris;
+      else if (/left/.test(n.name || "")) issLeftTris += tris;
+      const a = iss.accessors[pr.attributes.POSITION];
+      if (/iss_right_(hull|array|radiator)/.test(n.name || "")) {
+        for (let i = 0; i < 3; i++) { staMin[i] = Math.min(staMin[i], a.min[i]); staMax[i] = Math.max(staMax[i], a.max[i]); }
+        assert.ok(a.min[0] > 3, n.name + " station stays off the 4x4 play area, min X " + a.min[0]);
+      }
     }
   }
+  assert.equal(issLeftTris, 912); assert.equal(issRightTris, 37182);
+  assert.ok(Math.abs(staMin[0] - 100.207) < 0.05 && Math.abs(staMax[0] - 169.299) < 0.05, "station x " + staMin[0] + ".." + staMax[0]);
+  const scene = read("gravity-sandbox/gs-scene.js");
+  assert.match(scene, /iss: \[0\.3512, 0\.8029, -0\.4817\]/);
+  assert.match(scene, /ISS_EARTHSHINE/);
+  assert.match(scene, /0x8FB8DC/);
+  assert.match(scene, /fitIssShadowCamera/);
+  assert.match(scene, /issSky\.rotation\.x \+=/);
+  assert.ok(!/iss\.(rotation|position)\./.test(scene), "the station mesh is not rotated or moved");
 });

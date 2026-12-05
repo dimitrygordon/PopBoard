@@ -27,12 +27,14 @@ export const WORLD_LIGHT = Object.freeze({
   moon: { sun: 0xFFF8F0, fill: 0x121A2C, sky: 0x000000, horizon: 0x000000, sunI: 2.8, fillI: 0.12, hard: true },
   mars: { sun: 0xF3E2B8, fill: 0xB88858, sky: 0xC9A05C, horizon: 0xE3C48A, sunI: 1.5, fillI: 0.55, hard: false },
   jupiter: { sun: 0xF0E6CC, fill: 0x8A8274, sky: 0xB8B3A8, horizon: 0xC5B8A0, sunI: 0.9, fillI: 0.5, hard: false },
-  iss: { sun: 0xFFF8F0, fill: 0xE6EAF2, sky: 0x000000, horizon: 0x000000, sunI: 0.35, fillI: 1.0, hard: false },
+  iss: { sun: 0xFFF8F0, fill: 0x8FB8DC, sky: 0x000000, horizon: 0x000000, sunI: 2.6, fillI: 0.12, hard: true },
 });
-/** Angelo's env NOTES: unit vector toward the sun per world, and Leo's haze (fog) per world. ISS has lamps only. */
+/** Angelo's env NOTES: unit vector toward the sun per world, and Leo's haze (fog) per world. */
 // Key lights follow the painted sun in each sky (Earth, Moon, Mars, Jupiter). No extra disc is drawn on top.
-// ISS has no painted sun; the key stays at zenith and cabin fill does the lighting.
-export const SUN_DIR = Object.freeze({ earth: [0.2857, 0.742, -0.6065], moon: [-0.963, 0.242, -0.122], mars: [0.282, 0.407, 0.869], jupiter: [0.78, 0.5592, 0.2808], iss: [0, 1, 0] });   // Earth v1.8.1 sky (same pixels as v1.6) and Jupiter v1.3+ per sky_meta.json
+// ISS v2.0 spacewalk: key follows sky_meta sun_dir (not the old cabin zenith). Earthshine is a second, unshadowed fill from earth_centre_dir.
+export const SUN_DIR = Object.freeze({ earth: [0.2857, 0.742, -0.6065], moon: [-0.963, 0.242, -0.122], mars: [0.282, 0.407, 0.869], jupiter: [0.78, 0.5592, 0.2808], iss: [0.3512, 0.8029, -0.4817] });
+export const ISS_EARTHSHINE = Object.freeze({ dir: [0.2756, -0.9587, -0.0697], color: 0x8FB8DC, intensity: 0.85 });
+export const ISS_SHADOW = Object.freeze({ min: [-1.55, -0.34, -0.90], max: [2.58, 1.061, 0.90] });   // EVA platform and table, glTF metres, 0.15 m pad
 /** Earth as seen from the Moon (Angelo sky_meta): a fixed direction and 1.9 deg disk. Phase is lit from SUN_DIR.moon, not from the scene lights. */
 export const MOON_EARTH = Object.freeze({ dir: [0.3272, 0.2588, -0.9088], diamDeg: 1.9 });
 /** Phase of Earth as seen from the Moon: angle between the sun and Earth in the lunar sky, and the illuminated fraction.
@@ -48,8 +50,22 @@ export const HAZE = Object.freeze({ earth: { c: 0xBFD3E8, near: 150, far: 1400, 
 export const ENV_UNIFORMS = { uHead: { value: null }, uWallFade: { value: 0 } };
 /** Clip each half's env (and its sky) to its own side of X = 0 so a sliced cap face is never visible through the veil.
  *  Two paths: three.js clipping planes (needs renderer.localClippingEnabled) and a shader discard with a small inset, so a
- *  ShaderMaterial sky and a MeshStandardMaterial hillside both lose their cut face. */
+ *  ShaderMaterial sky and a MeshStandardMaterial hillside both lose their cut face.
+ *  Skies are vertical half-domes that also go below the floor. A camera on the other side of the seam, looking past
+ *  the deck, can see that under-sky through the floor gap: the flat orange wedge on Jupiter-to-Mars was the Mars sky
+ *  texture under y = 0. Only sky materials discard that, and only when the camera is clearly on the opposite half and
+ *  the view ray crosses y = 0 on the camera's side of the seam. That leaves this half's own below-horizon sky, and
+ *  the other half's under-sky as seen across the seam, alone. Terrain with y < 0 is not a sky and is not discarded.
+ *  Shared uCamX / uCamY are world position, updated per view. */
 let CLIP_PLANES = null;
+const CLIP_CAM_X = { value: 0 };
+const CLIP_CAM_Y = { value: 1.6 };
+export function updateClipCamera(cam) {
+  if (!cam || !cam.matrixWorld) return;
+  const e = cam.matrixWorld.elements;
+  CLIP_CAM_X.value = e[12];
+  CLIP_CAM_Y.value = e[13];
+}
 function clipPlanesFor(THREE) {
   if (CLIP_PLANES) return CLIP_PLANES;
   const i = ANIM.clipInset;
@@ -70,21 +86,23 @@ function patchClipHalf(m, side, THREE) {
     m.clipShadows = true;
     if (m.isShaderMaterial) m.clipping = true;
   }
-  m.userData.gsClipU = { uClipSide: { value: sign }, uClipInset: { value: inset } };
+  const skyUnder = !!m.userData.gsSkyUnder;
+  m.userData.gsClipU = { uClipSide: { value: sign }, uClipInset: { value: inset }, uCamX: CLIP_CAM_X, uCamY: CLIP_CAM_Y };
   const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey;
   const inject = (sh) => {
-    sh.uniforms.uClipSide = m.userData.gsClipU.uClipSide; sh.uniforms.uClipInset = m.userData.gsClipU.uClipInset;
+    sh.uniforms.uClipSide = m.userData.gsClipU.uClipSide; sh.uniforms.uClipInset = m.userData.gsClipU.uClipInset; sh.uniforms.uCamX = CLIP_CAM_X; sh.uniforms.uCamY = CLIP_CAM_Y;
     if (!sh.vertexShader.includes("vGsClipX")) {
-      sh.vertexShader = "varying float vGsClipX;\n" + sh.vertexShader;
-      if (sh.vertexShader.includes("#include <begin_vertex>")) sh.vertexShader = sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vGsClipX = (modelMatrix * vec4(transformed, 1.0)).x;");
-      else sh.vertexShader = sh.vertexShader.replace(/gl_Position\s*=\s*[^;]+;/, (stmt) => stmt + "\n vGsClipX = (modelMatrix * vec4(position, 1.0)).x;");
+      sh.vertexShader = "varying float vGsClipX;\nvarying float vGsClipY;\n" + sh.vertexShader;
+      if (sh.vertexShader.includes("#include <begin_vertex>")) sh.vertexShader = sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vGsClipX = (modelMatrix * vec4(transformed, 1.0)).x; vGsClipY = (modelMatrix * vec4(transformed, 1.0)).y;");
+      else sh.vertexShader = sh.vertexShader.replace(/gl_Position\s*=\s*[^;]+;/, (stmt) => stmt + "\n vGsClipX = (modelMatrix * vec4(position, 1.0)).x; vGsClipY = (modelMatrix * vec4(position, 1.0)).y;");
     }
     if (sh.vertexShader.includes("vGsClipX =") && !sh.fragmentShader.includes("uClipSide * vGsClipX")) {
-      sh.fragmentShader = "uniform float uClipSide; uniform float uClipInset; varying float vGsClipX;\n" + sh.fragmentShader.replace(/void\s+main\s*\(\s*\)\s*\{/, (stmt) => stmt + "\n if (uClipSide * vGsClipX < uClipInset) discard;");
+      const under = skyUnder ? "\n if (uClipSide * uCamX < -0.05 && vGsClipY < 0.0 && uCamY > 0.0) { float t = uCamY / (uCamY - vGsClipY); float ix = uCamX + t * (vGsClipX - uCamX); if (uCamX * ix > 0.0 && abs(ix) > 0.05) discard; }" : "";
+      sh.fragmentShader = "uniform float uClipSide; uniform float uClipInset; uniform float uCamX; uniform float uCamY; varying float vGsClipX; varying float vGsClipY;\n" + sh.fragmentShader.replace(/void\s+main\s*\(\s*\)\s*\{/, (stmt) => stmt + "\n if (uClipSide * vGsClipX < uClipInset) discard;" + under);
     }
   };
   m.onBeforeCompile = (sh, r) => { if (prev) prev(sh, r); inject(sh); };
-  m.customProgramCacheKey = () => "gsclip|" + sign + "|" + (prevKey && prevKey !== Object.getPrototypeOf(m).customProgramCacheKey ? prevKey.call(m) : "");
+  m.customProgramCacheKey = () => "gsclip3|" + sign + "|" + (skyUnder ? "s" : "") + "|" + (prevKey && prevKey !== Object.getPrototypeOf(m).customProgramCacheKey ? prevKey.call(m) : "");
   m.needsUpdate = true; return m;
 }
 /** Drop triangles that lie entirely on the far side of X = 0 (the cap face of a sliced env). Shared GLB geometry is cloned first. */
@@ -216,6 +234,7 @@ function skyHalfGeometry(THREE, side, r = 2500) {
 /** Jupiter's living sky: one half sphere, one ShaderMaterial, one pass over far, mid, near and the flow map (gs-anim.js). */
 function jupiterSkyHalf(THREE, side, layers) {
   const mat = createJupiterSkyMaterial(THREE, layers, { uT: ANIM_UNIFORMS.uSkyT });
+  mat.userData.gsSkyUnder = true;
   const m = new THREE.Mesh(skyHalfGeometry(THREE, side), mat);
   m.onBeforeRender = () => { mat.uniforms.uOpacity.value = mat.opacity; };   // the cross-fade drives opacity; ShaderMaterial does not read it itself
   m.scale.z = -1; m.renderOrder = -10; m.frustumCulled = false; m.name = "jupiter_sky"; return m;
@@ -224,8 +243,10 @@ function skyHalf(THREE, side, tex, r = 2500) {
   const phiStart = side === "left" ? -Math.PI / 2 : Math.PI / 2;
   const geo = skyHalfGeometry(THREE, side, r);
   tex.wrapS = THREE.RepeatWrapping; tex.mapping = THREE.UVMapping;
-  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, fog: false, depthWrite: false, toneMapped: false }));
-  m.scale.z = -1; m.renderOrder = -10; m.frustumCulled = false; return m;
+  const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, fog: false, depthWrite: false, toneMapped: false });
+  mat.userData.gsSkyUnder = true;
+  const m = new THREE.Mesh(geo, mat);
+  m.scale.z = -1; m.renderOrder = -10; m.frustumCulled = false; m.name = "sky"; return m;
 }
 
 /** Tight Moon ortho frustum: this half of the table plus the ground reach of its (and the legs') shadows
@@ -262,17 +283,50 @@ export function fitMoonShadowCamera(THREE, light, side, sun) {
   cam.updateProjectionMatrix();
 }
 
-/** Key + fill for a world, the key aimed along Angelo's sun direction (the Moon key casts the one hard shadow per half). */
+/** Key + fill for a world, the key aimed along Angelo's sun direction. The Moon and ISS keys each cast one 2048 PCF-soft map per half. */
+export function fitIssShadowCamera(THREE, light, side, sun) {
+  const s = side === "left" ? -1 : 1, box = ISS_SHADOW;
+  const xmin = s < 0 ? box.min[0] : 0, xmax = s < 0 ? 0 : box.max[0];
+  const target = new THREE.Vector3((xmin + xmax) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2);
+  light.target.position.copy(target);
+  light.position.copy(target).add(new THREE.Vector3(sun[0] * 25, sun[1] * 25, sun[2] * 25));
+  light.target.updateMatrixWorld(true); light.updateMatrixWorld(true);
+  const pts = [];
+  for (const x of [xmin, xmax]) for (const y of [box.min[1], box.max[1]]) for (const z of [box.min[2], box.max[2]]) pts.push(new THREE.Vector3(x, y, z));
+  const dummy = new THREE.PerspectiveCamera(); dummy.position.copy(light.position); dummy.up.set(0, 1, 0); dummy.lookAt(target); dummy.updateMatrixWorld(true);
+  const view = new THREE.Matrix4().copy(dummy.matrixWorld).invert();
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  const v = new THREE.Vector3();
+  for (const p of pts) {
+    v.copy(p).applyMatrix4(view);
+    if (v.x < minX) minX = v.x; if (v.x > maxX) maxX = v.x;
+    if (v.y < minY) minY = v.y; if (v.y > maxY) maxY = v.y;
+    if (v.z < minZ) minZ = v.z; if (v.z > maxZ) maxZ = v.z;
+  }
+  const pad = 0.05;
+  const cam = light.shadow.camera;
+  cam.left = minX - pad; cam.right = maxX + pad; cam.top = maxY + pad; cam.bottom = minY - pad;
+  cam.near = Math.max(0.5, -maxZ - pad); cam.far = Math.max(cam.near + 1, -minZ + pad);
+  cam.updateProjectionMatrix();
+}
 function addWorldLights(THREE, g, side, world) {
   const L = WORLD_LIGHT[world], s = side === "left" ? -1 : 1, d = SUN_DIR[world];
   const key = new THREE.DirectionalLight(L.sun, L.sunI); key.position.set(d[0] * 25, d[1] * 25, d[2] * 25); key.userData.baseIntensity = L.sunI; key.userData.side = side; g.add(key);
   key.target.position.set(s * 0.7, 0.9, 0); key.position.add(key.target.position); g.add(key.target);
   if (L.hard) {
-    // Moon only: one 2048 PCF-soft map per half. Frustum is this half of the table plus the ~4 m 14-degree leg shadows.
     key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02; key.shadow.camera.userData.side = side;
-    fitMoonShadowCamera(THREE, key, side, d);
+    if (world === "iss") fitIssShadowCamera(THREE, key, side, d);
+    else fitMoonShadowCamera(THREE, key, side, d);
   }
   const fill = new THREE.HemisphereLight(L.fill, new THREE.Color(L.fill).multiplyScalar(0.4), L.fillI); fill.userData.baseIntensity = L.fillI; fill.userData.side = side; g.add(fill);
+  if (world === "iss") {
+    const e = ISS_EARTHSHINE;
+    const shine = new THREE.DirectionalLight(e.color, e.intensity);
+    shine.position.set(e.dir[0] * 25, e.dir[1] * 25, e.dir[2] * 25);
+    shine.userData.baseIntensity = e.intensity; shine.userData.side = side;
+    shine.target.position.set(s * 0.7, 0.9, 0); shine.position.add(shine.target.position);
+    g.add(shine); g.add(shine.target);
+  }
 }
 export const BORDER_STYLES = Object.freeze(["aurora", "lattice", "frost"]);
 const DEPTH = ROOM.depthFront + ROOM.depthBack, ZMID = (ROOM.depthBack - ROOM.depthFront) / 2;
@@ -721,7 +775,7 @@ export class SandboxView {
       });
       const g = new T.Group(); g.name = side + ":" + world + ":env"; g.userData.env = true; g.add(root);
       if (layers) g.add(jupiterSkyHalf(T, side, layers));
-      else if (sky) { const dome = skyHalf(T, side, side === "right" ? sky.clone() : sky); g.add(dome); if (world === "iss") g.userData.issSky = dome; }
+      else if (sky) { const dome = skyHalf(T, side, side === "right" ? sky.clone() : sky); dome.name = world + "_sky"; g.add(dome); if (world === "iss") g.userData.issSky = dome; }
       addWorldLights(T, g, side, world);
       const proc = this.worlds[side][world]; (this.proc ||= { left: {}, right: {} })[side][world] = proc;
       const on = this.S.worlds[side] === world ? (this.fade[side].to === world ? this.fade[side].k : 0) : 0;
@@ -784,7 +838,7 @@ export class SandboxView {
         if (f.k >= 1 && f.from) { const gone = f.from; f.from = null; this.disposeEnv(gone); } }
       for (const ic of this.icons[side]) { const on = ic.world === want; ic.plate.position.z = on ? 0.012 : 0; ic.ring.visible = on; }
       const j = this.worlds[side].jupiter; if (j.visible && !this.calm && j.userData.clouds) j.userData.clouds.material.map.offset.y += dt * 0.004;
-      const iss = this.worlds[side].iss; if (iss.visible && iss.userData.issSky) iss.userData.issSky.rotation.x += dt * (ANIM.iss.skyDegPerMin * Math.PI / 180) / 60;   // Earth turns past the window
+      const iss = this.worlds[side].iss; if (iss.visible && iss.userData.issSky) iss.userData.issSky.rotation.x += dt * (ANIM.iss.skyDegPerMin * Math.PI / 180) / 60;   // sky plate only; the station mesh stays still
       const wt = iss.userData.winTex;
       if (wt && iss.visible) { wt.userData.acc = (wt.userData.acc || 0) + dt; if (wt.userData.acc > 0.25) { wt.userData.off += (this.calm ? 0.0008 : 0.003) * wt.userData.acc; wt.userData.draw(wt.userData.off); wt.userData.acc = 0; } }
     }

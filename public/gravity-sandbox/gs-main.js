@@ -7,7 +7,7 @@ import { XRInput } from "../night-sky/ns-input.js";
 import { WORLD_ORDER } from "./gs-config.js";
 import { parseState, serializeState } from "./gs-state.js";
 import { createSandbox, step, grab, moveHeld, release, setWorld, cycleWorld, fireRig, resetRig, resetAll, setPaused, objectById, SIDES } from "./gs-sim.js";
-import { SandboxView, drawResetGlyph, ENV_UNIFORMS, initLightMask, updateLightMask } from "./gs-scene.js";
+import { SandboxView, drawResetGlyph, ENV_UNIFORMS, initLightMask, updateLightMask, updateClipCamera } from "./gs-scene.js";
 import { WORLD_ICON, TOOL_ICON, iconMarkup } from "./gs-icons.js";
 import { isLowEnd } from "./gs-anim.js";
 import { WORLD_NAMES, UI } from "./gs-strings.js";
@@ -254,14 +254,14 @@ function frame(now) {
   view.ribbonScale = presenting || xrSim ? 2 : 1;   // headset: twice Leo's widths, same ratios
   if (presenting && !view.switchersOn) { view.setSwitchersVisible(true); view.switchersOn = true; } else if (!presenting && view.switchersOn) { view.switchersOn = false; resize(); }
   if (presenting) xrFrame(); else if (xrSim) simHead(); else flatCamera(dt);
-  // ISS: in the headset, a wall section near the head dithers away so stepping into a rack face is not jarring
-  ENV_UNIFORMS.uWallFade.value = presenting ? 1 : 0;
+  // Cabin wall dither (uWallFade) stays off: ISS v2.0 is a spacewalk, not a rack-lined cabin.
+  ENV_UNIFORMS.uWallFade.value = 0;
   if (presenting && ENV_UNIFORMS.uHead.value) renderer.xr.getCamera().getWorldPosition(ENV_UNIFORMS.uHead.value);
   if (xin) xin.update(dt);
   step(S, dt);
   view.update(dt, presenting ? Object.fromEntries(hands.filter((h) => h.obj).map((h) => [h.obj, true])) : {});
   updateLightMask(scene);
-  if (xrSim && !presenting && !xrMono) renderStereo(); else renderer.render(scene, camera);
+  if (xrSim && !presenting && !xrMono) renderStereo(); else { updateClipCamera(camera); renderer.render(scene, camera); }
   window.__gs.frames++;
 }
 const stereo = new THREE.StereoCamera(); stereo.eyeSep = 0.064;
@@ -272,8 +272,8 @@ function simHead() {
 function renderStereo() {
   stereo.update(camera); const w = layout.w, h = layout.h;
   renderer.setScissorTest(true);
-  renderer.setScissor(0, 0, w / 2, h); renderer.setViewport(0, 0, w / 2, h); renderer.render(scene, stereo.cameraL);
-  renderer.setScissor(w / 2, 0, w / 2, h); renderer.setViewport(w / 2, 0, w / 2, h); renderer.render(scene, stereo.cameraR);
+  renderer.setScissor(0, 0, w / 2, h); renderer.setViewport(0, 0, w / 2, h); updateClipCamera(stereo.cameraL); renderer.render(scene, stereo.cameraL);
+  renderer.setScissor(w / 2, 0, w / 2, h); renderer.setViewport(w / 2, 0, w / 2, h); updateClipCamera(stereo.cameraR); renderer.render(scene, stereo.cameraR);
   renderer.setScissorTest(false); renderer.setViewport(0, 0, w, h);
 }
 if (statusEl) statusEl.hidden = true;
