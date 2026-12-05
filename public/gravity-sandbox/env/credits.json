@@ -1,5 +1,5 @@
 {
-  "note": "Everything is CC0, public domain or made here. No Fab/Megascans/Sketchfab content used. No paid assets or APIs. v1.1 additions are listed after the v1 entries. v1.2 additions are listed after the v1.1 entries. v1.3 additions are listed after the v1.2 entries. v1.5 additions are listed after the v1.4 entries. v1.6 additions are listed after the v1.5 entries. v1.7 additions are listed after the v1.6 entries. v1.8 additions are listed after the v1.7 entries. v1.8 Earth reuses the v1.7 CC0 ground, bark, rock, and cluster-atlas sources; the new distant clump impostors are graded bakes of the same procedural oak/maple typologies (made here) plus the same CC0 leaf cards. v1.8.1 additions are listed after the v1.8 entries. v1.8.1 adds a small earth_far cylindrical albedo (made here from the v1.8 olive tile) so far haze ships with COLOR_0 in 0..1; the clump impostors are the v1.8 bakes pushed about 10% further toward haze. v1.8.2 additions are listed after the v1.8.1 entries. v1.8.2 composites ambientCG Grass004/007 (CC0) blade normals into the earth_ground map and rebakes the clump impostors from the same typologies. Mars v1.3.1 reuses the v1.3 Mars ground and rock maps (no new textures). ISS v1.5 additions are listed after the v1.8.2 entries. ISS v1.5 hull and solar-array maps are made here; the sky reuses NASA SVS 3615 Blue Marble (public domain), already credited.",
+  "note": "Everything is CC0, public domain or made here. No Fab/Megascans/Sketchfab content used. No paid assets or APIs. v1.1 additions are listed after the v1 entries. v1.2 additions are listed after the v1.1 entries. v1.3 additions are listed after the v1.2 entries. v1.5 additions are listed after the v1.4 entries. v1.6 additions are listed after the v1.5 entries. v1.7 additions are listed after the v1.6 entries. v1.8 additions are listed after the v1.7 entries. v1.8 Earth reuses the v1.7 CC0 ground, bark, rock, and cluster-atlas sources; the new distant clump impostors are graded bakes of the same procedural oak/maple typologies (made here) plus the same CC0 leaf cards. v1.8.1 additions are listed after the v1.8 entries. v1.8.1 adds a small earth_far cylindrical albedo (made here from the v1.8 olive tile) so far haze ships with COLOR_0 in 0..1; the clump impostors are the v1.8 bakes pushed about 10% further toward haze. v1.8.2 additions are listed after the v1.8.1 entries. v1.8.2 composites ambientCG Grass004/007 (CC0) blade normals into the earth_ground map and rebakes the clump impostors from the same typologies. Mars v1.3.1 reuses the v1.3 Mars ground and rock maps (no new textures). ISS v1.5 additions are listed after the v1.8.2 entries. ISS v1.5 hull and solar-array maps are made here; the sky reuses NASA SVS 3615 Blue Marble (public domain), already credited. ISS v1.5.1 additions are listed after the v1.5 entries. The v1.5.1 sky reuses NASA SVS 3615 Blue Marble (public domain), already credited. Array and radiator maps are made here.",
   "assets": [
     {
       "asset": "Kloofendal 48d Partly Cloudy (Pure Sky)",
@@ -498,6 +498,27 @@
       "license": "NASA / public domain (source map); projection made for this project",
       "type": "2048x1024 WebP environment map",
       "used_in": "iss v1.5 sky and window views"
+    },
+    {
+      "asset": "ISS v1.5.1 solar-array cells (made here)",
+      "source": "Procedural deep blue-black photovoltaic grid with gold frames and silver bus bars, authored for this project.",
+      "license": "made for this project",
+      "type": "1024 albedo, normal, and ORM on iss_array",
+      "used_in": "iss v1.5.1 solar wings"
+    },
+    {
+      "asset": "ISS v1.5.1 radiator panel (made here)",
+      "source": "Procedural white radiator with dark channels, authored for this project.",
+      "license": "made for this project",
+      "type": "512 albedo, normal, and ORM on iss_radiator",
+      "used_in": "iss v1.5.1 radiator panels"
+    },
+    {
+      "asset": "ISS v1.5.1 sky, larger/higher Earth limb (NASA SVS 3615, already credited)",
+      "source": "Same Blue Marble Next Generation plate, rendered at 120 km with tilt toward +X and the window azimuth so Earth fills more of an Earth-to-ISS view. No stars.",
+      "license": "NASA / public domain (source map); projection made for this project",
+      "type": "2048x1024 WebP environment map",
+      "used_in": "iss v1.5.1 sky, window views, and earth-to-iss stills"
     }
   ]
 }

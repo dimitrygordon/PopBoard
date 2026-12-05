@@ -187,8 +187,8 @@ test("Angelo v2.1: table 0.911, rig mount 0.900 with balls 0.175 past the edge, 
   assert.deepEqual(a.restA, [1.03 - 0.06, 1, ROOM.tableFarZ - 0.175]);
   assert.deepEqual(a.restB, [1.03 + 0.06, 1, ROOM.tableFarZ - 0.175]);
   assert.equal(G.trayYaw("right", "hammer"), Math.PI / 2); assert.equal(G.trayYaw("left", "hammer"), -Math.PI / 2);
-  assert.match(A.ENV_FILES.earth, /v1_8_2_meshopt/); assert.match(A.SKY_FILES.earth, /v1_8_1/); assert.match(A.ENV_FILES.moon, /v1_1_meshopt/); assert.match(A.SKY_FILES.mars, /v1_1/); assert.match(A.SKY_FILES.iss, /v1_5/);
-  assert.match(A.ENV_FILES.mars, /v1_3_1_meshopt/); assert.match(A.ENV_FILES.iss, /v1_5_meshopt/); assert.match(A.ENV_FILES.jupiter, /v1_5_meshopt/);
+  assert.match(A.ENV_FILES.earth, /v1_8_2_meshopt/); assert.match(A.SKY_FILES.earth, /v1_8_1/); assert.match(A.ENV_FILES.moon, /v1_1_meshopt/); assert.match(A.SKY_FILES.mars, /v1_1/); assert.match(A.SKY_FILES.iss, /v1_5_1/);
+  assert.match(A.ENV_FILES.mars, /v1_3_1_meshopt/); assert.match(A.ENV_FILES.iss, /v1_5_1_meshopt/); assert.match(A.ENV_FILES.jupiter, /v1_5_meshopt/);
   assert.match(read("gravity-sandbox/gs-assets.js"), /alphaToCoverage = true/);
   assert.ok(!/env_earth_v1_1_meshopt\.glb|env_earth_meshopt\.glb/.test(FILES.filter((f)=>f.endsWith(".glb")).join("\n")), "old Earth env GLBs are not shipped");
 });
