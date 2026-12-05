@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { parseState, serializeState, DEFAULTS } from "../public/gravity-well/gw-state.js";
 import { studentStrings, auditStrings, BODY_NAMES, SUN_NAMES, UI } from "../public/gravity-well/gw-strings.js";
-import { SHEET, SUNS, SUN_ORDER, MARBLES, MARBLE_ORDER, LIMITS, LAYOUT, SHIPPED, ASSET_FILES, TRAIL_TINT, trailTint, WEDGE, LABEL_GAP, SHIPPED_RADIUS, TEXTURE_FILES, SHIPPED_TEXTURES, TRAIL } from "../public/gravity-well/gw-config.js";
+import { SHEET, SUNS, SUN_ORDER, MARBLES, MARBLE_ORDER, LIMITS, LAYOUT, SHIPPED, ASSET_FILES, TRAIL_TINT, trailTint, WEDGE, LABEL_GAP, LABEL_NEAR, LABEL_FADE, SHIPPED_RADIUS, TEXTURE_FILES, SHIPPED_TEXTURES, TRAIL } from "../public/gravity-well/gw-config.js";
 import * as P from "../public/gravity-well/gw-physics.js";
 
 const pub = new URL("../public/", import.meta.url);
@@ -163,6 +163,8 @@ test("shipped models are meshopt only, under the texture budget, and have no hea
   assert.match(read("gravity-well/gw-scene.js"), /forceUniformScale/);
   assert.match(read("gravity-well/gw-scene.js"), /LABEL_GAP/);
   assert.equal(LABEL_GAP, 0.008);
+  assert.equal(LABEL_NEAR, 0.12); assert.equal(LABEL_FADE, 0.12);
+  assert.match(read("gravity-well/gw-scene.js"), /syncTrayLabels/); assert.match(read("gravity-well/gw-scene.js"), /LABEL_NEAR/);
 });
 
 test("Law 2: eight equal-time Kepler wedges of one period; unbound flights get no pie", () => {

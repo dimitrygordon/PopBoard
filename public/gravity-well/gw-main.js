@@ -67,7 +67,7 @@ function act(id) {
 function launch(body, x, z, vx, vz) { const m = P.spawnHeld(S, body, x, z); if (!m) return null; P.release(S, m.id, 0, 0); m.vx = vx; m.vz = vz; return m.id; }
 /** Review hook: run the sim forward (e.g. to let trails form for a still) in fixed frames. */
 function advance(sec, fps = 60) { const n = Math.round(sec * fps); for (let i = 0; i < n; i++) P.step(S, 1 / fps); S.events.length = 0; }
-window.__gw = { S, P, act, view, camera, renderer, launch, advance, frames: 0, assetsReady: false, stats: sceneStats };
+window.__gw = { S, P, act, view, camera, renderer, launch, advance, frames: 0, assetsReady: false, stats: sceneStats, nearPoints: [] };
 view.loadShipped().then(() => {
   if (view.starMap) {
     scene.background = view.starMap;
@@ -155,12 +155,20 @@ canvas.addEventListener("pointerdown", (e) => {
   if (!hit && onSheet) { const m = P.spawnHeld(S, P.nextBody(S), sp.x, sp.z); if (m) { holdMarble(m.id, e); return; } }
   drag = { id: e.pointerId, kind: "look", x: e.clientX, y: e.clientY, yaw: look.yaw, pitch: look.pitch };
 });
+let hover = null;
+function updateHover(e) {
+  if ((renderer && renderer.xr.isPresenting) || drag) { hover = null; return; }
+  const hit = pickAt(e);
+  hover = (hit && hit.trayBody) ? { trayBody: hit.trayBody } : null;
+}
 canvas.addEventListener("pointermove", (e) => {
+  updateHover(e);
   if (!drag || drag.id !== e.pointerId) return;
   if (drag.kind === "look") { look.yaw = drag.yaw - (e.clientX - drag.x) * 0.005; look.pitch = Math.max(0.15, Math.min(1.35, drag.pitch + (e.clientY - drag.y) * 0.004)); return; }
   if (drag.kind === "sun") { P.nudgeSun(S, (e.clientY - drag.y) * 0.004); drag.y = e.clientY; return; }
   if (drag.kind === "marble") { const p = sheetPoint(e); if (p) { P.moveHeld(S, drag.m, p.x, p.z); sample(p); } }
 });
+canvas.addEventListener("pointerleave", () => { if (!drag) hover = null; });
 function endDrag(e) {
   if (!drag || drag.id !== e.pointerId) return;
   if (drag.kind === "marble") {
@@ -283,7 +291,10 @@ function frame(now) {
   P.step(S, dt);
   for (const ev of S.events.splice(0)) if (ev.type === "chime" && ev.freq > 0 && Number.isFinite(ev.freq)) chimes.play(ev.freq, ev.x / SHEET.radius, 1);
   const cam = (presenting && renderer.xr.getCamera) ? renderer.xr.getCamera() : camera;
-  view.update(dt, { held, sunLift: lift, wide: presenting || xrSim, camera: cam });
+  const near = [];
+  if (presenting) for (const H of hands) { if (xin && xin.ctrl[H.i] && xin.ctrl[H.i].source) near.push(H.pos); }
+  if (Array.isArray(window.__gw.nearPoints)) for (const q of window.__gw.nearPoints) if (q) near.push(q);
+  view.update(dt, { held, sunLift: lift, wide: presenting || xrSim, camera: cam, hover, near });
   if (xrSim && !presenting && !xrMono) {
     stereo.update(camera); const w = layout.w, h = layout.h; renderer.setScissorTest(true);
     renderer.setScissor(0, 0, w / 2, h); renderer.setViewport(0, 0, w / 2, h); renderer.render(scene, stereo.cameraL);

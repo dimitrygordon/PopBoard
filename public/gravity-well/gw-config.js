@@ -81,6 +81,9 @@ export const TRAIL = Object.freeze({
 });
 /** Glow wedges (Law 2): a fan from the sun to the marble for every fixed slice of time, alternating two tones. */
 export const LABEL_GAP = 0.008;  // m: name labels sit this far above the top of a sphere (suns and marbles share it)
+/** Tray (and any colliding stand) labels: show when a hand or pointer is this close, and fade in/out this quickly. */
+export const LABEL_NEAR = 0.12;   // m: about 12 cm
+export const LABEL_FADE = 0.12;   // s: quick fade in and out
 /** Shipped marble radii from Angelo's extras.radius_m, used for seating when the GLB is in SHIPPED. Contract sizes stay in MARBLES. */
 export const SHIPPED_RADIUS = Object.freeze({
   pluto: 0.007, moon: 0.008, mercury: 0.009, mars: 0.011,
@@ -140,9 +143,9 @@ export const SHEET_LOOK = Object.freeze({
 });
 /** Leo r2 sun look. Limb exponent k = 1.6 is the starting value (baked into Angelo's emissive maps for shipped suns). */
 export const SUN_LOOK = Object.freeze({
-  light:  { center: 0xff6a3d, limb: 0xb8330f, u1: 0.62, u2: 0.10, k: 1.6, gran: 34,  granAmp: 0.26, glow: 0xff8a5a, glowOpacity: 0.82, corona: 0.50, coronaDefault: false, shell: 1.28, shellPeak: 0.48  },
-  medium: { center: 0xffd35a, limb: 0xe0a02a, u1: 0.50, u2: 0.10, k: 1.6, gran: 80,  granAmp: 0.14, glow: 0xffe39a, glowOpacity: 0.68, corona: 0.55, coronaDefault: false, shell: 1.28, shellPeak: 0.48  },
-  heavy:  { center: 0xf4f7ff, limb: 0xd2daec, u1: 0.38, u2: 0.08, k: 1.6, gran: 150, granAmp: 0.05, glow: 0xf7f9ff, glowOpacity: 0.70, corona: 0.25, coronaDefault: false, shell: 1.28, shellPeak: 0.45  },
+  light:  { center: 0xff6a3d, limb: 0xb8330f, u1: 0.62, u2: 0.10, k: 1.6, gran: 34,  granAmp: 0.26, glow: 0xff8a5a, glowOpacity: 0.82, corona: 0.50, coronaDefault: false, shell: 1.28 },
+  medium: { center: 0xffd35a, limb: 0xe0a02a, u1: 0.50, u2: 0.10, k: 1.6, gran: 80,  granAmp: 0.14, glow: 0xffe39a, glowOpacity: 0.68, corona: 0.55, coronaDefault: false, shell: 1.28 },
+  heavy:  { center: 0xf4f7ff, limb: 0xd2daec, u1: 0.38, u2: 0.08, k: 1.6, gran: 150, granAmp: 0.05, glow: 0xf7f9ff, glowOpacity: 0.70, corona: 0.25, coronaDefault: false, shell: 1.28 },
 });
 /** Albedo/emissive fill so the night sides of marbles do not read as black holes. */
 export const MARBLE_FILL = 0.08;

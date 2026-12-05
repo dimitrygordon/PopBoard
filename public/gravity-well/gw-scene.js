@@ -1,7 +1,7 @@
 // Gravity Well Sandbox VR: the three.js view. Reads the sim (gw-physics.js) and draws it; never changes physics.
 // The sheet's height is the same scaled -1/r as sheetHeight() in gw-physics.js, computed in the vertex shader, so the
 // sheet, the trails and the wedges all sink together when the sun changes. Placeholders follow asset_formats.md.
-import { SHEET, SUNS, SUN_ORDER, MARBLES, TRAIL, WEDGE, LAYOUT, LOOK, LABEL_GAP, SHIPPED_LAYOUT, SHIPPED_RADIUS, SHEET_LOOK, ENV_LOOK, SUN_LOOK, MARBLE_FILL, marbleSpec, trailTint, trailTubeRadius } from "./gw-config.js";
+import { SHEET, SUNS, SUN_ORDER, MARBLES, TRAIL, WEDGE, LAYOUT, LOOK, LABEL_GAP, LABEL_NEAR, LABEL_FADE, SHIPPED_LAYOUT, SHIPPED_RADIUS, SHEET_LOOK, ENV_LOOK, SUN_LOOK, MARBLE_FILL, marbleSpec, trailTint, trailTubeRadius } from "./gw-config.js";
 import { sheetHeight, sunRadius, wedgeAlpha } from "./gw-physics.js";
 import { planetCanvas, ringCanvas, sunCanvas, glowCanvas, labelCanvas } from "./gw-textures.js";
 import { BODY_NAMES, SUN_NAMES } from "./gw-strings.js";
@@ -126,22 +126,26 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-/** Back-face fresnel glow shell: bright at the limb, fading toward the center. Stays centered from every angle. */
-const GLOW_SHELL_VS = /* glsl */`varying vec3 vN; varying vec3 vV;
+/** Back-face glow shell: full glow where the inner limb meets the disc, falling off smoothly outward. */
+const GLOW_SHELL_VS = /* glsl */`precision highp float;
+varying highp vec3 vViewPos; varying highp vec3 vCenterView;
 void main() {
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
-  vN = -normalize(normalMatrix * normal);
-  vV = normalize(-mv.xyz);
-  gl_Position = projectionMatrix * mv;
+  vViewPos = (modelViewMatrix * vec4(position, 1.0)).xyz;
+  vCenterView = (modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+  gl_Position = projectionMatrix * vec4(vViewPos, 1.0);
 }`;
-const GLOW_SHELL_FS = /* glsl */`uniform vec3 uColor; uniform float uGain, uPeak;
-varying vec3 vN; varying vec3 vV;
+const GLOW_SHELL_FS = /* glsl */`precision highp float;
+uniform vec3 uColor; uniform float uGain, uInner;
+varying highp vec3 vViewPos; varying highp vec3 vCenterView;
 void main() {
-  float mu = clamp(dot(normalize(vN), normalize(vV)), 0.0, 1.0);
-  float t = 1.0 - mu;
-  // 0 at the disc center and at the shell silhouette, peaking just outside the star's limb so the edge never reads as a hard bubble.
-  float a = smoothstep(0.0, uPeak, t) * (1.0 - smoothstep(uPeak, 1.0, t)) * uGain;
-  gl_FragColor = vec4(uColor, a);
+  vec3 P = vViewPos, C = vCenterView;
+  float Rs = max(length(P - C), 1e-5);
+  float plen = max(length(P), 1e-5);
+  // impact parameter of the camera ray, in units of the shell radius (0 at the core, 1 at the silhouette)
+  float b = clamp(length(cross(P, C)) / (plen * Rs), 0.0, 1.0);
+  // full glow at the disc edge (b = R/Rs = uInner), smoothstep to 0 at the outer silhouette; no gap, no dither
+  float a = uGain * (1.0 - smoothstep(uInner, 1.0, b));
+  gl_FragColor = vec4(uColor * a, a);
   #include <colorspace_fragment>
 }`;
 
@@ -204,6 +208,12 @@ export class WellView {
   label(text, h = 0.024) {
     h *= this.opts.labelScale || 1; const T = this.T, L = labelCanvas(text), m = new T.SpriteMaterial({ map: this.tex(L.canvas), transparent: true, depthWrite: false, depthTest: true });
     const s = new T.Sprite(m); s.scale.set(h * L.aspect, h, 1); s.renderOrder = 6; s.userData.isLabel = true; s.raycast = () => {}; s.center.set(0.5, 0); return s;
+  }
+  /** A tray-slot name: hidden until a hand, pointer, or grab comes near, then a quick fade. */
+  trayLabel(text, y) {
+    const lab = this.label(text, 0.019);
+    lab.position.set(0, y, 0); lab.material.opacity = 0; lab.visible = false; lab.userData.fade = 0;
+    return lab;
   }
   pick(obj, data) { obj.userData.pick = data; this.pickables.push(obj); return obj; }
   /** The pick data of a raycast hit (walks up to the object that carries it). */
@@ -302,11 +312,11 @@ export class WellView {
     const mat = new T.ShaderMaterial({
       vertexShader: GLOW_SHELL_VS, fragmentShader: GLOW_SHELL_FS, toneMapped: false,
       transparent: true, depthTest: true, depthWrite: false, side: T.BackSide,
-      blending: T.AdditiveBlending,
+      blending: T.AdditiveBlending, premultipliedAlpha: true,
       uniforms: {
         uColor: { value: new T.Color(look.glow) },
         uGain: { value: look.glowOpacity },
-        uPeak: { value: look.shellPeak || 0.45 },
+        uInner: { value: 1 / (look.shell || 1.25) },
       },
     });
     const shell = new T.Mesh(this.shellGeo, mat);
@@ -374,7 +384,7 @@ export class WellView {
       const slot = new T.Group(); slot.name = spec.slot; slot.position.set(-TR.w / 2 + gap * (i + 0.5), TR.h, 0); tray.add(slot); this.traySlots[spec.body] = slot;
       const cup = new T.Mesh(new T.TorusGeometry(Math.min(spec.radius * 0.8, gap * 0.4), 0.003, 8, 28), metal); cup.rotation.x = Math.PI / 2; slot.add(cup);
       const m = this.marbleMesh(spec.body); m.position.y = spec.radius * 0.85; slot.add(this.pick(m, { trayBody: spec.body })); this.trayMarbles[spec.body] = m;
-      const lab = this.label(spec.name, 0.019); lab.position.set(0, spec.radius * 0.85 + spec.radius + (i % 2 ? 0.045 : 0.012), 0); slot.add(lab);
+      const lab = this.trayLabel(spec.name, spec.radius * 0.85 + spec.radius + LABEL_GAP); slot.add(lab); m.userData.trayLabel = lab;
     });
     // glow-wedge button and reset control: hit_* press points, icons only
     const btn = (key, dx, dz, r, color, glyph) => {
@@ -477,7 +487,7 @@ export class WellView {
   }
 
   /** Per frame. held: { marbleId: Vector3 world position } for marbles in a hand; sunLift: metres the held sun is pushed. */
-  update(dt, { held = {}, sunLift = 0, wide = false, camera = null } = {}) {
+  update(dt, { held = {}, sunLift = 0, wide = false, camera = null, hover = null, near = [] } = {}) {
     const T = this.T, S = this.S; this.time += S.paused ? 0 : dt;
     this.U.uDepth.value = S.depth; this.U.uCore.value = sunRadius(S); this.sheetMat.uniforms.uTime.value = this.time;
     this.sheetMat.uniforms.uSlopeGain.value = SHEET_LOOK.slopeGain * Math.sqrt(0.15 / Math.max(S.depth, 0.04));
@@ -541,6 +551,34 @@ export class WellView {
       const c = s.userData.core;
       if (c && c.material && c.material.uniforms && c.material.uniforms.uTime) c.material.uniforms.uTime.value = this.time;
     }
+    this.syncTrayLabels(dt, { held, hover, near });
+  }
+  /** Tray names only when a hand is within ~12 cm, the pointer hovers, or that marble is grabbed.
+   *  Slots are closer than 12 cm, so a hand shows only the nearest marble and a pointer only the hovered one. */
+  syncTrayLabels(dt, { held = {}, hover = null, near = [] } = {}) {
+    const T = this.T, p = this._trayLabPos || (this._trayLabPos = new T.Vector3());
+    const k = 1 - Math.exp(-dt / Math.max(LABEL_FADE, 1e-3));
+    const grabbed = new Set();
+    for (const m of this.S.marbles) if (m.held) grabbed.add(m.body);
+    let nearest = hover && hover.trayBody, nearestD = Infinity;
+    if (!nearest && near && near.length) {
+      for (const mesh of Object.values(this.trayMarbles || {})) {
+        const body = mesh.userData.pick && mesh.userData.pick.trayBody; if (!body) continue;
+        mesh.getWorldPosition(p);
+        for (const q of near) {
+          if (!q) continue;
+          const d = p.distanceTo(q);
+          if (d <= LABEL_NEAR && d < nearestD) { nearest = body; nearestD = d; }
+        }
+      }
+    }
+    for (const mesh of Object.values(this.trayMarbles || {})) {
+      const lab = mesh.userData && mesh.userData.trayLabel; if (!lab) continue;
+      const body = mesh.userData.pick && mesh.userData.pick.trayBody;
+      const on = !!(body && (body === nearest || grabbed.has(body)));
+      const fade = lab.userData.fade = (lab.userData.fade || 0) + ((on ? 1 : 0) - (lab.userData.fade || 0)) * k;
+      lab.material.opacity = fade; lab.visible = fade > 0.02;
+    }
   }
   pressButton(key) { const b = key === "reset" ? this.resetBtn : this.wedgeBtn; if (b) b.press = 1; }
 
@@ -598,9 +636,8 @@ export class WellView {
       this.traySlots[spec.body] = slot;
       const m = this.marbleMesh(spec.body); m.position.set(0, 0, 0);
       slot.add(this.pick(m, { trayBody: spec.body })); this.trayMarbles[spec.body] = m;
-      const lab = this.label(spec.name, 0.019);
-      lab.position.set(0, this.marbleRadius(spec.body) + LABEL_GAP + (MARBLES.indexOf(spec) % 2 ? 0.02 : 0), 0);
-      slot.add(lab);
+      const lab = this.trayLabel(spec.name, this.marbleRadius(spec.body) + LABEL_GAP);
+      slot.add(lab); m.userData.trayLabel = lab;
     }
     const box = new T.Box3().setFromObject(tray);
     this.traySize = { w: Math.max(0.5, box.max.x - box.min.x), d: Math.max(0.15, box.max.z - box.min.z) };
