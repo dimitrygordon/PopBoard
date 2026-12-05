@@ -69,8 +69,8 @@ the key in `SHIPPED` in `gw-config.js`, so a missing file never 404s.
 
 ## Leo: look and palette
 
-* Placeholder palette is `LOOK` in `gw-config.js`: near-black navy room, deep blue sheet, cyan grid and rim, gold and
-  cyan alternating fans, trails tinted per body (`trailTint` in `gw-scene.js`).
+* Placeholder palette is `LOOK` in `gw-config.js`: near-black navy room, deep blue sheet, cyan grid and rim, fans that
+  alternate light then dark of one gold hue (colour-blind safe), trails tinted per body (`trailTint` in `gw-scene.js`).
 * Wanted: a grid and rim treatment that reads as "rubber sheet" in a headset at arm's length, a fan palette that stays
   readable on top of the grid, and label styling (currently a dark pill, light text).
 * Constraints: no numbers or text other than object names; nothing that looks like a readout, meter or scale.

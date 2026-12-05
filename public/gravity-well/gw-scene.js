@@ -37,12 +37,15 @@ void main() {
   #include <colorspace_fragment>
 }`;
 const TRAIL_VS = HEIGHT_GLSL + /* glsl */`
-attribute float aT; attribute float aSide; uniform float uNow, uLife, uLift; varying float vA; varying float vS;
-void main() { vec2 p = position.xz; vA = clamp(1.0 - (uNow - aT) / uLife, 0.0, 1.0); vS = aSide;
+attribute float aT; attribute float aSide; uniform float uNow, uLife, uFade, uLift; varying float vA; varying float vS;
+void main() {
+  vec2 p = position.xz; vS = aSide;
+  float age = uNow - aT; float fadeStart = uLife * (1.0 - uFade);
+  vA = age >= uLife ? 0.0 : 1.0 - smoothstep(fadeStart, uLife, age);
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p.x, gwH(p) + uLift, p.y, 1.0); }`;
 const TRAIL_FS = /* glsl */`
 uniform vec3 uColor; varying float vA; varying float vS;
-void main() { float edge = 1.0 - abs(vS); float a = vA * vA * smoothstep(0.0, 0.7, edge);
+void main() { float edge = 1.0 - abs(vS); float a = vA * smoothstep(0.0, 0.7, edge);
   gl_FragColor = vec4(uColor * (0.6 + 0.5 * edge), a);
   #include <colorspace_fragment>
 }`;
@@ -77,7 +80,7 @@ class TrailMesh {
     g.setAttribute("aT", new T.BufferAttribute(this.at, 1).setUsage(T.DynamicDrawUsage)); g.setAttribute("aSide", new T.BufferAttribute(this.side, 1));
     g.setDrawRange(0, 0); g.boundingSphere = new T.Sphere(new T.Vector3(0, SHEET.rimY, 0), SHEET.radius * 1.5);
     this.mat = new T.ShaderMaterial({ vertexShader: TRAIL_VS, fragmentShader: TRAIL_FS, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide,
-      uniforms: { ...U, uNow: { value: 0 }, uLife: { value: TRAIL.life }, uLift: { value: TRAIL.lift }, uColor: { value: new T.Color(color) } } });
+      uniforms: { ...U, uNow: { value: 0 }, uLife: { value: TRAIL.maxLife }, uFade: { value: TRAIL.fade }, uLift: { value: TRAIL.lift }, uColor: { value: new T.Color(color) } } });
     this.mesh = new T.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 3; this.g = g; this.width = TRAIL.width;
   }
   sync(tr, now, life, width) {
@@ -250,7 +253,7 @@ export class WellView {
     this.wMat = new T.ShaderMaterial({ vertexShader: WEDGE_VS, fragmentShader: WEDGE_FS, transparent: true, depthWrite: false, side: T.DoubleSide,
       uniforms: { ...this.U, uNow: { value: 0 }, uLife: { value: WEDGE.life }, uLift: { value: WEDGE.lift }, uAlpha: { value: WEDGE.alpha } } });
     this.wMesh = new T.Mesh(g, this.wMat); this.wMesh.frustumCulled = false; this.wMesh.renderOrder = 2; this.sheetG.add(this.wMesh);
-    this.cA = new T.Color(LOOK.wedgeA); this.cB = new T.Color(LOOK.wedgeB);
+    this.cA = new T.Color(LOOK.wedgeLight); this.cB = new T.Color(LOOK.wedgeDark);
   }
   syncWedges() {
     const S = this.S, K = 6, core = sunRadius(S) * 0.98; let n = 0;
@@ -258,7 +261,7 @@ export class WellView {
     for (const w of S.wedges) {
       const a = wedgeAlpha(S, w); if (a <= 0) continue;
       const aT = S.t - (1 - a) * WEDGE.life;
-      const c = w.k % 2 ? this.cB : this.cA, p = w.pts; if (p.length < 2) continue;
+      const c = w.k % 2 ? this.cB : this.cA, p = w.pts; if (p.length < 2) continue; // light, then dark, of one hue
       const stride = p.length > 16 ? 2 : 1;
       for (let i = 0; i < p.length - 1; i += stride) {
         const a = p[i], b = p[Math.min(p.length - 1, i + stride)];
@@ -312,11 +315,11 @@ export class WellView {
     }
     for (const [id, g] of this.marbleMeshes) if (!seen.has(id)) { this.sheetG.remove(g); this.pickables.splice(this.pickables.indexOf(g), 1); g.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.map && o.userData.isLabel) o.material.map.dispose(); }); this.marbleMeshes.delete(id); }
     // trails
-    const tseen = new Set(), life = this.low ? TRAIL.lifeLow : TRAIL.life, width = wide ? TRAIL.widthXR : TRAIL.width;
+    const tseen = new Set(), width = wide ? TRAIL.widthXR : TRAIL.width;
     for (const tr of S.trails) {
       tseen.add(tr.id); let tm = this.trailMeshes.get(tr.id);
       if (!tm) { tm = new TrailMesh(T, this.U, trailTint(tr.body)); this.trailMeshes.set(tr.id, tm); this.sheetG.add(tm.mesh); }
-      tm.sync(tr, S.t, life, width);
+      tm.sync(tr, S.t, tr.life || TRAIL.maxLife, width);
     }
     for (const [id, tm] of this.trailMeshes) if (!tseen.has(id)) { this.sheetG.remove(tm.mesh); tm.dispose(); this.trailMeshes.delete(id); }
     this.syncWedges();

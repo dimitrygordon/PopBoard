@@ -67,8 +67,15 @@ export const LIMITS = Object.freeze({
   sunSwallow: 0.45,            // s: shrink into the sun
 });
 
-/** Trails (Law 1): flat glowing ribbons on the sheet, fading with age. */
-export const TRAIL = Object.freeze({ life: 11, lifeLow: 7, width: 0.009, widthXR: 0.011, maxPoints: 720, lift: 0.004 });
+/** Trails (Law 1): one lap of the current orbit, with a soft fade only on the oldest fraction. */
+export const TRAIL = Object.freeze({
+  minLife: 1.5,                // s: a very tight orbit still leaves a readable ribbon
+  maxLife: 12,                 // s: cap for unbound, escaping, or very long periods
+  fade: 0.15,                  // oldest fraction of the trail that fades; the rest stays solid
+  lifeEase: 4.0,               // 1/s: trail length eases toward a new period when GM changes
+  width: 0.009, widthXR: 0.011, lift: 0.004,
+  maxPoints: 720,              // maxLife * PHYS.trailHz, the buffer at the cap
+});
 /** Glow wedges (Law 2): a fan from the sun to the marble for every fixed slice of time, alternating two tones. */
 export const WEDGE = Object.freeze({ every: 0.5, life: 4.5, clear: 0.3, alpha: 0.36, lift: 0.002, maxPerMarble: 10 });
 /** Chimes (Law 3): once per lap, pitch from the semi-major axis on a major pentatonic scale. Small orbit = high note. */
@@ -93,7 +100,7 @@ export const LAYOUT = Object.freeze({
 /** Placeholder look (Leo owns the palette; see asset_formats.md). */
 export const LOOK = Object.freeze({
   clear: 0x03050f, sheet: 0x0b1840, gridLine: 0x5fb4ff, rim: 0x8fd0ff,
-  trail: 0x9fd8ff, wedgeA: 0xffd77a, wedgeB: 0x7ad0ff, label: "#e8f0ff", labelBg: "rgba(6,10,28,0.62)",
+  trail: 0x9fd8ff, wedgeLight: 0xffe199, wedgeDark: 0x9a6418, label: "#e8f0ff", labelBg: "rgba(6,10,28,0.62)",
   pedestal: 0x1a2140, stand: 0x1a2140, metal: 0x8a93a8,
 });
 

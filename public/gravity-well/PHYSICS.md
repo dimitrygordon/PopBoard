@@ -64,9 +64,14 @@ back inside the rim. A marble can still leave: drop it past the rim, or make the
 
 ## 5. What the student sees
 
-* Law 1: every released marble lays a fading trail (11 s, about two laps of a mid-size orbit), so ellipses draw themselves.
+* Law 1: every released marble lays a trail that lasts one current lap, T = 2 pi sqrt(a^3 / GM), with a = -GM / (2E)
+  taken from that marble's specific energy. The ribbon is solid for most of the lap and fades only over the oldest 15
+  percent, so one clean loop shows. Unbound or escaping paths (E >= 0), and any period longer than 12 s, use a 12 s cap;
+  very tight orbits are clamped at 1.5 s. When the sun's mass changes, T is recomputed and the visible length eases
+  toward the new period (4 /s) so the trail does not jump. The point buffer is sized for the cap at the 60 Hz sample
+  rate (720 points).
 * Law 2: with the glow fans on, only the most recently thrown or grabbed marble paints fans (a flat-mode launch counts as
-  thrown). Each fan is a translucent wedge from the sun to its path for every 0.5 s of sim time, alternating two tones.
+  thrown). Each fan is a translucent wedge from the sun to its path for every 0.5 s of sim time, alternating light then dark of one gold hue (the same hue, different value, so the fans stay distinct for colour-blind students).
   Equal times, so equal areas: fat near the sun, long and skinny far out. Throwing or grabbing another marble fades the
   previous fans out in 0.3 s and starts a fresh set on the new one. The toggle still turns fans on and off for the sandbox
   as a whole. Pause freezes the fade; reduced motion leaves this behaviour alone.

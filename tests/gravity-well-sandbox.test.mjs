@@ -97,5 +97,8 @@ test("pause mutes the chimes; audio waits for a gesture; Law 2 and Law 3 are wir
   const main = read("gravity-well/gw-main.js"), audio = read("gravity-well/gw-audio.js");
   assert.match(main, /chimes\.setMuted\(S\.paused\)/); assert.match(main, /addEventListener\("pointerdown", unlockAudio/);
   assert.match(audio, /createGain\(\)/); assert.match(audio, /resume\(\)/); assert.match(audio, /suspend\(\)/);
-  assert.match(main, /ev\.type === "chime"/); assert.match(read("gravity-well/gw-scene.js"), /syncWedges\(\)/);
+  assert.match(main, /ev.type === "chime"/); assert.match(read("gravity-well/gw-scene.js"), /syncWedges\(\)/);
+  const scene = read("gravity-well/gw-scene.js");
+  assert.match(scene, /LOOK\.wedgeLight/); assert.match(scene, /LOOK\.wedgeDark/);
+  assert.doesNotMatch(scene, /LOOK\.wedgeA|LOOK\.wedgeB/);
 });

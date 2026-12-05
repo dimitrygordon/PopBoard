@@ -6,7 +6,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as P from "../public/gravity-well/gw-physics.js";
-import { PHYS, THROW, SHEET, SUNS, LIMITS, MARBLE_ORDER, CHIME, WEDGE } from "../public/gravity-well/gw-config.js";
+import { PHYS, THROW, SHEET, SUNS, LIMITS, MARBLE_ORDER, CHIME, WEDGE, TRAIL } from "../public/gravity-well/gw-config.js";
 
 const TAU = Math.PI * 2, H = 1 / PHYS.hz;
 const GM = PHYS.gmPerMass * SUNS.medium.playMass, RS = SUNS.medium.radius;
@@ -222,4 +222,60 @@ test("dropping the sun from 1.6x to 0.6x unbinds a circle: no chime and no NaN",
     assert.ok(Number.isFinite(ev.freq) && ev.freq > 0, "chime freq");
     assert.ok(Number.isFinite(ev.a) && ev.a > 0, "chime a");
   }
+});
+
+test("trails last about one lap (within 5%) for three orbit sizes; the 12 s cap holds for long and unbound paths", () => {
+  const S = P.createSim();
+  const add = (body, r) => {
+    const m = P.spawnHeld(S, body, r, 0); const v = Math.sqrt(P.gm(S) / r);
+    P.release(S, m.id, 0, 1, 1); m.vx = 0; m.vz = v; return m;
+  };
+  const cases = [["mercury", 0.22], ["earth", 0.4], ["mars", 0.52]];
+  const ms = cases.map(([b, r]) => add(b, r));
+  const Ts = ms.map((m) => P.elements(m, P.gm(S)).period);
+  for (const T of Ts) assert.ok(T > TRAIL.minLife && T < TRAIL.maxLife, "case in the unclamped range: " + T);
+  const hold = Math.max(...Ts) * 2 + 0.25;
+  for (let t = 0; t < hold; t += 1 / 72) P.step(S, 1 / 72);
+  for (let i = 0; i < ms.length; i++) {
+    const m = ms[i], T = Ts[i];
+    const tr = S.trails.find((q) => q.marble === m.id && !q.done);
+    assert.ok(tr && tr.pts.length > 8, "trail exists");
+    const span = S.t - tr.pts[0].t;
+    assert.ok(Math.abs(span - T) / T < 0.05, `span ${span} vs T ${T} (orbit ${cases[i][1]})`);
+    assert.ok(Math.abs(tr.life - T) / T < 0.05, `life ${tr.life} vs T ${T}`);
+  }
+  // a wide circle whose period is over the cap stays at 12 s, not a full lap
+  const big = add("jupiter", 0.7); const Tbig = P.elements(big, P.gm(S)).period;
+  assert.ok(Tbig > TRAIL.maxLife, "wide orbit is over the cap: " + Tbig);
+  assert.equal(P.trailLifeFor(big, P.gm(S)), TRAIL.maxLife);
+  for (let t = 0; t < TRAIL.maxLife + 1.5; t += 1 / 72) P.step(S, 1 / 72);
+  const trb = S.trails.find((q) => q.marble === big.id && !q.done);
+  const spanB = S.t - trb.pts[0].t;
+  assert.ok(Math.abs(spanB - TRAIL.maxLife) / TRAIL.maxLife < 0.05, "capped span " + spanB);
+  // unbound: E >= 0 uses the cap, never a NaN life
+  const u = add("moon", 0.35);
+  u.vx = 0; u.vz = Math.sqrt(2 * P.gm(S) / 0.35) * 1.05;
+  assert.ok(!(P.elements(u, P.gm(S)).E < 0));
+  assert.equal(P.trailLifeFor(u, P.gm(S)), TRAIL.maxLife);
+  assert.ok(Number.isFinite(P.trailLifeFor({ x: 0.3, z: 0, vx: 2, vz: 0 }, P.gm(S))));
+  // a mass change eases the length: one short step must not jump to the new T
+  const mid = ms[1], trm = S.trails.find((q) => q.marble === mid.id && !q.done);
+  const spanBefore = S.t - trm.pts[0].t;
+  P.nudgeSun(S, 0.6);
+  const Tnew = P.trailLifeFor(mid, P.gm(S));
+  P.step(S, 1 / 72);
+  const spanAfter = S.t - trm.pts[0].t;
+  assert.ok(Tnew < spanBefore * 0.85, "new period is shorter");
+  assert.ok(spanAfter > Tnew * 1.15, "trail length did not jump to the new period in one frame");
+});
+
+test("trail fade is solid except over the oldest 15 percent", () => {
+  const life = 8;
+  assert.equal(P.trailAlpha(10, 10, life), 1);
+  assert.equal(P.trailAlpha(10, 10 - life * 0.5, life), 1);
+  assert.ok(P.trailAlpha(10, 10 - life * (1 - TRAIL.fade) + 1e-9, life) > 0.99);
+  const mid = P.trailAlpha(10, 10 - life * (1 - TRAIL.fade / 2), life);
+  assert.ok(mid > 0.4 && mid < 0.6, "mid-fade " + mid);
+  assert.equal(P.trailAlpha(10, 10 - life, life), 0);
+  assert.equal(P.trailAlpha(10, 10 - life - 1, life), 0);
 });

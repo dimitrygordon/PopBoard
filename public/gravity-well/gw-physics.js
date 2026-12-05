@@ -136,7 +136,7 @@ export function release(S, id, hvx, hvz, gain = THROW.gainXR) {
   if (r > SHEET.radius) { startFade(S, m, "edge"); return [0, 0]; }
   const v = releaseVelocity(hvx, hvz, m.x, m.z, gm(S), gain); m.vx = v[0]; m.vz = v[1];
   m.theta = Math.atan2(m.z, m.x); m.lapAcc = 0; m.flightT0 = S.t; m.nextSample = S.t;
-  const tr = { id: S.nextId++, marble: m.id, body: m.body, pts: [], done: false }; S.trails.push(tr); m.trail = tr.id;
+  const tr = { id: S.nextId++, marble: m.id, body: m.body, pts: [], done: false, life: trailLifeFor(m, gm(S)) }; S.trails.push(tr); m.trail = tr.id;
   setWedgeFocus(S, m.id);
   return v;
 }
@@ -193,14 +193,44 @@ export function step(S, dt) {
   const h = 1 / PHYS.hz; S.acc += dt; let n = 0;
   while (S.acc >= h) { S.acc -= h; S.t += h; substep(S, h); n++; }
   for (const m of S.marbles) if (m.fade && !m.gone) { m.fade += dt / (m.fadeKind === "sun" ? LIMITS.sunSwallow : LIMITS.fadeOut); if (m.fade >= 1) m.gone = true; }
-  const life = TRAIL.life;
-  S.trails = S.trails.filter((t) => { if (t.pts.length && S.t - t.pts[0].t > life) { const cut = t.pts.findIndex((p) => S.t - p.t <= life); t.pts.splice(0, cut < 0 ? t.pts.length : cut); } return !(t.done && t.pts.length < 2); });
+  easeTrails(S, dt);
   S.wedges = S.wedges.filter((w) => wedgeAlpha(S, w) > 0);
   S.marbles = S.marbles.filter((m) => !m.gone);
   return n;
 }
-/** Wedge and trail opacity helpers for the view (0..1). */
-export const trailAlpha = (S, t) => clamp(1 - (S.t - t) / TRAIL.life, 0, 1);
+
+/** Visible trail duration for a body: one current period, clamped, or the cap if unbound. */
+export function trailLifeFor(b, GM) {
+  const el = elements(b, GM);
+  if (!(el.E < 0) || !Number.isFinite(el.period) || !(el.period > 0)) return TRAIL.maxLife;
+  return clamp(el.period, TRAIL.minLife, TRAIL.maxLife);
+}
+function easeTrails(S, dt) {
+  const GM = gm(S);
+  for (const tr of S.trails) {
+    if (!tr.done) {
+      const m = marbleById(S, tr.marble);
+      if (m && !m.held && !m.fade) {
+        const goal = trailLifeFor(m, GM);
+        if (tr.life == null) tr.life = goal;
+        else tr.life += (goal - tr.life) * (1 - Math.exp(-TRAIL.lifeEase * dt));
+      }
+    }
+    const life = tr.life || TRAIL.maxLife;
+    if (tr.pts.length && S.t - tr.pts[0].t > life) {
+      const cut = tr.pts.findIndex((p) => S.t - p.t <= life);
+      tr.pts.splice(0, cut < 0 ? tr.pts.length : cut);
+    }
+  }
+  S.trails = S.trails.filter((tr) => !(tr.done && tr.pts.length < 2));
+}
+/** Opacity of a trail sample: solid until the oldest TRAIL.fade of its life, then a soft fade to 0. */
+export function trailAlpha(now, t, life) {
+  const fade = (life || 0) * TRAIL.fade, age = now - t;
+  if (!(life > 0) || age >= life) return 0;
+  if (!(fade > 0) || age <= life - fade) return 1;
+  return clamp((life - age) / fade, 0, 1);
+}
 export function wedgeAlpha(S, w) {
   let a = clamp(1 - (S.t - w.t0) / WEDGE.life, 0, 1);
   if (w.retireT != null) a *= clamp(1 - (S.t - w.retireT) / WEDGE.clear, 0, 1);
