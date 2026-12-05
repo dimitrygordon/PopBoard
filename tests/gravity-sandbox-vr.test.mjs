@@ -187,8 +187,8 @@ test("Angelo v2.1: table 0.911, rig mount 0.900 with balls 0.175 past the edge, 
   assert.deepEqual(a.restA, [1.03 - 0.06, 1, ROOM.tableFarZ - 0.175]);
   assert.deepEqual(a.restB, [1.03 + 0.06, 1, ROOM.tableFarZ - 0.175]);
   assert.equal(G.trayYaw("right", "hammer"), Math.PI / 2); assert.equal(G.trayYaw("left", "hammer"), -Math.PI / 2);
-  assert.match(A.ENV_FILES.earth, /v1_8_1_meshopt/); assert.match(A.SKY_FILES.earth, /v1_8_1/); assert.match(A.ENV_FILES.moon, /v1_1_meshopt/); assert.match(A.SKY_FILES.mars, /v1_1/); assert.match(A.SKY_FILES.iss, /v1_4/);
-  assert.match(A.ENV_FILES.mars, /v1_3_meshopt/); assert.match(A.ENV_FILES.iss, /v1_4_meshopt/); assert.match(A.ENV_FILES.jupiter, /v1_5_meshopt/);
+  assert.match(A.ENV_FILES.earth, /v1_8_2_meshopt/); assert.match(A.SKY_FILES.earth, /v1_8_1/); assert.match(A.ENV_FILES.moon, /v1_1_meshopt/); assert.match(A.SKY_FILES.mars, /v1_1/); assert.match(A.SKY_FILES.iss, /v1_5/);
+  assert.match(A.ENV_FILES.mars, /v1_3_1_meshopt/); assert.match(A.ENV_FILES.iss, /v1_5_meshopt/); assert.match(A.ENV_FILES.jupiter, /v1_5_meshopt/);
   assert.match(read("gravity-sandbox/gs-assets.js"), /alphaToCoverage = true/);
   assert.ok(!/env_earth_v1_1_meshopt\.glb|env_earth_meshopt\.glb/.test(FILES.filter((f)=>f.endsWith(".glb")).join("\n")), "old Earth env GLBs are not shipped");
 });
@@ -303,7 +303,7 @@ test("Earth v1.2 sun and haze, Moon PCF soft shadows, ISS seats, rig rests from 
   const G = await import("../public/gravity-sandbox/gs-sim.js");
   const { ROOM } = await import("../public/gravity-sandbox/gs-config.js");
   const main = read("gravity-sandbox/gs-main.js");
-  assert.deepEqual(Smod.SUN_DIR.earth, [0.2857, 0.742, -0.6065], "Earth v1.8.1 sky_meta sun");
+  assert.deepEqual(Smod.SUN_DIR.earth, [0.2857, 0.742, -0.6065], "Earth v1.8.2 sky_meta sun");
   assert.equal(Smod.HAZE.earth.c, 0xBFD3E8);
   assert.deepEqual(Smod.SUN_DIR.moon, [-0.963, 0.242, -0.122], "Moon sun unchanged");
   assert.deepEqual(Smod.MOON_EARTH.dir, [0.3272, 0.2588, -0.9088]); assert.equal(Smod.MOON_EARTH.diamDeg, 1.9);
@@ -317,7 +317,7 @@ test("Earth v1.2 sun and haze, Moon PCF soft shadows, ISS seats, rig rests from 
   assert.match(read("gravity-sandbox/gs-scene.js"), /normalBias = 0\.02/);
   assert.match(read("gravity-sandbox/gs-scene.js"), /fitMoonShadowCamera/);
   assert.ok(!/env_earth_v1_1/.test(FILES.join("\n")));
-  assert.equal(statSync(new URL("gravity-sandbox/env/" + A.ENV_FILES.earth, pub)).size, 2969620);
+  assert.equal(statSync(new URL("gravity-sandbox/env/" + A.ENV_FILES.earth, pub)).size, 3225432);
 
   // shadow frustum contains the table half and the ground shadow of a 0.911 m leg, not a huge play-area box
   const key = new THREE.DirectionalLight();

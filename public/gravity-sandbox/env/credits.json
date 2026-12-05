@@ -1,5 +1,5 @@
 {
-  "note": "Everything is CC0, public domain or made here. No Fab/Megascans/Sketchfab content used. No paid assets or APIs. v1.1 additions are listed after the v1 entries. v1.2 additions are listed after the v1.1 entries. v1.3 additions are listed after the v1.2 entries. v1.5 additions are listed after the v1.4 entries. v1.6 additions are listed after the v1.5 entries. v1.7 additions are listed after the v1.6 entries. v1.8 additions are listed after the v1.7 entries. v1.8 Earth reuses the v1.7 CC0 ground, bark, rock, and cluster-atlas sources; the new distant clump impostors are graded bakes of the same procedural oak/maple typologies (made here) plus the same CC0 leaf cards. v1.8.1 additions are listed after the v1.8 entries. v1.8.1 adds a small earth_far cylindrical albedo (made here from the v1.8 olive tile) so far haze ships with COLOR_0 in 0..1; the clump impostors are the v1.8 bakes pushed about 10% further toward haze.",
+  "note": "Everything is CC0, public domain or made here. No Fab/Megascans/Sketchfab content used. No paid assets or APIs. v1.1 additions are listed after the v1 entries. v1.2 additions are listed after the v1.1 entries. v1.3 additions are listed after the v1.2 entries. v1.5 additions are listed after the v1.4 entries. v1.6 additions are listed after the v1.5 entries. v1.7 additions are listed after the v1.6 entries. v1.8 additions are listed after the v1.7 entries. v1.8 Earth reuses the v1.7 CC0 ground, bark, rock, and cluster-atlas sources; the new distant clump impostors are graded bakes of the same procedural oak/maple typologies (made here) plus the same CC0 leaf cards. v1.8.1 additions are listed after the v1.8 entries. v1.8.1 adds a small earth_far cylindrical albedo (made here from the v1.8 olive tile) so far haze ships with COLOR_0 in 0..1; the clump impostors are the v1.8 bakes pushed about 10% further toward haze. v1.8.2 additions are listed after the v1.8.1 entries. v1.8.2 composites ambientCG Grass004/007 (CC0) blade normals into the earth_ground map and rebakes the clump impostors from the same typologies. Mars v1.3.1 reuses the v1.3 Mars ground and rock maps (no new textures). ISS v1.5 additions are listed after the v1.8.2 entries. ISS v1.5 hull and solar-array maps are made here; the sky reuses NASA SVS 3615 Blue Marble (public domain), already credited.",
   "assets": [
     {
       "asset": "Kloofendal 48d Partly Cloudy (Pure Sky)",
@@ -461,6 +461,43 @@
       "license": "made for this project; source maps CC0 1.0",
       "type": "alpha MASK impostor strip packed into the wind_leaves atlas (v 0.8-1.0), static COLOR_0",
       "used_in": "earth v1.8.1 distant clumps and hedgerows"
+    },
+    {
+      "asset": "Earth v1.8.2 grass-blade normal (ambientCG Grass004 and Grass007, composited here)",
+      "source": "ambientCG Grass004 and Grass007 OpenGL normals (CC0), tiled at about 1.4 m inside the existing 3 m earth_ground UV, overlaid on the v1.8 olive-tile normal.",
+      "license": "CC0 1.0",
+      "url": "https://ambientcg.com/view?id=Grass004",
+      "also": "https://ambientcg.com/view?id=Grass007",
+      "type": "1024 WebP normal on earth_ground",
+      "used_in": "earth v1.8.2 ground"
+    },
+    {
+      "asset": "Earth v1.8.2 clump impostors (made here, varied silhouettes)",
+      "source": "Cycles bake of the project typologies (ambientCG LeafSet014/017 and Poly Haven bark_brown_01, all CC0), same v1.8.1 haze, new non-uniform scale and camera yaw per variant.",
+      "license": "made for this project; source maps CC0 1.0",
+      "type": "alpha MASK impostor strip packed into the wind_leaves atlas (v 0.8-1.0), static COLOR_0",
+      "used_in": "earth v1.8.2 distant clumps and hedgerows"
+    },
+    {
+      "asset": "ISS v1.5 outer hull MLI / beta-cloth (made here)",
+      "source": "Procedural quilted off-white blanket with gold stitch lines and a wrinkle normal, authored for this project.",
+      "license": "made for this project",
+      "type": "1024 albedo, normal, and ORM on iss_hull",
+      "used_in": "iss v1.5 exterior modules, CBM ring, zenith and aft stubs"
+    },
+    {
+      "asset": "ISS v1.5 solar-array cells (made here)",
+      "source": "Procedural photovoltaic grid with bus bars, authored for this project.",
+      "license": "made for this project",
+      "type": "1024 albedo, normal, and ORM on iss_array",
+      "used_in": "iss v1.5 solar wings"
+    },
+    {
+      "asset": "ISS v1.5 sky, larger Earth limb (NASA SVS 3615, already credited)",
+      "source": "Same Blue Marble Next Generation plate as ISS v1.3/v1.4, rendered at 300 km with a 12 deg tilt so Earth fills more of the lower view. No stars.",
+      "license": "NASA / public domain (source map); projection made for this project",
+      "type": "2048x1024 WebP environment map",
+      "used_in": "iss v1.5 sky and window views"
     }
   ]
 }

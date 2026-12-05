@@ -12,17 +12,17 @@ const pub = new URL("../public/", import.meta.url);
 const read = (n) => readFileSync(new URL(n, pub), "utf8");
 const glbJson = (n) => { const b = readFileSync(new URL(n, pub)); return JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString()); };
 
-test("asset names: the v1.8.1 / v1.5 / v1.4 / v1.3 set is shipped, superseded files are gone", () => {
-  assert.equal(A.ENV_FILES.earth, "env_earth_v1_8_1_meshopt.glb"); assert.equal(A.SKY_FILES.earth, "env_earth_sky_v1_8_1.webp");
-  assert.equal(A.ENV_FILES.jupiter, "env_jupiter_v1_5_meshopt.glb"); assert.equal(A.ENV_FILES.mars, "env_mars_v1_3_meshopt.glb");
-  assert.equal(A.ENV_FILES.iss, "env_iss_v1_4_meshopt.glb"); assert.equal(A.SKY_FILES.iss, "env_iss_sky_v1_4.webp"); assert.equal(A.ENV_FILES.moon, "env_moon_v1_1_meshopt.glb");
+test("asset names: the v1.8.2 / v1.5 / v1.3.1 set is shipped, superseded files are gone", () => {
+  assert.equal(A.ENV_FILES.earth, "env_earth_v1_8_2_meshopt.glb"); assert.equal(A.SKY_FILES.earth, "env_earth_sky_v1_8_1.webp");
+  assert.equal(A.ENV_FILES.jupiter, "env_jupiter_v1_5_meshopt.glb"); assert.equal(A.ENV_FILES.mars, "env_mars_v1_3_1_meshopt.glb");
+  assert.equal(A.ENV_FILES.iss, "env_iss_v1_5_meshopt.glb"); assert.equal(A.SKY_FILES.iss, "env_iss_sky_v1_5.webp"); assert.equal(A.ENV_FILES.moon, "env_moon_v1_1_meshopt.glb");
   assert.deepEqual({ ...A.JUPITER_SKY }, { far: "env_jupiter_sky_far_v1_5.webp", mid: "env_jupiter_sky_mid_v1_5.webp", near: "env_jupiter_sky_near_v1_5.webp", flow: "env_jupiter_flow_v1_5.png" });
   assert.equal(A.SKY_FILES.jupiter, "env_jupiter_sky_v1_5.webp", "the single sky stays as the fallback");
   const wanted = [...Object.values(A.ENV_FILES), ...Object.values(A.SKY_FILES), ...Object.values(A.JUPITER_SKY)];
   for (const f of wanted) assert.ok(existsSync(new URL("gravity-sandbox/env/" + f, pub)), f);
   const onDisk = readdirSync(new URL("gravity-sandbox/env/", pub)).filter((f) => /\.(glb|webp|png)$/.test(f)).sort();
   assert.deepEqual(onDisk, [...new Set(wanted)].sort(), "nothing superseded or unused is left in public/");
-  assert.equal(statSync(new URL("gravity-sandbox/env/" + A.ENV_FILES.earth, pub)).size, 2969620);
+  assert.equal(statSync(new URL("gravity-sandbox/env/" + A.ENV_FILES.earth, pub)).size, 3225432);
   const png = readFileSync(new URL("gravity-sandbox/env/" + A.JUPITER_SKY.flow, pub)); assert.equal(png.readUInt32BE(16), 1024); assert.equal(png.readUInt32BE(20), 512);
   assert.equal(statSync(new URL("gravity-sandbox/models/drop_launch_rig_meshopt.glb", pub)).size, 514932, "rig v2.5");
   assert.equal(statSync(new URL("gravity-sandbox/models/tray_meshopt.glb", pub)).size, 485024, "tray v2.3");
@@ -46,7 +46,7 @@ test("shipped COLOR_0 is real wind data; there is no height-based fallback", () 
   assert.match(gs, /m\.vertexColors = false/, "wind_* COLOR_0 is data, not a tint"); assert.match(gs, /alphaToCoverage = true/);
   assert.ok(!/prepareWindGeometry|synthWindWeights|windColorIsFlat/.test(gs), "the v1.6 height fallback is gone");
   assert.ok(!/synthWindWeights|windColorIsFlat/.test(read("gravity-sandbox/gs-anim.js")), "synth helpers are gone too");
-  // COLOR_0 contract is checked in "Earth v1.8.1 COLOR_0 decodes to the wind contract" below.
+  // COLOR_0 contract is checked in "Earth v1.8.2 COLOR_0 decodes to the wind contract" below.
 });
 
 test("wind sway: bounded by the tip sway, scaled by R and (1 - B), not in lockstep", () => {
@@ -128,7 +128,7 @@ test("ISS sky drift is 3.9 deg/min, each half is clipped at X = 0, the veil inte
   assert.match(scene, /smoothstep\(8\.0, 50\.0, dist\)/);
 });
 
-test("Earth v1.8.1 COLOR_0 decodes to the wind contract, and earth_far is a tinted haze mesh", async () => {
+test("Earth v1.8.2 COLOR_0 decodes to the wind contract, and earth_far is a tinted haze mesh", async () => {
   const { MeshoptDecoder } = await import("../public/vendor/three/meshopt_decoder.mjs");
   await MeshoptDecoder.ready;
   const buf = readFileSync(new URL("gravity-sandbox/env/" + A.ENV_FILES.earth, pub));
@@ -215,7 +215,47 @@ test("Earth v1.8.1 COLOR_0 decodes to the wind contract, and earth_far is a tint
     }
   }
   assert.ok(sawFence >= 1900, "fence COLOR_0 is (0, 0.4, 0.949, 0), got " + sawFence);
-  assert.ok(sawClump >= 300, "far clumps are static (0, 0, 1, 0), got " + sawClump);
+  assert.ok(sawClump >= 200, "far clumps are static (0, 0, 1, 0), got " + sawClump);  // v1.8.2: 252 verts, still exactly (0, 0, 1, 0)
   assert.ok(sawGrass && sawWood && sawLeaves && sawFar, "grass, wood, leaves, and earth_far all present");
-  assert.equal(leftTris, 42920); assert.equal(rightTris, 38299);  // visible env; each hidden collider_floor adds 256, which is how the 43,176 / 38,555 shipped totals are counted
+  assert.equal(leftTris, 42894); assert.equal(rightTris, 38275);  // visible env; each hidden collider_floor adds 256, which is how the 43,150 / 38,531 shipped totals are counted
+});
+
+test("Mars v1.3.1 overflows 30 m past X = 0, and ISS v1.5 adds hull and array on the right half", () => {
+  const mars = glbJson("gravity-sandbox/env/" + A.ENV_FILES.mars);
+  assert.deepEqual(mars.materials.map((m) => m.name).sort(), ["mars_ground", "mars_rock"]);
+  const posMax = (acc) => acc.max || [];
+  const posMin = (acc) => acc.min || [];
+  const nodeOf = {};
+  for (const n of mars.nodes) if (n.mesh != null) (nodeOf[n.mesh] ||= []).push(n.name);
+  let leftGroundMax = -Infinity, rightGroundMin = Infinity, leftTris = 0, rightTris = 0;
+  for (const n of mars.nodes) {
+    if (n.mesh == null || /collider|play_area|spawn/i.test(n.name || "")) continue;
+    for (const pr of mars.meshes[n.mesh].primitives) {
+      const acc = pr.indices != null ? mars.accessors[pr.indices] : mars.accessors[pr.attributes.POSITION];
+      const tris = acc.count / 3;
+      if (/right/.test(n.name || "")) rightTris += tris;
+      else if (/left/.test(n.name || "")) leftTris += tris;
+      const a = mars.accessors[pr.attributes.POSITION];
+      if (/mars_left_ground/.test(n.name || "")) leftGroundMax = Math.max(leftGroundMax, a.max[0]);
+      if (/mars_right_ground/.test(n.name || "")) rightGroundMin = Math.min(rightGroundMin, a.min[0]);
+    }
+  }
+  assert.equal(leftTris, 43456); assert.equal(rightTris, 43891);
+  assert.ok(Math.abs(leftGroundMax - 30) < 0.05, "left ground overflows ~30 m past X = 0, got " + leftGroundMax);
+  assert.ok(Math.abs(rightGroundMin + 30) < 0.05, "right ground overflows ~30 m past X = 0, got " + rightGroundMin);
+  const iss = glbJson("gravity-sandbox/env/" + A.ENV_FILES.iss);
+  assert.deepEqual(iss.materials.map((m) => m.name).sort(), ["iss_array", "iss_glass_unlit", "iss_hull", "iss_light", "iss_panels", "iss_trim"]);
+  const names = iss.nodes.map((n) => n.name).filter(Boolean);
+  for (const n of ["iss_right_hull", "iss_right_array", "iss_right_trim"]) assert.ok(names.includes(n), n);
+  assert.equal(statSync(new URL("gravity-sandbox/env/" + A.ENV_FILES.iss, pub)).size, 471232);
+  assert.equal(statSync(new URL("gravity-sandbox/env/" + A.SKY_FILES.iss, pub)).size, 55656);
+  assert.equal(statSync(new URL("gravity-sandbox/env/" + A.ENV_FILES.mars, pub)).size, 3387684);
+  // new ISS mesh stays on the right of the seam (accessor mins, local = world for these nodes)
+  for (const n of iss.nodes) {
+    if (!/iss_right_(hull|array|trim)/.test(n.name || "") || n.mesh == null) continue;
+    for (const pr of iss.meshes[n.mesh].primitives) {
+      const minX = iss.accessors[pr.attributes.POSITION].min[0];
+      assert.ok(minX >= -0.001, n.name + " min X " + minX);
+    }
+  }
 });
