@@ -1,0 +1,45 @@
+/* Gravity Well Sandbox VR page. Same shell look as the Split-World Gravity Sandbox: navy glass, white text, icons only. */
+@font-face { font-family: "Inter"; src: url("../night-sky/ui/fonts/inter-latin-var.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+:root { --gw-bg: #050A1E; --gw-card: rgba(14, 18, 44, 0.78); --gw-border: rgba(255, 255, 255, 0.16); --gw-text: #F2F4FF; --gw-text-2: #C3C9E6; --gw-accent: #7FB2FF; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--gw-bg); color: var(--gw-text); font-family: Inter, -apple-system, "SF Pro Text", system-ui, sans-serif; overflow: hidden; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+#gwCanvas { position: fixed; inset: 0; width: 100vw; height: var(--pb-vh, 100vh); display: block; touch-action: none; }
+.gw-top { position: fixed; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; padding: calc(8px + var(--pb-safe-top, 0px)) 12px 8px; background: linear-gradient(rgba(5, 10, 30, 0.8), rgba(5, 10, 30, 0)); z-index: 5; pointer-events: none; }
+.gw-top > * { pointer-events: auto; }
+.gw-top .title { margin: 0 auto 0 4px; min-width: 0; font-weight: 650; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6); }
+.gw-hbtn { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 12px; border-radius: calc(var(--r-10, 10px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; border: 1px solid var(--gw-border); background: rgba(20, 26, 58, 0.72); color: var(--gw-text); font: inherit; font-size: 14px; cursor: pointer; }
+.gw-hbtn:hover { border-color: rgba(170, 205, 255, 0.7); }
+.gw-hbtn[hidden], .gw-vrnote[hidden], .gw-status[hidden] { display: none; }
+.gw-vr { background: rgba(127, 178, 255, 0.30); }
+.gw-vrnote { margin: 0; font-size: 12px; color: var(--gw-text-2); white-space: nowrap; }
+.gw-status { position: fixed; left: 50%; top: 45%; transform: translate(-50%, -50%); margin: 0; color: var(--gw-text-2); z-index: 6; }
+
+/* thin icon bar: the three suns, lighter and heavier, then fans, clear and pause. No numbers, no prompts. */
+.gw-bar { position: fixed; left: 50%; bottom: calc(10px + var(--pb-safe-bottom, 0px)); transform: translateX(-50%); display: flex; align-items: flex-end; gap: 10px; padding: 8px 10px; border-radius: calc(var(--r-16, 16px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; background: var(--gw-card); border: 1px solid var(--gw-border); backdrop-filter: blur(10px); z-index: 5; max-width: calc(100vw - 16px); }
+.gw-group { display: flex; gap: 4px; align-items: flex-end; }
+.gw-group + .gw-group { padding-left: 10px; border-left: 1px solid var(--gw-border); }
+.gw-ib { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 52px; min-height: 52px; padding: 4px 4px 3px; border-radius: calc(var(--r-12, 12px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; border: 1px solid transparent; background: transparent; color: var(--gw-text); font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
+.gw-ib:hover { background: rgba(255, 255, 255, 0.07); }
+.gw-ib canvas, .gw-ib svg { width: 32px; height: 32px; display: block; }
+.gw-ib[aria-pressed="true"] { border-color: rgba(255, 255, 255, 0.85); background: rgba(127, 178, 255, 0.18); transform: translateY(-2px); box-shadow: 0 0 0 2px rgba(127, 178, 255, 0.35); }
+.gw-ib:disabled { opacity: 0.4; cursor: default; }
+body.gw-noui .gw-bar { display: none; }
+/* ?xrsim=1 headset-view preview: nothing on screen but the room */
+.gw-credits { position: fixed; left: 10px; bottom: calc(8px + var(--pb-safe-bottom, 0px)); margin: 0; z-index: 5; max-width: min(42vw, 22rem); font-size: 11px; line-height: 1.35; color: var(--gw-text-2); }
+.gw-credits a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+body.gw-xrsim .gw-top, body.gw-xrsim .gw-bar, body.gw-xrsim .gw-status, body.gw-xrsim .gw-credits { display: none !important; }
+body.gw-noui .gw-credits { display: none; }
+@media (max-width: 760px) {
+  .gw-credits { left: 8px; right: 8px; max-width: none; text-align: center; bottom: calc(72px + var(--pb-safe-bottom, 0px)); z-index: 6; }
+  .gw-bar { justify-content: center; gap: 4px; padding: 5px; }
+  .gw-group { gap: 2px; }
+  .gw-group + .gw-group { padding-left: 4px; }
+  .gw-ib { min-width: 40px; min-height: 46px; padding: 3px 2px; }
+  .gw-ib canvas, .gw-ib svg { width: 28px; height: 28px; }
+  .gw-top { gap: 6px; padding: calc(6px + var(--pb-safe-top, 0px)) 8px 6px; }
+  .gw-top .title { font-size: 14px; }
+  .gw-hbtn { min-height: 32px; padding: 4px 9px; font-size: 13px; }
+  .gw-vrnote { display: none !important; }   /* one-row bar on phones; the VR hint never covers the sheet */
+}
+@media (max-width: 400px) { .gw-top .back-label { display: none; } }
