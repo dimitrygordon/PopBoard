@@ -7,6 +7,11 @@ import { WORLD_NAMES } from "./gs-strings.js";
 import { placeholderThrowable, placeholderRig, placeholderTray, prepareThrowable, prepareRig, prepareTray, prepareEnv, loadModel, loadAlbedoB, applyAlbedoB, loadEnv, loadSky, dropEnv, LIGHTEN_B, lightVariant, TINT } from "./gs-assets.js";
 import { WORLD_ICON, iconImage } from "./gs-icons.js";
 
+/** v2.2 bowling mesh is already rotated 70 deg about X inside the GLB, so the node stays at identity. Other kinds take the tray slot yaw. */
+export function seatRotation(o) {
+  return o && o.kind === "bowling" ? 0 : (o && o.slotYaw) || 0;
+}
+
 /** Ribbon look (Leo, ribbons/tints.md): thickness carries identity; tint is a helper. After the border, mix 45 percent toward white. */
 export const RIBBON_STYLE = Object.freeze({
   bowling: { w: 0.024, tint: 0xE69F00, tint2: 0xF1CA73 }, rock: { w: 0.013, tint: 0x00C2D7, tint2: 0x73DDE9 },
@@ -431,7 +436,7 @@ export class SandboxView {
       if (o.kind === "labball") continue;
       const root = placeholderThrowable(T, o.kind, undefined, o.id.startsWith("right:") ? "b" : "a"); const info = prepareThrowable(T, root);
       setContactRadius(this.S, o.kind, info.collider.contact);
-      root.position.set(...o.p); root.rotation.y = o.slotYaw || 0; root.userData.objId = o.id; root.userData.grip = info.grip;
+      root.position.set(...o.p); root.rotation.set(0, seatRotation(o), 0); root.userData.objId = o.id; root.userData.grip = info.grip;
       this.root.add(root); this.meshes.set(o.id, root); this.pickables.push(root);
     }
   }
@@ -451,7 +456,7 @@ export class SandboxView {
       this.root.remove(old.root);
       for (const nd of [old.info.nodes.ball_a, old.info.nodes.ball_b, old.info.nodes.button, old.info.nodes.base]) { if (nd.parent) nd.parent.remove(nd); const k = this.pickables.indexOf(nd); if (k >= 0) this.pickables.splice(k, 1); }
     }
-    // lab balls: v2.1 already paints ball_a cream (#F2E8D0) and ball_b deep navy (#1B2A55) with a band; no page-side tint
+    // lab balls: v2.3 keeps ball_a cream (#F2E8D0) and ball_b deep navy (#1B2A55) with a band, satin ORM roughness; no page-side tint
     rig.updateMatrixWorld(true); const w = (v) => v.clone().applyMatrix4(rig.matrixWorld);
     const dir = info.dir.clone().transformDirection(rig.matrixWorld);
     const btnW = w(info.buttonAt);
@@ -471,7 +476,7 @@ export class SandboxView {
       const infoW = prepareTray(T, tray);
       this.root.remove(this.tray); this.root.add(tray); this.tray = tray; this.trayInfo = infoW;
       setTraySlots(this.S, infoW.slots);
-      for (const o of this.S.objects) if (o.kind !== "labball") { const m = this.meshes.get(o.id); if (m && o.resting) { m.position.set(...o.p); m.rotation.set(0, o.slotYaw || 0, 0); } }
+      for (const o of this.S.objects) if (o.kind !== "labball") { const m = this.meshes.get(o.id); if (m && o.resting) { m.position.set(...o.p); m.rotation.set(0, seatRotation(o), 0); } }
     }
     const rigScene = await loadModel(T, "rig");
     if (rigScene) {
@@ -498,7 +503,7 @@ export class SandboxView {
         const old = this.meshes.get(o.id); const m = scene.clone(true); const info = prepareThrowable(T, m);
         if (o.id.startsWith("right:")) applyAlbedoB(T, m, texB);
         setContactRadius(this.S, kind, info.collider.contact); m.userData.objId = o.id; m.userData.grip = info.grip;
-        m.position.set(...o.p); m.rotation.set(0, o.slotYaw || 0, 0);
+        m.position.set(...o.p); m.rotation.set(0, seatRotation(o), 0);
         this.root.remove(old); this.root.add(m); this.meshes.set(o.id, m); this.pickables.splice(this.pickables.indexOf(old), 1, m);
       }
     }

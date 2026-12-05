@@ -187,3 +187,108 @@ test("Angelo v2.1: table 0.911, rig mount 0.900 with balls 0.175 past the edge, 
   assert.match(read("gravity-sandbox/gs-assets.js"), /alphaToCoverage = true/);
   assert.ok(!/env_earth_meshopt\.glb/.test(FILES.filter((f)=>f.endsWith(".glb")).join("\n")), "old v1 env GLBs are not shipped");
 });
+
+
+function glbJson(rel) {
+  const buf = readFileSync(new URL(rel, pub));
+  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  if (dv.getUint32(0, true) !== 0x46546C67) throw new Error("not a glb: " + rel);
+  const len = dv.getUint32(12, true);
+  return JSON.parse(Buffer.from(buf.subarray(20, 20 + len)).toString("utf8"));
+}
+function glbTree(json) {
+  const objs = json.nodes.map((n) => {
+    const o = new THREE.Object3D(); o.name = n.name || "";
+    if (n.translation) o.position.fromArray(n.translation);
+    if (n.rotation) o.quaternion.fromArray(n.rotation);
+    if (n.scale) o.scale.fromArray(n.scale);
+    return o;
+  });
+  json.nodes.forEach((n, i) => { for (const c of (n.children || [])) objs[i].add(objs[c]); });
+  const root = new THREE.Group();
+  for (const i of json.scenes[json.scene || 0].nodes) root.add(objs[i]);
+  return root;
+}
+
+test("Angelo v2.2: bowling identity + rotated grip, hammer seats from tray empties, v2.1 layout rules hold", async () => {
+  const G = await import("../public/gravity-sandbox/gs-sim.js");
+  const Smod = await import("../public/gravity-sandbox/gs-scene.js");
+  const { ROOM } = await import("../public/gravity-sandbox/gs-config.js");
+
+  const bowlJson = glbJson("gravity-sandbox/models/bowling_ball_meshopt.glb");
+  const bowlRoot = glbTree(bowlJson);
+  const bowlNode = bowlRoot.getObjectByName("bowling_ball") || bowlRoot;
+  const grip = bowlRoot.getObjectByName("grip");
+  assert.ok(grip, "bowling grip empty is present");
+  // the bowling node itself is identity; the 70 deg X rotation lives on the mesh / grip, not a page-side yaw
+  const nq = bowlNode.quaternion; assert.ok(Math.abs(nq.x) < 1e-6 && Math.abs(nq.y) < 1e-6 && Math.abs(nq.z) < 1e-6 && Math.abs(nq.w - 1) < 1e-5, "bowling node rotation is identity");
+  const e = new THREE.Euler().setFromQuaternion(grip.quaternion, "XYZ");
+  assert.ok(Math.abs(e.x - 70 * Math.PI / 180) < 1e-5 && Math.abs(e.y) < 1e-6 && Math.abs(e.z) < 1e-6, "grip is 70 deg about X, not flattened");
+  bowlRoot.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(bowlRoot.matrixWorld).invert();
+  const gripLocal = new THREE.Matrix4().multiplyMatrices(inv, grip.matrixWorld);
+  const gq = new THREE.Quaternion().setFromRotationMatrix(gripLocal);
+  const ge = new THREE.Euler().setFromQuaternion(gq, "XYZ");
+  assert.ok(Math.abs(ge.x - 70 * Math.PI / 180) < 1e-5, "prepareThrowable-style grip matrix keeps the 70 deg X rotation");
+
+  const sceneJs = read("gravity-sandbox/gs-scene.js"), main = read("gravity-sandbox/gs-main.js");
+  assert.match(sceneJs, /kind === "bowling" \? 0/);
+  assert.ok(!/id\.startsWith\("left"\)\s*\)?\s*root\.rotation/.test(sceneJs), "no leftover left-side yaw on throwables");
+  assert.match(main, /hm\.clone\(\)\.multiply\(g\.clone\(\)\.invert\(\)\)/, "XR grab multiplies the inverted grip matrix, including its rotation");
+  const dummy = { kind: "bowling", slotYaw: Math.PI }; assert.equal(Smod.seatRotation(dummy), 0);
+  assert.equal(Smod.seatRotation({ kind: "hammer", slotYaw: Math.PI / 2 }), Math.PI / 2);
+
+  const trayRoot = glbTree(glbJson("gravity-sandbox/models/tray_meshopt.glb"));
+  trayRoot.updateMatrixWorld(true);
+  const ti = A.prepareTray(THREE, trayRoot);
+  assert.ok(ti.hasBorderLine);
+  const border = trayRoot.getObjectByName("border_line");
+  assert.ok(Math.abs(border.position.y - ROOM.tableTop) < 1e-6, "border_line still at table top 0.911");
+  for (const side of ["left", "right"]) {
+    const bowl = ti.slots[side].bowling, ham = ti.slots[side].hammer, mount = ti.mounts[side];
+    assert.ok(bowl && ham && mount, side + " empties");
+    assert.ok(Math.abs(bowl.yaw) < 1e-6, side + " bowling slot yaw is identity");
+    const expectYaw = side === "right" ? Math.PI / 2 : -Math.PI / 2;
+    assert.ok(Math.abs(ham.yaw - expectYaw) < 1e-5, side + " hammer slot is yawed 180 from a same-side default (right +90, left -90)");
+    assert.ok(Math.abs(mount.y - ROOM.rigMountY) < 1e-6, side + " rig mount y 0.900");
+    assert.ok(Math.abs(mount.z - ROOM.tableFarZ) < 1e-5, side + " rig origin at the far-edge mount");
+  }
+
+  const sim = G.createSandbox();
+  G.setTraySlots(sim, ti.slots);
+  for (const side of ["left", "right"]) {
+    const b = G.objectById(sim, side + ":bowling"), h = G.objectById(sim, side + ":hammer");
+    const bs = ti.slots[side].bowling, hs = ti.slots[side].hammer;
+    assert.ok(Math.abs(b.slotYaw) < 1e-12 && Smod.seatRotation(b) === 0, side + " bowling seats at identity");
+    for (let i = 0; i < 3; i++) {
+      assert.ok(Math.abs(b.p[i] - bs.p[i]) < 1e-8, side + " bowling seat comes from the tray empty");
+      assert.ok(Math.abs(h.p[i] - hs.p[i]) < 1e-8, side + " hammer seat comes from the tray empty, not a hardcoded offset");
+    }
+    assert.ok(Math.abs(h.slotYaw - hs.yaw) < 1e-8, side + " hammer yaw comes from the tray empty");
+  }
+
+  const hamJson = glbJson("gravity-sandbox/models/hammer_meshopt.glb");
+  const hamRoot = glbTree(hamJson);
+  const hGrip = hamRoot.getObjectByName("grip");
+  assert.ok(hGrip);
+  // meta_v2_2 grip_y is Blender Y; glTF Z = -Blender Y, so +0.21405
+  assert.ok(Math.abs(hGrip.position.z - 0.21405277490435223) < 1e-6, "hammer grip z matches meta_v2_2 grip_y after the glTF basis change");
+  assert.ok(Math.abs(hGrip.position.x - 0.003822047) < 1e-5, "hammer grip x follows the recomputed COM");
+
+  const rigJson = glbJson("gravity-sandbox/models/drop_launch_rig_meshopt.glb");
+  const rests = {};
+  for (const n of rigJson.nodes) if (n.name === "ball_a_rest" || n.name === "ball_b_rest") rests[n.name] = n.translation;
+  assert.ok(Math.abs(rests.ball_a_rest[1] - 0.10) < 1e-6 && Math.abs(rests.ball_a_rest[2] + 0.175) < 1e-6, "rig balls still 0.10 up and 0.175 past the front edge");
+  assert.ok(Math.abs(rests.ball_b_rest[1] - 0.10) < 1e-6 && Math.abs(rests.ball_b_rest[2] + 0.175) < 1e-6);
+
+  const rigStat = statSync(new URL("gravity-sandbox/models/drop_launch_rig_meshopt.glb", pub));
+  assert.equal(rigStat.size, 403956, "shipped rig is v2.3 meshopt+WebP (satin ORM; same nodes as v2.2)");
+  assert.equal(statSync(new URL("gravity-sandbox/models/bowling_ball_meshopt.glb", pub)).size, 220092);
+  assert.equal(statSync(new URL("gravity-sandbox/models/hammer_meshopt.glb", pub)).size, 496636);
+  assert.equal(statSync(new URL("gravity-sandbox/models/tray_meshopt.glb", pub)).size, 484896);
+
+
+  // site names only: no unpacked PNG props in the public models folder
+  const models = FILES.filter((f) => f.startsWith("gravity-sandbox/models/"));
+  assert.ok(!models.some((f) => /_v2(_2)?_/.test(f) || f.endsWith("_png.glb") || /unpacked/.test(f)));
+});

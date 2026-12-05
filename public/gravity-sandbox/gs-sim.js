@@ -15,10 +15,11 @@ const mir = (side, x) => (side === "left" ? -x : x);
 export const TABLE_Z = (ROOM.tableNearZ + ROOM.tableFarZ) / 2;
 export const SLOT_FILE = Object.freeze({ bowling: "bowling_ball", rock: "rock", hammer: "hammer", feather: "feather", wrench: "iss_wrench" });
 const D2R = Math.PI / 180;
+// Pre-GLB fallback only. Live seats and yaws come from the tray slot empties via prepareTray / setTraySlots (do not treat these as v2.1 constants).
 // [x, y, z, yawDeg] in world space with the tray at the origin (top at 0.911 m, far edge at z = -0.31).
 const SLOT_DEF = Object.freeze({
-  bowling: { left: [-0.17, 0.995, 0.14, 0], right: [0.17, 0.995, 0.14, 0] },
-  hammer: { left: [-0.52, 0.9098, 0.13, -90], right: [0.52, 0.9098, 0.13, 90] },  // v2.1: yaw flipped 180 so the 39 cm Apollo hammer clears the bowling ball
+  bowling: { left: [-0.17, 0.995, 0.14, 0], right: [0.17, 0.995, 0.14, 0] },  // identity; v2.2 holes are baked into the mesh
+  hammer: { left: [-0.52, 0.9098, 0.13, -90], right: [0.52, 0.9098, 0.13, 90] },  // yaw flipped 180 so the 39 cm Apollo hammer clears the bowling ball
   wrench: { left: [-0.20, 0.9062, -0.14, 90], right: [0.20, 0.9062, -0.14, -90] },
   rock: { left: [-0.43, 0.9242, -0.14, 0], right: [0.43, 0.9242, -0.14, 0] },
   feather: { left: [-0.64, 0.8994, -0.29 / 2, 90], right: [0.64, 0.8994, -0.29 / 2, -90] },
@@ -55,7 +56,7 @@ export function setTraySlots(S, slots) {
   for (const side of SIDES) for (const kind of TRAY_KINDS) {
     const s = slots[side] && slots[side][kind]; if (!s) continue;
     const o = objectById(S, side + ":" + kind); if (!o) continue;
-    o.slot = v3(s.p); o.slotYaw = s.yaw || 0;
+    o.slot = v3(s.p); o.slotYaw = s.yaw ?? 0;
     if (o.resting && !o.held && !o.gone) o.p = v3(s.p);
   }
   return true;

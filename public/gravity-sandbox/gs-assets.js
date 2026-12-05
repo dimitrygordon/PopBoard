@@ -276,7 +276,7 @@ export function placeholderRig(THREE, ballHeight = 0.10, reach = 0.26) {
   const dir = named(new THREE.Object3D(), "launch_dir"); dir.position.set(0.06, ballHeight, -reach); g.add(dir);   // identity: -Z is the launch direction
   return g;
 }
-/** Placeholder table (origin on the floor) used only if the tray GLB is missing. Same empties as Angelo's contract. */
+/** Placeholder table (origin on the floor) used only if the tray GLB is missing. Empties match the current tray slot / mount contract. */
 export function placeholderTray(THREE, w = 2.4, d = 0.62, top = 0.911) {
   const g = new THREE.Group(); g.name = "tray";
   const oak = lam(THREE, 0xc4a06a), legM = lam(THREE, 0x8a6a3c);
@@ -293,7 +293,7 @@ export function placeholderTray(THREE, w = 2.4, d = 0.62, top = 0.911) {
   };
   for (const [kind, file] of Object.entries(SLOT_NODE)) {
     const def = seats[kind];
-    for (const [tag, sign, yawOff] of [["L", -1, 180], ["R", 1, 0]]) {
+    for (const [tag, sign] of [["L", -1], ["R", 1]]) {
       const e = named(new THREE.Object3D(), "slot_" + tag + "_" + file);
       e.position.set(sign * def.x, def.y, def.z);
       e.rotation.y = ((tag === "L" ? -def.yaw : def.yaw) * Math.PI) / 180;
