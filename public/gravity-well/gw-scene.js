@@ -249,11 +249,12 @@ export class WellView {
     const face = new T.Group(); face.name = "sun_face"; face.add(root); g.add(face);
     g.userData.core = core; g.userData.glow = corona || null; g.userData.face = face;
     g.userData.shipped = true; g.userData.mats = collectMaterials(g);
-    // Angelo's large corona can flatten the White Star; the 1.6x halo sprite is the bloom stand-in.
+    // Angelo's sun_corona is a flat XY quad (~2.4x radius, z=0) on the face rig. At oblique
+    // stand angles it reads as a second disc, and it doubles our centered halo sprite. Hide it
+    // on every sun; the one halo is the additive sprite on the unrotated group, same for all three.
     root.traverse((o) => {
       if (!o.isMesh || !o.material) return;
-      const isCorona = /corona/i.test((o.name || "") + " " + (o.material.name || ""));
-      if (isCorona && id === "heavy") o.visible = false;
+      if (/corona/i.test((o.name || "") + " " + (o.material.name || ""))) o.visible = false;
     });
     this.applyShippedSunDisc(id, core);
     this.addSunHalo(g, id);
