@@ -96,6 +96,7 @@ test("no em or en dashes, no secrets, no GLBs until Angelo delivers", () => {
     "gravity-sandbox/art/earth_1k.webp",
     ...A.SHIPPED_ENV.map((w) => "gravity-sandbox/env/" + A.ENV_FILES[w]),
     ...A.SHIPPED_SKY.map((w) => "gravity-sandbox/env/" + A.SKY_FILES[w]),
+    ...Object.values(A.JUPITER_SKY).map((f) => "gravity-sandbox/env/" + f),
   ];
   assert.deepEqual(FILES.filter((f) => /\.(glb|gltf|ktx2|png|jpg|webp)$/i.test(f)).sort(), expected.sort());
 });
@@ -183,7 +184,8 @@ test("Angelo v2.1: table 0.911, rig mount 0.900 with balls 0.175 past the edge, 
   assert.deepEqual(a.restA, [1.03 - 0.06, 1, ROOM.tableFarZ - 0.175]);
   assert.deepEqual(a.restB, [1.03 + 0.06, 1, ROOM.tableFarZ - 0.175]);
   assert.equal(G.trayYaw("right", "hammer"), Math.PI / 2); assert.equal(G.trayYaw("left", "hammer"), -Math.PI / 2);
-  assert.match(A.ENV_FILES.earth, /v1_2_meshopt/); assert.match(A.SKY_FILES.earth, /v1_2/); assert.match(A.ENV_FILES.moon, /v1_1_meshopt/); assert.match(A.SKY_FILES.mars, /v1_1/); assert.match(A.SKY_FILES.iss, /v1_1/);
+  assert.match(A.ENV_FILES.earth, /v1_6_meshopt/); assert.match(A.SKY_FILES.earth, /v1_6/); assert.match(A.ENV_FILES.moon, /v1_1_meshopt/); assert.match(A.SKY_FILES.mars, /v1_1/); assert.match(A.SKY_FILES.iss, /v1_4/);
+  assert.match(A.ENV_FILES.mars, /v1_3_meshopt/); assert.match(A.ENV_FILES.iss, /v1_4_meshopt/); assert.match(A.ENV_FILES.jupiter, /v1_5_meshopt/);
   assert.match(read("gravity-sandbox/gs-assets.js"), /alphaToCoverage = true/);
   assert.ok(!/env_earth_v1_1_meshopt\.glb|env_earth_meshopt\.glb/.test(FILES.filter((f)=>f.endsWith(".glb")).join("\n")), "old Earth env GLBs are not shipped");
 });
@@ -282,10 +284,10 @@ test("Angelo v2.2: bowling identity + rotated grip, hammer seats from tray empti
   assert.ok(Math.abs(rests.ball_b_rest[1] - 0.10) < 1e-6 && Math.abs(rests.ball_b_rest[2] + 0.175) < 1e-6);
 
   const rigStat = statSync(new URL("gravity-sandbox/models/drop_launch_rig_meshopt.glb", pub));
-  assert.equal(rigStat.size, 403956, "shipped rig is v2.3 meshopt+WebP (satin ORM; same nodes as v2.2)");
+  assert.equal(rigStat.size, 514932, "shipped rig is v2.5 meshopt+WebP (cradle support yoke; same nodes as v2.3)");
   assert.equal(statSync(new URL("gravity-sandbox/models/bowling_ball_meshopt.glb", pub)).size, 220092);
   assert.equal(statSync(new URL("gravity-sandbox/models/hammer_meshopt.glb", pub)).size, 496636);
-  assert.equal(statSync(new URL("gravity-sandbox/models/tray_meshopt.glb", pub)).size, 484896);
+  assert.equal(statSync(new URL("gravity-sandbox/models/tray_meshopt.glb", pub)).size, 485024, "tray v2.3");
 
 
   // site names only: no unpacked PNG props in the public models folder
@@ -298,14 +300,14 @@ test("Earth v1.2 sun and haze, Moon PCF soft shadows, ISS seats, rig rests from 
   const G = await import("../public/gravity-sandbox/gs-sim.js");
   const { ROOM } = await import("../public/gravity-sandbox/gs-config.js");
   const main = read("gravity-sandbox/gs-main.js");
-  assert.deepEqual(Smod.SUN_DIR.earth, [0.0253, 0.9969, -0.0739]);
+  assert.deepEqual(Smod.SUN_DIR.earth, [0.2857, 0.742, -0.6065], "Earth v1.6 sky_meta sun");
   assert.equal(Smod.HAZE.earth.c, 0xBFD3E8);
   assert.deepEqual(Smod.SUN_DIR.moon, [-0.963, 0.242, -0.122], "Moon sun unchanged");
   assert.match(main, /PCFSoftShadowMap/);
   assert.match(read("gravity-sandbox/gs-scene.js"), /normalBias = 0\.02/);
   assert.match(read("gravity-sandbox/gs-scene.js"), /fitMoonShadowCamera/);
   assert.ok(!/env_earth_v1_1/.test(FILES.join("\n")));
-  assert.equal(statSync(new URL("gravity-sandbox/env/" + A.ENV_FILES.earth, pub)).size, 2272988);
+  assert.equal(statSync(new URL("gravity-sandbox/env/" + A.ENV_FILES.earth, pub)).size, 2776596);
 
   // shadow frustum contains the table half and the ground shadow of a 0.911 m leg, not a huge play-area box
   const key = new THREE.DirectionalLight();
