@@ -440,7 +440,7 @@ export class SandboxView {
     for (const side of SIDES) {
       const rig = placeholderRig(T, 0.10, 0.26);
       const mount = this.trayInfo && this.trayInfo.mounts && this.trayInfo.mounts[side];
-      if (mount) rig.position.copy(mount); else rig.position.set(side === "left" ? -1.03 : 1.03, ROOM.tableTop, ROOM.tableFarZ);
+      if (mount) rig.position.copy(mount); else rig.position.set(side === "left" ? -1.03 : 1.03, ROOM.rigMountY, ROOM.tableFarZ);
       this.root.add(rig); this.mountRig(side, rig);
     }
   }
@@ -451,8 +451,7 @@ export class SandboxView {
       this.root.remove(old.root);
       for (const nd of [old.info.nodes.ball_a, old.info.nodes.ball_b, old.info.nodes.button, old.info.nodes.base]) { if (nd.parent) nd.parent.remove(nd); const k = this.pickables.indexOf(nd); if (k >= 0) this.pickables.splice(k, 1); }
     }
-    // lab balls: ball_a cream, ball_b deep navy with a band, so the pair reads at a glance
-    for (const [nd, hex] of [[info.nodes.ball_a, 0xF2E8D0], [info.nodes.ball_b, 0x1B2A55]]) nd.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.color.setHex(hex); if (nd === info.nodes.ball_a) o.material.map = null; o.castShadow = true; } });
+    // lab balls: v2.1 already paints ball_a cream (#F2E8D0) and ball_b deep navy (#1B2A55) with a band; no page-side tint
     rig.updateMatrixWorld(true); const w = (v) => v.clone().applyMatrix4(rig.matrixWorld);
     const dir = info.dir.clone().transformDirection(rig.matrixWorld);
     const btnW = w(info.buttonAt);
@@ -479,7 +478,7 @@ export class SandboxView {
       for (const side of SIDES) {
         const rig = rigScene.clone(true);
         const mount = this.trayInfo && this.trayInfo.mounts && this.trayInfo.mounts[side];
-        if (mount) rig.position.copy(mount); else rig.position.set(side === "left" ? -1.03 : 1.03, ROOM.tableTop, ROOM.tableFarZ);
+        if (mount) rig.position.copy(mount); else rig.position.set(side === "left" ? -1.03 : 1.03, ROOM.rigMountY, ROOM.tableFarZ);
         this.root.add(rig); this.mountRig(side, rig);
       }
     } else if (this.trayInfo && this.trayInfo.mounts) {

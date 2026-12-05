@@ -142,9 +142,9 @@ test("Leo round 2: XR ribbons double width, soft border without a slab, lab ball
   const scene = read("gravity-sandbox/gs-scene.js"), main = read("gravity-sandbox/gs-main.js");
   assert.match(main, /ribbonScale = presenting \|\| xrSim \? 2 : 1/);
   assert.ok(!/BoxGeometry\(0\.03, ROOM\.headroom/.test(scene), "no pillar slab");
-  assert.match(scene, /0xF2E8D0/); assert.match(scene, /0x1B2A55/);
+  assert.match(scene, /#F2E8D0/); assert.match(scene, /#1B2A55/);
   assert.match(main, /setSwitchersVisible\(!layout\.phone/); assert.match(scene, /castShadow = true; key\.shadow\.mapSize\.set\(2048, 2048\)/);
-  assert.deepEqual(A.LIGHTEN_B, ["bowling"]);
+  assert.deepEqual(A.LIGHTEN_B, [], "v2.1 bowling B is already cream; no page-side lightening");
 });
 
 test("Angelo env v1: all five worlds shipped with credits, masses from the relay", () => {
@@ -172,4 +172,18 @@ test("Moon shadow pass is per half: casters discard depth on the other side of X
   const scene = read("gravity-sandbox/gs-scene.js");
   assert.match(scene, /if \(uShadowSide \* vGsSX < 0\.0\) discard;/); assert.match(scene, /onBeforeShadow = /);
   assert.equal((scene.match(/key\.shadow\.camera\.userData\.side = side/g) || []).length, 2);
+});
+
+test("Angelo v2.1: table 0.911, rig mount 0.900 with balls 0.175 past the edge, hammer yaw flipped, env v1.1 names", async () => {
+  const { ROOM, RIG } = await import("../public/gravity-sandbox/gs-config.js");
+  const G = await import("../public/gravity-sandbox/gs-sim.js");
+  assert.equal(ROOM.tableTop, 0.911); assert.equal(ROOM.rigMountY, 0.900);
+  assert.equal(RIG.height, 1); assert.equal(ROOM.rigMountY + 0.10, RIG.height);
+  const a = G.defaultRigAnchors("right");
+  assert.deepEqual(a.restA, [1.03 - 0.06, 1, ROOM.tableFarZ - 0.175]);
+  assert.deepEqual(a.restB, [1.03 + 0.06, 1, ROOM.tableFarZ - 0.175]);
+  assert.equal(G.trayYaw("right", "hammer"), Math.PI / 2); assert.equal(G.trayYaw("left", "hammer"), -Math.PI / 2);
+  assert.match(A.ENV_FILES.earth, /v1_1_meshopt/); assert.match(A.SKY_FILES.mars, /v1_1/); assert.match(A.SKY_FILES.iss, /v1_1/);
+  assert.match(read("gravity-sandbox/gs-assets.js"), /alphaToCoverage = true/);
+  assert.ok(!/env_earth_meshopt\.glb/.test(FILES.filter((f)=>f.endsWith(".glb")).join("\n")), "old v1 env GLBs are not shipped");
 });

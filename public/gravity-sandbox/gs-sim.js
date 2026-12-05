@@ -15,20 +15,20 @@ const mir = (side, x) => (side === "left" ? -x : x);
 export const TABLE_Z = (ROOM.tableNearZ + ROOM.tableFarZ) / 2;
 export const SLOT_FILE = Object.freeze({ bowling: "bowling_ball", rock: "rock", hammer: "hammer", feather: "feather", wrench: "iss_wrench" });
 const D2R = Math.PI / 180;
-// [x, y, z, yawDeg] in world space with the tray at the origin (top at 0.90 m, far edge at z = -0.31).
+// [x, y, z, yawDeg] in world space with the tray at the origin (top at 0.911 m, far edge at z = -0.31).
 const SLOT_DEF = Object.freeze({
   bowling: { left: [-0.17, 0.995, 0.14, 0], right: [0.17, 0.995, 0.14, 0] },
-  hammer: { left: [-0.52, 0.9098, 0.13, 90], right: [0.52, 0.9098, 0.13, -90] },
+  hammer: { left: [-0.52, 0.9098, 0.13, -90], right: [0.52, 0.9098, 0.13, 90] },  // v2.1: yaw flipped 180 so the 39 cm Apollo hammer clears the bowling ball
   wrench: { left: [-0.20, 0.9062, -0.14, 90], right: [0.20, 0.9062, -0.14, -90] },
   rock: { left: [-0.43, 0.9242, -0.14, 0], right: [0.43, 0.9242, -0.14, 0] },
   feather: { left: [-0.64, 0.8994, -0.29 / 2, 90], right: [0.64, 0.8994, -0.29 / 2, -90] },
 });
 export function traySlot(side, kind) { const d = SLOT_DEF[kind][side]; return [d[0], d[1], d[2]]; }
 export function trayYaw(side, kind) { return SLOT_DEF[kind][side][3] * D2R; }
-/** Default rig anchors: origin on the far-edge mount, balls 0.100 m above a 0.90 m table (1.00 m release height). */
+/** Default rig anchors: origin on the far-edge mount at y = 0.900. Balls rest 0.175 m past the edge and 0.10 m up (1.00 m release height). */
 export function defaultRigAnchors(side) {
-  const cx = mir(side, 1.03), z = ROOM.tableFarZ;
-  return { restA: [cx - 0.06, RIG.height, z - 0.045], restB: [cx + 0.06, RIG.height, z - 0.045], dir: [0, 0, -1], button: [cx - 0.075, ROOM.tableTop + 0.079, z + 0.12], cradle: [cx, ROOM.tableTop, z] };
+  const cx = mir(side, 1.03), z = ROOM.tableFarZ, y0 = ROOM.rigMountY;
+  return { restA: [cx - 0.06, y0 + 0.10, z - 0.175], restB: [cx + 0.06, y0 + 0.10, z - 0.175], dir: [0, 0, -1], button: [cx - 0.075, y0 + 0.079, z + 0.12], cradle: [cx, y0, z] };
 }
 
 const v3 = (a) => [a[0], a[1], a[2]];

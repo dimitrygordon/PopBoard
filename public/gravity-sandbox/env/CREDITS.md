@@ -21,3 +21,6 @@ Everything is CC0, public domain or made here. No Fab/Megascans/Sketchfab conten
 - Equirectangular Projected Earth for "LARGEST" (Blue Marble Next Generation imagery) (NASA Goddard Scientific Visualization Studio, NASA imagery, public domain under NASA media usage guidelines (credit: NASA/Goddard Space Flight Center Scientific Visualization Studio, Blue Marble data by Reto Stockli, NASA Earth Observatory)), by NASA/GSFC SVS: moon sky, iss sky. https://svs.gsfc.nasa.gov/3615
 - Procedural (made for this project) (Angelo / Grok Bot scripts in env/src, Project-owned), by Angelo: all. -
 - Earth day map in art/earth_1k.webp: Solar System Scope (INOVE), CC BY 4.0, based on NASA imagery.
+
+## v1.1 environments (Dec 4)
+Switched to `env_<world>_v1_1_meshopt.glb` for all five worlds. Mars and ISS skies are `env_mars_sky_v1_1.webp` and `env_iss_sky_v1_1.webp`; Earth, Moon and Jupiter skies are unchanged. Props are v2.1 meshopt+WebP (see Angelo NOTES.md). Assets are CC0 / public domain as listed above, plus Solar System Scope Earth day map (CC BY 4.0) in `art/earth_1k.webp`.

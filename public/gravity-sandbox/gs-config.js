@@ -56,7 +56,8 @@ export const RIBBON = Object.freeze({ life: 30, lifeCalm: 8, hz: 30, maxPoints: 
 /** Room layout (spec 3.1, 3.4). Border plane is x = 0; Left World is x < 0. The student starts on the seam facing -Z. */
 export const ROOM = Object.freeze({
   halfWidth: 3, depthFront: 6, depthBack: 0.8, headroom: 3,
-  tableTop: 0.9, tableW: 2.4, tableNearZ: 0.31, tableFarZ: -0.31,  // Angelo tray: 2.40 x 0.62 top, origin on the floor, top at 0.90 m
+  tableTop: 0.911, tableW: 2.4, tableNearZ: 0.31, tableFarZ: -0.31,  // Angelo v2.1 tray: 2.40 x 0.62, origin on the floor, oak top at 0.911 m
+  rigMountY: 0.900,  // rig_mount_L/R sit in 11 mm recesses; the v2.1 rig plate (origin at front-edge underside) sits flush here
   respawnRadius: 8, respawnBelow: -2, respawnDelay: 2,
   issCeiling: 2.3,      // ISS half: Angelo's Destiny-like module, 2.3 m floor to ceiling
   issWallZ: 1.15,       // ISS rack faces at z = +/-1.15 (real module width); objects bounce off them

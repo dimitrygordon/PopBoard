@@ -29,9 +29,9 @@ export const RIG_NODES = Object.freeze(["base", "button", "ball_a", "ball_b", "l
 export const COLLIDER_RE = /^collider_(sphere|box|capsule)/;
 /** Upcoming world environments. A world is requested only when it is in SHIPPED_ENV / SHIPPED_SKY, so nothing 404s. */
 export const ENV_BASE = "env/";
-export const ENV_FILES = Object.freeze({ earth: "env_earth_meshopt.glb", moon: "env_moon_meshopt.glb", mars: "env_mars_meshopt.glb", jupiter: "env_jupiter_meshopt.glb", iss: "env_iss_meshopt.glb" });
-export const SKY_FILES = Object.freeze({ earth: "env_earth_sky.webp", moon: "env_moon_sky.webp", mars: "env_mars_sky.webp", jupiter: "env_jupiter_sky.webp", iss: "env_iss_sky.webp" });
-export const SHIPPED_ENV = Object.freeze(["earth", "moon", "mars", "jupiter", "iss"]);   // Angelo v1 (credits in env/CREDITS.md)
+export const ENV_FILES = Object.freeze({ earth: "env_earth_v1_1_meshopt.glb", moon: "env_moon_v1_1_meshopt.glb", mars: "env_mars_v1_1_meshopt.glb", jupiter: "env_jupiter_v1_1_meshopt.glb", iss: "env_iss_v1_1_meshopt.glb" });
+export const SKY_FILES = Object.freeze({ earth: "env_earth_sky.webp", moon: "env_moon_sky.webp", mars: "env_mars_sky_v1_1.webp", jupiter: "env_jupiter_sky.webp", iss: "env_iss_sky_v1_1.webp" });
+export const SHIPPED_ENV = Object.freeze(["earth", "moon", "mars", "jupiter", "iss"]);   // Angelo v1.1 (credits in env/CREDITS.md)
 export const SHIPPED_SKY = Object.freeze(["earth", "moon", "mars", "jupiter", "iss"]);
 export const envPath = (world) => (SHIPPED_ENV.includes(world) && ENV_FILES[world] ? ENV_BASE + ENV_FILES[world] : null);
 export const skyPath = (world) => (SHIPPED_SKY.includes(world) && SKY_FILES[world] ? ENV_BASE + SKY_FILES[world] : null);
@@ -81,7 +81,7 @@ export function loadAlbedoB(THREE, kind) {
 }
 /** Clone every visible material on root and, if a texture is given, assign it as the albedo (same UVs). No-op if texture is null. */
 /** Kinds whose shipped _albedo_b is too close in value to the A texture; the page lightens it until Angelo re-paints. */
-export const LIGHTEN_B = Object.freeze(["bowling"]);
+export const LIGHTEN_B = Object.freeze([]);   // v2.1 bowling B is already cream (mean 199 vs plain 63); no page-side lightening
 /** A light-valued copy of a texture: invert lightness, keep hue (same UVs, so the pattern stays). */
 export function lightVariant(THREE, tex) {
   const img = tex && tex.image; if (!img || typeof document === "undefined") return tex;
@@ -142,6 +142,13 @@ export function prepareEnv(THREE, root, half) {
 /** Throwable: hide every collider, measure them (or the visible bounds), read the grip and mass_kg extras. */
 export function prepareThrowable(THREE, root) {
   hideColliders(root);
+  // Feather (and any MASK material): alpha-to-coverage so the cutout edge is soft under MSAA, in flat and in XR.
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of (Array.isArray(o.material) ? o.material : [o.material])) {
+      if (m && m.alphaTest > 0) { m.alphaToCoverage = true; m.needsUpdate = true; }
+    }
+  });
   root.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
   const colNodes = []; root.traverse((o) => { if (o !== root && COLLIDER_RE.test(o.name || "")) colNodes.push(o); });
@@ -270,7 +277,7 @@ export function placeholderRig(THREE, ballHeight = 0.10, reach = 0.26) {
   return g;
 }
 /** Placeholder table (origin on the floor) used only if the tray GLB is missing. Same empties as Angelo's contract. */
-export function placeholderTray(THREE, w = 2.4, d = 0.62, top = 0.9) {
+export function placeholderTray(THREE, w = 2.4, d = 0.62, top = 0.911) {
   const g = new THREE.Group(); g.name = "tray";
   const oak = lam(THREE, 0xc4a06a), legM = lam(THREE, 0x8a6a3c);
   const topM = new THREE.Mesh(new THREE.BoxGeometry(w, 0.04, d), oak); topM.position.y = top - 0.02; g.add(topM);
@@ -280,7 +287,7 @@ export function placeholderTray(THREE, w = 2.4, d = 0.62, top = 0.9) {
   }
   const b = named(new THREE.Object3D(), "border_line"); b.position.set(0, top, 0); g.add(b);
   const seats = {
-    bowling: { x: 0.17, y: 0.995, z: 0.14, yaw: 0 }, hammer: { x: 0.52, y: 0.9098, z: 0.13, yaw: -90 },
+    bowling: { x: 0.17, y: 0.995, z: 0.14, yaw: 0 }, hammer: { x: 0.52, y: 0.9098, z: 0.13, yaw: 90 },
     wrench: { x: 0.20, y: 0.9062, z: -0.14, yaw: -90 }, rock: { x: 0.43, y: 0.9242, z: -0.14, yaw: 0 },
     feather: { x: 0.64, y: 0.8994, z: -0.29 / 2, yaw: -90 },
   };
@@ -293,6 +300,6 @@ export function placeholderTray(THREE, w = 2.4, d = 0.62, top = 0.9) {
       g.add(e);
     }
   }
-  for (const [nm, x] of [["rig_mount_L", -1.03], ["rig_mount_R", 1.03]]) { const e = named(new THREE.Object3D(), nm); e.position.set(x, top, -d / 2); g.add(e); }
+  for (const [nm, x] of [["rig_mount_L", -1.03], ["rig_mount_R", 1.03]]) { const e = named(new THREE.Object3D(), nm); e.position.set(x, 0.900, -d / 2); g.add(e); }
   return g;
 }

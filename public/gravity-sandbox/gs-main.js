@@ -27,6 +27,7 @@ if (xrSim) document.body.classList.add("gs-xrsim", "gs-noui");
 
 const canvas = $("gsCanvas");
 let renderer;
+// antialias (MSAA) is required for the feather's alpha-to-coverage in both the flat view and the XR layer (three.js copies this flag onto XRWebGLLayer).
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: q.has("shot") }); }
 catch (e) { fail(UI.noGL); }
 const scene = new THREE.Scene();
