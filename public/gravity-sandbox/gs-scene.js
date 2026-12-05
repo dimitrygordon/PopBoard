@@ -46,26 +46,25 @@ export function moonEarthPhase(sun = SUN_DIR.moon, earth = MOON_EARTH.dir) {
   return { angleDeg, illuminated: (1 - c) / 2 };
 }
 export const HAZE = Object.freeze({ earth: { c: 0xBFD3E8, near: 150, far: 1400, max: 0.8 }, mars: { c: 0xE3C48A, near: 60, far: 900, max: 0.7 }, jupiter: { c: 0xC5B8A0, near: 200, far: 6000, max: 0.9 } });
+/** Below-horizon fill for textured sky halves. Skies are vertical half-domes that also go below the floor, so a
+ *  camera on the other side of the seam, looking past the deck, can see that under-sky through the floor gap. The
+ *  flat orange wedge on Jupiter-to-Mars was the Mars sky texture under y = 0; discarding it left the navy clear
+ *  color in the same spot. Instead, paint the lower hemisphere as distant ground that fades up to the world's
+ *  horizon haze (view dir y < 0). Jupiter already has below-horizon clouds, so it is left alone. ISS v2.0 paints
+ *  Earth below the horizon, so it must not be filled. */
+export const UNDER_SKY = Object.freeze({
+  earth: { ground: 0x3F5A36, haze: 0xD7E4F0 },
+  moon: { ground: 0x1A1917, haze: 0x000000 },
+  mars: { ground: 0x6B3D24, haze: 0xE3C48A },
+});
 /** Shared per-frame uniforms for env materials: the head position (ISS wall fade in XR). */
 export const ENV_UNIFORMS = { uHead: { value: null }, uWallFade: { value: 0 } };
 /** Clip each half's env (and its sky) to its own side of X = 0 so a sliced cap face is never visible through the veil.
  *  Two paths: three.js clipping planes (needs renderer.localClippingEnabled) and a shader discard with a small inset, so a
  *  ShaderMaterial sky and a MeshStandardMaterial hillside both lose their cut face.
- *  Skies are vertical half-domes that also go below the floor. A camera on the other side of the seam, looking past
- *  the deck, can see that under-sky through the floor gap: the flat orange wedge on Jupiter-to-Mars was the Mars sky
- *  texture under y = 0. Only sky materials discard that, and only when the camera is clearly on the opposite half and
- *  the view ray crosses y = 0 on the camera's side of the seam. That leaves this half's own below-horizon sky, and
- *  the other half's under-sky as seen across the seam, alone. Terrain with y < 0 is not a sky and is not discarded.
- *  Shared uCamX / uCamY are world position, updated per view. */
+ *  Under-horizon sky is no longer discarded (that left a navy clear-color slab). Textured skies that need a fill
+ *  get one in underHorizonSkyMaterial; terrain with y < 0 is not a sky and is left alone. */
 let CLIP_PLANES = null;
-const CLIP_CAM_X = { value: 0 };
-const CLIP_CAM_Y = { value: 1.6 };
-export function updateClipCamera(cam) {
-  if (!cam || !cam.matrixWorld) return;
-  const e = cam.matrixWorld.elements;
-  CLIP_CAM_X.value = e[12];
-  CLIP_CAM_Y.value = e[13];
-}
 function clipPlanesFor(THREE) {
   if (CLIP_PLANES) return CLIP_PLANES;
   const i = ANIM.clipInset;
@@ -86,23 +85,21 @@ function patchClipHalf(m, side, THREE) {
     m.clipShadows = true;
     if (m.isShaderMaterial) m.clipping = true;
   }
-  const skyUnder = !!m.userData.gsSkyUnder;
-  m.userData.gsClipU = { uClipSide: { value: sign }, uClipInset: { value: inset }, uCamX: CLIP_CAM_X, uCamY: CLIP_CAM_Y };
+  m.userData.gsClipU = { uClipSide: { value: sign }, uClipInset: { value: inset } };
   const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey;
   const inject = (sh) => {
-    sh.uniforms.uClipSide = m.userData.gsClipU.uClipSide; sh.uniforms.uClipInset = m.userData.gsClipU.uClipInset; sh.uniforms.uCamX = CLIP_CAM_X; sh.uniforms.uCamY = CLIP_CAM_Y;
+    sh.uniforms.uClipSide = m.userData.gsClipU.uClipSide; sh.uniforms.uClipInset = m.userData.gsClipU.uClipInset;
     if (!sh.vertexShader.includes("vGsClipX")) {
-      sh.vertexShader = "varying float vGsClipX;\nvarying float vGsClipY;\n" + sh.vertexShader;
-      if (sh.vertexShader.includes("#include <begin_vertex>")) sh.vertexShader = sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vGsClipX = (modelMatrix * vec4(transformed, 1.0)).x; vGsClipY = (modelMatrix * vec4(transformed, 1.0)).y;");
-      else sh.vertexShader = sh.vertexShader.replace(/gl_Position\s*=\s*[^;]+;/, (stmt) => stmt + "\n vGsClipX = (modelMatrix * vec4(position, 1.0)).x; vGsClipY = (modelMatrix * vec4(position, 1.0)).y;");
+      sh.vertexShader = "varying float vGsClipX;\n" + sh.vertexShader;
+      if (sh.vertexShader.includes("#include <begin_vertex>")) sh.vertexShader = sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vGsClipX = (modelMatrix * vec4(transformed, 1.0)).x;");
+      else sh.vertexShader = sh.vertexShader.replace(/gl_Position\s*=\s*[^;]+;/, (stmt) => stmt + "\n vGsClipX = (modelMatrix * vec4(position, 1.0)).x;");
     }
     if (sh.vertexShader.includes("vGsClipX =") && !sh.fragmentShader.includes("uClipSide * vGsClipX")) {
-      const under = skyUnder ? "\n if (uClipSide * uCamX < -0.05 && vGsClipY < 0.0 && uCamY > 0.0) { float t = uCamY / (uCamY - vGsClipY); float ix = uCamX + t * (vGsClipX - uCamX); if (uCamX * ix > 0.0 && abs(ix) > 0.05) discard; }" : "";
-      sh.fragmentShader = "uniform float uClipSide; uniform float uClipInset; uniform float uCamX; uniform float uCamY; varying float vGsClipX; varying float vGsClipY;\n" + sh.fragmentShader.replace(/void\s+main\s*\(\s*\)\s*\{/, (stmt) => stmt + "\n if (uClipSide * vGsClipX < uClipInset) discard;" + under);
+      sh.fragmentShader = "uniform float uClipSide; uniform float uClipInset; varying float vGsClipX;\n" + sh.fragmentShader.replace(/void\s+main\s*\(\s*\)\s*\{/, (stmt) => stmt + "\n if (uClipSide * vGsClipX < uClipInset) discard;");
     }
   };
   m.onBeforeCompile = (sh, r) => { if (prev) prev(sh, r); inject(sh); };
-  m.customProgramCacheKey = () => "gsclip3|" + sign + "|" + (skyUnder ? "s" : "") + "|" + (prevKey && prevKey !== Object.getPrototypeOf(m).customProgramCacheKey ? prevKey.call(m) : "");
+  m.customProgramCacheKey = () => "gsclip4|" + sign + "|" + (prevKey && prevKey !== Object.getPrototypeOf(m).customProgramCacheKey ? prevKey.call(m) : "");
   m.needsUpdate = true; return m;
 }
 /** Drop triangles that lie entirely on the far side of X = 0 (the cap face of a sliced env). Shared GLB geometry is cloned first. */
@@ -231,20 +228,40 @@ function skyHalfGeometry(THREE, side, r = 2500) {
   const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, (phiStart + uv.getX(i) * Math.PI) / (2 * Math.PI));
   return geo;
 }
-/** Jupiter's living sky: one half sphere, one ShaderMaterial, one pass over far, mid, near and the flow map (gs-anim.js). */
+/** Paint the lower hemisphere of a textured sky as distant ground fading to haze. No fill means the texture is kept. */
+function underHorizonSkyMaterial(THREE, tex, fill) {
+  const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, fog: false, depthWrite: false, toneMapped: false });
+  if (!fill) return mat;
+  const uGround = { value: new THREE.Color(fill.ground) }, uHaze = { value: new THREE.Color(fill.haze) };
+  const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey;
+  mat.userData.gsUnderSky = true;
+  mat.onBeforeCompile = (sh, r) => {
+    if (prev) prev(sh, r);
+    sh.uniforms.uUnderGround = uGround; sh.uniforms.uUnderHaze = uHaze;
+    if (!sh.vertexShader.includes("vGsWorldPos")) {
+      sh.vertexShader = "varying vec3 vGsWorldPos;\n" + sh.vertexShader;
+      if (sh.vertexShader.includes("#include <begin_vertex>")) sh.vertexShader = sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vGsWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+      else sh.vertexShader = sh.vertexShader.replace(/gl_Position\s*=\s*[^;]+;/, (stmt) => stmt + "\n vGsWorldPos = (modelMatrix * vec4(position, 1.0)).xyz;");
+    }
+    if (!sh.fragmentShader.includes("uUnderGround")) {
+      sh.fragmentShader = "uniform vec3 uUnderGround; uniform vec3 uUnderHaze; varying vec3 vGsWorldPos;\n" + sh.fragmentShader.replace("#include <map_fragment>", "#include <map_fragment>\n vec3 gsView = normalize(vGsWorldPos - cameraPosition);\n if (gsView.y < 0.0) { float fade = smoothstep(-0.22, 0.0, gsView.y); diffuseColor.rgb = mix(uUnderGround, uUnderHaze, fade); }");
+    }
+  };
+  mat.customProgramCacheKey = () => "gsunder1|" + (prevKey && prevKey !== Object.getPrototypeOf(mat).customProgramCacheKey ? prevKey.call(mat) : "");
+  return mat;
+}
+/** Jupiter's living sky: one half sphere, one ShaderMaterial, one pass over far, mid, near and the flow map (gs-anim.js).
+ *  Below-horizon clouds stay as they are; no under-sky fill and no under-sky discard. */
 function jupiterSkyHalf(THREE, side, layers) {
   const mat = createJupiterSkyMaterial(THREE, layers, { uT: ANIM_UNIFORMS.uSkyT });
-  mat.userData.gsSkyUnder = true;
   const m = new THREE.Mesh(skyHalfGeometry(THREE, side), mat);
   m.onBeforeRender = () => { mat.uniforms.uOpacity.value = mat.opacity; };   // the cross-fade drives opacity; ShaderMaterial does not read it itself
   m.scale.z = -1; m.renderOrder = -10; m.frustumCulled = false; m.name = "jupiter_sky"; return m;
 }
-function skyHalf(THREE, side, tex, r = 2500) {
-  const phiStart = side === "left" ? -Math.PI / 2 : Math.PI / 2;
+function skyHalf(THREE, side, tex, world, r = 2500) {
   const geo = skyHalfGeometry(THREE, side, r);
   tex.wrapS = THREE.RepeatWrapping; tex.mapping = THREE.UVMapping;
-  const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, fog: false, depthWrite: false, toneMapped: false });
-  mat.userData.gsSkyUnder = true;
+  const mat = underHorizonSkyMaterial(THREE, tex, UNDER_SKY[world]);
   const m = new THREE.Mesh(geo, mat);
   m.scale.z = -1; m.renderOrder = -10; m.frustumCulled = false; m.name = "sky"; return m;
 }
@@ -775,7 +792,7 @@ export class SandboxView {
       });
       const g = new T.Group(); g.name = side + ":" + world + ":env"; g.userData.env = true; g.add(root);
       if (layers) g.add(jupiterSkyHalf(T, side, layers));
-      else if (sky) { const dome = skyHalf(T, side, side === "right" ? sky.clone() : sky); dome.name = world + "_sky"; g.add(dome); if (world === "iss") g.userData.issSky = dome; }
+      else if (sky) { const dome = skyHalf(T, side, side === "right" ? sky.clone() : sky, world); dome.name = world + "_sky"; g.add(dome); if (world === "iss") g.userData.issSky = dome; }
       addWorldLights(T, g, side, world);
       const proc = this.worlds[side][world]; (this.proc ||= { left: {}, right: {} })[side][world] = proc;
       const on = this.S.worlds[side] === world ? (this.fade[side].to === world ? this.fade[side].k : 0) : 0;
