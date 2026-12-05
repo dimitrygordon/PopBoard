@@ -1,185 +1,534 @@
 {
- "note": "Everything is CC0, public domain or made here. No Fab/Megascans/Sketchfab content used. No paid assets or APIs.",
- "assets": [
-  {
-   "asset": "Kloofendal 48d Partly Cloudy (Pure Sky)",
-   "id": "kloofendal_48d_partly_cloudy_puresky",
-   "source": "Poly Haven",
-   "url": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
-   "license": "CC0 1.0 (Poly Haven)",
-   "author": "Greg Zaal, Jarod Guest",
-   "type": "HDRI, tonemapped into env_earth_sky.webp",
-   "used_in": "earth (sky, tree-bake lighting)"
-  },
-  {
-   "asset": "Moon 01",
-   "id": "moon_01",
-   "source": "Poly Haven",
-   "url": "https://polyhaven.com/a/moon_01",
-   "license": "CC0 1.0 (Poly Haven)",
-   "author": "Greg Zaal, Rico Cilliers, Jenelle van Heerden, Dario Barresi",
-   "type": "texture set",
-   "used_in": "moon ground"
-  },
-  {
-   "asset": "Moon Rock 01",
-   "id": "moon_rock_01",
-   "source": "Poly Haven",
-   "url": "https://polyhaven.com/a/moon_rock_01",
-   "license": "CC0 1.0 (Poly Haven)",
-   "author": "Greg Zaal, Rico Cilliers, Jenelle van Heerden, Dario Barresi",
-   "type": "model + textures (decimated, atlased)",
-   "used_in": "moon rocks"
-  },
-  {
-   "asset": "Moon Rock 03",
-   "id": "moon_rock_03",
-   "source": "Poly Haven",
-   "url": "https://polyhaven.com/a/moon_rock_03",
-   "license": "CC0 1.0 (Poly Haven)",
-   "author": "Greg Zaal, Rico Cilliers, Jenelle van Heerden",
-   "type": "model + textures (decimated, atlased)",
-   "used_in": "moon, earth rocks"
-  },
-  {
-   "asset": "Moon Rock 06",
-   "id": "moon_rock_06",
-   "source": "Poly Haven",
-   "url": "https://polyhaven.com/a/moon_rock_06",
-   "license": "CC0 1.0 (Poly Haven)",
-   "author": "Greg Zaal, Jenelle van Heerden, Rico Cilliers",
-   "type": "model + textures (decimated, atlased)",
-   "used_in": "moon, mars rocks"
-  },
-  {
-   "asset": "Moon Rock 07",
-   "id": "moon_rock_07",
-   "source": "Poly Haven",
-   "url": "https://polyhaven.com/a/moon_rock_07",
-   "license": "CC0 1.0 (Poly Haven)",
-   "author": "Greg Zaal, Rico Cilliers, Jenelle van Heerden",
-   "type": "model + textures (decimated, atlased)",
-   "used_in": "moon rocks"
-  },
-  {
-   "asset": "Namaqualand Boulder 02",
-   "id": "namaqualand_boulder_02",
-   "source": "Poly Haven",
-   "url": "https://polyhaven.com/a/namaqualand_boulder_02",
-   "license": "CC0 1.0 (Poly Haven)",
-   "author": "Greg Zaal, Rico Cilliers",
-   "type": "model + textures (decimated, atlased, tinted for Mars)",
-   "used_in": "earth, mars rocks"
-  },
-  {
-   "asset": "Namaqualand Boulder 04",
-   "id": "namaqualand_boulder_04",
-   "source": "Poly Haven",
-   "url": "https://polyhaven.com/a/namaqualand_boulder_04",
-   "license": "CC0 1.0 (Poly Haven)",
-   "author": "Jenelle van Heerden",
-   "type": "model + textures (decimated, atlased, tinted for Mars)",
-   "used_in": "earth, mars rocks"
-  },
-  {
-   "asset": "Rock 07",
-   "id": "rock_07",
-   "source": "Poly Haven",
-   "url": "https://polyhaven.com/a/rock_07",
-   "license": "CC0 1.0 (Poly Haven)",
-   "author": "Jenelle van Heerden",
-   "type": "model + textures (decimated, atlased)",
-   "used_in": "earth, mars rocks"
-  },
-  {
-   "asset": "Island Tree 02",
-   "id": "island_tree_02",
-   "source": "Poly Haven",
-   "url": "https://polyhaven.com/a/island_tree_02",
-   "license": "CC0 1.0 (Poly Haven)",
-   "author": "Rob Tuytel, Rico Cilliers",
-   "type": "model, rendered offline into the tree-line backdrop texture",
-   "used_in": "earth tree line"
-  },
-  {
-   "asset": "Jacaranda Tree",
-   "id": "jacaranda_tree",
-   "source": "Poly Haven",
-   "url": "https://polyhaven.com/a/jacaranda_tree",
-   "license": "CC0 1.0 (Poly Haven)",
-   "author": "Rob Tuytel, Rico Cilliers",
-   "type": "model, rendered offline into the tree-line backdrop texture",
-   "used_in": "earth tree line"
-  },
-  {
-   "asset": "Terrain Red 01",
-   "id": "terrain_red_01",
-   "source": "Poly Haven",
-   "url": "https://polyhaven.com/a/terrain_red_01",
-   "license": "CC0 1.0 (Poly Haven)",
-   "author": "Rob Tuytel",
-   "type": "texture set (tinted, blended with Ground054)",
-   "used_in": "mars ground"
-  },
-  {
-   "asset": "Metal Plate",
-   "id": "metal_plate",
-   "source": "Poly Haven",
-   "url": "https://polyhaven.com/a/metal_plate",
-   "license": "CC0 1.0 (Poly Haven)",
-   "author": "Rob Tuytel",
-   "type": "texture set (desaturated, metal set to 0)",
-   "used_in": "jupiter deck"
-  },
-  {
-   "asset": "Metal Plate 02",
-   "id": "metal_plate_02",
-   "source": "Poly Haven",
-   "url": "https://polyhaven.com/a/metal_plate_02",
-   "license": "CC0 1.0 (Poly Haven)",
-   "author": "Rob Tuytel",
-   "type": "texture set (repainted light grey, metal 0)",
-   "used_in": "jupiter frame/railings"
-  },
-  {
-   "asset": "Grass 004",
-   "id": "Grass004",
-   "source": "ambientCG",
-   "url": "https://ambientcg.com/view?id=Grass004",
-   "license": "CC0 1.0 (ambientCG)",
-   "author": "ambientCG (Lennart Demes)",
-   "type": "texture set (tinted)",
-   "used_in": "earth ground"
-  },
-  {
-   "asset": "Ground 054",
-   "id": "Ground054",
-   "source": "ambientCG",
-   "url": "https://ambientcg.com/view?id=Ground054",
-   "license": "CC0 1.0 (ambientCG)",
-   "author": "ambientCG (Lennart Demes)",
-   "type": "texture set (tinted, blended with Terrain Red 01)",
-   "used_in": "mars ground"
-  },
-  {
-   "asset": "Equirectangular Projected Earth for \"LARGEST\" (Blue Marble Next Generation imagery)",
-   "id": "SVS 3615, flat_earth_Largest_still.0330.jpg",
-   "source": "NASA Goddard Scientific Visualization Studio",
-   "url": "https://svs.gsfc.nasa.gov/3615",
-   "license": "NASA imagery, public domain under NASA media usage guidelines (credit: NASA/Goddard Space Flight Center Scientific Visualization Studio, Blue Marble data by Reto Stockli, NASA Earth Observatory)",
-   "author": "NASA/GSFC SVS",
-   "type": "8k Earth map, sampled into the Moon sky (Earth disc) and the ISS sky",
-   "used_in": "moon sky, iss sky"
-  },
-  {
-   "asset": "Procedural (made for this project)",
-   "id": "-",
-   "source": "Angelo / Grok Bot scripts in env/src",
-   "url": "-",
-   "license": "Project-owned",
-   "author": "Angelo",
-   "type": "Mars, Jupiter, Moon skies; Jupiter cloud-deck texture; all ISS cabin textures (blank placards only); all terrain/deck/module geometry",
-   "used_in": "all"
-  }
- ]
+  "note": "Everything is CC0, public domain or made here. No Fab/Megascans/Sketchfab content used. No paid assets or APIs. v1.1 additions are listed after the v1 entries. v1.2 additions are listed after the v1.1 entries. v1.3 additions are listed after the v1.2 entries. v1.5 additions are listed after the v1.4 entries. v1.6 additions are listed after the v1.5 entries. v1.7 additions are listed after the v1.6 entries. v1.8 additions are listed after the v1.7 entries. v1.8 Earth reuses the v1.7 CC0 ground, bark, rock, and cluster-atlas sources; the new distant clump impostors are graded bakes of the same procedural oak/maple typologies (made here) plus the same CC0 leaf cards. v1.8.1 additions are listed after the v1.8 entries. v1.8.1 adds a small earth_far cylindrical albedo (made here from the v1.8 olive tile) so far haze ships with COLOR_0 in 0..1; the clump impostors are the v1.8 bakes pushed about 10% further toward haze. v1.8.2 additions are listed after the v1.8.1 entries. v1.8.2 composites ambientCG Grass004/007 (CC0) blade normals into the earth_ground map and rebakes the clump impostors from the same typologies. Mars v1.3.1 reuses the v1.3 Mars ground and rock maps (no new textures). ISS v1.5 additions are listed after the v1.8.2 entries. ISS v1.5 hull and solar-array maps are made here; the sky reuses NASA SVS 3615 Blue Marble (public domain), already credited. ISS v1.5.1 additions are listed after the v1.5 entries. The v1.5.1 sky reuses NASA SVS 3615 Blue Marble (public domain), already credited. Array and radiator maps are made here. ISS v2.0 additions are listed after the v1.5.1 entries. The v2.0 station is the NASA 3D Resources International Space Station (ISS) (B), decimated here. The v2.0 sky reuses NASA SVS 3615 Blue Marble (public domain), already credited. EVA platform maps are made here.",
+  "assets": [
+    {
+      "asset": "Kloofendal 48d Partly Cloudy (Pure Sky)",
+      "id": "kloofendal_48d_partly_cloudy_puresky",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+      "license": "CC0 1.0 (Poly Haven)",
+      "author": "Greg Zaal, Jarod Guest",
+      "type": "HDRI, tonemapped into env_earth_sky.webp",
+      "used_in": "earth (sky, tree-bake lighting)"
+    },
+    {
+      "asset": "Moon 01",
+      "id": "moon_01",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/moon_01",
+      "license": "CC0 1.0 (Poly Haven)",
+      "author": "Greg Zaal, Rico Cilliers, Jenelle van Heerden, Dario Barresi",
+      "type": "texture set",
+      "used_in": "moon ground"
+    },
+    {
+      "asset": "Moon Rock 01",
+      "id": "moon_rock_01",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/moon_rock_01",
+      "license": "CC0 1.0 (Poly Haven)",
+      "author": "Greg Zaal, Rico Cilliers, Jenelle van Heerden, Dario Barresi",
+      "type": "model + textures (decimated, atlased)",
+      "used_in": "moon rocks"
+    },
+    {
+      "asset": "Moon Rock 03",
+      "id": "moon_rock_03",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/moon_rock_03",
+      "license": "CC0 1.0 (Poly Haven)",
+      "author": "Greg Zaal, Rico Cilliers, Jenelle van Heerden",
+      "type": "model + textures (decimated, atlased)",
+      "used_in": "moon, earth rocks"
+    },
+    {
+      "asset": "Moon Rock 06",
+      "id": "moon_rock_06",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/moon_rock_06",
+      "license": "CC0 1.0 (Poly Haven)",
+      "author": "Greg Zaal, Jenelle van Heerden, Rico Cilliers",
+      "type": "model + textures (decimated, atlased)",
+      "used_in": "moon, mars rocks"
+    },
+    {
+      "asset": "Moon Rock 07",
+      "id": "moon_rock_07",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/moon_rock_07",
+      "license": "CC0 1.0 (Poly Haven)",
+      "author": "Greg Zaal, Rico Cilliers, Jenelle van Heerden",
+      "type": "model + textures (decimated, atlased)",
+      "used_in": "moon rocks"
+    },
+    {
+      "asset": "Namaqualand Boulder 02",
+      "id": "namaqualand_boulder_02",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/namaqualand_boulder_02",
+      "license": "CC0 1.0 (Poly Haven)",
+      "author": "Greg Zaal, Rico Cilliers",
+      "type": "model + textures (decimated, atlased, tinted for Mars)",
+      "used_in": "earth, mars rocks"
+    },
+    {
+      "asset": "Namaqualand Boulder 04",
+      "id": "namaqualand_boulder_04",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/namaqualand_boulder_04",
+      "license": "CC0 1.0 (Poly Haven)",
+      "author": "Jenelle van Heerden",
+      "type": "model + textures (decimated, atlased, tinted for Mars)",
+      "used_in": "earth, mars rocks"
+    },
+    {
+      "asset": "Rock 07",
+      "id": "rock_07",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/rock_07",
+      "license": "CC0 1.0 (Poly Haven)",
+      "author": "Jenelle van Heerden",
+      "type": "model + textures (decimated, atlased)",
+      "used_in": "earth, mars rocks"
+    },
+    {
+      "asset": "Island Tree 02",
+      "id": "island_tree_02",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/island_tree_02",
+      "license": "CC0 1.0 (Poly Haven)",
+      "author": "Rob Tuytel, Rico Cilliers",
+      "type": "model, rendered offline into the tree-line backdrop texture",
+      "used_in": "earth tree line"
+    },
+    {
+      "asset": "Jacaranda Tree",
+      "id": "jacaranda_tree",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/jacaranda_tree",
+      "license": "CC0 1.0 (Poly Haven)",
+      "author": "Rob Tuytel, Rico Cilliers",
+      "type": "model, rendered offline into the tree-line backdrop texture",
+      "used_in": "earth tree line"
+    },
+    {
+      "asset": "Terrain Red 01",
+      "id": "terrain_red_01",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/terrain_red_01",
+      "license": "CC0 1.0 (Poly Haven)",
+      "author": "Rob Tuytel",
+      "type": "texture set (tinted, blended with Ground054)",
+      "used_in": "mars ground"
+    },
+    {
+      "asset": "Metal Plate",
+      "id": "metal_plate",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/metal_plate",
+      "license": "CC0 1.0 (Poly Haven)",
+      "author": "Rob Tuytel",
+      "type": "texture set (desaturated, metal set to 0)",
+      "used_in": "jupiter deck"
+    },
+    {
+      "asset": "Metal Plate 02",
+      "id": "metal_plate_02",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/metal_plate_02",
+      "license": "CC0 1.0 (Poly Haven)",
+      "author": "Rob Tuytel",
+      "type": "texture set (repainted light grey, metal 0)",
+      "used_in": "jupiter frame/railings"
+    },
+    {
+      "asset": "Grass 004",
+      "id": "Grass004",
+      "source": "ambientCG",
+      "url": "https://ambientcg.com/view?id=Grass004",
+      "license": "CC0 1.0 (ambientCG)",
+      "author": "ambientCG (Lennart Demes)",
+      "type": "texture set (tinted)",
+      "used_in": "earth ground"
+    },
+    {
+      "asset": "Ground 054",
+      "id": "Ground054",
+      "source": "ambientCG",
+      "url": "https://ambientcg.com/view?id=Ground054",
+      "license": "CC0 1.0 (ambientCG)",
+      "author": "ambientCG (Lennart Demes)",
+      "type": "texture set (tinted, blended with Terrain Red 01)",
+      "used_in": "mars ground"
+    },
+    {
+      "asset": "Equirectangular Projected Earth for \"LARGEST\" (Blue Marble Next Generation imagery)",
+      "id": "SVS 3615, flat_earth_Largest_still.0330.jpg",
+      "source": "NASA Goddard Scientific Visualization Studio",
+      "url": "https://svs.gsfc.nasa.gov/3615",
+      "license": "NASA imagery, public domain under NASA media usage guidelines (credit: NASA/Goddard Space Flight Center Scientific Visualization Studio, Blue Marble data by Reto Stockli, NASA Earth Observatory)",
+      "author": "NASA/GSFC SVS",
+      "type": "8k Earth map, sampled into the Moon sky (Earth disc) and the ISS sky",
+      "used_in": "moon sky, iss sky (v1.1 and v1.3; v1.3 ISS sky re-graded with a Coral Sea nadir, sharper clouds and a thin limb glow)"
+    },
+    {
+      "asset": "Procedural (made for this project)",
+      "id": "-",
+      "source": "Angelo / Grok Bot scripts in env/src",
+      "url": "-",
+      "license": "Project-owned",
+      "author": "Angelo",
+      "type": "Mars, Jupiter, Moon skies; Jupiter cloud-deck texture; all ISS cabin textures (blank placards only); all terrain/deck/module geometry",
+      "used_in": "all"
+    },
+    {
+      "asset": "Rock Moss Set 01",
+      "id": "rock_moss_set_01",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/rock_moss_set_01",
+      "license": "CC0 1.0 (Poly Haven)",
+      "author": "Poly Haven artists (see page)",
+      "type": "model + textures (decimated, atlased, re-textured into one 1024 atlas)",
+      "used_in": "earth rocks (v1.1)"
+    },
+    {
+      "asset": "Rock Moss Set 02",
+      "id": "rock_moss_set_02",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/rock_moss_set_02",
+      "license": "CC0 1.0 (Poly Haven)",
+      "author": "Poly Haven artists (see page)",
+      "type": "model + textures (decimated, atlased)",
+      "used_in": "earth rocks (v1.1)"
+    },
+    {
+      "asset": "Namaqualand Boulder 05",
+      "id": "namaqualand_boulder_05",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/namaqualand_boulder_05",
+      "license": "CC0 1.0 (Poly Haven)",
+      "author": "Poly Haven artists (see page)",
+      "type": "model + textures (decimated, atlased)",
+      "used_in": "earth rocks (v1.1)"
+    },
+    {
+      "asset": "Stone 01",
+      "id": "stone_01",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/stone_01",
+      "license": "CC0 1.0 (Poly Haven)",
+      "author": "Poly Haven artists (see page)",
+      "type": "model + textures (decimated, atlased)",
+      "used_in": "earth small stones (v1.1)"
+    },
+    {
+      "asset": "Grass 002 / Grass 007 (alpha cards and ground detail)",
+      "id": "Grass002, Grass007",
+      "source": "ambientCG",
+      "url": "https://ambientcg.com/view?id=Grass007",
+      "license": "CC0 1.0 (ambientCG)",
+      "author": "ambientCG (Lennart Demes)",
+      "type": "texture sets (tinted, blended into the Earth meadow ground)",
+      "used_in": "earth ground (v1.1)"
+    },
+    {
+      "asset": "Procedural v1.1 content (made for this project)",
+      "id": "-",
+      "source": "Angelo / Grok Bot scripts in env/src_v1_1",
+      "url": "-",
+      "license": "Project-owned",
+      "author": "Angelo",
+      "type": "Earth oak/maple/sycamore tree line and hedgerow (procedural, baked in Cycles; Poly Haven has no oak, maple or sycamore scans), grass tuft and wildflower cards, fence; Jupiter 3D cumulus deck, crates, mast, bollards; ISS windows, glass, laptops, clamps, wear; Mars dunes and ridges, Moon fine detail and rebuilt regolith normal map",
+      "used_in": "earth, jupiter, iss, mars, moon (v1.1)"
+    },
+    {
+      "asset": "v1 Poly Haven trees (island_tree_02, jacaranda_tree) are no longer used in v1.1",
+      "id": "-",
+      "source": "-",
+      "url": "-",
+      "license": "-",
+      "author": "-",
+      "type": "note",
+      "used_in": "v1 files only"
+    },
+    {
+      "asset": "Noon Grass",
+      "id": "noon_grass",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/noon_grass",
+      "license": "CC0 1.0 (Poly Haven)",
+      "author": "Greg Zaal",
+      "type": "HDRI, tonemapped and cropped into env_earth_sky_v1_2.webp (photographic deciduous tree line and meadow horizon; the cumulus in that sky are matted from the Kloofendal HDRI listed above)",
+      "used_in": "earth v1.2 (sky and horizon; the procedural tree line was removed)"
+    },
+    {
+      "asset": "Jupiter v1.2 volumetric cumulus",
+      "source": "made here",
+      "license": "made here (Blender Cycles Principled Volume bakes)",
+      "type": "RGBA cloud impostor atlas + sky backdrop",
+      "used_in": "jupiter v1.2"
+    },
+    {
+      "asset": "Mars v1.2 ripple, ridge and mesa detail; ISS v1.2 window frames",
+      "source": "made here",
+      "license": "made here",
+      "type": "procedural",
+      "used_in": "mars, iss v1.2"
+    },
+    {
+      "asset": "JunoCam imagery (visual reference only)",
+      "id": "junocam",
+      "source": "NASA / JPL-Caltech / SwRI / MSSS",
+      "url": "https://www.missionjuno.swri.edu/junocam",
+      "license": "NASA media (US government work; used as visual reference, not as a source texture)",
+      "author": "NASA/JPL-Caltech/SwRI/MSSS",
+      "type": "visual reference for Jupiter cloud colour and banded structure",
+      "used_in": "jupiter v1.3 (cloud sea and sky authored here; JunoCam not embedded as a texture)"
+    },
+    {
+      "asset": "Jupiter v1.3 cloud sea, far bands, layered sky and anvils (made here)",
+      "source": "made here",
+      "license": "made for this project",
+      "type": "procedural heightfield, baked lighting, equirect sky",
+      "used_in": "jupiter v1.3"
+    },
+    {
+      "asset": "Mars v1.3 ripple, terrace and strata detail; ISS v1.3 shutter and Earth-limb sky (made here)",
+      "source": "made here",
+      "license": "made for this project",
+      "type": "procedural texture and geometry revisions; ISS sky re-baked from SVS 3615",
+      "used_in": "mars, iss v1.3"
+    },
+    {
+      "asset": "Earth v1.4 meadow tuft layout and desaturated clover albedo (made here)",
+      "source": "made here (clover grade is a desaturated derivative of the existing v1.2/v1.3 earth ground albedo)",
+      "license": "made for this project",
+      "type": "procedural grass placement; graded albedo",
+      "used_in": "earth v1.4"
+    },
+    {
+      "asset": "ISS v1.4 flat beveled window bezel (made here)",
+      "source": "made here",
+      "license": "made for this project",
+      "type": "geometry revision: dropped raised collar, flat bezel plate in the square recess",
+      "used_in": "iss v1.4"
+    },
+    {
+      "asset": "Jupiter v1.4 volumetric cloud-sea panorama (made here)",
+      "source": "made here in Cycles; JunoCam (NASA/JPL-Caltech/SwRI/MSSS) used as visual reference only, not as a texture",
+      "license": "made for this project",
+      "type": "equirect sky baked from a Principled Volume cloudscape at the deck eye",
+      "used_in": "jupiter v1.4"
+    },
+    {
+      "asset": "Poly Haven kloofendal_48d_partly_cloudy_puresky",
+      "source": "Poly Haven (Greg Zaal)",
+      "url": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+      "license": "CC0 1.0",
+      "type": "HDRI, tree-free puresky, tonemapped to 2048x1024 WebP",
+      "used_in": "earth v1.5 sky"
+    },
+    {
+      "asset": "Poly Haven bark_brown_01",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/bark_brown_01",
+      "license": "CC0 1.0",
+      "type": "bark albedo/normal, packed into wind_bark atlas u<0.5",
+      "used_in": "earth v1.5 trees"
+    },
+    {
+      "asset": "Poly Haven leafy_grass and sparse_grass",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/leafy_grass",
+      "license": "CC0 1.0",
+      "type": "tiling grass albedos/normals used in the unique ground bake",
+      "used_in": "earth v1.5 ground",
+      "also": "https://polyhaven.com/a/sparse_grass"
+    },
+    {
+      "asset": "ambientCG Grass004, Grass007, Ground068",
+      "source": "ambientCG (Lennart Demes)",
+      "url": "https://ambientcg.com/view?id=Grass004",
+      "license": "CC0 1.0",
+      "type": "tiling grass and bare-soil maps, blended in the unique +/-40 m ground bake",
+      "used_in": "earth v1.5 ground"
+    },
+    {
+      "asset": "ambientCG LeafSet014 and LeafSet017",
+      "source": "ambientCG (Lennart Demes)",
+      "url": "https://ambientcg.com/view?id=LeafSet014",
+      "license": "CC0 1.0",
+      "type": "photo leaf cards packed into the wind_leaves atlas",
+      "used_in": "earth v1.5 trees",
+      "also": "https://ambientcg.com/view?id=LeafSet017"
+    },
+    {
+      "asset": "Earth v1.5 procedural white-oak and sugar-maple typologies (made here)",
+      "source": "made here (recursive branch generator with leaf cards). Downloaded CC0 tree meshes were searched and inspected; Stuffin3D pedunculate oak and gnarled oak (CC0) were rejected as TRELLIS mush. No Fab/Quixel content.",
+      "license": "made for this project",
+      "type": "instanced hero and LOD meshes, COLOR_0 wind data, two materials wind_bark and wind_leaves",
+      "used_in": "earth v1.5"
+    },
+    {
+      "asset": "Earth v1.5 unique meadow ground bake (made here)",
+      "source": "made here from the CC0 grass/soil maps listed above",
+      "license": "made for this project",
+      "type": "2048 unique albedo covering +/-40 m, plus blended normal/ORM; no tiling clover",
+      "used_in": "earth v1.5"
+    },
+    {
+      "asset": "Earth v1.6 leafy twig / cluster atlas (made here)",
+      "source": "made here in Blender: ambientCG LeafSet014 and LeafSet017 (CC0) rendered onto procedural twigs, alpha-baked into the wind_leaves atlas (12 cluster cells; grass/flower tufts stay in the bottom-left quadrant)",
+      "license": "made for this project; leaf photos CC0 1.0 (ambientCG, Lennart Demes)",
+      "url": "https://ambientcg.com/view?id=LeafSet014",
+      "also": "https://ambientcg.com/view?id=LeafSet017",
+      "type": "cluster/twig cards, not single-leaf cards",
+      "used_in": "earth v1.6 trees"
+    },
+    {
+      "asset": "Earth v1.6 procedural mature white-oak and sugar-maple typologies (made here)",
+      "source": "made here (flared bole, 7 curved scaffolds, secondaries, fill twigs, cluster cards, crown-shell normals, COLOR_0 wind). Free CC0/CC-BY tree models were searched and not used: Stuffin3D pedunculate oak and gnarled oak (CC0, https://stuffin3d.com) imported as TRELLIS mush; floraZia Sketchfab CC0 Konara oak/maple require login and are mostly specimen scans; talmage89/assets has no license file; Kenney/Quaternius are stylized; Fab DZ Trees are not free for this use. No Fab/Quixel/Sketchfab downloads are in the ship.",
+      "license": "made for this project",
+      "type": "instanced hero and LOD meshes, two materials wind_bark and wind_leaves",
+      "used_in": "earth v1.6"
+    },
+    {
+      "asset": "Earth v1.6 sharp tiled meadow ground (made here)",
+      "source": "3 m tile blended from ambientCG Grass004/Grass007 and Poly Haven leafy_grass (all CC0), with a dual-rotation grain mix. Unique lush/dry/soil macro is in vertex colours, not a unique world-space albedo.",
+      "license": "made for this project; source maps CC0 1.0",
+      "url": "https://ambientcg.com/view?id=Grass004",
+      "also": "https://polyhaven.com/a/leafy_grass",
+      "type": "tiling albedo/normal/ORM plus vertex-colour macro",
+      "used_in": "earth v1.6 ground"
+    },
+    {
+      "asset": "Poly Haven bark_brown_01 (reused from v1.5)",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/bark_brown_01",
+      "license": "CC0 1.0",
+      "type": "bark albedo/normal",
+      "used_in": "earth v1.6 trees"
+    },
+    {
+      "asset": "Poly Haven kloofendal_48d_partly_cloudy_puresky (reused from v1.5)",
+      "source": "Poly Haven (Greg Zaal)",
+      "url": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+      "license": "CC0 1.0",
+      "type": "HDRI, tree-free puresky, same pixels as env_earth_sky_v1_5.webp",
+      "used_in": "earth v1.6 sky"
+    },
+    {
+      "asset": "Jupiter v1.5 far/mid/near sky layers and flow map (made here)",
+      "source": "derived from the locked v1.4 Cycles volumetric pano (made here). JunoCam (NASA/JPL-Caltech/SwRI/MSSS) was used as visual reference only in v1.4, not as a texture, and is not used in the v1.5 split.",
+      "license": "made for this project",
+      "type": "opaque 2048x1024 far WebP; 1024x512 mid/near lossless WebP with alpha; 1024x512 lossless PNG flow (R zonal, G meridional, B convection)",
+      "used_in": "jupiter v1.5 animation layers"
+    },
+    {
+      "asset": "Earth v1.7 tree-line impostor (made here from our own oak/maple meshes)",
+      "source": "Cycles bake of the project typologies (ambientCG LeafSet014/017 and Poly Haven bark_brown_01, all CC0), graded toward a soft cool haze. Not a photographic tree line.",
+      "license": "made for this project; source maps CC0 1.0",
+      "type": "alpha MASK impostor strip packed into the wind_leaves atlas (v 0.8-1.0), static COLOR_0",
+      "used_in": "earth v1.7 distant tree line"
+    },
+    {
+      "asset": "Earth v1.7 olive tiled meadow and vertex-colour macro (made here)",
+      "source": "3 m tile blended from ambientCG Grass004/Grass007 and Poly Haven leafy_grass (CC0), olive grade, dual-rotation grain. Unique 2-3 greens, straw and soil live in vertex colours.",
+      "license": "made for this project; source maps CC0 1.0",
+      "url": "https://ambientcg.com/view?id=Grass004",
+      "also": "https://polyhaven.com/a/leafy_grass",
+      "type": "tiling albedo/normal/ORM plus vertex-colour macro",
+      "used_in": "earth v1.7 ground"
+    },
+    {
+      "asset": "Poly Haven kloofendal_48d_partly_cloudy_puresky (reused from v1.5/v1.6)",
+      "source": "Poly Haven (Greg Zaal)",
+      "url": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+      "license": "CC0 1.0",
+      "type": "HDRI, tree-free puresky, same pixels as env_earth_sky_v1_6.webp",
+      "used_in": "earth v1.7 sky"
+    },
+    {
+      "asset": "Earth v1.8.1 earth_far haze albedo (made here)",
+      "source": "Cylindrical 1024x256 map from the v1.8 3 m olive tile (ambientCG Grass004/Grass007 and Poly Haven leafy_grass, all CC0), with the v1.8 far multiply encoded into the texture so COLOR_0 can stay in 0..1.",
+      "license": "made for this project; source maps CC0 1.0",
+      "type": "small far-field albedo plus high-roughness ORM",
+      "used_in": "earth v1.8.1 hills and far meadow (earth_far material)"
+    },
+    {
+      "asset": "Earth v1.8.1 clump impostors (made here, v1.8 bakes + about 10% more haze)",
+      "source": "Cycles bake of the project typologies (ambientCG LeafSet014/017 and Poly Haven bark_brown_01, all CC0), graded about 10% further toward #D7E4F0 than v1.8.",
+      "license": "made for this project; source maps CC0 1.0",
+      "type": "alpha MASK impostor strip packed into the wind_leaves atlas (v 0.8-1.0), static COLOR_0",
+      "used_in": "earth v1.8.1 distant clumps and hedgerows"
+    },
+    {
+      "asset": "Earth v1.8.2 grass-blade normal (ambientCG Grass004 and Grass007, composited here)",
+      "source": "ambientCG Grass004 and Grass007 OpenGL normals (CC0), tiled at about 1.4 m inside the existing 3 m earth_ground UV, overlaid on the v1.8 olive-tile normal.",
+      "license": "CC0 1.0",
+      "url": "https://ambientcg.com/view?id=Grass004",
+      "also": "https://ambientcg.com/view?id=Grass007",
+      "type": "1024 WebP normal on earth_ground",
+      "used_in": "earth v1.8.2 ground"
+    },
+    {
+      "asset": "Earth v1.8.2 clump impostors (made here, varied silhouettes)",
+      "source": "Cycles bake of the project typologies (ambientCG LeafSet014/017 and Poly Haven bark_brown_01, all CC0), same v1.8.1 haze, new non-uniform scale and camera yaw per variant.",
+      "license": "made for this project; source maps CC0 1.0",
+      "type": "alpha MASK impostor strip packed into the wind_leaves atlas (v 0.8-1.0), static COLOR_0",
+      "used_in": "earth v1.8.2 distant clumps and hedgerows"
+    },
+    {
+      "asset": "ISS v1.5 outer hull MLI / beta-cloth (made here)",
+      "source": "Procedural quilted off-white blanket with gold stitch lines and a wrinkle normal, authored for this project.",
+      "license": "made for this project",
+      "type": "1024 albedo, normal, and ORM on iss_hull",
+      "used_in": "iss v1.5 exterior modules, CBM ring, zenith and aft stubs"
+    },
+    {
+      "asset": "ISS v1.5 solar-array cells (made here)",
+      "source": "Procedural photovoltaic grid with bus bars, authored for this project.",
+      "license": "made for this project",
+      "type": "1024 albedo, normal, and ORM on iss_array",
+      "used_in": "iss v1.5 solar wings"
+    },
+    {
+      "asset": "ISS v1.5 sky, larger Earth limb (NASA SVS 3615, already credited)",
+      "source": "Same Blue Marble Next Generation plate as ISS v1.3/v1.4, rendered at 300 km with a 12 deg tilt so Earth fills more of the lower view. No stars.",
+      "license": "NASA / public domain (source map); projection made for this project",
+      "type": "2048x1024 WebP environment map",
+      "used_in": "iss v1.5 sky and window views"
+    },
+    {
+      "asset": "ISS v1.5.1 solar-array cells (made here)",
+      "source": "Procedural deep blue-black photovoltaic grid with gold frames and silver bus bars, authored for this project.",
+      "license": "made for this project",
+      "type": "1024 albedo, normal, and ORM on iss_array",
+      "used_in": "iss v1.5.1 solar wings"
+    },
+    {
+      "asset": "ISS v1.5.1 radiator panel (made here)",
+      "source": "Procedural white radiator with dark channels, authored for this project.",
+      "license": "made for this project",
+      "type": "512 albedo, normal, and ORM on iss_radiator",
+      "used_in": "iss v1.5.1 radiator panels"
+    },
+    {
+      "asset": "ISS v1.5.1 sky, larger/higher Earth limb (NASA SVS 3615, already credited)",
+      "source": "Same Blue Marble Next Generation plate, rendered at 120 km with tilt toward +X and the window azimuth so Earth fills more of an Earth-to-ISS view. No stars.",
+      "license": "NASA / public domain (source map); projection made for this project",
+      "type": "2048x1024 WebP environment map",
+      "used_in": "iss v1.5.1 sky, window views, and earth-to-iss stills"
+    },
+    {
+      "asset": "International Space Station (ISS) (B)",
+      "id": "iss-b",
+      "source": "NASA 3D Resources",
+      "url": "https://science.nasa.gov/3d-resources/international-space-station-iss-b/",
+      "license": "NASA media (model courtesy NASA)",
+      "author": "NASA",
+      "type": "3D model, decimated and rematerialized for the v2.0 spacewalk",
+      "used_in": "iss v2.0 station mesh"
+    }
+  ]
 }

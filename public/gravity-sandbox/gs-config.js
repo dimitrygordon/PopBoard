@@ -21,11 +21,11 @@ export const WORLDS = Object.freeze({
 export const WORLD_ORDER = Object.freeze(["earth", "moon", "mars", "jupiter", "iss"]);
 
 /** Objects: mass m (kg), drag coefficient cd, frontal area a (m^2), contact radius r (m, placeholder collider). */
-// Masses: Angelo relay, Tesla-checked per Angelo; pending Dimitry. Rock 0.4 and hammer 1.32 confirmed by Dimitry; all still provisional.
+// Masses: Angelo relay, Tesla-checked per Angelo; pending Dimitry. Rock 0.5 (granite, Tesla/Leo Dec 4) and hammer 1.32; all still provisional.
 // Hammer 1.32 kg is the Apollo 15 geology hammer, chosen by Dimitry per Angelo's relay (still provisional).
 export const OBJECTS = Object.freeze({
   bowling: Object.freeze({ m: 7.26, cd: 0.50, a: 0.0366, r: 0.108 }),  // 16 lb, 8.5 in ball.
-  rock: Object.freeze({ m: 0.4, cd: 0.45, a: 0.0043, r: 0.037 }),    // fist-sized stone (Angelo relay).
+  rock: Object.freeze({ m: 0.5, cd: 0.45, a: 0.0043, r: 0.037 }),    // granite, fist-sized (Angelo extras mass_kg 0.5, Tesla/Leo Dec 4).
   hammer: Object.freeze({ m: 1.32, cd: 0.80, a: 0.010, r: 0.035 }),    // Apollo 15 geology hammer (Dimitry via Angelo, provisional).
   feather: Object.freeze({ m: 0.00080, cd: 1.2, a: 0.020, r: 0.012 }), // F1: target Earth v_t about 0.7 m/s.
   wrench: Object.freeze({ m: 0.45, cd: 0.80, a: 0.008, r: 0.025 }),    // W1: placeholder crew tool.
@@ -66,4 +66,47 @@ export const ROOM = Object.freeze({
   snapRadius: 0.08,     // gentle tray snap
   maxThrow: 20,         // m/s cap on a measured release (tracking glitches), well above a real arm
   crossFade: 0.5,       // s, scenery cross-fade on a world switch
+});
+
+/** Living worlds (animation contract v1, Angelo env v1.8.1 / v1.5). Every speed, amplitude and cycle for the Earth wind and the
+ *  Jupiter sky lives here; nothing is shown to a student. Reduced motion and pause scale the clocks, never the picture.
+ *  Quest 3 comfort: the far Jupiter layer and the horizon stay at or under 0.12 deg/s; only the near decks move faster. */
+export const ANIM = Object.freeze({
+  /** Earth wind on the wind_bark / wind_leaves materials (vertex shader). Wind blows along world +X. */
+  wind: Object.freeze({
+    dir: Object.freeze([1, 0, 0]),
+    tipSway: 0.25,        // m: sway of a full-height tree tip (R = 1, B = 0); scaled by R and (1 - B)
+    baseHz: 0.30,         // steady sway frequency
+    baseShare: 0.45,      // share of the sway from the steady part; the rest rides the gust envelope
+    gustPeriod: 5,        // s: one gust envelope
+    gustTravel: 0.03,     // cycles per metre: gusts travel along +X, so neighbours are out of step
+    flutterAmp: 0.03,     // m: leaf flutter, weighted by A
+    flutterHz: 2.6,       // higher frequency, small amplitude
+    maxLean: 0.16,        // sway never exceeds this fraction of a vertex's height above its root (keeps grass from folding)
+    refHeight: 14,        // m: when a mesh has no wind weights, sway weight rises with height over this
+  }),
+  /** Jupiter sky, one sphere, one pass: color = far; mix mid by mid.a; mix near by near.a. */
+  jupiter: Object.freeze({
+    farDegPerSec: 0.12,   // far layer lateral rotation (cap for comfort; the horizon and the sun live here)
+    midDegPerSec: 0.45,   // mid deck flow speed at full belt strength (|R - 0.5| * 2 = 1)
+    nearDegPerSec: 0.85,  // near deck flow speed
+    midLateralDegPerSec: 0.08,   // gentle lateral drift on top of the belts
+    nearLateralDegPerSec: 0.16,
+    flowCycle: 50,        // s: two-phase flow-map advection cycle (40 to 60 s keeps it from strobing)
+    convectionDegPerSec: 0.20,   // slow upward drift where the flow map's blue channel says rising or sinking
+    boil: 0.06,           // subtle brightness boil from the blue channel (0 = off)
+    boilHz: 0.05,         // cycles per second
+  }),
+  /** Clock rates by user state. Pause freezes both clocks. Reduced motion: 0 freezes, a small number only slows. */
+  reducedMotion: Object.freeze({ wind: 0, clouds: 0 }),
+  /** Quest comfort / low-end switch: Jupiter falls back to the single v1.5 sky below this device memory (GB, where reported). */
+  lowEndMemoryGB: 2,
+  /** ISS sky (the Earth view past the window) turns about this many degrees per minute. */
+  iss: Object.freeze({ skyDegPerMin: 3.9 }),
+  /** Inset (m) when clipping each half's env to its own side of X = 0, so a cut face at the seam is discarded. */
+  clipInset: 0.005,
+  /** Veil sheet on X = 0: covers floor to zenith and both horizons, past the 2500 m sky spheres (camera far is 6000 m). */
+  veilRadius: 3000,
+  /** Lift the sheet off the floor (m) so it does not z-fight the ground; the floor strip sits just above this. */
+  veilLift: 0.008,
 });

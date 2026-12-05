@@ -29,9 +29,13 @@ export const RIG_NODES = Object.freeze(["base", "button", "ball_a", "ball_b", "l
 export const COLLIDER_RE = /^collider_(sphere|box|capsule)/;
 /** Upcoming world environments. A world is requested only when it is in SHIPPED_ENV / SHIPPED_SKY, so nothing 404s. */
 export const ENV_BASE = "env/";
-export const ENV_FILES = Object.freeze({ earth: "env_earth_v1_2_meshopt.glb", moon: "env_moon_v1_1_meshopt.glb", mars: "env_mars_v1_1_meshopt.glb", jupiter: "env_jupiter_v1_1_meshopt.glb", iss: "env_iss_v1_1_meshopt.glb" });
-export const SKY_FILES = Object.freeze({ earth: "env_earth_sky_v1_2.webp", moon: "env_moon_sky.webp", mars: "env_mars_sky_v1_1.webp", jupiter: "env_jupiter_sky.webp", iss: "env_iss_sky_v1_1.webp" });
-export const SHIPPED_ENV = Object.freeze(["earth", "moon", "mars", "jupiter", "iss"]);   // Earth v1.2; Moon/Mars/Jupiter/ISS stay v1.1 (credits in env/CREDITS.md)
+export const ENV_FILES = Object.freeze({ earth: "env_earth_v1_8_2_meshopt.glb", moon: "env_moon_v1_1_meshopt.glb", mars: "env_mars_v1_3_1_meshopt.glb", jupiter: "env_jupiter_v1_5_meshopt.glb", iss: "env_iss_v2_0_meshopt.glb" });
+/** One sky WebP per world. Jupiter's entry is the single-pano FALLBACK (v1.5, same picture as the layers at t = 0); the living sky is JUPITER_SKY below. */
+export const SKY_FILES = Object.freeze({ earth: "env_earth_sky_v1_8_1.webp", moon: "env_moon_sky.webp", mars: "env_mars_sky_v1_1.webp", jupiter: "env_jupiter_sky_v1_5.webp", iss: "env_iss_sky_v2_0.webp" });
+/** Jupiter v1.5 animation layers (Angelo's Animation contract v1): far (RGB, sun + zenith), mid and near (RGBA cloud decks), flow (RGB data:
+ *  R zonal along +U, G meridional along +V, B convection; 0.5 = rest). All 0.5-centred, equirect, same mapping as the other skies. */
+export const JUPITER_SKY = Object.freeze({ far: "env_jupiter_sky_far_v1_5.webp", mid: "env_jupiter_sky_mid_v1_5.webp", near: "env_jupiter_sky_near_v1_5.webp", flow: "env_jupiter_flow_v1_5.png" });
+export const SHIPPED_ENV = Object.freeze(["earth", "moon", "mars", "jupiter", "iss"]);   // Earth v1.8.2, Mars v1.3.1, Jupiter v1.5, ISS v2.0, Moon v1.1 (credits in env/CREDITS.md)
 export const SHIPPED_SKY = Object.freeze(["earth", "moon", "mars", "jupiter", "iss"]);
 export const envPath = (world) => (SHIPPED_ENV.includes(world) && ENV_FILES[world] ? ENV_BASE + ENV_FILES[world] : null);
 export const skyPath = (world) => (SHIPPED_SKY.includes(world) && SKY_FILES[world] ? ENV_BASE + SKY_FILES[world] : null);
@@ -102,7 +106,7 @@ export function applyAlbedoB(THREE, root, texture) {
   return n > 0;
 }
 
-const ENV = {}, SKY = {};
+const ENV = {}, SKY = {}, SKY_LAYERS = {};
 /** Load one shipped environment GLB (MeshoptDecoder, same path as props). Null when not shipped. */
 export function loadEnv(THREE, world) {
   const path = envPath(world); if (!path) return Promise.resolve(null);
@@ -116,7 +120,7 @@ export function loadEnv(THREE, world) {
   return ENV[world];
 }
 /** Forget a world's cached GLB and sky so their GPU memory can go (the browser cache makes a reload cheap). */
-export function dropEnv(world) { delete ENV[world]; delete SKY[world]; }
+export function dropEnv(world) { delete ENV[world]; delete SKY[world]; delete SKY_LAYERS[world]; }
 /** Load a shipped 2048 x 1024 sky WebP (sRGB). Null when not shipped. */
 export function loadSky(THREE, world) {
   const path = skyPath(world); if (!path) return Promise.resolve(null);
@@ -127,6 +131,20 @@ export function loadSky(THREE, world) {
     } catch (e) { console.info("Gravity Sandbox: no sky for " + world + " (" + (e && e.message ? e.message : e) + ")"); return null; }
   })();
   return SKY[world];
+}
+/** Load Jupiter's four sky layers together (far, mid, near sRGB; flow is data, linear). Resolves to { far, mid, near, flow } or null when any
+ *  layer fails, so the caller falls back to the single v1.5 sky. Repeat in U, clamp in V (equirect). */
+export function loadJupiterLayers(THREE) {
+  if (!SKY_LAYERS.jupiter) SKY_LAYERS.jupiter = (async () => {
+    try {
+      const load = (file, srgb) => new Promise((resolve, reject) => new THREE.TextureLoader().load(new URL(ENV_BASE + file, import.meta.url).href, (tex) => {
+        tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.ClampToEdgeWrapping; tex.needsUpdate = true; resolve(tex);
+      }, undefined, reject));
+      const [far, mid, near, flow] = await Promise.all([load(JUPITER_SKY.far, true), load(JUPITER_SKY.mid, true), load(JUPITER_SKY.near, true), load(JUPITER_SKY.flow, false)]);
+      return { far, mid, near, flow };
+    } catch (e) { console.info("Gravity Sandbox: Jupiter sky layers failed, using the single sky (" + (e && e.message ? e.message : e) + ")"); return null; }
+  })();
+  return SKY_LAYERS.jupiter;
 }
 /** Show only env_left (X < 0) or env_right (X > 0); hide collider_floor. */
 export function prepareEnv(THREE, root, half) {

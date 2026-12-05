@@ -1,11 +1,12 @@
 // Split-World Gravity Sandbox VR: the three.js view of the split room. Reads sim positions and ribbon points only.
 // Headset rule (spec section 2): no HUD, no panel, no numbers, no prompts. The only text drawn anywhere in 3D is a
 // world name under each World Switcher icon (spec 3.2), and it comes from WORLD_NAMES.
-import { ROOM, RIBBON, WORLD_ORDER } from "./gs-config.js";
+import { ROOM, RIBBON, WORLD_ORDER, ANIM } from "./gs-config.js";
 import { SIDES, TABLE_Z, setRigAnchors, setContactRadius, setTraySlots, ribbonLife } from "./gs-sim.js";
 import { WORLD_NAMES } from "./gs-strings.js";
-import { placeholderThrowable, placeholderRig, placeholderTray, prepareThrowable, prepareRig, prepareTray, prepareEnv, loadModel, loadAlbedoB, applyAlbedoB, loadEnv, loadSky, dropEnv, LIGHTEN_B, lightVariant, TINT } from "./gs-assets.js";
+import { placeholderThrowable, placeholderRig, placeholderTray, prepareThrowable, prepareRig, prepareTray, prepareEnv, loadModel, loadAlbedoB, applyAlbedoB, loadEnv, loadSky, loadJupiterLayers, dropEnv, LIGHTEN_B, lightVariant, TINT } from "./gs-assets.js";
 import { WORLD_ICON, iconImage } from "./gs-icons.js";
+import { isWindMaterial, windUniformValues, WIND_VERT_HEAD, WIND_VERT_BODY, stepAnimClocks, createJupiterSkyMaterial } from "./gs-anim.js";
 
 /** v2.2 bowling mesh is already rotated 70 deg about X inside the GLB, so the node stays at identity. Other kinds take the tray slot yaw. */
 export function seatRotation(o) {
@@ -26,30 +27,151 @@ export const WORLD_LIGHT = Object.freeze({
   moon: { sun: 0xFFF8F0, fill: 0x121A2C, sky: 0x000000, horizon: 0x000000, sunI: 2.8, fillI: 0.12, hard: true },
   mars: { sun: 0xF3E2B8, fill: 0xB88858, sky: 0xC9A05C, horizon: 0xE3C48A, sunI: 1.5, fillI: 0.55, hard: false },
   jupiter: { sun: 0xF0E6CC, fill: 0x8A8274, sky: 0xB8B3A8, horizon: 0xC5B8A0, sunI: 0.9, fillI: 0.5, hard: false },
-  iss: { sun: 0xFFF8F0, fill: 0xE6EAF2, sky: 0x000000, horizon: 0x000000, sunI: 0.35, fillI: 1.0, hard: false },
+  iss: { sun: 0xFFF8F0, fill: 0x8FB8DC, sky: 0x000000, horizon: 0x000000, sunI: 2.6, fillI: 0.12, hard: true },
 });
-/** Angelo's env NOTES: unit vector toward the sun per world, and Leo's haze (fog) per world. ISS has lamps only. */
-export const SUN_DIR = Object.freeze({ earth: [0.0253, 0.9969, -0.0739], moon: [-0.963, 0.242, -0.122], mars: [0.282, 0.407, 0.869], jupiter: [0.159, 0.530, 0.833], iss: [0, 1, 0] });
+/** Angelo's env NOTES: unit vector toward the sun per world, and Leo's haze (fog) per world. */
+// Key lights follow the painted sun in each sky (Earth, Moon, Mars, Jupiter). No extra disc is drawn on top.
+// ISS v2.0 spacewalk: key follows sky_meta sun_dir (not the old cabin zenith). Earthshine is a second, unshadowed fill from earth_centre_dir.
+export const SUN_DIR = Object.freeze({ earth: [0.2857, 0.742, -0.6065], moon: [-0.963, 0.242, -0.122], mars: [0.282, 0.407, 0.869], jupiter: [0.78, 0.5592, 0.2808], iss: [0.3512, 0.8029, -0.4817] });
+export const ISS_EARTHSHINE = Object.freeze({ dir: [0.2756, -0.9587, -0.0697], color: 0x8FB8DC, intensity: 0.85 });
+export const ISS_SHADOW = Object.freeze({ min: [-1.55, -0.34, -0.90], max: [2.58, 1.061, 0.90] });   // EVA platform and table, glTF metres, 0.15 m pad
+/** Earth as seen from the Moon (Angelo sky_meta): a fixed direction and 1.9 deg disk. Phase is lit from SUN_DIR.moon, not from the scene lights. */
+export const MOON_EARTH = Object.freeze({ dir: [0.3272, 0.2588, -0.9088], diamDeg: 1.9 });
+/** Phase of Earth as seen from the Moon: angle between the sun and Earth in the lunar sky, and the illuminated fraction.
+ *  Sun near Earth (angle ~ 0) is a thin crescent; sun opposite the viewer (angle ~ 180) is nearly full. fraction = (1 - cos(angle)) / 2. */
+export function moonEarthPhase(sun = SUN_DIR.moon, earth = MOON_EARTH.dir) {
+  const sl = Math.hypot(sun[0], sun[1], sun[2]) || 1, el = Math.hypot(earth[0], earth[1], earth[2]) || 1;
+  const c = Math.min(1, Math.max(-1, (sun[0] * earth[0] + sun[1] * earth[1] + sun[2] * earth[2]) / (sl * el)));
+  const angleDeg = Math.acos(c) * 180 / Math.PI;
+  return { angleDeg, illuminated: (1 - c) / 2 };
+}
 export const HAZE = Object.freeze({ earth: { c: 0xBFD3E8, near: 150, far: 1400, max: 0.8 }, mars: { c: 0xE3C48A, near: 60, far: 900, max: 0.7 }, jupiter: { c: 0xC5B8A0, near: 200, far: 6000, max: 0.9 } });
 /** Shared per-frame uniforms for env materials: the head position (ISS wall fade in XR). */
 export const ENV_UNIFORMS = { uHead: { value: null }, uWallFade: { value: 0 } };
+/** Clip each half's env (and its sky) to its own side of X = 0 so a sliced cap face is never visible through the veil.
+ *  Two paths: three.js clipping planes (needs renderer.localClippingEnabled) and a shader discard with a small inset, so a
+ *  ShaderMaterial sky and a MeshStandardMaterial hillside both lose their cut face.
+ *  Skies are vertical half-domes that also go below the floor. A camera on the other side of the seam, looking past
+ *  the deck, can see that under-sky through the floor gap: the flat orange wedge on Jupiter-to-Mars was the Mars sky
+ *  texture under y = 0. Only sky materials discard that, and only when the camera is clearly on the opposite half and
+ *  the view ray crosses y = 0 on the camera's side of the seam. That leaves this half's own below-horizon sky, and
+ *  the other half's under-sky as seen across the seam, alone. Terrain with y < 0 is not a sky and is not discarded.
+ *  Shared uCamX / uCamY are world position, updated per view. */
+let CLIP_PLANES = null;
+const CLIP_CAM_X = { value: 0 };
+const CLIP_CAM_Y = { value: 1.6 };
+export function updateClipCamera(cam) {
+  if (!cam || !cam.matrixWorld) return;
+  const e = cam.matrixWorld.elements;
+  CLIP_CAM_X.value = e[12];
+  CLIP_CAM_Y.value = e[13];
+}
+function clipPlanesFor(THREE) {
+  if (CLIP_PLANES) return CLIP_PLANES;
+  const i = ANIM.clipInset;
+  // Keep the half opposite the cut: left keeps x < -inset, right keeps x > +inset.
+  // (three.js clipping keeps the side the plane normal points toward.)
+  CLIP_PLANES = {
+    left: [new THREE.Plane(new THREE.Vector3(-1, 0, 0), -i)],
+    right: [new THREE.Plane(new THREE.Vector3(1, 0, 0), -i)],
+  };
+  return CLIP_PLANES;
+}
+function patchClipHalf(m, side, THREE) {
+  if (!m || m.userData.gsClip) return m;
+  m.userData.gsClip = true;
+  const sign = side === "left" ? -1 : 1, inset = ANIM.clipInset;
+  if (THREE) {
+    m.clippingPlanes = clipPlanesFor(THREE)[side];
+    m.clipShadows = true;
+    if (m.isShaderMaterial) m.clipping = true;
+  }
+  const skyUnder = !!m.userData.gsSkyUnder;
+  m.userData.gsClipU = { uClipSide: { value: sign }, uClipInset: { value: inset }, uCamX: CLIP_CAM_X, uCamY: CLIP_CAM_Y };
+  const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey;
+  const inject = (sh) => {
+    sh.uniforms.uClipSide = m.userData.gsClipU.uClipSide; sh.uniforms.uClipInset = m.userData.gsClipU.uClipInset; sh.uniforms.uCamX = CLIP_CAM_X; sh.uniforms.uCamY = CLIP_CAM_Y;
+    if (!sh.vertexShader.includes("vGsClipX")) {
+      sh.vertexShader = "varying float vGsClipX;\nvarying float vGsClipY;\n" + sh.vertexShader;
+      if (sh.vertexShader.includes("#include <begin_vertex>")) sh.vertexShader = sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vGsClipX = (modelMatrix * vec4(transformed, 1.0)).x; vGsClipY = (modelMatrix * vec4(transformed, 1.0)).y;");
+      else sh.vertexShader = sh.vertexShader.replace(/gl_Position\s*=\s*[^;]+;/, (stmt) => stmt + "\n vGsClipX = (modelMatrix * vec4(position, 1.0)).x; vGsClipY = (modelMatrix * vec4(position, 1.0)).y;");
+    }
+    if (sh.vertexShader.includes("vGsClipX =") && !sh.fragmentShader.includes("uClipSide * vGsClipX")) {
+      const under = skyUnder ? "\n if (uClipSide * uCamX < -0.05 && vGsClipY < 0.0 && uCamY > 0.0) { float t = uCamY / (uCamY - vGsClipY); float ix = uCamX + t * (vGsClipX - uCamX); if (uCamX * ix > 0.0 && abs(ix) > 0.05) discard; }" : "";
+      sh.fragmentShader = "uniform float uClipSide; uniform float uClipInset; uniform float uCamX; uniform float uCamY; varying float vGsClipX; varying float vGsClipY;\n" + sh.fragmentShader.replace(/void\s+main\s*\(\s*\)\s*\{/, (stmt) => stmt + "\n if (uClipSide * vGsClipX < uClipInset) discard;" + under);
+    }
+  };
+  m.onBeforeCompile = (sh, r) => { if (prev) prev(sh, r); inject(sh); };
+  m.customProgramCacheKey = () => "gsclip3|" + sign + "|" + (skyUnder ? "s" : "") + "|" + (prevKey && prevKey !== Object.getPrototypeOf(m).customProgramCacheKey ? prevKey.call(m) : "");
+  m.needsUpdate = true; return m;
+}
+/** Drop triangles that lie entirely on the far side of X = 0 (the cap face of a sliced env). Shared GLB geometry is cloned first. */
+function clipMeshGeometry(THREE, mesh, side) {
+  if (!mesh || mesh.userData.gsGeomClipped || !mesh.geometry || !mesh.geometry.attributes || !mesh.geometry.attributes.position) return;
+  if (/sky/i.test(mesh.name || "") || (mesh.material && mesh.material.isShaderMaterial)) return;   // half-domes already stop at the seam
+  const r = mesh.geometry.boundingSphere && mesh.geometry.boundingSphere.radius; if (r == null) mesh.geometry.computeBoundingSphere(); if ((mesh.geometry.boundingSphere && mesh.geometry.boundingSphere.radius) > 200) return;
+  mesh.userData.gsGeomClipped = true;
+  mesh.updateWorldMatrix(true, false);
+  const sign = side === "left" ? -1 : 1, inset = ANIM.clipInset;
+  const src = mesh.geometry;
+  const g = src.index ? src.toNonIndexed() : src.clone();
+  const pos = g.attributes.position, e = mesh.matrixWorld.elements, nTri = (pos.count / 3) | 0;
+  const worldX = (i) => { const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i); return e[0] * x + e[4] * y + e[8] * z + e[12]; };
+  const keep = new Uint8Array(nTri); let nKeep = 0;
+  for (let t = 0, i = 0; t < nTri; t++, i += 3) {
+    if (sign * worldX(i) >= inset || sign * worldX(i + 1) >= inset || sign * worldX(i + 2) >= inset) { keep[t] = 1; nKeep++; }
+  }
+  if (nKeep === nTri) { if (g !== src) { /* cloned or de-indexed, but nothing dropped */ } return; }
+  const dst = new THREE.BufferGeometry();
+  for (const name of Object.keys(g.attributes)) {
+    const a = g.attributes[name], item = a.itemSize, srcArr = a.array, dstArr = new srcArr.constructor(nKeep * 3 * item);
+    let w = 0;
+    for (let t = 0; t < nTri; t++) if (keep[t]) {
+      const base = t * 3 * item;
+      for (let k = 0; k < 3 * item; k++) dstArr[w++] = srcArr[base + k];
+    }
+    dst.setAttribute(name, new THREE.BufferAttribute(dstArr, item, a.normalized));
+  }
+  if (g.morphAttributes) dst.morphAttributes = g.morphAttributes;
+  dst.userData.gsClipped = true;
+  mesh.geometry = dst;
+}
+function clipToHalf(root, side, THREE) {
+  if (THREE) root.updateMatrixWorld(true);
+  root.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    if (THREE) clipMeshGeometry(THREE, o, side);
+    (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => patchClipHalf(m, side, THREE));
+  });
+}
+
+/** Living-world clocks and wind constants, shared by every env material (gs-anim.js, constants in ANIM). uWindT and uSkyT advance in
+ *  SandboxView.update at animRates(): zero while paused, and under reduced motion. */
+const _wv = windUniformValues();
+export const ANIM_UNIFORMS = { uWindT: { value: 0 }, uSkyT: { value: 0 }, uWindA: { value: null }, uWindB: { value: null }, uWindD: { value: null } };
 /** Haze by view depth (each half keeps its own fog colour) and, in the ISS, a dithered fade of wall near the head. */
 function patchEnvMaterial(THREE, m, world) {
   const hz = HAZE[world], iss = world === "iss";
   if (m.isMeshBasicMaterial) m.toneMapped = false;   // unlit tree line and clouds stay as painted
   if (m.transparent) m.depthWrite = false;
-  if (!hz && !iss) return m;
+  // Earth wind: COLOR_0 on wind_* is sway data, not a tint, so vertex colours are off for these (else R, G, B would darken the leaves
+  // and A would fight the MASK cutoff); the vertex shader reads the attribute itself. Leaves are alpha MASK, so alpha-to-coverage keeps edges clean.
+  const wind = world === "earth" && isWindMaterial(m.name);
+  if (wind) { m.vertexColors = false; if (m.alphaTest > 0) m.alphaToCoverage = true; if (!ANIM_UNIFORMS.uWindA.value) { ANIM_UNIFORMS.uWindA.value = new THREE.Vector4(..._wv.uWindA); ANIM_UNIFORMS.uWindB.value = new THREE.Vector4(..._wv.uWindB); ANIM_UNIFORMS.uWindD.value = new THREE.Vector3(..._wv.uWindD); } }
+  if (!hz && !iss && !wind) return m;
   if (!ENV_UNIFORMS.uHead.value) ENV_UNIFORMS.uHead.value = new THREE.Vector3(0, -100, 0);
   m.fog = false;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uHead = ENV_UNIFORMS.uHead; sh.uniforms.uWallFade = ENV_UNIFORMS.uWallFade;
     sh.uniforms.uHaze = { value: new THREE.Color(hz ? hz.c : 0) }; sh.uniforms.uHazeR = { value: new THREE.Vector3(hz ? hz.near : 1e6, hz ? hz.far : 1e6 + 1, hz ? hz.max : 0) };
-    sh.vertexShader = "varying vec3 vGsWorld;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\nvGsWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+    let vs = sh.vertexShader;
+    if (wind) { sh.uniforms.uWindT = ANIM_UNIFORMS.uWindT; sh.uniforms.uWindA = ANIM_UNIFORMS.uWindA; sh.uniforms.uWindB = ANIM_UNIFORMS.uWindB; sh.uniforms.uWindD = ANIM_UNIFORMS.uWindD; vs = WIND_VERT_HEAD + vs.replace("#include <begin_vertex>", "#include <begin_vertex>\n" + WIND_VERT_BODY); }
+    sh.vertexShader = "varying vec3 vGsWorld;\n" + vs.replace("#include <project_vertex>", "#include <project_vertex>\nvGsWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;");
     sh.fragmentShader = "varying vec3 vGsWorld; uniform vec3 uHead; uniform float uWallFade; uniform vec3 uHaze; uniform vec3 uHazeR;\n" + sh.fragmentShader
       .replace("void main() {", "void main() {\n if (uWallFade > 0.5 && abs(vGsWorld.z) > 0.95) { float d = distance(vGsWorld, uHead); float k = smoothstep(0.18, 0.32, d); float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (n > k) discard; }")
       .replace("#include <dithering_fragment>", "#include <dithering_fragment>\n float gsD = gl_FragCoord.z / gl_FragCoord.w; gl_FragColor.rgb = mix(gl_FragColor.rgb, uHaze, uHazeR.z * smoothstep(uHazeR.x, uHazeR.y, gsD));");
   };
-  m.customProgramCacheKey = () => "gs-env-" + world;
+  m.customProgramCacheKey = () => "gs-env-" + world + (wind ? "-wind" : "");
   m.needsUpdate = true; return m;
 }
 /** Per-half light masking. three.js cannot clip a light, so every lit material weights each directional and hemisphere
@@ -103,13 +225,28 @@ function sideShadowCaster(THREE, o) {
   o.onBeforeShadow = (r, obj, cam, shadowCam) => { const sd = shadowCam.userData.side; dm.userData.uSide.value = sd === "left" ? -1 : sd === "right" ? 1 : 0; dm.uniformsNeedUpdate = true; };
 }
 /** Half sky dome from an equirect WebP (three.js default mapping: u 0.25 = -Z, 0.5 = +X, 0.75 = +Z). */
-function skyHalf(THREE, side, tex, r = 2500) {
+function skyHalfGeometry(THREE, side, r = 2500) {
   const phiStart = side === "left" ? -Math.PI / 2 : Math.PI / 2;
   const geo = new THREE.SphereGeometry(r, 64, 32, phiStart, Math.PI);
   const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, (phiStart + uv.getX(i) * Math.PI) / (2 * Math.PI));
+  return geo;
+}
+/** Jupiter's living sky: one half sphere, one ShaderMaterial, one pass over far, mid, near and the flow map (gs-anim.js). */
+function jupiterSkyHalf(THREE, side, layers) {
+  const mat = createJupiterSkyMaterial(THREE, layers, { uT: ANIM_UNIFORMS.uSkyT });
+  mat.userData.gsSkyUnder = true;
+  const m = new THREE.Mesh(skyHalfGeometry(THREE, side), mat);
+  m.onBeforeRender = () => { mat.uniforms.uOpacity.value = mat.opacity; };   // the cross-fade drives opacity; ShaderMaterial does not read it itself
+  m.scale.z = -1; m.renderOrder = -10; m.frustumCulled = false; m.name = "jupiter_sky"; return m;
+}
+function skyHalf(THREE, side, tex, r = 2500) {
+  const phiStart = side === "left" ? -Math.PI / 2 : Math.PI / 2;
+  const geo = skyHalfGeometry(THREE, side, r);
   tex.wrapS = THREE.RepeatWrapping; tex.mapping = THREE.UVMapping;
-  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, fog: false, depthWrite: false, toneMapped: false }));
-  m.scale.z = -1; m.renderOrder = -10; m.frustumCulled = false; return m;
+  const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, fog: false, depthWrite: false, toneMapped: false });
+  mat.userData.gsSkyUnder = true;
+  const m = new THREE.Mesh(geo, mat);
+  m.scale.z = -1; m.renderOrder = -10; m.frustumCulled = false; m.name = "sky"; return m;
 }
 
 /** Tight Moon ortho frustum: this half of the table plus the ground reach of its (and the legs') shadows
@@ -146,17 +283,50 @@ export function fitMoonShadowCamera(THREE, light, side, sun) {
   cam.updateProjectionMatrix();
 }
 
-/** Key + fill for a world, the key aimed along Angelo's sun direction (the Moon key casts the one hard shadow per half). */
+/** Key + fill for a world, the key aimed along Angelo's sun direction. The Moon and ISS keys each cast one 2048 PCF-soft map per half. */
+export function fitIssShadowCamera(THREE, light, side, sun) {
+  const s = side === "left" ? -1 : 1, box = ISS_SHADOW;
+  const xmin = s < 0 ? box.min[0] : 0, xmax = s < 0 ? 0 : box.max[0];
+  const target = new THREE.Vector3((xmin + xmax) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2);
+  light.target.position.copy(target);
+  light.position.copy(target).add(new THREE.Vector3(sun[0] * 25, sun[1] * 25, sun[2] * 25));
+  light.target.updateMatrixWorld(true); light.updateMatrixWorld(true);
+  const pts = [];
+  for (const x of [xmin, xmax]) for (const y of [box.min[1], box.max[1]]) for (const z of [box.min[2], box.max[2]]) pts.push(new THREE.Vector3(x, y, z));
+  const dummy = new THREE.PerspectiveCamera(); dummy.position.copy(light.position); dummy.up.set(0, 1, 0); dummy.lookAt(target); dummy.updateMatrixWorld(true);
+  const view = new THREE.Matrix4().copy(dummy.matrixWorld).invert();
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  const v = new THREE.Vector3();
+  for (const p of pts) {
+    v.copy(p).applyMatrix4(view);
+    if (v.x < minX) minX = v.x; if (v.x > maxX) maxX = v.x;
+    if (v.y < minY) minY = v.y; if (v.y > maxY) maxY = v.y;
+    if (v.z < minZ) minZ = v.z; if (v.z > maxZ) maxZ = v.z;
+  }
+  const pad = 0.05;
+  const cam = light.shadow.camera;
+  cam.left = minX - pad; cam.right = maxX + pad; cam.top = maxY + pad; cam.bottom = minY - pad;
+  cam.near = Math.max(0.5, -maxZ - pad); cam.far = Math.max(cam.near + 1, -minZ + pad);
+  cam.updateProjectionMatrix();
+}
 function addWorldLights(THREE, g, side, world) {
   const L = WORLD_LIGHT[world], s = side === "left" ? -1 : 1, d = SUN_DIR[world];
   const key = new THREE.DirectionalLight(L.sun, L.sunI); key.position.set(d[0] * 25, d[1] * 25, d[2] * 25); key.userData.baseIntensity = L.sunI; key.userData.side = side; g.add(key);
   key.target.position.set(s * 0.7, 0.9, 0); key.position.add(key.target.position); g.add(key.target);
   if (L.hard) {
-    // Moon only: one 2048 PCF-soft map per half. Frustum is this half of the table plus the ~4 m 14-degree leg shadows.
     key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02; key.shadow.camera.userData.side = side;
-    fitMoonShadowCamera(THREE, key, side, d);
+    if (world === "iss") fitIssShadowCamera(THREE, key, side, d);
+    else fitMoonShadowCamera(THREE, key, side, d);
   }
   const fill = new THREE.HemisphereLight(L.fill, new THREE.Color(L.fill).multiplyScalar(0.4), L.fillI); fill.userData.baseIntensity = L.fillI; fill.userData.side = side; g.add(fill);
+  if (world === "iss") {
+    const e = ISS_EARTHSHINE;
+    const shine = new THREE.DirectionalLight(e.color, e.intensity);
+    shine.position.set(e.dir[0] * 25, e.dir[1] * 25, e.dir[2] * 25);
+    shine.userData.baseIntensity = e.intensity; shine.userData.side = side;
+    shine.target.position.set(s * 0.7, 0.9, 0); shine.position.add(shine.target.position);
+    g.add(shine); g.add(shine.target);
+  }
 }
 export const BORDER_STYLES = Object.freeze(["aurora", "lattice", "frost"]);
 const DEPTH = ROOM.depthFront + ROOM.depthBack, ZMID = (ROOM.depthBack - ROOM.depthFront) / 2;
@@ -286,6 +456,20 @@ function earthTexture(THREE) {
   if (!EARTH_TEX) { EARTH_TEX = new THREE.TextureLoader().load(new URL("./art/earth_1k.webp", import.meta.url).href); EARTH_TEX.colorSpace = THREE.SRGBColorSpace; EARTH_TEX.anisotropy = 4; }
   return EARTH_TEX;
 }
+/** One Earth in the lunar sky: fixed at MOON_EARTH.dir, 1.9 deg across, lit only by the Moon sun (phase is not washed out by the fill or the other half). Never moves. */
+export function makeMoonEarth(THREE, dist = 400) {
+  const dir = new THREE.Vector3(...MOON_EARTH.dir).normalize();
+  const r = dist * Math.tan((MOON_EARTH.diamDeg / 2) * Math.PI / 180);
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { map: { value: earthTexture(THREE) }, uSun: { value: new THREE.Vector3(...SUN_DIR.moon).normalize() }, uOpacity: { value: 1 } },
+    vertexShader: "varying vec3 vN; varying vec2 vUv; void main() { vUv = uv; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: "uniform sampler2D map; uniform vec3 uSun; uniform float uOpacity; varying vec3 vN; varying vec2 vUv; void main() { vec3 albedo = texture2D(map, vUv).rgb; float mu = dot(normalize(vN), uSun); float day = smoothstep(-0.04, 0.12, mu); vec3 col = mix(albedo * 0.03, albedo * (0.2 + 0.8 * max(mu, 0.0)), day); gl_FragColor = vec4(col, uOpacity); gl_FragColor = linearToOutputTexel(gl_FragColor); }",
+    fog: false, toneMapped: false, transparent: true, depthWrite: false,
+  });
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 48, 24), mat);
+  m.position.copy(dir.multiplyScalar(dist)); m.name = "moon_earth"; m.frustumCulled = false; m.renderOrder = -9; m.matrixAutoUpdate = true;
+  return m;
+}
 /** The ISS port: Earth's day side scrolling slowly past, with a dark band of space above a soft limb. */
 function windowView(THREE) {
   const [c, g] = canvas2d(512, 512); const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
@@ -310,10 +494,7 @@ function buildWorld(THREE, side, world) {
   if (world === "moon") {
     // Vacuum: black sky, hard sunlight, no daylight stars. Fill is only dim earthshine.
     g.add(halfDome(THREE, side, 0x000000, 0x000000)); g.add(ground(THREE, side, 0x7d7d7b, 0x8c8c89));
-    // Earth from the Moon: about 2 degrees across, a lit sphere with a real day map (sun from the key light, so it shows a phase)
-    const ep = new THREE.Vector3(s * 16, 9, -47); const er = ep.length() * Math.tan(Math.PI / 180);
-    const earth = new THREE.Mesh(new THREE.SphereGeometry(er, 48, 24), new THREE.MeshLambertMaterial({ map: earthTexture(THREE), fog: false }));
-    earth.position.copy(ep); earth.rotation.set(0.4, s * 1.2, 0.2); g.add(earth); g.userData.earth = earth;
+    // Earth in the Moon sky is a single fixed sphere on the view (makeMoonEarth), not a per-half fallback copy.
     for (const [x, y, rr] of [[1.6, -1.2, 0.22], [2.4, -3.0, 0.3], [0.9, -4.6, 0.26]]) { const c = new THREE.Mesh(new THREE.CircleGeometry(rr, 20), lam(THREE, 0x6c6c6a)); c.rotation.x = -Math.PI / 2; c.position.set(s * x, 0.004, y); g.add(c); }
   }
   if (world === "mars") { g.add(halfDome(THREE, side, L.sky, L.horizon)); g.add(ground(THREE, side, 0x9c4b2b, 0xab5a36)); }
@@ -367,59 +548,82 @@ function setOpacity(group, a) {
 
 /** Border styles (Dimitry is still picking). Aurora is the default; lattice and frost stay swappable. No flicker. */
 export const BORDER_UNIFORMS = { uTime: { value: 0 } };
-const VEIL_VS = `varying vec2 vM; void main() { vM = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
-// vM.x runs along the room depth (0..1 = -depthFront..depthBack), vM.y up (0..1 = floor..headroom). Sizes in metres.
+// vM is 0..1 on the sheet; vWorld is metres (y up, z along the seam). The sheet covers the whole X = 0 plane from the floor to past the sky.
+const VEIL_VS = `varying vec2 vM; varying vec3 vWorld; void main() { vM = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
 const VEIL_FS = `
 uniform float uTime; uniform vec2 uSize; uniform vec3 uColA; uniform vec3 uColB; uniform float uStyle;
-varying vec2 vM;
+varying vec2 vM; varying vec3 vWorld;
 float h(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
 float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
 void main() {
-  vec2 m = vM * uSize; float y = m.y;
-  float dEnd = min(m.x, uSize.x - m.x), dTop = uSize.y - y;
+  vec2 m = vM * uSize; float y = vWorld.y;
+  float dEnd = min(m.x, uSize.x - m.x), dTop = uSize.y - m.y;
   // body: about 25 percent at the floor, 10 percent by head height (1.7 m), easing on up to the top
   float body = mix(0.25, 0.10, smoothstep(0.0, 1.7, y)) * smoothstep(0.0, 0.35, dEnd);
-  // slow aurora drift (one cheap noise, a minute-scale time uniform, no flicker)
+  // world-Z, not UV*size: the sheet is 6000 m wide, so m.x is ~3000 at the origin and a sin-hash aliases into streaks
+  float dist = length(vec2(vWorld.z, y));
+  float glowFade = 1.0 - smoothstep(8.0, 50.0, dist);
+  // slow aurora drift (one cheap noise, a minute-scale time uniform, no flicker); even film past the room
   float t = uTime * 0.03;
-  float cur = n(vec2(m.x * 0.9 + t, y * 0.25 - t * 0.5)) * 0.6 + n(vec2(m.x * 2.3 - t * 1.3, y * 0.6)) * 0.4;
+  float curNear = n(vec2(vWorld.z * 0.9 + t, y * 0.25 - t * 0.5)) * 0.6 + n(vec2(vWorld.z * 2.3 - t * 1.3, y * 0.6)) * 0.4;
+  float cur = mix(0.75, curNear, glowFade);
   if (uStyle > 1.5) cur = 0.75;                                            // frost: even
-  if (uStyle > 0.5 && uStyle < 1.5) cur = 0.6 + 0.4 * step(0.94, fract(m.x * 4.0)) + 0.4 * step(0.94, fract(y * 4.0));   // lattice
+  if (uStyle > 0.5 && uStyle < 1.5) {
+    float grid = 0.6 + 0.4 * step(0.94, fract(vWorld.z * 4.0 + 0.5)) + 0.4 * step(0.94, fract(y * 4.0));
+    cur = mix(0.75, grid, glowFade);                                       // lattice: fine near the room, soft far away
+  }
   body *= 0.7 + 0.6 * cur;
-  // soft 2 to 3 cm glow on the silhouette: both ends and the top
+  // soft 2 to 3 cm glow on the silhouette: both ends and the top (now at the far sky rim; faded with distance)
   float edge = exp(-min(dEnd, dTop) / 0.025) * 0.55;
   // floor seam: a soft bright foot where the sheet meets the ground
   float foot = exp(-y / 0.03) * 0.35;
+  edge *= glowFade; foot *= glowFade;
   float a = clamp(body + edge + foot, 0.0, 0.85);
-  vec3 c = mix(uColA, uColB, clamp(y / uSize.y + 0.3 * (cur - 0.5), 0.0, 1.0)) + vec3(edge + foot) * 0.6;
+  vec3 tint = mix(uColA, uColB, clamp(y / max(uSize.y, 1.0) + 0.3 * (cur - 0.5), 0.0, 1.0));
+  // interior is nearly neutral so the far world keeps its true colour (cyan-on-Mars was turning the ground green);
+  // the style colour stays on the edge glow and the floor foot (and the floor strip below).
+  float glow = clamp((edge + foot) / 0.55, 0.0, 1.0);
+  vec3 bodyCol = vec3(dot(tint, vec3(0.2126, 0.7152, 0.0722)));
+  vec3 c = mix(bodyCol, tint, glow) + tint * (edge + foot) * 0.6;
   gl_FragColor = vec4(c, a);
 }`;
 /** Border veil (Dimitry is still picking: aurora default, lattice, frost). A walk-through sheet, not a slab. */
 export function makeBorder(THREE, style = "aurora") {
   const g = new THREE.Group(); g.name = "border"; const st = BORDER_STYLES.includes(style) ? style : "aurora"; g.userData.style = st;
   const cols = { aurora: [0x6FF2D6, 0x9C8CFF], lattice: [0xBFE8FF, 0xDFF4FF], frost: [0xE4F0FA, 0xF4F8FF] }[st];
-  const mat = new THREE.ShaderMaterial({ vertexShader: VEIL_VS, fragmentShader: VEIL_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide,
-    uniforms: { uTime: BORDER_UNIFORMS.uTime, uSize: { value: new THREE.Vector2(DEPTH, ROOM.headroom) }, uColA: { value: new THREE.Color(cols[0]) }, uColB: { value: new THREE.Color(cols[1]) }, uStyle: { value: BORDER_STYLES.indexOf(st) } } });
-  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(DEPTH, ROOM.headroom), mat);
-  sheet.rotation.y = Math.PI / 2; sheet.position.set(0, ROOM.headroom / 2, ZMID); sheet.renderOrder = 10; g.add(sheet);
-  // soften the hard ground seam between the two worlds: a 30 cm feathered strip of the veil's light on the floor
-  const [c, ctx] = canvas2d(128, 4); const gr = ctx.createLinearGradient(0, 0, 128, 0);
-  gr.addColorStop(0, "rgba(200,245,240,0)"); gr.addColorStop(0.5, "rgba(200,245,240,0.38)"); gr.addColorStop(1, "rgba(200,245,240,0)");
-  ctx.fillStyle = gr; ctx.fillRect(0, 0, 128, 4); const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.3, DEPTH), basic(THREE, 0xffffff, { map: tex, transparent: true, depthWrite: false, toneMapped: false }));
-  strip.rotation.x = -Math.PI / 2; strip.position.set(0, 0.006, ZMID); strip.renderOrder = 9; g.add(strip);
+  const R = ANIM.veilRadius, lift = ANIM.veilLift;
+  const mat = new THREE.ShaderMaterial({ vertexShader: VEIL_VS, fragmentShader: VEIL_FS, transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide,
+    uniforms: { uTime: BORDER_UNIFORMS.uTime, uSize: { value: new THREE.Vector2(2 * R, R) }, uColA: { value: new THREE.Color(cols[0]) }, uColB: { value: new THREE.Color(cols[1]) }, uStyle: { value: BORDER_STYLES.indexOf(st) } } });
+  // one quad, sized past the 2500 m sky spheres, lifted off the floor; depth-tested so near scenery draws in front
+  // subdivided so a 6 km quad does not streak at a grazing angle; one face per eye so DoubleSide cannot double-blend
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2 * R, R, 32, 16), mat);
+  sheet.name = "veil"; sheet.rotation.y = Math.PI / 2; sheet.position.set(0, R / 2 + lift, 0); sheet.renderOrder = 10; sheet.frustumCulled = false;
+  sheet.onBeforeRender = (_r, _s, camera) => {
+    mat.side = camera.matrixWorld.elements[12] >= 0 ? THREE.FrontSide : THREE.BackSide;
+  };
+  g.add(sheet);
+  // 30 cm cyan floor strip, as long as the sheet; alpha falls off with distance so the far seam is not a bright line
+  const stripMat = new THREE.ShaderMaterial({
+    vertexShader: "varying vec2 vM; varying float vZ; void main() { vM = uv; vZ = (modelMatrix * vec4(position, 1.0)).z; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: "varying vec2 vM; varying float vZ; void main() { float across = smoothstep(0.0, 0.5, vM.x) * smoothstep(1.0, 0.5, vM.x); float fade = 1.0 - smoothstep(8.0, 50.0, abs(vZ)); float a = 0.38 * across * fade; if (a < 0.002) discard; gl_FragColor = vec4(0.784, 0.961, 0.941, a); }",
+    transparent: true, depthWrite: false, depthTest: true, toneMapped: false, side: THREE.DoubleSide,
+  });
+  const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 2 * R), stripMat);
+  strip.name = "veil_strip"; strip.rotation.x = -Math.PI / 2; strip.position.set(0, 0.006, 0); strip.renderOrder = 9; strip.frustumCulled = false; g.add(strip);
   return g;
 }
 
 export class SandboxView {
   constructor(THREE, S, opts = {}) {
-    this.THREE = THREE; this.S = S; this.calm = !!opts.calm; this.borderStyle = BORDER_STYLES.includes(opts.border) ? opts.border : "aurora";
+    this.THREE = THREE; this.S = S; this.calm = !!opts.calm; this.lowEnd = !!opts.lowEnd; this.windT = 0; this.skyT = 0; this.borderStyle = BORDER_STYLES.includes(opts.border) ? opts.border : "aurora";
     this.root = new THREE.Group(); this.pickables = []; this.ribbons = new Map(); this.meshes = new Map(); this.press = {};
     const R = this.root;
     R.add(new THREE.AmbientLight(0xffffff, 0.08));   // a dim base so a fading half is never pitch black; key and fill live on each world
     // worlds: five sceneries per half, one visible, cross-faded on a switch
     this.worlds = {}; this.fade = {};
-    for (const side of SIDES) { this.worlds[side] = {}; for (const w of WORLD_ORDER) { const g = buildWorld(THREE, side, w); setOpacity(g, w === S.worlds[side] ? 1 : 0); R.add(g); this.worlds[side][w] = g; } this.fade[side] = { from: null, to: S.worlds[side], k: 1 }; }
+    for (const side of SIDES) { this.worlds[side] = {}; for (const w of WORLD_ORDER) { const g = buildWorld(THREE, side, w); clipToHalf(g, side, THREE); setOpacity(g, w === S.worlds[side] ? 1 : 0); R.add(g); this.worlds[side][w] = g; } this.fade[side] = { from: null, to: S.worlds[side], k: 1 }; }
     this.border = makeBorder(THREE, this.borderStyle); R.add(this.border);
+    this.moonEarth = makeMoonEarth(THREE); R.add(this.moonEarth);
     this.buildTable(); this.buildSwitchers(); this.buildObjects(); this.buildRigs();
     this.upgrade();
   }
@@ -557,7 +761,9 @@ export class SandboxView {
     const T = this.THREE; this.envState ||= {}; const key = side + ":" + world;
     if (this.envState[key]) return this.envState[key];
     this.envState[key] = (async () => {
-      const [scene, sky] = await Promise.all([loadEnv(T, world), loadSky(T, world)]);
+      // Jupiter's living sky is four layers in one pass; if any fails to load, or on low-end, it falls back to the single v1.5 sky
+      const layers = world === "jupiter" && !this.lowEnd ? await loadJupiterLayers(T) : null;
+      const [scene, sky] = await Promise.all([loadEnv(T, world), layers ? null : loadSky(T, world)]);
       if (!scene) return false;
       const root = scene.clone(true); const info = prepareEnv(T, root, side);
       const other = root.getObjectByName(side === "left" ? "env_right" : "env_left"); if (other) other.removeFromParent();
@@ -568,11 +774,12 @@ export class SandboxView {
         o.receiveShadow = !o.material.isMeshBasicMaterial; o.castShadow = false;
       });
       const g = new T.Group(); g.name = side + ":" + world + ":env"; g.userData.env = true; g.add(root);
-      if (sky) { const dome = skyHalf(T, side, side === "right" ? sky.clone() : sky); g.add(dome); if (world === "iss") g.userData.issSky = dome; }
+      if (layers) g.add(jupiterSkyHalf(T, side, layers));
+      else if (sky) { const dome = skyHalf(T, side, side === "right" ? sky.clone() : sky); dome.name = world + "_sky"; g.add(dome); if (world === "iss") g.userData.issSky = dome; }
       addWorldLights(T, g, side, world);
       const proc = this.worlds[side][world]; (this.proc ||= { left: {}, right: {} })[side][world] = proc;
       const on = this.S.worlds[side] === world ? (this.fade[side].to === world ? this.fade[side].k : 0) : 0;
-      setOpacity(g, on); this.root.add(g); this.root.remove(proc); this.worlds[side][world] = g;
+      clipToHalf(g, side, T); setOpacity(g, on); this.root.add(g); this.root.remove(proc); this.worlds[side][world] = g;
       this.enableShadows(); return info.hasHalves;
     })();
     return this.envState[key];
@@ -586,7 +793,8 @@ export class SandboxView {
       g.traverse((o) => {
         if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); }
         const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
-        for (const m of ms) { for (const k of ["map", "normalMap", "roughnessMap", "metalnessMap", "aoMap", "emissiveMap", "alphaMap"]) if (m[k] && !seen.has(m[k])) { seen.add(m[k]); m[k].dispose(); } m.dispose(); }
+        for (const m of ms) { if (m.userData.gsTextures) for (const t of m.userData.gsTextures) if (t && !seen.has(t)) { seen.add(t); t.dispose(); }
+          for (const k of ["map", "normalMap", "roughnessMap", "metalnessMap", "aoMap", "emissiveMap", "alphaMap"]) if (m[k] && !seen.has(m[k])) { seen.add(m[k]); m[k].dispose(); } m.dispose(); }
         if (o.isLight && o.shadow && o.shadow.map) o.shadow.map.dispose();
       });
       this.root.remove(g); const proc = this.proc[side][world]; setOpacity(proc, 0); this.root.add(proc); this.worlds[side][world] = proc;
@@ -619,6 +827,8 @@ export class SandboxView {
   update(dt, held = {}) {
     const T = this.THREE, S = this.S;
     if (!this.calm) BORDER_UNIFORMS.uTime.value += dt;
+    // living worlds: one wind clock and one cloud clock, frozen by pause (P / B / Y) and by reduced motion
+    stepAnimClocks(this, dt, { calm: this.calm, paused: S.paused }); ANIM_UNIFORMS.uWindT.value = this.windT; ANIM_UNIFORMS.uSkyT.value = this.skyT;
     if ((this.maskTick = (this.maskTick || 0) + 1) % 30 === 1) this.maskAll();
     // world cross-fades (reduced motion: much shorter)
     for (const side of SIDES) {
@@ -628,9 +838,14 @@ export class SandboxView {
         if (f.k >= 1 && f.from) { const gone = f.from; f.from = null; this.disposeEnv(gone); } }
       for (const ic of this.icons[side]) { const on = ic.world === want; ic.plate.position.z = on ? 0.012 : 0; ic.ring.visible = on; }
       const j = this.worlds[side].jupiter; if (j.visible && !this.calm && j.userData.clouds) j.userData.clouds.material.map.offset.y += dt * 0.004;
-      const iss = this.worlds[side].iss; if (iss.visible && iss.userData.issSky) iss.userData.issSky.rotation.x += dt * (4 * Math.PI / 180) / 60;   // Earth turns past the window, 4 deg per minute
+      const iss = this.worlds[side].iss; if (iss.visible && iss.userData.issSky) iss.userData.issSky.rotation.x += dt * (ANIM.iss.skyDegPerMin * Math.PI / 180) / 60;   // sky plate only; the station mesh stays still
       const wt = iss.userData.winTex;
       if (wt && iss.visible) { wt.userData.acc = (wt.userData.acc || 0) + dt; if (wt.userData.acc > 0.25) { wt.userData.off += (this.calm ? 0.0008 : 0.003) * wt.userData.acc; wt.userData.draw(wt.userData.off); wt.userData.acc = 0; } }
+    }
+    // Earth stays fixed in the Moon sky (no rise, no set, no spin). It only fades with the Moon halves.
+    if (this.moonEarth) {
+      let k = 0; for (const sd of SIDES) { const f = this.fade[sd]; if (f.to === "moon") k = Math.max(k, f.k); if (f.from === "moon") k = Math.max(k, 1 - f.k); }
+      this.moonEarth.visible = k > 0.001; this.moonEarth.material.uniforms.uOpacity.value = k;
     }
     // objects (respawn fade: hidden while away)
     for (const o of S.objects) {
