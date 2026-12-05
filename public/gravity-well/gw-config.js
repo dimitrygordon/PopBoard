@@ -140,9 +140,9 @@ export const SHEET_LOOK = Object.freeze({
 });
 /** Leo r2 sun look. Limb exponent k = 1.6 is the starting value (baked into Angelo's emissive maps for shipped suns). */
 export const SUN_LOOK = Object.freeze({
-  light:  { center: 0xff6a3d, limb: 0xb8330f, u1: 0.62, u2: 0.10, k: 1.6, gran: 34,  granAmp: 0.26, glow: 0xff8a5a, glowOpacity: 0.55, corona: 0.50, coronaDefault: false, halo: 1.6  },
-  medium: { center: 0xffd35a, limb: 0xe0a02a, u1: 0.50, u2: 0.10, k: 1.6, gran: 80,  granAmp: 0.14, glow: 0xffe39a, glowOpacity: 0.60, corona: 0.55, coronaDefault: false, halo: 1.6  },
-  heavy:  { center: 0xf4f7ff, limb: 0xd2daec, u1: 0.38, u2: 0.08, k: 1.6, gran: 150, granAmp: 0.05, glow: 0xf7f9ff, glowOpacity: 0.75, corona: 0.25, coronaDefault: false, halo: 2.0  },
+  light:  { center: 0xff6a3d, limb: 0xb8330f, u1: 0.62, u2: 0.10, k: 1.6, gran: 34,  granAmp: 0.26, glow: 0xff8a5a, glowOpacity: 0.82, corona: 0.50, coronaDefault: false, shell: 1.28, shellPeak: 0.48  },
+  medium: { center: 0xffd35a, limb: 0xe0a02a, u1: 0.50, u2: 0.10, k: 1.6, gran: 80,  granAmp: 0.14, glow: 0xffe39a, glowOpacity: 0.68, corona: 0.55, coronaDefault: false, shell: 1.28, shellPeak: 0.48  },
+  heavy:  { center: 0xf4f7ff, limb: 0xd2daec, u1: 0.38, u2: 0.08, k: 1.6, gran: 150, granAmp: 0.05, glow: 0xf7f9ff, glowOpacity: 0.70, corona: 0.25, coronaDefault: false, shell: 1.28, shellPeak: 0.45  },
 });
 /** Albedo/emissive fill so the night sides of marbles do not read as black holes. */
 export const MARBLE_FILL = 0.08;

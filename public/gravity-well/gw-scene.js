@@ -126,6 +126,25 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
+/** Back-face fresnel glow shell: bright at the limb, fading toward the center. Stays centered from every angle. */
+const GLOW_SHELL_VS = /* glsl */`varying vec3 vN; varying vec3 vV;
+void main() {
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vN = -normalize(normalMatrix * normal);
+  vV = normalize(-mv.xyz);
+  gl_Position = projectionMatrix * mv;
+}`;
+const GLOW_SHELL_FS = /* glsl */`uniform vec3 uColor; uniform float uGain, uPeak;
+varying vec3 vN; varying vec3 vV;
+void main() {
+  float mu = clamp(dot(normalize(vN), normalize(vV)), 0.0, 1.0);
+  float t = 1.0 - mu;
+  // 0 at the disc center and at the shell silhouette, peaking just outside the star's limb so the edge never reads as a hard bubble.
+  float a = smoothstep(0.0, uPeak, t) * (1.0 - smoothstep(uPeak, 1.0, t)) * uGain;
+  gl_FragColor = vec4(uColor, a);
+  #include <colorspace_fragment>
+}`;
+
 /** One fading trail: a flat ribbon lying on the sheet (offsets in the sheet plane, height from gwH in the shader). */
 class TrailMesh {
   constructor(T, U, color, asGlow = false) {
@@ -276,20 +295,24 @@ export class WellView {
       },
     });
   }
-  /** Additive halo at 1.6x the sun radius: depth-tested, no depth write, after the opaque pass. */
+  /** Additive BackSide glow shell at ~1.25x radius: fresnel-bright at the limb, always centered. */
   addSunHalo(g, id) {
     const T = this.T, s = SUNS[id], look = SUN_LOOK[id]; if (!look) return;
-    // sun_halo_512.webp is a wide ring whose peak sits at ~0.25 of the quad, so a 1.6x sprite
-    // would hide it inside the disc. A soft radial glow is the bloom stand-in out to 1.6x radius.
-    const map = this.bloomTex || (this.bloomTex = this.tex(glowCanvas(128, 0.45), false));
-    const mat = new T.SpriteMaterial({
-      map, color: look.glow, transparent: true, depthTest: true, depthWrite: false,
-      blending: T.AdditiveBlending, opacity: look.glowOpacity, toneMapped: false,
+    if (!this.shellGeo) this.shellGeo = new T.SphereGeometry(1, 48, 32);
+    const mat = new T.ShaderMaterial({
+      vertexShader: GLOW_SHELL_VS, fragmentShader: GLOW_SHELL_FS, toneMapped: false,
+      transparent: true, depthTest: true, depthWrite: false, side: T.BackSide,
+      blending: T.AdditiveBlending,
+      uniforms: {
+        uColor: { value: new T.Color(look.glow) },
+        uGain: { value: look.glowOpacity },
+        uPeak: { value: look.shellPeak || 0.45 },
+      },
     });
-    const halo = new T.Sprite(mat);
-    halo.scale.setScalar(s.radius * 2 * (look.halo || 1.6));
-    halo.renderOrder = 2; halo.userData.noPick = true; halo.raycast = () => {};
-    g.add(halo); g.userData.halo = halo;
+    const shell = new T.Mesh(this.shellGeo, mat);
+    shell.scale.setScalar(s.radius * (look.shell || 1.25));
+    shell.renderOrder = 2; shell.userData.noPick = true; shell.raycast = () => {};
+    g.add(shell); g.userData.halo = shell;
   }
   /** Point a shipped sun's baked +Z face at the camera (three.js lookAt aims -Z, so aim at the anti-camera point). */
   orientSunFace(face, camera) {
