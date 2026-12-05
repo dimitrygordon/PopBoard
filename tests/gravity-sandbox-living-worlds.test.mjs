@@ -135,17 +135,23 @@ test("ISS sky drift is 3.9 deg/min, each half is clipped at X = 0, the veil inte
 test("under-horizon sky fill paints distant ground, and leaves Jupiter and ISS alone", () => {
   const scene = read("gravity-sandbox/gs-scene.js");
   assert.match(scene, /export const UNDER_SKY = Object\.freeze/);
-  assert.match(scene, /mars: \{ ground: 0x6B3D24, haze: 0xE3C48A \}/);
-  assert.match(scene, /earth: \{ ground: 0x3F5A36, haze: 0xD7E4F0 \}/);
-  assert.match(scene, /moon: \{ ground: 0x1A1917, haze: 0x000000 \}/);
+  assert.match(scene, /mars: \{ ground: 0x6B3D24, haze: 0xE3C48A, amp: 0\.09, freq: 80 \}/);
+  assert.match(scene, /earth: \{ ground: 0x3F5A36, haze: 0xD7E4F0, amp: 0\.07, freq: 70 \}/);
+  assert.match(scene, /moon: \{ ground: 0x1A1917, haze: 0x000000, amp: 0\.08, freq: 100 \}/);
   assert.ok(!/UNDER_SKY = [\s\S]*jupiter:/.test(scene.split("export const UNDER_SKY")[1].split("export const")[0]), "Jupiter is not filled");
   assert.ok(!/UNDER_SKY = [\s\S]*iss:/.test(scene.split("export const UNDER_SKY")[1].split("export const")[0]), "ISS is not filled");
   assert.match(scene, /function underHorizonSkyMaterial/);
-  assert.match(scene, /gsView\.y < 0\.0/);
+  assert.match(scene, /float gsFbm\(vec3 p\)/);
+  assert.match(scene, /smoothstep\(-0\.14, 0\.035, gsView\.y\)/);
+  assert.ok(!/if \(gsView\.y < 0\.0\)/.test(scene), "hard under-horizon cut is gone");
   assert.match(scene, /mix\(uUnderGround, uUnderHaze, fade\)/);
+  assert.match(scene, /uUnderAmp/);
+  assert.match(scene, /gsSrgb/);
+  assert.match(scene, /smoothstep\(-0\.18, -0\.02, gsView\.y\)/);
   assert.match(scene, /UNDER_SKY\[world\]/);
   assert.match(scene, /skyHalf\(T, side, side === "right" \? sky\.clone\(\) : sky, world\)/);
   assert.ok(!/jupiterSkyHalf[\s\S]{0,200}UNDER_SKY/.test(scene), "Jupiter sky does not take a fill");
+  assert.match(scene, /emissiveIntensity = 0\.08/);
 });
 
 

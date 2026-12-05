@@ -53,10 +53,16 @@ export const HAZE = Object.freeze({ earth: { c: 0xBFD3E8, near: 150, far: 1400, 
  *  horizon haze (view dir y < 0). Jupiter already has below-horizon clouds, so it is left alone. ISS v2.0 paints
  *  Earth below the horizon, so it must not be filled. */
 export const UNDER_SKY = Object.freeze({
-  earth: { ground: 0x3F5A36, haze: 0xD7E4F0 },
-  moon: { ground: 0x1A1917, haze: 0x000000 },
-  mars: { ground: 0x6B3D24, haze: 0xE3C48A },
+  earth: { ground: 0x3F5A36, haze: 0xD7E4F0, amp: 0.07, freq: 70 },
+  moon: { ground: 0x1A1917, haze: 0x000000, amp: 0.08, freq: 100 },
+  mars: { ground: 0x6B3D24, haze: 0xE3C48A, amp: 0.09, freq: 80 },
 });
+/** 3D value-noise fbm on the view direction, for under-horizon mottling (a few octaves, ±amp luminance). */
+const UNDER_SKY_NOISE = [
+  "float gsHash(vec3 p) { p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3)); p += dot(p, p.yzx + 19.19); return fract((p.x + p.y) * p.z); }",
+  "float gsVal(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(gsHash(i), gsHash(i + vec3(1.0, 0.0, 0.0)), f.x), mix(gsHash(i + vec3(0.0, 1.0, 0.0)), gsHash(i + vec3(1.0, 1.0, 0.0)), f.x), f.y), mix(mix(gsHash(i + vec3(0.0, 0.0, 1.0)), gsHash(i + vec3(1.0, 0.0, 1.0)), f.x), mix(gsHash(i + vec3(0.0, 1.0, 1.0)), gsHash(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z); }",
+  "float gsFbm(vec3 p) { float a = 0.5, s = 0.0; s += a * gsVal(p); p = p * 2.07 + 1.3; a *= 0.5; s += a * gsVal(p); p = p * 2.07 + 1.3; a *= 0.5; s += a * gsVal(p); p = p * 2.07 + 1.3; a *= 0.5; s += a * gsVal(p); return s; }",
+].join("\n");
 /** Shared per-frame uniforms for env materials: the head position (ISS wall fade in XR). */
 export const ENV_UNIFORMS = { uHead: { value: null }, uWallFade: { value: 0 } };
 /** Clip each half's env (and its sky) to its own side of X = 0 so a sliced cap face is never visible through the veil.
@@ -155,6 +161,12 @@ function patchEnvMaterial(THREE, m, world) {
   // and A would fight the MASK cutoff); the vertex shader reads the attribute itself. Leaves are alpha MASK, so alpha-to-coverage keeps edges clean.
   const wind = world === "earth" && isWindMaterial(m.name);
   if (wind) { m.vertexColors = false; if (m.alphaTest > 0) m.alphaToCoverage = true; if (!ANIM_UNIFORMS.uWindA.value) { ANIM_UNIFORMS.uWindA.value = new THREE.Vector4(..._wv.uWindA); ANIM_UNIFORMS.uWindB.value = new THREE.Vector4(..._wv.uWindB); ANIM_UNIFORMS.uWindD.value = new THREE.Vector3(..._wv.uWindD); } }
+  // Moon: hard sun + dim earthshine leaves back-facing ridge facets nearly black, which read as cutout shards.
+  // A dim albedo emissive keeps those faces as dark regolith without softening the key. Not a hole or a shadow-map artifact.
+  if (world === "moon" && (m.isMeshStandardMaterial || m.isMeshPhysicalMaterial || m.isMeshLambertMaterial)) {
+    if (m.map && !m.emissiveMap) m.emissiveMap = m.map;
+    m.emissive.setHex(0xffffff); m.emissiveIntensity = 0.08;
+  }
   if (!hz && !iss && !wind) return m;
   if (!ENV_UNIFORMS.uHead.value) ENV_UNIFORMS.uHead.value = new THREE.Vector3(0, -100, 0);
   m.fog = false;
@@ -228,26 +240,30 @@ function skyHalfGeometry(THREE, side, r = 2500) {
   const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, (phiStart + uv.getX(i) * Math.PI) / (2 * Math.PI));
   return geo;
 }
-/** Paint the lower hemisphere of a textured sky as distant ground fading to haze. No fill means the texture is kept. */
+/** Paint the lower hemisphere of a textured sky as distant ground fading to haze. No fill means the texture is kept.
+ *  A soft band of a few degrees around the horizon mixes the fill into the sky image's own pixels (no hard edge).
+ *  Fine value-noise mottling on the view direction keeps the fill from reading as a plastic band. */
 function underHorizonSkyMaterial(THREE, tex, fill) {
   const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, fog: false, depthWrite: false, toneMapped: false });
   if (!fill) return mat;
   const uGround = { value: new THREE.Color(fill.ground) }, uHaze = { value: new THREE.Color(fill.haze) };
+  const uAmp = { value: fill.amp }, uFreq = { value: fill.freq };
   const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey;
   mat.userData.gsUnderSky = true;
   mat.onBeforeCompile = (sh, r) => {
     if (prev) prev(sh, r);
-    sh.uniforms.uUnderGround = uGround; sh.uniforms.uUnderHaze = uHaze;
+    sh.uniforms.uUnderGround = uGround; sh.uniforms.uUnderHaze = uHaze; sh.uniforms.uUnderAmp = uAmp; sh.uniforms.uUnderFreq = uFreq;
     if (!sh.vertexShader.includes("vGsWorldPos")) {
       sh.vertexShader = "varying vec3 vGsWorldPos;\n" + sh.vertexShader;
       if (sh.vertexShader.includes("#include <begin_vertex>")) sh.vertexShader = sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vGsWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
       else sh.vertexShader = sh.vertexShader.replace(/gl_Position\s*=\s*[^;]+;/, (stmt) => stmt + "\n vGsWorldPos = (modelMatrix * vec4(position, 1.0)).xyz;");
     }
     if (!sh.fragmentShader.includes("uUnderGround")) {
-      sh.fragmentShader = "uniform vec3 uUnderGround; uniform vec3 uUnderHaze; varying vec3 vGsWorldPos;\n" + sh.fragmentShader.replace("#include <map_fragment>", "#include <map_fragment>\n vec3 gsView = normalize(vGsWorldPos - cameraPosition);\n if (gsView.y < 0.0) { float fade = smoothstep(-0.22, 0.0, gsView.y); diffuseColor.rgb = mix(uUnderGround, uUnderHaze, fade); }");
+      const body = "vec3 gsView = normalize(vGsWorldPos - cameraPosition); float fade = smoothstep(-0.18, -0.02, gsView.y); float fillAmt = 1.0 - smoothstep(-0.14, 0.035, gsView.y); vec3 fillCol = mix(uUnderGround, uUnderHaze, fade); vec3 gsSrgb = pow(max(fillCol, vec3(0.0)), vec3(0.454545)); gsSrgb *= 1.0 + (gsFbm(gsView * uUnderFreq) - 0.5) * 2.0 * uUnderAmp; fillCol = pow(max(gsSrgb, vec3(0.0)), vec3(2.2)); diffuseColor.rgb = mix(diffuseColor.rgb, fillCol, fillAmt);";
+      sh.fragmentShader = "uniform vec3 uUnderGround; uniform vec3 uUnderHaze; uniform float uUnderAmp; uniform float uUnderFreq; varying vec3 vGsWorldPos;\n" + UNDER_SKY_NOISE + "\n" + sh.fragmentShader.replace("#include <map_fragment>", "#include <map_fragment>\n " + body);
     }
   };
-  mat.customProgramCacheKey = () => "gsunder1|" + (prevKey && prevKey !== Object.getPrototypeOf(mat).customProgramCacheKey ? prevKey.call(mat) : "");
+  mat.customProgramCacheKey = () => "gsunder3|" + (prevKey && prevKey !== Object.getPrototypeOf(mat).customProgramCacheKey ? prevKey.call(mat) : "");
   return mat;
 }
 /** Jupiter's living sky: one half sphere, one ShaderMaterial, one pass over far, mid, near and the flow map (gs-anim.js).
