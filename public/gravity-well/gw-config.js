@@ -76,6 +76,7 @@ export const TRAIL = Object.freeze({
   width: 0.009, widthXR: 0.011, lift: 0.010,
   tubeBase: 0.004, tubePerDiameter: 0.18, tailScale: 0.45,
   glowScale: 2.6, glowAlpha: 0.22, coreAlpha: 0.95, coreWhiten: 0.25,
+  wedgeDim: 0.35,              // other trails' opacity while the gold pie is on
   maxPoints: 720,              // maxLife * PHYS.trailHz, the buffer at the cap
 });
 /** Glow wedges (Law 2): a fan from the sun to the marble for every fixed slice of time, alternating two tones. */
@@ -88,10 +89,10 @@ export const SHIPPED_RADIUS = Object.freeze({
 /** Glow wedges (Law 2): eight equal-time slices of one current period T, from the predicted Kepler orbit. */
 export const WEDGE = Object.freeze({
   count: 8, samples: 16, clear: 0.3, maxPerMarble: 8,
-  alphaLight: 0.35,            // fill opacity of the light gold fans
-  alphaDark: 0.12,             // fill opacity of the dark gold fans
-  edgeWidth: 0.0015,           // m: 1.5 mm brighter line on each radial boundary
-  edgeAlpha: 0.70,             // edge lines twice as bright as the light fill
+  alphaLight: 0.55,            // fill opacity of the light gold fans
+  alphaDark: 0.20,             // fill opacity of the dark gold fans
+  edgeWidth: 0.002,            // m: 2 mm radial edge lines at full alpha
+  edgeAlpha: 1.0,              // edge lines at full alpha
   lift: 0.003,
   nearFadeStart: 0.012,        // m outside the sun radius: fill fade/boost ramp start
   nearFadeEnd: 0.082,
@@ -131,7 +132,7 @@ export const trailTint = (body) => TRAIL_TINT[body] ?? TRAIL_TINT.earth;
 
 /** Leo r2 sheet look (option A, indigo satin). Slope gain is 3.2 x sqrt(0.15 / depth). Starting values. */
 export const SHEET_LOOK = Object.freeze({
-  weaveRepeat: 4, normalScale: 0.55, roughness: 0.36, sheen: 0.45, sheenColor: 0x9999ff, anisotropy: 0.9,
+  weaveRepeat: 4, normalScale: 0.55, roughness: 0.36, sheen: 0.30, sheenColor: 0x7f9cff, anisotropy: 0.9,
   gridMajor: 0.05, gridFine: 0.025, lineMajor: 0.0016, lineFine: 0.0009,
   rampFlat: 0.30, rampSlope: 2.5, fineStart: 0.18, fineGain: 2.2, slopeGain: 3.2,
   fineFadeNear: 1.6, fineFadeFar: 2.6,
@@ -139,12 +140,14 @@ export const SHEET_LOOK = Object.freeze({
 });
 /** Leo r2 sun look. Limb exponent k = 1.6 is the starting value (baked into Angelo's emissive maps for shipped suns). */
 export const SUN_LOOK = Object.freeze({
-  light:  { center: 0xff6a3d, limb: 0xb8330f, u1: 0.62, u2: 0.10, k: 1.6, gran: 34,  granAmp: 0.26, glow: 0xff8a5a, glowOpacity: 0.55, corona: 0.50, coronaDefault: true  },
-  medium: { center: 0xffd35a, limb: 0xe0a02a, u1: 0.50, u2: 0.10, k: 1.6, gran: 80,  granAmp: 0.14, glow: 0xffe39a, glowOpacity: 0.60, corona: 0.55, coronaDefault: true  },
-  heavy:  { center: 0xf4f7ff, limb: 0xd2daec, u1: 0.38, u2: 0.08, k: 1.6, gran: 150, granAmp: 0.05, glow: 0xf7f9ff, glowOpacity: 0.40, corona: 0.25, coronaDefault: false },
+  light:  { center: 0xff6a3d, limb: 0xb8330f, u1: 0.62, u2: 0.10, k: 1.6, gran: 34,  granAmp: 0.26, glow: 0xff8a5a, glowOpacity: 0.55, corona: 0.50, coronaDefault: true,  halo: 1.6  },
+  medium: { center: 0xffd35a, limb: 0xe0a02a, u1: 0.50, u2: 0.10, k: 1.6, gran: 80,  granAmp: 0.14, glow: 0xffe39a, glowOpacity: 0.60, corona: 0.55, coronaDefault: true,  halo: 1.6  },
+  heavy:  { center: 0xf4f7ff, limb: 0xd2daec, u1: 0.38, u2: 0.08, k: 1.6, gran: 150, granAmp: 0.05, glow: 0xf7f9ff, glowOpacity: 0.75, corona: 0.25, coronaDefault: false, halo: 2.0  },
 });
+/** Albedo/emissive fill so the night sides of marbles do not read as black holes. */
+export const MARBLE_FILL = 0.08;
 export const ENV_LOOK = Object.freeze({
-  backgroundIntensity: 0.9, floorR: 4.2, comfortR: 1.6, comfortTube: 0.006, comfortOpacity: 0.55,
+  backgroundIntensity: 0.9, floorR: 4.2, comfortR: 1.6, comfortTube: 0.006, comfortOpacity: 0.40,
 });
 /** Head tube radius (m) for a marble trail: 0.004 + 0.18 x diameter. */
 export const trailTubeRadius = (body) => {

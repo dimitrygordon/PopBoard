@@ -112,7 +112,8 @@ test("pause mutes the chimes; audio waits for a gesture; Law 2 and Law 3 are wir
   assert.match(scene, /LOOK\.wedgeLight/); assert.match(scene, /LOOK\.wedgeDark/);
   assert.doesNotMatch(scene, /LOOK\.wedgeA|LOOK\.wedgeB/);
   assert.doesNotMatch(scene, /TRAIL_TINT\s*=/, "trail tints live in gw-config.js, not the view");
-  assert.equal(WEDGE.alphaLight, 0.35); assert.equal(WEDGE.alphaDark, 0.12);
+  assert.equal(WEDGE.alphaLight, 0.55); assert.equal(WEDGE.alphaDark, 0.20);
+  assert.equal(WEDGE.edgeAlpha, 1);
   assert.ok(WEDGE.edgeWidth >= 0.001 && WEDGE.edgeWidth <= 0.002);
   assert.match(scene, /renderOrder = 4/); assert.match(scene, /glow\.renderOrder = 1/);
   const tints = { pluto: 0x4c6fff, moon: 0xf2e8d0, mercury: 0xe36aa5, mars: 0xd55e00, earth: 0x00c2d7, neptune: 0xc77dff, saturn: 0xf0e442, jupiter: 0xe69f00 };
@@ -152,6 +153,7 @@ test("shipped models are meshopt only, under the texture budget, and have no hea
   assert.equal(texFiles.filter((f) => f.endsWith(".png")).length, 0, "no PNGs in textures/");
   assert.ok(bytes + tbytes < 12 * 1024 * 1024, "models+look textures under 12 MB, got " + (bytes + tbytes));
   assert.equal(TRAIL.lift, 0.010);
+  assert.equal(TRAIL.wedgeDim, 0.35);
   assert.equal(WEDGE.nearFadeStart, 0.012);
   const assets = read("gravity-well/gw-assets.js");
   assert.match(assets, /GLTFLoader/);

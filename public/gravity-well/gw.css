@@ -31,6 +31,7 @@ body.gw-noui .gw-bar { display: none; }
 body.gw-xrsim .gw-top, body.gw-xrsim .gw-bar, body.gw-xrsim .gw-status, body.gw-xrsim .gw-credits { display: none !important; }
 body.gw-noui .gw-credits { display: none; }
 @media (max-width: 760px) {
+  .gw-credits { left: 8px; right: 8px; max-width: none; text-align: center; bottom: calc(72px + var(--pb-safe-bottom, 0px)); z-index: 6; }
   .gw-bar { justify-content: center; gap: 4px; padding: 5px; }
   .gw-group { gap: 2px; }
   .gw-group + .gw-group { padding-left: 4px; }

@@ -75,8 +75,9 @@ back inside the rim. A marble can still leave: drop it past the rim, or make the
   Kepler orbit as soon as the marble is released (honest, and a full pie before the first lap). They rebuild when the
   orbit or the sun's mass changes. An unbound flight has no closed period, so it does not get a full eight-slice pie.
   Alternating light then dark of one gold hue (the same hue, different value, so the fans stay distinct for colour-blind
-  students). The fill is warm gold #FFD9A0 with additive blending; the light fill is about 35 percent opaque and the dark
-  fill about 12 percent, with a 1.5 mm brighter line on each radial edge so the fans stay countable. Wedges are drawn
+  students). The fill is warm gold #FFD9A0 with additive blending; the light fill is about 55 percent opaque and the dark
+  fill about 20 percent, with a 2 mm full-alpha line on each radial edge so the fans stay countable. While the fans
+  are on, every trail except the active marble's is dimmed to about 35 percent so the gold pie owns the moment. Wedges are drawn
   after the sun's corona, and their alpha does not drop near the star, so the glow does not swallow the inner fans.
   Equal times, so equal areas: fat near the sun, long and skinny far out. Throwing or grabbing another marble fades the
   previous fans out in 0.3 s and starts a fresh set on the new one. The toggle still turns fans on and off for the sandbox

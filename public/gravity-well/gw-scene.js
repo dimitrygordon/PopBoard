@@ -1,7 +1,7 @@
 // Gravity Well Sandbox VR: the three.js view. Reads the sim (gw-physics.js) and draws it; never changes physics.
 // The sheet's height is the same scaled -1/r as sheetHeight() in gw-physics.js, computed in the vertex shader, so the
 // sheet, the trails and the wedges all sink together when the sun changes. Placeholders follow asset_formats.md.
-import { SHEET, SUNS, SUN_ORDER, MARBLES, TRAIL, WEDGE, LAYOUT, LOOK, LABEL_GAP, SHIPPED_LAYOUT, SHIPPED_RADIUS, SHEET_LOOK, ENV_LOOK, marbleSpec, trailTint, trailTubeRadius } from "./gw-config.js";
+import { SHEET, SUNS, SUN_ORDER, MARBLES, TRAIL, WEDGE, LAYOUT, LOOK, LABEL_GAP, SHIPPED_LAYOUT, SHIPPED_RADIUS, SHEET_LOOK, ENV_LOOK, SUN_LOOK, MARBLE_FILL, marbleSpec, trailTint, trailTubeRadius } from "./gw-config.js";
 import { sheetHeight, sunRadius, wedgeAlpha } from "./gw-physics.js";
 import { planetCanvas, ringCanvas, sunCanvas, glowCanvas, labelCanvas } from "./gw-textures.js";
 import { BODY_NAMES, SUN_NAMES } from "./gw-strings.js";
@@ -22,7 +22,7 @@ void main() {
 const SHEET_FS = /* glsl */`
 uniform vec3 uBase, uLine, uRim, uSun, uSheen; uniform float uGrid, uGridFine, uR, uTime, uCalm, uCore, uDepth;
 uniform float uSlopeGain, uRampFlat, uRampSlope, uFineStart, uFineGain, uRepeat, uHasAlbedo, uHasNormal, uNrmScale;
-uniform float uFineFadeNear, uFineFadeFar;
+uniform float uFineFadeNear, uFineFadeFar, uSheenW;
 uniform sampler2D uAlbedo, uNormal;
 varying vec2 vP; varying float vH; varying vec3 vN; varying vec3 vW;
 void main() {
@@ -68,8 +68,8 @@ void main() {
   vA = age >= uLife ? 0.0 : 1.0 - smoothstep(fadeStart, uLife, age);
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p.x, gwH(p) + uLift, p.y, 1.0); }`;
 const TRAIL_FS = /* glsl */`
-uniform vec3 uColor; varying float vA; varying float vS;
-void main() { float edge = 1.0 - abs(vS); float a = vA * smoothstep(0.0, 0.7, edge);
+uniform vec3 uColor; uniform float uGain; varying float vA; varying float vS;
+void main() { float edge = 1.0 - abs(vS); float a = vA * smoothstep(0.0, 0.7, edge) * uGain;
   gl_FragColor = vec4(uColor * (0.6 + 0.5 * edge), a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -92,11 +92,11 @@ void main() {
   if (uNearMode > 0.5 && uNearMode < 1.5) {
     // fade: drop the fill toward the star; edges keep their full a (they are a separate pass with aEdge flag via vBase already including edge alpha)
     float fade = smoothstep(lo, hi, vR);
-    if (vBase < 0.5) a *= fade;  // fill only; radial edges keep full alpha
+    if (vBase < 0.8) a *= fade;  // fill only; radial edges stay at full alpha
   } else {
     // boost: raise fill near the star, cap so the corona does not swallow the fans
     float near = 1.0 - smoothstep(lo, hi, vR);
-    a = mix(a, min(0.5, a + 0.22), near);
+    a = mix(a, min(0.85, a + 0.18), near);
   }
   gl_FragColor = vec4(vC, a);
   #include <tonemapping_fragment>
@@ -110,6 +110,19 @@ void main() { float mu = clamp(dot(normalize(vN), normalize(vV)), 0.0, 1.0);
   vec3 col = uColor * (0.5 + 0.55 * g) * (0.5 + 0.5 * pow(mu, 0.6)) * 1.12 + uGlow * pow(1.0 - mu, 2.5) * 0.7;
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+/** Shipped sun disc: display-referred core/limb (no ACES crush) with a shader-side limb term and granulation from the emissive map. */
+const SHIPPED_SUN_FS = /* glsl */`uniform sampler2D uMap; uniform vec3 uCenter, uLimb; uniform float u1, u2, uk, uGranAmp;
+varying vec3 vN; varying vec3 vV; varying vec2 vUv;
+void main() {
+  float mu = clamp(dot(normalize(vN), normalize(vV)), 0.0, 1.0);
+  float I = pow(max(1.0 - u1 * (1.0 - mu) - u2 * pow(1.0 - mu, 2.0), 0.0), uk);
+  float g = dot(texture2D(uMap, vUv).rgb, vec3(0.3333));
+  vec3 col = mix(uLimb, uCenter, I);
+  col *= 1.0 + (g - 0.5) * uGranAmp * 2.0;
+  col = min(col, vec3(0.96));
+  gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
 }`;
 
@@ -128,7 +141,7 @@ class TrailMesh {
     if (!asGlow) col.lerp(new T.Color(0xffffff), TRAIL.coreWhiten);
     else col.multiplyScalar(TRAIL.glowAlpha);
     this.mat = new T.ShaderMaterial({ vertexShader: TRAIL_VS, fragmentShader: TRAIL_FS, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide,
-      uniforms: { ...U, uNow: { value: 0 }, uLife: { value: TRAIL.maxLife }, uFade: { value: TRAIL.fade }, uLift: { value: TRAIL.lift }, uColor: { value: col } } });
+      uniforms: { ...U, uNow: { value: 0 }, uLife: { value: TRAIL.maxLife }, uFade: { value: TRAIL.fade }, uLift: { value: TRAIL.lift }, uColor: { value: col }, uGain: { value: 1 } } });
     const core = new T.Mesh(g, this.mat); core.frustumCulled = false; core.renderOrder = 3; core.material.uniforms.uColor.value = col;
     this.g = g; this.width = TRAIL.width; this._isGlow = asGlow;
     if (asGlow) { this.mat.opacity = TRAIL.glowAlpha; this.mesh = core; }
@@ -138,9 +151,10 @@ class TrailMesh {
       this.mesh = grp;
     }
   }
-  sync(tr, now, life, width) {
-    if (this.glow) this.glow.sync(tr, now, life, width);
+  sync(tr, now, life, width, opts = {}) {
+    if (this.glow) this.glow.sync(tr, now, life, width, opts);
     const p = tr.pts, n = Math.min(p.length, TRAIL.maxPoints); this.mat.uniforms.uNow.value = now; this.mat.uniforms.uLife.value = life;
+    this.mat.uniforms.uGain.value = opts.gain != null ? opts.gain : 1;
     const tail = TRAIL.tailScale, glowW = this._isGlow ? TRAIL.glowScale : 1;
     for (let i = 0; i < n; i++) {
       const u = n < 2 ? 1 : i / (n - 1); // 0 at the tail, 1 at the head
@@ -208,7 +222,7 @@ export class WellView {
         uSlopeGain: { value: SL.slopeGain }, uRampFlat: { value: SL.rampFlat }, uRampSlope: { value: SL.rampSlope },
         uFineStart: { value: SL.fineStart }, uFineGain: { value: SL.fineGain }, uRepeat: { value: SL.weaveRepeat },
         uHasAlbedo: { value: 0 }, uHasNormal: { value: 0 }, uNrmScale: { value: SL.normalScale },
-        uFineFadeNear: { value: SL.fineFadeNear }, uFineFadeFar: { value: SL.fineFadeFar },
+        uFineFadeNear: { value: SL.fineFadeNear }, uFineFadeFar: { value: SL.fineFadeFar }, uSheenW: { value: SL.sheen },
         uAlbedo: { value: null }, uNormal: { value: null } } });
     // not in pickables: the mesh is flat and only displaced in the shader, so input hit-tests the sheet analytically (sheetPoint)
     this.sheet = new T.Mesh(g, this.sheetMat); this.sheet.frustumCulled = false; this.sheetG.add(this.sheet);
@@ -235,15 +249,46 @@ export class WellView {
     const face = new T.Group(); face.name = "sun_face"; face.add(root); g.add(face);
     g.userData.core = core; g.userData.glow = corona || null; g.userData.face = face;
     g.userData.shipped = true; g.userData.mats = collectMaterials(g);
-    // Keep authored KHR emissiveStrength (5 / 5.5 / 4.5) under ACES so the discs glow, and hide the
-    // White Star corona (off by default) so the 4.5 strength plus the halo does not flatten into a blob.
+    // Angelo's large corona can flatten the White Star; the 1.6x halo sprite is the bloom stand-in.
     root.traverse((o) => {
       if (!o.isMesh || !o.material) return;
       const isCorona = /corona/i.test((o.name || "") + " " + (o.material.name || ""));
       if (isCorona && id === "heavy") o.visible = false;
     });
+    this.applyShippedSunDisc(id, core);
+    this.addSunHalo(g, id);
     forceUniformScale(g);
     return g;
+  }
+  /** Replace the PBR emissive with a display-referred limb shader so the disc reads as a light, not a matte ball. */
+  applyShippedSunDisc(id, core) {
+    const T = this.T, look = SUN_LOOK[id]; if (!core || !core.isMesh || !look) return;
+    const src = core.material || {};
+    const map = src.emissiveMap || src.map;
+    if (map) { map.colorSpace = T.SRGBColorSpace; map.needsUpdate = true; }
+    core.material = new T.ShaderMaterial({
+      vertexShader: SUN_VS, fragmentShader: SHIPPED_SUN_FS, toneMapped: false,
+      uniforms: {
+        uMap: { value: map },
+        uCenter: { value: new T.Color(look.center) }, uLimb: { value: new T.Color(look.limb) },
+        u1: { value: look.u1 }, u2: { value: look.u2 }, uk: { value: look.k }, uGranAmp: { value: look.granAmp },
+      },
+    });
+  }
+  /** Additive halo at 1.6x the sun radius: depth-tested, no depth write, after the opaque pass. */
+  addSunHalo(g, id) {
+    const T = this.T, s = SUNS[id], look = SUN_LOOK[id]; if (!look) return;
+    // sun_halo_512.webp is a wide ring whose peak sits at ~0.25 of the quad, so a 1.6x sprite
+    // would hide it inside the disc. A soft radial glow is the bloom stand-in out to 1.6x radius.
+    const map = this.bloomTex || (this.bloomTex = this.tex(glowCanvas(128, 0.45), false));
+    const mat = new T.SpriteMaterial({
+      map, color: look.glow, transparent: true, depthTest: true, depthWrite: false,
+      blending: T.AdditiveBlending, opacity: look.glowOpacity, toneMapped: false,
+    });
+    const halo = new T.Sprite(mat);
+    halo.scale.setScalar(s.radius * 2 * (look.halo || 1.6));
+    halo.renderOrder = 2; halo.userData.noPick = true; halo.raycast = () => {};
+    g.add(halo); g.userData.halo = halo;
   }
   /** Point a shipped sun's baked +Z face at the camera (three.js lookAt aims -Z, so aim at the anti-camera point). */
   orientSunFace(face, camera) {
@@ -339,12 +384,13 @@ export class WellView {
     if (shipped) {
       const g = new T.Group(); g.name = spec.node; g.add(cloneWithMaterials(shipped));
       hideColliders(g); g.userData.mats = collectMaterials(g); g.userData.shipped = true;
+      this.applyMarbleFill(g.userData.mats);
       if (own) for (const mt of g.userData.mats) { mt.transparent = true; mt.depthWrite = mt.depthWrite && mt.name !== "saturn_ring"; }
       return g;
     }
     const g = new T.Group(); g.name = spec.node;
-    const mat = new T.MeshStandardMaterial({ map: this.planetMap(spec.look), roughness: body === "earth" || body === "neptune" ? 0.55 : 0.85, metalness: 0, transparent: own, emissive: 0x0a0f22, emissiveIntensity: 0.6 });
-    const ball = new T.Mesh(new T.SphereGeometry(spec.radius, this.low ? 20 : 32, this.low ? 14 : 22), mat); g.add(ball); g.userData.mats = [mat];
+    const mat = new T.MeshStandardMaterial({ map: this.planetMap(spec.look), roughness: body === "earth" || body === "neptune" ? 0.55 : 0.85, metalness: 0, transparent: own });
+    const ball = new T.Mesh(new T.SphereGeometry(spec.radius, this.low ? 20 : 32, this.low ? 14 : 22), mat); g.add(ball); g.userData.mats = [mat]; this.applyMarbleFill(g.userData.mats);
     if (body === "saturn") {
       const rg = new T.RingGeometry(spec.radius * 1.25, spec.radius * 2.2, 64, 1); const uv = rg.attributes.uv, p = rg.attributes.position;
       for (let i = 0; i < uv.count; i++) { const r = Math.hypot(p.getX(i), p.getY(i)); uv.setXY(i, (r - spec.radius * 1.25) / (spec.radius * 0.95), 0.5); }
@@ -396,7 +442,7 @@ export class WellView {
           push(b.x * b0, b.z * b0, aT, c, fill); push(b.x * b1, b.z * b1, aT, c, fill); push(a.x * a1, a.z * a1, aT, c, fill);
         }
       }
-      // 1.5 mm brighter lines on the two radial boundaries, drawn after the fill
+      // 2 mm full-alpha lines on the two radial boundaries, drawn after the fill
       const first = p[0], last = p[p.length - 1], eA = WEDGE.edgeAlpha * fade;
       const inward = (q) => { const r = Math.hypot(q.x, q.z) || 1, s = core / r; return [q.x * s, q.z * s]; };
       edges.push([inward(first), first, aT, eA], [inward(last), last, aT, eA]);
@@ -452,7 +498,8 @@ export class WellView {
       tseen.add(tr.id); let tm = this.trailMeshes.get(tr.id);
       if (!tm) { tm = new TrailMesh(T, this.U, trailTint(tr.body)); this.trailMeshes.set(tr.id, tm); this.sheetG.add(tm.mesh); }
       const width = 2 * trailTubeRadius(tr.body) * (wide ? 1.15 : 1);
-      tm.sync(tr, S.t, tr.life || TRAIL.maxLife, width);
+      const gain = (S.wedgesOn && tr.marble !== S.wedgeFocus) ? TRAIL.wedgeDim : 1;
+      tm.sync(tr, S.t, tr.life || TRAIL.maxLife, width, { gain });
     }
     for (const [id, tm] of this.trailMeshes) if (!tseen.has(id)) { this.sheetG.remove(tm.mesh); tm.dispose(); this.trailMeshes.delete(id); }
     this.syncWedges();
@@ -477,14 +524,16 @@ export class WellView {
 
   async loadLook() {
     const T = this.T, SL = SHEET_LOOK, U = this.sheetMat.uniforms;
-    const [albedo, normal, star] = await Promise.all([
+    const [albedo, normal, star, halo] = await Promise.all([
       loadTexture(T, "satin_albedo", { srgb: true, flipY: false, repeat: SL.weaveRepeat }),
       loadTexture(T, "satin_normal", { srgb: false, flipY: false, repeat: SL.weaveRepeat }),
       loadTexture(T, "starmap", { srgb: true, flipY: false }),
+      loadTexture(T, "sun_halo", { srgb: true, flipY: false }),
     ]);
     if (albedo) { U.uAlbedo.value = albedo; U.uHasAlbedo.value = 1; }
     if (normal) { U.uNormal.value = normal; U.uHasNormal.value = 1; }
     if (star) { star.mapping = T.EquirectangularReflectionMapping; this.starMap = star; }
+    if (halo) this.haloTex = halo;
   }
 
   /** Load Angelo's SHIPPED meshopt GLBs and swap them for the procedural furniture, suns and tray marbles. */
@@ -544,6 +593,14 @@ export class WellView {
     this.pick(bin, { bin: true });
   }
 
+  applyMarbleFill(mats) {
+    for (const m of mats || []) {
+      if (!m || /ring/i.test(m.name || "")) continue;
+      if (m.map) { m.emissiveMap = m.map; m.emissive.setRGB(1, 1, 1); }
+      else m.emissive.setRGB(1, 1, 1);
+      m.emissiveIntensity = MARBLE_FILL; m.needsUpdate = true;
+    }
+  }
   marbleRadius(body) {
     const spec = marbleSpec(body);
     return (this.shipped[body] && SHIPPED_RADIUS[body]) || spec.radius;
