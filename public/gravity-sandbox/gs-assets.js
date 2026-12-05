@@ -29,9 +29,9 @@ export const RIG_NODES = Object.freeze(["base", "button", "ball_a", "ball_b", "l
 export const COLLIDER_RE = /^collider_(sphere|box|capsule)/;
 /** Upcoming world environments. A world is requested only when it is in SHIPPED_ENV / SHIPPED_SKY, so nothing 404s. */
 export const ENV_BASE = "env/";
-export const ENV_FILES = Object.freeze({ earth: "env_earth_v1_1_meshopt.glb", moon: "env_moon_v1_1_meshopt.glb", mars: "env_mars_v1_1_meshopt.glb", jupiter: "env_jupiter_v1_1_meshopt.glb", iss: "env_iss_v1_1_meshopt.glb" });
-export const SKY_FILES = Object.freeze({ earth: "env_earth_sky.webp", moon: "env_moon_sky.webp", mars: "env_mars_sky_v1_1.webp", jupiter: "env_jupiter_sky.webp", iss: "env_iss_sky_v1_1.webp" });
-export const SHIPPED_ENV = Object.freeze(["earth", "moon", "mars", "jupiter", "iss"]);   // Angelo v1.1 (credits in env/CREDITS.md)
+export const ENV_FILES = Object.freeze({ earth: "env_earth_v1_2_meshopt.glb", moon: "env_moon_v1_1_meshopt.glb", mars: "env_mars_v1_1_meshopt.glb", jupiter: "env_jupiter_v1_1_meshopt.glb", iss: "env_iss_v1_1_meshopt.glb" });
+export const SKY_FILES = Object.freeze({ earth: "env_earth_sky_v1_2.webp", moon: "env_moon_sky.webp", mars: "env_mars_sky_v1_1.webp", jupiter: "env_jupiter_sky.webp", iss: "env_iss_sky_v1_1.webp" });
+export const SHIPPED_ENV = Object.freeze(["earth", "moon", "mars", "jupiter", "iss"]);   // Earth v1.2; Moon/Mars/Jupiter/ISS stay v1.1 (credits in env/CREDITS.md)
 export const SHIPPED_SKY = Object.freeze(["earth", "moon", "mars", "jupiter", "iss"]);
 export const envPath = (world) => (SHIPPED_ENV.includes(world) && ENV_FILES[world] ? ENV_BASE + ENV_FILES[world] : null);
 export const skyPath = (world) => (SHIPPED_SKY.includes(world) && SKY_FILES[world] ? ENV_BASE + SKY_FILES[world] : null);

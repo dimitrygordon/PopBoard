@@ -114,3 +114,19 @@ test("objects settle on the table and floor, leave the volume and come back to t
   const f = throwFrom(S, "right:bowling", [1.5, 0.5, -2], [0, 0, 0]); run(S, 3); assert.ok(f.resting); near(f.p[1], f.r, 1e-9); assert.ok(!f.ribbon, "ribbon closed at rest");
   const J = fresh("right=jupiter"); const j = throwFrom(J, "right:rock", [4.8, 1, -1], [4, 1, 0]); run(J, 3); assert.ok(j.gone > 0 || j.p[1] === j.slot[1], "no ground off the Jupiter deck");
 });
+
+test("ISS: tray props stay on their slot empties; a pocket contact radius must not lift them", () => {
+  const S = fresh("left=iss&right=iss");
+  // hammer / wrench / rock contact is a few centimetres; bowling is the ball radius
+  assert.ok(G.setContactRadius(S, "hammer", 0.0202));
+  assert.ok(G.setContactRadius(S, "wrench", 0.016));
+  assert.ok(G.setContactRadius(S, "rock", 0.037));
+  assert.ok(G.setContactRadius(S, "bowling", 0.108));
+  assert.ok(G.setContactRadius(S, "feather", 0.012));
+  run(S, 1);
+  for (const o of S.objects) {
+    if (o.kind === "labball") continue;
+    for (let i = 0; i < 3; i++) near(o.p[i], o.slot[i], 1e-12, o.id + " axis " + i);
+    assert.equal(o.resting, true, o.id + " still seated");
+  }
+});

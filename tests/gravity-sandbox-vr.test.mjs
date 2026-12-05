@@ -183,9 +183,9 @@ test("Angelo v2.1: table 0.911, rig mount 0.900 with balls 0.175 past the edge, 
   assert.deepEqual(a.restA, [1.03 - 0.06, 1, ROOM.tableFarZ - 0.175]);
   assert.deepEqual(a.restB, [1.03 + 0.06, 1, ROOM.tableFarZ - 0.175]);
   assert.equal(G.trayYaw("right", "hammer"), Math.PI / 2); assert.equal(G.trayYaw("left", "hammer"), -Math.PI / 2);
-  assert.match(A.ENV_FILES.earth, /v1_1_meshopt/); assert.match(A.SKY_FILES.mars, /v1_1/); assert.match(A.SKY_FILES.iss, /v1_1/);
+  assert.match(A.ENV_FILES.earth, /v1_2_meshopt/); assert.match(A.SKY_FILES.earth, /v1_2/); assert.match(A.ENV_FILES.moon, /v1_1_meshopt/); assert.match(A.SKY_FILES.mars, /v1_1/); assert.match(A.SKY_FILES.iss, /v1_1/);
   assert.match(read("gravity-sandbox/gs-assets.js"), /alphaToCoverage = true/);
-  assert.ok(!/env_earth_meshopt\.glb/.test(FILES.filter((f)=>f.endsWith(".glb")).join("\n")), "old v1 env GLBs are not shipped");
+  assert.ok(!/env_earth_v1_1_meshopt\.glb|env_earth_meshopt\.glb/.test(FILES.filter((f)=>f.endsWith(".glb")).join("\n")), "old Earth env GLBs are not shipped");
 });
 
 
@@ -291,4 +291,47 @@ test("Angelo v2.2: bowling identity + rotated grip, hammer seats from tray empti
   // site names only: no unpacked PNG props in the public models folder
   const models = FILES.filter((f) => f.startsWith("gravity-sandbox/models/"));
   assert.ok(!models.some((f) => /_v2(_2)?_/.test(f) || f.endsWith("_png.glb") || /unpacked/.test(f)));
+});
+
+test("Earth v1.2 sun and haze, Moon PCF soft shadows, ISS seats, rig rests from empties", async () => {
+  const Smod = await import("../public/gravity-sandbox/gs-scene.js");
+  const G = await import("../public/gravity-sandbox/gs-sim.js");
+  const { ROOM } = await import("../public/gravity-sandbox/gs-config.js");
+  const main = read("gravity-sandbox/gs-main.js");
+  assert.deepEqual(Smod.SUN_DIR.earth, [0.0253, 0.9969, -0.0739]);
+  assert.equal(Smod.HAZE.earth.c, 0xBFD3E8);
+  assert.deepEqual(Smod.SUN_DIR.moon, [-0.963, 0.242, -0.122], "Moon sun unchanged");
+  assert.match(main, /PCFSoftShadowMap/);
+  assert.match(read("gravity-sandbox/gs-scene.js"), /normalBias = 0\.02/);
+  assert.match(read("gravity-sandbox/gs-scene.js"), /fitMoonShadowCamera/);
+  assert.ok(!/env_earth_v1_1/.test(FILES.join("\n")));
+  assert.equal(statSync(new URL("gravity-sandbox/env/" + A.ENV_FILES.earth, pub)).size, 2272988);
+
+  // shadow frustum contains the table half and the ground shadow of a 0.911 m leg, not a huge play-area box
+  const key = new THREE.DirectionalLight();
+  key.target = new THREE.Object3D();
+  Smod.fitMoonShadowCamera(THREE, key, "right", Smod.SUN_DIR.moon);
+  const c = key.shadow.camera;
+  const w = c.right - c.left, h = c.top - c.bottom;
+  assert.ok(w < 8 && h < 8, "frustum is tighter than the old 9 x 7 play-area box: " + w + " x " + h);
+  const view = (() => { const d = new THREE.PerspectiveCamera(); d.position.copy(key.position); d.up.set(0, 1, 0); d.lookAt(key.target.position); d.updateMatrixWorld(true); return new THREE.Matrix4().copy(d.matrixWorld).invert(); })();
+  const inside = (p) => {
+    const v = new THREE.Vector3(...p).applyMatrix4(view);
+    return v.x >= c.left && v.x <= c.right && v.y >= c.bottom && v.y <= c.top && -v.z >= c.near && -v.z <= c.far;
+  };
+  assert.ok(inside([1.2, ROOM.tableTop, 0.31]) && inside([0, 0, -0.31]), "table corners in frustum");
+  const sun = Smod.SUN_DIR.moon, y = ROOM.tableTop, t = y / sun[1];
+  assert.ok(inside([1.2 - sun[0] * t, 0, 0.31 - sun[2] * t]), "long low-sun leg shadow still in frustum");
+
+  // rig: rest empties in the GLB, identity at the mount, 1.00 m, launch -Z
+  const rigRoot = glbTree(glbJson("gravity-sandbox/models/drop_launch_rig_meshopt.glb"));
+  const scene = new THREE.Group(); const rig = rigRoot; rig.rotation.set(0, 0, 0); rig.position.set(1.03, ROOM.rigMountY, ROOM.tableFarZ); scene.add(rig); scene.updateMatrixWorld(true);
+  const worldOf = (n) => new THREE.Vector3().setFromMatrixPosition(rig.getObjectByName(n).matrixWorld);
+  const a = worldOf("ball_a_rest"), b = worldOf("ball_b_rest");
+  assert.ok(Math.abs(a.y - 1) < 1e-6 && Math.abs(b.y - 1) < 1e-6, "release height 1.00 m");
+  assert.ok(Math.abs(a.z - (ROOM.tableFarZ - 0.175)) < 1e-6, "0.175 m in front of the plate front edge");
+  const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().multiplyMatrices(new THREE.Matrix4().copy(rig.matrixWorld).invert(), rig.getObjectByName("launch_dir").matrixWorld));
+  const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(q).transformDirection(rig.matrixWorld);
+  assert.ok(Math.abs(dir.z + 1) < 1e-6 && Math.abs(dir.x) < 1e-6, "launch direction -Z, away from students");
+  assert.deepEqual(rig.rotation.toArray().slice(0, 3), [0, 0, 0]);
 });

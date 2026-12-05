@@ -29,8 +29,8 @@ export const WORLD_LIGHT = Object.freeze({
   iss: { sun: 0xFFF8F0, fill: 0xE6EAF2, sky: 0x000000, horizon: 0x000000, sunI: 0.35, fillI: 1.0, hard: false },
 });
 /** Angelo's env NOTES: unit vector toward the sun per world, and Leo's haze (fog) per world. ISS has lamps only. */
-export const SUN_DIR = Object.freeze({ earth: [0.207, 0.743, 0.636], moon: [-0.963, 0.242, -0.122], mars: [0.282, 0.407, 0.869], jupiter: [0.159, 0.530, 0.833], iss: [0, 1, 0] });
-export const HAZE = Object.freeze({ earth: { c: 0xD7E4F0, near: 150, far: 1400, max: 0.8 }, mars: { c: 0xE3C48A, near: 60, far: 900, max: 0.7 }, jupiter: { c: 0xC5B8A0, near: 200, far: 6000, max: 0.9 } });
+export const SUN_DIR = Object.freeze({ earth: [0.0253, 0.9969, -0.0739], moon: [-0.963, 0.242, -0.122], mars: [0.282, 0.407, 0.869], jupiter: [0.159, 0.530, 0.833], iss: [0, 1, 0] });
+export const HAZE = Object.freeze({ earth: { c: 0xBFD3E8, near: 150, far: 1400, max: 0.8 }, mars: { c: 0xE3C48A, near: 60, far: 900, max: 0.7 }, jupiter: { c: 0xC5B8A0, near: 200, far: 6000, max: 0.9 } });
 /** Shared per-frame uniforms for env materials: the head position (ISS wall fade in XR). */
 export const ENV_UNIFORMS = { uHead: { value: null }, uWallFade: { value: 0 } };
 /** Haze by view depth (each half keeps its own fog colour) and, in the ISS, a dithered fade of wall near the head. */
@@ -111,17 +111,50 @@ function skyHalf(THREE, side, tex, r = 2500) {
   const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, fog: false, depthWrite: false, toneMapped: false }));
   m.scale.z = -1; m.renderOrder = -10; m.frustumCulled = false; return m;
 }
+
+/** Tight Moon ortho frustum: this half of the table plus the ground reach of its (and the legs') shadows
+ *  along the sun direction. Does not cover the whole play half, so 2048 PCF texels stay small at the table. */
+export function fitMoonShadowCamera(THREE, light, side, sun) {
+  const s = side === "left" ? -1 : 1;
+  const target = new THREE.Vector3(s * (ROOM.tableW / 4), ROOM.tableTop / 2, 0);
+  light.target.position.copy(target);
+  light.position.copy(target).add(new THREE.Vector3(sun[0] * 25, sun[1] * 25, sun[2] * 25));
+  light.target.updateMatrixWorld(true); light.updateMatrixWorld(true);
+  const xs = s < 0 ? [-ROOM.tableW / 2, 0] : [0, ROOM.tableW / 2];
+  const zs = [ROOM.tableFarZ, ROOM.tableNearZ];
+  const ys = [0, ROOM.tableTop, 1.2];
+  const pts = [];
+  for (const x of xs) for (const z of zs) for (const y of ys) {
+    pts.push(new THREE.Vector3(x, y, z));
+    if (sun[1] > 0.05 && y > 1e-4) pts.push(new THREE.Vector3(x - sun[0] * (y / sun[1]), 0, z - sun[2] * (y / sun[1])));
+  }
+  const dummy = new THREE.PerspectiveCamera(); dummy.position.copy(light.position); dummy.up.set(0, 1, 0); dummy.lookAt(target); dummy.updateMatrixWorld(true);
+  const view = new THREE.Matrix4().copy(dummy.matrixWorld).invert();
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  const v = new THREE.Vector3();
+  for (const p of pts) {
+    v.copy(p).applyMatrix4(view);
+    if (v.x < minX) minX = v.x; if (v.x > maxX) maxX = v.x;
+    if (v.y < minY) minY = v.y; if (v.y > maxY) maxY = v.y;
+    if (v.z < minZ) minZ = v.z; if (v.z > maxZ) maxZ = v.z;
+  }
+  const pad = 0.25;
+  const cam = light.shadow.camera;
+  cam.left = minX - pad; cam.right = maxX + pad; cam.top = maxY + pad; cam.bottom = minY - pad;
+  // Camera looks down -Z; world points in front have negative view Z. near/far are positive distances.
+  cam.near = Math.max(0.5, -maxZ - pad); cam.far = Math.max(cam.near + 1, -minZ + pad);
+  cam.updateProjectionMatrix();
+}
+
 /** Key + fill for a world, the key aimed along Angelo's sun direction (the Moon key casts the one hard shadow per half). */
 function addWorldLights(THREE, g, side, world) {
   const L = WORLD_LIGHT[world], s = side === "left" ? -1 : 1, d = SUN_DIR[world];
   const key = new THREE.DirectionalLight(L.sun, L.sunI); key.position.set(d[0] * 25, d[1] * 25, d[2] * 25); key.userData.baseIntensity = L.sunI; key.userData.side = side; g.add(key);
   key.target.position.set(s * 0.7, 0.9, 0); key.position.add(key.target.position); g.add(key.target);
   if (L.hard) {
-    // Moon only: one 2048 map per half. At a 14 degree sun the table and legs throw shadows about 4 m long, so the
-    // frustum covers this half's play area (not just the table) and nothing is cut off into a hard band.
-    key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.025; key.shadow.camera.userData.side = side;
-    const c = key.shadow.camera; c.left = -4.6; c.right = 4.6; c.top = 3.4; c.bottom = -3.4; c.near = 8; c.far = 50; c.updateProjectionMatrix();
-    key.target.position.set(s * 1.6, 0, -0.6); key.position.copy(key.target.position).add(new THREE.Vector3(d[0] * 25, d[1] * 25, d[2] * 25));
+    // Moon only: one 2048 PCF-soft map per half. Frustum is this half of the table plus the ~4 m 14-degree leg shadows.
+    key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02; key.shadow.camera.userData.side = side;
+    fitMoonShadowCamera(THREE, key, side, d);
   }
   const fill = new THREE.HemisphereLight(L.fill, new THREE.Color(L.fill).multiplyScalar(0.4), L.fillI); fill.userData.baseIntensity = L.fillI; fill.userData.side = side; g.add(fill);
 }
@@ -314,10 +347,9 @@ function buildWorld(THREE, side, world) {
   if (L) {
     const key = new THREE.DirectionalLight(L.sun, L.sunI); key.position.set(s * (L.hard ? 8 : 4), L.hard ? 14 : 8, 3); key.userData.baseIntensity = L.sunI; key.userData.side = side; g.add(key);
     if (L.hard) {
-      // one shadow map per Moon half: 1024, hard (no PCF soft), frustum just over this half of the table
-      key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.025; key.shadow.camera.userData.side = side;
-      const c = key.shadow.camera; c.left = -3.2; c.right = 3.2; c.top = 3.2; c.bottom = -3.2; c.near = 4; c.far = 40; c.updateProjectionMatrix();
-      key.target.position.set(s * 0.7, 0.9, 0); g.add(key.target);
+      // one 2048 PCF-soft map per Moon half; frustum is the table plus the long 14-degree leg shadows
+      key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02; key.shadow.camera.userData.side = side;
+      g.add(key.target); fitMoonShadowCamera(THREE, key, side, SUN_DIR.moon);
     }
     const fill = new THREE.HemisphereLight(L.fill, L.hard ? 0x05060a : L.fill, L.fillI); fill.userData.baseIntensity = L.fillI; fill.userData.side = side; g.add(fill);
     g.userData.lights = [key, fill];
@@ -445,7 +477,7 @@ export class SandboxView {
     for (const side of SIDES) {
       const rig = placeholderRig(T, 0.10, 0.26);
       const mount = this.trayInfo && this.trayInfo.mounts && this.trayInfo.mounts[side];
-      if (mount) rig.position.copy(mount); else rig.position.set(side === "left" ? -1.03 : 1.03, ROOM.rigMountY, ROOM.tableFarZ);
+      rig.rotation.set(0, 0, 0); if (mount) rig.position.copy(mount); else rig.position.set(side === "left" ? -1.03 : 1.03, ROOM.rigMountY, ROOM.tableFarZ);
       this.root.add(rig); this.mountRig(side, rig);
     }
   }
@@ -457,10 +489,12 @@ export class SandboxView {
       for (const nd of [old.info.nodes.ball_a, old.info.nodes.ball_b, old.info.nodes.button, old.info.nodes.base]) { if (nd.parent) nd.parent.remove(nd); const k = this.pickables.indexOf(nd); if (k >= 0) this.pickables.splice(k, 1); }
     }
     // lab balls: v2.3 keeps ball_a cream (#F2E8D0) and ball_b deep navy (#1B2A55) with a band, satin ORM roughness; no page-side tint
-    rig.updateMatrixWorld(true); const w = (v) => v.clone().applyMatrix4(rig.matrixWorld);
+    // Identity at the mount empty: do not yaw the rig. Rests come from the ball_*_rest empties' world
+    // transforms (children of the rig), not from the mount plus a second copy of the 0.175 / 0.10 offsets.
+    rig.rotation.set(0, 0, 0); rig.updateMatrixWorld(true);
+    const worldOf = (o) => new T.Vector3().setFromMatrixPosition(o.matrixWorld);
     const dir = info.dir.clone().transformDirection(rig.matrixWorld);
-    const btnW = w(info.buttonAt);
-    const R = setRigAnchors(this.S, side, { restA: w(info.restA).toArray(), restB: w(info.restB).toArray(), dir: dir.toArray(), button: btnW.toArray() });
+    const R = setRigAnchors(this.S, side, { restA: worldOf(info.nodes.ball_a_rest).toArray(), restB: worldOf(info.nodes.ball_b_rest).toArray(), dir: dir.toArray(), button: worldOf(info.nodes.button).toArray() });
     // the rig's two ball nodes become the visuals for the sim's two lab balls
     for (const [node, o] of [[info.nodes.ball_a, R.a], [info.nodes.ball_b, R.b]]) { this.root.attach(node); node.userData.objId = o.id; this.meshes.set(o.id, node); this.pickables.push(node); }
     info.nodes.button.userData.act = "rig:" + side; info.nodes.base.userData.act = "rigreset:" + side; this.pickables.push(info.nodes.button, info.nodes.base);
@@ -483,15 +517,16 @@ export class SandboxView {
       for (const side of SIDES) {
         const rig = rigScene.clone(true);
         const mount = this.trayInfo && this.trayInfo.mounts && this.trayInfo.mounts[side];
-        if (mount) rig.position.copy(mount); else rig.position.set(side === "left" ? -1.03 : 1.03, ROOM.rigMountY, ROOM.tableFarZ);
+        rig.rotation.set(0, 0, 0); if (mount) rig.position.copy(mount); else rig.position.set(side === "left" ? -1.03 : 1.03, ROOM.rigMountY, ROOM.tableFarZ);
         this.root.add(rig); this.mountRig(side, rig);
       }
     } else if (this.trayInfo && this.trayInfo.mounts) {
       for (const side of SIDES) {
         const r = this.rigs[side], mount = this.trayInfo.mounts[side]; if (!r || !mount) continue;
-        r.root.position.copy(mount); r.root.updateMatrixWorld(true);
-        const w = (v) => v.clone().applyMatrix4(r.root.matrixWorld);
-        const Rset = setRigAnchors(this.S, side, { restA: w(r.info.restA).toArray(), restB: w(r.info.restB).toArray(), dir: r.info.dir.clone().transformDirection(r.root.matrixWorld).toArray(), button: w(r.info.buttonAt).toArray() });
+        r.root.rotation.set(0, 0, 0); r.root.position.copy(mount); r.root.updateMatrixWorld(true);
+        const worldOf = (o) => new T.Vector3().setFromMatrixPosition(o.matrixWorld);
+        const n = r.info.nodes;
+        const Rset = setRigAnchors(this.S, side, { restA: worldOf(n.ball_a_rest).toArray(), restB: worldOf(n.ball_b_rest).toArray(), dir: r.info.dir.clone().transformDirection(r.root.matrixWorld).toArray(), button: worldOf(n.button).toArray() });
         for (const o of [Rset.a, Rset.b]) { const m = this.meshes.get(o.id); if (m && o.resting) m.position.set(...o.p); }
       }
     }

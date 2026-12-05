@@ -203,12 +203,17 @@ export function step(S, frameDt) {
     for (const o of S.objects) {
       if (o.gone > 0) { o.gone -= SIM.dt; if (o.gone <= 0) { o.gone = 0; o.p = v3(o.slot); o.v = [0, 0, 0]; o.resting = true; o.touching = true; if (o.kind === "labball") { o.held = "rig"; const R = S.rigs[o.id.split(":")[0]]; if (R && R.a.held === "rig" && R.b.held === "rig") R.armed = true; } } continue; }
       if (o.held) continue;
+      // Stay on the tray empty even in zero-g. Contact against tableTop would otherwise lift a
+      // pocketed origin (hammer COM is ~2 cm of contact radius below the oak) off its seat.
+      // Objects at rest elsewhere (an ISS wall, the floor) still take a substep so contact flags stay honest.
+      if (o.resting && o.touching && o.kind !== "labball" && nearSlot(o)) { o.p = v3(o.slot); o.v = [0, 0, 0]; continue; }
       if (o.resting && worldAt(S, o.p[0]).g > 0 && o.touching) { snapToSlot(o); continue; }
       substep(S, o, SIM.dt);
     }
   }
   pruneRibbons(S); return n;
 }
+function nearSlot(o) { return Math.hypot(o.p[0] - o.slot[0], o.p[1] - o.slot[1], o.p[2] - o.slot[2]) < 0.05; }
 function snapToSlot(o) {
   if (o.kind === "labball" || Math.abs(o.p[1] - o.slot[1]) > 0.04) return;
   const dx = o.slot[0] - o.p[0], dz = o.slot[2] - o.p[2]; const d = Math.hypot(dx, dz);

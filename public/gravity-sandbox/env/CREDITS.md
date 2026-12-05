@@ -24,3 +24,7 @@ Everything is CC0, public domain or made here. No Fab/Megascans/Sketchfab conten
 
 ## v1.1 environments (Dec 4)
 Switched to `env_<world>_v1_1_meshopt.glb` for all five worlds. Mars and ISS skies are `env_mars_sky_v1_1.webp` and `env_iss_sky_v1_1.webp`; Earth, Moon and Jupiter skies are unchanged. Props are v2.1 meshopt+WebP (see Angelo NOTES.md). Assets are CC0 / public domain as listed above, plus Solar System Scope Earth day map (CC BY 4.0) in `art/earth_1k.webp`.
+
+## v1.2 Earth (Dec 4)
+Switched Earth to `env_earth_v1_2_meshopt.glb` (photo HDRI tree line, 3 materials, 55k tris) and `env_earth_sky_v1_2.webp`. Sun direction (0.0253, 0.9969, -0.0739) and haze #BFD3E8 from Angelo's NOTES sky_meta. Noon Grass (Poly Haven, CC0 1.0), by Greg Zaal: earth v1.2 sky and horizon. https://polyhaven.com/a/noon_grass
+Moon, Mars, Jupiter and ISS stay on the v1.1 files above.
