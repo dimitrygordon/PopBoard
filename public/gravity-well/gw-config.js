@@ -1,0 +1,106 @@
+// Gravity Well Sandbox VR: every physical and visual constant in one place. Metres, seconds, Y up.
+// Physics is exact 2D Kepler in the sheet plane (see PHYSICS.md); the rubber sheet is a picture of the potential only.
+// Sizes match the asset contract sent to Angelo (asset_formats.md): 1.6 m sheet, rim at Y 0.95, well up to ~0.30 m deep.
+
+/** The sheet: a disc floating at waist height. The centre is the sun and the origin of the physics plane. */
+export const SHEET = Object.freeze({
+  radius: 0.8,                 // 1.6 m diameter
+  rimY: 0.95,                  // rim height above the floor
+  centerZ: -0.95,              // in front of the standing player (local-floor origin)
+  maxDepth: 0.30,              // depth of the well with the heavy sun at its base mass
+  depthCap: 0.36,              // deepest the well gets with the heavy sun nudged all the way up
+  depthPerMass: 0.15,          // depth (m) per unit of effective play mass, so heavy (2) gives 0.30
+  depthEase: 4.0,              // 1/s: how fast the sheet sinks or relaxes toward a new mass
+  rings: 72, segments: 128,    // sheet mesh (rings are packed toward the centre)
+  ringsLow: 40, segmentsLow: 72,
+  grid: 0.08,                  // spacing of the glowing grid lines (m)
+});
+
+/** Physics scale. GM in m^3/s^2 for one unit of play mass; a medium sun gives a 0.4 m circle a ~6 s lap. */
+export const PHYS = Object.freeze({
+  gmPerMass: 0.07,
+  hz: 240,                     // fixed leapfrog step
+  maxFrame: 0.1,               // a long frame is clamped, never a jump
+  adaptiveEta: 0.03,           // near the sun: substep so that h <= eta * sqrt(r^3 / GM)
+  maxSub: 64,
+  trailHz: 60,                 // trail and wedge samples per second of sim time
+});
+
+/** Hand to orbit mapping (PHYSICS.md section 4). Planar hand speed is scaled, then soft-capped so a typical flick is bound. */
+export const THROW = Object.freeze({
+  gainXR: 0.55,                // controller m/s to sheet m/s, before the cap
+  gainFlat: 0.7,               // flat pointer drag on the sheet
+  apoCap: 0.76,                // the cap: the farthest point of a thrown orbit stays inside the 0.8 m rim
+  knee: 0.9,                   // linear up to 90 percent of the cap, then a soft tanh knee
+  minHand: 0.03,               // below this the marble is simply set down (drop: it falls toward the sun)
+});
+
+/** Suns: three on the stand. play_mass is the only mass the sim uses. Radii are sphere radii (m). */
+export const SUNS = Object.freeze({
+  light: Object.freeze({ id: "light", name: "Red Dwarf", node: "sun_light", radius: 0.09, playMass: 0.5, color: 0xff6a3d, glow: 0xff8a5a, slot: "stand_slot_light" }),
+  medium: Object.freeze({ id: "medium", name: "Yellow Star", node: "sun_medium", radius: 0.12, playMass: 1, color: 0xffd060, glow: 0xffe39a, slot: "stand_slot_medium" }),
+  heavy: Object.freeze({ id: "heavy", name: "Blue Giant", node: "sun_heavy", radius: 0.15, playMass: 2, color: 0xbcd6ff, glow: 0xd8e8ff, slot: "stand_slot_heavy" }),
+});
+export const SUN_ORDER = Object.freeze(["light", "medium", "heavy"]);
+export const DEFAULT_SUN = "medium";
+/** Grab-and-squeeze nudge: the held sun's mass moves within [min, max] times its base play_mass. */
+export const NUDGE = Object.freeze({ min: 0.6, max: 1.6, perSecond: 0.45, pushPerMetre: 6.0, flatStep: 0.08 });
+
+/** Marbles, smallest first. radius = sphere radius (m): diameters 1.4 to 5.5 cm. The sim ignores marble mass. */
+const M = (body, name, diameterCm, realMassEarths, look) => Object.freeze({ body, name, radius: diameterCm / 200, realMassEarths, look, node: "marble_" + body, slot: "slot_" + body });
+export const MARBLES = Object.freeze([
+  M("pluto", "Pluto", 1.4, 0.0022, "pluto"),
+  M("moon", "Moon", 1.7, 0.0123, "moon"),
+  M("mercury", "Mercury", 2.0, 0.0553, "mercury"),
+  M("mars", "Mars", 2.4, 0.107, "mars"),
+  M("earth", "Earth", 2.9, 1.0, "earth"),
+  M("neptune", "Neptune", 3.6, 17.15, "neptune"),
+  M("saturn", "Saturn", 4.5, 95.16, "saturn"),
+  M("jupiter", "Jupiter", 5.5, 317.8, "jupiter"),
+]);
+export const MARBLE_ORDER = Object.freeze(MARBLES.map((m) => m.body));
+export const marbleSpec = (body) => MARBLES.find((m) => m.body === body) || null;
+
+export const LIMITS = Object.freeze({
+  maxActive: 12,               // the oldest live marble fades when a 13th is thrown
+  fadeOut: 0.7,                // s: edge, sun or cap fade
+  sunSwallow: 0.45,            // s: shrink into the sun
+});
+
+/** Trails (Law 1): flat glowing ribbons on the sheet, fading with age. */
+export const TRAIL = Object.freeze({ life: 11, lifeLow: 7, width: 0.009, widthXR: 0.011, maxPoints: 720, lift: 0.004 });
+/** Glow wedges (Law 2): a fan from the sun to the marble for every fixed slice of time, alternating two tones. */
+export const WEDGE = Object.freeze({ every: 0.5, life: 4.5, alpha: 0.36, lift: 0.002, maxPerMarble: 10 });
+/** Chimes (Law 3): once per lap, pitch from the semi-major axis on a major pentatonic scale. Small orbit = high note. */
+export const CHIME = Object.freeze({
+  aHigh: 0.10, aLow: 0.62,     // semi-major axes mapped to the top and bottom of the scale
+  baseHz: 196.0,               // G3, the deepest note
+  scale: Object.freeze([0, 2, 4, 7, 9]),   // major pentatonic steps (semitones)
+  octaves: 3,
+  master: 0.55, decay: 2.6, attack: 0.004,
+});
+
+/** Room layout (world metres). The stand is on the left, the pedestal with tray, wedge button, reset and bin on the right. */
+export const LAYOUT = Object.freeze({
+  stand: Object.freeze({ x: -1.14, z: -0.62, topY: 0.95, slotGap: 0.36 }),
+  pedestal: Object.freeze({ x: 1.12, z: -0.6, topY: 0.95, w: 0.58, d: 0.7 }),
+  tray: Object.freeze({ w: 0.50, d: 0.15, h: 0.03, z: -0.36 }),
+  wedgeButton: Object.freeze({ dx: -0.15, dz: -0.08, r: 0.045 }),
+  reset: Object.freeze({ dx: 0.15, dz: -0.08, r: 0.045 }),
+  bin: Object.freeze({ dx: 0.0, dz: -0.24, r: 0.1, h: 0.12 }),
+});
+
+/** Placeholder look (Leo owns the palette; see asset_formats.md). */
+export const LOOK = Object.freeze({
+  clear: 0x03050f, sheet: 0x0b1840, gridLine: 0x5fb4ff, rim: 0x8fd0ff,
+  trail: 0x9fd8ff, wedgeA: 0xffd77a, wedgeB: 0x7ad0ff, label: "#e8f0ff", labelBg: "rgba(6,10,28,0.62)",
+  pedestal: 0x1a2140, stand: 0x1a2140, metal: 0x8a93a8,
+});
+
+/** Angelo's delivered GLBs, by asset key. Empty until he drops files: placeholders draw instead, and nothing 404s. */
+export const SHIPPED = Object.freeze([]);
+export const ASSET_FILES = Object.freeze({
+  sun_light: "sun_light_meshopt.glb", sun_medium: "sun_medium_meshopt.glb", sun_heavy: "sun_heavy_meshopt.glb",
+  marbles: "marbles_meshopt.glb", tray: "tray_meshopt.glb", stand: "sun_stand_meshopt.glb",
+  wedge_button: "wedge_button_meshopt.glb", reset: "reset_control_meshopt.glb", bin: "catch_bin_meshopt.glb",
+});

@@ -33,6 +33,7 @@
     "test:platetectonics": "node --test plate-tectonics.test.mjs",
     "test:gravitywellgolf": "node --test gravity-well-golf.test.mjs",
     "test:gravitysandbox": "node --test gs-sim.test.mjs gravity-sandbox-vr.test.mjs gravity-sandbox-living-worlds.test.mjs",
+    "test:gravitywell": "node --test gravity-well-physics.test.mjs gravity-well-sandbox.test.mjs",
     "test:powersoften": "node --test powers-of-ten.test.mjs",
     "test:rippletank": "node --test ripple-tank.test.mjs",
     "test:atombuilder": "node --test atom-builder.test.mjs",

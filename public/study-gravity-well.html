@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="shared/layout/layout.css">
+<script type="module" src="shared/layout/layout.js"></script>
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#050A1E">
+<title>Gravity Well Sandbox // PopBoard</title>
+<link rel="icon" type="image/png" href="popboard-logo.png">
+<link rel="preload" as="font" type="font/woff2" href="night-sky/ui/fonts/inter-latin-var.woff2" crossorigin>
+<link rel="stylesheet" href="gravity-well/gw.css?v=20261205a">
+<link rel="stylesheet" href="/shared/corners/corners.css?v=20261124a">
+<script defer src="/shared/corners/corners.js?v=20261124a"></script>
+<script type="module" src="gravity-well/gw-page-ui.js?v=20261205a"></script>
+<script type="module" src="gravity-well/gw-main.js?v=20261205a"></script>
+<script type="module" src="astro-course/story-return.js"></script>
+</head>
+<body>
+<h1 class="sr-only">Gravity Well Sandbox</h1>
+<p class="sr-only">A glowing rubber sheet with a sun pressing a well into the middle, and a tray of marbles from Pluto to Jupiter. Flick a marble across the sheet and watch the path it draws, light up the sweeping fans, and listen to the orbits ring.</p>
+
+<canvas id="gwCanvas" aria-label="The gravity well. Drag across the sheet and let go to send a marble around the sun. Drag outside the sheet to look around."></canvas>
+
+<header class="gw-top" id="gwTop">
+  <button id="studyBackBtn" class="gw-hbtn" type="button" data-study-back aria-label="Back">
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+    <span class="lbl back-label">Back</span>
+  </button>
+  <p class="title">Gravity Well Sandbox</p>
+  <button id="gwVR" class="gw-hbtn gw-vr" type="button" hidden>
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h18v8h-6l-1.5-2.5h-3L9 16H3z"/></svg>
+    <span class="lbl">Enter VR</span>
+  </button>
+  <p id="gwVRNote" class="gw-vrnote" hidden>VR needs a headset browser.</p>
+</header>
+
+<nav class="gw-bar" id="gwBar" aria-label="Sandbox controls"></nav>
+
+<p id="gwStatus" class="gw-status">Loading the sandbox</p>
+</body>
+</html>

@@ -1,0 +1,333 @@
+// Gravity Well Sandbox VR: the three.js view. Reads the sim (gw-physics.js) and draws it; never changes physics.
+// The sheet's height is the same scaled -1/r as sheetHeight() in gw-physics.js, computed in the vertex shader, so the
+// sheet, the trails and the wedges all sink together when the sun changes. Placeholders follow asset_formats.md.
+import { SHEET, SUNS, SUN_ORDER, MARBLES, TRAIL, WEDGE, LAYOUT, LOOK, marbleSpec } from "./gw-config.js";
+import { sheetHeight, sunRadius } from "./gw-physics.js";
+import { planetCanvas, ringCanvas, sunCanvas, glowCanvas, labelCanvas } from "./gw-textures.js";
+import { BODY_NAMES, SUN_NAMES } from "./gw-strings.js";
+
+const HEIGHT_GLSL = /* glsl */`
+uniform float uDepth, uCore, uR, uRimY;
+float gwH(vec2 p) { float rr = max(length(p), uCore); return uRimY - uDepth * clamp((1.0 / rr - 1.0 / uR) / (1.0 / uCore - 1.0 / uR), 0.0, 1.0); }`;
+
+const SHEET_VS = HEIGHT_GLSL + /* glsl */`
+varying vec2 vP; varying float vH; varying vec3 vN; varying vec3 vW;
+void main() {
+  vec2 p = position.xz; float h = gwH(p); float e = 0.004;
+  vN = normalize(vec3(gwH(p - vec2(e, 0.0)) - gwH(p + vec2(e, 0.0)), 2.0 * e, gwH(p - vec2(0.0, e)) - gwH(p + vec2(0.0, e))));
+  vP = p; vH = (uRimY - h) / max(uDepth, 1e-3);
+  vec4 w = modelMatrix * vec4(p.x, h, p.y, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+const SHEET_FS = /* glsl */`
+uniform vec3 uBase, uLine, uRim, uSun; uniform float uGrid, uR, uTime, uCalm, uCore;
+varying vec2 vP; varying float vH; varying vec3 vN; varying vec3 vW;
+void main() {
+  float r = length(vP); if (r > uR) discard;
+  vec2 q = vP / uGrid; vec2 g = abs(fract(q - 0.5) - 0.5) / max(fwidth(q), vec2(1e-4));
+  float line = 1.0 - min(min(g.x, g.y), 1.0);
+  float ring = 1.0 - min(abs(fract(r / (uGrid * 1.5) - 0.5) - 0.5) / max(fwidth(r / (uGrid * 1.5)), 1e-4), 1.0);
+  vec3 V = normalize(cameraPosition - vW); float fres = pow(1.0 - abs(dot(V, vN)), 2.0);
+  float slope = clamp((1.0 - vN.y) * 5.0, 0.0, 1.0); float rim = smoothstep(uR * 0.965, uR, r);
+  float wave = uCalm > 0.5 ? 0.0 : 0.5 + 0.5 * sin(r * 34.0 - uTime * 1.3);
+  vec3 col = uBase * (0.65 + 0.5 * vH) + uSun * 0.55 * pow(vH, 4.0);
+  col += uLine * line * (0.32 + 0.55 * vH + 0.45 * slope) * (0.9 + 0.1 * wave);
+  col += uLine * ring * 0.08 * (1.0 - rim);
+  col += uRim * rim * 0.6 + uLine * fres * 0.12;
+  gl_FragColor = vec4(col, 1.0);
+  #include <colorspace_fragment>
+}`;
+const TRAIL_VS = HEIGHT_GLSL + /* glsl */`
+attribute float aT; attribute float aSide; uniform float uNow, uLife, uLift; varying float vA; varying float vS;
+void main() { vec2 p = position.xz; vA = clamp(1.0 - (uNow - aT) / uLife, 0.0, 1.0); vS = aSide;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p.x, gwH(p) + uLift, p.y, 1.0); }`;
+const TRAIL_FS = /* glsl */`
+uniform vec3 uColor; varying float vA; varying float vS;
+void main() { float edge = 1.0 - abs(vS); float a = vA * vA * smoothstep(0.0, 0.7, edge);
+  gl_FragColor = vec4(uColor * (0.6 + 0.5 * edge), a);
+  #include <colorspace_fragment>
+}`;
+const WEDGE_VS = HEIGHT_GLSL + /* glsl */`
+attribute float aT; attribute vec3 aColor; uniform float uNow, uLife, uLift; varying float vA; varying vec3 vC;
+void main() { vec2 p = position.xz; vA = clamp(1.0 - (uNow - aT) / uLife, 0.0, 1.0); vC = aColor;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p.x, gwH(p) + uLift, p.y, 1.0); }`;
+const WEDGE_FS = /* glsl */`
+uniform float uAlpha; varying float vA; varying vec3 vC;
+void main() { gl_FragColor = vec4(vC, uAlpha * sqrt(vA)); 
+  #include <colorspace_fragment>
+}`;
+const SUN_VS = /* glsl */`varying vec3 vN; varying vec3 vV; varying vec2 vUv;
+void main() { vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`;
+const SUN_FS = /* glsl */`uniform sampler2D uMap; uniform vec3 uColor, uGlow; uniform float uTime; varying vec3 vN; varying vec3 vV; varying vec2 vUv;
+void main() { float mu = clamp(dot(normalize(vN), normalize(vV)), 0.0, 1.0);
+  float g = texture2D(uMap, vUv + vec2(uTime * 0.004, 0.0)).r;
+  vec3 col = uColor * (0.5 + 0.55 * g) * (0.5 + 0.5 * pow(mu, 0.6)) * 1.12 + uGlow * pow(1.0 - mu, 2.5) * 0.7;
+  gl_FragColor = vec4(col, 1.0);
+  #include <colorspace_fragment>
+}`;
+
+/** One fading trail: a flat ribbon lying on the sheet (offsets in the sheet plane, height from gwH in the shader). */
+class TrailMesh {
+  constructor(T, U, color) {
+    const N = TRAIL.maxPoints; this.T = T;
+    const g = new T.BufferGeometry();
+    this.pos = new Float32Array(N * 2 * 3); this.at = new Float32Array(N * 2); this.side = new Float32Array(N * 2);
+    for (let i = 0; i < N; i++) { this.side[i * 2] = -1; this.side[i * 2 + 1] = 1; }
+    const idx = []; for (let i = 0; i < N - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    g.setIndex(idx); g.setAttribute("position", new T.BufferAttribute(this.pos, 3).setUsage(T.DynamicDrawUsage));
+    g.setAttribute("aT", new T.BufferAttribute(this.at, 1).setUsage(T.DynamicDrawUsage)); g.setAttribute("aSide", new T.BufferAttribute(this.side, 1));
+    g.setDrawRange(0, 0); g.boundingSphere = new T.Sphere(new T.Vector3(0, SHEET.rimY, 0), SHEET.radius * 1.5);
+    this.mat = new T.ShaderMaterial({ vertexShader: TRAIL_VS, fragmentShader: TRAIL_FS, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide,
+      uniforms: { ...U, uNow: { value: 0 }, uLife: { value: TRAIL.life }, uLift: { value: TRAIL.lift }, uColor: { value: new T.Color(color) } } });
+    this.mesh = new T.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 3; this.g = g; this.width = TRAIL.width;
+  }
+  sync(tr, now, life, width) {
+    const p = tr.pts, n = Math.min(p.length, TRAIL.maxPoints); this.mat.uniforms.uNow.value = now; this.mat.uniforms.uLife.value = life;
+    for (let i = 0; i < n; i++) {
+      const a = p[Math.max(0, i - 1)], b = p[Math.min(n - 1, i + 1)]; let dx = b.x - a.x, dz = b.z - a.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+      const ox = -dz * width * 0.5, oz = dx * width * 0.5, k = i * 6;
+      this.pos[k] = p[i].x + ox; this.pos[k + 1] = 0; this.pos[k + 2] = p[i].z + oz; this.pos[k + 3] = p[i].x - ox; this.pos[k + 4] = 0; this.pos[k + 5] = p[i].z - oz;
+      this.at[i * 2] = this.at[i * 2 + 1] = p[i].t;
+    }
+    this.g.attributes.position.needsUpdate = true; this.g.attributes.aT.needsUpdate = true; this.g.setDrawRange(0, Math.max(0, n - 1) * 6);
+  }
+  dispose() { this.g.dispose(); this.mat.dispose(); }
+}
+
+const TRAIL_TINT = { pluto: 0xf3d9c0, moon: 0xdfe6f2, mercury: 0xe8c8a8, mars: 0xff9a6a, earth: 0x8fd0ff, neptune: 0x7fa8ff, saturn: 0xffe0a0, jupiter: 0xffc88a };
+export const trailTint = (body) => TRAIL_TINT[body] || LOOK.trail;
+
+export class WellView {
+  constructor(T, S, opts = {}) {
+    this.T = T; this.S = S; this.opts = opts; this.low = !!opts.lowEnd; this.calm = !!opts.calm;
+    this.root = new T.Group(); this.pickables = []; this.marbleMeshes = new Map(); this.trailMeshes = new Map(); this.time = 0;
+    this.sheetG = new T.Group(); this.sheetG.position.set(0, 0, SHEET.centerZ); this.root.add(this.sheetG);
+    this.U = { uDepth: { value: S.depth }, uCore: { value: sunRadius(S) }, uR: { value: SHEET.radius }, uRimY: { value: SHEET.rimY } };
+    this.texSize = this.low ? 256 : 512; this.planetTex = {}; this.held = {};
+    this.buildEnv(); this.buildSheet(); this.buildSun(); this.buildStand(); this.buildPedestal(); this.buildWedges();
+  }
+  tex(canvas, srgb = true) { const t = new this.T.CanvasTexture(canvas); if (srgb) t.colorSpace = this.T.SRGBColorSpace; t.anisotropy = 4; return t; }
+  label(text, h = 0.024) {
+    h *= this.opts.labelScale || 1; const T = this.T, L = labelCanvas(text), m = new T.SpriteMaterial({ map: this.tex(L.canvas), transparent: true, depthWrite: false, depthTest: true });
+    const s = new T.Sprite(m); s.scale.set(h * L.aspect, h, 1); s.renderOrder = 6; s.userData.isLabel = true; s.raycast = () => {}; s.center.set(0.5, 0); return s;
+  }
+  pick(obj, data) { obj.userData.pick = data; this.pickables.push(obj); return obj; }
+  /** The pick data of a raycast hit (walks up to the object that carries it). */
+  static resolve(o) { while (o) { if (o.userData && o.userData.pick) return o.userData.pick; o = o.parent; } return null; }
+
+  buildEnv() {
+    const T = this.T;
+    this.root.add(new T.HemisphereLight(0x8fb0ff, 0x10121c, 0.55));
+    const key = new T.DirectionalLight(0xdfe8ff, 0.7); key.position.set(-1.5, 3, 1.5); this.root.add(key);
+    // stars
+    const n = this.low ? 700 : 1600, pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { const u = Math.random() * 2 - 1, th = Math.random() * Math.PI * 2, s = Math.sqrt(1 - u * u), r = 60; pos.set([r * s * Math.cos(th), Math.abs(r * u) * 0.9 + 2, r * s * Math.sin(th)], i * 3); const w = 0.6 + Math.random() * 0.4, tint = Math.random(); col.set([w * (0.85 + 0.15 * tint), w * 0.9, w], i * 3); }
+    const g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(pos, 3)); g.setAttribute("color", new T.BufferAttribute(col, 3));
+    this.root.add(new T.Points(g, new T.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true, depthWrite: false })));
+    // floor: a soft pool of light under the sheet, then darkness
+    const floor = new T.Mesh(new T.CircleGeometry(6, 64), new T.MeshBasicMaterial({ map: this.tex(glowCanvas(256)), color: 0x16225a, transparent: true, depthWrite: false }));
+    floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0.001, SHEET.centerZ); this.root.add(floor);
+    const base = new T.Mesh(new T.CircleGeometry(30, 48), new T.MeshBasicMaterial({ color: 0x04060e })); base.rotation.x = -Math.PI / 2; this.root.add(base);
+  }
+
+  buildSheet() {
+    const T = this.T, NR = this.low ? SHEET.ringsLow : SHEET.rings, NS = this.low ? SHEET.segmentsLow : SHEET.segments, R = SHEET.radius;
+    const pos = [0, 0, 0], idx = [];
+    for (let i = 1; i <= NR; i++) { const r = R * Math.pow(i / NR, 1.6); for (let j = 0; j < NS; j++) { const a = j / NS * Math.PI * 2; pos.push(r * Math.cos(a), 0, r * Math.sin(a)); } }
+    for (let j = 0; j < NS; j++) idx.push(0, 1 + ((j + 1) % NS), 1 + j);
+    for (let i = 1; i < NR; i++) for (let j = 0; j < NS; j++) { const a = 1 + (i - 1) * NS + j, b = 1 + (i - 1) * NS + (j + 1) % NS, c = a + NS, d = b + NS; idx.push(a, b, c, b, d, c); }
+    const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+    g.boundingSphere = new T.Sphere(new T.Vector3(0, SHEET.rimY - 0.15, 0), R * 1.2);
+    this.sheetMat = new T.ShaderMaterial({ vertexShader: SHEET_VS, fragmentShader: SHEET_FS, side: T.DoubleSide, extensions: {},
+      uniforms: { ...this.U, uBase: { value: new T.Color(LOOK.sheet) }, uLine: { value: new T.Color(LOOK.gridLine) }, uRim: { value: new T.Color(LOOK.rim) }, uSun: { value: new T.Color(SUNS[this.S.sun.id].color) },
+        uGrid: { value: SHEET.grid }, uTime: { value: 0 }, uCalm: { value: this.calm ? 1 : 0 } } });
+    // not in pickables: the mesh is flat and only displaced in the shader, so input hit-tests the sheet analytically (sheetPoint)
+    this.sheet = new T.Mesh(g, this.sheetMat); this.sheet.frustumCulled = false; this.sheetG.add(this.sheet);
+    const rim = new T.Mesh(new T.TorusGeometry(R, 0.007, 10, this.low ? 96 : 192), new T.MeshBasicMaterial({ color: LOOK.rim })); rim.rotation.x = Math.PI / 2; rim.position.y = SHEET.rimY; this.sheetG.add(rim);
+    const halo = new T.Mesh(new T.RingGeometry(R, R + 0.05, 128), new T.MeshBasicMaterial({ color: LOOK.rim, transparent: true, opacity: 0.12, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending }));
+    halo.rotation.x = -Math.PI / 2; halo.position.y = SHEET.rimY; this.sheetG.add(halo);
+  }
+
+  sunMaterial(id) {
+    const T = this.T, s = SUNS[id]; if (!this.sunTex) { this.sunTex = this.tex(sunCanvas(this.low ? 128 : 256), false); this.sunTex.wrapS = T.RepeatWrapping; }
+    return new T.ShaderMaterial({ vertexShader: SUN_VS, fragmentShader: SUN_FS, uniforms: { uMap: { value: this.sunTex }, uColor: { value: new T.Color(s.color) }, uGlow: { value: new T.Color(s.glow) }, uTime: { value: 0 } } });
+  }
+  sunMesh(id) {
+    const T = this.T, s = SUNS[id], g = new T.Group(), m = new T.Mesh(new T.SphereGeometry(s.radius, 48, 32), this.sunMaterial(id)); g.add(m);
+    const glow = new T.Sprite(new T.SpriteMaterial({ map: this.coronaTex || (this.coronaTex = this.tex(glowCanvas(128), false)), color: s.glow, transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: 0.75 }));
+    glow.scale.setScalar(s.radius * 4.2); glow.userData.noPick = true; glow.raycast = () => {}; g.add(glow); g.userData.core = m; g.userData.glow = glow; g.name = s.node; return g;
+  }
+  buildSun() {
+    const T = this.T; this.sunG = new T.Group(); this.sheetG.add(this.sunG); this.activeSun = null;
+    this.sunLight = new T.PointLight(0xffffff, 2.2, 0, 0); this.sunG.add(this.sunLight);
+    this.sunLabel = this.label(SUN_NAMES[this.S.sun.id], 0.03); this.sunG.add(this.sunLabel);
+    this.setActiveSun(this.S.sun.id);
+  }
+  setActiveSun(id) {
+    if (this.activeSunId === id) return; this.activeSunId = id;
+    if (this.activeSun) { this.sunG.remove(this.activeSun); this.pickables.splice(this.pickables.indexOf(this.activeSun), 1); }
+    this.activeSun = this.pick(this.sunMesh(id), { activeSun: id }); this.sunG.add(this.activeSun);
+    this.sunLight.color.set(SUNS[id].glow); this.sheetMat.uniforms.uSun.value.set(SUNS[id].color);
+    const L = labelCanvas(SUN_NAMES[id]), lh = 0.03 * (this.opts.labelScale || 1); this.sunLabel.material.map.dispose(); this.sunLabel.material.map = this.tex(L.canvas); this.sunLabel.scale.set(lh * L.aspect, lh, 1);
+    if (this.standSuns) for (const [k, g] of Object.entries(this.standSuns)) g.visible = k !== id;
+  }
+
+  buildStand() {
+    const T = this.T, L = LAYOUT.stand, mat = new T.MeshStandardMaterial({ color: LOOK.stand, roughness: 0.55, metalness: 0.3 }), metal = new T.MeshStandardMaterial({ color: LOOK.metal, roughness: 0.35, metalness: 0.8 });
+    const g = new T.Group(); g.position.set(L.x, 0, L.z); g.name = "sun_stand"; this.root.add(g); this.standG = g; this.standSuns = {}; this.standSlots = {};
+    const len = L.slotGap * 3;
+    const top = new T.Mesh(new T.BoxGeometry(0.4, 0.04, len), mat); top.position.y = L.topY - 0.02; g.add(top);
+    const leg = new T.Mesh(new T.CylinderGeometry(0.05, 0.08, L.topY - 0.04, 20), mat); leg.position.y = (L.topY - 0.04) / 2; g.add(leg);
+    SUN_ORDER.forEach((id, i) => {
+      const s = SUNS[id], z = (i - 1) * L.slotGap, slot = new T.Group(); slot.name = s.slot; slot.position.set(0, L.topY, z); g.add(slot); this.standSlots[id] = slot;
+      const cradle = new T.Mesh(new T.TorusGeometry(s.radius * 0.62, 0.008, 10, 40), metal); cradle.rotation.x = Math.PI / 2; cradle.position.y = 0.012; slot.add(cradle);
+      const sun = this.sunMesh(id); sun.userData.glow.scale.setScalar(s.radius * 2.6); sun.userData.glow.material.opacity = 0.45; sun.position.y = s.radius * 0.8 + 0.012; slot.add(this.pick(sun, { standSun: id })); this.standSuns[id] = sun;
+      const lab = this.label(s.name, 0.026); lab.position.set(0, s.radius * 1.8 + 0.02, 0); sun.add(lab);
+    });
+    for (const [k, sun] of Object.entries(this.standSuns)) sun.visible = k !== this.S.sun.id;
+  }
+
+  buildPedestal() {
+    const T = this.T, P = LAYOUT.pedestal, mat = new T.MeshStandardMaterial({ color: LOOK.pedestal, roughness: 0.6, metalness: 0.25 }), metal = new T.MeshStandardMaterial({ color: LOOK.metal, roughness: 0.35, metalness: 0.8 });
+    const g = new T.Group(); g.position.set(P.x, 0, P.z); this.root.add(g); this.pedG = g; g.name = "pedestal";
+    const top = new T.Mesh(new T.BoxGeometry(P.w, 0.04, P.d), mat); top.position.y = P.topY - 0.02; g.add(top);
+    const col = new T.Mesh(new T.BoxGeometry(0.16, P.topY - 0.04, 0.16), mat); col.position.y = (P.topY - 0.04) / 2; g.add(col);
+    // tray: 50 x 15 cm, slot_<body> empties in size order along x
+    const TR = LAYOUT.tray, tray = new T.Group(); tray.name = "tray"; tray.position.set(0, P.topY, TR.z - P.z); g.add(tray); this.tray = tray;
+    const trayMat = new T.MeshStandardMaterial({ color: 0x23305e, roughness: 0.5, metalness: 0.2 });
+    const base = new T.Mesh(new T.BoxGeometry(TR.w, TR.h, TR.d), trayMat); base.position.y = TR.h / 2; tray.add(this.pick(base, { tray: true }));
+    this.trayMarbles = {}; this.traySlots = {};
+    const gap = TR.w / MARBLES.length;
+    MARBLES.forEach((spec, i) => {
+      const slot = new T.Group(); slot.name = spec.slot; slot.position.set(-TR.w / 2 + gap * (i + 0.5), TR.h, 0); tray.add(slot); this.traySlots[spec.body] = slot;
+      const cup = new T.Mesh(new T.TorusGeometry(Math.min(spec.radius * 0.8, gap * 0.4), 0.003, 8, 28), metal); cup.rotation.x = Math.PI / 2; slot.add(cup);
+      const m = this.marbleMesh(spec.body); m.position.y = spec.radius * 0.85; slot.add(this.pick(m, { trayBody: spec.body })); this.trayMarbles[spec.body] = m;
+      const lab = this.label(spec.name, 0.019); lab.position.set(0, spec.radius * 0.85 + spec.radius + (i % 2 ? 0.045 : 0.012), 0); slot.add(lab);
+    });
+    // glow-wedge button and reset control: hit_* press points, icons only
+    const btn = (key, dx, dz, r, color, glyph) => {
+      const grp = new T.Group(); grp.position.set(dx, P.topY, dz); grp.name = key; g.add(grp);
+      const ring = new T.Mesh(new T.CylinderGeometry(r * 1.15, r * 1.25, 0.02, 32), metal); ring.position.y = 0.01; grp.add(ring);
+      const capMat = new T.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.25, roughness: 0.4 });
+      const cap = new T.Mesh(new T.CylinderGeometry(r, r, 0.025, 32), capMat); cap.position.y = 0.032; grp.add(cap);
+      const icon = new T.Mesh(new T.CircleGeometry(r * 0.8, 32), new T.MeshBasicMaterial({ map: this.tex(glyph), transparent: true, depthWrite: false })); icon.rotation.x = -Math.PI / 2; icon.position.y = 0.0452; grp.add(icon);
+      const hit = new T.Object3D(); hit.name = "hit_" + key; hit.position.y = 0.045; grp.add(hit);
+      this.pick(cap, { button: key }); this.pick(icon, { button: key });
+      return { grp, cap, capMat, hit, press: 0 };
+    };
+    this.wedgeBtn = btn("wedge_button", LAYOUT.wedgeButton.dx, LAYOUT.wedgeButton.dz + (LAYOUT.tray.z - P.z) - 0.05, LAYOUT.wedgeButton.r, 0xffc860, fanGlyph());
+    this.resetBtn = btn("reset", LAYOUT.reset.dx, LAYOUT.reset.dz + (LAYOUT.tray.z - P.z) - 0.05, LAYOUT.reset.r, 0x7ad0ff, resetGlyph());
+    // catch bin: open cup at the back of the pedestal
+    const B = LAYOUT.bin, bin = new T.Group(); bin.name = "catch_bin"; bin.position.set(B.dx, P.topY, B.dz); g.add(bin); this.bin = bin;
+    const wall = new T.Mesh(new T.CylinderGeometry(B.r, B.r * 0.85, B.h, 40, 1, true), new T.MeshStandardMaterial({ color: 0x2a3768, roughness: 0.5, metalness: 0.3, side: T.DoubleSide })); wall.position.y = B.h / 2; bin.add(this.pick(wall, { bin: true }));
+    const floor = new T.Mesh(new T.CircleGeometry(B.r * 0.85, 40), new T.MeshStandardMaterial({ color: 0x0b1030 })); floor.rotation.x = -Math.PI / 2; floor.position.y = 0.004; bin.add(floor);
+    const lip = new T.Mesh(new T.TorusGeometry(B.r, 0.006, 8, 48), new T.MeshBasicMaterial({ color: LOOK.rim })); lip.rotation.x = Math.PI / 2; lip.position.y = B.h; bin.add(lip);
+  }
+  /** World-space press points and drop zones, for XR pokes and releases. */
+  zones() {
+    const T = this.T, w = (o) => o.getWorldPosition(new T.Vector3());
+    return { wedge: w(this.wedgeBtn.hit), reset: w(this.resetBtn.hit), bin: w(this.bin), binR: LAYOUT.bin.r, binH: LAYOUT.bin.h, tray: w(this.tray), trayW: LAYOUT.tray.w, trayD: LAYOUT.tray.d };
+  }
+
+  planetMap(look) { return this.planetTex[look] || (this.planetTex[look] = this.tex(planetCanvas(look, this.texSize))); }
+  marbleMesh(body, own = false) {
+    const T = this.T, spec = marbleSpec(body), g = new T.Group(); g.name = spec.node;
+    const mat = new T.MeshStandardMaterial({ map: this.planetMap(spec.look), roughness: body === "earth" || body === "neptune" ? 0.55 : 0.85, metalness: 0, transparent: own, emissive: 0x0a0f22, emissiveIntensity: 0.6 });
+    const ball = new T.Mesh(new T.SphereGeometry(spec.radius, this.low ? 20 : 32, this.low ? 14 : 22), mat); g.add(ball); g.userData.mats = [mat];
+    if (body === "saturn") {
+      const rg = new T.RingGeometry(spec.radius * 1.25, spec.radius * 2.2, 64, 1); const uv = rg.attributes.uv, p = rg.attributes.position;
+      for (let i = 0; i < uv.count; i++) { const r = Math.hypot(p.getX(i), p.getY(i)); uv.setXY(i, (r - spec.radius * 1.25) / (spec.radius * 0.95), 0.5); }
+      const rmat = new T.MeshStandardMaterial({ map: this.ringTex || (this.ringTex = this.tex(ringCanvas())), transparent: true, side: T.DoubleSide, depthWrite: false, roughness: 0.9, emissive: 0x101010 });
+      const ring = new T.Mesh(rg, rmat); ring.rotation.x = -Math.PI / 2 + 0.47; g.add(ring); g.userData.mats.push(rmat);
+    }
+    return g;
+  }
+
+  buildWedges() {
+    const T = this.T, g = new T.BufferGeometry(), max = 90000;
+    this.wPos = new Float32Array(max * 3); this.wT = new Float32Array(max); this.wC = new Float32Array(max * 3); this.wMax = max;
+    g.setAttribute("position", new T.BufferAttribute(this.wPos, 3).setUsage(T.DynamicDrawUsage)); g.setAttribute("aT", new T.BufferAttribute(this.wT, 1).setUsage(T.DynamicDrawUsage)); g.setAttribute("aColor", new T.BufferAttribute(this.wC, 3).setUsage(T.DynamicDrawUsage));
+    g.setDrawRange(0, 0); this.wG = g;
+    this.wMat = new T.ShaderMaterial({ vertexShader: WEDGE_VS, fragmentShader: WEDGE_FS, transparent: true, depthWrite: false, side: T.DoubleSide,
+      uniforms: { ...this.U, uNow: { value: 0 }, uLife: { value: WEDGE.life }, uLift: { value: WEDGE.lift }, uAlpha: { value: WEDGE.alpha } } });
+    this.wMesh = new T.Mesh(g, this.wMat); this.wMesh.frustumCulled = false; this.wMesh.renderOrder = 2; this.sheetG.add(this.wMesh);
+    this.cA = new T.Color(LOOK.wedgeA); this.cB = new T.Color(LOOK.wedgeB);
+  }
+  syncWedges() {
+    const S = this.S, K = 6, core = sunRadius(S) * 0.98; let n = 0;
+    const push = (x, z, t, c) => { if (n >= this.wMax) return; this.wPos[n * 3] = x; this.wPos[n * 3 + 1] = 0; this.wPos[n * 3 + 2] = z; this.wT[n] = t; this.wC[n * 3] = c.r; this.wC[n * 3 + 1] = c.g; this.wC[n * 3 + 2] = c.b; n++; };
+    for (const w of S.wedges) {
+      const c = w.k % 2 ? this.cB : this.cA, p = w.pts; if (p.length < 2) continue;
+      const stride = p.length > 16 ? 2 : 1;
+      for (let i = 0; i < p.length - 1; i += stride) {
+        const a = p[i], b = p[Math.min(p.length - 1, i + stride)];
+        const ra = Math.hypot(a.x, a.z), rb = Math.hypot(b.x, b.z);
+        // radial bands from the sun's edge out to the path, each vertex on the curved sheet
+        for (let k = 0; k < K; k++) {
+          const s0 = k / K, s1 = (k + 1) / K, f = (s, r) => (core + (r - core) * Math.pow(s, 1.4)) / (r || 1);
+          const a0 = f(s0, ra), a1 = f(s1, ra), b0 = f(s0, rb), b1 = f(s1, rb);
+          push(a.x * a0, a.z * a0, w.t0, c); push(b.x * b0, b.z * b0, w.t0, c); push(a.x * a1, a.z * a1, w.t0, c);
+          push(b.x * b0, b.z * b0, w.t0, c); push(b.x * b1, b.z * b1, w.t0, c); push(a.x * a1, a.z * a1, w.t0, c);
+        }
+      }
+    }
+    const g = this.wG; g.attributes.position.needsUpdate = g.attributes.aT.needsUpdate = g.attributes.aColor.needsUpdate = true; g.setDrawRange(0, n);
+    this.wMat.uniforms.uNow.value = S.t;
+  }
+
+  /** Per frame. held: { marbleId: Vector3 world position } for marbles in a hand; sunLift: metres the held sun is pushed. */
+  update(dt, { held = {}, sunLift = 0, wide = false } = {}) {
+    const T = this.T, S = this.S; this.time += S.paused ? 0 : dt;
+    this.U.uDepth.value = S.depth; this.U.uCore.value = sunRadius(S); this.sheetMat.uniforms.uTime.value = this.time;
+    this.setActiveSun(S.sun.id);
+    const sr = sunRadius(S); this.sunG.position.set(0, SHEET.rimY - S.depth + sr + sunLift, 0);
+    const pulse = this.calm ? 1 : 1 + 0.03 * Math.sin(this.time * 2.1);
+    this.activeSun.userData.glow.scale.setScalar(sr * 4.2 * pulse * (0.85 + 0.15 * S.sun.nudge)); this.activeSun.userData.core.material.uniforms.uTime.value = this.time;
+    this.activeSun.userData.core.scale.setScalar(0.94 + 0.06 * S.sun.nudge);
+    this.sunLight.intensity = 1.4 + 0.5 * S.sun.nudge; this.sunLabel.position.set(0, sr + 0.045, 0);
+    // marbles
+    const seen = new Set();
+    for (const m of S.marbles) {
+      seen.add(m.id); let g = this.marbleMeshes.get(m.id);
+      if (!g) { g = this.marbleMesh(m.body, true); const spec = marbleSpec(m.body); const lab = this.label(BODY_NAMES[m.body], 0.022); lab.position.y = spec.radius + 0.008; g.add(lab); g.userData.label = lab; this.pick(g, { marble: m.id }); this.sheetG.add(g); this.marbleMeshes.set(m.id, g); g.userData.dropY = 0; }
+      const hp = held[m.id];
+      if (hp) { const local = this.sheetG.worldToLocal(hp.clone()); g.position.copy(local); g.userData.dropY = local.y - (sheetHeight(S, m.x, m.z) + m.radius); }
+      else {
+        g.userData.dropY *= Math.exp(-dt * 12); if (Math.abs(g.userData.dropY) < 1e-4) g.userData.dropY = 0;
+        let y = sheetHeight(S, m.x, m.z) + m.radius + g.userData.dropY, x = m.x, z = m.z, sc = 1, op = 1;
+        if (m.held) y = Math.max(y, SHEET.rimY + 0.03);
+        if (m.fade) {
+          const f = Math.min(1, m.fade);
+          if (m.fadeKind === "sun") { const k = 1 - f; x *= k; z *= k; y = y * k + (SHEET.rimY - S.depth + sr) * f; sc = 1 - f; }
+          else if (m.fadeKind === "edge") { const r = Math.hypot(m.x, m.z); y = SHEET.rimY + m.radius - Math.max(0, r - SHEET.radius) * 0.9 - f * 0.25; op = 1 - f; }
+          else { op = 1 - f; sc = 1 - 0.4 * f; }
+        }
+        g.position.set(x, y, z); g.scale.setScalar(Math.max(0.001, sc));
+        for (const mt of g.userData.mats) { mt.opacity = op; mt.transparent = true; }
+        g.userData.label.material.opacity = op;
+      }
+      g.rotation.y += dt * 0.6;
+      g.userData.label.visible = !m.fade;
+    }
+    for (const [id, g] of this.marbleMeshes) if (!seen.has(id)) { this.sheetG.remove(g); this.pickables.splice(this.pickables.indexOf(g), 1); g.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.map && o.userData.isLabel) o.material.map.dispose(); }); this.marbleMeshes.delete(id); }
+    // trails
+    const tseen = new Set(), life = this.low ? TRAIL.lifeLow : TRAIL.life, width = wide ? TRAIL.widthXR : TRAIL.width;
+    for (const tr of S.trails) {
+      tseen.add(tr.id); let tm = this.trailMeshes.get(tr.id);
+      if (!tm) { tm = new TrailMesh(T, this.U, trailTint(tr.body)); this.trailMeshes.set(tr.id, tm); this.sheetG.add(tm.mesh); }
+      tm.sync(tr, S.t, life, width);
+    }
+    for (const [id, tm] of this.trailMeshes) if (!tseen.has(id)) { this.sheetG.remove(tm.mesh); tm.dispose(); this.trailMeshes.delete(id); }
+    this.syncWedges();
+    // buttons
+    for (const b of [this.wedgeBtn, this.resetBtn]) { b.press = Math.max(0, b.press - dt * 5); b.cap.position.y = 0.032 - 0.012 * b.press; }
+    this.wedgeBtn.capMat.emissiveIntensity = S.wedgesOn ? 1.3 : 0.2;
+    for (const s of Object.values(this.standSuns)) s.userData.core.material.uniforms.uTime.value = this.time;
+  }
+  pressButton(key) { const b = key === "reset" ? this.resetBtn : this.wedgeBtn; b.press = 1; }
+}
+
+function glyph(draw) { const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d"); draw(g); return c; }
+/** A fan of three wedges from a dot: the glow-wedge icon (no text). */
+function fanGlyph() { return glyph((g) => { g.translate(64, 64); g.fillStyle = "rgba(255,255,255,0.95)"; g.beginPath(); g.arc(-34, 30, 9, 0, Math.PI * 2); g.fill(); [[-1.15, -0.75], [-0.6, -0.3], [-0.12, 0.12]].forEach(([a, b], i) => { g.globalAlpha = 0.95 - i * 0.22; g.beginPath(); g.moveTo(-34, 30); g.arc(-34, 30, 86 - i * 6, a, b); g.closePath(); g.fill(); }); }); }
+/** A circular arrow: the reset icon. */
+function resetGlyph() { return glyph((g) => { g.translate(64, 64); g.strokeStyle = "white"; g.lineWidth = 13; g.lineCap = "round"; g.beginPath(); g.arc(0, 0, 36, -Math.PI * 0.35, Math.PI * 1.45); g.stroke(); g.fillStyle = "white"; g.beginPath(); const a = -Math.PI * 0.35, x = 36 * Math.cos(a), y = 36 * Math.sin(a); g.moveTo(x + 18, y - 4); g.lineTo(x - 6, y - 20); g.lineTo(x - 4, y + 12); g.closePath(); g.fill(); }); }
