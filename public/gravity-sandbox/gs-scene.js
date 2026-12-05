@@ -494,30 +494,38 @@ function setOpacity(group, a) {
 
 /** Border styles (Dimitry is still picking). Aurora is the default; lattice and frost stay swappable. No flicker. */
 export const BORDER_UNIFORMS = { uTime: { value: 0 } };
-const VEIL_VS = `varying vec2 vM; void main() { vM = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
-// vM.x runs along the room depth (0..1 = -depthFront..depthBack), vM.y up (0..1 = floor..headroom). Sizes in metres.
+// vM is 0..1 on the sheet; vWorld is metres (y up, z along the seam). The sheet covers the whole X = 0 plane from the floor to past the sky.
+const VEIL_VS = `varying vec2 vM; varying vec3 vWorld; void main() { vM = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
 const VEIL_FS = `
 uniform float uTime; uniform vec2 uSize; uniform vec3 uColA; uniform vec3 uColB; uniform float uStyle;
-varying vec2 vM;
+varying vec2 vM; varying vec3 vWorld;
 float h(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
 float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
 void main() {
-  vec2 m = vM * uSize; float y = m.y;
-  float dEnd = min(m.x, uSize.x - m.x), dTop = uSize.y - y;
+  vec2 m = vM * uSize; float y = vWorld.y;
+  float dEnd = min(m.x, uSize.x - m.x), dTop = uSize.y - m.y;
   // body: about 25 percent at the floor, 10 percent by head height (1.7 m), easing on up to the top
   float body = mix(0.25, 0.10, smoothstep(0.0, 1.7, y)) * smoothstep(0.0, 0.35, dEnd);
-  // slow aurora drift (one cheap noise, a minute-scale time uniform, no flicker)
+  // world-Z, not UV*size: the sheet is 6000 m wide, so m.x is ~3000 at the origin and a sin-hash aliases into streaks
+  float dist = length(vec2(vWorld.z, y));
+  float glowFade = 1.0 - smoothstep(8.0, 50.0, dist);
+  // slow aurora drift (one cheap noise, a minute-scale time uniform, no flicker); even film past the room
   float t = uTime * 0.03;
-  float cur = n(vec2(m.x * 0.9 + t, y * 0.25 - t * 0.5)) * 0.6 + n(vec2(m.x * 2.3 - t * 1.3, y * 0.6)) * 0.4;
+  float curNear = n(vec2(vWorld.z * 0.9 + t, y * 0.25 - t * 0.5)) * 0.6 + n(vec2(vWorld.z * 2.3 - t * 1.3, y * 0.6)) * 0.4;
+  float cur = mix(0.75, curNear, glowFade);
   if (uStyle > 1.5) cur = 0.75;                                            // frost: even
-  if (uStyle > 0.5 && uStyle < 1.5) cur = 0.6 + 0.4 * step(0.94, fract(m.x * 4.0)) + 0.4 * step(0.94, fract(y * 4.0));   // lattice
+  if (uStyle > 0.5 && uStyle < 1.5) {
+    float grid = 0.6 + 0.4 * step(0.94, fract(vWorld.z * 4.0 + 0.5)) + 0.4 * step(0.94, fract(y * 4.0));
+    cur = mix(0.75, grid, glowFade);                                       // lattice: fine near the room, soft far away
+  }
   body *= 0.7 + 0.6 * cur;
-  // soft 2 to 3 cm glow on the silhouette: both ends and the top
+  // soft 2 to 3 cm glow on the silhouette: both ends and the top (now at the far sky rim; faded with distance)
   float edge = exp(-min(dEnd, dTop) / 0.025) * 0.55;
   // floor seam: a soft bright foot where the sheet meets the ground
   float foot = exp(-y / 0.03) * 0.35;
+  edge *= glowFade; foot *= glowFade;
   float a = clamp(body + edge + foot, 0.0, 0.85);
-  vec3 tint = mix(uColA, uColB, clamp(y / uSize.y + 0.3 * (cur - 0.5), 0.0, 1.0));
+  vec3 tint = mix(uColA, uColB, clamp(y / max(uSize.y, 1.0) + 0.3 * (cur - 0.5), 0.0, 1.0));
   // interior is nearly neutral so the far world keeps its true colour (cyan-on-Mars was turning the ground green);
   // the style colour stays on the edge glow and the floor foot (and the floor strip below).
   float glow = clamp((edge + foot) / 0.55, 0.0, 1.0);
@@ -529,16 +537,25 @@ void main() {
 export function makeBorder(THREE, style = "aurora") {
   const g = new THREE.Group(); g.name = "border"; const st = BORDER_STYLES.includes(style) ? style : "aurora"; g.userData.style = st;
   const cols = { aurora: [0x6FF2D6, 0x9C8CFF], lattice: [0xBFE8FF, 0xDFF4FF], frost: [0xE4F0FA, 0xF4F8FF] }[st];
-  const mat = new THREE.ShaderMaterial({ vertexShader: VEIL_VS, fragmentShader: VEIL_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide,
-    uniforms: { uTime: BORDER_UNIFORMS.uTime, uSize: { value: new THREE.Vector2(DEPTH, ROOM.headroom) }, uColA: { value: new THREE.Color(cols[0]) }, uColB: { value: new THREE.Color(cols[1]) }, uStyle: { value: BORDER_STYLES.indexOf(st) } } });
-  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(DEPTH, ROOM.headroom), mat);
-  sheet.rotation.y = Math.PI / 2; sheet.position.set(0, ROOM.headroom / 2, ZMID); sheet.renderOrder = 10; g.add(sheet);
-  // soften the hard ground seam between the two worlds: a 30 cm feathered strip of the veil's light on the floor
-  const [c, ctx] = canvas2d(128, 4); const gr = ctx.createLinearGradient(0, 0, 128, 0);
-  gr.addColorStop(0, "rgba(200,245,240,0)"); gr.addColorStop(0.5, "rgba(200,245,240,0.38)"); gr.addColorStop(1, "rgba(200,245,240,0)");
-  ctx.fillStyle = gr; ctx.fillRect(0, 0, 128, 4); const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.3, DEPTH), basic(THREE, 0xffffff, { map: tex, transparent: true, depthWrite: false, toneMapped: false }));
-  strip.rotation.x = -Math.PI / 2; strip.position.set(0, 0.006, ZMID); strip.renderOrder = 9; g.add(strip);
+  const R = ANIM.veilRadius, lift = ANIM.veilLift;
+  const mat = new THREE.ShaderMaterial({ vertexShader: VEIL_VS, fragmentShader: VEIL_FS, transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide,
+    uniforms: { uTime: BORDER_UNIFORMS.uTime, uSize: { value: new THREE.Vector2(2 * R, R) }, uColA: { value: new THREE.Color(cols[0]) }, uColB: { value: new THREE.Color(cols[1]) }, uStyle: { value: BORDER_STYLES.indexOf(st) } } });
+  // one quad, sized past the 2500 m sky spheres, lifted off the floor; depth-tested so near scenery draws in front
+  // subdivided so a 6 km quad does not streak at a grazing angle; one face per eye so DoubleSide cannot double-blend
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2 * R, R, 32, 16), mat);
+  sheet.name = "veil"; sheet.rotation.y = Math.PI / 2; sheet.position.set(0, R / 2 + lift, 0); sheet.renderOrder = 10; sheet.frustumCulled = false;
+  sheet.onBeforeRender = (_r, _s, camera) => {
+    mat.side = camera.matrixWorld.elements[12] >= 0 ? THREE.FrontSide : THREE.BackSide;
+  };
+  g.add(sheet);
+  // 30 cm cyan floor strip, as long as the sheet; alpha falls off with distance so the far seam is not a bright line
+  const stripMat = new THREE.ShaderMaterial({
+    vertexShader: "varying vec2 vM; varying float vZ; void main() { vM = uv; vZ = (modelMatrix * vec4(position, 1.0)).z; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: "varying vec2 vM; varying float vZ; void main() { float across = smoothstep(0.0, 0.5, vM.x) * smoothstep(1.0, 0.5, vM.x); float fade = 1.0 - smoothstep(8.0, 50.0, abs(vZ)); float a = 0.38 * across * fade; if (a < 0.002) discard; gl_FragColor = vec4(0.784, 0.961, 0.941, a); }",
+    transparent: true, depthWrite: false, depthTest: true, toneMapped: false, side: THREE.DoubleSide,
+  });
+  const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 2 * R), stripMat);
+  strip.name = "veil_strip"; strip.rotation.x = -Math.PI / 2; strip.position.set(0, 0.006, 0); strip.renderOrder = 9; strip.frustumCulled = false; g.add(strip);
   return g;
 }
 

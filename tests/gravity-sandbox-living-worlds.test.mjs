@@ -122,6 +122,10 @@ test("ISS sky drift is 3.9 deg/min, each half is clipped at X = 0, the veil inte
   assert.match(read("gravity-sandbox/gs-main.js"), /localClippingEnabled = true/);
   assert.match(scene, /interior is nearly neutral/);
   assert.match(scene, /mix\(bodyCol, tint, glow\)/);
+  assert.ok(ANIM.veilRadius > 2500 && ANIM.veilRadius < 6000, "veil past the sky spheres, inside the camera far plane");
+  assert.match(scene, /PlaneGeometry\(2 \* R, R, 32, 16\)/);
+  assert.match(scene, /glowFade/);
+  assert.match(scene, /smoothstep\(8\.0, 50\.0, dist\)/);
 });
 
 test("Earth v1.8.1 COLOR_0 decodes to the wind contract, and earth_far is a tinted haze mesh", async () => {

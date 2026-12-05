@@ -105,4 +105,8 @@ export const ANIM = Object.freeze({
   iss: Object.freeze({ skyDegPerMin: 3.9 }),
   /** Inset (m) when clipping each half's env to its own side of X = 0, so a cut face at the seam is discarded. */
   clipInset: 0.005,
+  /** Veil sheet on X = 0: covers floor to zenith and both horizons, past the 2500 m sky spheres (camera far is 6000 m). */
+  veilRadius: 3000,
+  /** Lift the sheet off the floor (m) so it does not z-fight the ground; the floor strip sits just above this. */
+  veilLift: 0.008,
 });
