@@ -34,7 +34,17 @@ const scene = new THREE.Scene(); scene.background = new THREE.Color(LOOK.clear);
 const camera = new THREE.PerspectiveCamera(60, 1, 0.02, 200);
 // flat screens sit farther back than an arm's length, so name labels draw larger there (the headset keeps true size)
 const view = new WellView(THREE, S, { calm, lowEnd, labelScale: xrSim ? 1 : 1.6 }); scene.add(view.root);
-if (renderer) { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowEnd ? 1 : 2)); renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType("local-floor"); renderer.setClearColor(LOOK.clear, 1); }
+if (renderer) { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowEnd ? 1 : 2)); renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType("local-floor"); renderer.setClearColor(LOOK.clear, 1); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1; }
+function sceneStats() {
+  let tris = 0, meshes = 0;
+  scene.traverse((o) => {
+    if (!o.isMesh || o.visible === false) return;
+    const g = o.geometry; if (!g) return; meshes++;
+    tris += (g.index ? g.index.count : (g.attributes.position ? g.attributes.position.count : 0)) / 3;
+  });
+  const info = renderer ? renderer.info : { render: { calls: 0 }, memory: {} };
+  return { tris: Math.round(tris), meshes, draws: info.render.calls, geometries: info.memory.geometries || 0, textures: info.memory.textures || 0 };
+}
 const chimes = new Chimes();
 const unlockAudio = () => chimes.unlock();
 addEventListener("pointerdown", unlockAudio, { capture: true }); addEventListener("keydown", unlockAudio, { capture: true });
@@ -56,7 +66,8 @@ function act(id) {
 function launch(body, x, z, vx, vz) { const m = P.spawnHeld(S, body, x, z); if (!m) return null; P.release(S, m.id, 0, 0); m.vx = vx; m.vz = vz; return m.id; }
 /** Review hook: run the sim forward (e.g. to let trails form for a still) in fixed frames. */
 function advance(sec, fps = 60) { const n = Math.round(sec * fps); for (let i = 0; i < n; i++) P.step(S, 1 / fps); S.events.length = 0; }
-window.__gw = { S, P, act, view, camera, renderer, launch, advance, frames: 0 };
+window.__gw = { S, P, act, view, camera, renderer, launch, advance, frames: 0, assetsReady: false, stats: sceneStats };
+view.loadShipped().then(() => { window.__gw.assetsReady = true; }).catch(() => { window.__gw.assetsReady = true; });
 
 // ---------------- flat icon bar (no numbers, no prompts) ----------------
 const bar = $("gwBar");
@@ -263,7 +274,8 @@ function frame(now) {
   if (xin) xin.update(dt);
   P.step(S, dt);
   for (const ev of S.events.splice(0)) if (ev.type === "chime" && ev.freq > 0 && Number.isFinite(ev.freq)) chimes.play(ev.freq, ev.x / SHEET.radius, 1);
-  view.update(dt, { held, sunLift: lift, wide: presenting || xrSim });
+  const cam = (presenting && renderer.xr.getCamera) ? renderer.xr.getCamera() : camera;
+  view.update(dt, { held, sunLift: lift, wide: presenting || xrSim, camera: cam });
   if (xrSim && !presenting && !xrMono) {
     stereo.update(camera); const w = layout.w, h = layout.h; renderer.setScissorTest(true);
     renderer.setScissor(0, 0, w / 2, h); renderer.setViewport(0, 0, w / 2, h); renderer.render(scene, stereo.cameraL);

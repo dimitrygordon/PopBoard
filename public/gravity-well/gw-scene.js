@@ -1,10 +1,11 @@
 // Gravity Well Sandbox VR: the three.js view. Reads the sim (gw-physics.js) and draws it; never changes physics.
 // The sheet's height is the same scaled -1/r as sheetHeight() in gw-physics.js, computed in the vertex shader, so the
 // sheet, the trails and the wedges all sink together when the sun changes. Placeholders follow asset_formats.md.
-import { SHEET, SUNS, SUN_ORDER, MARBLES, TRAIL, WEDGE, LAYOUT, LOOK, marbleSpec, trailTint } from "./gw-config.js";
+import { SHEET, SUNS, SUN_ORDER, MARBLES, TRAIL, WEDGE, LAYOUT, LOOK, LABEL_GAP, SHIPPED_LAYOUT, SHIPPED_RADIUS, marbleSpec, trailTint } from "./gw-config.js";
 import { sheetHeight, sunRadius, wedgeAlpha } from "./gw-physics.js";
 import { planetCanvas, ringCanvas, sunCanvas, glowCanvas, labelCanvas } from "./gw-textures.js";
 import { BODY_NAMES, SUN_NAMES } from "./gw-strings.js";
+import { instanceModel, findByName, attachToSlot, forceUniformScale, collectMaterials, hideColliders, cloneWithMaterials } from "./gw-assets.js";
 
 const HEIGHT_GLSL = /* glsl */`
 uniform float uDepth, uCore, uR, uRimY;
@@ -34,6 +35,7 @@ void main() {
   col += uLine * ring * 0.08 * (1.0 - rim);
   col += uRim * rim * 0.6 + uLine * fres * 0.12;
   gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
 const TRAIL_VS = HEIGHT_GLSL + /* glsl */`
@@ -47,6 +49,7 @@ const TRAIL_FS = /* glsl */`
 uniform vec3 uColor; varying float vA; varying float vS;
 void main() { float edge = 1.0 - abs(vS); float a = vA * smoothstep(0.0, 0.7, edge);
   gl_FragColor = vec4(uColor * (0.6 + 0.5 * edge), a);
+  #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
 const WEDGE_VS = HEIGHT_GLSL + /* glsl */`
@@ -55,7 +58,7 @@ uniform float uNow, uLife, uLift;
 varying float vA; varying vec3 vC; varying float vBase; varying float vR;
 void main() {
   vec2 p = position.xz; vC = aColor; vBase = aA; vR = length(p);
-  vA = clamp(1.0 - (uNow - aT) / uLife, 0.0, 1.0);
+  vA = 1.0;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p.x, gwH(p) + uLift, p.y, 1.0);
 }`;
 const WEDGE_FS = /* glsl */`
@@ -67,6 +70,7 @@ void main() {
   float a = vBase * sqrt(max(vA, 0.0));
   a = mix(a, min(0.9, a + 0.22), near);
   gl_FragColor = vec4(vC, a);
+  #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
 const SUN_VS = /* glsl */`varying vec3 vN; varying vec3 vV; varying vec2 vUv;
@@ -76,6 +80,7 @@ void main() { float mu = clamp(dot(normalize(vN), normalize(vV)), 0.0, 1.0);
   float g = texture2D(uMap, vUv + vec2(uTime * 0.004, 0.0)).r;
   vec3 col = uColor * (0.5 + 0.55 * g) * (0.5 + 0.5 * pow(mu, 0.6)) * 1.12 + uGlow * pow(1.0 - mu, 2.5) * 0.7;
   gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
 
@@ -112,6 +117,8 @@ export class WellView {
   constructor(T, S, opts = {}) {
     this.T = T; this.S = S; this.opts = opts; this.low = !!opts.lowEnd; this.calm = !!opts.calm;
     this.root = new T.Group(); this.pickables = []; this.marbleMeshes = new Map(); this.trailMeshes = new Map(); this.time = 0;
+    this.shipped = {}; this.assetsReady = false; this.traySize = { w: LAYOUT.tray.w, d: LAYOUT.tray.d };
+    this._camPos = new T.Vector3(); this._facePos = new T.Vector3(); this._aim = new T.Vector3();
     this.sheetG = new T.Group(); this.sheetG.position.set(0, 0, SHEET.centerZ); this.root.add(this.sheetG);
     this.U = { uDepth: { value: S.depth }, uCore: { value: sunRadius(S) }, uR: { value: SHEET.radius }, uRimY: { value: SHEET.rimY } };
     this.texSize = this.low ? 256 : 512; this.planetTex = {}; this.held = {};
@@ -163,8 +170,42 @@ export class WellView {
     const T = this.T, s = SUNS[id]; if (!this.sunTex) { this.sunTex = this.tex(sunCanvas(this.low ? 128 : 256), false); this.sunTex.wrapS = T.RepeatWrapping; }
     return new T.ShaderMaterial({ vertexShader: SUN_VS, fragmentShader: SUN_FS, uniforms: { uMap: { value: this.sunTex }, uColor: { value: new T.Color(s.color) }, uGlow: { value: new T.Color(s.glow) }, uTime: { value: 0 } } });
   }
+  wrapShippedSun(id, root) {
+    const T = this.T, s = SUNS[id];
+    hideColliders(root);
+    const core = findByName(root, s.node) || root;
+    const corona = findByName(root, "sun_corona");
+    if (corona) { corona.renderOrder = 1; corona.userData.noPick = true; corona.raycast = () => {}; }
+    const collider = findByName(root, "collider_sphere");
+    const g = new T.Group(); g.name = s.node;
+    // Limb darkening is baked on the +Z face. A face rig yaws and pitches toward the camera;
+    // the collider stays on the unrotated group, and name labels are added to the group, not the face.
+    if (collider && collider.parent) { collider.parent.remove(collider); g.add(collider); }
+    const face = new T.Group(); face.name = "sun_face"; face.add(root); g.add(face);
+    g.userData.core = core; g.userData.glow = corona || null; g.userData.face = face;
+    g.userData.shipped = true; g.userData.mats = collectMaterials(g);
+    // Keep authored KHR emissiveStrength (5 / 5.5 / 4.5) under ACES so the discs glow, and hide the
+    // White Star corona (off by default) so the 4.5 strength plus the halo does not flatten into a blob.
+    root.traverse((o) => {
+      if (!o.isMesh || !o.material) return;
+      const isCorona = /corona/i.test((o.name || "") + " " + (o.material.name || ""));
+      if (isCorona && id === "heavy") o.visible = false;
+    });
+    forceUniformScale(g);
+    return g;
+  }
+  /** Point a shipped sun's baked +Z face at the camera (three.js lookAt aims -Z, so aim at the anti-camera point). */
+  orientSunFace(face, camera) {
+    if (!face || !camera) return;
+    const cam = camera.getWorldPosition(this._camPos); const pos = face.getWorldPosition(this._facePos);
+    this._aim.copy(pos).multiplyScalar(2).sub(cam);
+    face.lookAt(this._aim);
+  }
   sunMesh(id) {
-    const T = this.T, s = SUNS[id], g = new T.Group(), m = new T.Mesh(new T.SphereGeometry(s.radius, 48, 32), this.sunMaterial(id)); g.add(m);
+    const T = this.T, s = SUNS[id];
+    const proto = this.shipped[s.node];
+    if (proto) return this.wrapShippedSun(id, cloneWithMaterials(proto));
+    const g = new T.Group(), m = new T.Mesh(new T.SphereGeometry(s.radius, 48, 32), this.sunMaterial(id)); g.add(m);
     const glow = new T.Sprite(new T.SpriteMaterial({ map: this.coronaTex || (this.coronaTex = this.tex(glowCanvas(128), false)), color: s.glow, transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: 0.75 }));
     glow.scale.setScalar(s.radius * 4.2); glow.renderOrder = 1; glow.userData.noPick = true; glow.raycast = () => {}; g.add(glow); g.userData.core = m; g.userData.glow = glow; g.name = s.node; return g;
   }
@@ -174,10 +215,10 @@ export class WellView {
     this.sunLabel = this.label(SUN_NAMES[this.S.sun.id], 0.03); this.sunG.add(this.sunLabel);
     this.setActiveSun(this.S.sun.id);
   }
-  setActiveSun(id) {
-    if (this.activeSunId === id) return; this.activeSunId = id;
-    if (this.activeSun) { this.sunG.remove(this.activeSun); this.pickables.splice(this.pickables.indexOf(this.activeSun), 1); }
-    this.activeSun = this.pick(this.sunMesh(id), { activeSun: id }); this.sunG.add(this.activeSun);
+  setActiveSun(id, force = false) {
+    if (this.activeSunId === id && !force) return; this.activeSunId = id;
+    if (this.activeSun) { this.sunG.remove(this.activeSun); const i = this.pickables.indexOf(this.activeSun); if (i >= 0) this.pickables.splice(i, 1); }
+    this.activeSun = this.pick(this.sunMesh(id), { activeSun: id }); forceUniformScale(this.activeSun); this.sunG.add(this.activeSun);
     this.sunLight.color.set(SUNS[id].glow); this.sheetMat.uniforms.uSun.value.set(SUNS[id].color);
     const L = labelCanvas(SUN_NAMES[id]), lh = 0.03 * (this.opts.labelScale || 1); this.sunLabel.material.map.dispose(); this.sunLabel.material.map = this.tex(L.canvas); this.sunLabel.scale.set(lh * L.aspect, lh, 1);
     if (this.standSuns) for (const [k, g] of Object.entries(this.standSuns)) g.visible = k !== id;
@@ -193,7 +234,7 @@ export class WellView {
       const s = SUNS[id], z = (i - 1) * L.slotGap, slot = new T.Group(); slot.name = s.slot; slot.position.set(0, L.topY, z); g.add(slot); this.standSlots[id] = slot;
       const cradle = new T.Mesh(new T.TorusGeometry(s.radius * 0.62, 0.008, 10, 40), metal); cradle.rotation.x = Math.PI / 2; cradle.position.y = 0.012; slot.add(cradle);
       const sun = this.sunMesh(id); sun.userData.glow.scale.setScalar(s.radius * 2.6); sun.userData.glow.material.opacity = 0.45; sun.position.y = s.radius * 0.8 + 0.012; slot.add(this.pick(sun, { standSun: id })); this.standSuns[id] = sun;
-      const lab = this.label(s.name, 0.026); lab.position.set(0, s.radius * 1.8 + 0.02, 0); sun.add(lab);
+      const lab = this.label(s.name, 0.026); lab.position.set(0, s.radius + LABEL_GAP, 0); sun.add(lab);
     });
     for (const [k, sun] of Object.entries(this.standSuns)) sun.visible = k !== this.S.sun.id;
   }
@@ -237,12 +278,20 @@ export class WellView {
   /** World-space press points and drop zones, for XR pokes and releases. */
   zones() {
     const T = this.T, w = (o) => o.getWorldPosition(new T.Vector3());
-    return { wedge: w(this.wedgeBtn.hit), reset: w(this.resetBtn.hit), bin: w(this.bin), binR: LAYOUT.bin.r, binH: LAYOUT.bin.h, tray: w(this.tray), trayW: LAYOUT.tray.w, trayD: LAYOUT.tray.d };
+    const binHit = this.binHit || this.bin;
+    return { wedge: w(this.wedgeBtn.hit), reset: w(this.resetBtn.hit), bin: w(binHit), binR: this.binR || LAYOUT.bin.r, binH: this.binH || LAYOUT.bin.h, tray: w(this.tray), trayW: this.traySize.w, trayD: this.traySize.d };
   }
 
   planetMap(look) { return this.planetTex[look] || (this.planetTex[look] = this.tex(planetCanvas(look, this.texSize))); }
   marbleMesh(body, own = false) {
-    const T = this.T, spec = marbleSpec(body), g = new T.Group(); g.name = spec.node;
+    const T = this.T, spec = marbleSpec(body), shipped = this.shipped[body];
+    if (shipped) {
+      const g = new T.Group(); g.name = spec.node; g.add(cloneWithMaterials(shipped));
+      hideColliders(g); g.userData.mats = collectMaterials(g); g.userData.shipped = true;
+      if (own) for (const mt of g.userData.mats) { mt.transparent = true; mt.depthWrite = mt.depthWrite && mt.name !== "saturn_ring"; }
+      return g;
+    }
+    const g = new T.Group(); g.name = spec.node;
     const mat = new T.MeshStandardMaterial({ map: this.planetMap(spec.look), roughness: body === "earth" || body === "neptune" ? 0.55 : 0.85, metalness: 0, transparent: own, emissive: 0x0a0f22, emissiveIntensity: 0.6 });
     const ball = new T.Mesh(new T.SphereGeometry(spec.radius, this.low ? 20 : 32, this.low ? 14 : 22), mat); g.add(ball); g.userData.mats = [mat];
     if (body === "saturn") {
@@ -263,7 +312,8 @@ export class WellView {
     g.setAttribute("aA", new T.BufferAttribute(this.wA, 1).setUsage(T.DynamicDrawUsage));
     g.setDrawRange(0, 0); this.wG = g;
     this.wMat = new T.ShaderMaterial({ vertexShader: WEDGE_VS, fragmentShader: WEDGE_FS, transparent: true, depthWrite: false, depthTest: true, side: T.DoubleSide,
-      uniforms: { ...this.U, uNow: { value: 0 }, uLife: { value: WEDGE.life }, uLift: { value: WEDGE.lift } } });
+      blending: T.AdditiveBlending,
+      uniforms: { ...this.U, uNow: { value: 0 }, uLife: { value: 1 }, uLift: { value: WEDGE.lift } } });
     this.wMesh = new T.Mesh(g, this.wMat); this.wMesh.frustumCulled = false; this.wMesh.renderOrder = 4; this.sheetG.add(this.wMesh);
     this.cA = new T.Color(LOOK.wedgeLight); this.cB = new T.Color(LOOK.wedgeDark); this.cEdge = new T.Color(LOOK.wedgeEdge);
   }
@@ -304,20 +354,24 @@ export class WellView {
   }
 
   /** Per frame. held: { marbleId: Vector3 world position } for marbles in a hand; sunLift: metres the held sun is pushed. */
-  update(dt, { held = {}, sunLift = 0, wide = false } = {}) {
+  update(dt, { held = {}, sunLift = 0, wide = false, camera = null } = {}) {
     const T = this.T, S = this.S; this.time += S.paused ? 0 : dt;
     this.U.uDepth.value = S.depth; this.U.uCore.value = sunRadius(S); this.sheetMat.uniforms.uTime.value = this.time;
     this.setActiveSun(S.sun.id);
     const sr = sunRadius(S); this.sunG.position.set(0, SHEET.rimY - S.depth + sr + sunLift, 0);
     const pulse = this.calm ? 1 : 1 + 0.03 * Math.sin(this.time * 2.1);
-    this.activeSun.userData.glow.scale.setScalar(sr * 4.2 * pulse * (0.85 + 0.15 * S.sun.nudge)); this.activeSun.userData.core.material.uniforms.uTime.value = this.time;
-    this.activeSun.userData.core.scale.setScalar(0.94 + 0.06 * S.sun.nudge);
-    this.sunLight.intensity = 1.4 + 0.5 * S.sun.nudge; this.sunLabel.position.set(0, sr + 0.045, 0);
+    const core = this.activeSun.userData.core, glow = this.activeSun.userData.glow;
+    if (glow && glow.scale && !this.activeSun.userData.shipped) glow.scale.setScalar(sr * 4.2 * pulse * (0.85 + 0.15 * S.sun.nudge));
+    if (core && core.material && core.material.uniforms && core.material.uniforms.uTime) core.material.uniforms.uTime.value = this.time;
+    if (core && !this.activeSun.userData.shipped) core.scale.setScalar(0.94 + 0.06 * S.sun.nudge);
+    forceUniformScale(this.activeSun);
+    if (this.activeSun.userData.face) this.orientSunFace(this.activeSun.userData.face, camera);
+    this.sunLight.intensity = 1.4 + 0.5 * S.sun.nudge; this.sunLabel.position.set(0, sr + LABEL_GAP, 0);
     // marbles
     const seen = new Set();
     for (const m of S.marbles) {
       seen.add(m.id); let g = this.marbleMeshes.get(m.id);
-      if (!g) { g = this.marbleMesh(m.body, true); const spec = marbleSpec(m.body); const lab = this.label(BODY_NAMES[m.body], 0.022); lab.position.y = spec.radius + 0.008; g.add(lab); g.userData.label = lab; this.pick(g, { marble: m.id }); this.sheetG.add(g); this.marbleMeshes.set(m.id, g); g.userData.dropY = 0; }
+      if (!g) { g = this.marbleMesh(m.body, true); const lab = this.label(BODY_NAMES[m.body], 0.022); lab.position.y = m.radius + LABEL_GAP; g.add(lab); g.userData.label = lab; this.pick(g, { marble: m.id }); this.sheetG.add(g); this.marbleMeshes.set(m.id, g); g.userData.dropY = 0; }
       const hp = held[m.id];
       if (hp) { const local = this.sheetG.worldToLocal(hp.clone()); g.position.copy(local); g.userData.dropY = local.y - (sheetHeight(S, m.x, m.z) + m.radius); }
       else {
@@ -347,13 +401,135 @@ export class WellView {
     }
     for (const [id, tm] of this.trailMeshes) if (!tseen.has(id)) { this.sheetG.remove(tm.mesh); tm.dispose(); this.trailMeshes.delete(id); }
     this.syncWedges();
-    // buttons
-    for (const b of [this.wedgeBtn, this.resetBtn]) { b.press = Math.max(0, b.press - dt * 5); b.cap.position.y = 0.032 - 0.012 * b.press; }
-    this.wedgeBtn.capMat.emissiveIntensity = S.wedgesOn ? 1.3 : 0.2;
-    for (const s of Object.values(this.standSuns)) s.userData.core.material.uniforms.uTime.value = this.time;
+    // buttons: placeholder caps sink; shipped buttons travel toward their travel empty
+    for (const b of [this.wedgeBtn, this.resetBtn]) {
+      b.press = Math.max(0, b.press - dt * 5);
+      if (b.button && b.rest && b.travel) b.button.position.lerpVectors(b.rest, b.travel, b.press);
+      else if (b.cap) b.cap.position.y = 0.032 - 0.012 * b.press;
+      if (b.glowMats) for (const m of b.glowMats) m.emissiveIntensity = (b === this.wedgeBtn && S.wedgesOn) ? 1.3 : (b === this.wedgeBtn ? 0.2 : m.userData._baseEi || 0.2);
+    }
+    if (this.wedgeBtn.capMat) this.wedgeBtn.capMat.emissiveIntensity = S.wedgesOn ? 1.3 : 0.2;
+    for (const s of Object.values(this.standSuns)) {
+      forceUniformScale(s);
+      if (s.userData.face) this.orientSunFace(s.userData.face, camera);
+      const c = s.userData.core;
+      if (c && c.material && c.material.uniforms && c.material.uniforms.uTime) c.material.uniforms.uTime.value = this.time;
+    }
   }
-  pressButton(key) { const b = key === "reset" ? this.resetBtn : this.wedgeBtn; b.press = 1; }
+  pressButton(key) { const b = key === "reset" ? this.resetBtn : this.wedgeBtn; if (b) b.press = 1; }
+
+  under(obj, roots) { while (obj) { if (roots.has(obj)) return true; obj = obj.parent; } return false; }
+
+  /** Load Angelo's SHIPPED meshopt GLBs and swap them for the procedural furniture, suns and tray marbles. */
+  async loadShipped() {
+    const T = this.T, keys = ["pluto","moon","mercury","mars","earth","neptune","saturn","jupiter",
+      "sun_light","sun_medium","sun_heavy","sun_stand","tray","side_pedestal","catch_bin","reset_control","glow_toggle"];
+    const loaded = {};
+    await Promise.all(keys.map(async (k) => { loaded[k] = await instanceModel(T, k); }));
+    this.shipped = loaded;
+    const furn = ["side_pedestal","sun_stand","tray","glow_toggle","reset_control","catch_bin"];
+    if (furn.every((k) => loaded[k])) this.replaceFurniture(loaded);
+    if (SUN_ORDER.every((id) => loaded[SUNS[id].node])) this.replaceSuns();
+    this.assetsReady = true;
+  }
+
+  replaceFurniture(M) {
+    const T = this.T, drop = new Set([this.standG, this.pedG].filter(Boolean));
+    this.pickables = this.pickables.filter((o) => !this.under(o, drop));
+    if (this.standG) this.root.remove(this.standG);
+    if (this.pedG) this.root.remove(this.pedG);
+
+    const ped = M.side_pedestal; ped.name = "side_pedestal";
+    ped.position.set(SHIPPED_LAYOUT.pedestal.x, 0, SHIPPED_LAYOUT.pedestal.z);
+    this.root.add(ped); this.pedG = ped;
+
+    const stand = M.sun_stand; stand.name = "sun_stand";
+    attachToSlot(ped, "pedestal_slot_sun_stand", stand);
+    this.standG = stand; this.standSuns = {}; this.standSlots = {};
+
+    const tray = M.tray; tray.name = "tray";
+    attachToSlot(ped, "pedestal_slot_tray", tray);
+    this.tray = tray; this.trayMarbles = {}; this.traySlots = {};
+    this.pick(tray, { tray: true });
+    for (const spec of MARBLES) {
+      const slot = findByName(tray, spec.slot);
+      if (!slot) continue;
+      this.traySlots[spec.body] = slot;
+      const m = this.marbleMesh(spec.body); m.position.set(0, 0, 0);
+      slot.add(this.pick(m, { trayBody: spec.body })); this.trayMarbles[spec.body] = m;
+      const lab = this.label(spec.name, 0.019);
+      lab.position.set(0, this.marbleRadius(spec.body) + LABEL_GAP + (MARBLES.indexOf(spec) % 2 ? 0.02 : 0), 0);
+      slot.add(lab);
+    }
+    const box = new T.Box3().setFromObject(tray);
+    this.traySize = { w: Math.max(0.5, box.max.x - box.min.x), d: Math.max(0.15, box.max.z - box.min.z) };
+
+    this.wedgeBtn = this.bindButton(M.glow_toggle, "glow_toggle", "glow_button", "glow_travel", "hit_glow", "wedges");
+    attachToSlot(ped, "pedestal_slot_glow_toggle", this.wedgeBtn.grp);
+    this.resetBtn = this.bindButton(M.reset_control, "reset_control", "reset_button", "reset_travel", "hit_reset", "reset");
+    attachToSlot(ped, "pedestal_slot_reset_control", this.resetBtn.grp);
+
+    const bin = M.catch_bin; bin.name = "catch_bin";
+    attachToSlot(ped, "pedestal_slot_catch_bin", bin);
+    this.bin = bin; this.binHit = findByName(bin, "hit_bin") || bin;
+    this.binR = SHIPPED_LAYOUT.binR; this.binH = SHIPPED_LAYOUT.binH;
+    this.pick(bin, { bin: true });
+  }
+
+  marbleRadius(body) {
+    const spec = marbleSpec(body);
+    return (this.shipped[body] && SHIPPED_RADIUS[body]) || spec.radius;
+  }
+
+  bindButton(root, rootName, buttonName, travelName, hitName, pickKey) {
+    const T = this.T;
+    root.name = rootName;
+    const button = findByName(root, buttonName);
+    const travel = findByName(root, travelName);
+    const hit = findByName(root, hitName) || root;
+    const rest = button ? button.position.clone() : new T.Vector3();
+    const dest = travel ? travel.position.clone() : rest.clone();
+    const glowMats = [];
+    root.traverse((o) => {
+      if (!o.isMesh || !o.visible) return;
+      this.pick(o, { button: pickKey });
+      const list = [].concat(o.material || []);
+      for (const m of list) {
+        if (!m) continue;
+        const em = m.emissive;
+        const lit = /glow/i.test(m.name || o.name || "") || (em && (em.r || em.g || em.b));
+        if (lit) { m.userData = m.userData || {}; m.userData._baseEi = m.emissiveIntensity || 0.2; glowMats.push(m); }
+      }
+    });
+    return { grp: root, button, rest, travel: dest, hit, press: 0, glowMats };
+  }
+
+  replaceSuns() {
+    // rebuild stand suns in stand_slot_* empties, origin at the sphere centre, uniform scale
+    if (this.standSuns) {
+      const drop = new Set(Object.values(this.standSuns));
+      this.pickables = this.pickables.filter((o) => !this.under(o, drop));
+      for (const s of drop) if (s.parent) s.parent.remove(s);
+    }
+    this.standSuns = {}; this.standSlots = this.standSlots || {};
+    for (const id of SUN_ORDER) {
+      const s = SUNS[id];
+      const slot = findByName(this.standG, s.slot) || this.standSlots[id];
+      if (!slot) continue;
+      this.standSlots[id] = slot;
+      // a fresh instance (this.shipped[node] was already used or will be cloned again)
+      const sun = this.sunMesh(id);
+      sun.position.set(0, 0, 0);
+      forceUniformScale(sun);
+      slot.add(this.pick(sun, { standSun: id }));
+      const lab = this.label(s.name, 0.026); lab.position.set(0, s.radius + LABEL_GAP, 0); sun.add(lab);
+      this.standSuns[id] = sun;
+      sun.visible = id !== this.S.sun.id;
+    }
+    this.setActiveSun(this.S.sun.id, true);
+  }
 }
+
 
 function glyph(draw) { const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d"); draw(g); return c; }
 /** A fan of three wedges from a dot: the glow-wedge icon (no text). */

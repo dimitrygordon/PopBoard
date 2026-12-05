@@ -145,13 +145,17 @@ test("sun swap and squeeze change GM for live orbits; the well deepens with mass
   assert.equal(MARBLE_ORDER.length, 8);
 });
 
-test("wedges: one fan per fixed slice of time per marble, alternating, and they clear when switched off", () => {
+test("wedges: eight equal-time slices of one period, and they fade when switched off", () => {
   const S = P.createSim(); P.setWedges(S, true);
   const m = P.spawnHeld(S, "mars", 0.3, 0); P.release(S, m.id, 0, 1); m.vx = 0; m.vz = Math.sqrt(P.gm(S) / 0.3);
-  for (let i = 0; i < 72 * 2; i++) P.step(S, 1 / 72);
-  const ws = S.wedges.filter((w) => w.marble === m.id); assert.ok(ws.length >= 3 && ws.length <= 5, "wedges " + ws.length);
-  for (let i = 1; i < ws.length; i++) assert.equal(ws[i].k, ws[i - 1].k + 1);
-  P.setWedges(S, false); assert.equal(S.wedges.length, 0);
+  P.step(S, 1 / 72);
+  const ws = S.wedges.filter((w) => w.marble === m.id && w.retireT == null);
+  assert.equal(ws.length, 8, "wedges " + ws.length);
+  assert.deepEqual(ws.map((w) => w.k).sort((a, b) => a - b), [0, 1, 2, 3, 4, 5, 6, 7]);
+  P.setWedges(S, false);
+  assert.ok(S.wedges.every((w) => w.retireT != null), "toggle off retires the pie");
+  for (let i = 0; i < Math.ceil(WEDGE.clear * 72) + 4; i++) P.step(S, 1 / 72);
+  assert.equal(S.wedges.length, 0, "fans are gone after the clear time");
 });
 
 test("wedges follow only the most recently thrown or grabbed marble; earlier fans fade in about 0.3 s", () => {
@@ -161,7 +165,7 @@ test("wedges follow only the most recently thrown or grabbed marble; earlier fan
   };
   const a = circ("mars", 0.3);
   for (let i = 0; i < 72 * 2; i++) P.step(S, 1 / 72);
-  assert.ok(S.wedges.filter((w) => w.marble === a.id && w.retireT == null).length >= 3);
+  assert.equal(S.wedges.filter((w) => w.marble === a.id && w.retireT == null).length, 8);
   const b = circ("earth", 0.45);
   assert.equal(S.wedgeFocus, b.id);
   assert.ok(S.wedges.filter((w) => w.marble === a.id).every((w) => w.retireT != null));
@@ -189,7 +193,10 @@ test("wedges follow only the most recently thrown or grabbed marble; earlier fan
   const frozen = P.wedgeAlpha(S, retiring);
   P.setPaused(S, true); P.step(S, 0.2); assert.equal(P.wedgeAlpha(S, retiring), frozen);
   P.setPaused(S, false);
-  P.setWedges(S, false); assert.equal(S.wedges.length, 0);
+  P.setWedges(S, false);
+  assert.ok(S.wedges.every((w) => w.retireT != null), "toggle off retires the pie");
+  for (let i = 0; i < Math.ceil(WEDGE.clear * 72) + 4; i++) P.step(S, 1 / 72);
+  assert.equal(S.wedges.length, 0, "fans are gone after the clear time");
 });
 
 test("dropping the sun from 1.6x to 0.6x unbinds a circle: no chime and no NaN", () => {

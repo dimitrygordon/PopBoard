@@ -1,7 +1,7 @@
 // Gravity Well Sandbox VR: the physics. Exact inverse-square central gravity in the sheet plane, sun fixed at the
 // origin, no marble-marble forces. Fixed-step kick-drift-kick leapfrog at PHYS.hz, subdivided only close to the sun.
 // No DOM and no WebGL here, so node tests run the same code the headset runs. Equations: PHYSICS.md.
-import { PHYS, THROW, SHEET, SUNS, NUDGE, LIMITS, CHIME, WEDGE, TRAIL, DEFAULT_SUN, MARBLE_ORDER, marbleSpec } from "./gw-config.js";
+import { PHYS, THROW, SHEET, SUNS, NUDGE, LIMITS, CHIME, WEDGE, TRAIL, DEFAULT_SUN, MARBLE_ORDER, marbleSpec, SHIPPED, SHIPPED_RADIUS } from "./gw-config.js";
 
 const TAU = Math.PI * 2;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -100,7 +100,7 @@ export const sheetHeight = (S, x, z) => SHEET.rimY - S.depth * wellShape(Math.hy
 
 export function createSim({ sun = DEFAULT_SUN } = {}) {
   const S = { t: 0, acc: 0, paused: false, sun: { id: SUNS[sun] ? sun : DEFAULT_SUN, nudge: 1 }, depth: 0,
-    marbles: [], trails: [], wedges: [], wedgesOn: false, wedgeFocus: 0, nextId: 1, events: [], spawnCursor: 0, swaps: 0 };
+    marbles: [], trails: [], wedges: [], wedgesOn: false, wedgeFocus: 0, wedgeKey: "", nextId: 1, events: [], spawnCursor: 0, swaps: 0 };
   S.depth = targetDepth(S);
   return S;
 }
@@ -112,7 +112,7 @@ function startFade(S, m, kind) { if (m.fade) return; m.fade = 1e-6; m.fadeKind =
 /** Law 2: fans belong only to the most recently thrown or grabbed marble. Earlier fans fade out in WEDGE.clear seconds. */
 export function setWedgeFocus(S, id) {
   for (const w of S.wedges) if (w.retireT == null) w.retireT = S.t;
-  S.wedgeFocus = id || 0;
+  S.wedgeFocus = id || 0; S.wedgeKey = "";
 }
 
 /** A new marble, held (in a hand, on the pointer). Enforces the cap: the oldest live marble fades. */
@@ -120,7 +120,8 @@ export function spawnHeld(S, body, x, z) {
   const spec = marbleSpec(body); if (!spec) return null;
   const live = liveMarbles(S).sort((a, b) => a.born - b.born);
   while (live.length >= LIMITS.maxActive) startFade(S, live.shift(), "cap");
-  const m = { id: S.nextId++, body, radius: spec.radius, x, z, vx: 0, vz: 0, held: true, born: S.t, fade: 0, fadeKind: "", theta: Math.atan2(z, x), lapAcc: 0, laps: 0, trail: 0, flightT0: S.t, nextSample: 0 };
+  const radius = (SHIPPED.includes(body) && SHIPPED_RADIUS[body]) || spec.radius;
+  const m = { id: S.nextId++, body, radius, x, z, vx: 0, vz: 0, held: true, born: S.t, fade: 0, fadeKind: "", theta: Math.atan2(z, x), lapAcc: 0, laps: 0, trail: 0, flightT0: S.t, nextSample: 0 };
   S.marbles.push(m); setWedgeFocus(S, m.id); return m;
 }
 /** The next body for a flat drag that starts on empty sheet. Cycles through the set, smallest first. */
@@ -146,23 +147,19 @@ export function removeMarble(S, id, kind = "bin") { const m = marbleById(S, id);
 export function setSun(S, id) { if (!SUNS[id] || (S.sun.id === id && S.sun.nudge === 1)) return false; S.sun.id = id; S.sun.nudge = 1; S.swaps++; return true; }
 /** Grab-and-squeeze: nudge the active sun's mass by a fraction of its base (clamped to NUDGE.min..max). */
 export function nudgeSun(S, delta) { const n = clamp(S.sun.nudge + delta, NUDGE.min, NUDGE.max); const ch = n !== S.sun.nudge; S.sun.nudge = n; return ch; }
-export function setWedges(S, on) { S.wedgesOn = !!on; if (!on) S.wedges.length = 0; return S.wedgesOn; }
+export function setWedges(S, on) {
+  S.wedgesOn = !!on;
+  if (!on) { for (const w of S.wedges) if (w.retireT == null) w.retireT = S.t; S.wedgeKey = ""; }
+  else { S.wedgeKey = ""; syncEqualTimeWedges(S); }
+  return S.wedgesOn;
+}
 export function setPaused(S, p) { S.paused = !!p; return S.paused; }
 /** Clear everything: every marble, trail and wedge goes, and the medium sun returns at its base mass. */
-export function resetAll(S) { for (const m of S.marbles) if (!m.fade) startFade(S, m, "reset"); for (const t of S.trails) t.done = true; S.wedges.length = 0; S.wedgeFocus = 0; setSun(S, DEFAULT_SUN); S.sun.nudge = 1; return true; }
+export function resetAll(S) { for (const m of S.marbles) if (!m.fade) startFade(S, m, "reset"); for (const t of S.trails) t.done = true; S.wedges.length = 0; S.wedgeFocus = 0; S.wedgeKey = ""; setSun(S, DEFAULT_SUN); S.sun.nudge = 1; return true; }
 
 function sample(S, m) {
   const tr = S.trails.find((t) => t.id === m.trail);
   if (tr) { tr.pts.push({ x: m.x, z: m.z, t: S.t }); if (tr.pts.length > TRAIL.maxPoints) tr.pts.splice(0, tr.pts.length - TRAIL.maxPoints); }
-  if (S.wedgesOn && m.id === S.wedgeFocus) {
-    const k = Math.floor((S.t - m.flightT0) / WEDGE.every + 1e-9);
-    let w = S.wedges.findLast((q) => q.marble === m.id && q.retireT == null) || null;
-    if (!w || w.k !== k) {
-      const prev = w; w = { marble: m.id, body: m.body, k, t0: S.t, pts: prev ? [prev.pts[prev.pts.length - 1]] : [] }; S.wedges.push(w);
-      let n = 0; for (let i = S.wedges.length - 1; i >= 0; i--) if (S.wedges[i].marble === m.id && S.wedges[i].retireT == null && ++n > WEDGE.maxPerMarble) S.wedges.splice(i, 1);
-    }
-    w.pts.push({ x: m.x, z: m.z });
-  }
 }
 
 function substep(S, h) {
@@ -194,6 +191,7 @@ export function step(S, dt) {
   while (S.acc >= h) { S.acc -= h; S.t += h; substep(S, h); n++; }
   for (const m of S.marbles) if (m.fade && !m.gone) { m.fade += dt / (m.fadeKind === "sun" ? LIMITS.sunSwallow : LIMITS.fadeOut); if (m.fade >= 1) m.gone = true; }
   easeTrails(S, dt);
+  syncEqualTimeWedges(S);
   S.wedges = S.wedges.filter((w) => wedgeAlpha(S, w) > 0);
   S.marbles = S.marbles.filter((m) => !m.gone);
   return n;
@@ -232,7 +230,63 @@ export function trailAlpha(now, t, life) {
   return clamp((life - age) / fade, 0, 1);
 }
 export function wedgeAlpha(S, w) {
-  let a = clamp(1 - (S.t - w.t0) / WEDGE.life, 0, 1);
-  if (w.retireT != null) a *= clamp(1 - (S.t - w.retireT) / WEDGE.clear, 0, 1);
-  return a;
+  if (w.retireT != null) return clamp(1 - (S.t - w.retireT) / WEDGE.clear, 0, 1);
+  return 1;
 }
+
+/** Position on a bound Kepler ellipse at time t after periapsis (planar, Y-up sheet). */
+export function keplerPosition(el, tFromPeri) {
+  if (!(el.period > 0) || !Number.isFinite(el.period) || !(el.a > 0)) return null;
+  const n = TAU / el.period;
+  let M = n * tFromPeri;
+  M = ((M % TAU) + TAU) % TAU;
+  let E = el.e < 0.8 ? M : Math.PI;
+  for (let i = 0; i < 20; i++) {
+    const dE = (E - el.e * Math.sin(E) - M) / (1 - el.e * Math.cos(E) || 1e-12);
+    E -= dE;
+    if (Math.abs(dE) < 1e-12) break;
+  }
+  const r = el.a * (1 - el.e * Math.cos(E));
+  const nu = Math.atan2(Math.sqrt(Math.max(0, 1 - el.e * el.e)) * Math.sin(E), Math.cos(E) - el.e);
+  const ang = el.omega + nu;
+  return { x: r * Math.cos(ang), z: r * Math.sin(ang) };
+}
+
+/** Eight (or count) equal-time fans of one period, locked to periapsis. Null when the orbit is unbound. */
+export function equalTimeWedges(b, GM, count = WEDGE.count, samples = WEDGE.samples) {
+  const el = elements(b, GM);
+  if (!(el.E < 0) || !Number.isFinite(el.period) || !(el.period > 0) || !(el.a > 0)) return null;
+  const out = [];
+  const dt = el.period / count;
+  for (let k = 0; k < count; k++) {
+    const pts = [];
+    for (let i = 0; i <= samples; i++) {
+      const p = keplerPosition(el, (k + i / samples) * dt);
+      if (p) pts.push(p);
+    }
+    if (pts.length >= 2) out.push({ k, pts });
+  }
+  return out.length ? { el, wedges: out } : null;
+}
+
+function orbitKey(m, GM) {
+  const el = elements(m, GM);
+  if (!(el.E < 0) || !Number.isFinite(el.a) || !(el.a > 0)) return "unbound:" + m.id;
+  return [m.id, el.a.toFixed(4), el.e.toFixed(3), el.omega.toFixed(3), GM.toFixed(5)].join("|");
+}
+
+/** Rebuild the focus marble's eight-slice pie when the orbit (or mass) changes. Unbound flights get no closed pie. */
+export function syncEqualTimeWedges(S) {
+  if (!S.wedgesOn) return;
+  const m = marbleById(S, S.wedgeFocus);
+  if (!m || m.held || m.fade || m.gone) return;
+  const key = orbitKey(m, gm(S));
+  if (key === S.wedgeKey) return;
+  for (const w of S.wedges) if (w.retireT == null) w.retireT = S.t;
+  S.wedgeKey = key;
+  if (key.startsWith("unbound:")) return;
+  const built = equalTimeWedges(m, gm(S));
+  if (!built) return;
+  for (const w of built.wedges) S.wedges.push({ marble: m.id, body: m.body, k: w.k, t0: S.t, pts: w.pts, retireT: null });
+}
+

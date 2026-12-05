@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { parseState, serializeState, DEFAULTS } from "../public/gravity-well/gw-state.js";
 import { studentStrings, auditStrings, BODY_NAMES, SUN_NAMES, UI } from "../public/gravity-well/gw-strings.js";
-import { SHEET, SUNS, SUN_ORDER, MARBLES, MARBLE_ORDER, LIMITS, LAYOUT, SHIPPED, ASSET_FILES, TRAIL_TINT, trailTint, WEDGE } from "../public/gravity-well/gw-config.js";
+import { SHEET, SUNS, SUN_ORDER, MARBLES, MARBLE_ORDER, LIMITS, LAYOUT, SHIPPED, ASSET_FILES, TRAIL_TINT, trailTint, WEDGE, LABEL_GAP, SHIPPED_RADIUS } from "../public/gravity-well/gw-config.js";
 import * as P from "../public/gravity-well/gw-physics.js";
 
 const pub = new URL("../public/", import.meta.url);
@@ -32,7 +32,7 @@ test("page loads the sandbox with one cache-bust version; the Study library list
 
 test("pure sandbox: every student-facing string has no digits, no questions, no task copy", () => {
   assert.deepEqual(auditStrings(studentStrings()), []);
-  const page = read("study-gravity-well.html").replace(/<head>[\s\S]*<\/head>/, "").replace(/<svg[\s\S]*?<\/svg>/g, "");
+  const page = read("study-gravity-well.html").replace(/<head>[\s\S]*<\/head>/, "").replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<p id="gwCredits"[\s\S]*?<\/p>/, "");
   const visible = [...page.matchAll(/>([^<>]+)</g)].map((m) => m[1].trim()).filter(Boolean);
   const attrs = [...page.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(auditStrings([...visible, ...attrs]), []);
@@ -77,7 +77,17 @@ test("asset contract: sheet, suns, marbles and props match what Angelo was sent"
   assert.ok(LAYOUT.tray.w >= 0.5 - 1e-9 && LAYOUT.tray.d === 0.15, "50 x 15 cm tray for 8 slots");
   assert.ok(LAYOUT.tray.w / MARBLES.length > MARBLES[MARBLES.length - 1].radius * 2, "Jupiter fits its slot");
   assert.equal(LAYOUT.pedestal.topY, 0.95); assert.equal(LAYOUT.stand.topY, 0.95);
-  assert.deepEqual(SHIPPED, [], "placeholders until Angelo delivers"); for (const f of Object.values(ASSET_FILES)) assert.match(f, /_meshopt\.glb$/);
+  assert.ok(SHIPPED.length > 0, "Angelo's meshopt set is shipped");
+  for (const k of SHIPPED) {
+    assert.ok(ASSET_FILES[k], "ASSET_FILES has " + k);
+    assert.match(ASSET_FILES[k], /_meshopt\.glb$/);
+    const rel = "gravity-well/models/" + ASSET_FILES[k];
+    assert.ok(existsSync(new URL(rel, pub)), rel);
+  }
+  for (const f of Object.values(ASSET_FILES)) assert.match(f, /_meshopt\.glb$/);
+  assert.ok(SHIPPED.includes("glow_toggle") && ASSET_FILES.glow_toggle === "glow_toggle_meshopt.glb");
+  assert.ok(!Object.keys(ASSET_FILES).includes("wedge_button"));
+  assert.ok(!Object.keys(ASSET_FILES).includes("marbles"));
   const doc = read("gravity-well/asset_formats.md");
   for (const k of ["sun_light", "sun_medium", "sun_heavy", "stand_slot_light", "stand_slot_medium", "stand_slot_heavy", "red_dwarf", "yellow_star", "white_star", "White Star", "collider_sphere", "hit_wedge_button", "hit_reset", "catch_bin", "150k", "12 MB", "400 KB", "600 KB", "No baked text"]) assert.ok(doc.includes(k), "asset_formats.md mentions " + k);
   for (const m of MARBLES) { assert.ok(doc.includes("marble_" + m.body) && doc.includes("slot_" + m.body), m.body); assert.ok(doc.includes(m.name)); }
@@ -108,4 +118,71 @@ test("pause mutes the chimes; audio waits for a gesture; Law 2 and Law 3 are wir
   const tints = { pluto: 0x4c6fff, moon: 0xf2e8d0, mercury: 0xe36aa5, mars: 0xd55e00, earth: 0x00c2d7, neptune: 0xc77dff, saturn: 0xf0e442, jupiter: 0xe69f00 };
   assert.deepEqual({ ...TRAIL_TINT }, tints);
   for (const b of MARBLE_ORDER) assert.equal(trailTint(b), tints[b]);
+});
+
+test("credits are on the page and in models/CREDITS.md", () => {
+  const page = read("study-gravity-well.html");
+  assert.match(page, /id="gwCredits"/);
+  assert.match(page, /Solar System Scope/);
+  assert.match(page, /gravity-well\/models\/CREDITS\.md/);
+  const cred = read("gravity-well/models/CREDITS.md");
+  assert.match(cred, /Solar System Scope/);
+  assert.match(cred, /CC BY 4.0/);
+  assert.match(cred, /INOVE/);
+  assert.ok(existsSync(new URL("gravity-well/models/credits.json", pub)));
+});
+
+test("shipped models are meshopt only, under the texture budget, and have no heavy PNGs", () => {
+  const dir = new URL("gravity-well/models/", pub);
+  const files = readdirSync(dir);
+  assert.equal(files.filter((f) => f.endsWith(".png")).length, 0, "no PNGs in models/");
+  assert.equal(files.filter((f) => f.endsWith(".glb") && !f.endsWith("_meshopt.glb")).length, 0, "no source GLBs");
+  let bytes = 0;
+  for (const f of files) if (f.endsWith(".glb")) bytes += statSync(new URL(f, dir)).size;
+  assert.ok(bytes < 12 * 1024 * 1024, "packed models under 12 MB, got " + bytes);
+  const assets = read("gravity-well/gw-assets.js");
+  assert.match(assets, /GLTFLoader/);
+  assert.match(assets, /meshopt_decoder\.mjs/);
+  assert.doesNotMatch(assets, /from "https?:/);
+  assert.match(read("gravity-well/gw-scene.js"), /loadShipped/);
+  assert.match(read("gravity-well/gw-scene.js"), /forceUniformScale/);
+  assert.match(read("gravity-well/gw-scene.js"), /LABEL_GAP/);
+  assert.equal(LABEL_GAP, 0.008);
+});
+
+test("Law 2: eight equal-time Kepler wedges of one period; unbound flights get no pie", () => {
+  assert.equal(WEDGE.count, 8);
+  const S = P.createSim();
+  P.setWedges(S, true);
+  const id = (body, x, z, vx, vz) => { const m = P.spawnHeld(S, body, x, z); P.release(S, m.id, 0, 0); m.vx = vx; m.vz = vz; return m; };
+  const GM = P.gm(S);
+  const r = 0.4, v = Math.sqrt(GM / r);
+  const m = id("earth", r, 0, 0, v);
+  P.step(S, 1 / 60);
+  const live = S.wedges.filter((w) => w.retireT == null);
+  assert.equal(live.length, 8, "eight slices on a bound orbit");
+  assert.ok(live.every((w) => w.marble === m.id));
+  const area = (pts) => {
+    let A = 0; for (let i = 0; i < pts.length - 1; i++) A += pts[i].x * pts[i + 1].z - pts[i + 1].x * pts[i].z;
+    return Math.abs(A) / 2;
+  };
+  const areas = live.sort((a, b) => a.k - b.k).map((w) => area(w.pts));
+  const mean = areas.reduce((s, a) => s + a, 0) / areas.length;
+  for (const a of areas) assert.ok(Math.abs(a - mean) / mean < 0.08, "equal-time slices have equal areas: " + areas);
+  // rebuild when the sun's mass changes
+  const key = S.wedgeKey;
+  P.nudgeSun(S, 0.5);
+  P.step(S, 1 / 60);
+  assert.notEqual(S.wedgeKey, key, "pie rebuilds after a mass nudge");
+  assert.equal(S.wedges.filter((w) => w.retireT == null).length, 8);
+  // unbound: no closed pie
+  const S2 = P.createSim();
+  P.setWedges(S2, true);
+  const esc = Math.sqrt(2 * P.gm(S2) / 0.3) * 1.2;
+  const u = P.spawnHeld(S2, "mars", 0.3, 0); P.release(S2, u.id, 0, 0); u.vx = 0; u.vz = esc;
+  P.step(S2, 1 / 60);
+  assert.equal(S2.wedges.filter((w) => w.retireT == null).length, 0, "unbound flight has no closed 8-slice pie");
+  const built = P.equalTimeWedges({ x: r, z: 0, vx: 0, vz: v }, GM);
+  assert.equal(built.wedges.length, 8);
+  assert.ok(SHIPPED_RADIUS.moon === 0.008 && SHIPPED_RADIUS.earth === 0.015);
 });

@@ -77,12 +77,19 @@ export const TRAIL = Object.freeze({
   maxPoints: 720,              // maxLife * PHYS.trailHz, the buffer at the cap
 });
 /** Glow wedges (Law 2): a fan from the sun to the marble for every fixed slice of time, alternating two tones. */
+export const LABEL_GAP = 0.008;  // m: name labels sit this far above the top of a sphere (suns and marbles share it)
+/** Shipped marble radii from Angelo's extras.radius_m, used for seating when the GLB is in SHIPPED. Contract sizes stay in MARBLES. */
+export const SHIPPED_RADIUS = Object.freeze({
+  pluto: 0.007, moon: 0.008, mercury: 0.009, mars: 0.011,
+  earth: 0.015, neptune: 0.018, saturn: 0.021, jupiter: 0.0275,
+});
+/** Glow wedges (Law 2): eight equal-time slices of one current period T, from the predicted Kepler orbit. */
 export const WEDGE = Object.freeze({
-  every: 0.5, life: 4.5, clear: 0.3, maxPerMarble: 10,
+  count: 8, samples: 16, clear: 0.3, maxPerMarble: 8,
   alphaLight: 0.35,            // fill opacity of the light gold fans
   alphaDark: 0.12,             // fill opacity of the dark gold fans
   edgeWidth: 0.0015,           // m: 1.5 mm brighter line on each radial boundary
-  edgeAlpha: 0.82,             // edge line opacity (before the near-star boost)
+  edgeAlpha: 0.70,             // edge lines twice as bright as the light fill
   lift: 0.003,
 });
 /** Per-body trail colours (Leo). One table; the view must not invent its own tints. */
@@ -112,16 +119,28 @@ export const LAYOUT = Object.freeze({
 /** Placeholder look (Leo owns the palette; see asset_formats.md). */
 export const LOOK = Object.freeze({
   clear: 0x03050f, sheet: 0x0b1840, gridLine: 0x5fb4ff, rim: 0x8fd0ff,
-  wedgeLight: 0xffe199, wedgeDark: 0x9a6418, wedgeEdge: 0xfff4c4,
+  wedgeLight: 0xffd9a0, wedgeDark: 0xffd9a0, wedgeEdge: 0xfff3d6,
   label: "#e8f0ff", labelBg: "rgba(6,10,28,0.62)",
   pedestal: 0x1a2140, stand: 0x1a2140, metal: 0x8a93a8,
 });
 export const trailTint = (body) => TRAIL_TINT[body] ?? TRAIL_TINT.earth;
 
-/** Angelo's delivered GLBs, by asset key. Empty until he drops files: placeholders draw instead, and nothing 404s. */
-export const SHIPPED = Object.freeze([]);
+/** World anchor for Angelo's side_pedestal (1.52 x 0.66 m, origin at the floor centre). Props sit on pedestal_slot_* empties, including the sun stand. */
+export const SHIPPED_LAYOUT = Object.freeze({
+  pedestal: Object.freeze({ x: 1.64, z: -0.80 }),
+  binR: 0.10, binH: 0.15,
+});
+
+/** Angelo's delivered meshopt GLBs, by asset key. A key is fetched only when it is listed here, so nothing 404s. */
+export const SHIPPED = Object.freeze([
+  "pluto", "moon", "mercury", "mars", "earth", "neptune", "saturn", "jupiter",
+  "sun_light", "sun_medium", "sun_heavy", "sun_stand", "tray", "side_pedestal",
+  "catch_bin", "reset_control", "glow_toggle",
+]);
 export const ASSET_FILES = Object.freeze({
+  pluto: "pluto_meshopt.glb", moon: "moon_meshopt.glb", mercury: "mercury_meshopt.glb", mars: "mars_meshopt.glb",
+  earth: "earth_meshopt.glb", neptune: "neptune_meshopt.glb", saturn: "saturn_meshopt.glb", jupiter: "jupiter_meshopt.glb",
   sun_light: "sun_light_meshopt.glb", sun_medium: "sun_medium_meshopt.glb", sun_heavy: "sun_heavy_meshopt.glb",
-  marbles: "marbles_meshopt.glb", tray: "tray_meshopt.glb", stand: "sun_stand_meshopt.glb",
-  wedge_button: "wedge_button_meshopt.glb", reset: "reset_control_meshopt.glb", bin: "catch_bin_meshopt.glb",
+  sun_stand: "sun_stand_meshopt.glb", tray: "tray_meshopt.glb", side_pedestal: "side_pedestal_meshopt.glb",
+  catch_bin: "catch_bin_meshopt.glb", reset_control: "reset_control_meshopt.glb", glow_toggle: "glow_toggle_meshopt.glb",
 });

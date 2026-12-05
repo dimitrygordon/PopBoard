@@ -57,15 +57,40 @@ the key in `SHIPPED` in `gw-config.js`, so a missing file never 404s.
 * The sim ignores marble mass; size and look are the only differences students feel.
 * One `marbles.glb` with eight root nodes, or eight files; either works.
 
-## Props on the side pedestal (player's right, about X 1.12, Z -0.6, top at Y 0.95 m)
+## Props on the side pedestal (player's right, top at Y 0.95 m)
+
+The original contract asked for a 0.58 x 0.70 m pedestal at about X 1.12, Z -0.6, with the sun stand on the left. Angelo
+delivered `side_pedestal` (about 1.52 x 0.66 m, origin at the floor centre) with empties `pedestal_slot_sun_stand`,
+`pedestal_slot_tray`, `pedestal_slot_glow_toggle`, `pedestal_slot_reset_control` and `pedestal_slot_catch_bin`. The
+shipped layout places that bench on the right and seats the sun stand on `pedestal_slot_sun_stand` (a layout change from
+the left-hand stand). Procedural placeholders still use the original split layout if a load fails.
 
 | Node | Size | Notes |
 |---|---|---|
-| `pedestal` | 0.58 x 0.70 m top | holds the four props below |
-| `tray` | about 50 x 15 cm, 3 cm tall | 8 empties `slot_pluto`, `slot_moon`, `slot_mercury`, `slot_mars`, `slot_earth`, `slot_neptune`, `slot_saturn`, `slot_jupiter`, left to right in size order, 6.25 cm apart; `collider_box` |
-| `wedge_button` | about 9 cm cap | a physical push button or lever; fan icon shape modelled or as texture (no text); `hit_wedge_button`; glows when on (code drives emissive) |
-| `reset` | about 9 cm cap | push button or lever with a circular-arrow shape; `hit_reset` |
-| `catch_bin` | about 20 cm across, 12 cm tall | open cup; a marble released over it is deleted; `collider_cylinder` |
+| `side_pedestal` | about 1.52 x 0.66 m, top Y 0.95 | `pedestal_slot_*` empties for the stand, tray, buttons and bin |
+| `tray` | about 50 x 15 cm, 3 cm tall | 8 empties `slot_pluto`, `slot_moon`, `slot_mercury`, `slot_mars`, `slot_earth`, `slot_neptune`, `slot_saturn`, `slot_jupiter`, left to right in size order; `collider_box` |
+| `glow_toggle` (was `wedge_button`) | about 9 cm cap | a physical push button; fan icon, no text; poke point `hit_glow` (was `hit_wedge_button`); nodes `glow_button` and `glow_travel` (8 mm press); glows when on (code drives emissive) |
+| `reset_control` | about 9 cm cap | push button with a circular-arrow shape; `hit_reset`; nodes `reset_button` and `reset_travel` (4 mm press) |
+| `catch_bin` | about 20 cm across | open cup; a marble released over `hit_bin` (the mouth) is deleted; the solid collider is a box of the outer bounds, not a `collider_cylinder` |
+
+
+## As delivered (Angelo), vs the sizes in the table above
+
+The contract diameters stay in `MARBLES`. Shipped extras.radius_m differ for some bodies, and the running sim uses those
+radii for seating when the GLB is in `SHIPPED` (it does not rewrite the contract table or the files):
+
+* Moon 1.7 to 1.6 cm, Mercury 2.0 to 1.8, Mars 2.4 to 2.2, Earth 2.9 to 3.0, Saturn 4.5 to 4.2. Pluto 1.4, Neptune 3.6
+  and Jupiter 5.5 match. Masses match. Sun body ids, radii and play_mass already match (`red_dwarf` / `yellow_star` /
+  `white_star`).
+* Node names on the marble files are `pluto`, `moon`, ... (not `marble_pluto`). Saturn's ring is a child `saturn_ring`;
+  the collider is on the sphere only. Authored ring radii are about 1.11 R inner and 2.27 R outer (contract 1.25 / 2.2).
+* Eight marble files, not one `marbles_meshopt.glb`. The wedge control file is `glow_toggle_meshopt.glb`.
+* `stand_slot_*` empties sit at the seated sun centre; after the sun-stand swap their Y values follow the authored cups
+  (not a single shared deck height).
+* Suns are self-luminous: black base color, with colour, granulation and limb darkening in a 2048 emissive map
+  (`emissiveStrength` 5.0 / 5.5 / 4.5). The bright face is glTF +Z; the running sandbox yaws and pitches each sun mesh
+  toward the camera so the baked limb reads correctly as students walk around, without rotating the collider or the name
+  label. The stand is a stepped block about 0.92 x 0.50 x 0.168 m; slot centres are read from the file empties, not hardcoded.
 
 ## Leo: look and palette
 

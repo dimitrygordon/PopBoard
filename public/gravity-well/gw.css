@@ -26,7 +26,10 @@ html, body { margin: 0; height: 100%; background: var(--gw-bg); color: var(--gw-
 .gw-ib:disabled { opacity: 0.4; cursor: default; }
 body.gw-noui .gw-bar { display: none; }
 /* ?xrsim=1 headset-view preview: nothing on screen but the room */
-body.gw-xrsim .gw-top, body.gw-xrsim .gw-bar, body.gw-xrsim .gw-status { display: none !important; }
+.gw-credits { position: fixed; left: 10px; bottom: calc(8px + var(--pb-safe-bottom, 0px)); margin: 0; z-index: 5; max-width: min(42vw, 22rem); font-size: 11px; line-height: 1.35; color: var(--gw-text-2); }
+.gw-credits a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+body.gw-xrsim .gw-top, body.gw-xrsim .gw-bar, body.gw-xrsim .gw-status, body.gw-xrsim .gw-credits { display: none !important; }
+body.gw-noui .gw-credits { display: none; }
 @media (max-width: 760px) {
   .gw-bar { justify-content: center; gap: 4px; padding: 5px; }
   .gw-group { gap: 2px; }
