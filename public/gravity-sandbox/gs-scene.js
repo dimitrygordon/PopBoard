@@ -31,6 +31,16 @@ export const WORLD_LIGHT = Object.freeze({
 });
 /** Angelo's env NOTES: unit vector toward the sun per world, and Leo's haze (fog) per world. ISS has lamps only. */
 export const SUN_DIR = Object.freeze({ earth: [0.2857, 0.742, -0.6065], moon: [-0.963, 0.242, -0.122], mars: [0.282, 0.407, 0.869], jupiter: [0.78, 0.5592, 0.2808], iss: [0, 1, 0] });   // Earth v1.6 and Jupiter v1.3+ per sky_meta.json
+/** Earth as seen from the Moon (Angelo sky_meta): a fixed direction and 1.9 deg disk. Phase is lit from SUN_DIR.moon, not from the scene lights. */
+export const MOON_EARTH = Object.freeze({ dir: [0.3272, 0.2588, -0.9088], diamDeg: 1.9 });
+/** Phase of Earth as seen from the Moon: angle between the sun and Earth in the lunar sky, and the illuminated fraction.
+ *  Sun near Earth (angle ~ 0) is a thin crescent; sun opposite the viewer (angle ~ 180) is nearly full. fraction = (1 - cos(angle)) / 2. */
+export function moonEarthPhase(sun = SUN_DIR.moon, earth = MOON_EARTH.dir) {
+  const sl = Math.hypot(sun[0], sun[1], sun[2]) || 1, el = Math.hypot(earth[0], earth[1], earth[2]) || 1;
+  const c = Math.min(1, Math.max(-1, (sun[0] * earth[0] + sun[1] * earth[1] + sun[2] * earth[2]) / (sl * el)));
+  const angleDeg = Math.acos(c) * 180 / Math.PI;
+  return { angleDeg, illuminated: (1 - c) / 2 };
+}
 export const HAZE = Object.freeze({ earth: { c: 0xBFD3E8, near: 150, far: 1400, max: 0.8 }, mars: { c: 0xE3C48A, near: 60, far: 900, max: 0.7 }, jupiter: { c: 0xC5B8A0, near: 200, far: 6000, max: 0.9 } });
 /** Shared per-frame uniforms for env materials: the head position (ISS wall fade in XR). */
 export const ENV_UNIFORMS = { uHead: { value: null }, uWallFade: { value: 0 } };
@@ -317,6 +327,20 @@ function earthTexture(THREE) {
   if (!EARTH_TEX) { EARTH_TEX = new THREE.TextureLoader().load(new URL("./art/earth_1k.webp", import.meta.url).href); EARTH_TEX.colorSpace = THREE.SRGBColorSpace; EARTH_TEX.anisotropy = 4; }
   return EARTH_TEX;
 }
+/** One Earth in the lunar sky: fixed at MOON_EARTH.dir, 1.9 deg across, lit only by the Moon sun (phase is not washed out by the fill or the other half). Never moves. */
+export function makeMoonEarth(THREE, dist = 400) {
+  const dir = new THREE.Vector3(...MOON_EARTH.dir).normalize();
+  const r = dist * Math.tan((MOON_EARTH.diamDeg / 2) * Math.PI / 180);
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { map: { value: earthTexture(THREE) }, uSun: { value: new THREE.Vector3(...SUN_DIR.moon).normalize() }, uOpacity: { value: 1 } },
+    vertexShader: "varying vec3 vN; varying vec2 vUv; void main() { vUv = uv; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: "uniform sampler2D map; uniform vec3 uSun; uniform float uOpacity; varying vec3 vN; varying vec2 vUv; void main() { vec3 albedo = texture2D(map, vUv).rgb; float mu = dot(normalize(vN), uSun); float day = smoothstep(-0.04, 0.12, mu); vec3 col = mix(albedo * 0.03, albedo * (0.2 + 0.8 * max(mu, 0.0)), day); gl_FragColor = vec4(col, uOpacity); gl_FragColor = linearToOutputTexel(gl_FragColor); }",
+    fog: false, toneMapped: false, transparent: true, depthWrite: false,
+  });
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 48, 24), mat);
+  m.position.copy(dir.multiplyScalar(dist)); m.name = "moon_earth"; m.frustumCulled = false; m.renderOrder = -9; m.matrixAutoUpdate = true;
+  return m;
+}
 /** The ISS port: Earth's day side scrolling slowly past, with a dark band of space above a soft limb. */
 function windowView(THREE) {
   const [c, g] = canvas2d(512, 512); const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
@@ -341,10 +365,7 @@ function buildWorld(THREE, side, world) {
   if (world === "moon") {
     // Vacuum: black sky, hard sunlight, no daylight stars. Fill is only dim earthshine.
     g.add(halfDome(THREE, side, 0x000000, 0x000000)); g.add(ground(THREE, side, 0x7d7d7b, 0x8c8c89));
-    // Earth from the Moon: about 2 degrees across, a lit sphere with a real day map (sun from the key light, so it shows a phase)
-    const ep = new THREE.Vector3(s * 16, 9, -47); const er = ep.length() * Math.tan(Math.PI / 180);
-    const earth = new THREE.Mesh(new THREE.SphereGeometry(er, 48, 24), new THREE.MeshLambertMaterial({ map: earthTexture(THREE), fog: false }));
-    earth.position.copy(ep); earth.rotation.set(0.4, s * 1.2, 0.2); g.add(earth); g.userData.earth = earth;
+    // Earth in the Moon sky is a single fixed sphere on the view (makeMoonEarth), not a per-half fallback copy.
     for (const [x, y, rr] of [[1.6, -1.2, 0.22], [2.4, -3.0, 0.3], [0.9, -4.6, 0.26]]) { const c = new THREE.Mesh(new THREE.CircleGeometry(rr, 20), lam(THREE, 0x6c6c6a)); c.rotation.x = -Math.PI / 2; c.position.set(s * x, 0.004, y); g.add(c); }
   }
   if (world === "mars") { g.add(halfDome(THREE, side, L.sky, L.horizon)); g.add(ground(THREE, side, 0x9c4b2b, 0xab5a36)); }
@@ -451,6 +472,7 @@ export class SandboxView {
     this.worlds = {}; this.fade = {};
     for (const side of SIDES) { this.worlds[side] = {}; for (const w of WORLD_ORDER) { const g = buildWorld(THREE, side, w); setOpacity(g, w === S.worlds[side] ? 1 : 0); R.add(g); this.worlds[side][w] = g; } this.fade[side] = { from: null, to: S.worlds[side], k: 1 }; }
     this.border = makeBorder(THREE, this.borderStyle); R.add(this.border);
+    this.moonEarth = makeMoonEarth(THREE); R.add(this.moonEarth);
     this.buildTable(); this.buildSwitchers(); this.buildObjects(); this.buildRigs();
     this.upgrade();
   }
@@ -669,6 +691,11 @@ export class SandboxView {
       const iss = this.worlds[side].iss; if (iss.visible && iss.userData.issSky) iss.userData.issSky.rotation.x += dt * (4 * Math.PI / 180) / 60;   // Earth turns past the window, 4 deg per minute
       const wt = iss.userData.winTex;
       if (wt && iss.visible) { wt.userData.acc = (wt.userData.acc || 0) + dt; if (wt.userData.acc > 0.25) { wt.userData.off += (this.calm ? 0.0008 : 0.003) * wt.userData.acc; wt.userData.draw(wt.userData.off); wt.userData.acc = 0; } }
+    }
+    // Earth stays fixed in the Moon sky (no rise, no set, no spin). It only fades with the Moon halves.
+    if (this.moonEarth) {
+      let k = 0; for (const sd of SIDES) { const f = this.fade[sd]; if (f.to === "moon") k = Math.max(k, f.k); if (f.from === "moon") k = Math.max(k, 1 - f.k); }
+      this.moonEarth.visible = k > 0.001; this.moonEarth.material.uniforms.uOpacity.value = k;
     }
     // objects (respawn fade: hidden while away)
     for (const o of S.objects) {

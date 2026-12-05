@@ -21,11 +21,11 @@ export const WORLDS = Object.freeze({
 export const WORLD_ORDER = Object.freeze(["earth", "moon", "mars", "jupiter", "iss"]);
 
 /** Objects: mass m (kg), drag coefficient cd, frontal area a (m^2), contact radius r (m, placeholder collider). */
-// Masses: Angelo relay, Tesla-checked per Angelo; pending Dimitry. Rock 0.4 and hammer 1.32 confirmed by Dimitry; all still provisional.
+// Masses: Angelo relay, Tesla-checked per Angelo; pending Dimitry. Rock 0.5 (granite, Tesla/Leo Dec 4) and hammer 1.32; all still provisional.
 // Hammer 1.32 kg is the Apollo 15 geology hammer, chosen by Dimitry per Angelo's relay (still provisional).
 export const OBJECTS = Object.freeze({
   bowling: Object.freeze({ m: 7.26, cd: 0.50, a: 0.0366, r: 0.108 }),  // 16 lb, 8.5 in ball.
-  rock: Object.freeze({ m: 0.4, cd: 0.45, a: 0.0043, r: 0.037 }),    // fist-sized stone (Angelo relay).
+  rock: Object.freeze({ m: 0.5, cd: 0.45, a: 0.0043, r: 0.037 }),    // granite, fist-sized (Angelo extras mass_kg 0.5, Tesla/Leo Dec 4).
   hammer: Object.freeze({ m: 1.32, cd: 0.80, a: 0.010, r: 0.035 }),    // Apollo 15 geology hammer (Dimitry via Angelo, provisional).
   feather: Object.freeze({ m: 0.00080, cd: 1.2, a: 0.020, r: 0.012 }), // F1: target Earth v_t about 0.7 m/s.
   wrench: Object.freeze({ m: 0.45, cd: 0.80, a: 0.008, r: 0.025 }),    // W1: placeholder crew tool.

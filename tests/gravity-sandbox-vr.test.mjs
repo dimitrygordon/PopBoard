@@ -150,8 +150,11 @@ test("Leo round 2: XR ribbons double width, soft border without a slab, lab ball
 
 test("Angelo env v1: all five worlds shipped with credits, masses from the relay", () => {
   assert.deepEqual([...A.SHIPPED_ENV], WORLD_ORDER); assert.ok(FILES.includes("gravity-sandbox/env/CREDITS.md"));
-  assert.equal(OBJECTS.bowling.m, 7.26); assert.equal(OBJECTS.rock.m, 0.4); assert.equal(OBJECTS.hammer.m, 1.32);
+  assert.equal(OBJECTS.bowling.m, 7.26); assert.equal(OBJECTS.rock.m, 0.5); assert.equal(OBJECTS.hammer.m, 1.32);
   assert.equal(OBJECTS.wrench.m, 0.45); assert.equal(OBJECTS.feather.m, 0.0008); assert.equal(OBJECTS.labball.m, 0.15);
+  const rockEx = glbJson("gravity-sandbox/models/rock_meshopt.glb").nodes.find((n) => n.name === "rock").extras;
+  assert.equal(rockEx.mass_kg, OBJECTS.rock.m, "shipped rock GLB extras agree with gs-config");
+
   assert.match(read("gravity-sandbox/gs-config.js"), /Angelo relay, Tesla-checked per Angelo; pending Dimitry/);
   const scene = read("gravity-sandbox/gs-scene.js"); assert.match(scene, /disposeEnv\(/); assert.match(scene, /toneMapped = false/);
 });
@@ -303,6 +306,13 @@ test("Earth v1.2 sun and haze, Moon PCF soft shadows, ISS seats, rig rests from 
   assert.deepEqual(Smod.SUN_DIR.earth, [0.2857, 0.742, -0.6065], "Earth v1.6 sky_meta sun");
   assert.equal(Smod.HAZE.earth.c, 0xBFD3E8);
   assert.deepEqual(Smod.SUN_DIR.moon, [-0.963, 0.242, -0.122], "Moon sun unchanged");
+  assert.deepEqual(Smod.MOON_EARTH.dir, [0.3272, 0.2588, -0.9088]); assert.equal(Smod.MOON_EARTH.diamDeg, 1.9);
+  const ph = Smod.moonEarthPhase();
+  assert.ok(Math.abs(ph.angleDeg - 98.14) < 0.05, "sun-Earth angle in the lunar sky is about 98 deg");
+  assert.ok(Math.abs(ph.illuminated - 0.571) < 0.005, "Earth is a slightly gibbous disk, not near-full");
+  const moonJs = read("gravity-sandbox/gs-scene.js");
+  assert.match(moonJs, /makeMoonEarth\(/); assert.ok(!/userData\.earth/.test(moonJs), "no per-half rising Earth");
+  assert.ok(!/moonEarth\.(rotation|position)\s*=/.test(moonJs.split("update(dt")[1] || ""), "update does not move Earth");
   assert.match(main, /PCFSoftShadowMap/);
   assert.match(read("gravity-sandbox/gs-scene.js"), /normalBias = 0\.02/);
   assert.match(read("gravity-sandbox/gs-scene.js"), /fitMoonShadowCamera/);
