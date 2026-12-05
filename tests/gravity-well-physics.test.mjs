@@ -6,7 +6,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as P from "../public/gravity-well/gw-physics.js";
-import { PHYS, THROW, SHEET, SUNS, LIMITS, MARBLE_ORDER, CHIME } from "../public/gravity-well/gw-config.js";
+import { PHYS, THROW, SHEET, SUNS, LIMITS, MARBLE_ORDER, CHIME, WEDGE } from "../public/gravity-well/gw-config.js";
 
 const TAU = Math.PI * 2, H = 1 / PHYS.hz;
 const GM = PHYS.gmPerMass * SUNS.medium.playMass, RS = SUNS.medium.radius;
@@ -152,4 +152,74 @@ test("wedges: one fan per fixed slice of time per marble, alternating, and they 
   const ws = S.wedges.filter((w) => w.marble === m.id); assert.ok(ws.length >= 3 && ws.length <= 5, "wedges " + ws.length);
   for (let i = 1; i < ws.length; i++) assert.equal(ws[i].k, ws[i - 1].k + 1);
   P.setWedges(S, false); assert.equal(S.wedges.length, 0);
+});
+
+test("wedges follow only the most recently thrown or grabbed marble; earlier fans fade in about 0.3 s", () => {
+  const S = P.createSim(); P.setWedges(S, true);
+  const circ = (body, r) => {
+    const m = P.spawnHeld(S, body, r, 0); P.release(S, m.id, 0, 1); m.vx = 0; m.vz = Math.sqrt(P.gm(S) / r); return m;
+  };
+  const a = circ("mars", 0.3);
+  for (let i = 0; i < 72 * 2; i++) P.step(S, 1 / 72);
+  assert.ok(S.wedges.filter((w) => w.marble === a.id && w.retireT == null).length >= 3);
+  const b = circ("earth", 0.45);
+  assert.equal(S.wedgeFocus, b.id);
+  assert.ok(S.wedges.filter((w) => w.marble === a.id).every((w) => w.retireT != null));
+  P.step(S, 0.1);
+  const fading = S.wedges.filter((w) => w.marble === a.id);
+  assert.ok(fading.length > 0, "previous fans are still visible during the short fade");
+  for (const w of fading) { const al = P.wedgeAlpha(S, w); assert.ok(al > 0 && al < 1, "fading alpha " + al); }
+  for (let i = 0; i < Math.ceil(WEDGE.clear * 72) + 4; i++) P.step(S, 1 / 72);
+  assert.equal(S.wedges.filter((w) => w.marble === a.id).length, 0, "previous fans are gone after the clear time");
+  for (let i = 0; i < 72; i++) P.step(S, 1 / 72);
+  assert.ok(S.wedges.length > 0 && S.wedges.every((w) => w.marble === b.id), "fresh fans only on the new marble");
+  // grab switches focus and starts the fade; no new fans while the marble is held
+  P.catchMarble(S, a.id);
+  assert.equal(S.wedgeFocus, a.id);
+  P.step(S, 0.05);
+  assert.ok(S.wedges.filter((w) => w.marble === b.id).every((w) => w.retireT != null));
+  assert.equal(S.wedges.filter((w) => w.marble === a.id && w.retireT == null).length, 0);
+  P.release(S, a.id, 0, 1); a.vx = 0; a.vz = Math.sqrt(P.gm(S) / Math.hypot(a.x, a.z));
+  for (let i = 0; i < 72; i++) P.step(S, 1 / 72);
+  assert.ok(S.wedges.filter((w) => w.marble === a.id && w.retireT == null).length >= 1);
+  // pause freezes the retire fade
+  const c = circ("moon", 0.25);
+  const retiring = S.wedges.find((w) => w.retireT != null);
+  assert.ok(retiring);
+  const frozen = P.wedgeAlpha(S, retiring);
+  P.setPaused(S, true); P.step(S, 0.2); assert.equal(P.wedgeAlpha(S, retiring), frozen);
+  P.setPaused(S, false);
+  P.setWedges(S, false); assert.equal(S.wedges.length, 0);
+});
+
+test("dropping the sun from 1.6x to 0.6x unbinds a circle: no chime and no NaN", () => {
+  const S = P.createSim(); P.nudgeSun(S, 0.6); assert.ok(Math.abs(S.sun.nudge - 1.6) < 1e-12);
+  const r = 0.35, m = P.spawnHeld(S, "earth", r, 0);
+  const v = Math.sqrt(P.gm(S) / r); P.release(S, m.id, 0, 1, 1); m.vx = 0; m.vz = v;
+  for (let i = 0; i < 36; i++) P.step(S, 1 / 72);
+  P.nudgeSun(S, -1); assert.ok(Math.abs(S.sun.nudge - 0.6) < 1e-12);
+  const el = P.elements(m, P.gm(S));
+  assert.ok(!(el.E < 0), "circle becomes unbound");
+  assert.equal(P.chimeFreq(el.a), null);
+  for (const bad of [Infinity, -1, 0, NaN, -0, Number.POSITIVE_INFINITY]) {
+    assert.equal(P.chimeFreq(bad), null);
+    assert.equal(P.chimeDegree(bad), null);
+  }
+  m.lapAcc = Math.PI * 2; S.events.length = 0;
+  const nanish = [];
+  const walk = (o, path) => {
+    if (o == null || typeof o !== "object") {
+      if (typeof o === "number" && !Number.isFinite(o)) nanish.push(path + "=" + o);
+      return;
+    }
+    if (Array.isArray(o)) { o.forEach((v, i) => walk(v, path + "[" + i + "]")); return; }
+    for (const k of Object.keys(o)) walk(o[k], path + "." + k);
+  };
+  for (let i = 0; i < 72 * 4; i++) { P.step(S, 1 / 72); walk(S, "S"); walk(S.events, "events"); }
+  assert.deepEqual(nanish, []);
+  assert.equal(S.events.filter((e) => e.id === m.id).length, 0, "unbound marble does not chime");
+  for (const ev of S.events) {
+    assert.ok(Number.isFinite(ev.freq) && ev.freq > 0, "chime freq");
+    assert.ok(Number.isFinite(ev.a) && ev.a > 0, "chime a");
+  }
 });

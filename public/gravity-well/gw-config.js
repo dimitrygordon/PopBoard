@@ -37,9 +37,9 @@ export const THROW = Object.freeze({
 
 /** Suns: three on the stand. play_mass is the only mass the sim uses. Radii are sphere radii (m). */
 export const SUNS = Object.freeze({
-  light: Object.freeze({ id: "light", name: "Red Dwarf", node: "sun_light", radius: 0.09, playMass: 0.5, color: 0xff6a3d, glow: 0xff8a5a, slot: "stand_slot_light" }),
-  medium: Object.freeze({ id: "medium", name: "Yellow Star", node: "sun_medium", radius: 0.12, playMass: 1, color: 0xffd060, glow: 0xffe39a, slot: "stand_slot_medium" }),
-  heavy: Object.freeze({ id: "heavy", name: "Blue Giant", node: "sun_heavy", radius: 0.15, playMass: 2, color: 0xbcd6ff, glow: 0xd8e8ff, slot: "stand_slot_heavy" }),
+  light: Object.freeze({ id: "light", body: "red_dwarf", name: "Red Dwarf", node: "sun_light", radius: 0.09, playMass: 0.5, color: 0xff6a3d, glow: 0xff8a5a, slot: "stand_slot_light" }),
+  medium: Object.freeze({ id: "medium", body: "yellow_star", name: "Yellow Star", node: "sun_medium", radius: 0.12, playMass: 1, color: 0xffd060, glow: 0xffe39a, slot: "stand_slot_medium" }),
+  heavy: Object.freeze({ id: "heavy", body: "white_star", name: "White Star", node: "sun_heavy", radius: 0.15, playMass: 2, color: 0xf0f4ff, glow: 0xf7f9ff, slot: "stand_slot_heavy" }),
 });
 export const SUN_ORDER = Object.freeze(["light", "medium", "heavy"]);
 export const DEFAULT_SUN = "medium";
@@ -70,7 +70,7 @@ export const LIMITS = Object.freeze({
 /** Trails (Law 1): flat glowing ribbons on the sheet, fading with age. */
 export const TRAIL = Object.freeze({ life: 11, lifeLow: 7, width: 0.009, widthXR: 0.011, maxPoints: 720, lift: 0.004 });
 /** Glow wedges (Law 2): a fan from the sun to the marble for every fixed slice of time, alternating two tones. */
-export const WEDGE = Object.freeze({ every: 0.5, life: 4.5, alpha: 0.36, lift: 0.002, maxPerMarble: 10 });
+export const WEDGE = Object.freeze({ every: 0.5, life: 4.5, clear: 0.3, alpha: 0.36, lift: 0.002, maxPerMarble: 10 });
 /** Chimes (Law 3): once per lap, pitch from the semi-major axis on a major pentatonic scale. Small orbit = high note. */
 export const CHIME = Object.freeze({
   aHigh: 0.10, aLow: 0.62,     // semi-major axes mapped to the top and bottom of the scale

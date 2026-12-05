@@ -17,7 +17,7 @@ export const UI = Object.freeze({
   canvas: "The gravity well. Drag across the sheet and let go to send a marble around the sun. Drag outside the sheet to look around.",
   sunLight: "Red Dwarf",
   sunMedium: "Yellow Star",
-  sunHeavy: "Blue Giant",
+  sunHeavy: "White Star",
   heavier: "Heavier sun",
   lighter: "Lighter sun",
   wedges: "Glow fans",

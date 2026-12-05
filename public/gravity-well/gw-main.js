@@ -262,7 +262,7 @@ function frame(now) {
   if (presenting) ({ held, lift } = xrFrame(dt)); else if (xrSim) simHead(); else flatCamera();
   if (xin) xin.update(dt);
   P.step(S, dt);
-  for (const ev of S.events.splice(0)) if (ev.type === "chime") chimes.play(ev.freq, ev.x / SHEET.radius, 1);
+  for (const ev of S.events.splice(0)) if (ev.type === "chime" && ev.freq > 0 && Number.isFinite(ev.freq)) chimes.play(ev.freq, ev.x / SHEET.radius, 1);
   view.update(dt, { held, sunLift: lift, wide: presenting || xrSim });
   if (xrSim && !presenting && !xrMono) {
     stereo.update(camera); const w = layout.w, h = layout.h; renderer.setScissorTest(true);

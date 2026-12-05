@@ -64,8 +64,10 @@ test("URL state: sun, wedges, ui; invalid values fall back; unknown params survi
 test("asset contract: sheet, suns, marbles and props match what Angelo was sent", () => {
   assert.equal(SHEET.radius * 2, 1.6); assert.equal(SHEET.rimY, 0.95); assert.equal(SHEET.maxDepth, 0.30);
   assert.deepEqual(SUN_ORDER, ["light", "medium", "heavy"]);
-  assert.deepEqual(SUN_ORDER.map((k) => [SUNS[k].node, Math.round(SUNS[k].radius * 200), SUNS[k].playMass, SUNS[k].slot]),
-    [["sun_light", 18, 0.5, "stand_slot_light"], ["sun_medium", 24, 1, "stand_slot_medium"], ["sun_heavy", 30, 2, "stand_slot_heavy"]]);
+  assert.deepEqual(SUN_ORDER.map((k) => [SUNS[k].node, SUNS[k].body, SUNS[k].name, Math.round(SUNS[k].radius * 200), SUNS[k].playMass, SUNS[k].slot]),
+    [["sun_light", "red_dwarf", "Red Dwarf", 18, 0.5, "stand_slot_light"], ["sun_medium", "yellow_star", "Yellow Star", 24, 1, "stand_slot_medium"], ["sun_heavy", "white_star", "White Star", 30, 2, "stand_slot_heavy"]]);
+  assert.deepEqual([SUN_NAMES.light, SUN_NAMES.medium, SUN_NAMES.heavy], ["Red Dwarf", "Yellow Star", "White Star"]);
+  assert.equal(UI.sunHeavy, "White Star");
   const S = P.createSim({ sun: "heavy" }); assert.ok(Math.abs(S.depth - 0.30) < 1e-9, "heavy well 0.30 m");
   assert.deepEqual(MARBLE_ORDER, ["pluto", "moon", "mercury", "mars", "earth", "neptune", "saturn", "jupiter"]);
   const d = MARBLES.map((m) => m.radius * 200); assert.equal(d[0], 1.4); assert.equal(d[d.length - 1], 5.5);
@@ -77,7 +79,7 @@ test("asset contract: sheet, suns, marbles and props match what Angelo was sent"
   assert.equal(LAYOUT.pedestal.topY, 0.95); assert.equal(LAYOUT.stand.topY, 0.95);
   assert.deepEqual(SHIPPED, [], "placeholders until Angelo delivers"); for (const f of Object.values(ASSET_FILES)) assert.match(f, /_meshopt\.glb$/);
   const doc = read("gravity-well/asset_formats.md");
-  for (const k of ["sun_light", "sun_medium", "sun_heavy", "stand_slot_light", "stand_slot_medium", "stand_slot_heavy", "collider_sphere", "hit_wedge_button", "hit_reset", "catch_bin", "150k", "12 MB", "400 KB", "600 KB", "No baked text"]) assert.ok(doc.includes(k), "asset_formats.md mentions " + k);
+  for (const k of ["sun_light", "sun_medium", "sun_heavy", "stand_slot_light", "stand_slot_medium", "stand_slot_heavy", "red_dwarf", "yellow_star", "white_star", "White Star", "collider_sphere", "hit_wedge_button", "hit_reset", "catch_bin", "150k", "12 MB", "400 KB", "600 KB", "No baked text"]) assert.ok(doc.includes(k), "asset_formats.md mentions " + k);
   for (const m of MARBLES) { assert.ok(doc.includes("marble_" + m.body) && doc.includes("slot_" + m.body), m.body); assert.ok(doc.includes(m.name)); }
   assert.ok(existsSync(new URL("gravity-well/PHYSICS.md", pub)));
 });

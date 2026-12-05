@@ -73,13 +73,16 @@ export function releaseVelocity(vx, vz, x, z, GM, gain = THROW.gainXR) {
 // ---------------- Law 3: one chime per lap, pitch from the semi-major axis ----------------
 /** Major pentatonic note for a semi-major axis: the smallest orbits ring highest. Monotonic, quantized to the scale. */
 export function chimeDegree(a) {
+  if (!(a > 0) || !Number.isFinite(a)) return null;
   const n = CHIME.scale.length * CHIME.octaves;
   const u = clamp((Math.log(CHIME.aLow) - Math.log(a)) / (Math.log(CHIME.aLow) - Math.log(CHIME.aHigh)), 0, 1);
   return Math.round(u * (n - 1));
 }
 export function chimeFreq(a) {
   const d = chimeDegree(a), L = CHIME.scale.length;
-  return CHIME.baseHz * Math.pow(2, (12 * Math.floor(d / L) + CHIME.scale[d % L]) / 12);
+  if (d == null) return null;
+  const f = CHIME.baseHz * Math.pow(2, (12 * Math.floor(d / L) + CHIME.scale[d % L]) / 12);
+  return Number.isFinite(f) && f > 0 ? f : null;
 }
 
 // ---------------- the sandbox ----------------
@@ -97,7 +100,7 @@ export const sheetHeight = (S, x, z) => SHEET.rimY - S.depth * wellShape(Math.hy
 
 export function createSim({ sun = DEFAULT_SUN } = {}) {
   const S = { t: 0, acc: 0, paused: false, sun: { id: SUNS[sun] ? sun : DEFAULT_SUN, nudge: 1 }, depth: 0,
-    marbles: [], trails: [], wedges: [], wedgesOn: false, nextId: 1, events: [], spawnCursor: 0, swaps: 0 };
+    marbles: [], trails: [], wedges: [], wedgesOn: false, wedgeFocus: 0, nextId: 1, events: [], spawnCursor: 0, swaps: 0 };
   S.depth = targetDepth(S);
   return S;
 }
@@ -106,6 +109,11 @@ export const marbleById = (S, id) => S.marbles.find((m) => m.id === id) || null;
 
 function endTrail(S, m) { const tr = S.trails.find((t) => t.id === m.trail); if (tr) tr.done = true; m.trail = 0; }
 function startFade(S, m, kind) { if (m.fade) return; m.fade = 1e-6; m.fadeKind = kind; m.held = false; endTrail(S, m); }
+/** Law 2: fans belong only to the most recently thrown or grabbed marble. Earlier fans fade out in WEDGE.clear seconds. */
+export function setWedgeFocus(S, id) {
+  for (const w of S.wedges) if (w.retireT == null) w.retireT = S.t;
+  S.wedgeFocus = id || 0;
+}
 
 /** A new marble, held (in a hand, on the pointer). Enforces the cap: the oldest live marble fades. */
 export function spawnHeld(S, body, x, z) {
@@ -113,12 +121,12 @@ export function spawnHeld(S, body, x, z) {
   const live = liveMarbles(S).sort((a, b) => a.born - b.born);
   while (live.length >= LIMITS.maxActive) startFade(S, live.shift(), "cap");
   const m = { id: S.nextId++, body, radius: spec.radius, x, z, vx: 0, vz: 0, held: true, born: S.t, fade: 0, fadeKind: "", theta: Math.atan2(z, x), lapAcc: 0, laps: 0, trail: 0, flightT0: S.t, nextSample: 0 };
-  S.marbles.push(m); return m;
+  S.marbles.push(m); setWedgeFocus(S, m.id); return m;
 }
 /** The next body for a flat drag that starts on empty sheet. Cycles through the set, smallest first. */
 export function nextBody(S) { const b = MARBLE_ORDER[S.spawnCursor % MARBLE_ORDER.length]; S.spawnCursor++; return b; }
 /** Catch a flying marble: it stops, and its trail is left to fade. */
-export function catchMarble(S, id) { const m = marbleById(S, id); if (!m || m.fade) return null; m.held = true; m.vx = m.vz = 0; endTrail(S, m); return m; }
+export function catchMarble(S, id) { const m = marbleById(S, id); if (!m || m.fade) return null; m.held = true; m.vx = m.vz = 0; endTrail(S, m); setWedgeFocus(S, m.id); return m; }
 export function moveHeld(S, id, x, z) { const m = marbleById(S, id); if (!m || !m.held) return; m.x = x; m.z = z; }
 /** Let go with a planar hand velocity (world m/s). gain picks the XR or the flat mapping. Returns the sheet velocity. */
 export function release(S, id, hvx, hvz, gain = THROW.gainXR) {
@@ -129,6 +137,7 @@ export function release(S, id, hvx, hvz, gain = THROW.gainXR) {
   const v = releaseVelocity(hvx, hvz, m.x, m.z, gm(S), gain); m.vx = v[0]; m.vz = v[1];
   m.theta = Math.atan2(m.z, m.x); m.lapAcc = 0; m.flightT0 = S.t; m.nextSample = S.t;
   const tr = { id: S.nextId++, marble: m.id, body: m.body, pts: [], done: false }; S.trails.push(tr); m.trail = tr.id;
+  setWedgeFocus(S, m.id);
   return v;
 }
 /** Into the tray or the bin: the marble fades out. */
@@ -140,17 +149,17 @@ export function nudgeSun(S, delta) { const n = clamp(S.sun.nudge + delta, NUDGE.
 export function setWedges(S, on) { S.wedgesOn = !!on; if (!on) S.wedges.length = 0; return S.wedgesOn; }
 export function setPaused(S, p) { S.paused = !!p; return S.paused; }
 /** Clear everything: every marble, trail and wedge goes, and the medium sun returns at its base mass. */
-export function resetAll(S) { for (const m of S.marbles) if (!m.fade) startFade(S, m, "reset"); for (const t of S.trails) t.done = true; S.wedges.length = 0; setSun(S, DEFAULT_SUN); S.sun.nudge = 1; return true; }
+export function resetAll(S) { for (const m of S.marbles) if (!m.fade) startFade(S, m, "reset"); for (const t of S.trails) t.done = true; S.wedges.length = 0; S.wedgeFocus = 0; setSun(S, DEFAULT_SUN); S.sun.nudge = 1; return true; }
 
 function sample(S, m) {
   const tr = S.trails.find((t) => t.id === m.trail);
   if (tr) { tr.pts.push({ x: m.x, z: m.z, t: S.t }); if (tr.pts.length > TRAIL.maxPoints) tr.pts.splice(0, tr.pts.length - TRAIL.maxPoints); }
-  if (S.wedgesOn) {
+  if (S.wedgesOn && m.id === S.wedgeFocus) {
     const k = Math.floor((S.t - m.flightT0) / WEDGE.every + 1e-9);
-    let w = S.wedges.length ? S.wedges.findLast((q) => q.marble === m.id) : null;
+    let w = S.wedges.findLast((q) => q.marble === m.id && q.retireT == null) || null;
     if (!w || w.k !== k) {
       const prev = w; w = { marble: m.id, body: m.body, k, t0: S.t, pts: prev ? [prev.pts[prev.pts.length - 1]] : [] }; S.wedges.push(w);
-      let n = 0; for (let i = S.wedges.length - 1; i >= 0; i--) if (S.wedges[i].marble === m.id && ++n > WEDGE.maxPerMarble) S.wedges.splice(i, 1);
+      let n = 0; for (let i = S.wedges.length - 1; i >= 0; i--) if (S.wedges[i].marble === m.id && S.wedges[i].retireT == null && ++n > WEDGE.maxPerMarble) S.wedges.splice(i, 1);
     }
     w.pts.push({ x: m.x, z: m.z });
   }
@@ -169,7 +178,8 @@ function substep(S, h) {
     if (Math.abs(m.lapAcc) >= TAU) {
       m.lapAcc -= Math.sign(m.lapAcc) * TAU; m.laps++;
       const el = elements(m, GM);
-      if (el.a < Infinity) S.events.push({ type: "chime", id: m.id, body: m.body, a: el.a, freq: chimeFreq(el.a), x: m.x, z: m.z, t: S.t });
+      const freq = (el.E < 0 && Number.isFinite(el.a)) ? chimeFreq(el.a) : null;
+      if (freq != null) S.events.push({ type: "chime", id: m.id, body: m.body, a: el.a, freq, x: m.x, z: m.z, t: S.t });
     }
     if (S.t + 1e-9 >= m.nextSample) { sample(S, m); m.nextSample += 1 / PHYS.trailHz; if (m.nextSample < S.t) m.nextSample = S.t + 1 / PHYS.trailHz; }
   }
@@ -185,10 +195,14 @@ export function step(S, dt) {
   for (const m of S.marbles) if (m.fade && !m.gone) { m.fade += dt / (m.fadeKind === "sun" ? LIMITS.sunSwallow : LIMITS.fadeOut); if (m.fade >= 1) m.gone = true; }
   const life = TRAIL.life;
   S.trails = S.trails.filter((t) => { if (t.pts.length && S.t - t.pts[0].t > life) { const cut = t.pts.findIndex((p) => S.t - p.t <= life); t.pts.splice(0, cut < 0 ? t.pts.length : cut); } return !(t.done && t.pts.length < 2); });
-  S.wedges = S.wedges.filter((w) => S.t - w.t0 <= WEDGE.life);
+  S.wedges = S.wedges.filter((w) => wedgeAlpha(S, w) > 0);
   S.marbles = S.marbles.filter((m) => !m.gone);
   return n;
 }
 /** Wedge and trail opacity helpers for the view (0..1). */
 export const trailAlpha = (S, t) => clamp(1 - (S.t - t) / TRAIL.life, 0, 1);
-export const wedgeAlpha = (S, w) => clamp(1 - (S.t - w.t0) / WEDGE.life, 0, 1);
+export function wedgeAlpha(S, w) {
+  let a = clamp(1 - (S.t - w.t0) / WEDGE.life, 0, 1);
+  if (w.retireT != null) a *= clamp(1 - (S.t - w.retireT) / WEDGE.clear, 0, 1);
+  return a;
+}

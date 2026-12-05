@@ -2,7 +2,7 @@
 // The sheet's height is the same scaled -1/r as sheetHeight() in gw-physics.js, computed in the vertex shader, so the
 // sheet, the trails and the wedges all sink together when the sun changes. Placeholders follow asset_formats.md.
 import { SHEET, SUNS, SUN_ORDER, MARBLES, TRAIL, WEDGE, LAYOUT, LOOK, marbleSpec } from "./gw-config.js";
-import { sheetHeight, sunRadius } from "./gw-physics.js";
+import { sheetHeight, sunRadius, wedgeAlpha } from "./gw-physics.js";
 import { planetCanvas, ringCanvas, sunCanvas, glowCanvas, labelCanvas } from "./gw-textures.js";
 import { BODY_NAMES, SUN_NAMES } from "./gw-strings.js";
 
@@ -256,6 +256,8 @@ export class WellView {
     const S = this.S, K = 6, core = sunRadius(S) * 0.98; let n = 0;
     const push = (x, z, t, c) => { if (n >= this.wMax) return; this.wPos[n * 3] = x; this.wPos[n * 3 + 1] = 0; this.wPos[n * 3 + 2] = z; this.wT[n] = t; this.wC[n * 3] = c.r; this.wC[n * 3 + 1] = c.g; this.wC[n * 3 + 2] = c.b; n++; };
     for (const w of S.wedges) {
+      const a = wedgeAlpha(S, w); if (a <= 0) continue;
+      const aT = S.t - (1 - a) * WEDGE.life;
       const c = w.k % 2 ? this.cB : this.cA, p = w.pts; if (p.length < 2) continue;
       const stride = p.length > 16 ? 2 : 1;
       for (let i = 0; i < p.length - 1; i += stride) {
@@ -265,8 +267,8 @@ export class WellView {
         for (let k = 0; k < K; k++) {
           const s0 = k / K, s1 = (k + 1) / K, f = (s, r) => (core + (r - core) * Math.pow(s, 1.4)) / (r || 1);
           const a0 = f(s0, ra), a1 = f(s1, ra), b0 = f(s0, rb), b1 = f(s1, rb);
-          push(a.x * a0, a.z * a0, w.t0, c); push(b.x * b0, b.z * b0, w.t0, c); push(a.x * a1, a.z * a1, w.t0, c);
-          push(b.x * b0, b.z * b0, w.t0, c); push(b.x * b1, b.z * b1, w.t0, c); push(a.x * a1, a.z * a1, w.t0, c);
+          push(a.x * a0, a.z * a0, aT, c); push(b.x * b0, b.z * b0, aT, c); push(a.x * a1, a.z * a1, aT, c);
+          push(b.x * b0, b.z * b0, aT, c); push(b.x * b1, b.z * b1, aT, c); push(a.x * a1, a.z * a1, aT, c);
         }
       }
     }

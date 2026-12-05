@@ -19,7 +19,7 @@ GM = `PHYS.gmPerMass` x `play_mass` x `nudge`, with `gmPerMass = 0.07 m^3/s^2`.
 |---|---|---|---|
 | Red Dwarf (sun_light) | 0.5 | 0.035 | about 8.5 s |
 | Yellow Star (sun_medium) | 1 | 0.07 | about 6.0 s |
-| Blue Giant (sun_heavy) | 2 | 0.14 | about 4.2 s |
+| White Star (sun_heavy) | 2 | 0.14 | about 4.2 s |
 
 Grab-and-squeeze nudges `nudge` within 0.6 to 1.6 (`NUDGE`). Changing GM mid-flight is an instant change of the central
 mass, so live orbits re-shape on the spot (they stay Kepler orbits, about the new mass).
@@ -65,11 +65,15 @@ back inside the rim. A marble can still leave: drop it past the rim, or make the
 ## 5. What the student sees
 
 * Law 1: every released marble lays a fading trail (11 s, about two laps of a mid-size orbit), so ellipses draw themselves.
-* Law 2: with the glow fans on, each marble paints a translucent fan from the sun to its path for every 0.5 s of sim time,
-  alternating two tones. Equal times, so equal areas: fat near the sun, long and skinny far out.
+* Law 2: with the glow fans on, only the most recently thrown or grabbed marble paints fans (a flat-mode launch counts as
+  thrown). Each fan is a translucent wedge from the sun to its path for every 0.5 s of sim time, alternating two tones.
+  Equal times, so equal areas: fat near the sun, long and skinny far out. Throwing or grabbing another marble fades the
+  previous fans out in 0.3 s and starts a fresh set on the new one. The toggle still turns fans on and off for the sandbox
+  as a whole. Pause freezes the fade; reduced motion leaves this behaviour alone.
 * Law 3: each marble chimes once per lap, detected by accumulated angle around the sun reaching 2 pi. Pitch comes from the
   osculating semi-major axis a = -GM / (2E), on a log scale from a = 0.10 m (high) to 0.62 m (deep), quantized to a major
-  pentatonic scale over three octaves from G3. Since T is fixed by a, a chime's pitch and its rhythm always agree.
+  pentatonic scale over three octaves from G3. Since T is fixed by a, a chime's pitch and its rhythm always agree. If the
+  orbit is unbound (E >= 0), a is infinite or negative and there is no chime and no NaN in the pitch map.
 
 ## 6. The sheet (visual only)
 
@@ -93,3 +97,20 @@ relaxes. Marbles, trails and fans are drawn on that surface; the dynamics stay 2
 * The throw gain (0.55) is a guess until someone flicks in a Quest 3S; it is one constant.
 * Changing the sun's mass instantly is not physical (real masses do not change), but it shows how the orbit depends on
   the central mass. The sheet eases, the physics does not.
+
+## 9. Teacher notes
+
+These stay in the notes, never on the sheet or in the headset. The only in-world text is object names.
+
+* The instant mass change (swap or squeeze) is physically honest for a sudden change of central mass: live orbits become
+  new Kepler orbits about the new GM on the spot. It is not real. Stars do not change mass that way, and the well's
+  visible easing is only a picture of the new potential.
+* A mass drop below 0.5 times the mass that set a circular orbit unbinds that orbit (specific energy becomes non-negative).
+  Within the squeeze range, going from a 1.6x nudge down to 0.6x is enough to fling a circle out of the well.
+* T^2 / a^3 is the same for every orbit around a given star, but the constant is 4 pi^2 / GM, so it depends on the star's
+  mass. Swap or squeeze the sun and the rhythm of the chimes changes with it.
+* The sheet is a potential-energy map, not spacetime. Height is a scaled -1/r, drawn so students can see the well. The
+  marbles follow the real inverse-square law in the plane; they do not roll down the slope. A real spandex sheet with a
+  weight in the middle is a different system: orbits on it precess and spiral in. This sandbox does neither.
+* The whole room is a tabletop scale model (a 1.6 m sheet, centimetre marbles, a sun you can hold). Periods and masses
+  are chosen so the motion is watchable, not so they match the solar system.

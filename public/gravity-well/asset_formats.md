@@ -28,10 +28,10 @@ the key in `SHIPPED` in `gw-config.js`, so a missing file never 404s.
 |---|---|---|---|---|
 | `sun_light` | Red Dwarf | deep orange-red, mottled | 18 cm | 0.5 |
 | `sun_medium` | Yellow Star | warm yellow, granulated | 24 cm | 1 |
-| `sun_heavy` | Blue Giant | blue-white, bright limb | 30 cm | 2 |
+| `sun_heavy` | White Star | faintly bluish-white, bright limb | 30 cm | 2 |
 
 * Emissive only (unlit look is fine; the code adds a corona sprite and a point light in the sun colour).
-* extras: `{ "play_mass": 0.5 | 1 | 2, "radius_m": 0.09 | 0.12 | 0.15 }`.
+* extras: `{ "body": "red_dwarf" | "yellow_star" | "white_star", "play_mass": 0.5 | 1 | 2, "radius_m": 0.09 | 0.12 | 0.15 }`.
 
 ## Sun stand
 

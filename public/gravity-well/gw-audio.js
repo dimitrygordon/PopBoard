@@ -27,7 +27,7 @@ export class Chimes {
   }
   /** One soft chime. pan in -1..1 (left to right of the sheet). */
   play(freq, pan = 0, level = 1) {
-    if (!this.ctx || this.muted || this.ctx.state !== "running" || this.voices > 10) return false;
+    if (!this.ctx || this.muted || this.ctx.state !== "running" || this.voices > 10 || !(freq > 0) || !Number.isFinite(freq)) return false;
     const c = this.ctx, t = c.currentTime + 0.005, out = c.createGain();
     let dest = out;
     if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); out.connect(p); p.connect(this.master); } else out.connect(this.master);
