@@ -16,7 +16,8 @@ const VR_IDS = [
   "fourth-dimension",
   "stellar-life",
   "gravity-force",
-  "gravity-sandbox"
+  "gravity-sandbox",
+  "gravity-well"
 ];
 
 function builtinsRegion() {
@@ -51,7 +52,7 @@ test("VR capability is an explicit vr flag on each module, not a name match", ()
   assert.equal((html.match(/\bvr:\s*true\b/g) || []).length, VR_IDS.length);
 });
 
-test("only the six immersive-VR modules are flagged", () => {
+test("only the seven immersive-VR modules are flagged", () => {
   const flagged = [];
   for (const id of allBuiltinIds()) {
     if (/\bvr:\s*true\b/.test(builtinBlock(id))) flagged.push(id);
@@ -63,6 +64,8 @@ test("only the six immersive-VR modules are flagged", () => {
   assert.match(builtinBlock("stellar-life"), /file: "study-stellar-life\.html"/);
   assert.match(builtinBlock("gravity-force"), /file: "study-gravity-force\.html"/);
   assert.match(builtinBlock("gravity-sandbox"), /file: "study-gravity-sandbox\.html"/);
+  assert.match(builtinBlock("gravity-well"), /file: "study-gravity-well\.html"/);
+  assert.doesNotMatch(builtinBlock("gravity-well-golf"), /\bvr:\s*true\b/);
   assert.doesNotMatch(builtinBlock("stars"), /\bvr:\s*true\b/);
   assert.doesNotMatch(builtinBlock("space-sandbox"), /\bvr:\s*true\b/);
 });

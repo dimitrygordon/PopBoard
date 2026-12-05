@@ -1,0 +1,309 @@
+// Gravity Well Sandbox VR: entry point. Renderer, flat input (mouse, touch, keys) and WebXR (Quest 3 and 3S controllers
+// and hands), the same shell as the Split-World Gravity Sandbox: Enter VR shows only when immersive-vr is supported,
+// local-floor reference space, optional hand-tracking, Night Sky's XRInput for rays and hand joints. In the headset there
+// is no panel and no HUD: the only text is the name label on each object, and pause is the B or Y button.
+import * as THREE from "../vendor/three/three.module.min.js";
+import { XRInput } from "../night-sky/ns-input.js";
+import { SHEET, SUNS, SUN_ORDER, THROW, NUDGE, LAYOUT, LOOK, ENV_LOOK } from "./gw-config.js";
+import { parseState, serializeState } from "./gw-state.js";
+import * as P from "./gw-physics.js";
+import { WellView } from "./gw-scene.js";
+import { Chimes } from "./gw-audio.js";
+import { UI, SUN_NAMES } from "./gw-strings.js";
+
+const $ = (id) => document.getElementById(id);
+const q = new URLSearchParams(location.search);
+const statusEl = $("gwStatus");
+const fail = (msg) => { if (statusEl) { statusEl.hidden = false; statusEl.textContent = msg; } };
+const url = parseState(location.search);
+const calm = q.get("calm") === "1" || (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
+const lowEnd = q.get("lowend") === "1" || (typeof navigator !== "undefined" && typeof navigator.deviceMemory === "number" && navigator.deviceMemory > 0 && navigator.deviceMemory <= 4);
+const S = P.createSim({ sun: url.sun }); P.setWedges(S, url.wedges);
+// ?xrsim=1: flat headset-view preview (no panels, the same room as in the headset). Side-by-side stereo unless xr_mono=1.
+const xrSim = q.get("xrsim") === "1", xrMono = q.get("xr_mono") === "1";
+const num = (k, d) => (q.get(k) != null && Number.isFinite(+q.get(k)) ? +q.get(k) : d);
+const SIM = { eye: num("xr_eye", 1.55), fov: num("xr_fov", 90), x: num("xr_x", 0), z: num("xr_z", 0.05), pitch: num("xr_pitch", 34), yaw: num("xr_yaw", 0) };
+if (xrSim) document.body.classList.add("gw-xrsim", "gw-noui");
+if (!url.ui) document.body.classList.add("gw-noui");
+
+const canvas = $("gwCanvas");
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: !lowEnd, powerPreference: "high-performance", preserveDrawingBuffer: q.has("shot") }); }
+catch (e) { fail(UI.noGL); }
+const scene = new THREE.Scene(); scene.background = new THREE.Color(LOOK.clear);
+const camera = new THREE.PerspectiveCamera(60, 1, 0.02, 200);
+// flat screens sit farther back than an arm's length, so name labels draw larger there (the headset keeps true size)
+const wedgeNear = q.get("wedgenear") === "fade" ? "fade" : "boost";
+const view = new WellView(THREE, S, { calm, lowEnd, labelScale: xrSim ? 1 : 1.6, wedgeNear }); scene.add(view.root);
+if (renderer) { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowEnd ? 1 : 2)); renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType("local-floor"); renderer.setClearColor(LOOK.clear, 1); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1; }
+function sceneStats() {
+  let tris = 0, meshes = 0;
+  scene.traverse((o) => {
+    if (!o.isMesh || o.visible === false) return;
+    const g = o.geometry; if (!g) return; meshes++;
+    tris += (g.index ? g.index.count : (g.attributes.position ? g.attributes.position.count : 0)) / 3;
+  });
+  const info = renderer ? renderer.info : { render: { calls: 0 }, memory: {} };
+  return { tris: Math.round(tris), meshes, draws: info.render.calls, geometries: info.memory.geometries || 0, textures: info.memory.textures || 0 };
+}
+const chimes = new Chimes();
+const unlockAudio = () => chimes.unlock();
+addEventListener("pointerdown", unlockAudio, { capture: true }); addEventListener("keydown", unlockAudio, { capture: true });
+document.addEventListener("visibilitychange", () => chimes.setMuted(document.hidden || S.paused));
+
+// ---------------- actions (one path for the flat bar, keys, 3D presses and the headset) ----------------
+function syncUrl() { url.sun = S.sun.id; url.wedges = S.wedgesOn; const s = serializeState(url); history.replaceState(null, "", location.pathname + (s ? "?" + s : "") + location.hash); }
+function act(id) {
+  if (!id) return false; const [k, a] = id.split(":"); let ok = false;
+  if (k === "sun") { ok = P.setSun(S, a); if (ok) syncUrl(); }
+  else if (k === "heavier") ok = P.nudgeSun(S, NUDGE.flatStep);
+  else if (k === "lighter") ok = P.nudgeSun(S, -NUDGE.flatStep);
+  else if (k === "wedges") { P.setWedges(S, !S.wedgesOn); view.pressButton("wedges"); syncUrl(); ok = true; }
+  else if (k === "reset") { releaseAll(); P.resetAll(S); view.pressButton("reset"); syncUrl(); ok = true; }
+  else if (k === "pause") { P.setPaused(S, !S.paused); chimes.setMuted(S.paused); ok = true; }
+  drawBar(); return ok;
+}
+/** Review and test hook: launch a marble with a sheet velocity directly (skips the hand mapping). */
+function launch(body, x, z, vx, vz) { const m = P.spawnHeld(S, body, x, z); if (!m) return null; P.release(S, m.id, 0, 0); m.vx = vx; m.vz = vz; return m.id; }
+/** Review hook: run the sim forward (e.g. to let trails form for a still) in fixed frames. */
+function advance(sec, fps = 60) { const n = Math.round(sec * fps); for (let i = 0; i < n; i++) P.step(S, 1 / fps); S.events.length = 0; }
+window.__gw = { S, P, act, view, camera, renderer, launch, advance, frames: 0, assetsReady: false, stats: sceneStats, nearPoints: [] };
+view.loadShipped().then(() => {
+  if (view.starMap) {
+    scene.background = view.starMap;
+    if ("backgroundIntensity" in scene) scene.backgroundIntensity = ENV_LOOK.backgroundIntensity;
+    if (scene.backgroundRotation) scene.backgroundRotation.set(-Math.PI / 6, 0, Math.PI);
+  }
+  window.__gw.assetsReady = true;
+}).catch(() => { window.__gw.assetsReady = true; });
+
+// ---------------- flat icon bar (no numbers, no prompts) ----------------
+const bar = $("gwBar");
+const dot = (c, r) => `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="${r}" fill="#${c.toString(16).padStart(6, "0")}"/><circle cx="12" cy="12" r="${r + 2.5}" fill="none" stroke="#${c.toString(16).padStart(6, "0")}" stroke-opacity="0.35" stroke-width="2"/></svg>`;
+const SVG = {
+  pause: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 6v12M15 6v12"/></svg>',
+  play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l10-6.5z"/></svg>',
+  heavier: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8c4 0 5 9 9 9s5-9 9-9"/><path d="M12 3v6M9.5 6.5 12 9l2.5-2.5"/></svg>',
+  lighter: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12c4 0 5 3 9 3s5-3 9-3"/><path d="M12 9V3M9.5 5.5 12 3l2.5 2.5"/></svg>',
+  wedges: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="18" r="2"/><path d="M5 18 L13 3 A15 15 0 0 1 17 5 Z" opacity="0.9"/><path d="M5 18 L19 8 A15 15 0 0 1 20 12 Z" opacity="0.65"/><path d="M5 18 L21 16 A15 15 0 0 1 21 19 Z" opacity="0.45"/></svg>',
+  reset: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/></svg>',
+};
+const SUN_UI = { light: UI.sunLight, medium: UI.sunMedium, heavy: UI.sunHeavy };
+function drawBar() {
+  if (!bar) return;
+  const b = (actId, label, svg, pressed) => `<button type="button" class="gw-ib" data-act="${actId}" aria-label="${label}" title="${label}"${pressed == null ? "" : ` aria-pressed="${pressed}"`}>${svg}</button>`;
+  bar.innerHTML = `<div class="gw-group suns" role="group">${SUN_ORDER.map((id) => b("sun:" + id, SUN_UI[id], dot(SUNS[id].color, 4 + SUN_ORDER.indexOf(id) * 1.6), S.sun.id === id)).join("")}</div>`
+    + `<div class="gw-group">${b("lighter", UI.lighter, SVG.lighter)}${b("heavier", UI.heavier, SVG.heavier)}</div>`
+    + `<div class="gw-group">${b("wedges", UI.wedges, SVG.wedges, S.wedgesOn)}${b("reset", UI.reset, SVG.reset)}${b("pause", S.paused ? UI.resume : UI.pause, S.paused ? SVG.play : SVG.pause, S.paused)}</div>`;
+}
+if (bar) bar.addEventListener("click", (e) => { const t = e.target.closest("[data-act]"); if (t && !t.disabled) act(t.dataset.act); });
+
+// ---------------- flat camera: orbit around the sheet ----------------
+const layout = { w: 1, h: 1, portrait: false };
+const look = { yaw: 0, pitch: 0.7, dist: 2.75 };
+const TARGET = new THREE.Vector3(0, 0.78, SHEET.centerZ + 0.02);
+function resize() {
+  const w = innerWidth, h = innerHeight; layout.w = w; layout.h = h; layout.portrait = w / h < 0.8;
+  if (!renderer || renderer.xr.isPresenting) return;
+  renderer.setSize(w, h, false); camera.aspect = w / h;
+  camera.fov = xrSim ? SIM.fov : layout.portrait ? 60 : w / h < 1.2 ? 56 : 48; camera.updateProjectionMatrix();
+}
+addEventListener("resize", resize);
+function flatCamera() {
+  const d = look.dist * (layout.portrait ? 1.3 : 1), p = look.pitch + (layout.portrait ? 0.32 : 0);
+  camera.position.set(TARGET.x + d * Math.sin(look.yaw) * Math.cos(p), TARGET.y + d * Math.sin(p), TARGET.z + d * Math.cos(look.yaw) * Math.cos(p));
+  camera.lookAt(TARGET.x, TARGET.y - (layout.portrait ? 0.05 : 0), TARGET.z);
+}
+addEventListener("keydown", (e) => {
+  if (e.target && /input|textarea|select/i.test(e.target.tagName)) return;
+  const k = e.key.toLowerCase();
+  if (k === "r") act("reset"); else if (k === "p") act("pause"); else if (k === "f") act("wedges");
+  else if (k === "=" || k === "+") act("heavier"); else if (k === "-") act("lighter");
+  else if (k === "arrowleft") look.yaw -= 0.08; else if (k === "arrowright") look.yaw += 0.08;
+});
+
+const ray = new THREE.Raycaster(); let drag = null;
+function ndc(e) { const r = canvas.getBoundingClientRect(); return new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); }
+function pickAt(e) { ray.setFromCamera(ndc(e), camera); const hit = ray.intersectObjects(view.pickables, true).find((h) => visible(h.object) && !h.object.userData.isLabel); return hit ? { ...WellView.resolve(hit.object), point: hit.point } : null; }
+function visible(o) { while (o) { if (o.visible === false) return false; o = o.parent; } return true; }
+/** Where the pointer ray meets the curved sheet, in sheet coordinates (x, z). Iterates plane hits at the local height. */
+function sheetPoint(e) {
+  ray.setFromCamera(ndc(e), camera); const o = ray.ray.origin, d = ray.ray.direction; let y = SHEET.rimY, x = 0, z = 0;
+  for (let i = 0; i < 4; i++) { if (Math.abs(d.y) < 1e-4) return null; const t = (y - o.y) / d.y; if (t < 0) return null; x = o.x + d.x * t; z = o.z + d.z * t - SHEET.centerZ; y = Math.hypot(x, z) <= SHEET.radius ? P.sheetHeight(S, x, z) : SHEET.rimY; }
+  return { x, z };
+}
+const samples = [];
+function sample(p) { const t = performance.now() / 1000; samples.push({ t, x: p.x, z: p.z }); while (samples.length > 2 && t - samples[0].t > 0.1) samples.shift(); }
+function flick() {
+  if (samples.length < 2) return [0, 0]; const a = samples[0], b = samples[samples.length - 1], dt = b.t - a.t;
+  if (dt < 0.008 || performance.now() / 1000 - b.t > 0.08) return [0, 0];
+  return [(b.x - a.x) / dt, (b.z - a.z) / dt];
+}
+function inBin(x, z) { const Z = view.zones(); return Math.hypot(x - Z.bin.x, z + SHEET.centerZ - Z.bin.z) < Z.binR * 1.1; }
+function inTray(x, z) { const Z = view.zones(); return Math.abs(x - Z.tray.x) < Z.trayW / 2 + 0.02 && Math.abs(z + SHEET.centerZ - Z.tray.z) < Z.trayD / 2 + 0.03; }
+function holdMarble(id, e) { drag = { id: e.pointerId, kind: "marble", m: id }; samples.length = 0; const p = sheetPoint(e); if (p) { P.moveHeld(S, id, p.x, p.z); sample(p); } }
+canvas.addEventListener("pointerdown", (e) => {
+  if (renderer && renderer.xr.isPresenting) return;
+  try { canvas.setPointerCapture(e.pointerId); } catch { /* synthetic or already-released pointer */ }
+  const hit = pickAt(e); const sp = sheetPoint(e);
+  if (hit && hit.button) { act(hit.button === "reset" ? "reset" : "wedges"); drag = { id: e.pointerId, kind: "none" }; return; }
+  if (hit && hit.standSun) { act("sun:" + hit.standSun); drag = { id: e.pointerId, kind: "none" }; return; }
+  if (hit && hit.activeSun) { drag = { id: e.pointerId, kind: "sun", y: e.clientY }; return; }
+  if (hit && hit.marble != null && P.catchMarble(S, hit.marble)) { holdMarble(hit.marble, e); return; }
+  if (hit && hit.trayBody && sp) { const m = P.spawnHeld(S, hit.trayBody, sp.x, sp.z); if (m) { holdMarble(m.id, e); return; } }
+  const onSheet = sp && Math.hypot(sp.x, sp.z) <= SHEET.radius && Math.hypot(sp.x, sp.z) > P.sunRadius(S) * 1.1;
+  if (!hit && onSheet) { const m = P.spawnHeld(S, P.nextBody(S), sp.x, sp.z); if (m) { holdMarble(m.id, e); return; } }
+  drag = { id: e.pointerId, kind: "look", x: e.clientX, y: e.clientY, yaw: look.yaw, pitch: look.pitch };
+});
+let hover = null;
+function updateHover(e) {
+  if ((renderer && renderer.xr.isPresenting) || drag) { hover = null; return; }
+  const hit = pickAt(e);
+  hover = (hit && hit.trayBody) ? { trayBody: hit.trayBody } : null;
+}
+canvas.addEventListener("pointermove", (e) => {
+  updateHover(e);
+  if (!drag || drag.id !== e.pointerId) return;
+  if (drag.kind === "look") { look.yaw = drag.yaw - (e.clientX - drag.x) * 0.005; look.pitch = Math.max(0.15, Math.min(1.35, drag.pitch + (e.clientY - drag.y) * 0.004)); return; }
+  if (drag.kind === "sun") { P.nudgeSun(S, (e.clientY - drag.y) * 0.004); drag.y = e.clientY; return; }
+  if (drag.kind === "marble") { const p = sheetPoint(e); if (p) { P.moveHeld(S, drag.m, p.x, p.z); sample(p); } }
+});
+canvas.addEventListener("pointerleave", () => { if (!drag) hover = null; });
+function endDrag(e) {
+  if (!drag || drag.id !== e.pointerId) return;
+  if (drag.kind === "marble") {
+    const m = P.marbleById(S, drag.m);
+    if (m && (inBin(m.x, m.z) || inTray(m.x, m.z))) P.removeMarble(S, m.id, "bin");
+    else { const v = flick(); P.release(S, drag.m, v[0], v[1], THROW.gainFlat); }
+  }
+  drag = null;
+}
+canvas.addEventListener("pointerup", endDrag); canvas.addEventListener("pointercancel", endDrag);
+canvas.addEventListener("wheel", (e) => { const hit = pickAt(e); if (hit && hit.activeSun) { e.preventDefault(); P.nudgeSun(S, e.deltaY > 0 ? NUDGE.flatStep : -NUDGE.flatStep); } else { look.dist = Math.max(1.2, Math.min(3.4, look.dist * (e.deltaY > 0 ? 1.06 : 0.94))); } }, { passive: false });
+function releaseAll() { if (drag && drag.kind === "marble") P.release(S, drag.m, 0, 0); drag = null; for (const H of hands) xrDrop(H); }
+
+// ---------------- WebXR ----------------
+let xrSession = null; const vrBtn = $("gwVR"), vrNote = $("gwVRNote");
+async function checkXr() {
+  let ok = false; if (navigator.xr && navigator.xr.isSessionSupported) { try { ok = await navigator.xr.isSessionSupported("immersive-vr"); } catch { ok = false; } }
+  if (vrBtn) vrBtn.hidden = !ok; if (vrNote) vrNote.hidden = ok;
+}
+let baseRef = null, turn = 0;
+function applyTurn() { if (!baseRef || typeof XRRigidTransform === "undefined") return; const h = turn / 2; try { renderer.xr.setReferenceSpace(baseRef.getOffsetReferenceSpace(new XRRigidTransform({ x: 0, y: 0, z: 0 }, { x: 0, y: Math.sin(h), z: 0, w: Math.cos(h) }))); } catch (err) { console.warn(err); } }
+if (vrBtn) vrBtn.addEventListener("click", async () => {
+  unlockAudio();
+  if (xrSession) { await xrSession.end(); return; }
+  try {
+    const session = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "bounded-floor", "hand-tracking"] });
+    xrSession = session; releaseAll();
+    session.addEventListener("end", () => { xrSession = null; baseRef = null; turn = 0; releaseAll(); vrBtn.querySelector(".lbl").textContent = UI.enterVR; resize(); });
+    await renderer.xr.setSession(session); vrBtn.querySelector(".lbl").textContent = UI.inVR; baseRef = renderer.xr.getReferenceSpace();
+  } catch (err) { xrSession = null; console.warn(err); fail(UI.noVR); }
+});
+function pulse(i, k = 0.4, ms = 25) { const st = xin && xin.ctrl[i]; const g = st && st.source && st.source.gamepad; const h = g && g.hapticActuators && g.hapticActuators[0]; if (h && h.pulse) h.pulse(k, ms); }
+const hands = [0, 1].map((i) => ({ i, hist: [], kind: null, id: null, y0: 0, pokePrev: null, snapWas: false, pos: new THREE.Vector3() }));
+function handPos(i) {
+  const st = xin.ctrl[i];
+  if (st.handInput && st.hand && st.hand.joints) { const a = st.hand.joints["index-finger-tip"], b = st.hand.joints["thumb-tip"]; if (a && b && a.visible !== false) return a.getWorldPosition(new THREE.Vector3()).add(b.getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5); }
+  const o = st.grip || st.c; o.updateMatrixWorld(); return new THREE.Vector3().setFromMatrixPosition(o.matrixWorld);
+}
+const toSheet = (w) => ({ x: w.x, z: w.z - SHEET.centerZ });
+function xrGrab(i, r) {
+  const H = hands[i]; if (H.kind) return; const hp = handPos(i); let best = null, bd = 0.1;
+  const consider = (p, rad, pick) => { const d = hp.distanceTo(p) - rad; if (d < bd) { bd = d; best = pick; } };
+  for (const m of S.marbles) if (!m.fade && !m.held) consider(view.marbleMeshes.get(m.id) ? view.marbleMeshes.get(m.id).getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(m.x, SHEET.rimY, m.z + SHEET.centerZ), m.radius, { marble: m.id });
+  for (const [body, mesh] of Object.entries(view.trayMarbles)) consider(mesh.getWorldPosition(new THREE.Vector3()), 0.02, { trayBody: body });
+  for (const [id, mesh] of Object.entries(view.standSuns)) if (mesh.visible) consider(mesh.getWorldPosition(new THREE.Vector3()), SUNS[id].radius, { standSun: id });
+  consider(view.activeSun.getWorldPosition(new THREE.Vector3()), P.sunRadius(S), { activeSun: S.sun.id });
+  if (!best && r) { const hit = new THREE.Raycaster(r.origin, r.dir, 0, 6).intersectObjects(view.pickables, true).find((h) => visible(h.object) && !h.object.userData.isLabel); best = hit && WellView.resolve(hit.object); }
+  if (!best) return;
+  if (best.button) { act(best.button === "reset" ? "reset" : "wedges"); pulse(i); return; }
+  if (best.marble != null && P.catchMarble(S, best.marble)) { H.kind = "marble"; H.id = best.marble; }
+  else if (best.trayBody) { const s = toSheet(hp); const m = P.spawnHeld(S, best.trayBody, s.x, s.z); if (m) { H.kind = "marble"; H.id = m.id; } }
+  else if (best.standSun) { H.kind = "standSun"; H.id = best.standSun; }
+  else if (best.activeSun) { H.kind = "sun"; H.y0 = hp.y; }
+  if (H.kind) { H.hist.length = 0; pulse(i, 0.5, 30); }
+}
+function xrDrop(H) { if (H.kind === "marble") P.release(S, H.id, 0, 0); if (H.kind === "standSun") view.standSuns[H.id].position.set(0, SUNS[H.id].radius * 0.8 + 0.012, 0); H.kind = null; H.id = null; view.sunLift = 0; }
+function xrRelease(i) {
+  const H = hands[i]; if (!H.kind) return; const hp = handPos(i);
+  if (H.kind === "marble") {
+    const h = H.hist; let v = [0, 0];
+    if (h.length >= 2) { const b = h[h.length - 1]; let a = h[0]; for (const s of h) if (b.t - s.t >= 0.05) a = s; const dt = b.t - a.t; if (dt > 0.005) v = [(b.p.x - a.p.x) / dt, (b.p.z - a.p.z) / dt]; }
+    const s = toSheet(hp), Z = view.zones();
+    const overBin = Math.hypot(hp.x - Z.bin.x, hp.z - Z.bin.z) < Z.binR * 1.2 && hp.y < Z.bin.y + 0.25;
+    const overTray = Math.abs(hp.x - Z.tray.x) < Z.trayW / 2 + 0.03 && Math.abs(hp.z - Z.tray.z) < Z.trayD / 2 + 0.04 && hp.y < Z.tray.y + 0.2;
+    if (overBin || overTray) { P.removeMarble(S, H.id, "bin"); H.kind = null; H.id = null; return; }
+    P.moveHeld(S, H.id, s.x, s.z); P.release(S, H.id, v[0], v[1], THROW.gainXR);
+  } else if (H.kind === "standSun") {
+    const s = toSheet(hp); if (Math.hypot(s.x, s.z) < SHEET.radius + 0.1) act("sun:" + H.id);
+  }
+  xrDrop(H); pulse(i, 0.25, 15);
+}
+const xin = renderer ? new XRInput(THREE, renderer, scene, {
+  onSelectStart: (i, r) => xrGrab(i, r), onSelectEnd: (i) => xrRelease(i), onScrubHours: () => {},
+  onTogglePanel: () => act("pause"),
+  onHover: (i, r) => { const hit = new THREE.Raycaster(r.origin, r.dir, 0, 6).intersectObjects(view.pickables, true)[0]; xin.setRayLength(i, hit ? hit.distance : 1.5); },
+}) : null;
+if (xin) xin.ctrl.forEach((st, i) => { st.c.addEventListener("squeezestart", () => xrGrab(i, null)); st.c.addEventListener("squeezeend", () => xrRelease(i)); });
+const POKE_R = 0.05; window.__gw.hands = hands; window.__gw.handPos = (i) => (xin && xin.ctrl[i].source ? handPos(i) : null);
+function xrFrame(dt) {
+  const now = performance.now() / 1000; const held = {}; let lift = 0;
+  for (let i = 0; i < 2; i++) {
+    const st = xin.ctrl[i]; if (!st || !st.source) continue; const H = hands[i]; const hp = handPos(i); H.pos.copy(hp);
+    H.hist.push({ t: now, p: hp.clone() }); while (H.hist.length > 2 && now - H.hist[0].t > 0.12) H.hist.shift();
+    const gp = st.source.gamepad;
+    if (H.kind === "marble") { const s = toSheet(hp); P.moveHeld(S, H.id, s.x, s.z); held[H.id] = hp; }
+    else if (H.kind === "standSun") { const slot = view.standSlots[H.id]; view.standSuns[H.id].position.copy(slot.worldToLocal(hp.clone())); }
+    else if (H.kind === "sun") {
+      // grab and squeeze: push the sun down into the sheet to make it heavier, lift it to make it lighter;
+      // the trigger (while holding with the grip) and the thumbstick nudge it too
+      const dy = Math.max(-0.1, Math.min(0.1, hp.y - H.y0)); lift = dy * 0.6;
+      let rate = -dy * NUDGE.pushPerMetre * NUDGE.perSecond;
+      if (gp) { const trig = gp.buttons[0] ? gp.buttons[0].value : 0; const sy = gp.axes.length >= 4 ? gp.axes[3] : 0; if (!st.selecting) rate += trig * NUDGE.perSecond; if (Math.abs(sy) > 0.2) rate += -sy * NUDGE.perSecond; }
+      if (P.nudgeSun(S, rate * dt) && Math.random() < 0.15) pulse(i, 0.15, 10);
+    }
+    // poke: a fingertip or controller tip touching a button presses it once
+    // controllers poke with their front (the target-ray origin), tracked hands with the index fingertip
+    let tip = new THREE.Vector3().setFromMatrixPosition(st.c.matrixWorld); if (st.handInput && st.hand && st.hand.joints && st.hand.joints["index-finger-tip"]) tip = st.hand.joints["index-finger-tip"].getWorldPosition(new THREE.Vector3());
+    const Z = view.zones(); let poked = null;
+    if (tip.distanceTo(Z.wedge) < POKE_R) poked = "wedges"; else if (tip.distanceTo(Z.reset) < POKE_R) poked = "reset";
+    if (poked && poked !== H.pokePrev && !H.kind) { act(poked); pulse(i); }
+    H.pokePrev = poked;
+    const x = gp && gp.axes.length >= 4 ? gp.axes[2] : 0;
+    if (st.source.handedness === "right" && H.kind !== "sun") { const on = Math.abs(x) > 0.7; if (on && !H.snapWas) { turn += x > 0 ? -Math.PI / 6 : Math.PI / 6; applyTurn(); } H.snapWas = on; }
+  }
+  return { held, lift };
+}
+
+// ---------------- loop ----------------
+let last = performance.now();
+const stereo = new THREE.StereoCamera(); stereo.eyeSep = 0.064;
+function simHead() {
+  camera.fov = SIM.fov; camera.aspect = xrMono ? layout.w / layout.h : (layout.w / 2) / layout.h; camera.updateProjectionMatrix();
+  camera.position.set(SIM.x, SIM.eye, SIM.z); camera.rotation.set(-SIM.pitch * Math.PI / 180, SIM.yaw * Math.PI / 180, 0, "YXZ"); camera.updateMatrixWorld();
+}
+function frame(now) {
+  const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
+  const presenting = renderer.xr.isPresenting; let held = {}, lift = 0;
+  if (presenting) ({ held, lift } = xrFrame(dt)); else if (xrSim) simHead(); else flatCamera();
+  if (xin) xin.update(dt);
+  P.step(S, dt);
+  for (const ev of S.events.splice(0)) if (ev.type === "chime" && ev.freq > 0 && Number.isFinite(ev.freq)) chimes.play(ev.freq, ev.x / SHEET.radius, 1);
+  const cam = (presenting && renderer.xr.getCamera) ? renderer.xr.getCamera() : camera;
+  const near = [];
+  if (presenting) for (const H of hands) { if (xin && xin.ctrl[H.i] && xin.ctrl[H.i].source) near.push(H.pos); }
+  if (Array.isArray(window.__gw.nearPoints)) for (const q of window.__gw.nearPoints) if (q) near.push(q);
+  view.update(dt, { held, sunLift: lift, wide: presenting || xrSim, camera: cam, hover, near });
+  if (xrSim && !presenting && !xrMono) {
+    stereo.update(camera); const w = layout.w, h = layout.h; renderer.setScissorTest(true);
+    renderer.setScissor(0, 0, w / 2, h); renderer.setViewport(0, 0, w / 2, h); renderer.render(scene, stereo.cameraL);
+    renderer.setScissor(w / 2, 0, w / 2, h); renderer.setViewport(w / 2, 0, w / 2, h); renderer.render(scene, stereo.cameraR);
+    renderer.setScissorTest(false); renderer.setViewport(0, 0, w, h);
+  } else renderer.render(scene, camera);
+  window.__gw.frames++;
+}
+if (statusEl) statusEl.hidden = true;
+drawBar(); checkXr(); resize();
+if (renderer) renderer.setAnimationLoop(frame);
+export { S };

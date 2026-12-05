@@ -1,0 +1,81 @@
+{
+  "project": "Gravity Well Sandbox",
+  "notes": "All maps used in the shipped GLBs were resized to 1024x512 (marbles) or at most 2048x1024 (suns). Source masters stay in scratch, not in the deliverable folders.",
+  "credits": [
+    {
+      "asset": "mercury, saturn, saturn_ring, neptune albedos; also Earth / Moon / Mars / Jupiter SSS maps listed below",
+      "source": "Solar System Scope / INOVE",
+      "url": "https://www.solarsystemscope.com/textures/",
+      "license": "CC BY 4.0",
+      "credit": "Textures by Solar System Scope / INOVE, https://www.solarsystemscope.com/textures/, CC BY 4.0. Based on NASA elevation and imagery data."
+    },
+    {
+      "asset": "earth albedo (day map with clouds baked in), earth normal, earth specular (used to derive roughness)",
+      "source": "Solar System Scope / INOVE",
+      "url": "https://www.solarsystemscope.com/textures/",
+      "license": "CC BY 4.0",
+      "files": "sss_8k_earth_daymap.jpg, sss_8k_earth_clouds.jpg, sss_8k_earth_normal_map.tif, sss_8k_earth_specular_map.tif"
+    },
+    {
+      "asset": "moon albedo",
+      "source": "Solar System Scope / INOVE",
+      "url": "https://www.solarsystemscope.com/textures/",
+      "license": "CC BY 4.0",
+      "files": "sss_8k_moon.jpg"
+    },
+    {
+      "asset": "moon normal (from LDEM displacement)",
+      "source": "NASA Scientific Visualization Studio, CGI Moon Kit (Lunar Reconnaissance Orbiter LOLA LDEM 16 pix/deg)",
+      "url": "https://svs.gsfc.nasa.gov/4720",
+      "license": "Public domain (NASA media)",
+      "credit": "NASA's Scientific Visualization Studio. Elevation from Lunar Reconnaissance Orbiter LOLA data."
+    },
+    {
+      "asset": "mars, jupiter albedos",
+      "source": "Solar System Scope / INOVE",
+      "license": "CC BY 4.0",
+      "files": "sss_8k_mars.jpg, sss_8k_jupiter.jpg"
+    },
+    {
+      "asset": "pluto albedo (geometry and luminance from the official mosaic; colour graded to approximate published New Horizons enhanced colour so Tombaugh Regio reads as the pale heart)",
+      "source": "USGS Astrogeology / New Horizons LORRI+MVIC Global Mosaic 300 m, July 2017",
+      "url": "https://astrogeology.usgs.gov/search/map/pluto_new_horizons_lorri_mvic_global_mosaic_300m",
+      "file": "Pluto_NewHorizons_Global_Mosaic_300m_Jul2017_8bit.tif",
+      "license": "Public domain",
+      "credit": "NASA / Johns Hopkins University Applied Physics Laboratory / Southwest Research Institute / Lunar and Planetary Institute / USGS Astrogeology. Pluto New Horizons LORRI–MVIC Global Mosaic 300 m (July 2017)."
+    },
+    {
+      "asset": "sun_light, sun_medium, sun_heavy albedos and emissive (procedural granulation and spots; no baked limb darkening or bloom)",
+      "source": "Original, authored for this lab",
+      "license": "same as the lab assets"
+    },
+    {
+      "asset": "tray, side_pedestal, reset_control wooden parts — dark wood PBR",
+      "source": "Poly Haven, Dark Wood (dark_wood)",
+      "authors": "Dario Barresi, Dimitrios Savva, Rico Cilliers",
+      "url": "https://polyhaven.com/a/dark_wood",
+      "license": "CC0 1.0",
+      "credit": "Textures from Poly Haven (https://polyhaven.com/), CC0 1.0. Credit is optional but appreciated."
+    },
+    {
+      "asset": "tray felt and catch_bin liner — suede normal/roughness, recoloured to forest green",
+      "source": "Poly Haven, Scuba Suede (scuba_suede)",
+      "authors": "colormass, Rico Cilliers",
+      "url": "https://polyhaven.com/a/scuba_suede",
+      "license": "CC0 1.0"
+    },
+    {
+      "asset": "sun_stand, glow_toggle bezel/base, catch_bin shell — brushed aluminium PBR",
+      "source": "TextureCan, metal_0058 polished brushed aluminium",
+      "url": "https://www.texturecan.com/details/475/",
+      "license": "CC0 1.0",
+      "credit": "Textures from TextureCan (https://www.texturecan.com/), CC0 1.0. Credit is optional."
+    },
+    {
+      "asset": "studio HDRI used only for official previews, not packed in the GLBs",
+      "source": "Poly Haven, Studio Small 09",
+      "url": "https://polyhaven.com/a/studio_small_09",
+      "license": "CC0 1.0"
+    }
+  ]
+}
