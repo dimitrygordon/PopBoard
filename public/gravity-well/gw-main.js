@@ -4,7 +4,7 @@
 // is no panel and no HUD: the only text is the name label on each object, and pause is the B or Y button.
 import * as THREE from "../vendor/three/three.module.min.js";
 import { XRInput } from "../night-sky/ns-input.js";
-import { SHEET, SUNS, SUN_ORDER, THROW, NUDGE, LAYOUT, LOOK } from "./gw-config.js";
+import { SHEET, SUNS, SUN_ORDER, THROW, NUDGE, LAYOUT, LOOK, ENV_LOOK } from "./gw-config.js";
 import { parseState, serializeState } from "./gw-state.js";
 import * as P from "./gw-physics.js";
 import { WellView } from "./gw-scene.js";
@@ -33,7 +33,8 @@ catch (e) { fail(UI.noGL); }
 const scene = new THREE.Scene(); scene.background = new THREE.Color(LOOK.clear);
 const camera = new THREE.PerspectiveCamera(60, 1, 0.02, 200);
 // flat screens sit farther back than an arm's length, so name labels draw larger there (the headset keeps true size)
-const view = new WellView(THREE, S, { calm, lowEnd, labelScale: xrSim ? 1 : 1.6 }); scene.add(view.root);
+const wedgeNear = q.get("wedgenear") === "fade" ? "fade" : "boost";
+const view = new WellView(THREE, S, { calm, lowEnd, labelScale: xrSim ? 1 : 1.6, wedgeNear }); scene.add(view.root);
 if (renderer) { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowEnd ? 1 : 2)); renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType("local-floor"); renderer.setClearColor(LOOK.clear, 1); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1; }
 function sceneStats() {
   let tris = 0, meshes = 0;
@@ -67,7 +68,14 @@ function launch(body, x, z, vx, vz) { const m = P.spawnHeld(S, body, x, z); if (
 /** Review hook: run the sim forward (e.g. to let trails form for a still) in fixed frames. */
 function advance(sec, fps = 60) { const n = Math.round(sec * fps); for (let i = 0; i < n; i++) P.step(S, 1 / fps); S.events.length = 0; }
 window.__gw = { S, P, act, view, camera, renderer, launch, advance, frames: 0, assetsReady: false, stats: sceneStats };
-view.loadShipped().then(() => { window.__gw.assetsReady = true; }).catch(() => { window.__gw.assetsReady = true; });
+view.loadShipped().then(() => {
+  if (view.starMap) {
+    scene.background = view.starMap;
+    if ("backgroundIntensity" in scene) scene.backgroundIntensity = ENV_LOOK.backgroundIntensity;
+    if (scene.backgroundRotation) scene.backgroundRotation.set(-Math.PI / 6, 0, Math.PI);
+  }
+  window.__gw.assetsReady = true;
+}).catch(() => { window.__gw.assetsReady = true; });
 
 // ---------------- flat icon bar (no numbers, no prompts) ----------------
 const bar = $("gwBar");

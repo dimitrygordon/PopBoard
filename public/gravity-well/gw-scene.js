@@ -1,11 +1,11 @@
 // Gravity Well Sandbox VR: the three.js view. Reads the sim (gw-physics.js) and draws it; never changes physics.
 // The sheet's height is the same scaled -1/r as sheetHeight() in gw-physics.js, computed in the vertex shader, so the
 // sheet, the trails and the wedges all sink together when the sun changes. Placeholders follow asset_formats.md.
-import { SHEET, SUNS, SUN_ORDER, MARBLES, TRAIL, WEDGE, LAYOUT, LOOK, LABEL_GAP, SHIPPED_LAYOUT, SHIPPED_RADIUS, marbleSpec, trailTint } from "./gw-config.js";
+import { SHEET, SUNS, SUN_ORDER, MARBLES, TRAIL, WEDGE, LAYOUT, LOOK, LABEL_GAP, SHIPPED_LAYOUT, SHIPPED_RADIUS, SHEET_LOOK, ENV_LOOK, marbleSpec, trailTint, trailTubeRadius } from "./gw-config.js";
 import { sheetHeight, sunRadius, wedgeAlpha } from "./gw-physics.js";
 import { planetCanvas, ringCanvas, sunCanvas, glowCanvas, labelCanvas } from "./gw-textures.js";
 import { BODY_NAMES, SUN_NAMES } from "./gw-strings.js";
-import { instanceModel, findByName, attachToSlot, forceUniformScale, collectMaterials, hideColliders, cloneWithMaterials } from "./gw-assets.js";
+import { instanceModel, findByName, attachToSlot, forceUniformScale, collectMaterials, hideColliders, cloneWithMaterials, loadTexture } from "./gw-assets.js";
 
 const HEIGHT_GLSL = /* glsl */`
 uniform float uDepth, uCore, uR, uRimY;
@@ -20,20 +20,42 @@ void main() {
   vec4 w = modelMatrix * vec4(p.x, h, p.y, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
 }`;
 const SHEET_FS = /* glsl */`
-uniform vec3 uBase, uLine, uRim, uSun; uniform float uGrid, uR, uTime, uCalm, uCore;
+uniform vec3 uBase, uLine, uRim, uSun, uSheen; uniform float uGrid, uGridFine, uR, uTime, uCalm, uCore, uDepth;
+uniform float uSlopeGain, uRampFlat, uRampSlope, uFineStart, uFineGain, uRepeat, uHasAlbedo, uHasNormal, uNrmScale;
+uniform float uFineFadeNear, uFineFadeFar;
+uniform sampler2D uAlbedo, uNormal;
 varying vec2 vP; varying float vH; varying vec3 vN; varying vec3 vW;
 void main() {
   float r = length(vP); if (r > uR) discard;
+  vec2 uv = (vP / (2.0 * uR) + 0.5) * uRepeat;
+  vec3 base = uBase;
+  if (uHasAlbedo > 0.5) base = mix(uBase, texture2D(uAlbedo, uv).rgb, 0.85);
+  vec3 N = vN;
+  if (uHasNormal > 0.5) {
+    vec3 tn = texture2D(uNormal, uv).xyz * 2.0 - 1.0; tn.xy *= uNrmScale;
+    // tangent is radial in the sheet plane
+    vec3 T = normalize(vec3(vP.x, 0.0, vP.y)); vec3 B = normalize(cross(N, T));
+    N = normalize(T * tn.x + N * tn.z + B * tn.y);
+  }
   vec2 q = vP / uGrid; vec2 g = abs(fract(q - 0.5) - 0.5) / max(fwidth(q), vec2(1e-4));
   float line = 1.0 - min(min(g.x, g.y), 1.0);
+  vec2 qf = vP / uGridFine; vec2 gf = abs(fract(qf - 0.5) - 0.5) / max(fwidth(qf), vec2(1e-4));
+  float fineL = 1.0 - min(min(gf.x, gf.y), 1.0);
   float ring = 1.0 - min(abs(fract(r / (uGrid * 1.5) - 0.5) - 0.5) / max(fwidth(r / (uGrid * 1.5)), 1e-4), 1.0);
-  vec3 V = normalize(cameraPosition - vW); float fres = pow(1.0 - abs(dot(V, vN)), 2.0);
-  float slope = clamp((1.0 - vN.y) * 5.0, 0.0, 1.0); float rim = smoothstep(uR * 0.965, uR, r);
+  vec3 V = normalize(cameraPosition - vW); float fres = pow(1.0 - abs(dot(V, N)), 2.0);
+  float slope = clamp((1.0 - N.y) * uSlopeGain, 0.0, 1.0); float rim = smoothstep(uR * (1.0 - 0.035), uR, r);
   float wave = uCalm > 0.5 ? 0.0 : 0.5 + 0.5 * sin(r * 34.0 - uTime * 1.3);
-  vec3 col = uBase * (0.65 + 0.5 * vH) + uSun * 0.55 * pow(vH, 4.0);
-  col += uLine * line * (0.32 + 0.55 * vH + 0.45 * slope) * (0.9 + 0.1 * wave);
+  vec3 col = base * (0.65 + 0.5 * vH) + uSun * 0.55 * pow(vH, 4.0);
+  col += uLine * line * (uRampFlat + uRampSlope * slope + 0.25 * vH) * (0.9 + 0.1 * wave);
+  float eye = length(cameraPosition - vW);
+  float fineFade = 1.0 - smoothstep(uFineFadeNear, uFineFadeFar, eye);
+  float fine = clamp((slope - uFineStart) * uFineGain, 0.0, 1.0);
+  col += uLine * fineL * (0.27 + 1.65 * slope) * fine * fineFade;
   col += uLine * ring * 0.08 * (1.0 - rim);
-  col += uRim * rim * 0.6 + uLine * fres * 0.12;
+  col += uRim * rim * 0.6 + uSheen * fres * 0.45;
+  // faked satin band along the radial tangent toward the sun
+  vec3 T = normalize(vec3(vP.x, 0.0, vP.y)); vec3 L = normalize(vec3(-vP.x, 0.2, -vP.y));
+  col *= 1.0 + 0.35 * pow(max(dot(T, L), 0.0), 8.0);
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -62,13 +84,20 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p.x, gwH(p) + uLift, p.y, 1.0);
 }`;
 const WEDGE_FS = /* glsl */`
-uniform float uCore;
+uniform float uCore, uNearMode, uNearStart, uNearEnd;
 varying float vA; varying vec3 vC; varying float vBase; varying float vR;
 void main() {
-  // raise fill near the star so the corona does not swallow the inner fans
-  float near = 1.0 - smoothstep(uCore * 1.15, uCore * 2.8, vR);
   float a = vBase * sqrt(max(vA, 0.0));
-  a = mix(a, min(0.9, a + 0.22), near);
+  float lo = uCore + uNearStart, hi = uCore + uNearEnd;
+  if (uNearMode > 0.5 && uNearMode < 1.5) {
+    // fade: drop the fill toward the star; edges keep their full a (they are a separate pass with aEdge flag via vBase already including edge alpha)
+    float fade = smoothstep(lo, hi, vR);
+    if (vBase < 0.5) a *= fade;  // fill only; radial edges keep full alpha
+  } else {
+    // boost: raise fill near the star, cap so the corona does not swallow the fans
+    float near = 1.0 - smoothstep(lo, hi, vR);
+    a = mix(a, min(0.5, a + 0.22), near);
+  }
   gl_FragColor = vec4(vC, a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -86,7 +115,7 @@ void main() { float mu = clamp(dot(normalize(vN), normalize(vV)), 0.0, 1.0);
 
 /** One fading trail: a flat ribbon lying on the sheet (offsets in the sheet plane, height from gwH in the shader). */
 class TrailMesh {
-  constructor(T, U, color) {
+  constructor(T, U, color, asGlow = false) {
     const N = TRAIL.maxPoints; this.T = T;
     const g = new T.BufferGeometry();
     this.pos = new Float32Array(N * 2 * 3); this.at = new Float32Array(N * 2); this.side = new Float32Array(N * 2);
@@ -95,21 +124,35 @@ class TrailMesh {
     g.setIndex(idx); g.setAttribute("position", new T.BufferAttribute(this.pos, 3).setUsage(T.DynamicDrawUsage));
     g.setAttribute("aT", new T.BufferAttribute(this.at, 1).setUsage(T.DynamicDrawUsage)); g.setAttribute("aSide", new T.BufferAttribute(this.side, 1));
     g.setDrawRange(0, 0); g.boundingSphere = new T.Sphere(new T.Vector3(0, SHEET.rimY, 0), SHEET.radius * 1.5);
+    const col = new T.Color(color);
+    if (!asGlow) col.lerp(new T.Color(0xffffff), TRAIL.coreWhiten);
+    else col.multiplyScalar(TRAIL.glowAlpha);
     this.mat = new T.ShaderMaterial({ vertexShader: TRAIL_VS, fragmentShader: TRAIL_FS, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide,
-      uniforms: { ...U, uNow: { value: 0 }, uLife: { value: TRAIL.maxLife }, uFade: { value: TRAIL.fade }, uLift: { value: TRAIL.lift }, uColor: { value: new T.Color(color) } } });
-    this.mesh = new T.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 3; this.g = g; this.width = TRAIL.width;
+      uniforms: { ...U, uNow: { value: 0 }, uLife: { value: TRAIL.maxLife }, uFade: { value: TRAIL.fade }, uLift: { value: TRAIL.lift }, uColor: { value: col } } });
+    const core = new T.Mesh(g, this.mat); core.frustumCulled = false; core.renderOrder = 3; core.material.uniforms.uColor.value = col;
+    this.g = g; this.width = TRAIL.width; this._isGlow = asGlow;
+    if (asGlow) { this.mat.opacity = TRAIL.glowAlpha; this.mesh = core; }
+    else {
+      this.glow = new TrailMesh(T, U, color, true);
+      const grp = new T.Group(); grp.add(this.glow.mesh, core); grp.frustumCulled = false;
+      this.mesh = grp;
+    }
   }
   sync(tr, now, life, width) {
+    if (this.glow) this.glow.sync(tr, now, life, width);
     const p = tr.pts, n = Math.min(p.length, TRAIL.maxPoints); this.mat.uniforms.uNow.value = now; this.mat.uniforms.uLife.value = life;
+    const tail = TRAIL.tailScale, glowW = this._isGlow ? TRAIL.glowScale : 1;
     for (let i = 0; i < n; i++) {
+      const u = n < 2 ? 1 : i / (n - 1); // 0 at the tail, 1 at the head
+      const w = width * (tail + (1 - tail) * u) * glowW;
       const a = p[Math.max(0, i - 1)], b = p[Math.min(n - 1, i + 1)]; let dx = b.x - a.x, dz = b.z - a.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
-      const ox = -dz * width * 0.5, oz = dx * width * 0.5, k = i * 6;
+      const ox = -dz * w * 0.5, oz = dx * w * 0.5, k = i * 6;
       this.pos[k] = p[i].x + ox; this.pos[k + 1] = 0; this.pos[k + 2] = p[i].z + oz; this.pos[k + 3] = p[i].x - ox; this.pos[k + 4] = 0; this.pos[k + 5] = p[i].z - oz;
       this.at[i * 2] = this.at[i * 2 + 1] = p[i].t;
     }
     this.g.attributes.position.needsUpdate = true; this.g.attributes.aT.needsUpdate = true; this.g.setDrawRange(0, Math.max(0, n - 1) * 6);
   }
-  dispose() { this.g.dispose(); this.mat.dispose(); }
+  dispose() { this.g.dispose(); this.mat.dispose(); if (this.glow) this.glow.dispose(); }
 }
 
 
@@ -142,10 +185,11 @@ export class WellView {
     for (let i = 0; i < n; i++) { const u = Math.random() * 2 - 1, th = Math.random() * Math.PI * 2, s = Math.sqrt(1 - u * u), r = 60; pos.set([r * s * Math.cos(th), Math.abs(r * u) * 0.9 + 2, r * s * Math.sin(th)], i * 3); const w = 0.6 + Math.random() * 0.4, tint = Math.random(); col.set([w * (0.85 + 0.15 * tint), w * 0.9, w], i * 3); }
     const g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(pos, 3)); g.setAttribute("color", new T.BufferAttribute(col, 3));
     this.root.add(new T.Points(g, new T.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true, depthWrite: false })));
-    // floor: a soft pool of light under the sheet, then darkness
-    const floor = new T.Mesh(new T.CircleGeometry(6, 64), new T.MeshBasicMaterial({ map: this.tex(glowCanvas(256)), color: 0x16225a, transparent: true, depthWrite: false }));
-    floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0.001, SHEET.centerZ); this.root.add(floor);
-    const base = new T.Mesh(new T.CircleGeometry(30, 48), new T.MeshBasicMaterial({ color: 0x04060e })); base.rotation.x = -Math.PI / 2; this.root.add(base);
+    // floor: dark stone disc that fades into the stars, plus a comfort ring around the sheet
+    const floor = new T.Mesh(new T.CircleGeometry(ENV_LOOK.floorR, 64), new T.MeshBasicMaterial({ color: 0x0a0b0e, transparent: true, opacity: 0.9, depthWrite: false }));
+    floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0.001, SHEET.centerZ); this.root.add(floor); this.floor = floor;
+    const comfort = new T.Mesh(new T.TorusGeometry(ENV_LOOK.comfortR, ENV_LOOK.comfortTube, 8, 128), new T.MeshBasicMaterial({ color: LOOK.gridLine, transparent: true, opacity: ENV_LOOK.comfortOpacity, depthWrite: false }));
+    comfort.rotation.x = -Math.PI / 2; comfort.position.set(0, 0.004, SHEET.centerZ); this.root.add(comfort);
   }
 
   buildSheet() {
@@ -156,14 +200,21 @@ export class WellView {
     for (let i = 1; i < NR; i++) for (let j = 0; j < NS; j++) { const a = 1 + (i - 1) * NS + j, b = 1 + (i - 1) * NS + (j + 1) % NS, c = a + NS, d = b + NS; idx.push(a, b, c, b, d, c); }
     const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
     g.boundingSphere = new T.Sphere(new T.Vector3(0, SHEET.rimY - 0.15, 0), R * 1.2);
+    const SL = SHEET_LOOK;
     this.sheetMat = new T.ShaderMaterial({ vertexShader: SHEET_VS, fragmentShader: SHEET_FS, side: T.DoubleSide, extensions: {},
       uniforms: { ...this.U, uBase: { value: new T.Color(LOOK.sheet) }, uLine: { value: new T.Color(LOOK.gridLine) }, uRim: { value: new T.Color(LOOK.rim) }, uSun: { value: new T.Color(SUNS[this.S.sun.id].color) },
-        uGrid: { value: SHEET.grid }, uTime: { value: 0 }, uCalm: { value: this.calm ? 1 : 0 } } });
+        uSheen: { value: new T.Color(SL.sheenColor) },
+        uGrid: { value: SL.gridMajor }, uGridFine: { value: SL.gridFine }, uTime: { value: 0 }, uCalm: { value: this.calm ? 1 : 0 },
+        uSlopeGain: { value: SL.slopeGain }, uRampFlat: { value: SL.rampFlat }, uRampSlope: { value: SL.rampSlope },
+        uFineStart: { value: SL.fineStart }, uFineGain: { value: SL.fineGain }, uRepeat: { value: SL.weaveRepeat },
+        uHasAlbedo: { value: 0 }, uHasNormal: { value: 0 }, uNrmScale: { value: SL.normalScale },
+        uFineFadeNear: { value: SL.fineFadeNear }, uFineFadeFar: { value: SL.fineFadeFar },
+        uAlbedo: { value: null }, uNormal: { value: null } } });
     // not in pickables: the mesh is flat and only displaced in the shader, so input hit-tests the sheet analytically (sheetPoint)
     this.sheet = new T.Mesh(g, this.sheetMat); this.sheet.frustumCulled = false; this.sheetG.add(this.sheet);
     const rim = new T.Mesh(new T.TorusGeometry(R, 0.007, 10, this.low ? 96 : 192), new T.MeshBasicMaterial({ color: LOOK.rim })); rim.rotation.x = Math.PI / 2; rim.position.y = SHEET.rimY; this.sheetG.add(rim);
     const halo = new T.Mesh(new T.RingGeometry(R, R + 0.05, 128), new T.MeshBasicMaterial({ color: LOOK.rim, transparent: true, opacity: 0.12, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending }));
-    halo.rotation.x = -Math.PI / 2; halo.position.y = SHEET.rimY; this.sheetG.add(halo);
+    halo.rotation.x = -Math.PI / 2; halo.position.y = SHEET.rimY; halo.material.opacity = SHEET_LOOK.haloOpacity; this.sheetG.add(halo);
   }
 
   sunMaterial(id) {
@@ -311,9 +362,11 @@ export class WellView {
     g.setAttribute("aColor", new T.BufferAttribute(this.wC, 3).setUsage(T.DynamicDrawUsage));
     g.setAttribute("aA", new T.BufferAttribute(this.wA, 1).setUsage(T.DynamicDrawUsage));
     g.setDrawRange(0, 0); this.wG = g;
+    const nearMode = this.opts.wedgeNear === "fade" ? 1 : 2;
     this.wMat = new T.ShaderMaterial({ vertexShader: WEDGE_VS, fragmentShader: WEDGE_FS, transparent: true, depthWrite: false, depthTest: true, side: T.DoubleSide,
       blending: T.AdditiveBlending,
-      uniforms: { ...this.U, uNow: { value: 0 }, uLife: { value: 1 }, uLift: { value: WEDGE.lift } } });
+      uniforms: { ...this.U, uNow: { value: 0 }, uLife: { value: 1 }, uLift: { value: WEDGE.lift },
+        uNearMode: { value: nearMode }, uNearStart: { value: WEDGE.nearFadeStart }, uNearEnd: { value: WEDGE.nearFadeEnd } } });
     this.wMesh = new T.Mesh(g, this.wMat); this.wMesh.frustumCulled = false; this.wMesh.renderOrder = 4; this.sheetG.add(this.wMesh);
     this.cA = new T.Color(LOOK.wedgeLight); this.cB = new T.Color(LOOK.wedgeDark); this.cEdge = new T.Color(LOOK.wedgeEdge);
   }
@@ -357,6 +410,7 @@ export class WellView {
   update(dt, { held = {}, sunLift = 0, wide = false, camera = null } = {}) {
     const T = this.T, S = this.S; this.time += S.paused ? 0 : dt;
     this.U.uDepth.value = S.depth; this.U.uCore.value = sunRadius(S); this.sheetMat.uniforms.uTime.value = this.time;
+    this.sheetMat.uniforms.uSlopeGain.value = SHEET_LOOK.slopeGain * Math.sqrt(0.15 / Math.max(S.depth, 0.04));
     this.setActiveSun(S.sun.id);
     const sr = sunRadius(S); this.sunG.position.set(0, SHEET.rimY - S.depth + sr + sunLift, 0);
     const pulse = this.calm ? 1 : 1 + 0.03 * Math.sin(this.time * 2.1);
@@ -393,10 +447,11 @@ export class WellView {
     }
     for (const [id, g] of this.marbleMeshes) if (!seen.has(id)) { this.sheetG.remove(g); this.pickables.splice(this.pickables.indexOf(g), 1); g.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.map && o.userData.isLabel) o.material.map.dispose(); }); this.marbleMeshes.delete(id); }
     // trails
-    const tseen = new Set(), width = wide ? TRAIL.widthXR : TRAIL.width;
+    const tseen = new Set();
     for (const tr of S.trails) {
       tseen.add(tr.id); let tm = this.trailMeshes.get(tr.id);
       if (!tm) { tm = new TrailMesh(T, this.U, trailTint(tr.body)); this.trailMeshes.set(tr.id, tm); this.sheetG.add(tm.mesh); }
+      const width = 2 * trailTubeRadius(tr.body) * (wide ? 1.15 : 1);
       tm.sync(tr, S.t, tr.life || TRAIL.maxLife, width);
     }
     for (const [id, tm] of this.trailMeshes) if (!tseen.has(id)) { this.sheetG.remove(tm.mesh); tm.dispose(); this.trailMeshes.delete(id); }
@@ -420,10 +475,23 @@ export class WellView {
 
   under(obj, roots) { while (obj) { if (roots.has(obj)) return true; obj = obj.parent; } return false; }
 
+  async loadLook() {
+    const T = this.T, SL = SHEET_LOOK, U = this.sheetMat.uniforms;
+    const [albedo, normal, star] = await Promise.all([
+      loadTexture(T, "satin_albedo", { srgb: true, flipY: false, repeat: SL.weaveRepeat }),
+      loadTexture(T, "satin_normal", { srgb: false, flipY: false, repeat: SL.weaveRepeat }),
+      loadTexture(T, "starmap", { srgb: true, flipY: false }),
+    ]);
+    if (albedo) { U.uAlbedo.value = albedo; U.uHasAlbedo.value = 1; }
+    if (normal) { U.uNormal.value = normal; U.uHasNormal.value = 1; }
+    if (star) { star.mapping = T.EquirectangularReflectionMapping; this.starMap = star; }
+  }
+
   /** Load Angelo's SHIPPED meshopt GLBs and swap them for the procedural furniture, suns and tray marbles. */
   async loadShipped() {
     const T = this.T, keys = ["pluto","moon","mercury","mars","earth","neptune","saturn","jupiter",
       "sun_light","sun_medium","sun_heavy","sun_stand","tray","side_pedestal","catch_bin","reset_control","glow_toggle"];
+    await this.loadLook();
     const loaded = {};
     await Promise.all(keys.map(async (k) => { loaded[k] = await instanceModel(T, k); }));
     this.shipped = loaded;

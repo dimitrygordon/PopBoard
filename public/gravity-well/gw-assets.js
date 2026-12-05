@@ -1,7 +1,7 @@
 // Gravity Well Sandbox VR: load Angelo's delivered meshopt GLBs (vendored GLTFLoader + meshopt decoder).
 // A key is fetched only when it is in SHIPPED, so a missing file never 404s. On failure the procedural
 // placeholder in gw-scene.js stays in the room.
-import { SHIPPED, ASSET_FILES } from "./gw-config.js";
+import { SHIPPED, ASSET_FILES, TEXTURE_BASE, TEXTURE_FILES, SHIPPED_TEXTURES } from "./gw-config.js";
 
 export const MODEL_BASE = "models/";
 const COLLIDER_RE = /^collider(_|$)/;
@@ -115,4 +115,25 @@ export function collectMaterials(root) {
     for (const m of list) if (m && !out.includes(m)) out.push(m);
   } });
   return out;
+}
+
+const TEX = {};
+/** Load one shipped look texture (WebP). Never fetches a key that is not in SHIPPED_TEXTURES. */
+export function loadTexture(THREE, name, { srgb = true, flipY = true, repeat = 0 } = {}) {
+  if (!SHIPPED_TEXTURES.includes(name) || !TEXTURE_FILES[name]) return Promise.resolve(null);
+  const key = name + "|" + (srgb ? "s" : "l") + "|" + (flipY ? "f" : "n") + "|" + repeat;
+  if (!TEX[key]) TEX[key] = (async () => {
+    try {
+      const tex = await new Promise((resolve, reject) =>
+        new THREE.TextureLoader().load(new URL(TEXTURE_BASE + TEXTURE_FILES[name], import.meta.url).href, resolve, undefined, reject));
+      tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      tex.flipY = flipY; tex.anisotropy = 8; tex.generateMipmaps = true;
+      if (repeat > 0) { tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(repeat, repeat); }
+      tex.needsUpdate = true; return tex;
+    } catch (e) {
+      console.info("Gravity Well: skipping texture " + name + " (" + (e && e.message ? e.message : e) + ")");
+      return null;
+    }
+  })();
+  return TEX[key];
 }

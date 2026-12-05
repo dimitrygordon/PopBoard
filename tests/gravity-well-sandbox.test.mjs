@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { parseState, serializeState, DEFAULTS } from "../public/gravity-well/gw-state.js";
 import { studentStrings, auditStrings, BODY_NAMES, SUN_NAMES, UI } from "../public/gravity-well/gw-strings.js";
-import { SHEET, SUNS, SUN_ORDER, MARBLES, MARBLE_ORDER, LIMITS, LAYOUT, SHIPPED, ASSET_FILES, TRAIL_TINT, trailTint, WEDGE, LABEL_GAP, SHIPPED_RADIUS } from "../public/gravity-well/gw-config.js";
+import { SHEET, SUNS, SUN_ORDER, MARBLES, MARBLE_ORDER, LIMITS, LAYOUT, SHIPPED, ASSET_FILES, TRAIL_TINT, trailTint, WEDGE, LABEL_GAP, SHIPPED_RADIUS, TEXTURE_FILES, SHIPPED_TEXTURES, TRAIL } from "../public/gravity-well/gw-config.js";
 import * as P from "../public/gravity-well/gw-physics.js";
 
 const pub = new URL("../public/", import.meta.url);
@@ -140,6 +140,19 @@ test("shipped models are meshopt only, under the texture budget, and have no hea
   let bytes = 0;
   for (const f of files) if (f.endsWith(".glb")) bytes += statSync(new URL(f, dir)).size;
   assert.ok(bytes < 12 * 1024 * 1024, "packed models under 12 MB, got " + bytes);
+  const tdir = new URL("gravity-well/textures/", pub);
+  let tbytes = 0;
+  for (const k of SHIPPED_TEXTURES) {
+    const f = TEXTURE_FILES[k];
+    assert.ok(f && f.endsWith(".webp"), k + " is WebP");
+    assert.ok(existsSync(new URL(f, tdir)), "texture " + f);
+    tbytes += statSync(new URL(f, tdir)).size;
+  }
+  const texFiles = existsSync(tdir) ? readdirSync(tdir) : [];
+  assert.equal(texFiles.filter((f) => f.endsWith(".png")).length, 0, "no PNGs in textures/");
+  assert.ok(bytes + tbytes < 12 * 1024 * 1024, "models+look textures under 12 MB, got " + (bytes + tbytes));
+  assert.equal(TRAIL.lift, 0.010);
+  assert.equal(WEDGE.nearFadeStart, 0.012);
   const assets = read("gravity-well/gw-assets.js");
   assert.match(assets, /GLTFLoader/);
   assert.match(assets, /meshopt_decoder\.mjs/);
