@@ -449,15 +449,22 @@ export class SandboxView {
       const stand = new T.Mesh(new T.BoxGeometry(SW.spacing * 5 + 0.02, 0.012, 0.11), lam(T, 0x222a48)); const mid = switcherIconPos(side, 2);
       stand.position.set(mid[0], ROOM.tableTop + 0.006, mid[2]); this.root.add(stand); (this.stands ||= []).push(stand);
       WORLD_ORDER.forEach((w, i) => {
-        const plate = new T.Mesh(new T.BoxGeometry(SW.size, SW.size, 0.012), lam(T, locked ? 0x1a1f33 : 0x1F2D5C));
+        const front = lam(T, locked ? 0x1a1f33 : 0x1F2D5C);
+        const edge = lam(T, locked ? 0x12162a : 0x2A3566);
+        const backMat = lam(T, 0x0a0e1c);
+        // Box materials: +x, -x, +y, -y, +z, -z. +z is the icon face; a darker -z and mid-tone rim read as a cheap bevel.
+        const plate = new T.Mesh(new T.BoxGeometry(SW.size, SW.size, 0.012), [edge, edge, edge, edge, front, backMat]);
         const holder = new T.Group(); holder.position.set(...switcherIconPos(side, i)); holder.rotation.x = SW.tilt; holder.add(plate);
-        const face = new T.Mesh(new T.PlaneGeometry(SW.size * 0.78, SW.size * 0.78), basic(T, 0xffffff)); face.position.z = 0.007; holder.add(face);
+        const face = new T.Mesh(new T.PlaneGeometry(SW.size * 0.78, SW.size * 0.78), basic(T, 0xffffff, { side: T.FrontSide })); face.position.z = 0.007; plate.add(face);
         const nameTex = nameTexture(T, WORLD_NAMES[w], locked);
-        const label = new T.Mesh(new T.PlaneGeometry(SW.size * 1.15, SW.size * 0.38), basic(T, 0xffffff, { map: nameTex, transparent: true })); label.position.set(0, -SW.size * 0.72, 0.008); holder.add(label);
-        const ring = new T.Mesh(new T.TorusGeometry(SW.size * 0.58, 0.004, 6, 32), basic(T, 0xffffff)); ring.position.z = 0.008; holder.add(ring);
+        const label = new T.Mesh(new T.PlaneGeometry(SW.size * 1.15, SW.size * 0.38), basic(T, 0xffffff, { map: nameTex, transparent: true, side: T.FrontSide })); label.position.set(0, -SW.size * 0.72, 0.008); holder.add(label);
+        // Ring is a child of the tile, coplanar with the icon, 1.5 mm along the tile normal past the front face. Nothing else positions it.
+        const ring = new T.Mesh(new T.TorusGeometry(SW.size * 0.58, 0.004, 6, 32), basic(T, 0xffffff)); ring.position.set(0, 0, 0.0075); plate.add(ring);
+        const back = new T.Mesh(new T.PlaneGeometry(SW.size * 0.86, SW.size * 0.86), lam(T, 0x07091a, { side: T.FrontSide }));
+        back.rotation.y = Math.PI; back.position.z = -0.0062; plate.add(back);
         plate.userData.act = "world:" + side + ":" + w; plate.userData.locked = locked; face.userData.act = plate.userData.act; face.userData.locked = locked;
         this.pickables.push(plate, face);
-        this.root.add(holder); this.icons[side].push({ world: w, holder, plate, ring, face, label });
+        this.root.add(holder); this.icons[side].push({ world: w, holder, plate, ring, face, label, back });
       });
     }
     this.paintSwitcherIcons();
@@ -600,7 +607,7 @@ export class SandboxView {
       try {
         const c = await iconImage(WORLD_ICON[ic.world], ic.plate.userData.locked ? "#7f86a3" : "#F2F4FF", 256);
         const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4;
-        ic.face.material = basic(T, 0xffffff, { map: tex, transparent: true });
+        ic.face.material = basic(T, 0xffffff, { map: tex, transparent: true, side: T.FrontSide });
       } catch (e) { console.info("Gravity Sandbox: world icon " + ic.world + " (" + (e && e.message ? e.message : e) + ")"); }
     }
   }
@@ -619,7 +626,7 @@ export class SandboxView {
       if (want !== f.to) { f.from = f.to; f.to = want; f.k = 0; this.ensureEnv(side, want); }
       if (f.k < 1) { f.k = Math.min(1, f.k + dt / (this.calm ? 0.12 : ROOM.crossFade)); if (f.from) setOpacity(this.worlds[side][f.from], 1 - f.k); setOpacity(this.worlds[side][f.to], f.k);
         if (f.k >= 1 && f.from) { const gone = f.from; f.from = null; this.disposeEnv(gone); } }
-      for (const ic of this.icons[side]) { const on = ic.world === want, z = on ? 0.012 : 0; ic.plate.position.z = z; ic.face.position.z = z + 0.007; ic.label.position.z = 0.008; ic.ring.position.z = z + 0.008; ic.ring.visible = on; }
+      for (const ic of this.icons[side]) { const on = ic.world === want; ic.plate.position.z = on ? 0.012 : 0; ic.ring.visible = on; }
       const j = this.worlds[side].jupiter; if (j.visible && !this.calm && j.userData.clouds) j.userData.clouds.material.map.offset.y += dt * 0.004;
       const iss = this.worlds[side].iss; if (iss.visible && iss.userData.issSky) iss.userData.issSky.rotation.x += dt * (4 * Math.PI / 180) / 60;   // Earth turns past the window, 4 deg per minute
       const wt = iss.userData.winTex;

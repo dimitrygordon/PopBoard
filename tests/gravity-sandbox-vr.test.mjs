@@ -335,3 +335,42 @@ test("Earth v1.2 sun and haze, Moon PCF soft shadows, ISS seats, rig rests from 
   assert.ok(Math.abs(dir.z + 1) < 1e-6 && Math.abs(dir.x) < 1e-6, "launch direction -Z, away from students");
   assert.deepEqual(rig.rotation.toArray().slice(0, 3), [0, 0, 0]);
 });
+
+
+test("Leo v10: switcher ring rides on the tile, darker tile backs, bowling scale is uniform", () => {
+  const scene = read("gravity-sandbox/gs-scene.js");
+  assert.match(scene, /plate\.add\(ring\)/);
+  assert.match(scene, /plate\.add\(face\)/);
+  assert.match(scene, /plate\.add\(back\)/);
+  assert.match(scene, /ring\.position\.set\(0, 0, 0\.0075\)/);
+  assert.ok(!/ic\.ring\.position/.test(scene), "update must not reposition the ring in world or local space");
+  assert.match(scene, /ic\.plate\.position\.z = on \? 0\.012 : 0; ic\.ring\.visible = on/);
+  assert.match(scene, /side: T\.FrontSide/);
+  assert.ok(!/label[\s\S]{0,80}DoubleSide/.test(scene), "world names are front-face only");
+  assert.match(scene, /backMat = lam\(T, 0x0a0e1c\)/);
+  assert.match(scene, /0x2A3566/);
+  assert.ok(!/WORLD_NAMES\[w\].*back|back.*WORLD_NAMES/.test(scene), "no names on the tile back");
+
+  // GLB nodes and our instance path: no non-uniform scale on the bowling ball
+  const bowlRoot = glbTree(glbJson("gravity-sandbox/models/bowling_ball_meshopt.glb"));
+  const left = bowlRoot.clone(true); left.position.set(-0.17, 0.995, 0.14); left.rotation.set(0, 0, 0);
+  const right = bowlRoot.clone(true); right.position.set(0.17, 0.995, 0.14); right.rotation.set(0, 0, 0);
+  const room = new THREE.Group(); room.add(left, right); room.updateMatrixWorld(true);
+  const rows = [];
+  for (const [id, root] of [["left:bowling", left], ["right:bowling", right]]) {
+    const world = new THREE.Vector3();
+    root.getWorldScale(world);
+    rows.push({ id, node: "instance", sx: world.x, sy: world.y, sz: world.z });
+    root.traverse((o) => {
+      const s = new THREE.Vector3(); o.getWorldScale(s);
+      rows.push({ id, node: o.name || o.type, sx: s.x, sy: s.y, sz: s.z });
+    });
+  }
+  for (const r of rows) {
+    assert.ok(Math.abs(r.sx - r.sy) < 1e-6 && Math.abs(r.sy - r.sz) < 1e-6, "non-uniform scale " + JSON.stringify(r));
+    assert.ok(Math.abs(r.sx - 1) < 1e-6, "world scale should be 1, got " + JSON.stringify(r));
+  }
+  const assets = read("gravity-sandbox/gs-assets.js");
+  assert.ok(!/kind === "bowling"[\s\S]{0,400}scale\.(set|x|y|z)/.test(assets), "placeholder bowling is not non-uniformly scaled");
+  assert.ok(!/\.scale\.(set|x\s*=|y\s*=|z\s*=)/.test(read("gravity-sandbox/gs-scene.js").split("buildObjects")[1]?.split("buildRigs")[0] || ""), "spawn path does not scale throwables");
+});
