@@ -1,5 +1,15 @@
 import { loadFleet, findCraft, assetUrl, galleryQuery, reducedMotion, assetExists } from "./ss-data.js";
 import { immersiveVrSupported, vrControlState, MODE_LINE, VR_FAIL } from "./ss-vr-model.js";
+import { installDayNightOn } from "./ss-daynight-hook.js";
+import {
+  TIME_SCALE_OPTIONS,
+  getTimeScale,
+  setTimeScale,
+  initTimeScale,
+  onTimeScale,
+  hasSpinControl,
+  findViewerGltf,
+} from "./ss-timescale.js";
 
 const AR_AUTO_TAGS = ["planets-moons", "small-bodies"];
 const $ = (id) => document.getElementById(id);
@@ -17,6 +27,8 @@ const craft = findCraft(fleet, id);
 const modes = $("modes");
 if (modes) modes.textContent = MODE_LINE;
 
+initTimeScale(location.search);
+
 let current = null;
 let wired = false;
 let presented = 0;
@@ -27,6 +39,80 @@ function loadVr() {
   if (!vrReady) vrReady = import("./ss-vr.js");
   return vrReady;
 }
+
+let dayNight = null;
+let dayNightRaf = 0;
+
+function stopDayNight() {
+  dayNight = null;
+  if (dayNightRaf) cancelAnimationFrame(dayNightRaf);
+  dayNightRaf = 0;
+}
+
+function tickDayNight(now) {
+  if (!dayNight) return;
+  dayNight.update((now || performance.now()) / 1000);
+  dayNightRaf = requestAnimationFrame(tickDayNight);
+}
+
+function hookSpinAndDayNight(viewer, next) {
+  stopDayNight();
+  if (!viewer) return;
+  if ("environmentIntensity" in viewer) viewer.environmentIntensity = 1;
+  if (!hasSpinControl(next)) {
+    if (typeof viewer.pause === "function" && viewer.availableAnimations && viewer.availableAnimations.length) {
+      try { viewer.pause(); } catch { /* nothing playing */ }
+    }
+    return;
+  }
+  const names = viewer.availableAnimations || [];
+  if (names.includes("spin")) {
+    viewer.animationName = "spin";
+    viewer.timeScale = getTimeScale();
+    if (typeof viewer.play === "function") viewer.play();
+  }
+  if ("environmentIntensity" in viewer) viewer.environmentIntensity = 0.25;
+  try {
+    const gltf = findViewerGltf(viewer);
+    if (!gltf) throw new Error("model-viewer did not expose the glTF scene");
+    dayNight = installDayNightOn(gltf, { gain: 2.5 });
+    dayNight.update(performance.now() / 1000);
+    dayNightRaf = requestAnimationFrame(tickDayNight);
+  } catch (err) {
+    console.warn("Centrifugal Ship day/night hook failed: " + (err && err.message ? err.message : err));
+  }
+}
+
+function paintSpeed(next) {
+  const row = $("speedRow");
+  if (!row) return;
+  const on = hasSpinControl(next);
+  row.hidden = !on;
+  if (!on) return;
+  const btns = $("speedBtns");
+  if (btns && !btns.dataset.wired) {
+    btns.replaceChildren();
+    for (const n of TIME_SCALE_OPTIONS) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.dataset.scale = String(n);
+      b.textContent = n + "x";
+      b.addEventListener("click", () => setTimeScale(n));
+      btns.append(b);
+    }
+    btns.dataset.wired = "1";
+  }
+  const cur = String(getTimeScale());
+  for (const b of btns.querySelectorAll("button")) {
+    b.setAttribute("aria-pressed", b.dataset.scale === cur ? "true" : "false");
+  }
+}
+
+onTimeScale((n) => {
+  const viewer = $("viewer");
+  if (viewer && "timeScale" in viewer) viewer.timeScale = n;
+  if (current) paintSpeed(current);
+});
 
 if (!craft) {
   $("missing").hidden = false;
@@ -43,6 +129,7 @@ function paintCraft(craft) {
   $("craftName").textContent = craft.name;
   $("subtitle").textContent = craft.subtitle || "";
   $("subtitle").hidden = !craft.subtitle;
+  paintSpeed(craft);
 
   const facts = $("facts");
   facts.replaceChildren();
@@ -159,10 +246,58 @@ async function showCraft(fleet, craft) {
   viewer.addEventListener("load", () => {
     markFallback(usePlaceholder(viewer.src));
     if (!usePlaceholder(viewer.src)) $("status").textContent = "";
+    hookSpinAndDayNight(viewer, current);
   });
 
   const glbUrl = await presentModel(craft);
   wireDock(fleet, glbUrl);
+  if (params.get("xrsim") === "1") await startXrsim(fleet, craft, glbUrl);
+}
+
+async function startXrsim(fleet, craft, glbUrl) {
+  const stage = $("stage");
+  const canvas = document.createElement("canvas");
+  canvas.id = "ssXrsim";
+  canvas.className = "ss-xrsim-canvas";
+  canvas.setAttribute("aria-hidden", "true");
+  stage.appendChild(canvas);
+  const size = () => {
+    const r = stage.getBoundingClientRect();
+    canvas.width = Math.max(2, Math.floor(r.width));
+    canvas.height = Math.max(2, Math.floor(r.height));
+  };
+  size();
+  $("viewer").hidden = true;
+  $("dock").hidden = true;
+  try {
+    const mod = await loadVr();
+    const classroom = params.get("classroom") === "1";
+    const advance = Number(params.get("advance") || 4);
+    const preview = await mod.renderSpaceshipPreview(canvas, {
+      fleet,
+      craft,
+      glbUrl,
+      classroom,
+      timeScale: getTimeScale(),
+      advance: Number.isFinite(advance) ? advance : 4,
+    });
+    let last = performance.now();
+    const loop = (now) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      size();
+      if (typeof preview.tick === "function") preview.tick(dt);
+      preview.placePreview();
+      preview.renderStereo();
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  } catch (err) {
+    console.warn("Spaceships xrsim preview failed: " + (err && err.message ? err.message : err));
+    $("viewer").hidden = false;
+    $("dock").hidden = false;
+    canvas.remove();
+  }
 }
 
 function wireDock(fleet, firstGlb) {

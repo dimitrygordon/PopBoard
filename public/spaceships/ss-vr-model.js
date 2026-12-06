@@ -202,11 +202,15 @@ export function placementNote(kind) {
 // Button rectangles in the 1024x768 panel texture. drawPanel uses this same list.
 export const PANEL_W = 1024;
 export const PANEL_H = 768;
-export function panelButtons(real) {
-  const rows = [
+export function panelButtons(real, opts) {
+  const rows = [];
+  if (opts && opts.hasSpin) {
+    rows.push({ y: 492, h: 68, labels: [["speed-1", "1x"], ["speed-10", "10x"], ["speed-30", "30x"], ["speed-60", "60x"]] });
+  }
+  rows.push(
     { y: 572, h: 80, labels: [["closer", "Closer"], ["farther", "Farther"]] },
     { y: 664, h: 80, labels: [["prev", "Previous"], ["next", "Next"], ["real", real ? "Classroom" : "Real size"], ["reset", "Reset"], ["exit", "Exit VR"]] },
-  ];
+  );
   const rects = [];
   for (const row of rows) {
     const gap = 12;

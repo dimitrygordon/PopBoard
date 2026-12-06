@@ -59,8 +59,8 @@ Vendor code is not in this folder. `<model-viewer>` is pinned at `@google/model-
 | `still` | string | yes | Path relative to `public/spaceships/`, e.g. `stills/voyager.webp`. |
 | `glb` | string | yes | Path relative to `public/spaceships/`, e.g. `models/voyager.glb`. |
 | `usdz` | string | no | Path relative to `public/spaceships/`, e.g. `models/voyager.usdz`. |
-| `credit` | string | yes | Shown on the detail page. NASA models use `3D model courtesy NASA`. Commercial craft (tag `commercial`) use Angelo's credit, not the NASA line: `3D model built by Angelo (Grok Bot) in Blender from published dimensions; not an official SpaceX model`. |
-| `sourceUrl` | string | yes | Per-model source link. NASA models use `https://science.nasa.gov/3d-resources/` (or the NASA 3D Resources GitHub folder when there is no science.nasa.gov page). Commercial craft use a Wikipedia page. |
+| `credit` | string | yes | Shown on the detail page. NASA models use `3D model courtesy NASA`. Commercial craft (tag `commercial`) use Angelo's credit, not the NASA line: `3D model built by Angelo (Grok Bot) in Blender from published dimensions; not an official SpaceX model`. The Centrifugal Ship credit names the designer as Mr. Dimitry, plus Angelo and the Sentinel-2 / EOX floor and night-light sources. |
+| `sourceUrl` | string | yes | Per-model source link. NASA models use `https://science.nasa.gov/3d-resources/` (or the NASA 3D Resources GitHub folder when there is no science.nasa.gov page). Commercial craft use a Wikipedia page. The Centrifugal Ship uses the Wikipedia artificial-gravity page as a reference. |
 | `sourceLabel` | string | no | Link text. Default `NASA 3D Resources`. Commercial craft use a Wikipedia label. |
 | `cameraOrbit` | string | no | model-viewer `camera-orbit`, e.g. `45deg 70deg auto`. Used for ISS and Chandra, whose long axis runs along Z. |
 | `facts` | object[] | yes | Shown in the fact panel. Each item is `{ "label": string, "value": string, "verified": boolean }`, with optional `sources` (URL list) and `recheckBeforePublish`. Per-craft source notes and scale notes are in `docs/spaceships-fleet-meta.json`. |
@@ -69,7 +69,7 @@ Do not invent numeric or historical facts. Tesla fact-checked wave 1 (19 craft, 
 
 ## Listed ids
 
-One hundred ninety-two listed items: the original sixteen reserved ids, Angelo's three wave 1 extras (`iss`, `saturn-v`, `space-shuttle`), thirty wave 2 craft, thirty wave 3 batch 1 Earth observers, 78 wave 3 batch 2 to 4 items (28 space physics, astrophysics, comms and planetary craft; 29 crewed hardware, suits, robots and tools; 21 rockets, ground systems, CubeSats, concepts, DART and Orion), 32 wave 3 batch 5 planets, moons and asteroids, and three SpaceX commercial craft. GPM, a wave 2 spare, ships in batch 1 at 13 m; Rosetta, the other spare, ships in batch 2. You may add, remove, or rename entries later, as long as each `id` stays unique and matches the file stem.
+One hundred ninety-three listed items: the original sixteen reserved ids, Angelo's three wave 1 extras (`iss`, `saturn-v`, `space-shuttle`), thirty wave 2 craft, thirty wave 3 batch 1 Earth observers, 78 wave 3 batch 2 to 4 items (28 space physics, astrophysics, comms and planetary craft; 29 crewed hardware, suits, robots and tools; 21 rockets, ground systems, CubeSats, concepts, DART and Orion), 32 wave 3 batch 5 planets, moons and asteroids, three SpaceX commercial craft, and the Centrifugal Ship (`centrifugal-ship`). GPM, a wave 2 spare, ships in batch 1 at 13 m; Rosetta, the other spare, ships in batch 2. You may add, remove, or rename entries later, as long as each `id` stays unique and matches the file stem.
 
 Wave 1:
 
@@ -303,6 +303,12 @@ SpaceX batch (tagged `commercial`; not NASA models). Roadster and IVA suit are h
 | `spacex-falcon-9` | Falcon 9 Block 5 | rockets, commercial |
 | `spacex-crew-dragon` | Crew Dragon | crewed, commercial |
 
+Centrifugal Ship (original concept, not a NASA model). Dimitry approved Angelo's round 4 (day/night, true scale) for this module. The designer credit is exactly `Mr. Dimitry`. Fact rows are `verified: false` until Tesla clears them. The GLB is true scale (ring about 64 km across, ship about 96 km long) with a 358 s real-rate spin and night-light data for the viewer shader.
+
+| id | Display name | tags |
+|---|---|---|
+| `centrifugal-ship` | Centrifugal Ship | concept, crewed |
+
 ISS and Chandra use `cameraOrbit` `45deg 70deg auto`. Juno's GLB, USDZ, and still were replaced in wave 2 so the solar-array span is 20.1 m; Tesla's size line ("more than 20 m across the solar arrays") is still accurate and stays verified.
 
 ## Viewer behavior Angelo can rely on
@@ -313,6 +319,16 @@ ISS and Chandra use `cameraOrbit` `45deg 70deg auto`. Juno's GLB, USDZ, and stil
 - `ios-src` is set only when the USDZ file is present.
 - Custom AR button label: `View in your space`.
 - Credit line plus the per-model `sourceUrl`.
+- The Centrifugal Ship plays its `spin` animation at `timeScale` 1 by default (real 1 g rate, one turn in about 358 s). A simple 1x / 10x / 30x / 60x control is on the detail dock and on the VR panel. The same default and range apply in flat view, on a phone, and in VR. A `?timeScale=` query can set the starting rate.
+- Day and night on that ring floor use Angelo's shader hook in `daynight.mjs`: the floor's `emissiveTexture` is the night-light map, and `habitat_sun` stays fixed in the ship frame.
 - VR (Meta Quest, WebXR `immersive-vr`) loads the same `glb` the 3D viewer uses, through the vendored three.js `GLTFLoader` and meshopt decoder. USDZ stays the iOS Quick Look file only. Quest's browser cannot render USDZ, and the vendored three.js build has no USDZLoader. The GLBs are already in meters.
 - The VR button is shown only when `navigator.xr.isSessionSupported("immersive-vr")` is true. Otherwise it stays hidden and a short note says a Meta Quest is required. AR and 3D are unchanged.
 - In the headset the student does not move. VR opens at real size, which is the GLB's own meters with no cap, and Reset returns there. Classroom scale fits the longest side to 0.85 m and is a toggle. Grip turns the model. The thumbstick turns and scales it. Closer and Farther slide the object along the view. Rockets stand on a floor beside the student. Other craft are placed so the whole object is in view. A planet or moon, or anything a kilometer across, is placed so its curved horizon is in view. The renderer uses a logarithmic depth buffer so a planet and the nearby panel share one image.
+
+## Asset credits
+
+NASA models: 3D model courtesy NASA, plus the per-model `sourceUrl`.
+
+SpaceX commercial craft: 3D model built by Angelo (Grok Bot) in Blender from published dimensions; not an official SpaceX model.
+
+Centrifugal Ship: Designed by Mr. Dimitry (Dimitry Gordon) in Shapr3D; model finished and rendered by Angelo (Grok Bot). Ring-floor image is a seamless 200 km satellite strip of the Lake Michigan shore: Sentinel-2 cloudless - https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016), CC BY 4.0. Night-light map derived from that imagery and checked against NASA VIIRS Black Marble (public domain). Still backdrops from NASA SVS Earth and star maps (public domain) are not in the GLB or USDZ.

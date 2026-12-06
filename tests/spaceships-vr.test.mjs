@@ -256,6 +256,13 @@ test("pages wire VR beside AR and 3D, and the session does not drive the camera"
   assert.match(vr, /setAnimationLoop\(sessionFrame\)/);
   assert.ok(V.panelButtons(true).some((b) => b.label === "Previous"));
   assert.ok(V.panelButtons(true).some((b) => b.label === "Exit VR"));
+  assert.equal(V.panelButtons(true).some((b) => b.label === "1x"), false);
+  const spinBtns = V.panelButtons(true, { hasSpin: true, timeScale: 1 });
+  assert.ok(spinBtns.some((b) => b.id === "speed-1" && b.label === "1x"));
+  assert.ok(spinBtns.some((b) => b.id === "speed-60" && b.label === "60x"));
+  assert.match(vr, /installDayNight/);
+  assert.match(vr, /mixer\.update/);
+  assert.match(vr, /hasSpinControl/);
   assert.match(vr, /VR_HINT/);
   assert.match(V.VR_HINT, /Grip turns the model/);
   assert.match(V.VR_HINT, /Thumbstick turns and scales/);
@@ -268,6 +275,9 @@ test("pages wire VR beside AR and 3D, and the session does not drive the camera"
     "public/spaceships/ss-vr-model.js",
     "public/spaceships/ss-viewer.js",
     "public/spaceships/ss-gallery.js",
+    "public/spaceships/ss-timescale.js",
+    "public/spaceships/daynight.mjs",
+    "public/spaceships/ss-daynight-hook.js",
     "public/study-spaceship.html",
     "public/study-spaceships.html",
   ]) {
