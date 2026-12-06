@@ -128,15 +128,16 @@ const WAVE3_B5_TESLA_CLEARED = true;
 const SPACEX_IDS = [
   "spacex-starship", "spacex-falcon-9", "spacex-crew-dragon"
 ];
+const CENTRIFUGAL_ID = "centrifugal-ship";
 // SpaceX batch rows stay verified:false until Tesla clears them. Flip this to true with his pass.
 const SPACEX_TESLA_CLEARED = true;
 const ANGELO_COMMERCIAL_CREDIT = "3D model built by Angelo (Grok Bot) in Blender from published dimensions; not an official SpaceX model";
 const GITHUB_SOURCE_IDS = new Set(["skylab", "sdo", "stereo", "rosetta"]);
 
-test("fleet.json has 192 listed craft, real assets, and verified fact rows", () => {
+test("fleet.json has 193 listed craft, real assets, and verified fact rows", () => {
   assert.equal(fleet.schemaVersion, 1);
   assert.ok(Array.isArray(fleet.craft));
-  assert.equal(fleet.craft.length, 192, fleet.craft.length);
+  assert.equal(fleet.craft.length, 193, fleet.craft.length);
   const ids = fleet.craft.map((c) => c.id);
   for (const extra of ["iss", "saturn-v", "space-shuttle", ...WAVE2_IDS, ...WAVE3_B1_IDS, ...WAVE3_B2_4_IDS, ...WAVE3_B5_IDS, ...SPACEX_IDS]) {
     assert.ok(ids.includes(extra), `missing ${extra}`);
@@ -149,6 +150,7 @@ test("fleet.json has 192 listed craft, real assets, and verified fact rows", () 
   assert.equal(ids.filter((id) => WAVE3_B4_IDS.includes(id)).length, 21);
   assert.equal(ids.filter((id) => WAVE3_B5_IDS.includes(id)).length, 32);
   assert.equal(ids.filter((id) => SPACEX_IDS.includes(id)).length, 3);
+  assert.ok(ids.includes(CENTRIFUGAL_ID), "missing centrifugal-ship");
   const unique = new Set();
   let wave1Facts = 0;
   let wave2Facts = 0;
@@ -163,6 +165,7 @@ test("fleet.json has 192 listed craft, real assets, and verified fact rows", () 
     const wave3b5 = WAVE3_B5_IDS.includes(craft.id);
     const spacex = SPACEX_IDS.includes(craft.id);
     const commercial = (craft.tags || []).includes("commercial");
+    const centrifugal = craft.id === CENTRIFUGAL_ID;
     assert.match(craft.id, /^[a-z0-9]+(?:-[a-z0-9]+)*$/);
     assert.equal(unique.has(craft.id), false, `duplicate id ${craft.id}`);
     unique.add(craft.id);
@@ -175,6 +178,13 @@ test("fleet.json has 192 listed craft, real assets, and verified fact rows", () 
       assert.equal(craft.credit, ANGELO_COMMERCIAL_CREDIT, craft.id);
       assert.match(craft.sourceUrl, /^https:\/\/en\.wikipedia\.org\/wiki\//);
       assert.ok(spacex, `${craft.id} commercial tag is only for the SpaceX batch`);
+    } else if (centrifugal) {
+      assert.match(craft.credit, /Designed by Mr\. Dimitry/);
+      assert.match(craft.credit, /Sentinel-2/);
+      assert.match(craft.credit, /EOX/);
+      assert.match(craft.sourceUrl, /^https:\/\/en\.wikipedia\.org\/wiki\/Artificial_gravity$/);
+      assert.ok(craft.tags.includes("concept") && craft.tags.includes("crewed"));
+      assert.equal(craft.cameraOrbit, "5deg 82deg auto");
     } else {
       assert.equal(craft.credit, "3D model courtesy NASA");
       if (GITHUB_SOURCE_IDS.has(craft.id)) {
@@ -189,6 +199,11 @@ test("fleet.json has 192 listed craft, real assets, and verified fact rows", () 
       assert.ok(row.value);
       assert.doesNotMatch(row.value, /PLACEHOLDER/);
       assert.doesNotMatch(row.value, /\u2014/);
+      if (centrifugal) {
+        assert.equal(row.verified, false, `${craft.id} ${row.label}`);
+        if (row.label === "Designer") assert.equal(row.value, "Mr. Dimitry");
+        continue;
+      }
       if (spacex) {
         assert.equal(row.verified, SPACEX_TESLA_CLEARED, `${craft.id} ${row.label}`);
         assert.ok(Array.isArray(row.sources) && row.sources.length >= 1, `${craft.id} ${row.label} sources`);
@@ -328,7 +343,7 @@ test("Tesla fact-check wording and sources are applied for wave 1 and wave 2", (
   const found = {};
   let verified = 0;
   for (const craft of fleet.craft) {
-    if (WAVE3_B1_IDS.includes(craft.id) || WAVE3_B2_4_IDS.includes(craft.id) || WAVE3_B5_IDS.includes(craft.id) || SPACEX_IDS.includes(craft.id)) continue;
+    if (WAVE3_B1_IDS.includes(craft.id) || WAVE3_B2_4_IDS.includes(craft.id) || WAVE3_B5_IDS.includes(craft.id) || SPACEX_IDS.includes(craft.id) || craft.id === CENTRIFUGAL_ID) continue;
     for (const row of craft.facts) {
       assert.equal(row.verified, true, `${craft.id} ${row.label}`);
       verified += 1;
@@ -386,4 +401,55 @@ test("placeholder GLB is a valid 1 m Y-up box", () => {
   assert.deepEqual(acc.max, [0.5, 0.5, 0.5]);
   assert.equal(json.extras.units, "meters");
   assert.equal(json.extras.up, "Y");
+});
+
+test("the Centrifugal Ship is true scale, credits Mr. Dimitry, and ships day/night plus a 1x timeScale control", () => {
+  const craft = fleet.craft.find((c) => c.id === "centrifugal-ship");
+  assert.ok(craft);
+  assert.equal(craft.placeholder, false);
+  assert.equal(craft.listed, true);
+  assert.equal(craft.facts.find((r) => r.label === "Designer").value, "Mr. Dimitry");
+  const glb = readFileSync(new URL("public/spaceships/models/centrifugal-ship.glb", root));
+  assert.equal(glb.subarray(0, 4).toString(), "glTF");
+  assert.equal(glb.readUInt32LE(8), glb.length);
+  const jsonLen = glb.readUInt32LE(12);
+  const json = JSON.parse(glb.subarray(20, 20 + jsonLen).toString("utf8"));
+  assert.equal((json.animations || []).some((a) => a.name === "spin"), true);
+  const floor = (json.materials || []).find((m) => m.name === "Ring_floor_decal");
+  assert.ok(floor && floor.emissiveTexture, "night-lights emissiveTexture missing");
+  const sun = (json.nodes || []).find((n) => n.name === "habitat_sun");
+  assert.ok(sun);
+  assert.ok(((json.extensions || {}).KHR_lights_punctual || {}).lights);
+  const time = read("public/spaceships/ss-timescale.js");
+  assert.match(time, /TIME_SCALE_DEFAULT = 1/);
+  assert.match(time, /TIME_SCALE_OPTIONS = \[1, 10, 30, 60\]/);
+  const viewer = read("public/spaceships/ss-viewer.js");
+  assert.match(viewer, /installDayNightOn/);
+  assert.match(viewer, /animationName = "spin"/);
+  assert.match(viewer, /timeScale/);
+  const day = read("public/spaceships/daynight.mjs",
+    "public/spaceships/ss-daynight-hook.js");
+  assert.match(day, /three\.module\.min\.js/);
+  assert.match(day, /installDayNight/);
+  const html = read("public/study-spaceship.html");
+  assert.match(html, /id="speedRow"/);
+  assert.match(html, /spaceships\.css\?v=20261206a/);
+  const meta = JSON.parse(read("docs/spaceships-fleet-meta.json"));
+  const row = meta.craft.find((c) => c.id === "centrifugal-ship");
+  assert.ok(row);
+  assert.equal(row.needs_tesla_verification, true);
+  assert.equal(row.triangles, 121256);
+  assert.deepEqual(row.model_size_m_gltf_xyz, [64337, 64347, 95986]);
+  for (const file of [
+    "public/spaceships/ss-timescale.js",
+    "public/spaceships/daynight.mjs",
+    "public/spaceships/ss-daynight-hook.js",
+    "docs/spaceships-assets.md"
+  ]) {
+    assert.equal(read(file).includes("\u2014"), false, file);
+    assert.equal(read(file).includes("\u2013"), false, file);
+  }
+  const credit = read("docs/spaceships-assets.md");
+  assert.match(credit, /## Asset credits/);
+  assert.match(credit, /Designed by Mr\. Dimitry/);
 });

@@ -11554,6 +11554,92 @@
       ],
       "tesla_cleared": "2026-11-21",
       "tesla_report": "/workspace/angelo/spaceships/TESLA-factcheck-spacex.md"
+    },
+    {
+      "id": "centrifugal-ship",
+      "model_source": "designed by Mr. Dimitry in Shapr3D; finished by Angelo (GLB/USDZ, materials, spin, day/night data)",
+      "model_license": "original work by the designer plus Angelo; no third-party mesh. Floor imagery: Sentinel-2 cloudless 2016 by EOX IT Services GmbH, CC BY 4.0.",
+      "fact_sources": [
+        "https://en.wikipedia.org/wiki/Artificial_gravity",
+        "https://s2maps.eu"
+      ],
+      "fact_rows": [
+        {
+          "label": "Designer",
+          "sources": [
+            "https://en.wikipedia.org/wiki/Artificial_gravity"
+          ],
+          "verified": false
+        },
+        {
+          "label": "Type",
+          "sources": [
+            "https://en.wikipedia.org/wiki/Artificial_gravity"
+          ],
+          "verified": false
+        },
+        {
+          "label": "Real size",
+          "sources": [
+            "https://en.wikipedia.org/wiki/Artificial_gravity"
+          ],
+          "verified": false
+        },
+        {
+          "label": "How it works",
+          "sources": [
+            "https://en.wikipedia.org/wiki/Artificial_gravity"
+          ],
+          "verified": false
+        },
+        {
+          "label": "Spin for 1 g",
+          "sources": [
+            "https://en.wikipedia.org/wiki/Artificial_gravity"
+          ],
+          "verified": false
+        },
+        {
+          "label": "Ring floor",
+          "sources": [
+            "https://s2maps.eu"
+          ],
+          "verified": false
+        },
+        {
+          "label": "About",
+          "sources": [
+            "https://en.wikipedia.org/wiki/Artificial_gravity"
+          ],
+          "verified": false
+        },
+        {
+          "label": "Day and night",
+          "sources": [
+            "https://en.wikipedia.org/wiki/Artificial_gravity"
+          ],
+          "verified": false
+        }
+      ],
+      "sourcing_notes": [
+        "Original concept, not a NASA model. Facts are from the design (true-scale ring, 1 g spin rate) plus the Wikipedia artificial-gravity page as a reference. Floor and night-light credits are in the craft credit line. Tesla has not cleared these rows yet."
+      ],
+      "needs_tesla_verification": true,
+      "model_size_m_gltf_xyz": [
+        64337,
+        64347,
+        95986
+      ],
+      "triangles": 121256,
+      "scale_note": "Metres, Y-up, bbox centred. Long/spin axis is Z. The Shapr3D design numbers were read as metres and then the whole model was scaled uniformly by 1286.1 so the inner-floor circumference is 200 km (inner floor radius 31.83 km, ring about 64.3 km across, ship about 96 km long). Drawn and shown at this true scale.",
+      "glb_bytes": 1098576,
+      "usdz_bytes": 8060438,
+      "requested_by": "Dimitry approved Angelo's round 4 (day/night, true scale) for the Spaceships module, Dec 6 2026.",
+      "render_credits": [
+        "Ring floor: Sentinel-2 cloudless 2016 by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016), CC BY 4.0, https://s2maps.eu",
+        "Night lights derived from that imagery and checked against NASA VIIRS Black Marble 2016, public domain, via NASA GIBS",
+        "Stills also use NASA SVS Earth and star maps, public domain, which are not in the GLB or USDZ"
+      ]
     }
   ]
 }

@@ -29,6 +29,8 @@ import {
   stickDelta,
   viewScale,
 } from "./ss-vr-model.js";
+import { installDayNight } from "./daynight.mjs";
+import { getTimeScale, setTimeScale, onTimeScale, hasSpinControl } from "./ss-timescale.js";
 
 const PANEL_W = 1024;
 const PANEL_H = 768;
@@ -130,7 +132,8 @@ function createViewer(canvas) {
   const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 500);
   camera.position.set(0, 1.35, 0);
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x202020, 0.95));
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x202020, 0.95);
+  scene.add(hemi);
   const key = new THREE.DirectionalLight(0xffffff, 2.4);
   key.position.set(0.8, 1.8, 1.1);
   scene.add(key);
@@ -211,6 +214,8 @@ function createViewer(canvas) {
 
   const hits = [];
   let model = null;
+  let mixer = null;
+  let dayNight = null;
   let span = 1;
   let box = { x: 1, y: 1, z: 1 };
   let real = true;
@@ -237,6 +242,58 @@ function createViewer(canvas) {
   let distNow = pose.distance;
   let distGoal = pose.distance;
   const grabQ = [null, null];
+
+
+  function applyHabitatLights(on) {
+    hemi.intensity = on ? 0.04 : 0.95;
+    key.intensity = on ? 0 : 2.4;
+    fill.intensity = on ? 0 : 0.85;
+  }
+
+  function wireSpin(gltf, next) {
+    mixer = null;
+    dayNight = null;
+    applyHabitatLights(false);
+    if (!hasSpinControl(next) || !gltf) return;
+    const clip = (gltf.animations || []).find((a) => a.name === "spin");
+    if (clip) {
+      mixer = new THREE.AnimationMixer(gltf.scene);
+      const action = mixer.clipAction(clip);
+      action.play();
+      mixer.timeScale = getTimeScale();
+    }
+    try {
+      dayNight = installDayNight(gltf, { gain: 2.5 });
+      dayNight.update(performance.now() / 1000);
+    } catch (err) {
+      console.warn("Centrifugal Ship day/night hook failed: " + (err && err.message ? err.message : err));
+    }
+    applyHabitatLights(true);
+  }
+
+  function tick(dt) {
+    if (mixer) {
+      mixer.timeScale = getTimeScale();
+      mixer.update(dt);
+    }
+    if (dayNight) dayNight.update(performance.now() / 1000);
+  }
+
+  function advanceSpin(seconds) {
+    const s = Number(seconds);
+    if (mixer && Number.isFinite(s) && s !== 0) {
+      const saved = mixer.timeScale;
+      mixer.timeScale = 1;
+      mixer.update(s);
+      mixer.timeScale = saved;
+    }
+    if (dayNight) dayNight.update(performance.now() / 1000);
+  }
+
+  onTimeScale(() => {
+    if (mixer) mixer.timeScale = getTimeScale();
+    dirty = true;
+  });
 
   function restOrientation() {
     const yaw = real && kind === "ground" ? 0 : REST_YAW;
@@ -338,10 +395,13 @@ function createViewer(canvas) {
     const note = real ? placementNote(kind) : "";
     g.fillStyle = "#888888";
     wrapText(g, note, g.font, PANEL_W - 72).slice(0, 2).forEach((line, i) => g.fillText(line, 36, 436 + i * 30));
-    wrapText(g, VR_HINT, g.font, PANEL_W - 72).slice(0, 2).forEach((line, i) => g.fillText(line, 36, 508 + i * 28));
+    const spinHint = hasSpinControl(craft);
+    wrapText(g, VR_HINT, g.font, PANEL_W - 72).slice(0, spinHint ? 1 : 2).forEach((line, i) => g.fillText(line, 36, (spinHint ? 460 : 508) + i * 28));
 
-    for (const r of panelButtons(real)) {
-      const hot = hover === r.id;
+    const spin = hasSpinControl(craft);
+    for (const r of panelButtons(real, { hasSpin: spin, timeScale: getTimeScale() })) {
+      const selected = spin && r.id === ("speed-" + getTimeScale());
+      const hot = hover === r.id || selected;
       g.fillStyle = hot ? "#16331a" : "#111111";
       g.fillRect(r.x, r.y, r.w, r.h);
       g.strokeStyle = hot ? "#4caf50" : "#333333";
@@ -424,6 +484,8 @@ function createViewer(canvas) {
     const gltf = await loadGlb(url);
     disposeRoot(model);
     if (model) pivot.remove(model);
+    mixer = null;
+    dayNight = null;
     model = gltf.scene;
     model.traverse((o) => {
       if (!o.isMesh) return;
@@ -437,6 +499,7 @@ function createViewer(canvas) {
     pivot.scale.setScalar(1);
     pivot.quaternion.identity();
     pivot.add(model);
+    wireSpin(gltf, next);
     const savedPos = stage.position.clone();
     const savedQuat = stage.quaternion.clone();
     const savedAnchor = anchor.position.clone();
@@ -502,6 +565,12 @@ function createViewer(canvas) {
   }
 
   function press(id) {
+    if (id && String(id).startsWith("speed-")) {
+      const n = Number(String(id).slice(6));
+      if (Number.isFinite(n) && n > 0) setTimeScale(n);
+      dirty = true;
+      return;
+    }
     if (id === "exit" && session) { session.end(); return; }
     if (id === "reset") { resetTransform(); drawPanel(); return; }
     if (id === "real") {
@@ -604,6 +673,7 @@ function createViewer(canvas) {
     const before = distNow;
     distNow = easeDistance(distNow, distGoal, dt);
     if (distNow !== before) applyObjectPosition();
+    tick(dt);
     if (dirty) drawPanel();
     renderer.render(scene, camera);
   }
@@ -732,6 +802,7 @@ function createViewer(canvas) {
 
   return {
     start, mount, setReal, placePreview, drawPanel, renderStereo, lookAtPoint,
+    tick, advanceSpin,
     camera, renderer,
     get pose() { return pose; },
     get real() { return real; },
@@ -754,6 +825,8 @@ export async function renderSpaceshipPreview(canvas, opts) {
   const url = await resolveGlb(opts.fleet, opts.craft, opts.glbUrl);
   await viewer.mount(opts.craft, url);
   if (opts.classroom) viewer.setReal(false);
+  if (opts.timeScale) setTimeScale(opts.timeScale);
+  if (opts.advance) viewer.advanceSpin(opts.advance);
   viewer.placePreview();
   viewer.drawPanel();
   viewer.renderStereo();

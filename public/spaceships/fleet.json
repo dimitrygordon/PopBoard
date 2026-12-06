@@ -13218,6 +13218,66 @@
           ]
         }
       ]
+    },
+    {
+      "id": "centrifugal-ship",
+      "name": "Centrifugal Ship",
+      "subtitle": "A spin-gravity ship: a ring 64 km wide that turns once every 6 minutes to give crew weight",
+      "tags": [
+        "concept",
+        "crewed"
+      ],
+      "listed": true,
+      "placeholder": false,
+      "still": "stills/centrifugal-ship.webp",
+      "glb": "models/centrifugal-ship.glb",
+      "usdz": "models/centrifugal-ship.usdz",
+      "credit": "Designed by Mr. Dimitry (Dimitry Gordon) in Shapr3D; model finished and rendered by Angelo (Grok Bot). Ring-floor image is a seamless 200 km satellite strip of the Lake Michigan shore: Sentinel-2 cloudless - https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016), CC BY 4.0. Night-light map derived from that imagery and checked against NASA VIIRS Black Marble (public domain).",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Artificial_gravity",
+      "sourceLabel": "Wikipedia: Artificial gravity (spin-gravity reference for the facts)",
+      "cameraOrbit": "5deg 82deg auto",
+      "facts": [
+        {
+          "label": "Designer",
+          "value": "Mr. Dimitry",
+          "verified": false
+        },
+        {
+          "label": "Type",
+          "value": "Original spin-gravity ship concept (not a real mission)",
+          "verified": false
+        },
+        {
+          "label": "Real size",
+          "value": "Ring about 64 km across (inner floor circumference about 200 km, floor about 12.6 km wide); whole ship about 96 km long. Drawn to this true scale: the original Shapr3D numbers are scaled up about 1,286 times.",
+          "verified": false
+        },
+        {
+          "label": "How it works",
+          "value": "The ring turns around the long axis. Walking on its inside floor, the crew feels pushed outward, which feels like gravity.",
+          "verified": false
+        },
+        {
+          "label": "Spin for 1 g",
+          "value": "Floor radius is about 31.8 km, so 1 g needs a spin of about 0.0176 rad/s: one turn every ~358 s (about 6 minutes, 0.17 rpm). The floor moves at about 559 m/s. The model's spin animation plays at this real rate.",
+          "verified": false
+        },
+        {
+          "label": "Ring floor",
+          "value": "A seamless 200 km satellite strip of the Lake Michigan shore covers the whole inner floor, lip to lip, once around the ring: land along the centre, open water at both edges (Sentinel-2 cloudless 2016 by EOX IT Services GmbH, CC BY 4.0; contains modified Copernicus Sentinel data 2016). The floor is sealed under a thin clear glass shell between the two dark-blue glass lips.",
+          "verified": false
+        },
+        {
+          "label": "About",
+          "value": "A hub and spine run along the spin axis, with a glass-windowed nose cap at the front and a large pusher plate at the back (a dish of small black hex tiles with a polished copper rim) to take the push of nuclear pulse charges. Three thin spokes join the hub to the habitat ring. The ring, spokes and hub turn; the spine, nose and pusher plate stay still.",
+          "verified": false
+        },
+        {
+          "label": "Day and night",
+          "value": "A fixed light in the ship frame lights the top half of the ring floor, so the bottom half is night. As the ring turns, each stretch of floor goes from day through a soft dusk band into night and back (once per ~6 minutes). Towns glow orange and white in the dark half and switch on one after another through the dusk.",
+          "verified": false
+        }
+      ]
     }
   ]
 }
