@@ -244,8 +244,30 @@ function createViewer(canvas) {
   const grabQ = [null, null];
 
 
+  function fixHabitatSun(root) {
+    if (!root) return;
+    const sun = root.getObjectByName("habitat_sun");
+    if (!sun || !sun.isDirectionalLight) return;
+    // three.js leaves DirectionalLight.target at the world origin. Parent it
+    // to the ship so the sun keeps shining along ship-frame -Y after we move
+    // and scale the model.
+    if (sun.target.parent !== root) root.add(sun.target);
+    const world = new THREE.Vector3();
+    const quat = new THREE.Quaternion();
+    const dir = new THREE.Vector3(0, 0, -1);
+    sun.updateMatrixWorld(true);
+    sun.getWorldPosition(world);
+    sun.getWorldQuaternion(quat);
+    dir.applyQuaternion(quat).add(world);
+    root.worldToLocal(dir);
+    sun.target.position.copy(dir);
+    sun.target.updateMatrixWorld(true);
+  }
+
   function applyHabitatLights(on) {
-    hemi.intensity = on ? 0.04 : 0.95;
+    // The shader now crushes the night half of the floor, so a brighter hemi
+    // can light the day half without washing night back out.
+    hemi.intensity = on ? 0.9 : 0.95;
     key.intensity = on ? 0 : 2.4;
     fill.intensity = on ? 0 : 0.85;
   }
@@ -263,11 +285,12 @@ function createViewer(canvas) {
       mixer.timeScale = getTimeScale();
     }
     try {
-      dayNight = installDayNight(gltf, { gain: 2.5 });
+      dayNight = installDayNight(gltf, { gain: 3.5 });
       dayNight.update(performance.now() / 1000);
     } catch (err) {
       console.warn("Centrifugal Ship day/night hook failed: " + (err && err.message ? err.message : err));
     }
+    fixHabitatSun(gltf.scene);
     applyHabitatLights(true);
   }
 
@@ -296,7 +319,9 @@ function createViewer(canvas) {
   });
 
   function restOrientation() {
-    const yaw = real && kind === "ground" ? 0 : REST_YAW;
+    let yaw = real && kind === "ground" ? 0 : REST_YAW;
+    // Face the ring about 30 deg off axis so the day/night floor is in view.
+    if (hasSpinControl(craft)) yaw = 0.4;
     pivot.quaternion.setFromAxisAngle(_up, yaw);
   }
   function baseScale() {
@@ -493,7 +518,7 @@ function createViewer(canvas) {
       o.receiveShadow = false;
       const mats = [].concat(o.material || []);
       for (const m of mats) {
-        if (m && m.envMapIntensity != null) m.envMapIntensity = 1;
+        if (m && m.envMapIntensity != null) m.envMapIntensity = hasSpinControl(next) ? 1.4 : 1;
       }
     });
     pivot.scale.setScalar(1);
@@ -524,8 +549,8 @@ function createViewer(canvas) {
     // Opening view and Reset are true size. Classroom is a toggle from there.
     real = true;
     userScale = 1;
-    restOrientation();
     craft = next;
+    restOrientation();
     glbUrl = url;
     poseForMode(true);
     applyScale();

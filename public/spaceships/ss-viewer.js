@@ -71,11 +71,13 @@ function hookSpinAndDayNight(viewer, next) {
     viewer.timeScale = getTimeScale();
     if (typeof viewer.play === "function") viewer.play();
   }
-  if ("environmentIntensity" in viewer) viewer.environmentIntensity = 0.25;
+  // model-viewer ignores habitat_sun, so the shader dims the night half.
+  // Raise IBL so the day half of the floor can read as bright daylight.
+  if ("environmentIntensity" in viewer) viewer.environmentIntensity = 0.9;
   try {
     const gltf = findViewerGltf(viewer);
     if (!gltf) throw new Error("model-viewer did not expose the glTF scene");
-    dayNight = installDayNightOn(gltf, { gain: 2.5 });
+    dayNight = installDayNightOn(gltf, { gain: 3.5 });
     dayNight.update(performance.now() / 1000);
     dayNightRaf = requestAnimationFrame(tickDayNight);
   } catch (err) {
@@ -175,6 +177,8 @@ async function presentModel(craft) {
   viewer.setAttribute("ar-scale", arAuto ? "auto" : "fixed");
   if (craft.cameraOrbit) viewer.setAttribute("camera-orbit", craft.cameraOrbit);
   else viewer.removeAttribute("camera-orbit");
+  if (craft.cameraTarget) viewer.setAttribute("camera-target", craft.cameraTarget);
+  else viewer.removeAttribute("camera-target");
 
   const wantedGlb = assetUrl(craft.glb);
   const placeholderGlb = assetUrl(fleet.placeholderGlb || "models/_placeholder.glb");

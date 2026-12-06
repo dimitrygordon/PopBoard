@@ -13235,7 +13235,8 @@
       "credit": "Designed by Mr. Dimitry (Dimitry Gordon) in Shapr3D; model finished and rendered by Angelo (Grok Bot). Ring-floor image is a seamless 200 km satellite strip of the Lake Michigan shore: Sentinel-2 cloudless - https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016), CC BY 4.0. Night-light map derived from that imagery and checked against NASA VIIRS Black Marble (public domain).",
       "sourceUrl": "https://en.wikipedia.org/wiki/Artificial_gravity",
       "sourceLabel": "Wikipedia: Artificial gravity (spin-gravity reference for the facts)",
-      "cameraOrbit": "5deg 82deg auto",
+      "cameraOrbit": "28deg 74deg auto",
+      "cameraTarget": "0m -16000m 0m",
       "facts": [
         {
           "label": "Designer",
