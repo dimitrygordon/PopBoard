@@ -278,6 +278,7 @@ test("pages wire VR beside AR and 3D, and the session does not drive the camera"
     "public/spaceships/ss-timescale.js",
     "public/spaceships/daynight.mjs",
     "public/spaceships/ss-daynight-hook.js",
+    "public/spaceships/ss-daynight-shader.js",
     "public/study-spaceship.html",
     "public/study-spaceships.html",
   ]) {
