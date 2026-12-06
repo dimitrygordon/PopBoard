@@ -7,6 +7,7 @@
 // The ship frame is the glTF scene root (it does NOT rotate; only the child node `spin_ring` does).
 import * as THREE from '../vendor/three/three.module.min.js';
 import {
+  DAY_GAIN,
   DEFAULT_TERM_DEG,
   FLOOR_MATERIAL,
   NIGHT_FLOOR,
@@ -15,7 +16,7 @@ import {
   patchDayNightMaterial,
 } from "./ss-daynight-shader.js";
 
-export function installDayNight(gltf, {gain = 2.5, termDeg = DEFAULT_TERM_DEG, flicker = true} = {}) {
+export function installDayNight(gltf, {gain = 2.5, termDeg = DEFAULT_TERM_DEG, flicker = true, dayGain = DAY_GAIN} = {}) {
   const root = gltf.scene;
   let floor = null;
   const shade = [];
@@ -36,6 +37,7 @@ export function installDayNight(gltf, {gain = 2.5, termDeg = DEFAULT_TERM_DEG, f
     uTime:    { value: 0 },
     uTexSize: { value: new THREE.Vector2(mat.emissiveMap.image?.width || 8192, mat.emissiveMap.image?.height || 512) },
     uFlicker: { value: flicker ? 1 : 0 },
+    uDayGain: { value: dayGain },
   };
   patchDayNightMaterial(mat, uni, { lights: true, nightAmp: NIGHT_FLOOR });
   for (const mesh of shade) {

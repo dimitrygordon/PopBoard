@@ -58,7 +58,7 @@ function tickDayNight(now) {
 function hookSpinAndDayNight(viewer, next) {
   stopDayNight();
   if (!viewer) return;
-  if ("environmentIntensity" in viewer) viewer.environmentIntensity = 1;
+  if ("exposure" in viewer) viewer.exposure = 1;
   if (!hasSpinControl(next)) {
     if (typeof viewer.pause === "function" && viewer.availableAnimations && viewer.availableAnimations.length) {
       try { viewer.pause(); } catch { /* nothing playing */ }
@@ -72,11 +72,16 @@ function hookSpinAndDayNight(viewer, next) {
     if (typeof viewer.play === "function") viewer.play();
   }
   // model-viewer ignores habitat_sun, so the shader dims the night half.
-  // Raise IBL so the day half of the floor can read as bright daylight.
-  if ("environmentIntensity" in viewer) viewer.environmentIntensity = 0.9;
+  // environmentIntensity lives on the three.js Scene, not the <model-viewer>
+  // element; raise it there, plus a modest exposure bump, so the day floor reads
+  // as bright daylight. The shader's DAY_GAIN lifts only the day half.
+  if ("exposure" in viewer) viewer.exposure = 1.15;
   try {
     const gltf = findViewerGltf(viewer);
     if (!gltf) throw new Error("model-viewer did not expose the glTF scene");
+    let scene = gltf.scene;
+    while (scene && scene.parent) scene = scene.parent;
+    if (scene && "environmentIntensity" in scene) scene.environmentIntensity = 1.3;
     dayNight = installDayNightOn(gltf, { gain: 3.5 });
     dayNight.update(performance.now() / 1000);
     dayNightRaf = requestAnimationFrame(tickDayNight);
@@ -175,10 +180,18 @@ async function presentModel(craft) {
   const viewer = $("viewer");
   const arAuto = (craft.tags || []).some((t) => AR_AUTO_TAGS.includes(t));
   viewer.setAttribute("ar-scale", arAuto ? "auto" : "fixed");
-  if (craft.cameraOrbit) viewer.setAttribute("camera-orbit", craft.cameraOrbit);
+  const orbit = params.get("cameraOrbit") || craft.cameraOrbit;
+  const target = params.get("cameraTarget") || craft.cameraTarget;
+  const fov = params.get("fov") || craft.fieldOfView;
+  const orientation = params.get("orientation") || craft.orientation;
+  if (orbit) viewer.setAttribute("camera-orbit", orbit);
   else viewer.removeAttribute("camera-orbit");
-  if (craft.cameraTarget) viewer.setAttribute("camera-target", craft.cameraTarget);
+  if (target) viewer.setAttribute("camera-target", target);
   else viewer.removeAttribute("camera-target");
+  if (fov) viewer.setAttribute("field-of-view", fov);
+  else viewer.removeAttribute("field-of-view");
+  if (orientation) viewer.setAttribute("orientation", orientation);
+  else viewer.removeAttribute("orientation");
 
   const wantedGlb = assetUrl(craft.glb);
   const placeholderGlb = assetUrl(fleet.placeholderGlb || "models/_placeholder.glb");

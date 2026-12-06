@@ -2,6 +2,7 @@
 // This file does not import three.js, so it uses the same Three instance as model-viewer.
 // The VR session uses daynight.mjs with the vendored three.js build instead.
 import {
+  DAY_GAIN,
   DEFAULT_TERM_DEG,
   FLOOR_MATERIAL,
   NIGHT_FLOOR,
@@ -10,7 +11,7 @@ import {
   patchDayNightMaterial,
 } from "./ss-daynight-shader.js";
 
-export function installDayNightOn(gltf, { gain = 2.5, termDeg = DEFAULT_TERM_DEG, flicker = true } = {}) {
+export function installDayNightOn(gltf, { gain = 2.5, termDeg = DEFAULT_TERM_DEG, flicker = true, dayGain = DAY_GAIN } = {}) {
   const root = gltf.scene;
   let floor = null;
   const shade = [];
@@ -35,6 +36,7 @@ export function installDayNightOn(gltf, { gain = 2.5, termDeg = DEFAULT_TERM_DEG
     uTime: { value: 0 },
     uTexSize: { value: Vector2 ? new Vector2(texW, texH) : { x: texW, y: texH } },
     uFlicker: { value: flicker ? 1 : 0 },
+    uDayGain: { value: dayGain },
   };
   patchDayNightMaterial(mat, uni, { lights: true, nightAmp: NIGHT_FLOOR });
   for (const mesh of shade) {

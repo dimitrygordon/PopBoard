@@ -184,8 +184,10 @@ test("fleet.json has 193 listed craft, real assets, and verified fact rows", () 
       assert.match(craft.credit, /EOX/);
       assert.match(craft.sourceUrl, /^https:\/\/en\.wikipedia\.org\/wiki\/Artificial_gravity$/);
       assert.ok(craft.tags.includes("concept") && craft.tags.includes("crewed"));
-      assert.equal(craft.cameraOrbit, "28deg 74deg auto");
-      assert.equal(craft.cameraTarget, "0m -16000m 0m");
+      assert.equal(craft.cameraOrbit, "20deg 110deg 80000m");
+      assert.equal(craft.cameraTarget, "0m 0m 28546m");
+      assert.equal(craft.fieldOfView, "42deg");
+      assert.equal(craft.orientation, "90deg 0deg 0deg");
     } else {
       assert.equal(craft.credit, "3D model courtesy NASA");
       if (GITHUB_SOURCE_IDS.has(craft.id)) {
@@ -440,11 +442,13 @@ test("the Centrifugal Ship is true scale, credits Mr. Dimitry, and ships day/nig
   assert.match(shader, /opaque_fragment/);
   assert.match(shader, /DEFAULT_TERM_DEG = 3\.5/);
   assert.match(shader, /outgoingLight \* mix\(uNightAmp/);
+  assert.match(shader, /DAY_GAIN = 2\.2/);
   assert.match(shader, /Ring_lip_navy_glass/);
-  assert.match(read("public/spaceships/ss-viewer.js"), /environmentIntensity = 0\.9/);
+  assert.match(read("public/spaceships/ss-viewer.js"), /environmentIntensity = 1\.3/);
+  assert.match(read("public/spaceships/ss-viewer.js"), /exposure = 1\.15/);
   const html = read("public/study-spaceship.html");
   assert.match(html, /id="speedRow"/);
-  assert.match(html, /spaceships\.css\?v=20261206b/);
+  assert.match(html, /spaceships\.css\?v=20261206c/);
   const meta = JSON.parse(read("docs/spaceships-fleet-meta.json"));
   const row = meta.craft.find((c) => c.id === "centrifugal-ship");
   assert.ok(row);

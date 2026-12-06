@@ -320,9 +320,14 @@ function createViewer(canvas) {
 
   function restOrientation() {
     let yaw = real && kind === "ground" ? 0 : REST_YAW;
-    // Face the ring about 30 deg off axis so the day/night floor is in view.
-    if (hasSpinControl(craft)) yaw = 0.4;
-    pivot.quaternion.setFromAxisAngle(_up, yaw);
+    if (hasSpinControl(craft)) {
+      // Match the flat viewer: roll 90 deg so day and night sit side by side, then yaw ~20 deg.
+      const roll = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
+      const turn = new THREE.Quaternion().setFromAxisAngle(_up, 0.35);
+      pivot.quaternion.copy(turn).multiply(roll);
+    } else {
+      pivot.quaternion.setFromAxisAngle(_up, yaw);
+    }
   }
   function baseScale() {
     return viewScale(span, real).scale;

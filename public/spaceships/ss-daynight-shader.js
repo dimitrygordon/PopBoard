@@ -8,7 +8,8 @@ export const FLOOR_MATERIAL = "Ring_floor_decal";
 export const SHADE_MATERIALS = ["Ring_lip_navy_glass", "Ring_shell_glass"];
 // Half width of the dusk/dawn band. The full terminator is about 7 degrees.
 export const DEFAULT_TERM_DEG = 3.5;
-export const NIGHT_FLOOR = 0.04;
+export const NIGHT_FLOOR = 0.025;
+export const DAY_GAIN = 2.2;
 export const NIGHT_SHELL = 0.12;
 
 const OUTGOING_WITH_EMISSIVE = "vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;";
@@ -30,7 +31,7 @@ export function injectFragmentHead(fragmentShader, { lights = false } = {}) {
           return mix(mix(mix(a,b,f.x),mix(c,d,f.x),f.y), mix(mix(a2,b2,f.x),mix(c2,d2,f.x),f.y), f.z); }` : "";
   return fragmentShader.replace("#include <common>", `#include <common>
         varying vec3 vWPos;
-        uniform mat4 uShipInv; uniform float uTerm, uNightAmp${lightUnis};
+        uniform mat4 uShipInv; uniform float uTerm, uNightAmp, uDayGain${lightUnis};
         float dnElevOf(vec3 wp){ vec3 P = (uShipInv * vec4(wp, 1.0)).xyz; return atan(P.y, abs(P.x)); }
         float dnDayOf(vec3 wp){
           float elev = dnElevOf(wp);
@@ -61,8 +62,8 @@ export function scaleOutgoingByDay(fragmentShader) {
     stripped = true;
   }
   const apply = stripped
-    ? "outgoingLight = outgoingLight * mix(uNightAmp, 1.0, dnDayOf(vWPos)) + totalEmissiveRadiance;\n"
-    : "outgoingLight = (outgoingLight - totalEmissiveRadiance) * mix(uNightAmp, 1.0, dnDayOf(vWPos)) + totalEmissiveRadiance;\n";
+    ? "outgoingLight = outgoingLight * mix(uNightAmp, uDayGain, dnDayOf(vWPos)) + totalEmissiveRadiance;\n"
+    : "outgoingLight = (outgoingLight - totalEmissiveRadiance) * mix(uNightAmp, uDayGain, dnDayOf(vWPos)) + totalEmissiveRadiance;\n";
   if (s.includes("#include <opaque_fragment>")) {
     return s.replace("#include <opaque_fragment>", apply + "#include <opaque_fragment>");
   }
@@ -77,6 +78,7 @@ export function patchDayNightMaterial(mat, uni, { lights = false, nightAmp = NIG
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uni);
     sh.uniforms.uNightAmp = nightU;
+    if (sh.uniforms.uDayGain == null) sh.uniforms.uDayGain = uni.uDayGain || { value: 1.5 };
     sh.vertexShader = injectVertex(sh.vertexShader);
     sh.fragmentShader = injectFragmentHead(sh.fragmentShader, { lights });
     if (lights) sh.fragmentShader = replaceEmissiveMap(sh.fragmentShader);
