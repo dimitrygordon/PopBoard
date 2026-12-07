@@ -82,7 +82,7 @@ function hookSpinAndDayNight(viewer, next) {
     let scene = gltf.scene;
     while (scene && scene.parent) scene = scene.parent;
     if (scene && "environmentIntensity" in scene) scene.environmentIntensity = 1.3;
-    dayNight = installDayNightOn(gltf, { gain: 3.5 });
+    dayNight = installDayNightOn(gltf);
     dayNight.update(performance.now() / 1000);
     dayNightRaf = requestAnimationFrame(tickDayNight);
   } catch (err) {

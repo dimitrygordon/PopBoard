@@ -6,12 +6,13 @@ import {
   DEFAULT_TERM_DEG,
   FLOOR_MATERIAL,
   NIGHT_FLOOR,
+  TOWN_LIGHT_GAIN,
   NIGHT_SHELL,
   SHADE_MATERIALS,
   patchDayNightMaterial,
 } from "./ss-daynight-shader.js";
 
-export function installDayNightOn(gltf, { gain = 2.5, termDeg = DEFAULT_TERM_DEG, flicker = true, dayGain = DAY_GAIN } = {}) {
+export function installDayNightOn(gltf, { gain = TOWN_LIGHT_GAIN, termDeg = DEFAULT_TERM_DEG, flicker = true, dayGain = DAY_GAIN } = {}) {
   const root = gltf.scene;
   let floor = null;
   const shade = [];
@@ -25,6 +26,10 @@ export function installDayNightOn(gltf, { gain = 2.5, termDeg = DEFAULT_TERM_DEG
   const mat = floor.material;
   if (!mat.emissiveMap) throw new Error("floor has no emissiveMap (night_lights)");
   if (mat.emissiveMap.colorSpace != null) mat.emissiveMap.colorSpace = "srgb";
+  // model-viewer leaves the GLB emissive factor at [0,0,0]. The shader overwrites
+  // totalEmissiveRadiance, but a white factor keeps lights visible if the patch misses.
+  if (mat.emissive && mat.emissive.set) mat.emissive.set(1, 1, 1);
+  if (mat.emissiveIntensity != null) mat.emissiveIntensity = 1;
   const Matrix4 = root.matrixWorld.constructor;
   const Vector2 = (mat.emissiveMap.repeat && mat.emissiveMap.repeat.constructor) || null;
   const texW = (mat.emissiveMap.image && mat.emissiveMap.image.width) || 8192;

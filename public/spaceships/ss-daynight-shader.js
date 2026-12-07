@@ -10,6 +10,7 @@ export const SHADE_MATERIALS = ["Ring_lip_navy_glass", "Ring_shell_glass"];
 export const DEFAULT_TERM_DEG = 3.5;
 export const NIGHT_FLOOR = 0.025;
 export const DAY_GAIN = 2.2;
+export const TOWN_LIGHT_GAIN = 280;
 export const NIGHT_SHELL = 0.12;
 
 const OUTGOING_WITH_EMISSIVE = "vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;";

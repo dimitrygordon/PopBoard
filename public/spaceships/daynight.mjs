@@ -8,6 +8,7 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import {
   DAY_GAIN,
+  TOWN_LIGHT_GAIN,
   DEFAULT_TERM_DEG,
   FLOOR_MATERIAL,
   NIGHT_FLOOR,
@@ -16,7 +17,7 @@ import {
   patchDayNightMaterial,
 } from "./ss-daynight-shader.js";
 
-export function installDayNight(gltf, {gain = 2.5, termDeg = DEFAULT_TERM_DEG, flicker = true, dayGain = DAY_GAIN} = {}) {
+export function installDayNight(gltf, {gain = TOWN_LIGHT_GAIN, termDeg = DEFAULT_TERM_DEG, flicker = true, dayGain = DAY_GAIN} = {}) {
   const root = gltf.scene;
   let floor = null;
   const shade = [];
@@ -30,6 +31,8 @@ export function installDayNight(gltf, {gain = 2.5, termDeg = DEFAULT_TERM_DEG, f
   const mat = floor.material;
   if (!mat.emissiveMap) throw new Error('floor has no emissiveMap (night_lights)');
   mat.emissiveMap.colorSpace = THREE.SRGBColorSpace;
+  if (mat.emissive && mat.emissive.set) mat.emissive.set(1, 1, 1);
+  if (mat.emissiveIntensity != null) mat.emissiveIntensity = 1;
   const uni = {
     uShipInv: { value: new THREE.Matrix4() },
     uTerm:    { value: THREE.MathUtils.degToRad(termDeg) },
