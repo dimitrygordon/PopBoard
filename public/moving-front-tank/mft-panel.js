@@ -1,12 +1,12 @@
 // Headset furniture. Nothing floats in the air except the step arrow:
-//  - the console: a tilted desk on the table's front edge with six buttons, pressed by a controller ray, a poke
+//  - the console: a tilted desk on the table's front edge with five buttons, pressed by a controller ray, a poke
 //    from a fingertip or a controller tip, or a hand pinch ray
 //  - the caption board behind the tank, which carries every caption the desktop page shows (info line, mixing,
-//    Atmosphere view, piling up, apparatus limit) and the prompt or result line
+//    warm-front caption, piling up, apparatus limit) and the prompt or result line
 //  - the step arrow and label ("Make your prediction", "Twist the valve to open", "Watch the front")
 import * as THREE from "../vendor/three/three.module.min.js";
-import { CON_W, CON_H, CONSOLE_BUTTONS, consoleRect, consoleHit } from "./mft-vr.js?v=20261207e";
-import { textSprite } from "./mft-scene.js?v=20261207e";
+import { CON_W, CON_H, CONSOLE_BUTTONS, consoleRect, consoleHit } from "./mft-vr.js?v=20261208a";
+import { textSprite } from "./mft-scene.js?v=20261208a";
 
 export const CON_PW = 0.5, CON_PH = CON_PW * CON_H / CON_W;
 const TILT = 25 * Math.PI / 180;                       // desk surface tilt from horizontal
@@ -46,7 +46,7 @@ export function createConsole() {
   let last = "";
 
   function draw(v, now = performance.now()) {
-    const key = JSON.stringify([v.mode, v.atmo, v.atmoOn, v.exag, hover, pressed && now - pressedAt < 220 ? pressed : null]);
+    const key = JSON.stringify([v.mode, v.exag, hover, pressed && now - pressedAt < 220 ? pressed : null]);
     if (key === last) return false; last = key;
     g.clearRect(0, 0, CON_W, CON_H);
     rr(g, 0, 0, CON_W, CON_H, 30); g.fillStyle = "#2b333c"; g.fill();
@@ -54,16 +54,15 @@ export function createConsole() {
     g.fillText("Moving-Front Tank", 28, 52);
     for (const b of CONSOLE_BUTTONS) {
       const r = consoleRect(b);
-      const disabled = b.id === "atmo" && !v.atmoOn;
-      const on = (b.id === "cold" && v.mode === "cold") || (b.id === "warm" && v.mode === "warm") || (b.id === "atmo" && v.atmo && v.atmoOn) || (b.id === "exag" && v.exag > 1);
+      const on = (b.id === "cold" && v.mode === "cold") || (b.id === "warm" && v.mode === "warm") || (b.id === "exag" && v.exag > 1);
       const col = b.id === "warm" ? "#d4572f" : b.id === "exag" ? "#c8960c" : "#2f74e0";
       const flash = pressed === b.id && now - pressedAt < 220;
       rr(g, r.x, r.y + (flash ? 5 : 0), r.w, r.h - (flash ? 5 : 0), 22);
-      g.fillStyle = disabled ? "#59626c" : flash ? "#ffd75a" : on ? col : hover === b.id ? "#dbe8fb" : "#f6f8fb"; g.fill();
-      g.lineWidth = hover === b.id && !disabled ? 8 : 3; g.strokeStyle = hover === b.id && !disabled ? "#ffc21a" : "#a3adb8"; g.stroke();
-      g.fillStyle = disabled ? "#9aa4ae" : on && !flash ? "#ffffff" : "#1c232b";
+      g.fillStyle = flash ? "#ffd75a" : on ? col : hover === b.id ? "#dbe8fb" : "#f6f8fb"; g.fill();
+      g.lineWidth = hover === b.id ? 8 : 3; g.strokeStyle = hover === b.id ? "#ffc21a" : "#a3adb8"; g.stroke();
+      g.fillStyle = on && !flash ? "#ffffff" : "#1c232b";
       g.textAlign = "center"; g.textBaseline = "middle";
-      const label = b.id === "exag" ? `Vertical exaggeration ${v.exag}x` : b.id === "atmo" && v.atmo && v.atmoOn ? "Atmosphere view: on" : b.label;
+      const label = b.id === "exag" ? `Vertical exaggeration ${v.exag}x` : b.label;
       const room = r.w - 36;
       let size = 38; g.font = `700 ${size}px system-ui, sans-serif`;
       if (g.measureText(label).width <= room) g.fillText(label, r.x + r.w / 2, r.y + r.h / 2 + 2);
@@ -87,46 +86,86 @@ export function createConsole() {
   return { group, mesh, draw, hitId, hitLocal, setHover, flash, get hover() { return hover; } };
 }
 
-/** The caption board: sits behind the tank, only in the headset. lines: [{ text, note }] */
+/** The caption board: sits behind the tank, only in the headset. lines: [{ text, note }]. The canvas is a fixed
+ * size and the board is drawn from its top; whatever is not used is transparent, so the board grows and shrinks
+ * with its text and long captions are never cut off. */
 export function createBoard() {
-  const BW = 1280, BH = 560, W = 0.96, H = W * BH / BW;
+  const BW = 1760, BH = 1700, PPM = 1333.33;           // 1.32 m wide (was 0.96 m); the used height varies with the text. PPM: pixels per metre, same as the old 1280 px / 0.96 m board
   const canvas = document.createElement("canvas"); canvas.width = BW; canvas.height = BH;
   const g = canvas.getContext("2d");
   const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
   mesh.renderOrder = 4;
   let last = "";
-  function draw({ head, headCls, lines }) {
-    const key = JSON.stringify([head, headCls, lines]); if (key === last) return false; last = key;
-    g.clearRect(0, 0, BW, BH);
-    rr(g, 0, 0, BW, BH, 34); g.fillStyle = "rgba(250,251,253,0.94)"; g.fill(); g.lineWidth = 4; g.strokeStyle = "#a3adb8"; g.stroke();
-    g.textAlign = "left"; g.textBaseline = "alphabetic";
-    g.font = "700 38px system-ui, sans-serif"; g.fillStyle = headCls === "good" ? "#1f7a46" : headCls === "miss" ? "#b03a20" : "#1c232b";
-    let y = 62; y += wrapText(g, head || "", 30, y, BW - 60, 46, 3) * 46 + 8;
-    g.font = "600 32px system-ui, sans-serif";
-    for (const ln of lines) {
-      if (y > BH - 50) break;
-      g.font = "600 32px system-ui, sans-serif";
-      const n = Math.min(3, Math.ceil(g.measureText(ln.text).width / (BW - 100)));
-      const hh = n * 40 + 14;
-      rr(g, 20, y - 30, BW - 40, hh, 14); g.fillStyle = ln.note ? "rgba(255,243,205,0.95)" : "rgba(235,240,246,0.95)"; g.fill();
-      g.fillStyle = "#1c232b"; wrapText(g, ln.text, 36, y + 4, BW - 72, 40, 3);
-      y += hh + 8;
+  function lines(text, maxW) {
+    const words = text.split(" "); const out = []; let line = "";
+    for (const w of words) {
+      const t = line ? line + " " + w : w;
+      if (g.measureText(t).width > maxW && line) { out.push(line); line = w; } else line = t;
     }
-    tex.needsUpdate = true; return true;
+    if (line) out.push(line);
+    return out;
   }
-  return { mesh, draw, W, H };
+  /** Draws at a font scale k (1 = full size). Returns the used canvas height in px. */
+  function paint(head, headCls, items, k) {
+    const F = (px, w = 600) => `${w} ${Math.round(px * k)}px system-ui, sans-serif`;
+    g.clearRect(0, 0, BW, BH);
+    g.textAlign = "left"; g.textBaseline = "alphabetic";
+    g.font = F(40, 700);
+    const headL = lines(head || "", BW - 60), hlh = 48 * k;
+    g.font = F(34);
+    const blocks = items.map((ln) => ({ ...ln, ls: lines(ln.text, BW - 84) }));
+    const blh = 42 * k;
+    let need = 34 * k + (headL.length ? headL.length * hlh + 18 * k : 0);
+    for (const b of blocks) need += b.ls.length * blh + 28 * k;
+    need += 16 * k;
+    const used = Math.min(BH, need);
+    rr(g, 0, 0, BW, used, 34); g.fillStyle = "rgba(250,251,253,0.94)"; g.fill(); g.lineWidth = 4; g.strokeStyle = "#a3adb8"; g.stroke();
+    let y = 34 * k;
+    g.font = F(40, 700); g.fillStyle = headCls === "good" ? "#1f7a46" : headCls === "miss" ? "#b03a20" : "#1c232b";
+    headL.forEach((l, n) => g.fillText(l, 30, y + 36 * k + n * hlh));
+    y += headL.length ? headL.length * hlh + 18 * k : 0;
+    for (const b of blocks) {
+      const hh = b.ls.length * blh + 18 * k;
+      rr(g, 20, y, BW - 40, hh, 14); g.fillStyle = b.note ? "rgba(255,243,205,0.95)" : "rgba(235,240,246,0.95)"; g.fill();
+      g.font = F(34); g.fillStyle = "#1c232b";
+      b.ls.forEach((l, n) => g.fillText(l, 42, y + 35 * k + n * blh));
+      y += hh + 10 * k;
+    }
+    return used;
+  }
+  /**
+   * maxH: the tallest the board may be, in metres. If the text needs more, the font shrinks (down to 70%) so the
+   * whole board fits between its fixed bottom edge and the top of the view.
+   */
+  function draw({ head, headCls, lines: items, maxH = 0.72 }) {
+    const key = JSON.stringify([head, headCls, items, maxH]); if (key === last) return false; last = key;
+    let k = 1, used = paint(head, headCls, items, k);
+    for (let n = 0; n < 4 && used / PPM > maxH && k > 0.7; n++) { k = Math.max(0.7, k * maxH / (used / PPM)); used = paint(head, headCls, items, k); }
+    // show only the used top part of the canvas
+    tex.repeat.set(1, used / BH); tex.offset.set(0, 1 - used / BH);
+    tex.needsUpdate = true;
+    mesh.scale.set(BW / PPM, used / PPM, 1);
+    usedPx = used;
+    return true;
+  }
+  let usedPx = BH;
+  const api = { mesh, draw, get usedM() { return usedPx / PPM; }, get W() { return BW / PPM; } };
+  return api;
 }
 
 /** Floating arrow and label for the step the student is on. */
 export function createPrompt() {
   const group = new THREE.Group();
-  const mat = new THREE.MeshBasicMaterial({ color: 0xffc21a, depthTest: false, transparent: true });
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffc21a, depthTest: true, transparent: true });
   const cone = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.06, 20), mat); cone.rotation.x = Math.PI; cone.position.y = 0.03;
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.07, 12), mat); stem.position.y = 0.095;
-  cone.renderOrder = stem.renderOrder = 55;
-  const label = textSprite("Make your prediction", { size: 0.05, bg: "rgba(255,194,26,0.97)", depthTest: false });
-  label.renderOrder = 56; label.position.y = 0.2;
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.07, 12), mat); stem.position.y = 0.085;
+  cone.renderOrder = stem.renderOrder = 3;
+  const label = textSprite("Make your prediction", { size: 0.05, bg: "rgba(255,194,26,0.97)", depthTest: true });
+  label.renderOrder = 3;
+  // The label sits to the left of the arrow and level with its tip, not above it: the caption board is just above the
+  // tank, and from a low or close viewpoint an overhead label projected onto the board's text.
+  const LABEL_DX = -0.32, LABEL_DY = 0.03;
   group.add(cone, stem, label); group.visible = false;
   let id = null;
   /** tip: where the arrow points (parent frame). */
@@ -134,6 +173,7 @@ export function createPrompt() {
     if (!step || !tip) { group.visible = false; id = null; return; }
     group.visible = true; if (step.text !== id) { label.setText(step.text); id = step.text; }
     group.position.set(tip.x, tip.y + 0.03 + Math.sin(t * 3.2) * 0.012, tip.z);
+    label.position.set(LABEL_DX, LABEL_DY, 0);
   }
   return { group, set };
 }

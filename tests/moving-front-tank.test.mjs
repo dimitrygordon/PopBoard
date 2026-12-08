@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   rhoWater, densities, frontFroude, currentState, capFlow, plumeInfo, entrainmentEstimate, createRun, stepRun, sampleProfile,
-  profileArea, areaIn, layerDepth, isPiling, judgePrediction, TANK, G, PORT_Y, RESERVOIR_L, DT_RANGE, Q_RANGE, MIX_RANGE,
+  profileArea, warmWedgeInfo, areaIn, layerDepth, isPiling, judgePrediction, TANK, G, PORT_Y, RESERVOIR_L, DT_RANGE, Q_RANGE, MIX_RANGE,
 } from "../public/moving-front-tank/mft-model.js";
 
 const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg}: ${a} vs ${b}`);
@@ -153,7 +153,8 @@ test("the D/2 cap makes the current as thick as it gets: drawn depth about 14 cm
     for (let i = 0; i < n; i++) { const x = (i + 0.5) * TANK.L / n; if (x >= 0.1 * s.xf && x <= 0.8 * s.xf) hs.push(hi[i] - lo[i]); }
     return hs.reduce((a, b) => a + b, 0) / hs.length;
   };
-  for (const mode of ["cold", "warm"]) {
+  // Cold only: the warm-front model draws a stylized wedge instead (its own tests are below).
+  for (const mode of ["cold"]) {
     let prev = 0;
     for (const mix of [1, 1.3, 1.5, 2]) {
       const s = runTo(mode, (r) => r.xf >= 0.45, { mix });
@@ -172,27 +173,63 @@ test("the D/2 cap makes the current as thick as it gets: drawn depth about 14 cm
   }
 });
 
-test("warm tank view is roughly the mirror image of the cold current; Atmosphere view morphs it to a gentle wedge", () => {
-  const c = runTo("cold", (s) => s.xf >= 0.6), w = runTo("warm", (s) => s.xf >= 0.6);
-  const A = prof(c), B = prof(w, 0);
+test("warm-front model: a straight wedge, thick at the inlet and thin at the tip, that holds the fed volume and follows the front", () => {
   const th = (p) => Array.from({ length: p.n }, (_, i) => Math.max(0, p.hi[i] - p.lo[i]));
-  const tc = th(A), tw = th(B);
-  // steepness of the front: thickness drop over the last quarter of the current, tip excluded
-  const maxSlope = (t, xf) => { const at = (x) => t[Math.min(t.length - 1, Math.floor(x / TANK.L * t.length))]; return (at(0.75 * xf) - at(0.995 * xf)) / (0.245 * xf); };
-  const sc = maxSlope(tc, c.xf), sw = maxSlope(tw, w.xf);
-  assert.ok(sw > 0.6 * sc && sw < 1.4 * sc, `mirror head steepness ${sw} vs ${sc}`);
-  near(Math.max(...tw), Math.max(...tc), 0.02, "head heights agree");
-  // morph: area stays put, slope falls smoothly, thickness at the far end falls
-  let prevSlope = Infinity;
-  for (const a of [0, 0.25, 0.5, 0.75, 1]) {
-    const p = prof(w, a); near(profileArea(p.lo, p.hi, p.n) / areaIn(w), 1, 0.06, `area at atmo ${a}`);
-    const sl = maxSlope(th(p), w.xf); assert.ok(sl <= prevSlope + 1e-9, `slope falls at ${a}`); prevSlope = sl;
+  const at = (t, x, n) => t[Math.min(n - 1, Math.floor(x / TANK.L * n))];
+  for (const xf of [0.25, 0.45, 0.65, 0.85]) {
+    const w = runTo("warm", (s) => s.xf >= xf);
+    const p = prof(w), t = th(p), n = p.n;
+    // straight: the thickness falls linearly from the inlet to the tip
+    const inlet = at(t, 0.002, n), mid = at(t, 0.5 * w.xf, n), nearTip = at(t, 0.97 * w.xf, n);
+    near(mid, inlet * 0.5, 0.006, "straight line at the middle");
+    assert.ok(nearTip < 0.06 * inlet, `thin leading edge ${nearTip} vs inlet ${inlet}`);
+    near(inlet, 0.23, 0.006, "inlet thickness 23 cm at the defaults");
+    for (let i = 1; i < n; i++) { const x = (i + 0.5) / n; if (x < w.xf - 0.01 && x > 0.01) assert.ok(t[i] <= t[i - 1] + 1e-6, "no rounded head: thickness never rises toward the tip"); }
+    near(profileArea(p.lo, p.hi, n) / areaIn(w), 1, 0.01, "wedge area = fed volume");
+    for (let i = 0; i < n; i++) { const x = (i + 0.5) / n; if (x < w.xf) assert.equal(p.hi[i], TANK.D, "warm water hangs from the top"); }
   }
-  assert.ok(prevSlope < 0.6 * sw, `wedge ${prevSlope} vs tank ${sw}`);
-  const wa = runTo("warm", (s) => s.xf >= 0.99);
-  assert.ok(maxSlope(th(prof(wa, 1)), wa.xf) < 0.3, "the wedge is gentle once it spans the tank");
-  // the wedge is thickest at the port end and thin at the front
-  const wd = th(prof(w, 1)); assert.ok(wd[10] > 2.5 * wd[Math.floor(wd.length * 0.55)]);
+});
+
+test("warm wedge: slope is much gentler than the cold nose, and it responds to dT, the valve and mixing", () => {
+  const ifaceSlope = (s, mode) => {   // |drop| of the interface over the middle half of the current, per metre
+    const p = prof(s); const n = p.n; const y = (x) => { const i = Math.min(n - 1, Math.floor(x / TANK.L * n)); return mode === "cold" ? p.hi[i] : p.lo[i]; };
+    return Math.abs(y(0.75 * s.xf) - y(0.25 * s.xf)) / (0.5 * s.xf);
+  };
+  const noseSlope = (s) => {   // steepest interface slope in the leading 40% of the cold current
+    const p = prof(s), n = p.n; let m = 0;
+    for (let i = 1; i < n; i++) { const x = (i + 0.5) / n; if (x > 0.6 * s.xf && x < s.xf) m = Math.max(m, Math.abs(p.hi[i] - p.hi[i - 1]) / (TANK.L / n)); }
+    return m;
+  };
+  for (const xf of [0.4, 0.6, 0.8]) {
+    const c = runTo("cold", (s) => s.xf >= xf), w = runTo("warm", (s) => s.xf >= xf);
+    const sw = ifaceSlope(w, "warm"), sn = noseSlope(c);
+    assert.ok(sw * 2 <= sn, `xf ${xf}: warm slope ${sw.toFixed(3)} is at least twice as shallow as the cold nose ${sn.toFixed(2)}`);
+  }
+  // dT: larger temperature difference, faster tip
+  const speed = (opts) => { const s = runTo("warm", (r) => r.t >= 25, opts); return s.xf; };
+  assert.ok(speed({ dT: 30 }) > speed({ dT: 4 }) * 1.3, "higher dT advances faster");
+  assert.ok(speed({ Q: 0.4 }) > speed({ Q: 0.1 }) * 1.1, "higher inflow advances faster");
+  // valve closed mid-run: the tip keeps moving, the inlet gets thinner, the area stays the same
+  const s = runTo("warm", (r) => r.xf >= 0.3); s.open = false;
+  const before = warmWedgeInfo(s), A0 = areaIn(s), x0 = s.xf;
+  for (let k = 0; k < 72 * 8; k++) stepRun(s, 1 / 72);
+  const after = warmWedgeInfo(s);
+  assert.ok(s.xf > x0 + 0.05, "tip keeps advancing after the valve closes");
+  assert.ok(after.inlet < before.inlet - 0.01, "inlet thins");
+  near(areaIn(s), A0, 1e-12, "no new volume");
+  near(after.drawn / after.target, 1, 0.01, "still conserves");
+});
+
+test("warm wedge area: exact for the default and for high mixing; the inlet is capped by the tank depth", () => {
+  for (const opts of [{}, { mix: 1.5 }, { mix: 2 }, { dT: 4, Q: 0.5 }, { dT: 30, Q: 0.05 }]) {
+    const w = runTo("warm", (s) => s.xf >= 0.6, opts);
+    const info = warmWedgeInfo(w);
+    assert.ok(info.inlet <= TANK.D + 1e-12 && info.tip >= 0 && info.tip <= info.inlet);
+    near(info.drawn / info.target, 1, 0.01, JSON.stringify(opts));
+    near(profileArea(...Object.values(prof(w)).slice(0, 2), prof(w).n) / areaIn(w), 1, 0.015, "sampled " + JSON.stringify(opts));
+  }
+  const d = warmWedgeInfo(runTo("warm", (s) => s.xf >= 0.6));
+  near(d.inlet, 0.23, 0.006); assert.equal(d.tip, 0);
 });
 
 test("spill water: warm in cold mode; cold then warm in warm mode", () => {
@@ -257,14 +294,18 @@ test("page wording: model labels, captions, info line, exaggeration, no misleadi
   for (const f of [html, vrjs]) { assert.match(f, /Cold-front model/); assert.match(f, /Warm-front model/); }
   // the headset caption board carries the same captions as the page (info line, mixing, Atmosphere, piling, apparatus limit)
   const drawVr = main.slice(main.indexOf("function drawVrFurniture"), main.indexOf("function drawGraph"));
-  for (const k of ["INFO_LINE", "mixLine()", "ATMO_LINE", "PILE_LINE", "LIMIT_LINE"]) assert.ok(drawVr.includes(k), `VR board shows ${k}`);
+  for (const k of ["INFO_LINE", "mixLine()", "WARM_CAPTION", "PILE_LINE", "LIMIT_LINE"]) assert.ok(drawVr.includes(k), `VR board shows ${k}`);
   assert.match(scene, /Vertical exaggeration \$\{exag\}x/);   // the exaggeration label is drawn into the 3D scene
   for (const f of [html, main, scene, panel]) { assert.doesNotMatch(f, /Cold front<|Warm front<|"Cold front"|"Warm front"/); }
   assert.match(html, /Real fronts: both air masses are moving, and cold fronts usually travel faster than warm fronts\. Tank speeds are not real front speeds\./);
-  assert.match(main, /In the atmosphere, friction near the ground and Earth's spin keep the warm front at a very gentle slope\./);
-  assert.match(main, /a cold air mass piling up, no longer a moving front\./);
-  assert.match(main, /The warm water spread across the top\. In a real tank it would form a rounded head, like the cold water along the bottom\. The long, gentle wedge shows how warm fronts look in the atmosphere\./);
-  assert.match(html, /id="atmoBtn"[^>]*>Atmosphere view</); assert.match(main, /params\.get\("atmo"\)/);
+  const CAP = "Warm front drawn like a real one: a long, gentle slope. In this tank, warm water spreads from one feed port along the top, so real tank water would form a rounded nose like the cold front, just flipped upside down. In the atmosphere, advancing warm air slides up and over retreating cold air across hundreds of kilometers. Friction with the ground slows the cold air near the surface, so the warm air rides far ahead over it and the front stretches into a gentle slope.";
+  assert.ok(main.includes(`const WARM_CAPTION = "${CAP}"`), "the warm caption is exactly the cleared wording, in one constant");
+  assert.equal(main.split(CAP).length - 1, 1, "written once");
+  assert.match(main, /setCap\("capWarm", st\.mode === "warm" \? WARM_CAPTION : ""\)/);
+  assert.match(html, /id="capWarm"/);
+  // the Atmosphere view toggle and its old caption are gone; ?atmo= is simply ignored
+  assert.doesNotMatch(html, /atmoBtn|Atmosphere view/); assert.doesNotMatch(main, /atmoBtn|ATMO_LINE|toggleAtmo|atmoActive/);
+  assert.doesNotMatch(main, /rounded head, like the cold water along the bottom/);
   assert.match(main, /params\.get\("exag"\)/); assert.match(scene, /Vertical exaggeration \$\{exag\}x/);
   assert.match(scene, /exagLabel/); assert.doesNotMatch(main, /exagLabel\.visible\s*=/);
   for (const f of [html, main, scene, panel]) assert.doesNotMatch(f, /(?<!not )(measured|real data)/i);

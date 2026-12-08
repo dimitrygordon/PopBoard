@@ -4,10 +4,10 @@ import * as THREE from "../vendor/three/three.module.min.js";
 import { OrbitControls } from "../vendor/three/OrbitControls.js";
 import { XRInput } from "../night-sky/ns-input.js";
 import { forwardStudyQuery } from "../board-return.js?v=20261022a";
-import { TANK, DT_RANGE, Q_RANGE, MIX_RANGE, RESERVOIR_L, createRun, stepRun, judgePrediction, densities, isPiling } from "./mft-model.js?v=20261207e";
-import { createApparatus, FLOOR_Y, TABLE_Y } from "./mft-scene.js?v=20261207e";
-import { createConsole, createBoard, createPrompt } from "./mft-panel.js?v=20261207e";
-import * as VR from "./mft-vr.js?v=20261207e";
+import { TANK, DT_RANGE, Q_RANGE, MIX_RANGE, RESERVOIR_L, createRun, stepRun, judgePrediction, warmWedgeInfo, densities, isPiling } from "./mft-model.js?v=20261208a";
+import { createApparatus, FLOOR_Y, TABLE_Y } from "./mft-scene.js?v=20261208a";
+import { createConsole, createBoard, createPrompt } from "./mft-panel.js?v=20261208a";
+import * as VR from "./mft-vr.js?v=20261208a";
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -27,8 +27,6 @@ const st = {
   pred: null,                // { x, y } metres in the tank slice
   judged: null,
   labels: params.get("labels") !== "0",
-  atmo: params.get("atmo") === "1",   // Atmosphere view wanted (warm model only)
-  atmoT: params.get("atmo") === "1" ? 1 : 0, // 0..1, eased toward the wanted state so the shape morphs smoothly
   exag: EXAGS.includes(+params.get("exag")) ? +params.get("exag") : 1,
   autoOpenAt: 0,
   manual: false,             // test and clip hook: time only moves when advance() is called
@@ -91,6 +89,15 @@ function applyView(name) {
   camera.position.copy(controls.target).addScaledVector(dir, dist);
   controls.update();
 }
+// Phones: the caption stack goes inside the scrolling bottom sheet, so it never covers the tank. Recording mode
+// hides the sheet, so there the captions go back to the bottom of the screen (C still hides them).
+const capsHome = $("caps") && $("caps").parentNode, capsNext = $("caps") && $("caps").nextSibling;
+function placeCaps() {
+  const caps = $("caps"); if (!caps) return;
+  const inSheet = innerWidth <= 760 && !document.body.classList.contains("rec");
+  if (inSheet && caps.parentNode !== $("controls")) $("controls").insertBefore(caps, $("readout"));
+  else if (!inSheet && caps.parentNode !== capsHome) capsHome.insertBefore(caps, capsNext);
+}
 let vrPreview = false;
 function resize() {
   const w = innerWidth, h = innerHeight;
@@ -98,6 +105,7 @@ function resize() {
   camera.aspect = w / h; camera.updateProjectionMatrix();
   const c = $("controls");
   if (c && innerWidth <= 760) document.documentElement.style.setProperty("--sheet-h", (h - c.getBoundingClientRect().top + 8) + "px");
+  placeCaps();
   if (!renderer.xr.isPresenting && !vrPreview) applyView(view);
 }
 addEventListener("resize", resize);
@@ -115,7 +123,7 @@ con.group.visible = board.mesh.visible = false;
 const vrActive = () => renderer.xr.isPresenting || vrPreview;
 function layoutBoard() {
   const tb = app.tankBox();
-  board.mesh.position.set(0.10, tb.cy + tb.h / 2 + 0.2 + board.H / 2, -0.32);
+  board.mesh.position.set(0.40, tb.cy + tb.h / 2 + 0.10 + board.usedM / 2, -0.32);   // bottom edge stays 10 cm above the tank
 }
 function setVrFurniture(on) { con.group.visible = on; board.mesh.visible = on; if (on) layoutBoard(); else { prompt.set(null); app.setValveHot(false); } }
 
@@ -123,13 +131,13 @@ function setVrFurniture(on) { con.group.visible = on; board.mesh.visible = on; i
 const ui = {
   dT: $("dT"), flow: $("flow"), dTOut: $("dTOut"), flowOut: $("flowOut"), valve: $("valveBtn"), replay: $("replayBtn"),
   reset: $("resetBtn"), speed: $("speedBtn"), readout: $("readout"), banner: $("banner"), graph: $("graph"),
-  atmo: $("atmoBtn"), exag: $("exagBtn"),
+  exag: $("exagBtn"),
 };
 ui.dT.value = st.dT; ui.flow.value = st.Q;
-const atmoActive = () => st.mode === "warm" && st.atmo;
 
 const INFO_LINE = "Real fronts: both air masses are moving, and cold fronts usually travel faster than warm fronts. Tank speeds are not real front speeds.";
-const ATMO_LINE = "In the atmosphere, friction near the ground and Earth's spin keep the warm front at a very gentle slope.";
+// The warm-mode caption. Final wording cleared by Tesla; kept in this one constant so a later change is one edit.
+const WARM_CAPTION = "Warm front drawn like a real one: a long, gentle slope. In this tank, warm water spreads from one feed port along the top, so real tank water would form a rounded nose like the cold front, just flipped upside down. In the atmosphere, advancing warm air slides up and over retreating cold air across hundreds of kilometers. Friction with the ground slows the cold air near the surface, so the warm air rides far ahead over it and the front stretches into a gentle slope.";
 const PILE_LINE = "a cold air mass piling up, no longer a moving front.";
 const LIMIT_LINE = "The top spill line removes warm water, so this layer cannot deepen. That is a limit of the apparatus, not a property of warm fronts.";
 const mixLine = () => (st.mix <= 1.001 ? "Shape assumes little mixing at the port. Real mixing would make the current thicker and its dye paler." : `Port mixing m = ${st.mix.toFixed(2)}: flux times m, g\u2032 divided by m, dye paler by 1/m. The dye wisps are a drawn texture, not data.`);
@@ -146,11 +154,22 @@ function promptText() {
   if (!j) return { text: "", cls: "" };
   let how;
   if (st.mode === "cold") how = "It sank from the port as a plume, ran along the floor and lifted the warm water ahead of a steep, blunt head.";
-  else if (atmoActive()) how = "The warm water spread across the top. In a real tank it would form a rounded head, like the cold water along the bottom. The long, gentle wedge shows how warm fronts look in the atmosphere.";
-  else how = "The warm water rose from the port and spread across the top. In a real tank it forms a rounded head, like the cold water along the bottom.";
+  else how = "It rose from the port and spread along the top, drawn as a long, gentle wedge.";
   return { text: `You predicted ${j.said}. The water went ${j.went}. ${how}`, cls: j.right ? "good" : "miss" };
 }
 
+/** Warm-front model only: what the drawn wedge is, kept apart from the gravity-current h and U above. */
+function warmRows() {
+  const w = warmWedgeInfo(run);
+  if (st.mode !== "warm") return [];
+  if (!w) return [["Warm wedge (drawn)", "forms after the entry plume"]];
+  const cover = w.target > 0 ? w.drawn / w.target : 1;
+  return [
+    ["Warm wedge, inlet thickness", `${fmt(w.inlet * 100, 1)} cm (drawn)`],
+    ["Warm wedge, tip thickness", `${fmt(w.tip * 100, 1)} cm`],
+    ...(cover < 0.995 ? [["Warm wedge, drawn area", `${fmt(cover * 100, 0)}% of the current fluid`]] : []),
+  ];
+}
 function fmt(v, d) { return v.toFixed(d); }
 const resLeft = () => Math.max(0, RESERVOIR_L - run.vIn * 1000);
 function readoutLines() {
@@ -170,6 +189,7 @@ function readoutLines() {
     ["\u221a(g\u2032h)", showCur ? `${fmt(c.c * 100, 2)} cm/s` : "\u2013"],
     ["Front speed U", showCur ? `${fmt(c.U * 100, 2)} cm/s` : "\u2013"],
     ["Fr = U/\u221a(g\u2032h)", showCur ? fmt(c.Fr, 2) + (c.forced ? " (pushed by inflow)" : "") : "\u2013"],
+    ...warmRows(),
     ["Front position", run.arrived ? "at the far wall" : `${fmt(run.xf * 100, 1)} cm`],
     ["Time", `${fmt(run.t, 1)} s`],
     ["In the bucket", `${fmt((run.vOutWarm + run.vOutCold) * 1000, 1)} L`],
@@ -180,7 +200,7 @@ let lastUi = 0;
 function setCap(id, text) { const el = $(id); const on = !!text; if (el.hidden === on) el.hidden = !on; if (el.textContent !== (text || "")) el.textContent = text || ""; }
 function syncCaptions() {
   setCap("capMix", mixLine());
-  setCap("capAtmo", atmoActive() ? ATMO_LINE : "");
+  setCap("capWarm", st.mode === "warm" ? WARM_CAPTION : "");
   setCap("capPile", isPiling(run) ? PILE_LINE : "");
   setCap("capLimit", st.mode === "warm" && run.arrived ? LIMIT_LINE : "");
   const cap = $("recCap");
@@ -195,9 +215,6 @@ function syncUi(force) {
   ui.valve.textContent = run.open ? "Close valve" : "Open valve";
   ui.valve.classList.toggle("primary", !run.open);
   ui.speed.textContent = `${st.speed}x`;
-  ui.atmo.setAttribute("aria-pressed", String(atmoActive()));
-  ui.atmo.disabled = st.mode !== "warm";
-  ui.atmo.title = st.mode === "warm" ? "" : "Atmosphere view reshapes the warm current";
   ui.exag.textContent = `Vertical exaggeration ${st.exag}x`;
   ui.exag.setAttribute("aria-pressed", String(st.exag > 1));
   const pr = promptText();
@@ -208,14 +225,15 @@ function syncUi(force) {
   if (vrActive()) drawVrFurniture();
 }
 function drawVrFurniture() {
-  con.draw({ mode: st.mode, atmo: st.atmo, atmoOn: st.mode === "warm", exag: st.exag });
+  con.draw({ mode: st.mode, exag: st.exag });
   const pr = promptText();
   const lines = [{ text: INFO_LINE }, { text: mixLine(), note: true }];
-  if (atmoActive()) lines.push({ text: ATMO_LINE, note: true });
+  if (st.mode === "warm") lines.push({ text: WARM_CAPTION, note: true });
   if (isPiling(run)) lines.push({ text: PILE_LINE, note: true });
   if (st.mode === "warm" && run.arrived) lines.push({ text: LIMIT_LINE, note: true });
   lines.push({ text: `${st.mode === "cold" ? "Cold-front model" : "Warm-front model"}: \u0394T ${st.dT} \u00b0C, Q ${run.open ? st.Q.toFixed(2) : "0"} L/s, front ${run.arrived ? "at the far wall" : fmt(run.xf * 100, 0) + " cm"}, U ${fmt(run.cur.U * 100, 1)} cm/s, ${fmt(run.t, 0)} s` });
   board.draw({ head: pr.text, headCls: pr.cls, lines });
+  layoutBoard();
 }
 function drawGraph() {
   const cv = ui.graph; if (!cv || cv.offsetParent === null) return;
@@ -261,7 +279,6 @@ function setDT(v) { st.dT = clamp(Math.round(v), DT_RANGE.min, DT_RANGE.max); ru
 function setQ(v) { st.Q = +clamp(v, Q_RANGE.min, Q_RANGE.max).toFixed(2); run.Q = st.Q; ui.flow.value = st.Q; syncUi(true); }
 function cycleSpeed() { st.speed = SPEEDS[(SPEEDS.indexOf(st.speed) + 1) % SPEEDS.length]; syncUi(true); }
 function setLabels(on) { st.labels = on; app.labels.visible = on; syncUi(true); }
-function toggleAtmo() { if (st.mode !== "warm") return; st.atmo = !st.atmo; syncUi(true); }
 function cycleExag() { st.exag = EXAGS[(EXAGS.indexOf(st.exag) + 1) % EXAGS.length]; app.setExag(st.exag); layoutBoard(); if (!renderer.xr.isPresenting && !vrPreview) applyView(view); syncUi(true); }
 
 document.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
@@ -271,7 +288,6 @@ ui.valve.addEventListener("click", toggleValve);
 ui.replay.addEventListener("click", replay);
 ui.reset.addEventListener("click", () => newRun());
 ui.speed.addEventListener("click", cycleSpeed);
-ui.atmo.addEventListener("click", toggleAtmo);
 ui.exag.addEventListener("click", cycleExag);
 $("viewBtn").addEventListener("click", () => applyView(VIEW_ORDER[(VIEW_ORDER.indexOf(view) + 1) % VIEW_ORDER.length]));
 function setRec(on) {
@@ -302,7 +318,6 @@ addEventListener("keydown", (e) => {
   else if (k === "h") setRec(!document.body.classList.contains("rec"));
   else if (k === "v") applyView(VIEW_ORDER[(VIEW_ORDER.indexOf(view) + 1) % VIEW_ORDER.length]);
   else if (k === "l") setLabels(!st.labels);
-  else if (k === "a") toggleAtmo();
   else if (k === "e") cycleExag();
   else if (k === "c") document.body.classList.toggle("nocap");
 });
@@ -390,7 +405,6 @@ function pressConsole(id) {
   if (!id) return;
   switch (id) {
     case "cold": case "warm": setMode(id); break;
-    case "atmo": toggleAtmo(); break;
     case "exag": cycleExag(); break;
     case "replay": replay(); break;
     case "reset": newRun(); break;
@@ -548,10 +562,8 @@ if (params.get("open") === "1" && st.pred) st.autoOpenAt = performance.now() + 1
 syncUi(true);
 resize();
 
-/** One step of everything that moves. dtReal drives the Atmosphere morph; the model advances dtReal x speed. */
+/** One step of everything that moves. the model advances dtReal x speed. */
 function tick(dtReal, nowMs) {
-  const target = atmoActive() ? 1 : 0;
-  st.atmoT += clamp(target - st.atmoT, -dtReal / 1.5, dtReal / 1.5);
   if (st.stage === "running" || st.stage === "done") {
     const simDt = dtReal * st.speed, n = Math.max(1, Math.ceil(simDt / 0.02));
     for (let i = 0; i < n; i++) stepRun(run, simDt / n);
@@ -560,7 +572,7 @@ function tick(dtReal, nowMs) {
     }
   } else stepRun(run, 0);
   vrStep(vrSamples(), nowMs);
-  app.update(run, nowMs / 1000, dtReal * st.speed, st.atmoT, vrActive() ? vr.frac : null);
+  app.update(run, nowMs / 1000, dtReal * st.speed, vrActive() ? vr.frac : null);
 }
 let last = performance.now();
 renderer.setAnimationLoop((now) => {
@@ -578,7 +590,7 @@ renderer.setAnimationLoop((now) => {
 // manual(true) freezes wall-clock time; advance(dt) then steps one frame of dt seconds and renders it, so clips
 // come out smooth and repeatable whatever the machine's frame rate.
 window.__mft = {
-  st, get run() { return run; }, setPrediction, toggleValve, replay, setMode, applyView, setRec, toggleAtmo, cycleExag, setDT, setQ, newRun,
+  st, get run() { return run; }, setPrediction, toggleValve, replay, setMode, applyView, setRec, cycleExag, setDT, setQ, newRun,
   manual(on) { st.manual = on; st.autoOpenAt = 0; },
   advance(dt) { tick(dt, performance.now()); syncUi(true); if (controls.enabled) controls.update(); renderer.render(scene, camera); },
   vrSim(o, d) { world.updateMatrixWorld(true); con.group.updateMatrixWorld(true); return selectWith(rayHit({ origin: new THREE.Vector3(...o), dir: new THREE.Vector3(...d).normalize() })); },

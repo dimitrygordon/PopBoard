@@ -75,8 +75,8 @@ test("poke tracker: a slow poke presses once, a hover never does, it must back o
   const b = new V.PokeTracker(); assert.equal(b.update(0.03), false); assert.equal(b.update(-0.3), false); assert.equal(b.update(0.003), false);  // from behind
 });
 
-test("console buttons: six, none of the sliders, hit testing by pixel", () => {
-  assert.deepEqual(V.CONSOLE_BUTTONS.map((b) => b.id), ["cold", "warm", "replay", "atmo", "exag", "reset"]);
+test("console buttons: five (no Atmosphere view), none of the sliders, hit testing by pixel", () => {
+  assert.deepEqual(V.CONSOLE_BUTTONS.map((b) => b.id), ["cold", "warm", "replay", "exag", "reset"]);
   assert.equal(V.CONSOLE_BUTTONS[0].label, "Cold-front model"); assert.equal(V.CONSOLE_BUTTONS[1].label, "Warm-front model");
   for (const b of V.CONSOLE_BUTTONS) { const r = V.consoleRect(b); assert.equal(V.consoleHit(r.x + r.w / 2, r.y + r.h / 2), b.id); assert.ok(r.x + r.w <= V.CON_W && r.y + r.h <= V.CON_H); }
   assert.equal(V.consoleHit(2, 2), null);

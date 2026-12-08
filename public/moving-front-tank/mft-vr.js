@@ -90,14 +90,13 @@ export const CONSOLE_BUTTONS = [
   { id: "cold", label: "Cold-front model", col: 0, row: 0 },
   { id: "warm", label: "Warm-front model", col: 1, row: 0 },
   { id: "replay", label: "Replay", col: 2, row: 0 },
-  { id: "atmo", label: "Atmosphere view", col: 0, row: 1 },
-  { id: "exag", label: "Vertical exaggeration", col: 1, row: 1 },
+  { id: "exag", label: "Vertical exaggeration", col: 0, row: 1, span: 2 },
   { id: "reset", label: "Reset", col: 2, row: 1 },
 ];
 /** Pixel rectangle of a console button. */
 export function consoleRect(b) {
   const pad = 22, gap = 18, w = (CON_W - 2 * pad - 2 * gap) / 3, top = 74, h = (CON_H - top - pad - gap) / 2;
-  return { x: pad + b.col * (w + gap), y: top + b.row * (h + gap), w, h };
+  return { x: pad + b.col * (w + gap), y: top + b.row * (h + gap), w: w * (b.span || 1) + gap * ((b.span || 1) - 1), h };
 }
 export function consoleHit(px, py) {
   for (const b of CONSOLE_BUTTONS) { const r = consoleRect(b); if (px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h) return b.id; }

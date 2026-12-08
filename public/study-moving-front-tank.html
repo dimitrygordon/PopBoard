@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#e6ebf1">
 <title>Moving-Front Tank // PopBoard</title>
 <link rel="icon" type="image/png" href="popboard-logo.png">
-<link rel="stylesheet" href="moving-front-tank/moving-front-tank.css?v=20261207e">
+<link rel="stylesheet" href="moving-front-tank/moving-front-tank.css?v=20261208a">
 <link rel="stylesheet" href="/shared/corners/corners.css?v=20261124a">
 <script defer src="/shared/corners/corners.js?v=20261124a"></script>
 </head>
@@ -49,7 +49,6 @@
     <button type="button" id="speedBtn" aria-label="Playback speed">1x</button>
   </div>
   <div class="tog">
-    <button type="button" id="atmoBtn" aria-pressed="false">Atmosphere view</button>
     <button type="button" id="exagBtn" aria-label="Vertical exaggeration">Vertical exaggeration 1x</button>
   </div>
   <dl class="readout" id="readout"></dl>
@@ -59,7 +58,7 @@
 <div class="caps" id="caps" aria-live="polite">
   <p class="cap-info" id="capInfo">Real fronts: both air masses are moving, and cold fronts usually travel faster than warm fronts. Tank speeds are not real front speeds.</p>
   <p class="cap-note" id="capMix"></p>
-  <p class="cap-note" id="capAtmo" hidden></p>
+  <p class="cap-note" id="capWarm" hidden></p>
   <p class="cap-note" id="capPile" hidden></p>
   <p class="cap-note" id="capLimit" hidden></p>
   <p class="rec-cap" id="recCap" hidden></p>
@@ -70,13 +69,13 @@
   <section class="about" role="dialog" aria-modal="true" aria-labelledby="aboutTitle">
     <p class="about-title" id="aboutTitle">About this tank</p>
     <p>The tank starts full of one water mass. Opening the valve lets the raised reservoir push dyed water of the other temperature in through one port at mid-depth on the left wall. The port is the same in both models, so density alone decides where the water goes. The tank is brim full, so the same amount spills out of the line at the top of the far end into the bucket, and the front keeps moving down the tank.</p>
-    <p>Cold water is denser: it sinks from the port as a plume, then runs along the floor with a steep, blunt head. Warm water is lighter: it rises as a plume, then spreads along the top with a rounded head, much like a mirror image. Atmosphere view reshapes the warm current into the long, gentle wedge of a real warm front.</p>
+    <p>Cold water is denser: it sinks from the port as a plume, then runs along the floor with a steep, blunt head. Warm water is lighter: it rises as a plume, then spreads along the top. The warm current is then drawn as a long, gentle wedge, like a real warm front in the atmosphere. This is a deliberate, stylized shape, not what tank water does: real tank water would form a rounded nose like the cold front, flipped.</p>
     <p class="small">The front speed follows a gravity-current rule, U = Fr &radic;(g&prime;h), where g&prime; = g &Delta;&rho;/&rho; comes from the temperature difference and h is set by how fast the valve feeds water in. The 2D slice is drawn in 3D. The shapes are drawn from the model, not from a full fluid simulation, and the dye wisps are a drawn texture, not measured or computed data. Vertical exaggeration only changes how tall the tank is drawn.</p>
-    <p class="small">Keys: Space opens or closes the valve, R replays, H hides the controls for recording, C hides the captions, V changes the view, L hides the labels, A toggles Atmosphere view, E cycles the vertical exaggeration.</p>
+    <p class="small">Keys: Space opens or closes the valve, R replays, H hides the controls for recording, C hides the captions, V changes the view, L hides the labels, E cycles the vertical exaggeration.</p>
     <button type="button" id="aboutOk" class="primary">Got it</button>
   </section>
 </div>
 
-<script type="module" src="moving-front-tank/mft-main.js?v=20261207e"></script>
+<script type="module" src="moving-front-tank/mft-main.js?v=20261208a"></script>
 </body>
 </html>

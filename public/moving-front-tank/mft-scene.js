@@ -5,7 +5,7 @@
 // y by sqrt(f)), so the apparatus stays on the table. The model itself never changes.
 import * as THREE from "../vendor/three/three.module.min.js";
 import { mergeGeometries } from "../vendor/three/BufferGeometryUtils.js";
-import { TANK, RESERVOIR_L, PORT_X, PORT_Y, sampleProfile } from "./mft-model.js?v=20261207e";
+import { TANK, RESERVOIR_L, PORT_X, PORT_Y, sampleProfile } from "./mft-model.js?v=20261208a";
 
 export const TABLE_Y = 0.78;
 export const FLOOR_Y = TABLE_Y + 0.02;          // inside floor of the tank
@@ -276,11 +276,11 @@ export function createApparatus() {
   }
   function setExag(f) { exag = f; layout(); }
 
-  /** Push the run state into the scene. atmo 0..1 morphs the warm shape. tsec drives the dye texture. */
-  function update(run, tsec, dt, atmo = 0, valveFrac = null) {
+  /** Push the run state into the scene. tsec drives the dye texture. */
+  function update(run, tsec, dt, valveFrac = null) {
     if (run.mode !== mode) setMode(run.mode);
     if (Math.abs(1 / run.m - dye) > 1e-6) { dye = 1 / run.m; paintDye(); }
-    sampleProfile(run, N_PROF, lo, hi, mix, run.t, atmo);
+    sampleProfile(run, N_PROF, lo, hi, mix, run.t);
     const emptyV = mode === "cold" ? -0.25 * D : 1.25 * D;
     for (let i = 0; i < N_PROF; i++) {
       let a = lo[i], b = hi[i];

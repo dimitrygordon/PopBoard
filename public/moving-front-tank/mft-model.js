@@ -226,30 +226,33 @@ function headBody(s, A, xs, n, th, lift, time, raised) {
   return { hh };
 }
 
-/** Atmosphere-view warm shape: a long, gentle wedge, thick at the feed end, thinning to a low rounded nose. */
-function wedge(s, A, xs, n, th) {
-  const { L } = TANK, dx = L / n;
-  const h = Math.max(s.cur.h, 0.004);
-  const hm = A / xs;
-  const nose = Math.min(0.35 * h, hm);
-  const ln = 2.2 * nose;
-  const relax = s.arrived ? 1 - Math.exp(-(s.t - s.tArrive) / 12) : 0;
-  let area = 0;
+/**
+ * Warm-front model shape: a deliberate, stylized atmospheric wedge, not tank physics.
+ * Along the top of the tank the new water is thickest at the left (inlet) wall and thins in a straight line to a
+ * thin leading edge at the tip, x = x_f. The tip is the front position the model already tracks (U from the
+ * gravity-current model, so dT, the valve and the twist-valve rate move it as before).
+ * Area: the wedge holds A, the current-fluid area (m V_in / W) at the moment the front reaches the far wall, and
+ * keeps it afterwards (warm water leaves by the top spill line, it does not pile up).
+ *   inlet + tip thickness = 2 A / x_f.
+ *   if that fits with a zero tip and an inlet no deeper than the tank, the tip is zero (a triangle);
+ *   otherwise the inlet is held at the tank depth D and the tip takes the rest (a trapezoid), and if even a
+ *   full-depth rectangle cannot hold A, the wedge is D deep everywhere and the excess is not drawn.
+ * Returns the drawn inlet and tip thickness (m).
+ */
+function warmWedge(A, xs, n, th) {
+  const { L, D } = TANK, dx = L / n;
+  const sum = 2 * A / Math.max(xs, 1e-4);
+  let h0, ht;
+  if (sum <= D) { h0 = sum; ht = 0; }
+  else { h0 = D; ht = Math.min(D, sum - D); }
   for (let i = 0; i < n; i++) {
     const x = (i + 0.5) * dx;
-    if (x > xs) { th[i] = 0; continue; }
-    const u = x / xs;
-    let w = 2 * hm * (1 - u);
-    w = w * (1 - 0.35 * relax) + hm * (1.3 - 0.6 * u) * 0.35 * relax;
-    let nz = nose;
-    if (x > xs - ln) { const e = (x - (xs - ln)) / ln; nz = nose * Math.sqrt(Math.max(0, 1 - e * e)); }
-    th[i] = Math.max(w, nz); area += th[i] * dx;
+    th[i] = x > xs ? 0 : h0 + (ht - h0) * Math.min(1, x / xs);
   }
-  const k = A / Math.max(area, 1e-9);
-  for (let i = 0; i < n; i++) th[i] *= k;
+  return { h0, ht };
 }
 
-const _th = new Float64Array(1024), _lift = new Float64Array(1024), _wd = new Float64Array(1024);
+const _th = new Float64Array(1024), _lift = new Float64Array(1024);
 
 /**
  * Where the new water sits, sampled at n points along the tank. For sample i at x = (i + 0.5) / n * L the new
@@ -257,10 +260,11 @@ const _th = new Float64Array(1024), _lift = new Float64Array(1024), _wd = new Fl
  * (m) of the dyed mixing band on the interface. This band is drawn for looks; it is not computed or measured data.
  *   plume phase: a narrow column from the port (y = D/2) falling to the floor (cold) or rising to the surface (warm).
  *   cold:        floor current, steep blunt elliptical head, billows behind it, deepening after the far wall.
- *   warm:        surface current, the mirror image of the cold one; atmo in 0..1 morphs it into the long wedge.
+ *   warm:        surface wedge (stylized atmospheric shape): straight interface from a thick inlet at the left wall
+ *                to a thin leading edge at the tip. See warmWedge.
  * Areas under all shapes equal the current-fluid area (checked in the tests to within 6%).
  */
-export function sampleProfile(s, n, lo, hi, mix, time = s.t, atmo = 0) {
+export function sampleProfile(s, n, lo, hi, mix, time = s.t) {
   const { L, D } = TANK, dx = L / n;
   const warm = s.mode === "warm";
   for (let i = 0; i < n; i++) { lo[i] = 0; hi[i] = 0; mix[i] = 0; }
@@ -281,7 +285,7 @@ export function sampleProfile(s, n, lo, hi, mix, time = s.t, atmo = 0) {
   const Ashape = s.arrived ? s.areaArrive : A;
   const extra = s.arrived && !warm ? Math.max(0, A - s.areaArrive) : 0; // filling box: cold layer deepens, warm cannot
   const th = _th, lift = _lift;
-  headBody(s, Ashape, xs, n, th, lift, time, !warm);
+  if (warm) warmWedge(Ashape, xs, n, th); else headBody(s, Ashape, xs, n, th, lift, time, true);
   if (!warm) {
     for (let i = 0; i < n; i++) {
       const x = (i + 0.5) * dx;
@@ -291,15 +295,24 @@ export function sampleProfile(s, n, lo, hi, mix, time = s.t, atmo = 0) {
     }
     return;
   }
-  const a = clamp(atmo, 0, 1);
-  if (a > 0) wedge(s, Ashape, xs, n, _wd);
   for (let i = 0; i < n; i++) {
     const x = (i + 0.5) * dx;
     if (x > xs) { lo[i] = D; hi[i] = D; continue; }
-    const t = a > 0 ? th[i] * (1 - a) + _wd[i] * a : th[i];
-    lo[i] = D - clamp(t, 0, D); hi[i] = D;
+    lo[i] = D - clamp(th[i], 0, D); hi[i] = D;
     mix[i] = 0.0025 + 0.006 * smooth(0, 1, (xs - x) / (0.6 * Math.max(s.cur.h, 0.02)));
   }
+}
+
+/**
+ * Warm-front model, for the readouts: the drawn wedge's thickness at the inlet wall and at its tip, its interface
+ * slope (thickness drop per metre) and how much of the current-fluid area it holds (drawn / target, 1 = exact).
+ * Null before the current has formed.
+ */
+export function warmWedgeInfo(s) {
+  if (s.mode !== "warm" || s.phase !== "current" || !(s.xf > 0)) return null;
+  const xs = Math.min(s.xf, TANK.L), A = s.arrived ? s.areaArrive : areaIn(s);
+  const { h0, ht } = warmWedge(A, xs, 2, _th);
+  return { inlet: h0, tip: ht, slope: (h0 - ht) / xs, drawn: (h0 + ht) / 2 * xs, target: A };
 }
 
 /** Area (m^2) of the new water in a sampled profile. */
