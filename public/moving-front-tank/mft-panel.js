@@ -5,8 +5,8 @@
 //    Atmosphere view, piling up, apparatus limit) and the prompt or result line
 //  - the step arrow and label ("Make your prediction", "Twist the valve to open", "Watch the front")
 import * as THREE from "../vendor/three/three.module.min.js";
-import { CON_W, CON_H, CONSOLE_BUTTONS, consoleRect, consoleHit } from "./mft-vr.js?v=20261207d";
-import { textSprite } from "./mft-scene.js?v=20261207d";
+import { CON_W, CON_H, CONSOLE_BUTTONS, consoleRect, consoleHit } from "./mft-vr.js?v=20261207e";
+import { textSprite } from "./mft-scene.js?v=20261207e";
 
 export const CON_PW = 0.5, CON_PH = CON_PW * CON_H / CON_W;
 const TILT = 25 * Math.PI / 180;                       // desk surface tilt from horizontal

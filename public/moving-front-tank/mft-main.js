@@ -4,10 +4,10 @@ import * as THREE from "../vendor/three/three.module.min.js";
 import { OrbitControls } from "../vendor/three/OrbitControls.js";
 import { XRInput } from "../night-sky/ns-input.js";
 import { forwardStudyQuery } from "../board-return.js?v=20261022a";
-import { TANK, DT_RANGE, Q_RANGE, MIX_RANGE, RESERVOIR_L, createRun, stepRun, judgePrediction, densities, isPiling } from "./mft-model.js?v=20261207d";
-import { createApparatus, FLOOR_Y, TABLE_Y } from "./mft-scene.js?v=20261207d";
-import { createConsole, createBoard, createPrompt } from "./mft-panel.js?v=20261207d";
-import * as VR from "./mft-vr.js?v=20261207d";
+import { TANK, DT_RANGE, Q_RANGE, MIX_RANGE, RESERVOIR_L, createRun, stepRun, judgePrediction, densities, isPiling } from "./mft-model.js?v=20261207e";
+import { createApparatus, FLOOR_Y, TABLE_Y } from "./mft-scene.js?v=20261207e";
+import { createConsole, createBoard, createPrompt } from "./mft-panel.js?v=20261207e";
+import * as VR from "./mft-vr.js?v=20261207e";
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -132,7 +132,7 @@ const INFO_LINE = "Real fronts: both air masses are moving, and cold fronts usua
 const ATMO_LINE = "In the atmosphere, friction near the ground and Earth's spin keep the warm front at a very gentle slope.";
 const PILE_LINE = "a cold air mass piling up, no longer a moving front.";
 const LIMIT_LINE = "The top spill line removes warm water, so this layer cannot deepen. That is a limit of the apparatus, not a property of warm fronts.";
-const mixLine = () => (st.mix <= 1.001 ? "Shape assumes little mixing at the port." : `Port mixing m = ${st.mix.toFixed(2)}: flux times m, g\u2032 divided by m, dye paler by 1/m. The dye wisps are a drawn texture, not data.`);
+const mixLine = () => (st.mix <= 1.001 ? "Shape assumes little mixing at the port. Real mixing would make the current thicker and its dye paler." : `Port mixing m = ${st.mix.toFixed(2)}: flux times m, g\u2032 divided by m, dye paler by 1/m. The dye wisps are a drawn texture, not data.`);
 
 function promptText() {
   if (st.stage === "predict") return { text: "Predict first: tap the tank where the new water will go. Up, down, or straight across?", cls: "" };

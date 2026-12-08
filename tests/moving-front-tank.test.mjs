@@ -97,7 +97,8 @@ test("port mixing m: flux times m, g' divided by m, buoyancy flux conserved, dye
   assert.ok(entrainmentEstimate(qOf(0.25), densities(7).gp) > 1.3, "the line-plume estimate is above 1");
   const src = read("moving-front-tank/mft-scene.js");
   assert.match(src, /paler by 1\/m/);
-  assert.match(read("moving-front-tank/mft-main.js"), /Shape assumes little mixing at the port\./);
+  assert.ok(read("moving-front-tank/mft-main.js").includes('Shape assumes little mixing at the port. Real mixing would make the current thicker and its dye paler.'), "exact mixing caption in the page and the VR caption board");
+  assert.ok(read("moving-front-tank/README.md").includes('Shape assumes little mixing at the port. Real mixing would make the current thicker and its dye paler.'));
 });
 
 function runTo(mode, until, opts = {}) {
@@ -143,6 +144,31 @@ test("the front advances at U after the plume, spill passes Q, and the drawn are
     if (mix === 1) near(s.xf - s.cur.U * (s.t - t0), 0, 0.12, `${mode} x_f = x0 + U t`);
     if (mode === "cold") assert.ok(lo.every((v) => v < 0.02), "cold water sits on the floor");
     else assert.ok(hi.every((v, i) => hi[i] <= lo[i] || v === TANK.D), "warm water sits at the top");
+  }
+});
+
+test("the D/2 cap makes the current as thick as it gets: drawn depth about 14 cm, U = q_eff/h, and only the readout changes", () => {
+  const depth = (s) => {
+    const { lo, hi, n } = prof(s); const hs = [];
+    for (let i = 0; i < n; i++) { const x = (i + 0.5) * TANK.L / n; if (x >= 0.1 * s.xf && x <= 0.8 * s.xf) hs.push(hi[i] - lo[i]); }
+    return hs.reduce((a, b) => a + b, 0) / hs.length;
+  };
+  for (const mode of ["cold", "warm"]) {
+    let prev = 0;
+    for (const mix of [1, 1.3, 1.5, 2]) {
+      const s = runTo(mode, (r) => r.xf >= 0.45, { mix });
+      const d = depth(s);
+      assert.ok(d >= prev - 0.004, `${mode} m ${mix}: drawn depth ${(d * 100).toFixed(1)} cm did not drop below ${(prev * 100).toFixed(1)}`);
+      prev = d;
+      if (mix === 1) { assert.equal(s.cur.forced, false); near(d, 0.115, 0.012, "default drawn depth"); }
+      else {
+        assert.equal(s.cur.forced, true, "cap binds");
+        near(s.cur.h, 0.14, 1e-9, "capped h = D/2");
+        const qEff = mix * s.Q / 1000 / TANK.W;
+        near(s.cur.U, qEff / s.cur.h, 1e-9, "U = q_eff/h");
+        near(d, 0.14, 0.014, `${mode} m ${mix}: drawn depth about 14 cm`);
+      }
+    }
   }
 });
 

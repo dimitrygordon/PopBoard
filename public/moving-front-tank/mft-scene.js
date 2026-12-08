@@ -5,7 +5,7 @@
 // y by sqrt(f)), so the apparatus stays on the table. The model itself never changes.
 import * as THREE from "../vendor/three/three.module.min.js";
 import { mergeGeometries } from "../vendor/three/BufferGeometryUtils.js";
-import { TANK, RESERVOIR_L, PORT_X, PORT_Y, sampleProfile } from "./mft-model.js?v=20261207d";
+import { TANK, RESERVOIR_L, PORT_X, PORT_Y, sampleProfile } from "./mft-model.js?v=20261207e";
 
 export const TABLE_Y = 0.78;
 export const FLOOR_Y = TABLE_Y + 0.02;          // inside floor of the tank
