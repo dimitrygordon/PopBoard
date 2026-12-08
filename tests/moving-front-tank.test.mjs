@@ -227,8 +227,12 @@ test("prediction is up, down or straight across, judged by the height of the tap
 
 test("page wording: model labels, captions, info line, exaggeration, no misleading mixing label", () => {
   const html = read("study-moving-front-tank.html"), main = read("moving-front-tank/mft-main.js");
-  const scene = read("moving-front-tank/mft-scene.js"), panel = read("moving-front-tank/mft-panel.js");
-  for (const f of [html, panel]) { assert.match(f, /Cold-front model/); assert.match(f, /Warm-front model/); }
+  const scene = read("moving-front-tank/mft-scene.js"), vrjs = read("moving-front-tank/mft-vr.js"), panel = read("moving-front-tank/mft-panel.js") + vrjs;
+  for (const f of [html, vrjs]) { assert.match(f, /Cold-front model/); assert.match(f, /Warm-front model/); }
+  // the headset caption board carries the same captions as the page (info line, mixing, Atmosphere, piling, apparatus limit)
+  const drawVr = main.slice(main.indexOf("function drawVrFurniture"), main.indexOf("function drawGraph"));
+  for (const k of ["INFO_LINE", "mixLine()", "ATMO_LINE", "PILE_LINE", "LIMIT_LINE"]) assert.ok(drawVr.includes(k), `VR board shows ${k}`);
+  assert.match(scene, /Vertical exaggeration \$\{exag\}x/);   // the exaggeration label is drawn into the 3D scene
   for (const f of [html, main, scene, panel]) { assert.doesNotMatch(f, /Cold front<|Warm front<|"Cold front"|"Warm front"/); }
   assert.match(html, /Real fronts: both air masses are moving, and cold fronts usually travel faster than warm fronts\. Tank speeds are not real front speeds\./);
   assert.match(main, /In the atmosphere, friction near the ground and Earth's spin keep the warm front at a very gentle slope\./);

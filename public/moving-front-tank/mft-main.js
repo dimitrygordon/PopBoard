@@ -4,9 +4,10 @@ import * as THREE from "../vendor/three/three.module.min.js";
 import { OrbitControls } from "../vendor/three/OrbitControls.js";
 import { XRInput } from "../night-sky/ns-input.js";
 import { forwardStudyQuery } from "../board-return.js?v=20261022a";
-import { TANK, DT_RANGE, Q_RANGE, MIX_RANGE, RESERVOIR_L, createRun, stepRun, judgePrediction, densities, isPiling } from "./mft-model.js?v=20261207c";
-import { createApparatus, FLOOR_Y, TABLE_Y } from "./mft-scene.js?v=20261207c";
-import { createPanel } from "./mft-panel.js?v=20261207c";
+import { TANK, DT_RANGE, Q_RANGE, MIX_RANGE, RESERVOIR_L, createRun, stepRun, judgePrediction, densities, isPiling } from "./mft-model.js?v=20261207d";
+import { createApparatus, FLOOR_Y, TABLE_Y } from "./mft-scene.js?v=20261207d";
+import { createConsole, createBoard, createPrompt } from "./mft-panel.js?v=20261207d";
+import * as VR from "./mft-vr.js?v=20261207d";
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -102,10 +103,21 @@ function resize() {
 addEventListener("resize", resize);
 if (innerWidth / innerHeight < 0.9 && !params.get("view")) view = "tank";
 
-// ---------- headset panel ----------
-const panel = createPanel();
-scene.add(panel.mesh);
-panel.mesh.visible = false;
+// ---------- headset furniture ----------
+// Table console, caption board and step arrow live in the apparatus frame, so they move with the table. They show only in
+// a headset (or in the desktop headset preview used for testing).
+const con = createConsole();
+con.group.position.set(-0.10, TABLE_Y, 0.265);
+const board = createBoard();
+const prompt = createPrompt();
+world.add(con.group, board.mesh, prompt.group);
+con.group.visible = board.mesh.visible = false;
+const vrActive = () => renderer.xr.isPresenting || vrPreview;
+function layoutBoard() {
+  const tb = app.tankBox();
+  board.mesh.position.set(0.10, tb.cy + tb.h / 2 + 0.2 + board.H / 2, -0.32);
+}
+function setVrFurniture(on) { con.group.visible = on; board.mesh.visible = on; if (on) layoutBoard(); else { prompt.set(null); app.setValveHot(false); } }
 
 // ---------- UI ----------
 const ui = {
@@ -164,7 +176,7 @@ function readoutLines() {
   ];
 }
 
-let lastUi = 0, lastPanel = 0;
+let lastUi = 0;
 function setCap(id, text) { const el = $(id); const on = !!text; if (el.hidden === on) el.hidden = !on; if (el.textContent !== (text || "")) el.textContent = text || ""; }
 function syncCaptions() {
   setCap("capMix", mixLine());
@@ -193,23 +205,17 @@ function syncUi(force) {
   ui.readout.innerHTML = readoutLines().map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
   drawGraph();
   syncCaptions();
-  // the headset panel is a 1024 px canvas texture: redraw it at most twice a second unless something was pressed
-  const now = performance.now();
-  if (force || (panel.mesh.visible && now - lastPanel > 500)) { lastPanel = now; drawPanel(); }
+  if (vrActive()) drawVrFurniture();
 }
-function drawPanel() {
-  const pr = promptText(); const c = run.cur;
-  panel.draw({
-    mode: st.mode, dT: st.dT, Q: st.Q, open: run.open, canOpen: st.stage !== "predict" && !run.empty, speed: st.speed,
-    atmo: atmoActive(), atmoOn: st.mode === "warm", exag: st.exag,
-    prompt: pr.text, promptColor: pr.cls === "good" ? "#1f7a46" : pr.cls === "miss" ? "#b03a20" : "#1c232b",
-    lines: [
-      `g\u2032 ${fmt(densities(st.dT).gp * 100, 2)} cm/s\u00b2   h ${fmt(c.h * 100, 1)} cm   \u221a(g\u2032h) ${fmt(c.c * 100, 2)} cm/s`,
-      `Front speed U ${fmt(c.U * 100, 2)} cm/s   Fr ${fmt(c.Fr, 2)}${c.forced ? " (pushed)" : ""}`,
-      `Front at ${run.arrived ? "far wall" : fmt(run.xf * 100, 1) + " cm"}   time ${fmt(run.t, 1)} s`,
-      `Reservoir ${fmt(resLeft(), 0)} of ${RESERVOIR_L} L left`,
-    ],
-  });
+function drawVrFurniture() {
+  con.draw({ mode: st.mode, atmo: st.atmo, atmoOn: st.mode === "warm", exag: st.exag });
+  const pr = promptText();
+  const lines = [{ text: INFO_LINE }, { text: mixLine(), note: true }];
+  if (atmoActive()) lines.push({ text: ATMO_LINE, note: true });
+  if (isPiling(run)) lines.push({ text: PILE_LINE, note: true });
+  if (st.mode === "warm" && run.arrived) lines.push({ text: LIMIT_LINE, note: true });
+  lines.push({ text: `${st.mode === "cold" ? "Cold-front model" : "Warm-front model"}: \u0394T ${st.dT} \u00b0C, Q ${run.open ? st.Q.toFixed(2) : "0"} L/s, front ${run.arrived ? "at the far wall" : fmt(run.xf * 100, 0) + " cm"}, U ${fmt(run.cur.U * 100, 1)} cm/s, ${fmt(run.t, 0)} s` });
+  board.draw({ head: pr.text, headCls: pr.cls, lines });
 }
 function drawGraph() {
   const cv = ui.graph; if (!cv || cv.offsetParent === null) return;
@@ -229,6 +235,7 @@ function drawGraph() {
 
 function newRun({ keepPrediction } = {}) {
   run = createRun(st);
+  vrCloseValve();
   st.judged = null;
   if (!keepPrediction) { st.pred = null; st.stage = "predict"; app.setPrediction(null); }
   else st.stage = st.pred ? "ready" : "predict";
@@ -243,7 +250,7 @@ function toggleValve() {
 }
 function replay() {
   newRun({ keepPrediction: true });
-  if (st.pred) st.autoOpenAt = performance.now() + 900;
+  if (st.pred && !vrActive()) st.autoOpenAt = performance.now() + 900;   // in a headset the student twists the valve
 }
 function setPrediction(p) {
   if (!p || (st.stage !== "predict" && st.stage !== "ready")) return false;
@@ -255,7 +262,7 @@ function setQ(v) { st.Q = +clamp(v, Q_RANGE.min, Q_RANGE.max).toFixed(2); run.Q 
 function cycleSpeed() { st.speed = SPEEDS[(SPEEDS.indexOf(st.speed) + 1) % SPEEDS.length]; syncUi(true); }
 function setLabels(on) { st.labels = on; app.labels.visible = on; syncUi(true); }
 function toggleAtmo() { if (st.mode !== "warm") return; st.atmo = !st.atmo; syncUi(true); }
-function cycleExag() { st.exag = EXAGS[(EXAGS.indexOf(st.exag) + 1) % EXAGS.length]; app.setExag(st.exag); if (!renderer.xr.isPresenting && !vrPreview) applyView(view); syncUi(true); }
+function cycleExag() { st.exag = EXAGS[(EXAGS.indexOf(st.exag) + 1) % EXAGS.length]; app.setExag(st.exag); layoutBoard(); if (!renderer.xr.isPresenting && !vrPreview) applyView(view); syncUi(true); }
 
 document.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
 ui.dT.addEventListener("input", () => setDT(+ui.dT.value));
@@ -338,56 +345,179 @@ function xrHit(i) { return rayHit(freshRay(i)); }
 function rayHit(ray) {
   if (!ray) return null;
   raycaster.set(ray.origin, ray.dir);
-  const targets = panel.mesh.visible ? [panel.mesh, app.fluid] : [app.fluid];
+  const targets = con.group.visible ? [con.mesh, app.fluid] : [app.fluid];
   const hit = raycaster.intersectObjects(targets, false)[0];
   return hit || null;
 }
-const hoverIds = [null, null];
+const vr = {
+  twist: new VR.ValveTwist(), holder: null, frac: 0, angle: 0,
+  pinch: {}, fist: {}, wasGrab: {}, near: {}, poke: {}, pokeAt: {}, pokeHover: {}, rayHover: [null, null],
+  injected: null, haptics: [], flashUntil: 0, debug: [],
+};
+function applyHover() { if (con.setHover(vr.rayHover[0] || vr.rayHover[1] || vr.pokeHover[0] || vr.pokeHover[1] || vr.pokeHover.sim || null)) drawVrFurniture(); }
 const xrInput = new XRInput(THREE, renderer, scene, {
   onHover(i) {
     if (!renderer.xr.isPresenting) return;
     const hit = xrHit(i);
     aimDots[i].visible = !!hit; if (hit) aimDots[i].position.copy(hit.point);
     xrInput.setRayLength(i, hit ? Math.max(0.05, hit.distance) : 3);
-    hoverIds[i] = hit && hit.object === panel.mesh ? panel.hitId(hit.uv) : null;
-    if (panel.setHover(hoverIds[0] || hoverIds[1])) drawPanel();
+    vr.rayHover[i] = hit && hit.object === con.mesh ? con.hitId(hit.uv) : null;
+    applyHover();
     if (hit && hit.object === app.fluid && (st.stage === "predict" || st.stage === "ready")) app.setHover(app.toTank(hit.point));
-    else if (!hoverIds[0] && !hoverIds[1] && i === 1) app.setHover(null);
+    else if (!vr.rayHover[0] && !vr.rayHover[1] && i === 1) app.setHover(null);
   },
-  onSelectStart(i) { selectWith(xrHit(i)); },
+  onSelectStart(i) {
+    if (vr.holder === i || vr.near[i]) return;   // a pinch at the valve is a grab, not a prediction
+    selectWith(xrHit(i));
+  },
   onSelectEnd() {},
   onScrubHours() {},
-  onTogglePanel() { panel.mesh.visible = !panel.mesh.visible; if (panel.mesh.visible) drawPanel(); },
+  onTogglePanel() {},
+});
+// the grip (squeeze) button takes hold of the valve; a controller's pointer tip can poke the console
+xrInput.ctrl.forEach((s, i) => {
+  s.squeezing = false;
+  s.c.addEventListener("squeezestart", () => { s.squeezing = true; });
+  s.c.addEventListener("squeezeend", () => { s.squeezing = false; });
 });
 function selectWith(hit) {
   if (!hit) return null;
-  if (hit.object === panel.mesh) { const id = panel.hitId(hit.uv); pressPanel(id); return id; }
+  if (hit.object === con.mesh) { const id = con.hitId(hit.uv); pressConsole(id); return id; }
   if (hit.object === app.fluid) { setPrediction(app.toTank(hit.point)); return "tank"; }
   return null;
 }
-function pressPanel(id) {
+function pressConsole(id) {
+  if (!id) return;
   switch (id) {
     case "cold": case "warm": setMode(id); break;
     case "atmo": toggleAtmo(); break;
     case "exag": cycleExag(); break;
-    case "dT-": setDT(st.dT - 1); break;
-    case "dT+": setDT(st.dT + 1); break;
-    case "Q-": setQ(st.Q - 0.05); break;
-    case "Q+": setQ(st.Q + 0.05); break;
-    case "valve": toggleValve(); break;
     case "replay": replay(); break;
     case "reset": newRun(); break;
-    case "speed": cycleSpeed(); break;
     default: return;
   }
-  drawPanel();
+  con.flash(id); drawVrFurniture();
 }
-// headset layout: the tank front glass sits about 0.85 m in front of where the headset started
+
+// ---- the physical valve ----
+const _v = new THREE.Vector3();
+function haptic(id, intensity, ms) {
+  vr.haptics.push({ id, intensity, ms });
+  try {
+    const gp = xrInput.ctrl[id] && xrInput.ctrl[id].source && xrInput.ctrl[id].source.gamepad;
+    const act = gp && ((gp.hapticActuators && gp.hapticActuators[0]) || gp.vibrationActuator);
+    if (act && act.pulse) act.pulse(intensity, ms); else if (act && act.playEffect) act.playEffect("dual-rumble", { duration: ms, strongMagnitude: intensity, weakMagnitude: intensity });
+  } catch (e) { /* haptics are a bonus: hands have none and some browsers do not expose them */ }
+}
+/** The valve handle was moved to this fraction of its swing (0 closed .. 1 open). Sets the flow it passes. */
+function vrSetValve(frac) {
+  vr.frac = frac;
+  const f = VR.valveToFlow(frac);
+  if (f.open && +f.Q.toFixed(2) !== st.Q) setQ(f.Q);
+  if (f.open !== run.open && !run.empty && st.stage !== "predict") {
+    run.open = f.open;
+    if (run.open && st.stage === "ready") st.stage = "running";
+    syncUi(true);
+  }
+}
+function vrCloseValve() { vr.frac = 0; vr.angle = 0; vr.twist.release(); vr.holder = null; }
+/** Valve pivot and knob in the apparatus frame. */
+function valveLocal() {
+  world.updateMatrixWorld(true);
+  const { pivot, tip } = app.valvePoints();
+  return { pivot: world.worldToLocal(pivot.clone()), tip: world.worldToLocal(tip.clone()) };
+}
+function segDist(p, a, b) {
+  const ab = _v.copy(b).sub(a), t = clamp(p.clone().sub(a).dot(ab) / ab.lengthSq(), 0, 1);
+  return p.distanceTo(a.clone().addScaledVector(ab, t));
+}
+/** Where hands and controllers are this frame. Injected samples (tests) go through exactly the same rules. */
+function vrSamples() {
+  if (vr.injected) return vr.injected;
+  const out = [];
+  xrInput.ctrl.forEach((s, i) => {
+    if (!s.source) return;
+    const J = (n) => { const j = s.hand && s.hand.joints && s.hand.joints[n]; return j && j.visible !== false ? j.getWorldPosition(new THREE.Vector3()).toArray() : null; };
+    if (s.handInput) {
+      const th = J("thumb-tip"), ix = J("index-finger-tip"), wr = J("wrist");
+      if (!th || !ix || !wr) return;
+      const tips = ["index-finger-tip", "middle-finger-tip", "ring-finger-tip", "pinky-finger-tip"].map(J);
+      out.push({ id: i, kind: "hand", grab: th.map((v, k) => (v + ix[k]) / 2), tip: ix, pinchDist: VR.dist3(th, ix), curl: tips.every(Boolean) ? VR.fingerCurl(wr, tips) : null });
+    } else {
+      s.grip.updateMatrixWorld(true); s.c.updateMatrixWorld(true);
+      const r = freshRay(i);
+      out.push({ id: i, kind: "controller", grab: new THREE.Vector3().setFromMatrixPosition(s.grip.matrixWorld).toArray(), tip: r.origin.clone().addScaledVector(r.dir, 0.02).toArray(), squeeze: s.squeezing });
+    }
+  });
+  return out;
+}
+const handKey = (s) => s.id;
+function vrStep(samples, now) {
+  if (!vrActive()) return;
+  const { pivot, tip } = valveLocal();
+  let hot = false; vr.pokeHover = {};
+  const consoleOn = con.group.visible;
+  if (consoleOn) { con.group.updateMatrixWorld(true); con.mesh.updateMatrixWorld(true); }
+  for (const s of samples) {
+    const id = handKey(s);
+    // grab state: pinch and fist have hysteresis, squeeze is the controller's grip button
+    let pinch = s.pinch, fist = s.fist;
+    if (pinch === undefined && s.pinchDist != null) pinch = (vr.pinch[id] ||= new VR.Hysteresis(VR.PINCH_ON, VR.PINCH_OFF)).update(s.pinchDist).on;
+    if (fist === undefined && s.curl != null) fist = (vr.fist[id] ||= new VR.Hysteresis(VR.FIST_ON, VR.FIST_OFF)).update(s.curl).on;
+    const grabbing = VR.wantsGrab({ squeeze: s.squeeze, pinch, fist });
+    const gp = world.worldToLocal(new THREE.Vector3(...s.grab));
+    const near = segDist(gp, pivot, tip) <= VR.GRAB_R * 0.7 || gp.distanceTo(tip) <= VR.GRAB_R;
+    vr.near[id] = near || gp.distanceTo(tip) <= VR.GRAB_R * 1.8;   // a wider guard stops a pinch near the valve making a prediction
+    const rising = grabbing && !vr.wasGrab[id]; vr.wasGrab[id] = grabbing;
+    if (vr.holder === id) {
+      if (!grabbing) { vr.twist.release(); vr.holder = null; haptic(id, 0.15, 12); }
+      else {
+        const prev = vr.angle;
+        const a = vr.twist.move(VR.angleAround(gp.x, gp.y, pivot.x, pivot.y));
+        vr.angle = a;
+        for (let k = 0; k < VR.ticksCrossed(prev, a); k++) haptic(id, VR.atStop(a) ? 0.8 : 0.25, VR.atStop(a) ? 45 : 14);
+        vrSetValve(VR.fracFromAngle(a));
+      }
+    } else if (vr.holder == null && rising && near) {
+      if (st.stage === "predict" || run.empty) { haptic(id, 0.5, 60); vr.flashUntil = now + 2200; }   // locked until a prediction is placed
+      else {
+        vr.holder = id; vr.twist.grab(VR.angleAround(gp.x, gp.y, pivot.x, pivot.y), vr.angle);
+        haptic(id, 0.35, 25);
+      }
+    }
+    if (near && vr.holder == null) hot = true;
+    // poke the console with a fingertip or a controller tip
+    if (consoleOn && s.tip) {
+      const local = con.mesh.worldToLocal(new THREE.Vector3(...s.tip));
+      const bid = con.hitLocal(local), z = local.z;
+      vr.pokeHover[id] = bid && VR.pokeNear(z) ? bid : null;
+      const tr = (vr.poke[id] ||= new VR.PokeTracker());
+      if (!bid) tr.reset();
+      else if (tr.update(z) && now - (vr.pokeAt[bid] || 0) > VR.POKE_COOLDOWN_MS) { vr.pokeAt[bid] = now; haptic(id, 0.4, 20); pressConsole(bid); }
+    }
+  }
+  app.setValveHot(hot || vr.holder != null);
+  applyHover();
+  // step arrow
+  if (st.stage !== "predict") vr.flashUntil = 0;
+  let step = VR.promptStep({ stage: st.stage, run });
+  if (step && now < vr.flashUntil) step = { id: "predict", text: "Make your prediction first", target: "tank" };
+  let target = null;
+  if (step) {
+    if (step.target === "tank") target = app.tankPoint(TANK.L * 0.5, TANK.D, TANK.W / 2 + 0.04);
+    else if (step.target === "valve") target = tip.clone().add(new THREE.Vector3(0, 0, 0.02));
+    else target = app.tankPoint(clamp(run.xf, 0.05, TANK.L), TANK.D, TANK.W / 2 + 0.04);
+    if (step.target === "tank" || step.target === "front") target.y += 0.05;
+  }
+  prompt.set(step, target, now / 1000);
+  // debug markers for injected hands, so test screenshots show where the "hand" is
+  vr.debug.forEach((m, k) => { const s = vr.injected && vr.injected[k]; m.visible = !!s; if (s) { m.position.set(...s.grab); world.updateMatrixWorld(true); const on = s.squeeze || s.pinch || s.fist; m.material.color.setHex(on ? 0xff4f9a : 0xffffff); } });
+}
+// headset layout: the apparatus sits on a table about 0.6 m in front of where the headset started, with the valve
+// within arm's reach on the left and the console on the table's front edge
 function placeForHeadset() {
-  world.position.set(0, 0, -0.9);
-  panel.mesh.position.set(0.62, TABLE_Y + 0.24, -0.42);
-  panel.mesh.rotation.set(-0.5, -0.85, 0, "YXZ"); // faces the starting head position, tilted up
-  panel.mesh.visible = true; drawPanel();
+  world.position.set(0.40, 0, -0.63);
+  setVrFurniture(true); drawVrFurniture();
 }
 async function enterVR() {
   const session = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "hand-tracking"] });
@@ -395,9 +525,10 @@ async function enterVR() {
   await renderer.xr.setSession(session);
   controls.enabled = false;
   camera.clearViewOffset();
+  if (st.stage === "running" || st.stage === "done") newRun({ keepPrediction: true }); else vrCloseValve();   // the handle and the flow must agree
   placeForHeadset();
   session.addEventListener("end", () => {
-    world.position.set(0, 0, 0); panel.mesh.visible = false; controls.enabled = true;
+    world.position.set(0, 0, 0); setVrFurniture(false); controls.enabled = true; vr.holder = null;
     aimDots.forEach((d) => { d.visible = false; }); app.setHover(null); resize();
   });
 }
@@ -428,7 +559,8 @@ function tick(dtReal, nowMs) {
       st.stage = "done"; st.judged = st.pred ? judgePrediction(st.mode, st.pred.y) : null; syncUi(true);
     }
   } else stepRun(run, 0);
-  app.update(run, nowMs / 1000, dtReal * st.speed, st.atmoT);
+  vrStep(vrSamples(), nowMs);
+  app.update(run, nowMs / 1000, dtReal * st.speed, st.atmoT, vrActive() ? vr.frac : null);
 }
 let last = performance.now();
 renderer.setAnimationLoop((now) => {
@@ -448,14 +580,25 @@ renderer.setAnimationLoop((now) => {
 window.__mft = {
   st, get run() { return run; }, setPrediction, toggleValve, replay, setMode, applyView, setRec, toggleAtmo, cycleExag, setDT, setQ, newRun,
   manual(on) { st.manual = on; st.autoOpenAt = 0; },
-  advance(dt) { tick(dt, performance.now()); syncUi(true); controls.update(); renderer.render(scene, camera); },
-  vrSim(o, d) { world.updateMatrixWorld(true); panel.mesh.updateMatrixWorld(true); return selectWith(rayHit({ origin: new THREE.Vector3(...o), dir: new THREE.Vector3(...d).normalize() })); },
-  vrLayout(eye = [0, 1.45, 0]) {
+  advance(dt) { tick(dt, performance.now()); syncUi(true); if (controls.enabled) controls.update(); renderer.render(scene, camera); },
+  vrSim(o, d) { world.updateMatrixWorld(true); con.group.updateMatrixWorld(true); return selectWith(rayHit({ origin: new THREE.Vector3(...o), dir: new THREE.Vector3(...d).normalize() })); },
+  vrLayout(eye = [0, 1.45, 0], look = [0.15, 1.0, -0.7]) {
     placeForHeadset(); controls.enabled = false; camera.clearViewOffset(); camera.fov = 90; camera.updateProjectionMatrix();
-    camera.position.set(...eye); camera.lookAt(0.1, 1.0, -0.8); document.body.classList.add("rec"); vrPreview = true;
+    camera.position.set(...eye); camera.lookAt(...look); document.body.classList.add("rec", "nocap"); vrPreview = true;   // the page captions are hidden: only what a headset shows is left
+    setVrFurniture(true); drawVrFurniture();
+    vr.debug.forEach((m) => scene.remove(m)); vr.debug = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.014, 14, 10), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, opacity: 0.9 })); m.renderOrder = 70; m.visible = false; scene.add(m); return m; });
   },
-  panelPoint(px, py) { // panel canvas pixel to a world point, to aim test rays at buttons
-    panel.mesh.updateMatrixWorld(true);
-    return new THREE.Vector3((px / panel.CW - 0.5) * 0.56, (0.5 - py / panel.CH) * 0.56 * panel.CH / panel.CW, 0).applyMatrix4(panel.mesh.matrixWorld).toArray();
+  /** Feed hand or controller samples ([{ id, grab:[x,y,z], tip:[x,y,z], squeeze, pinch, fist, pinchDist, curl }], world coordinates) to the
+   *  same code the headset frame loop runs. null goes back to the real inputs. */
+  vrInject(samples) { vr.injected = samples; if (!samples) vr.debug.forEach((m) => { m.visible = false; }); },
+  vrInfo() { return { frac: vr.frac, angleDeg: vr.angle * 180 / Math.PI, holder: vr.holder, open: run.open, Q: st.Q, stage: st.stage, hover: con.hover, haptics: vr.haptics.length, flash: vr.flashUntil > performance.now() }; },
+  /** world positions to aim test rays and pokes at */
+  vrPoints() {
+    world.updateMatrixWorld(true); con.group.updateMatrixWorld(true);
+    const { tip, pivot } = app.valvePoints();
+    const btn = (id) => { const b = VR.CONSOLE_BUTTONS.find((x) => x.id === id), r = VR.consoleRect(b); return con.mesh.localToWorld(new THREE.Vector3(((r.x + r.w / 2) / VR.CON_W - 0.5) * 0.5, (0.5 - (r.y + r.h / 2) / VR.CON_H) * 0.5 * VR.CON_H / VR.CON_W, 0)).toArray(); };
+    const faceNormal = new THREE.Vector3(0, 0, 1).transformDirection(con.mesh.matrixWorld).toArray();
+    return { knob: tip.toArray(), pivot: pivot.toArray(), btn: Object.fromEntries(VR.CONSOLE_BUTTONS.map((b) => [b.id, btn(b.id)])), faceNormal, tank: app.fluid.getWorldPosition(new THREE.Vector3()).toArray() };
   },
+  vrPressNow(id) { pressConsole(id); },
 };

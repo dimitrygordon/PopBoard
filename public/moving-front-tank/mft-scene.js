@@ -5,7 +5,7 @@
 // y by sqrt(f)), so the apparatus stays on the table. The model itself never changes.
 import * as THREE from "../vendor/three/three.module.min.js";
 import { mergeGeometries } from "../vendor/three/BufferGeometryUtils.js";
-import { TANK, RESERVOIR_L, PORT_X, PORT_Y, sampleProfile } from "./mft-model.js?v=20261207c";
+import { TANK, RESERVOIR_L, PORT_X, PORT_Y, sampleProfile } from "./mft-model.js?v=20261207d";
 
 export const TABLE_Y = 0.78;
 export const FLOOR_Y = TABLE_Y + 0.02;          // inside floor of the tank
@@ -345,6 +345,8 @@ export function createApparatus() {
   }
   /** Where the apparatus's size and position puts the tank on screen, for camera fitting. */
   const tankBox = () => ({ cx: 0, cy: twY(H / 2), w: sx * L, h: sy * H });
+  /** Light up the valve handle while a hand or controller is close enough to take hold of it. */
+  function setValveHot(on) { const c = on ? 0x7a5a00 : 0x000000; handleMat.emissive.setHex(c); knob.material.emissive.setHex(c); }
   layout();
-  return { root, fluid, labels: labelGroup, exagLabel, setMode, setExag, update, setPrediction, setHover, toTank, tankPoint, valvePoints, tankBox, BUCKET_L, RES, VALVE, get exag() { return exag; } };
+  return { root, fluid, labels: labelGroup, exagLabel, setMode, setExag, update, setPrediction, setHover, toTank, tankPoint, valvePoints, tankBox, setValveHot, BUCKET_L, RES, VALVE, get exag() { return exag; } };
 }

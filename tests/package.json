@@ -36,7 +36,7 @@
     "test:gravitywell": "node --test gravity-well-physics.test.mjs gravity-well-sandbox.test.mjs",
     "test:powersoften": "node --test powers-of-ten.test.mjs",
     "test:rippletank": "node --test ripple-tank.test.mjs",
-    "test:movingfront": "node --test moving-front-tank.test.mjs",
+    "test:movingfront": "node --test moving-front-tank.test.mjs moving-front-tank-vr.test.mjs",
     "test:atombuilder": "node --test atom-builder.test.mjs",
     "test:circuitbuilder": "node --test circuit-builder.test.mjs",
     "test:mechanics:browser": "node mechanics-browser.mjs",
