@@ -50,7 +50,9 @@ input[type="range"] { width: 100%; accent-color: var(--mf-accent); margin: 0; }
 .about-title { font-weight: 800; font-size: 1.15rem; margin: 0 0 6px; }
 .about .small { color: var(--mf-dim); font-size: 0.9rem; }
 
-body.rec .hud, body.rec .controls, body.rec .banner { display: none !important; }
+body.rec .hud, body.rec .controls { display: none !important; }
+body.rec .banner { top: max(14px, env(safe-area-inset-top)); left: auto; right: 16px; transform: none; max-width: min(560px, 46%); }
+body.nocap .banner, body.nocap .rec-cap { display: none !important; }
 
 @media (max-width: 760px) {
   .hud #viewBtn, .hud #recBtn { display: none; }

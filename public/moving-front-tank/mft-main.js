@@ -226,7 +226,8 @@ ui.speed.addEventListener("click", cycleSpeed);
 $("viewBtn").addEventListener("click", () => applyView(VIEW_ORDER[(VIEW_ORDER.indexOf(view) + 1) % VIEW_ORDER.length]));
 function setRec(on) {
   document.body.classList.toggle("rec", on);
-  $("recCap").hidden = !on || params.get("cap") === "0";
+  $("recCap").hidden = !on;
+  if (on && params.get("cap") === "0") document.body.classList.add("nocap");
   $("recExit").hidden = !on;
   resize();
 }
@@ -251,7 +252,7 @@ addEventListener("keydown", (e) => {
   else if (k === "h") setRec(!document.body.classList.contains("rec"));
   else if (k === "v") applyView(VIEW_ORDER[(VIEW_ORDER.indexOf(view) + 1) % VIEW_ORDER.length]);
   else if (k === "l") setLabels(!st.labels);
-  else if (k === "c") $("recCap").hidden = !$("recCap").hidden || !document.body.classList.contains("rec");
+  else if (k === "c") document.body.classList.toggle("nocap");
 });
 
 // prediction by tap or click on the tank (a drag orbits the camera instead)

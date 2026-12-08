@@ -58,6 +58,6 @@ The spill line is at the top of the far end, so it always takes the top water th
 ## Controls
 - Mode, temperature difference, valve or inflow rate, speed (1x, 2x, 4x), Replay (same settings and prediction; the valve opens by itself), and Reset (clears the prediction).
 - The valve stays locked until the student taps the tank to predict where the new water will go. The marker stays up during the run, and the result card compares it with the outcome: low, middle or high, judged on the height of the tap.
-- Recording: the Record button or the H key hides the controls. A small caption stays on (C hides it). V cycles the camera views (wide, tank, three-quarter).
+- Recording: the Record button or the H key hides the controls. The prompt or result line and a small caption stay on (C hides both). V cycles the camera views (wide, tank, three-quarter).
 - URL options for scripted takes: `?mode=warm&dT=20&Q=0.3&speed=2&view=tank&rec=1&cap=0&labels=0&pred=0.5,0.05&open=1`.
 - Headset (Quest browser): Enter VR places a real-size tank on a table about 0.9 m in front of you, with a control panel on the right. Point a controller or a pinching hand and pull the trigger or pinch: on the panel to press buttons, or on the tank to place the prediction. B or Y hides the panel.
