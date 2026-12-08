@@ -5,8 +5,8 @@
 //    warm-front caption, piling up, apparatus limit) and the prompt or result line
 //  - the step arrow and label ("Make your prediction", "Twist the valve to open", "Watch the front")
 import * as THREE from "../vendor/three/three.module.min.js";
-import { CON_W, CON_H, CONSOLE_BUTTONS, consoleRect, consoleHit } from "./mft-vr.js?v=20261208a";
-import { textSprite } from "./mft-scene.js?v=20261208a";
+import { CON_W, CON_H, CONSOLE_BUTTONS, consoleRect, consoleHit } from "./mft-vr.js?v=20261208b";
+import { textSprite } from "./mft-scene.js?v=20261208b";
 
 export const CON_PW = 0.5, CON_PH = CON_PW * CON_H / CON_W;
 const TILT = 25 * Math.PI / 180;                       // desk surface tilt from horizontal
@@ -112,36 +112,36 @@ export function createBoard() {
     g.clearRect(0, 0, BW, BH);
     g.textAlign = "left"; g.textBaseline = "alphabetic";
     g.font = F(40, 700);
-    const headL = lines(head || "", BW - 60), hlh = 48 * k;
+    const headL = lines(head || "", BW - 60), hlh = 44 * k;
     g.font = F(34);
     const blocks = items.map((ln) => ({ ...ln, ls: lines(ln.text, BW - 84) }));
-    const blh = 42 * k;
-    let need = 34 * k + (headL.length ? headL.length * hlh + 18 * k : 0);
-    for (const b of blocks) need += b.ls.length * blh + 28 * k;
-    need += 16 * k;
+    const blh = 39 * k;
+    let need = 22 * k + (headL.length ? headL.length * hlh + 10 * k : 0);
+    for (const b of blocks) need += b.ls.length * blh + 16 * k;
+    need += 10 * k;
     const used = Math.min(BH, need);
     rr(g, 0, 0, BW, used, 34); g.fillStyle = "rgba(250,251,253,0.94)"; g.fill(); g.lineWidth = 4; g.strokeStyle = "#a3adb8"; g.stroke();
-    let y = 34 * k;
+    let y = 22 * k;
     g.font = F(40, 700); g.fillStyle = headCls === "good" ? "#1f7a46" : headCls === "miss" ? "#b03a20" : "#1c232b";
     headL.forEach((l, n) => g.fillText(l, 30, y + 36 * k + n * hlh));
-    y += headL.length ? headL.length * hlh + 18 * k : 0;
+    y += headL.length ? headL.length * hlh + 10 * k : 0;
     for (const b of blocks) {
-      const hh = b.ls.length * blh + 18 * k;
+      const hh = b.ls.length * blh + 10 * k;
       rr(g, 20, y, BW - 40, hh, 14); g.fillStyle = b.note ? "rgba(255,243,205,0.95)" : "rgba(235,240,246,0.95)"; g.fill();
       g.font = F(34); g.fillStyle = "#1c232b";
       b.ls.forEach((l, n) => g.fillText(l, 42, y + 35 * k + n * blh));
-      y += hh + 10 * k;
+      y += hh + 6 * k;
     }
     return used;
   }
   /**
-   * maxH: the tallest the board may be, in metres. If the text needs more, the font shrinks (down to 70%) so the
+   * maxH: the tallest the board may be, in metres. If the text needs more, the font shrinks (down to 60%) so the
    * whole board fits between its fixed bottom edge and the top of the view.
    */
-  function draw({ head, headCls, lines: items, maxH = 0.72 }) {
+  function draw({ head, headCls, lines: items, maxH = 0.50 }) {
     const key = JSON.stringify([head, headCls, items, maxH]); if (key === last) return false; last = key;
     let k = 1, used = paint(head, headCls, items, k);
-    for (let n = 0; n < 4 && used / PPM > maxH && k > 0.7; n++) { k = Math.max(0.7, k * maxH / (used / PPM)); used = paint(head, headCls, items, k); }
+    for (let n = 0; n < 6 && used / PPM > maxH && k > 0.6; n++) { k = Math.max(0.6, k * maxH / (used / PPM)); used = paint(head, headCls, items, k); }
     // show only the used top part of the canvas
     tex.repeat.set(1, used / BH); tex.offset.set(0, 1 - used / BH);
     tex.needsUpdate = true;

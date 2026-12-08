@@ -4,10 +4,10 @@ import * as THREE from "../vendor/three/three.module.min.js";
 import { OrbitControls } from "../vendor/three/OrbitControls.js";
 import { XRInput } from "../night-sky/ns-input.js";
 import { forwardStudyQuery } from "../board-return.js?v=20261022a";
-import { TANK, DT_RANGE, Q_RANGE, MIX_RANGE, RESERVOIR_L, createRun, stepRun, judgePrediction, warmWedgeInfo, densities, isPiling } from "./mft-model.js?v=20261208a";
-import { createApparatus, FLOOR_Y, TABLE_Y } from "./mft-scene.js?v=20261208a";
-import { createConsole, createBoard, createPrompt } from "./mft-panel.js?v=20261208a";
-import * as VR from "./mft-vr.js?v=20261208a";
+import { TANK, DT_RANGE, Q_RANGE, MIX_RANGE, RESERVOIR_L, createRun, stepRun, judgePrediction, warmWedgeInfo, densities, isPiling } from "./mft-model.js?v=20261208b";
+import { createApparatus, FLOOR_Y, TABLE_Y } from "./mft-scene.js?v=20261208b";
+import { createConsole, createBoard, createPrompt } from "./mft-panel.js?v=20261208b";
+import * as VR from "./mft-vr.js?v=20261208b";
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
