@@ -13,5 +13,6 @@ export default function build(ctx) {
   K.label("Big Dipper (asterism)", [-0.3, 2.6, 0], { h: 0.36, color: P.goldCss });
   K.label("just 7 stars of the Great Bear", [-0.3, -1.6, 0], { h: 0.3 });
   const drag = K.scrub(4, 0, 0, 1), cam = K.cam([0, 0.3, 9], [0, 0.3, -1], 0.3);
+  K.touch(dip);
   return { update(t) { cam(t); const lift = 1 - drag.v; dip.position.z = -4 * (1 - lift) + (RM ? 0 : Math.sin(t) * 0.1); }, dispose() {} };
 }

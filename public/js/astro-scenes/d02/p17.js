@@ -12,6 +12,7 @@ export default function build(ctx) {
   const yr = K.tag("", { h: 0.34 }); const yrs = []; for (const y of [0, 6500, 13000, 19500]) { const s = K.label(`year ${y.toLocaleString("en-US")} of 26,000`, [0, -2.2, 0], { h: 0.34 }); s.visible = false; yrs.push(s); }
   const ring = K.add(K.line(K.ringPts(0.6, 48).map((p) => V(p.x, p.z, 0)), P.ink, {}), "fg"); ring.position.set(3.4, -1.6, 0); const hand = K.arrow(P.gold, { r: 0.03, layer: "fg" });
   const drag = K.scrub(6.28), cam = K.cam([0, 1.5, 13], [0, 0.8, 0], 0.25), tilt = 23.4 * Math.PI / 180;
+  K.touch(e);
   return { update(t, dt) { cam(t); const ph = Math.PI + K.tick(t) * 0.15 + drag.v; e.rotation.set(0, 0, 0); e.rotateY(-ph); e.rotateZ(tilt); e.userData.spin.rotation.y += dt * 6;
     const q = ((ph - Math.PI) % 6.28 + 6.28) % 6.28; yrs.forEach((s, i) => (s.visible = Math.floor(q / 6.28 * 4) === i)); hand.userData.set(V(3.4, -1.6, 0), V(Math.sin(q), Math.cos(q), 0), 0.45); }, dispose() {} };
 }

@@ -15,6 +15,7 @@ export default function build(ctx) {
   const book = K.card(2.4, 2.6, { pos: [3.6, -0.6, 0] }), marks = []; for (let i = 0; i < 12; i++) { const m = K.line([V(-0.8, 0, 0.05), V(-0.8 + 0.4 + Math.random() * 1.1, 0, 0.05)], P.ink); m.position.y = 1 - i * 0.18; m.visible = false; book.add(m); marks.push(m); }
   K.title("Tycho Brahe's careful data", [0, 2.9, 0]); K.label("quadrant", [-1.2, -2.6, 0], { h: 0.28 }); const deg = K.label("", [3.6, 1.1, 0], { h: 0.3, color: P.goldCss });
   const drag = K.scrub(1.6, 0.3, 0, 1.5), cam = K.cam([0, 0, 13], [0, 0, 0], 0.25); let n = 0, on = false;
+  K.touch(arm);
   return { update(t) { cam(t); const a = drag.touched ? drag.v : RM ? sa : sa + Math.sin(K.tick(t) * 0.6) * 0.5; arm.rotation.z = a;
     const hit = Math.abs(a - sa) < 0.05; star.scale.setScalar(hit ? 1.6 : 1); if (hit && !on && n < 12) marks[n++].visible = true; on = hit; }, dispose() {} };
 }

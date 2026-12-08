@@ -16,5 +16,6 @@ export default function build(ctx) {
   K.label("celestial equator", [6.2, 0.6, -8.5], { layer: "mid", h: 0.45, color: P.goldCss });
   K.label("Earth", [0, -0.95, 0], { layer: "mid", h: 0.3 });
   const drag = K.scrub(3), cam = K.cam([0, 1.5, 8], [0, 1.2, 0], 0.2);
+  K.touch(sph);
   return { update(t, dt) { cam(t); sph.rotation.y = -K.tick(t) * 0.05 + drag.v; earth.userData.spin.rotation.y += dt * 0.3; }, dispose() {} };
 }

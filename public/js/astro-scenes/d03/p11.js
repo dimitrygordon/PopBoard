@@ -15,6 +15,7 @@ export default function build(ctx) {
   const ep = (k) => { const a = 0.9 - k * 0.3; return [V(Math.cos(a) * 1.6, 0, 2 - Math.sin(a) * 1.6), V(Math.cos(0.9 - k * 0.3 * 0.53) * 2.6, 0, 2 - Math.sin(0.9 - k * 0.3 * 0.53) * 2.6)]; };
   K.title("Copernicus's way: Earth passes Mars", [0, 2.9, 0]); K.notToScale();
   const drag = K.scrub(8, 0, 0, 7), cam = K.cam([0, 4, 9], [0, 0, -2], 0.25);
+  K.touch(earth);
   return { update(t) { cam(t); const k = drag.touched ? drag.v : RM ? 6.99 : (t * 0.8) % 8.5, n = Math.min(7, Math.floor(k) + 1);
     const [e, m] = ep(Math.min(6, k)); earth.userData.at(e); mars.userData.at(m);
     for (let i = 0; i < 7; i++) { const [ei, mi] = ep(i), d = mi.clone().sub(ei), s = (wallZ - ei.z) / d.z, hit = ei.clone().add(d.multiplyScalar(s)); hit.y = 0.25 * Math.sin(i / 6 * Math.PI) + 0.5;

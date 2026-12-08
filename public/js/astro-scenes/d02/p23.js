@@ -13,6 +13,7 @@ export default function build(ctx) {
   K.label("Earth's orbit plane", [-3.4, -0.5, 2], { h: 0.28, color: P.goldCss }); K.label("Moon's orbit: tilted 5° (drawn steeper)", [0, 2.3, 0], { h: 0.3, color: P.blueCss });
   K.label("nodes", [3.2, 0.4, 0], { layer: "mid", h: 0.3, color: P.goldCss }); const ok = K.label("lined up: eclipse possible", [0, -2.1, 0], { h: 0.3, color: P.goldCss }), miss = K.label("passes above or below: no eclipse", [0, -2.1, 0], { h: 0.3 });
   const drag = K.scrub(6), cam = K.cam([-1, 3.5, 13], [-1, 0, 0], 0.25);
+  K.touch(moon);
   return { update(t) { cam(t); const a = K.tick(t) * 0.3 + drag.v; moon.position.set(Math.cos(a) * 3, 0, Math.sin(a) * 3).applyAxisAngle(V(1, 0, 0), tilt); moon.userData.face(S);
     const lined = Math.abs(moon.position.y) < 0.12 && Math.abs(moon.position.z) < 0.6; ok.visible = lined; miss.visible = !lined; }, dispose() {} };
 }

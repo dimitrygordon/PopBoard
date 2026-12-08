@@ -13,6 +13,7 @@ export default function build(ctx) {
   const names = ["new", "waxing crescent", "first quarter", "waxing gibbous", "full", "waning gibbous", "third quarter", "waning crescent"], tags = names.map((n) => { const s = K.label(n, [3.0, 0.2, 0], { h: 0.32, color: P.goldCss }); s.visible = false; return s; });
   K.label("the lit half always faces the Sun", [-1.5, -2.6, 0], { h: 0.3 }); K.notToScale([3.4, -2.5, 0]);
   const drag = K.scrub(6), cam = K.cam([-1.5, 6, 13], [-1.5, -0.3, 0], 0.2), eye = V(), W = V();
+  K.touch(moon);
   return { update(t) { cam(t); const a = Math.PI + K.tick(t) * 0.25 + drag.v; moon.position.set(Math.cos(a) * 3, 0, -Math.sin(a) * 3); // counterclockwise seen from the north moon.userData.face(S);
     // inset: turn its lit half so the viewer sees what Earth sees (angle Sun-Moon-Earth)
     const toS = S.clone().sub(moon.position).normalize(), toE = moon.position.clone().negate().normalize(), ang = Math.acos(Math.max(-1, Math.min(1, toS.dot(toE)))), side = Math.sign(toE.clone().cross(toS).y) || 1;

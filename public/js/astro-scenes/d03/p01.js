@@ -12,6 +12,7 @@ export default function build(ctx) {
   const jup = K.body("jupiter", 0.3, "Jupiter's moons", { pos: [-6.5, 3, -2] }), jm = [0, 1, 2, 3].map(() => K.ball(0.06, "moon"));
   K.title("How did we figure out that Earth moves?", [0, 3.1, 0]);
   const cap = K.label("", [0, -3.3, 0], { h: 0.3, color: P.goldCss }), cam = K.cam([0, 5.5, 13], [0, 0, 0], 0.3), drag = K.scrub(1, 0, 0, 1); let last = -1;
+  K.touch(earth);
   return { update(t) { cam(t); const k = drag.touched ? drag.v : RM ? 1 : Math.min(1, Math.max(0, (t - 3) / 3) % 1 + (t > 6 ? 1 : 0)), s = k * k * (3 - 2 * k);
     // k = 0: Earth at hub, Sun on a hoop; k = 1: Sun at hub, Earth on its 1 AU hoop
     const tt = K.tick(t) * 0.3, ea = V(Math.cos(-tt * 0.5) * 3, 0, Math.sin(-tt * 0.5) * 3).multiplyScalar(s), sa = V(Math.cos(-tt * 0.5 + Math.PI) * 3, 0, Math.sin(-tt * 0.5 + Math.PI) * 3).multiplyScalar(1 - s);

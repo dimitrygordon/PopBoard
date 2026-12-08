@@ -15,6 +15,7 @@ export default function build(ctx) {
   K.label("Polaris is far away: every sightline is parallel", [0, 2.6, 0], { h: 0.3 }); K.label("Earth's axis to Polaris", [0.4, 3.4, -1], { layer: "mid", h: 0.28 });
   K.notToScale([3.2, -2.2, 0]);
   const drag = K.scrub(-120, 38.7, 0, 90), cam = K.cam([2.6, 0.8, 13], [0.5, 0.4, -1], 0.2);
+  K.touch(peg);
   return { update(t) { cam(t); const lat = drag.touched ? drag.v : 38.7 + (RM ? 0 : Math.sin(t * 0.3) * 30), L = lat * Math.PI / 180;
     const p = V(Math.cos(L) * 2.4, Math.sin(L) * 2.4 - 1, -1); peg.position.copy(p); peg.rotation.z = -(Math.PI / 2 - L);
     K.setLine(sight, [p, p.clone().add(V(0, 3, 0))]); const d = Math.round(lat); latL.material && (latL.userData.v = d);

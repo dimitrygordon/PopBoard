@@ -12,6 +12,7 @@ export default function build(ctx) {
   const tide = K.tag("", { h: 0.3, color: P.goldCss }), hi = K.label("high tide", [0, 2.2, 0], { h: 0.32, color: P.goldCss }), lo = K.label("low tide", [0, 2.2, 0], { h: 0.32 });
   K.label("two bulges stay lined up with the Moon", [0, -2.2, 0], { h: 0.3 }); K.notToScale();
   const drag = K.scrub(6), cam = K.cam([2, 2, 13], [2, 0, 0], 0.2);
+  K.touch(earth);
   return { update(t) { cam(t); const a = K.tick(t) * 0.4 + drag.v; earth.rotation.y = a; const p = V(Math.cos(-a), 0, Math.sin(-a)); const c2 = Math.cos(2 * -a);
     const R = 1.4 * (1.2 + 0.15 * c2); pin.position.copy(p).multiplyScalar(R + 0.15); pin.lookAt(p.clone().multiplyScalar(5)); pin.rotateX(Math.PI / 2); hi.visible = c2 > 0.7; lo.visible = c2 < -0.7; }, dispose() {} };
 }

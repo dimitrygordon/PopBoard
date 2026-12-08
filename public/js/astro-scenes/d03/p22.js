@@ -10,6 +10,7 @@ export default function build(ctx) {
   const moon = K.body("moon", 0.35, "Moon", { h: 0.26 }), arr = [0, 1, 2].map(() => K.arrow(P.gold, { r: 0.05 })), labs = ["near", "center", "far"].map((n) => K.label(`F_g ${n}`, [0, 0, 0], { layer: "mid", h: 0.24, color: P.goldCss }));
   K.title("Gravity makes tides", [0, 2.9, 0]); K.label("two bulges: toward and away from the Moon", [0, -2.9, 0], { h: 0.3 }); K.notToScale([4.6, -2.4, 0]);
   const drag = K.scrub(4), cam = K.cam([0, 5, 9], [0, 0, 0], 0.25);
+  K.touch(moon);
   return { update(t) { cam(t); const a = -(K.tick(t) * 0.15 + drag.v), dir = V(Math.cos(a), 0, Math.sin(a)); moon.userData.at(dir.clone().multiplyScalar(4.6));
     water.scale.set(1.18, 0.92, 0.92); water.rotation.y = -a; [1.25, 0, -1.25].forEach((o, i) => { const p = dir.clone().multiplyScalar(o); arr[i].userData.set(p.clone().add(V(0, 0.8 - i * 0.0, 0)).setY(1.4 - i * 0.0), dir, [1.6, 1.15, 0.8][i]); labs[i].position.copy(p).setY(1.85); }); }, dispose() {} };
 }

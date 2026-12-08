@@ -12,6 +12,7 @@ export default function build(ctx) {
   const sight = K.add(K.line([V(), V()], P.gold, { dash: 0.2 }));
   const inL = K.tag("", { h: 0.3 }); K.label("13 constellations, not 12", [0, 2.6, 0], { h: 0.36 });
   const drag = K.scrub(5), cam = K.cam([0, 2.2, 6.5], [0, 0, 0], 0.2);
+  K.touch(earth);
   return { update(t) { cam(t); const a = K.tick(t) * 0.15 + drag.v, e = V(Math.cos(a) * 3, 0, Math.sin(a) * 3); earth.position.copy(e);
     const dir = e.clone().negate().normalize(), far = dir.clone().multiplyScalar(8); K.setLine(sight, [e, far]);
     const idx = ((Math.round((Math.atan2(far.z, far.x) / 6.28) * 13) % 13) + 13) % 13; cards.forEach((c, i) => (c.position.y = i === idx ? 0.9 : 0.5)); }, dispose() {} };

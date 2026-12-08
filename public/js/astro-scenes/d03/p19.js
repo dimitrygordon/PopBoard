@@ -12,6 +12,7 @@ export default function build(ctx) {
   const night = K.label("", [0, -2.9, 0], { h: 0.32, color: P.goldCss }); night.visible = false; const nl = []; for (let i = 0; i < 8; i++) { const s = ctx.label(`night ${i + 1}`, [0, -2.9, 0], { layer: "fg", h: 0.32, color: P.goldCss }); s.visible = false; nl.push(s); }
   K.title("Galileo's telescope: moons circle Jupiter", [0, 3.0, 0]); K.notToScale();
   const drag = K.scrub(6, 0, 0, 7.99), cam = K.cam([-1, 0.6, 8], [1.5, 0.3, -3], 0.2);
+  K.touch(...moons);
   return { update(t) { cam(t); const n = drag.touched ? drag.v : RM ? 2 : (t * 0.6) % 8; const k = Math.floor(n); nl.forEach((s, i) => (s.visible = i === k));
     moons.forEach((m, i) => { const a = n / per[i] * Math.PI * 2 + i; m.userData.at(V(2 + Math.cos(a) * R[i], 0.4, -3 + Math.sin(a) * R[i] * 0.3)); }); }, dispose() {} };
 }

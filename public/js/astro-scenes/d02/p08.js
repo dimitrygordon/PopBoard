@@ -16,6 +16,7 @@ export default function build(ctx) {
   const hand = K.arrow(P.gold, { r: 0.04, layer: "fg" }); const clock = K.add(K.line(K.ringPts(0.8, 40).map((p) => V(p.x, p.z, 0)), P.ink), "fg"); clock.position.set(3.2, -1.4, 0);
   K.label("counterclockwise", [3.2, -0.3, 0], { h: 0.26, color: P.blueCss });
   const drag = K.scrub(6), cam = K.cam([0, 0.2, 4], [0, 5, -9], 0.15);
+  K.touch(spin);
   return { update(t) { cam(t); const a = K.tick(t) * 0.12 + drag.v; K.turnSky(spin, a); const k = Math.min(40, Math.floor(Math.abs(a) / 6.28 * 40) + 2); trails.forEach((tr) => tr.geometry.setDrawRange(0, k));
     hand.userData.set(V(3.2, -1.4, 0), V(Math.sin(-a * 2), Math.cos(-a * 2), 0), 0.6); }, dispose() {} };
 }

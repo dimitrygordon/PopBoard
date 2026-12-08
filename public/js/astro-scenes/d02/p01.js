@@ -17,5 +17,6 @@ export default function build(ctx) {
   K.label("Big Dipper points the way", [-4.8, 5.9, -8.5], { layer: "mid", h: 0.45 });
   K.title("What can the sky tell us without a telescope?", [0, -1.0, 0]);
   const cam = K.cam([0, 1.2, 3], [0, 5.5, -10], 0.2), drag = K.scrub(2);
+  K.touch(dip);
   return { update(t) { cam(t); K.turnSky(spin, K.tick(t) * 0.05 + drag.v); }, dispose() {} };
 }

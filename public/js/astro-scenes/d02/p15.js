@@ -13,6 +13,7 @@ export default function build(ctx) {
   const sum = K.label("northern summer: direct, small, bright patch", [0, 2.6, 0], { h: 0.3, color: P.goldCss }), win = K.label("northern winter: slanted, spread-out patch", [0, 2.6, 0], { h: 0.3, color: P.blueCss });
   K.label("axis always points to Polaris", [0, -2.5, 0], { h: 0.28 }); K.notToScale([3.8, -2.1, 0]);
   const drag = K.scrub(5), cam = K.cam([0, 6, 15], [0, -0.5, 0], 0.2), tilt = 23.4 * Math.PI / 180, lat = 40 * Math.PI / 180, Z = V(0, 0, 1);
+  K.touch(e);
   return { update(t, dt) { cam(t); const a = Math.PI + K.tick(t) * 0.12 + drag.v, p = V(Math.cos(a) * 6, 0, Math.sin(a) * 6); e.position.copy(p); e.userData.spin.rotation.y += dt;
     // the patch sits at 40° N on the noon side; the axis leans toward -x for good, so Earth at -x (June) tips the north toward the Sun
     const toSun = p.clone().negate().normalize(), n2 = V(toSun.x * Math.cos(lat), Math.sin(lat), toSun.z * Math.cos(lat)).applyAxisAngle(Z, tilt).normalize();

@@ -13,6 +13,7 @@ export default function build(ctx) {
   const sol = K.label("solar eclipse: the Moon's shadow lands on Earth", [-1, 2.6, 0], { h: 0.32, color: P.goldCss }), lun = K.label("lunar eclipse: the Moon slides into Earth's shadow", [-1, 2.6, 0], { h: 0.32, color: P.goldCss });
   K.label("Sun", [-8, -1.9, 0], { layer: "mid", h: 0.4 }); K.label("Earth", [0, -1.1, 0], { layer: "mid", h: 0.35 }); K.notToScale([4, -2.6, 0]);
   const drag = K.scrub(6), cam = K.cam([-1, 3, 15], [-1, 0, 0], 0.25);
+  K.touch(moon);
   return { update(t) { cam(t); const a = Math.PI + K.tick(t) * 0.3 + drag.v; moon.position.set(Math.cos(a) * 2.2, 0, Math.sin(a) * 2.2); moon.userData.face(S);
     mShadow.position.copy(moon.position).add(V(1.5, 0, 0)); const c = Math.cos(a); sol.visible = c < -0.97; lun.visible = c > 0.97; mShadow.visible = c < -0.6; }, dispose() {} };
 }

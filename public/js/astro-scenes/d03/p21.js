@@ -11,7 +11,7 @@ export default function build(ctx) {
   const paths = [0.55, 0.75, 1.0].map((v) => { const pts = []; let p = V(0, R + 0.85, 0), u = V(v * 1.48, 0, 0); for (let i = 0; i < 900 && p.length() >= R; i++) { const a = p.clone().normalize().multiplyScalar(-4.84 / p.lengthSq()); u.addScaledVector(a, 0.01); p.addScaledVector(u, 0.01); if (i % 6 === 0) pts.push(p.clone()); } return pts; });
   paths.forEach((p, i) => K.add(K.line(p, P.blue, { dash: 0.1, opacity: 0.6 })));
   const sl = K.slider("launch speed", [3.6, -2.4, 0], 2.4, 0.9); K.title("Newton's cannonball: an orbit is falling around Earth", [0, 3.0, 0]); K.notToScale([-4.4, -2.9, 0]);
-  const cam = K.cam([0, 1.2, 12], [0, 0.6, 0], 0.25); let p = V(), u = V(), lv = -1, pts = [];
+  const cam = K.cam([0, 1.2, 17], [0, 0.6, 0], 0.25); let p = V(), u = V(), lv = -1, pts = [];
   return { update(t, dt) { cam(t); const v = 0.4 + sl.place() * 0.65; if (Math.abs(v - lv) > 0.02 || p.length() < R) { lv = v; p.set(0, R + 0.85, 0); u.set(v * 1.48, 0, 0); pts = []; }
     for (let s = 0; s < (RM ? 0 : 3); s++) { const a = p.clone().normalize().multiplyScalar(-4.84 / p.lengthSq()); u.addScaledVector(a, 0.01); p.addScaledVector(u, 0.01); if (p.length() < R) { p.setLength(R); break; } }
     ball.position.copy(p); pts.push(p.clone()); if (pts.length > 400) pts.shift(); if (pts.length > 1) K.setLine(tr, pts);

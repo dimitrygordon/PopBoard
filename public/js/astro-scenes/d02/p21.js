@@ -12,6 +12,7 @@ export default function build(ctx) {
   K.label("you are Earth: hold the ball at arm's length and turn", [0, -1.1, -1], { h: 0.24 });
   const stops = []; for (let i = 0; i < 8; i++) { const s = K.label(`stop ${i + 1} of 8`, [0, 0, 0], { h: 0.2, color: P.goldCss }); s.visible = false; stops.push(s); }
   const drag = K.scrub(6), H = V(0, 0.6, 0), look = V();
+  K.touch(ball);
   return { update(t) { const a = -Math.PI / 2 + K.tick(t) * 0.3 + drag.v; ball.position.set(Math.cos(a) * 2.4, 0.8, Math.sin(a) * 2.4); ball.userData.face(L); stick.position.copy(ball.position).add(V(0, -1.05, 0));
     // the camera is your head: it looks a little past the ball so the lamp stays in view when they line up
     look.copy(ball.position).sub(H).normalize().multiplyScalar(5).add(H); ctx.setCamera([0, 0.6, 0], look.toArray());

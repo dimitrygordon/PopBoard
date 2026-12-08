@@ -11,5 +11,6 @@ export default function build(ctx) {
   const bods = L.map(([b, r, R, n], i) => { K.ring(R, b === "sun" ? P.gold : P.blue, { opacity: 0.6 }).position.y = (i - 3) * 0.05; return K.body(b, r, n, { h: 0.24 }); });
   K.title("The geocentric model", [0, 3.0, 0]); K.label("everything circles Earth", [0, -3.2, 0], { h: 0.3, color: P.goldCss }); K.notToScale([4.6, -3.2, 0]);
   const drag = K.scrub(4), cam = K.cam([0, 5, 12.5], [0, 0, 0], 0.3);
+  K.touch(...bods);
   return { update(t) { cam(t); bods.forEach((b, i) => { const a = -(K.tick(t) * 0.6 / Math.sqrt(L[i][2]) + drag.v * 1.5 / L[i][2]) + i * 0.9; b.userData.at(V(Math.cos(a) * L[i][2], 0, Math.sin(a) * L[i][2])); }); }, dispose() {} };
 }

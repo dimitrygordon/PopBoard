@@ -12,5 +12,6 @@ export default function build(ctx) {
   cards.forEach((c) => c.children.forEach((x) => x.position.y += 0.6));
   K.title("How science changes its mind", [0, 2.6, 0]); K.label("new data, better model", [0, -2.6, 0], { h: 0.3, color: P.goldCss });
   const drag = K.scrub(4, 0, 0, 6), cam = K.cam([0, 1, 12], [0, 0, 0], 0.25);
+  K.touch(...cards);
   return { update(t) { cam(t); const k = drag.touched ? drag.v : RM ? 6 : (t * 0.6) % 7.5; cards.forEach((c, i) => { const up = Math.max(0, Math.min(1, k - i)), down = i < Math.floor(k) - 0 && i < 5 ? Math.max(0, Math.min(1, k - i - 1)) : 0; c.rotation.x = -(1 - up) * 1.5 - down * 1.1; }); }, dispose() {} };
 }

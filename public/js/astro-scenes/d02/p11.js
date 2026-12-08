@@ -13,5 +13,6 @@ export default function build(ctx) {
   zod.forEach((z, i) => { const p = pos(i / 13 * 6.28 - 0.3).multiplyScalar(1.12); K.label(z, p.toArray(), { layer: "mid", h: 0.42 }); });
   const sun = K.sun(0.5); K.label("celestial equator", [0, -1.2, -9], { layer: "mid", h: 0.4, color: P.blueCss }); K.label("ecliptic: the Sun's yearly path", [0, 1.4, 0], { h: 0.3, color: P.goldCss });
   const drag = K.scrub(4), cam = K.cam([0, 3, 3], [0, -0.5, -9], 0.2);
+  K.touch(sun);
   return { update(t) { const a = -0.3 + K.tick(t) * 0.05 + drag.v; sun.position.copy(pos(a)); cam(t); }, dispose() {} };
 }

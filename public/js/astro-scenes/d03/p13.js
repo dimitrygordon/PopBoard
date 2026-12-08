@@ -12,5 +12,6 @@ export default function build(ctx) {
   K.label("Sun at a focus", [0.3, -0.7, 0], { layer: "mid", h: 0.28, color: P.goldCss }); K.label("empty focus", [f2.x, -0.6, 0], { layer: "mid", h: 0.28 });
   K.title("Kepler's first law: orbits are ellipses", [0, 2.9, 0]); K.notToScale();
   const drag = K.scrub(5), cam = K.cam([-2.2, 5.5, 9.5], [-2.2, 0, 0], 0.25);
+  K.touch(pl);
   return { update(t) { cam(t); const p = K.orbitPos(a, e, -(K.tick(t) * 0.4 + drag.v)); pl.userData.at(p); K.setLine(r1, [V(), p]); K.setLine(r2, [f2, p]); }, dispose() {} };
 }

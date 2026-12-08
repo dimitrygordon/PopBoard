@@ -11,6 +11,7 @@ export default function build(ctx) {
   const fm = K.arrow(P.blue), fs = K.arrow(P.gold); const lm = K.tag("Moon's tide pull", { h: 0.26, color: P.blueCss }), ls = K.tag("Sun's tide pull (a bit under half)", { h: 0.26, color: P.goldCss });
   const sp = K.label("spring tide: biggest range", [0, 2.3, 0], { h: 0.34, color: P.goldCss }), np = K.label("neap tide: smallest range", [0, 2.3, 0], { h: 0.34 }); K.notToScale();
   const drag = K.scrub(5), cam = K.cam([-2.5, 5, 15], [-2.5, 0, 0], 0.2);
+  K.touch(moon);
   return { update(t) { cam(t); const a = Math.PI + K.tick(t) * 0.25 + drag.v, m = V(Math.cos(a), 0, Math.sin(a)); moon.position.copy(m).multiplyScalar(4); moon.userData.face(S);
     // tidal stretch along the Moon line plus 0.46 of that along the Sun line
     const sx = 0.3 * m.x * m.x + 0.14, sz = 0.3 * m.z * m.z; water.scale.set(1.05 + sx, 1.03, 1.05 + sz); fm.userData.set(m.clone().multiplyScalar(1.2), m, 1.2); fs.userData.set(V(-1.2, 0.2, 0), V(-1, 0, 0), 0.55);

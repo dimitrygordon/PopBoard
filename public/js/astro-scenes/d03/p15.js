@@ -13,6 +13,7 @@ export default function build(ctx) {
   const sp = K.label("", [0, -3.0, 0], { h: 0.3, color: P.goldCss }); sp.visible = false;
   const drag = K.scrub(2, 2.5, 0.3, 3), cam = K.cam([0, 6, 8.5], [0, 0, 0], 0.25); let la = 0, tags = {};
   const tag = (a) => { const k = a.toFixed(1); if (!tags[k]) { const P2 = Math.pow(+k, 1.5); tags[k] = ctx.label(`new planet: a = ${k} AU, P = ${P2.toFixed(1)} yr (P² = a³ = ${Math.pow(+k, 3).toFixed(1)})`, [0, -3.0, 0], { layer: "fg", h: 0.28, color: P.goldCss }); } Object.values(tags).forEach((s) => (s.visible = false)); tags[k].visible = true; };
+  K.touch(np);
   return { update(t) { cam(t); const tt = K.tick(t) * 1.2; bods.forEach((b, i) => { const a = L[i][1], m = -tt / Math.pow(a, 1.5) + i; b.userData.at(V(Math.cos(m) * a * S, 0, Math.sin(m) * a * S)); });
     const a = drag.v; if (Math.abs(a - la) > 0.05) { la = a; nr.scale.setScalar(a * S); tag(a); } const m = -tt / Math.pow(a, 1.5); np.userData.at(V(Math.cos(m) * a * S, 0, Math.sin(m) * a * S)); }, dispose() {} };
 }

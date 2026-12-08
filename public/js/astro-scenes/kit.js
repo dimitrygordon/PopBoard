@@ -27,7 +27,9 @@ export function kit(ctx) {
     const M = basic ? T.MeshBasicMaterial : T.MeshLambertMaterial;
     return new M(map ? { map, transparent: opacity < 1, opacity } : { color: new T.Color(b), transparent: opacity < 1, opacity });
   };
-  K.flat = (color, opacity = 1, side = T.FrontSide) => new T.MeshLambertMaterial({ color, transparent: true, opacity, side });
+  // solid flat props get the shared pencil hatch; see-through shells stay plain
+  K.flat = (color, opacity = 1, side = T.FrontSide) => { const css = "#" + new T.Color(color).getHexString(), map = opacity >= 0.9 ? K.map(css, css) : null;
+    return new T.MeshLambertMaterial({ color: map ? 0xffffff : color, map, transparent: true, opacity, side }); };
   K.line = (pts, color = P.ink, { dash = 0, opacity = 1 } = {}) => {
     const g = new T.BufferGeometry().setFromPoints(pts);
     const m = dash ? new T.LineDashedMaterial({ color, dashSize: dash, gapSize: dash * 0.6, transparent: true, opacity }) : new T.LineBasicMaterial({ color, transparent: true, opacity });
@@ -112,8 +114,16 @@ export function kit(ctx) {
   K.art = (list = [], opacity = 0.38) => list.slice(0, 3).forEach(([src, box], i) => { const m = ctx.art(src, { layer: i < 2 ? "bg" : "mid", z: i === 0 ? 0 : i === 1 ? 2.6 : -3, box, opacity: opacity - i * 0.08 }); K.sk(m); });
 
   // ---- labels ----
-  K.label = (text, pos, { layer = "fg", h = 0.34, color, delay } = {}) => { const s = ctx.label(text, pos, { layer, h, color }); K.sk(s, delay); return s; };
-  K.title = (text, pos = [0, 2.6, 0]) => K.label(text, pos, { h: 0.5 });
+  // fg captions low on the page (y <= -2.3) ride with the camera along the bottom edge so tilted cameras keep them in view
+  K.label = (text, pos, { layer = "fg", h = 0.34, color, delay } = {}) => { const s = ctx.label(text, pos, { layer, h, color }); K.sk(s, delay); if (layer === "fg" && pos[1] <= -2.3) K.hud(s, pos[0] * 0.75, -1.95); return s; };
+  // titles ride with the camera (top of view, 9 units ahead) so close-up cameras never crop them
+  const huds = [];
+  K.hud = (obj, dx = 0, dy = 0) => { huds.push({ obj, dx: Math.max(-3.3, Math.min(3.3, dx)), dy }); return obj; };
+  K.title = (text, pos = [0, 2.6, 0]) => K.hud(K.label(text, pos, { layer: "mid", h: 0.42 }), 0, 2.05);
+  const _d = V(), _u = V();
+  K.placeHuds = () => { if (!huds.length || !ctx.camera) return; const c = ctx.camera; c.updateMatrixWorld(); c.getWorldDirection(_d); _u.set(0, 1, 0).applyQuaternion(c.quaternion);
+    const _r = V().crossVectors(_d, _u).normalize();
+    for (const { obj, dx, dy } of huds) { if (!obj.parent) continue; const w = c.position.clone().addScaledVector(_d, 9).addScaledVector(_u, dy).addScaledVector(_r, dx); obj.parent.updateMatrixWorld(); obj.position.copy(obj.parent.worldToLocal(w)); if (obj.isGroup) obj.quaternion.copy(c.quaternion); } };
   K.notToScale = (pos = [3.6, -2.4, 0]) => K.label("not to scale", pos, { h: 0.26, color: P.blueCss });
 
   // ---- paper cards (Today I Can, checks, exit tickets, standards) ----
@@ -168,9 +178,11 @@ export function kit(ctx) {
   };
   // ---- camera: sits inside the scene with a slow sway; drag-look and dolly come from the engine ----
   K.cam = (pos = [0, 0.5, 7], look = [0, 0, 0], sway = 0.35) => (t) => {
-    const k = RM ? 0 : Math.min(t, 900); ctx.setCamera([pos[0] + Math.sin(k * 0.11) * sway, pos[1] + Math.sin(k * 0.07) * sway * 0.4, pos[2]], look);
+    const k = RM ? 0 : Math.min(t, 900); ctx.setCamera([pos[0] + Math.sin(k * 0.11) * sway, pos[1] + Math.sin(k * 0.07) * sway * 0.4, pos[2]], look); K.placeHuds();
   };
   K.tick = (t) => (RM ? 0 : t);
+  // gold breathing halo on anything students can drag or grab (engine feature; optional so older engines still work)
+  K.touch = (...objs) => { objs.forEach((o) => o && ctx.touchable?.(o)); return objs[0]; };
   // a labelled body that can be moved in one call: m.userData.at(vec) keeps the name under it (mid layer)
   K.body = (body, r, name, o = {}) => { const m = K.ball(r, body, o), lay = o.layer || "mid";
     if (name) m.userData.lab = K.label(name, [0, 0, 0], { layer: lay, h: o.h || 0.3, color: o.color });
@@ -178,8 +190,8 @@ export function kit(ctx) {
     m.userData.at(V(...(o.pos || [0, 0, 0]))); return m; };
   // a slider made of geometry: a rail and a knob; returns {v} driven by horizontal drag in 0..1
   K.slider = (name, pos = [0, -2.3, 0], w = 3, v0 = 0.5, layer = "fg") => { const g = new T.Group(); g.add(K.line([V(-w / 2, 0, 0), V(w / 2, 0, 0)], P.ink));
-    const knob = new T.Mesh(new T.SphereGeometry(0.12, 10, 6), K.flat(P.gold)); g.add(knob); g.position.set(...pos); K.add(g, layer);
-    K.label(name, [pos[0], pos[1] + 0.3, pos[2]], { layer, h: 0.24 }); const s = K.scrub(1.2, v0, 0, 1);
+    const knob = new T.Mesh(new T.SphereGeometry(0.12, 10, 6), K.flat(P.gold)); g.add(knob); g.position.set(...pos); K.add(g, layer); K.touch(knob); if (pos[1] <= -1.5) K.hud(g, pos[0] * 0.75, -1.55);
+    const nl = ctx.label(name, [0, 0.3, 0], { layer, h: 0.24 }); g.add(nl); K.sk(nl); const s = K.scrub(1.2, v0, 0, 1);
     s.place = () => { knob.position.x = (s.v - 0.5) * w; return s.v; }; s.place(); return s; };
   return K;
 }
@@ -194,7 +206,7 @@ export function cardsPage(ctx, { title, items = [], kind = "check", backs = [], 
   const step = Math.min(1.5, 4.3 / rows), w = cols === 2 ? 4.6 : 7.4, h = step * 0.72, cards = [];
   items.forEach((txt, i) => {
     const c = i % cols, r = Math.floor(i / cols), x = cols === 2 ? (c - 0.5) * (w + 0.4) : 0.4, y = 1.7 - step / 2 - r * step;
-    const card = K.card(w, h, { pos: [x, y, 0] }), th = Math.min(0.42, h * 0.42);
+    const card = K.touch(K.card(w, h, { pos: [x, y, 0] })), th = Math.min(0.42, h * 0.42);
     const front = ctx.label(txt, [0, 0, 0.06], { layer: "mid", h: th }); card.add(front); K.sk(front);
     let back = null; if (backs[i]) { back = ctx.label(backs[i], [0, 0, -0.06], { layer: "mid", h: th, color: P.goldCss }); card.add(back); back.visible = false; }
     const tick = kind === "goals" ? K.check([x - w / 2 - 0.45, y, 0.1], 0.22) : null; if (tick) tick.visible = false;

@@ -18,6 +18,7 @@ export default function build(ctx) {
   K.title("88 official regions of the sky", [0, -1.8, 0]);
   let sel = 0; ctx.onDrag(({ x }) => { sel = Math.max(0, Math.min(N - 1, Math.round(x * (N - 1)))); });
   const cam = K.cam([0, 0.5, 2], [0, 0.4, -9], 0.2);
+  K.touch(...regions.map((r) => r.g));
   return { update(t, dt) { cam(t); regions.forEach((r, i) => { const want = i === sel ? 1.2 : 0; r.g.position.x += (Math.sin(r.c) * -want - r.g.position.x) * Math.min(1, dt * 4 || 1); r.g.position.z += (Math.cos(r.c) * want - r.g.position.z) * Math.min(1, dt * 4 || 1); });
     const k = Math.max(2, Math.floor(Math.min(1, K.RM ? 1 : (t - 1) / 3) * 8)); bear.children[0].geometry.setDrawRange(0, k); }, dispose() {} };
 }

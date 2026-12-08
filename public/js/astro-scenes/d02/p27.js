@@ -12,5 +12,6 @@ export default function build(ctx) {
   K.label("crater mark", [0, -2.4, 0], { h: 0.26, color: P.blueCss }); K.notToScale();
   let lock = true, last = 0; ctx.onDrag(({ dx }) => { if (Math.abs(dx) > 0.15 && Math.sign(dx) !== last) { lock = !lock; last = Math.sign(dx); } });
   const cam = K.cam([0, 3.5, 8.5], [0, 0, 0], 0.2);
+  K.touch(moon);
   return { update(t) { cam(t); const a = K.tick(t) * 0.4 + 0.5; moon.position.set(Math.cos(a) * 4, 0, -Math.sin(a) * 4); moon.rotation.y = lock ? a : 0; on.visible = lock; off.visible = !lock; }, dispose() {} };
 }

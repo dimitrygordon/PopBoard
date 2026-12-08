@@ -15,6 +15,7 @@ export default function build(ctx) {
   K.label("Polaris", [0, 0.4, 0], { layer: "mid", h: 0.32, color: P.goldCss }); K.label("360° ÷ 24 h = 15° per hour", [0, 2.6, 0], { h: 0.42 });
   const hrs = []; for (let h = 1; h <= 24; h++) { const s = K.label(`${h} h = ${h * 15}°`, [0, -2.6, 0], { h: 0.42, color: P.goldCss }); s.visible = false; hrs.push(s); }
   const drag = K.scrub(24, 0, 0, 23.99), cam = K.cam([0, 0, 19], [0, 0, 0], 0.25);
+  K.touch(wedge);
   return { update(t) { cam(t); const h = drag.touched ? Math.floor(drag.v) + 1 : 1 + (RM ? 5 : Math.floor(t * 0.8) % 24);
     wedge.geometry.setDrawRange(0, h * 3); sky.rotation.z = h * 15 * Math.PI / 180; hrs.forEach((s, i) => (s.visible = i === h - 1)); }, dispose() {} };
 }
