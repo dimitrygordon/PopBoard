@@ -197,6 +197,9 @@ body.la-on #la-sky, body.la-sendoff #la-sky { display: block; }
 .la-card a.login-link.la-pill:hover { opacity: 1; background: rgba(255, 255, 255, .6); transform: translateY(-1px); }
 [data-theme="dark"] .la-card a.login-link.la-pill { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.14); box-shadow: none; }
 .la-card .login-note { font-size: 12.5px; opacity: .7; margin-top: 10px; }
+/* time-of-day rim (Leo): the frosted rim picks up the phase's 22% stop at 30% opacity */
+.la-card a.login-link.la-pill { border-color: var(--la-tod-rim, rgba(255, 255, 255, .55)); }
+[data-theme="dark"] .la-card a.login-link.la-pill { border-color: var(--la-tod-rim, rgba(255,255,255,.14)); }
 @media (prefers-reduced-motion: reduce) { .la-card a.login-link.la-pill { transition: none; } }
 
 /* Full-bleed sky behind the iOS status bar and toolbar */

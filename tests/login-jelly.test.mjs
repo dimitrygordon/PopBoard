@@ -119,3 +119,28 @@ test("hover no longer recolours the jelly blob", () => {
   const css = readFileSync(join(ROOT, "public/login-alive.css"), "utf8");
   assert.doesNotMatch(css, /la-jelly[^{]*:hover[^{]*\.la-jelly-svg[^{]*\{[^}]*fill/);
 });
+
+test("time of day: phase weights are pure at the keys, blend between, and follow rising/setting", () => {
+  const pure = (w, n) => Object.keys(w).every((k) => (k === n ? w[k] === 1 : w[k] === 0));
+  assert.ok(pure(J.todWeights(-30, true), "night"));
+  assert.ok(pure(J.todWeights(-3, true), "dawn"));
+  assert.ok(pure(J.todWeights(-3, false), "dusk"));
+  assert.ok(pure(J.todWeights(5, false), "golden"));
+  assert.ok(pure(J.todWeights(40, true), "day"));
+  const mid = J.todWeights(1, true);
+  assert.ok(mid.dawn > 0 && mid.golden > 0 && Math.abs(mid.dawn + mid.golden - 1) < 1e-9);
+  assert.ok(J.todForced("dusk").dusk === 1);
+  assert.equal(J.todForced("nope"), null);
+});
+
+test("time of day palettes: day = Leo's day stops, night rest base shifts ~12% toward #2A44B8", () => {
+  const base = "rgb(10,132,255)", n = (c) => c.replace(/\s/g, "");
+  const day = J.todPalette(J.todForced("day"), base);
+  assert.equal(n(day.stops[0]), "rgb(255,231,163)");
+  assert.equal(n(day.restBase), base);
+  const night = J.todPalette(J.todForced("night"), base);
+  assert.equal(n(night.stops[4]), "rgb(14,20,64)");
+  assert.equal(night.night, 1);
+  const rb = J.parseColor(night.restBase), b = [10, 132, 255], t = J.parseColor("#2A44B8");
+  for (let i = 0; i < 3; i++) assert.ok(Math.abs(rb[i] - (b[i] + (t[i] - b[i]) * 0.12)) <= 1);
+});

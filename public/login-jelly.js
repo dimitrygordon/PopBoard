@@ -36,9 +36,78 @@
     // optional grain (feTurbulence, pre-rendered once, only opacity animates)
     grain: { enabled: true, baseFrequency: 0.9, opacity: 0.06 },
     // label
-    label: { shadow: "0 1px 2px rgba(20,40,120,ALPHA)", alpha: 0.45 }
+    label: { shadow: "0 1px 2px rgba(20,40,120,ALPHA), 0 0 6px rgba(20,40,120,ALPHA)", alpha: 0.7 }
   };
   /* ============================================================================= */
+
+  /* ============ TIME OF DAY: DESIGN CONFIG (Leo) ============
+     Join's gradient stops and rest colour vary by the landing sky's time of day (login-sky.js sun altitude for the
+     visitor's location). Only colours vary; the squish mechanics above are unchanged.
+     Each phase: stops at 0/22/48/75/100% (75% = BASE). Phases blend continuously along the sun's altitude. */
+  var TOD = {
+    enabled: true,
+    param: "tod",               // URL override: ?tod=dawn|day|golden|dusk|night (or ?sky=dawn|day|dusk|night, the sky's own debug flag)
+    // sun altitude (degrees) where each phase is pure. rising = morning, setting = evening.
+    keys: {
+      rising:  [[-16, "night"], [-3, "dawn"], [5, "golden"], [18, "day"]],
+      setting: [[-16, "night"], [-3, "dusk"], [5, "golden"], [18, "day"]]
+    },
+    phases: {
+      dawn:   { stops: ["#FFD9C7", "#FFB38A", "#9CC9FF", null, "#5B6FD6"] },
+      day:    { stops: ["#FFE7A3", "#FFC46B", "#6FB6FF", null, "#2A3F9E"] },
+      golden: { stops: ["#FFE08A", "#FF9F43", "#8FB8FF", null, "#3A3C8F"] },
+      dusk:   { stops: ["#FFC2D1", "#E77FA8", "#8E7CE0", null, "#2B2466"] },
+      night:  { stops: ["#EAF1FF", "#A9C4FF", "#4F6BD8", null, "#0E1440"], stars: true }
+    },
+    // rest BASE = mix(today's blue, tint, amount * phase weight)
+    baseTint: { dusk: { color: "#3B5BDB", amount: 0.08 }, night: { color: "#2A44B8", amount: 0.12 } },
+    teacherRim: { stop: 1, opacity: 0.30 },   // Teacher Login frosted rim picks up the phase's 22% stop at 30% opacity
+    stars: { count: 14, rMin: 0.5, rMax: 1.1, twinkleSec: 2.6, twinkleDepth: 0.6 },
+    labelShadowBoost: { dawn: 0.2, night: 0.2 } // extra text-shadow alpha in these phases
+  };
+  /* ========================================================== */
+
+  function smooth01(t) { t = clamp01(t); return t * t * (3 - 2 * t); }
+
+  // weights of the 5 phases for a sun altitude and rising flag; sums to 1
+  function todWeights(alt, rising) {
+    var ks = rising ? TOD.keys.rising : TOD.keys.setting, w = { dawn: 0, day: 0, golden: 0, dusk: 0, night: 0 }, i;
+    if (alt <= ks[0][0]) { w[ks[0][1]] = 1; return w; }
+    if (alt >= ks[ks.length - 1][0]) { w[ks[ks.length - 1][1]] = 1; return w; }
+    for (i = 0; i < ks.length - 1; i++) {
+      if (alt >= ks[i][0] && alt <= ks[i + 1][0]) {
+        var t = smooth01((alt - ks[i][0]) / (ks[i + 1][0] - ks[i][0]));
+        w[ks[i][1]] += 1 - t; w[ks[i + 1][1]] += t; return w;
+      }
+    }
+    return w;
+  }
+  function todForced(value) {
+    if (value == null || value === "") return null;
+    var v = String(value).toLowerCase();
+    if (TOD.phases[v]) { var w = { dawn: 0, day: 0, golden: 0, dusk: 0, night: 0 }; w[v] = 1; return w; }
+    return null;
+  }
+  // blend the phase palettes: returns { stops: [5 rgb strings] (targets before the e-mix), baseTint:{color,amount} , night, weights }
+  function todPalette(weights, base) {
+    var names = ["dawn", "day", "golden", "dusk", "night"], stops = [], i, k;
+    for (k = 0; k < 5; k++) {
+      var acc = [0, 0, 0];
+      for (i = 0; i < names.length; i++) {
+        var ph = TOD.phases[names[i]], c = parseColor(ph.stops[k] || base), wt = weights[names[i]] || 0;
+        acc[0] += c[0] * wt; acc[1] += c[1] * wt; acc[2] += c[2] * wt;
+      }
+      stops.push("rgb(" + acc.map(function (x) { return Math.round(x); }).join(",") + ")");
+    }
+    var tintAmt = 0, tint = [0, 0, 0], tw = 0;
+    Object.keys(TOD.baseTint).forEach(function (n) {
+      var wt = weights[n] || 0, c = parseColor(TOD.baseTint[n].color);
+      tintAmt += TOD.baseTint[n].amount * wt; tw += wt;
+      tint[0] += c[0] * wt; tint[1] += c[1] * wt; tint[2] += c[2] * wt;
+    });
+    var tintCol = tw > 0 ? "rgb(" + tint.map(function (x) { return Math.round(x / tw); }).join(",") + ")" : base;
+    return { stops: stops, restBase: mixColor(base, tintCol, tintAmt), night: weights.night || 0, weights: weights };
+  }
 
   // Pill (stadium) outline centred on 0,0, clockwise from the left end of the top edge, ~even spacing.
   function pillPoints(w, h, n) {
@@ -181,7 +250,7 @@
     // approach a value with a time constant (frame-rate independent)
     function approach(cur, tgt, dt, ms) { if (ms <= 0) return tgt; return cur + (tgt - cur) * (1 - Math.exp(-dt * 1000 / ms)); }
 
-  var api = { SQUISH_FX: SQUISH_FX, clamp01: clamp01, easeOutCubic: easeOutCubic, bodySquish: bodySquish, parseColor: parseColor, mixColor: mixColor, gradientStops: gradientStops, approach: approach, pillPoints: pillPoints, pillArea: pillArea, polyArea: polyArea, surfaceY: surfaceY, pushPoint: pushPoint, pushAll: pushAll, smooth: smooth, toPath: toPath, targetShape: targetShape };
+  var api = { TOD: TOD, todWeights: todWeights, todForced: todForced, todPalette: todPalette, SQUISH_FX: SQUISH_FX, clamp01: clamp01, easeOutCubic: easeOutCubic, bodySquish: bodySquish, parseColor: parseColor, mixColor: mixColor, gradientStops: gradientStops, approach: approach, pillPoints: pillPoints, pillArea: pillArea, polyArea: polyArea, surfaceY: surfaceY, pushPoint: pushPoint, pushAll: pushAll, smooth: smooth, toPath: toPath, targetShape: targetShape };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.__loginJelly = api;
 })(typeof window !== "undefined" ? window : globalThis);

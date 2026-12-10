@@ -346,10 +346,14 @@
       svgEl("circle", { r: B.highlightR, cx: (-r * .35).toFixed(2), cy: (-r * .35).toFixed(2), fill: "#fff", "fill-opacity": B.highlightOpacity }, g);
       bubbles.push({ el: g, u: rnd(), v: rnd(), per: B.loopSecMin + (B.loopSecMax - B.loopSecMin) * rnd(), ph: rnd() });
     }
+    var stars = [], ST = win.__loginJelly.TOD.stars, starG = svgEl("g", {}, layer);
+    for (i = 0; i < ST.count; i++) {
+      stars.push({ el: svgEl("circle", { r: (ST.rMin + (ST.rMax - ST.rMin) * rnd()).toFixed(2), fill: "#fff" }, starG), u: rnd(), v: rnd(), ph: rnd() * 6.283 });
+    }
     var grain = null;
     if (FX.grain.enabled) grain = svgEl("rect", { filter: "url(#" + id + "n)", "fill": "#fff", style: "mix-blend-mode:soft-light" }, layer);
     var base = FX.base || "#0a84ff";
-    return { FX: FX, base: base, grad: grad, stops: stops, clipPath: clipPath, gGrad: gGrad, glow: gGlow, sheen: gSheen, bub: bub, bubbles: bubbles, grain: grain,
+    return { FX: FX, base: base, grad: grad, stops: stops, clipPath: clipPath, gGrad: gGrad, glow: gGlow, sheen: gSheen, bub: bub, bubbles: bubbles, stars: stars, starG: starG, grain: grain,
              s: 0, bubS: 0, ang: null, t: 0, last: "" };
   }
   function visRect(el) { var r = el.getBoundingClientRect(); return r.width && r.height ? r : null; }
@@ -397,11 +401,33 @@
     return true;
   }
 
+  /* time of day: reuse the landing sky's sun altitude (login-sky.js, visitor location). ?tod=NAME forces a phase. */
+  var todQS = new URLSearchParams(location.search), todParam = todQS.get("tod") || todQS.get("sky");
+  var todCache = { key: "", pal: null };
+  function todPalette(JG, base) {
+    var TOD = JG.TOD, w = null;
+    if (TOD.enabled) {
+      w = JG.todForced(todParam);
+      if (!w && todParam && isFinite(parseFloat(todParam))) w = JG.todWeights(parseFloat(todParam), true); // numeric = sun altitude, morning side
+      if (!w) { var sky = win.__laSky && win.__laSky.state; w = sky ? JG.todWeights(sky.alt, sky.rising) : null; }
+    }
+    if (!w) w = { day: 1 };
+    var key = JSON.stringify(w) + base;
+    if (todCache.key !== key) { todCache.key = key; todCache.pal = JG.todPalette(w, base); }
+    return todCache.pal;
+  }
+  var rimLast = "";
+  function applyTeacherRim(pal) {
+    var JG = win.__loginJelly, T = JG.TOD.teacherRim, c = JG.parseColor(pal.stops[T.stop]);
+    var v = "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + T.opacity + ")";
+    if (v !== rimLast) { rimLast = v; doc.documentElement.style.setProperty("--la-tod-rim", v); }
+  }
+
   function stepFx(J, btn, out, d, dcx, dcy, w, h, obs, ox, oy, inv, dt) {
     var F = J.fx, FX = F.FX, JG = win.__loginJelly, i;
     F.t += dt;
     F.tick = (F.tick || 0) + 1;
-    if (!FX.base && F.tick % 30 === 1) { var bf = getComputedStyle(J.path).fill; if (bf) F.base = bf; } // theme can change
+    if (!FX.base && F.tick % 30 === 1 && !F.tinting) { var bf = getComputedStyle(J.path).fill; if (bf) F.base = bf; } // theme can change (not while we tint it)
     // squish amount: how far the desired centre (where the pill wants to be) is pushed back by an obstacle
     var q = JG.bodySquish(w, h, dcx, dcy, obs);
     var raw = JG.clamp01(q.depth / FX.fullSquishPx);
@@ -434,8 +460,12 @@
     var half = (Math.abs(nx) * bw + Math.abs(ny) * bh) / 2;
     F.grad.setAttribute("x1", (bcx + nx * half).toFixed(1)); F.grad.setAttribute("y1", (bcy + ny * half).toFixed(1));
     F.grad.setAttribute("x2", (bcx - nx * half).toFixed(1)); F.grad.setAttribute("y2", (bcy - ny * half).toFixed(1));
-    var st = JG.gradientStops(FX, F.base, e);
+    var pal = todPalette(JG, F.base);
+    var st = FX.gradient.map(function (g, j) { return { at: g.at, color: JG.mixColor(pal.restBase, pal.stops[j], e) }; });
     for (i = 0; i < st.length; i++) F.stops[i].setAttribute("stop-color", st[i].color);
+    // rest colour of the blob itself follows the phase (day = today's blue)
+    if (pal.restBase !== F.restSet) { F.restSet = pal.restBase; var tint = pal.restBase.replace(/\s/g, "") !== F.base.replace(/\s/g, ""); F.tinting = tint; J.path.style.fill = tint ? pal.restBase : ""; }
+    applyTeacherRim(pal);
 
     // sheen along the top edge, stretched along the squish axis
     var SH = FX.sheen, sw = bw * (SH.widthMin + (SH.widthMax - SH.widthMin) * e) / 2, sh = bh * SH.height / 2;
@@ -467,14 +497,27 @@
       if (ay < miny + 1) ay += span;
       bb.el.setAttribute("transform", "translate(" + ax.toFixed(1) + " " + ay.toFixed(1) + ")");
     }
-    F.bub.setAttribute("opacity", (B.opacity * eb).toFixed(3));
+    F.bub.setAttribute("opacity", (B.opacity * eb * (1 - pal.night)).toFixed(3));
+    // night: bubbles become tiny star points, twinkling slowly in opacity
+    var nw = pal.night * eb;
+    F.starG.setAttribute("opacity", nw.toFixed(3));
+    if (nw > 0.003) {
+      var STc = JG.TOD.stars;
+      for (i = 0; i < F.stars.length; i++) {
+        var sr = F.stars[i], tw = reduce ? 1 : 1 - STc.twinkleDepth * (0.5 + 0.5 * Math.sin(F.t * 6.283 / STc.twinkleSec + sr.ph));
+        sr.el.setAttribute("cx", (minx + (0.06 + 0.88 * sr.u) * bw).toFixed(1));
+        sr.el.setAttribute("cy", (miny + (0.12 + 0.76 * sr.v) * bh).toFixed(1));
+        sr.el.setAttribute("opacity", tw.toFixed(2));
+      }
+    }
     if (F.grain) {
       F.grain.setAttribute("x", minx.toFixed(1)); F.grain.setAttribute("y", miny.toFixed(1));
       F.grain.setAttribute("width", bw.toFixed(1)); F.grain.setAttribute("height", bh.toFixed(1));
       F.grain.setAttribute("opacity", (FX.grain.opacity * e).toFixed(3));
     }
     // label
-    var ts = e > 0.001 ? FX.label.shadow.replace("ALPHA", (FX.label.alpha * e).toFixed(3)) : "";
+    var boost = 0; Object.keys(JG.TOD.labelShadowBoost).forEach(function (n) { boost += JG.TOD.labelShadowBoost[n] * (pal.weights[n] || 0); });
+    var ts = e > 0.001 ? FX.label.shadow.replace("ALPHA", Math.min(0.9, (FX.label.alpha + boost) * e).toFixed(3)) : "";
     if (ts !== F.last) { F.last = ts; btn.style.textShadow = ts; }
   }
 
