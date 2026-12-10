@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="shared/layout/layout.css">
+<script type="module" src="shared/layout/layout.js"></script>
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#e6ebf1">
+<title>Moving-Front Tank // PopBoard</title>
+<link rel="icon" type="image/png" href="popboard-logo.png">
+<link rel="stylesheet" href="moving-front-tank/moving-front-tank.css?v=20261208b">
+<link rel="stylesheet" href="/shared/corners/corners.css?v=20261124a">
+<script defer src="/shared/corners/corners.js?v=20261124a"></script>
+</head>
+<body>
+<h1 class="sr-only">Moving-Front Tank</h1>
+<p class="sr-only">A long clear tank of water. A raised reservoir feeds dyed water of a different temperature into one end, and a spill line at the far end carries the pushed-out water to a bucket, so the front keeps moving down the tank. Predict where the new water goes, then open the valve. Works on a screen or in a VR headset.</p>
+
+<header class="hud" id="hud">
+  <button id="studyBackBtn" class="study-back-btn" type="button" data-study-back aria-label="Back to Study library">
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+    <span class="back-label">Back</span>
+  </button>
+  <p class="title">Moving-Front Tank</p>
+  <button id="helpBtn" type="button" aria-label="About this model" aria-haspopup="dialog">?</button>
+  <button id="viewBtn" type="button" aria-label="Change camera view">View</button>
+  <button id="recBtn" type="button" aria-label="Recording mode: hide the controls">Record</button>
+  <button id="vrBtn" type="button" hidden>Enter VR</button>
+</header>
+
+<canvas id="scene" tabindex="0" aria-label="Moving-front tank. Tap the tank to place your prediction."></canvas>
+
+<p id="banner" class="banner" aria-live="polite"></p>
+
+<section class="controls" id="controls" aria-label="Tank controls">
+  <div class="seg" role="radiogroup" aria-label="Front type">
+    <button type="button" role="radio" data-mode="cold" aria-checked="true">Cold-front model</button>
+    <button type="button" role="radio" data-mode="warm" aria-checked="false">Warm-front model</button>
+  </div>
+  <label class="row" for="dT"><span>Temperature difference</span><output id="dTOut"></output></label>
+  <input id="dT" type="range" min="4" max="30" step="1" value="7">
+  <label class="row" for="flow"><span>Valve: inflow rate</span><output id="flowOut"></output></label>
+  <input id="flow" type="range" min="0.05" max="0.5" step="0.01" value="0.25">
+  <div class="btns">
+    <button type="button" id="valveBtn" class="primary">Open valve</button>
+    <button type="button" id="replayBtn">Replay</button>
+    <button type="button" id="resetBtn">Reset</button>
+    <button type="button" id="speedBtn" aria-label="Playback speed">1x</button>
+  </div>
+  <div class="tog">
+    <button type="button" id="exagBtn" aria-label="Vertical exaggeration">Vertical exaggeration 1x</button>
+  </div>
+  <dl class="readout" id="readout"></dl>
+  <canvas id="graph" class="graph" width="560" height="150" aria-label="Front position against time"></canvas>
+</section>
+
+<div class="caps" id="caps" aria-live="polite">
+  <p class="cap-info" id="capInfo">Real fronts: both air masses are moving, and cold fronts usually travel faster than warm fronts. Tank speeds are not real front speeds.</p>
+  <p class="cap-note" id="capMix"></p>
+  <p class="cap-note" id="capWarm" hidden></p>
+  <p class="cap-note" id="capPile" hidden></p>
+  <p class="cap-note" id="capLimit" hidden></p>
+  <p class="rec-cap" id="recCap" hidden></p>
+</div>
+<button id="recExit" class="rec-exit" type="button" hidden aria-label="Show the controls again">Show controls</button>
+
+<div class="about-wrap" id="about" hidden>
+  <section class="about" role="dialog" aria-modal="true" aria-labelledby="aboutTitle">
+    <p class="about-title" id="aboutTitle">About this tank</p>
+    <p>The tank starts full of one water mass. Opening the valve lets the raised reservoir push dyed water of the other temperature in through one port at mid-depth on the left wall. The port is the same in both models, so density alone decides where the water goes. The tank is brim full, so the same amount spills out of the line at the top of the far end into the bucket, and the front keeps moving down the tank.</p>
+    <p>Cold water is denser: it sinks from the port as a plume, then runs along the floor with a steep, blunt head. Warm water is lighter: it rises as a plume, then spreads along the top. The warm current is then drawn as a long, gentle wedge, like a real warm front in the atmosphere. This is a deliberate, stylized shape, not what tank water does: real tank water would form a rounded nose like the cold front, flipped.</p>
+    <p class="small">The front speed follows a gravity-current rule, U = Fr &radic;(g&prime;h), where g&prime; = g &Delta;&rho;/&rho; comes from the temperature difference and h is set by how fast the valve feeds water in. The 2D slice is drawn in 3D. The shapes are drawn from the model, not from a full fluid simulation, and the dye wisps are a drawn texture, not measured or computed data. Vertical exaggeration only changes how tall the tank is drawn.</p>
+    <p class="small">Keys: Space opens or closes the valve, R replays, H hides the controls for recording, C hides the captions, V changes the view, L hides the labels, E cycles the vertical exaggeration.</p>
+    <button type="button" id="aboutOk" class="primary">Got it</button>
+  </section>
+</div>
+
+<script type="module" src="moving-front-tank/mft-main.js?v=20261208b"></script>
+</body>
+</html>
