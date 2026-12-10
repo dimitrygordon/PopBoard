@@ -294,12 +294,63 @@
      above and links below (login-jelly.js), so the pill bends around them. Fine pointers only. */
   var JN = 56, JPAD = 6;
   var SVGNS = "http://www.w3.org/2000/svg";
+  var jellySeq = 0;
+  function svgEl(tag, attrs, parent) {
+    var el = doc.createElementNS(SVGNS, tag);
+    for (var k in attrs) el.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(el);
+    return el;
+  }
   function buildJelly(btn) {
-    var svg = doc.createElementNS(SVGNS, "svg"), path = doc.createElementNS(SVGNS, "path");
-    svg.setAttribute("class", "la-jelly-svg"); svg.setAttribute("aria-hidden", "true"); svg.setAttribute("focusable", "false");
-    svg.setAttribute("width", "1"); svg.setAttribute("height", "1");
-    svg.appendChild(path); btn.insertBefore(svg, btn.firstChild); btn.classList.add("la-jelly");
-    return { path: path, pts: null, vel: null, tx: 0, ty: 0, d: "", w: 0, h: 0, rads: new WeakMap() };
+    var svg = svgEl("svg", { "class": "la-jelly-svg", "aria-hidden": "true", focusable: "false", width: "1", height: "1" });
+    var path = svgEl("path", { "class": "la-jelly-base" }, svg);
+    btn.insertBefore(svg, btn.firstChild); btn.classList.add("la-jelly");
+    var J = { svg: svg, path: path, pts: null, vel: null, tx: 0, ty: 0, d: "", w: 0, h: 0, rads: new WeakMap(), fx: null };
+    var FX = win.__loginJelly.SQUISH_FX;
+    if (FX && FX.enabled) J.fx = buildFx(J, btn, FX);
+    return J;
+  }
+
+  /* squish color + gel layers. Everything is clipped to the blob path; only opacities, gradient stops and
+     positions change per frame (no per-frame filter recompute: blur and grain are pre-rendered filters). */
+  function buildFx(J, btn, FX) {
+    var id = "la-jf" + (++jellySeq), svg = J.svg, defs = svgEl("defs", {}, svg);
+    var grad = svgEl("linearGradient", { id: id + "g", gradientUnits: "userSpaceOnUse" }, defs);
+    var stops = FX.gradient.map(function (g) { return svgEl("stop", { offset: (g.at * 100) + "%" }, grad); });
+    var sheen = svgEl("radialGradient", { id: id + "s" }, defs);
+    svgEl("stop", { offset: "0%", "stop-color": "#fff", "stop-opacity": "1" }, sheen);
+    svgEl("stop", { offset: "60%", "stop-color": "#fff", "stop-opacity": ".45" }, sheen);
+    svgEl("stop", { offset: "100%", "stop-color": "#fff", "stop-opacity": "0" }, sheen);
+    var glow = svgEl("radialGradient", { id: id + "i" }, defs);
+    svgEl("stop", { offset: "0%", "stop-color": "rgb(" + FX.innerGlow.color + ")", "stop-opacity": "1" }, glow);
+    svgEl("stop", { offset: "55%", "stop-color": "rgb(" + FX.innerGlow.color + ")", "stop-opacity": ".5" }, glow);
+    svgEl("stop", { offset: "100%", "stop-color": "rgb(" + FX.innerGlow.color + ")", "stop-opacity": "0" }, glow);
+    var clip = svgEl("clipPath", { id: id + "c", clipPathUnits: "userSpaceOnUse" }, defs);
+    var clipPath = svgEl("path", {}, clip);
+    if (FX.grain.enabled) {
+      var gf = svgEl("filter", { id: id + "n", x: "0", y: "0", width: "100%", height: "100%" }, defs);
+      svgEl("feTurbulence", { type: "fractalNoise", baseFrequency: FX.grain.baseFrequency, numOctaves: "2", stitchTiles: "stitch" }, gf);
+      svgEl("feColorMatrix", { type: "saturate", values: "0" }, gf);
+    }
+    var layer = svgEl("g", { "class": "la-jelly-fx", "clip-path": "url(#" + id + "c)" }, svg);
+    var gGrad = svgEl("path", { fill: "url(#" + id + "g)" }, layer);
+    var gGlow = svgEl("ellipse", { fill: "url(#" + id + "i)" }, layer);
+    var gSheen = svgEl("ellipse", { fill: "url(#" + id + "s)" }, layer);
+    var bub = svgEl("g", {}, layer), bubbles = [], B = FX.bubbles;
+    var seed = 7;
+    function rnd() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
+    for (var i = 0; i < B.count; i++) {
+      var r = B.rMin + (B.rMax - B.rMin) * rnd();
+      var g = svgEl("g", {}, bub);
+      svgEl("circle", { r: r.toFixed(2), fill: "#fff" }, g);
+      svgEl("circle", { r: B.highlightR, cx: (-r * .35).toFixed(2), cy: (-r * .35).toFixed(2), fill: "#fff", "fill-opacity": B.highlightOpacity }, g);
+      bubbles.push({ el: g, u: rnd(), v: rnd(), per: B.loopSecMin + (B.loopSecMax - B.loopSecMin) * rnd(), ph: rnd() });
+    }
+    var grain = null;
+    if (FX.grain.enabled) grain = svgEl("rect", { filter: "url(#" + id + "n)", "fill": "#fff", style: "mix-blend-mode:soft-light" }, layer);
+    var base = FX.base || "#0a84ff";
+    return { FX: FX, base: base, grad: grad, stops: stops, clipPath: clipPath, gGrad: gGrad, glow: gGlow, sheen: gSheen, bub: bub, bubbles: bubbles, grain: grain,
+             s: 0, bubS: 0, ang: null, t: 0, last: "" };
   }
   function visRect(el) { var r = el.getBoundingClientRect(); return r.width && r.height ? r : null; }
   function jellyObstacles(J, btn, s, br) {
@@ -341,8 +392,90 @@
     var ox = lcx + tx, oy = lcy + ty, inv = 1 / bsx;
     for (i = 0; i < n; i++) { out[i][0] = (out[i][0] - ox) * inv; out[i][1] = (out[i][1] - oy) * inv; }
     var d = JG.toPath(out); if (d !== J.d) { J.d = d; J.path.setAttribute("d", d); }
+    if (J.fx) stepFx(J, btn, out, d, lcx + s.bx.x, lcy + s.by.x, w * bsx, h * bsx, obs, ox, oy, inv, dt);
     btn.style.transform = "translate(" + tx + "px," + ty + "px) scale(" + bsx + ")";
     return true;
+  }
+
+  function stepFx(J, btn, out, d, dcx, dcy, w, h, obs, ox, oy, inv, dt) {
+    var F = J.fx, FX = F.FX, JG = win.__loginJelly, i;
+    F.t += dt;
+    F.tick = (F.tick || 0) + 1;
+    if (!FX.base && F.tick % 30 === 1) { var bf = getComputedStyle(J.path).fill; if (bf) F.base = bf; } // theme can change
+    // squish amount: how far the desired centre (where the pill wants to be) is pushed back by an obstacle
+    var q = JG.bodySquish(w, h, dcx, dcy, obs);
+    var raw = JG.clamp01(q.depth / FX.fullSquishPx);
+    var rising = raw > F.s;
+    F.s = JG.approach(F.s, raw, dt, rising ? FX.smoothMs : FX.releaseMs);
+    F.bubS = JG.approach(F.bubS, raw, dt, raw > F.bubS ? FX.smoothMs : FX.bubbles.fadeMs);
+    if (F.s < 0.002 && raw === 0) F.s = 0;
+    if (F.bubS < 0.002 && raw === 0) F.bubS = 0;
+    var e = JG.easeOutCubic(F.s), eb = JG.easeOutCubic(F.bubS);
+    // compressed-side direction (smoothed angle)
+    var nx = q.nx, ny = q.ny;
+    if (q.depth === 0) {
+      if (F.ang === null) { nx = 0; ny = 1; } else { nx = Math.cos(F.ang); ny = Math.sin(F.ang); }
+    }
+    if (FX.cursorPull > 0 && mouse.has) {
+      var cdx = mouse.x - ox, cdy = mouse.y - oy, cd = Math.hypot(cdx, cdy);
+      if (cd > 1) { nx = nx * (1 - FX.cursorPull) + cdx / cd * FX.cursorPull; ny = ny * (1 - FX.cursorPull) + cdy / cd * FX.cursorPull; }
+    }
+    var ang = Math.atan2(ny, nx);
+    if (F.ang === null) F.ang = ang;
+    else { var da = ang - F.ang; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI; F.ang = JG.approach(F.ang, F.ang + da, dt, FX.angleSmoothMs); }
+    nx = Math.cos(F.ang); ny = Math.sin(F.ang);
+
+    if (d !== F.clipD) { F.clipD = d; F.clipPath.setAttribute("d", d); F.gGrad.setAttribute("d", d); }
+    // blob bounds in button-local units
+    var minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
+    for (i = 0; i < out.length; i++) { var px = out[i][0], py = out[i][1]; if (px < minx) minx = px; if (px > maxx) maxx = px; if (py < miny) miny = py; if (py > maxy) maxy = py; }
+    var bw = maxx - minx, bh = maxy - miny, bcx = (minx + maxx) / 2, bcy = (miny + maxy) / 2;
+    // gradient line spans the blob along the axis; 0% at the compressed side
+    var half = (Math.abs(nx) * bw + Math.abs(ny) * bh) / 2;
+    F.grad.setAttribute("x1", (bcx + nx * half).toFixed(1)); F.grad.setAttribute("y1", (bcy + ny * half).toFixed(1));
+    F.grad.setAttribute("x2", (bcx - nx * half).toFixed(1)); F.grad.setAttribute("y2", (bcy - ny * half).toFixed(1));
+    var st = JG.gradientStops(FX, F.base, e);
+    for (i = 0; i < st.length; i++) F.stops[i].setAttribute("stop-color", st[i].color);
+
+    // sheen along the top edge, stretched along the squish axis
+    var SH = FX.sheen, sw = bw * (SH.widthMin + (SH.widthMax - SH.widthMin) * e) / 2, sh = bh * SH.height / 2;
+    var stretch = 1 + SH.stretch * e, horiz = Math.abs(nx) > Math.abs(ny);
+    F.sheen.setAttribute("cx", bcx.toFixed(1)); F.sheen.setAttribute("cy", (miny + sh * .55).toFixed(1));
+    F.sheen.setAttribute("rx", (sw * (horiz ? stretch : 1)).toFixed(1)); F.sheen.setAttribute("ry", (sh * (horiz ? 1 : stretch)).toFixed(1));
+    F.sheen.setAttribute("opacity", (SH.opacity * e).toFixed(3));
+
+    // inner glow inset on the compressed side
+    var IG = FX.innerGlow, gr = Math.max(bw, bh) * 0.42;
+    F.glow.setAttribute("cx", (bcx + nx * (Math.abs(nx) * bw + Math.abs(ny) * bh) / 2 * .8).toFixed(1));
+    F.glow.setAttribute("cy", (bcy + ny * (Math.abs(nx) * bw + Math.abs(ny) * bh) / 2 * .8).toFixed(1));
+    F.glow.setAttribute("rx", gr.toFixed(1)); F.glow.setAttribute("ry", (gr * .8).toFixed(1));
+    F.glow.setAttribute("opacity", (IG.opacity * e).toFixed(3));
+
+    // bubbles: fixed random spots in the blob's box; ~compressedBias of them sit in the compressed half.
+    // They rise slowly and wrap (6-10 s loops, staggered). Static when reduced motion.
+    var B = FX.bubbles, drift = B.drift && !reduce;
+    for (i = 0; i < F.bubbles.length; i++) {
+      var bb = F.bubbles[i];
+      var along = bb.u < B.compressedBias ? 0.5 + 0.5 * bb.v : 0.5 * bb.v; // 0 = far side, 1 = compressed side
+      var across = (bb.ph * 2 - 1) * 0.8;
+      var tx0 = -ny, ty0 = nx; // perpendicular to the squish axis
+      var ax = bcx + nx * (along * 2 - 1) * half * 0.85 + tx0 * across * (Math.abs(tx0) * bw + Math.abs(ty0) * bh) / 2 * 0.8;
+      var ay = bcy + ny * (along * 2 - 1) * half * 0.85 + ty0 * across * (Math.abs(tx0) * bw + Math.abs(ty0) * bh) / 2 * 0.8;
+      var tph = drift ? ((F.t / bb.per) + bb.ph) % 1 : 0;
+      var span = bh * B.rise;
+      ay -= tph * span;
+      if (ay < miny + 1) ay += span;
+      bb.el.setAttribute("transform", "translate(" + ax.toFixed(1) + " " + ay.toFixed(1) + ")");
+    }
+    F.bub.setAttribute("opacity", (B.opacity * eb).toFixed(3));
+    if (F.grain) {
+      F.grain.setAttribute("x", minx.toFixed(1)); F.grain.setAttribute("y", miny.toFixed(1));
+      F.grain.setAttribute("width", bw.toFixed(1)); F.grain.setAttribute("height", bh.toFixed(1));
+      F.grain.setAttribute("opacity", (FX.grain.opacity * e).toFixed(3));
+    }
+    // label
+    var ts = e > 0.001 ? FX.label.shadow.replace("ALPHA", (FX.label.alpha * e).toFixed(3)) : "";
+    if (ts !== F.last) { F.last = ts; btn.style.textShadow = ts; }
   }
 
   /* ---------------- state hooks ---------------- */

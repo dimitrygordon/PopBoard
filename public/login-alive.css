@@ -66,9 +66,9 @@ body.la-on #login, body.la-on #teacherLogin, body.la-on #teacherSignup { positio
 .la-card .login-buttons button.la-jelly,
 .la-card .login-buttons button.la-jelly:hover { background: transparent !important; box-shadow: none !important; pointer-events: none; position: relative; }
 .la-jelly-svg { position: absolute; left: 50%; top: 50%; width: 1px; height: 1px; overflow: visible; z-index: -1; pointer-events: none; filter: drop-shadow(0 6px 9px color-mix(in srgb, var(--accent) 35%, transparent)); }
-.la-jelly-svg path { fill: var(--accent); pointer-events: auto; cursor: pointer; transition: fill .2s ease; }
-.la-card .login-buttons button.la-jelly:hover .la-jelly-svg path { fill: var(--accent-hover); }
-.la-card .login-buttons button.la-jelly:disabled .la-jelly-svg path { pointer-events: none; cursor: default; }
+.la-jelly-svg .la-jelly-base { fill: var(--accent); pointer-events: auto; cursor: pointer; }
+.la-jelly-svg .la-jelly-fx { pointer-events: none; }
+.la-card .login-buttons button.la-jelly:disabled .la-jelly-svg .la-jelly-base { pointer-events: none; cursor: default; }
 button.is-busy > .la-jelly-svg { visibility: visible; }
 
 /* ----- mascot rig ----- */

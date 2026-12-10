@@ -6,6 +6,40 @@
 (function (root) {
   "use strict";
 
+  /* ===================== SQUISH COLOR + GEL: DESIGN CONFIG =====================
+     Swap Leo's specs here; the drawing code in login-alive.js only reads this object.
+     s = squish 0..1 (smoothed), e = easeOutCubic(s). Stop colors = mix(BASE, target, e). */
+  var SQUISH_FX = {
+    enabled: true,
+    base: null,                 // null = read the button's own blue (--accent) from CSS
+    // squish amount: largest distance (px) any outline point was pushed by an obstacle, / fullSquishPx
+    fullSquishPx: 20,           // displacement (px) that counts as s = 1
+    smoothMs: 90,               // temporal smoothing of s while it rises
+    releaseMs: 450,             // ease back to BASE after release (follows the wobble)
+    // gradient: linear, from the compressed side (warm) to the far side
+    gradient: [
+      { at: 0,    color: "#FFE7A3" },
+      { at: 0.22, color: "#FFC46B" },
+      { at: 0.48, color: "#6FB6FF" },
+      { at: 0.75, color: null },   // null = BASE
+      { at: 1,    color: "#2A3F9E" }
+    ],
+    angleSmoothMs: 120,
+    cursorPull: 0,              // 0..1: how much the cursor direction tilts the axis when no obstacle pushes (0 = obstacle only)
+    // gel bubbles
+    bubbles: { count: 8, rMin: 1.5, rMax: 4, opacity: 0.35, highlightR: 1, highlightOpacity: 0.8,
+               compressedBias: 0.6, loopSecMin: 6, loopSecMax: 10, rise: 0.55, fadeMs: 200, drift: true },
+    // sheen: elliptical radial highlight along the top edge
+    sheen: { opacity: 0.45, widthMin: 0.60, widthMax: 0.85, height: 0.42, stretch: 0.25 },
+    // inner glow on the compressed side (inset)
+    innerGlow: { color: "255,231,163", opacity: 0.5, blur: 8 },
+    // optional grain (feTurbulence, pre-rendered once, only opacity animates)
+    grain: { enabled: true, baseFrequency: 0.9, opacity: 0.06 },
+    // label
+    label: { shadow: "0 1px 2px rgba(20,40,120,ALPHA)", alpha: 0.45 }
+  };
+  /* ============================================================================= */
+
   // Pill (stadium) outline centred on 0,0, clockwise from the left end of the top edge, ~even spacing.
   function pillPoints(w, h, n) {
     var r = Math.min(h / 2, w / 2), straight = Math.max(0, w - 2 * r);
@@ -100,7 +134,54 @@
     return pts;
   }
 
-  var api = { pillPoints: pillPoints, pillArea: pillArea, polyArea: polyArea, surfaceY: surfaceY, pushPoint: pushPoint, pushAll: pushAll, smooth: smooth, toPath: toPath, targetShape: targetShape };
+  // ---- squish amount + color helpers ----
+    function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+    function easeOutCubic(s) { s = clamp01(s); return 1 - Math.pow(1 - s, 3); }
+  
+    // obstacles grown by the pill's half-size, so the pill CENTRE hitting the grown edge = the pill touching it
+    function centreObstacles(w, h, obs) {
+      return obs.map(function (o) {
+        return { l: o.l - w / 2, t: o.t - h / 2, r: o.r + w / 2, b: o.b + h / 2, rad: o.rad + Math.min(w, h) / 2, pad: o.pad, dir: o.dir };
+      });
+    }
+  
+    // Penetration (px) of the obstacle into the jelly body. The body's equilibrium is the pill's desired centre
+    // pushed out of the grown obstacles (same constraint the outline uses): push depth = squish.
+    // Returns { depth, nx, ny } with (nx,ny) the unit vector pointing at the compressed side.
+    function bodySquish(w, h, cx, cy, obs) {
+      var big = centreObstacles(w, h, obs), pt = [cx, cy], i, best = 0, bx = 0, by = 0;
+      for (var pass = 0; pass < 2; pass++) {
+        for (i = 0; i < big.length; i++) {
+          var before = [pt[0], pt[1]];
+          if (pushPoint(pt, big[i])) {
+            var dx = pt[0] - before[0], dy = pt[1] - before[1], d = Math.hypot(dx, dy);
+            if (d > best) { best = d; bx = -dx / d; by = -dy / d; } // compressed side faces the obstacle
+          }
+        }
+      }
+      return { depth: best, nx: bx, ny: by };
+    }
+  
+    function parseColor(c) {
+      c = String(c).trim(); var m;
+      if ((m = /^#([0-9a-f]{3})$/i.exec(c))) return [parseInt(m[1][0] + m[1][0], 16), parseInt(m[1][1] + m[1][1], 16), parseInt(m[1][2] + m[1][2], 16)];
+      if ((m = /^#([0-9a-f]{6})$/i.exec(c))) return [parseInt(m[1].slice(0, 2), 16), parseInt(m[1].slice(2, 4), 16), parseInt(m[1].slice(4, 6), 16)];
+      if ((m = /^rgba?\(([^)]+)\)/i.exec(c))) { var p = m[1].split(/[ ,\/]+/).map(parseFloat); return [p[0], p[1], p[2]]; }
+      return [10, 132, 255];
+    }
+    function mixColor(base, target, t) {
+      var a = parseColor(base), b = parseColor(target), o = [];
+      for (var i = 0; i < 3; i++) o.push(Math.round(a[i] + (b[i] - a[i]) * t));
+      return "rgb(" + o.join(",") + ")";
+    }
+    // gradient stops for a given e: each stop = mix(BASE, its target, e)
+    function gradientStops(cfg, base, e) {
+      return cfg.gradient.map(function (g) { return { at: g.at, color: mixColor(base, g.color || base, e) }; });
+    }
+    // approach a value with a time constant (frame-rate independent)
+    function approach(cur, tgt, dt, ms) { if (ms <= 0) return tgt; return cur + (tgt - cur) * (1 - Math.exp(-dt * 1000 / ms)); }
+
+  var api = { SQUISH_FX: SQUISH_FX, clamp01: clamp01, easeOutCubic: easeOutCubic, bodySquish: bodySquish, parseColor: parseColor, mixColor: mixColor, gradientStops: gradientStops, approach: approach, pillPoints: pillPoints, pillArea: pillArea, polyArea: polyArea, surfaceY: surfaceY, pushPoint: pushPoint, pushAll: pushAll, smooth: smooth, toPath: toPath, targetShape: targetShape };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.__loginJelly = api;
 })(typeof window !== "undefined" ? window : globalThis);

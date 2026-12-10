@@ -85,3 +85,37 @@ test("wiring: page loads the geometry before login-alive.js, cache strings match
   const js = readFileSync(join(ROOT, "public/login-alive.js"), "utf8");
   assert.match(js, /var jellyOK = !reduce && !!win\.__loginJelly[^;]*hover: hover\) and \(pointer: fine\)/);
 });
+
+test("squish amount: 0 at rest, rises with obstacle penetration, clamped to 1", () => {
+  const w = 160, h = 44, full = J.SQUISH_FX.fullSquishPx;
+  const s = (dy, obs) => J.clamp01(J.bodySquish(w, h, 0, dy, obs).depth / full);
+  assert.equal(s(0, [below, above]), 0);
+  assert.equal(s(6, [below]), 0);
+  const seq = [10, 14, 18, 22, 26].map((dy) => s(dy, [below]));
+  for (let i = 1; i < seq.length; i++) assert.ok(seq[i] > seq[i - 1], "rises " + seq);
+  assert.ok(seq[0] > 0);
+  assert.equal(s(60, [below]), 1);
+  const up = J.bodySquish(w, h, 0, -30, [above]);
+  assert.ok(up.depth > 0 && up.ny < -0.99, "compressed side faces the obstacle above");
+  const dn = J.bodySquish(w, h, 0, 20, [below]);
+  assert.ok(dn.ny > 0.99, "compressed side faces the obstacle below");
+});
+
+test("gradient stops: e=0 is exactly BASE at every stop; e=1 is the target palette", () => {
+  const norm = (c) => c.replace(/\s/g, "");
+  const base = "rgb(10, 132, 255)";
+  const z = J.gradientStops(J.SQUISH_FX, base, 0).map((g) => g.color);
+  z.forEach((c) => assert.equal(norm(c), norm(base)));
+  const one = J.gradientStops(J.SQUISH_FX, base, 1);
+  assert.deepEqual(one.map((g) => g.at), [0, 0.22, 0.48, 0.75, 1]);
+  assert.equal(norm(one[0].color), "rgb(255,231,163)");
+  assert.equal(norm(one[3].color), norm(base));
+  assert.equal(norm(one[4].color), "rgb(42,63,158)");
+  assert.equal(J.easeOutCubic(0), 0); assert.equal(J.easeOutCubic(1), 1);
+  assert.ok(J.easeOutCubic(0.5) > 0.5);
+});
+
+test("hover no longer recolours the jelly blob", () => {
+  const css = readFileSync(join(ROOT, "public/login-alive.css"), "utf8");
+  assert.doesNotMatch(css, /la-jelly[^{]*:hover[^{]*\.la-jelly-svg[^{]*\{[^}]*fill/);
+});
