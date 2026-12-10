@@ -417,6 +417,7 @@
     return todCache.pal;
   }
   var rimLast = "";
+  if (!jellyOK && win.__loginJelly) setTimeout(function () { applyTeacherRim(todPalette(win.__loginJelly, "#0a84ff")); }, 0);
   function applyTeacherRim(pal) {
     var JG = win.__loginJelly, T = JG.TOD.teacherRim, c = JG.parseColor(pal.stops[T.stop]);
     var v = "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + T.opacity + ")";
