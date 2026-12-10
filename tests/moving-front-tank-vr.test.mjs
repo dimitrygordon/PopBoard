@@ -89,3 +89,59 @@ test("prompt steps: prediction, valve, watch", () => {
   assert.equal(V.promptStep({ stage: "running", run: { open: false } }).target, "valve");
   assert.equal(V.promptStep({ stage: "done", run: { open: true } }), null);
 });
+
+// ---- on-screen valve handle (desktop and phone) ----
+test("handle position from the flow state: shut is 0, open is Q over 0.25 inside the live part of the swing", () => {
+  assert.equal(V.flowToFrac(0.25, false), 0);
+  near(V.flowToFrac(0.25, true), 1); near(V.flowToFrac(0.125, true), 0.5); near(V.flowToFrac(0.05, true), 0.2);
+  near(V.flowToFrac(0.5, true), 1);                 // the slider goes to 0.5 L/s, the handle stops at 0.25
+  near(V.flowToFrac(0.01, true), V.VALVE_DEAD);     // never drawn inside the dead zone while open
+  near(V.angleFromFrac(V.flowToFrac(0.2, true)) * 180 / Math.PI, -72);
+});
+
+test("dragging the handle sets the valve and the rate with the headset mapping", () => {
+  assert.deepEqual(V.dragToValve(0, 0.25), { open: false, Q: 0.25 });
+  assert.deepEqual(V.dragToValve(0.19, 0.25), { open: false, Q: 0.25 });     // dead zone: shut, rate untouched
+  assert.deepEqual(V.dragToValve(0.2, 0.25), { open: true, Q: 0.05 });
+  assert.deepEqual(V.dragToValve(0.5, 0.25), { open: true, Q: 0.13 });       // 0.125 rounded to the slider's 0.01
+  assert.deepEqual(V.dragToValve(1, 0.25), { open: true, Q: 0.25 });
+  assert.deepEqual(V.dragToValve(1, 0.4), { open: true, Q: 0.4 });           // a slider setting above the stop is kept at the stop
+  assert.deepEqual(V.dragToValve(0.9, 0.4), { open: true, Q: 0.23 });        // but moving the handle takes over
+  // the angle path end to end: 18 degrees is the edge of the dead zone, 90 the stop
+  const deg = (d) => V.fracFromAngle(-d * Math.PI / 180);
+  assert.equal(V.dragToValve(deg(17), 0.25).open, false);
+  assert.equal(V.dragToValve(deg(18.01), 0.25).open, true);
+  near(V.dragToValve(deg(90), 0.1).Q, 0.25);
+});
+
+test("handle and flow state agree both ways (round trip)", () => {
+  for (let q = 0.05; q <= 0.2501; q += 0.01) {
+    const Q = +q.toFixed(2), back = V.dragToValve(V.flowToFrac(Q, true), 0.25);
+    assert.equal(back.open, true); near(back.Q, Q, 1e-9);
+  }
+  assert.equal(V.dragToValve(V.flowToFrac(0.25, false), 0.25).open, false);
+});
+
+test("the valve is locked until a prediction is placed, and when the reservoir is empty", () => {
+  assert.equal(V.valveLocked("predict", false), true);
+  assert.equal(V.valveLocked("ready", false), false);
+  assert.equal(V.valveLocked("running", false), false);
+  assert.equal(V.valveLocked("running", true), true);
+});
+
+test("ray and plane: the pointer's place on the handle's plane", () => {
+  const hit = V.rayPlaneHit([0, 0, 5], [0.1, -0.2, -1], [0, 0, 0], [0, 0, 1]);
+  near(hit[0], 0.5); near(hit[1], -1); near(hit[2], 0);
+  assert.equal(V.rayPlaneHit([0, 0, 5], [1, 0, 0], [0, 0, 0], [0, 0, 1]), null);     // parallel
+  assert.equal(V.rayPlaneHit([0, 0, 5], [0, 0, 1], [0, 0, 0], [0, 0, 1]), null);     // plane behind the ray
+});
+
+test("screen hit zone: near the arm or the knob, bigger for a finger", () => {
+  const piv = [100, 100], knob = [150, 100];
+  assert.equal(V.handleHit(125, 110, piv, knob, false), true);     // beside the arm
+  assert.equal(V.handleHit(125, 130, piv, knob, false), false);
+  assert.equal(V.handleHit(125, 130, piv, knob, true), true);      // a finger's zone is wider
+  assert.equal(V.handleHit(172, 100, piv, knob, false), true);     // past the knob
+  assert.equal(V.handleHit(300, 300, piv, knob, true), false);
+  near(V.distToSegment2D(0, 0, 0, 0, 0, 0), 0);
+});

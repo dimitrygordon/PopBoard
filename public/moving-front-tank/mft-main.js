@@ -4,10 +4,10 @@ import * as THREE from "../vendor/three/three.module.min.js";
 import { OrbitControls } from "../vendor/three/OrbitControls.js";
 import { XRInput } from "../night-sky/ns-input.js";
 import { forwardStudyQuery } from "../board-return.js?v=20261022a";
-import { TANK, DT_RANGE, Q_RANGE, MIX_RANGE, RESERVOIR_L, createRun, stepRun, judgePrediction, warmWedgeInfo, densities, isPiling } from "./mft-model.js?v=20261208b";
-import { createApparatus, FLOOR_Y, TABLE_Y } from "./mft-scene.js?v=20261208b";
-import { createConsole, createBoard, createPrompt } from "./mft-panel.js?v=20261208b";
-import * as VR from "./mft-vr.js?v=20261208b";
+import { TANK, DT_RANGE, Q_RANGE, MIX_RANGE, RESERVOIR_L, createRun, stepRun, judgePrediction, warmWedgeInfo, densities, isPiling } from "./mft-model.js?v=20261209a";
+import { createApparatus, FLOOR_Y, TABLE_Y, VALVE } from "./mft-scene.js?v=20261209a";
+import { createConsole, createBoard, createPrompt } from "./mft-panel.js?v=20261209a";
+import * as VR from "./mft-vr.js?v=20261209a";
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -29,6 +29,8 @@ const st = {
   labels: params.get("labels") !== "0",
   exag: EXAGS.includes(+params.get("exag")) ? +params.get("exag") : 1,
   autoOpenAt: 0,
+  nudgeUntil: 0,             // a grab at the valve before a prediction flashes the prompt until this time
+  valveUsed: false,          // the on-screen handle has been turned once: the hint goes away
   manual: false,             // test and clip hook: time only moves when advance() is called
 };
 let run = createRun(st);
@@ -59,6 +61,10 @@ controls.enablePan = false;
 // Camera views. dir points from the target toward the camera; box is what must fit on screen (w x h, metres).
 function viewBox(name) {
   const tb = app.tankBox();
+  if (name === "tank" && innerWidth / innerHeight < 0.9) {   // phones: the valve handle is part of the picture, so it can be turned
+    const top = VALVE.y + 0.07, bot = tb.cy - tb.h / 2 - 0.03;
+    return { target: [0, (top + bot) / 2, 0], dir: [0, 0.12, 1], w: tb.w * 1.12 + 0.12, h: top - bot };
+  }
   if (name === "tank") return { target: [0, tb.cy + 0.05, 0], dir: [0, 0.12, 1], w: tb.w * 1.12 + 0.12, h: tb.h + 0.3 };
   if (name === "iso") return { target: [0.1, 1.04, 0], dir: [-0.75, 0.62, 1], w: 1.95, h: 1.5 };
   return { target: [0.1, 1.04, 0], dir: [0.1, 0.2, 1], w: 1.95, h: 1.5 };
@@ -92,11 +98,16 @@ function applyView(name) {
 // Phones: the caption stack goes inside the scrolling bottom sheet, so it never covers the tank. Recording mode
 // hides the sheet, so there the captions go back to the bottom of the screen (C still hides them).
 const capsHome = $("caps") && $("caps").parentNode, capsNext = $("caps") && $("caps").nextSibling;
+// The prompt line goes to the top of the same sheet on phones, so it does not cover the valve handle above the tank.
+const bannerHome = $("banner") && $("banner").parentNode, bannerNext = $("banner") && $("banner").nextSibling;
 function placeCaps() {
   const caps = $("caps"); if (!caps) return;
   const inSheet = innerWidth <= 760 && !document.body.classList.contains("rec");
   if (inSheet && caps.parentNode !== $("controls")) $("controls").insertBefore(caps, $("readout"));
   else if (!inSheet && caps.parentNode !== capsHome) capsHome.insertBefore(caps, capsNext);
+  const ban = $("banner");
+  if (inSheet && ban.parentNode !== $("controls")) $("controls").insertBefore(ban, $("controls").firstChild);
+  else if (!inSheet && ban.parentNode !== bannerHome) bannerHome.insertBefore(ban, bannerNext);
 }
 let vrPreview = false;
 function resize() {
@@ -143,6 +154,7 @@ const LIMIT_LINE = "The top spill line removes warm water, so this layer cannot 
 const mixLine = () => (st.mix <= 1.001 ? "Shape assumes little mixing at the port. Real mixing would make the current thicker and its dye paler." : `Port mixing m = ${st.mix.toFixed(2)}: flux times m, g\u2032 divided by m, dye paler by 1/m. The dye wisps are a drawn texture, not data.`);
 
 function promptText() {
+  if (st.stage === "predict" && st.nudgeUntil > performance.now()) return { text: "Make your prediction first. Tap the tank where the new water will go, then turn the valve.", cls: "nudge" };
   if (st.stage === "predict") return { text: "Predict first: tap the tank where the new water will go. Up, down, or straight across?", cls: "" };
   if (st.stage === "ready") return { text: "Prediction placed. Open the valve to test it.", cls: "" };
   if (st.stage === "running") {
@@ -253,7 +265,7 @@ function drawGraph() {
 
 function newRun({ keepPrediction } = {}) {
   run = createRun(st);
-  vrCloseValve();
+  vrCloseValve(); endHandleDrag(); st.nudgeUntil = 0;
   st.judged = null;
   if (!keepPrediction) { st.pred = null; st.stage = "predict"; app.setPrediction(null); }
   else st.stage = st.pred ? "ready" : "predict";
@@ -343,6 +355,96 @@ canvas.addEventListener("pointermove", (e) => {
   if (renderer.xr.isPresenting || (st.stage !== "predict" && st.stage !== "ready") || e.pointerType === "touch") { app.setHover(null); return; }
   app.setHover(tankHitFromScreen(e.clientX, e.clientY));
 });
+
+// ---------- the valve handle on screen ----------
+// Mouse or finger: grab the red handle on the feed pipe and turn it. It is the same handle, mapping and lock as in a
+// headset (closed for the first 18 degrees, then 0.05 to 0.25 L/s up to the 90 degree stop). When nobody holds it, the
+// handle is drawn from the flow state (run.open and Q), so the panel button, the slider and a replay move it too.
+const dh = { id: null, twist: new VR.ValveTwist(), frac: 0, hover: false, qAtGrab: null };
+const deskFrac = () => (dh.id != null ? dh.frac : VR.flowToFrac(st.Q, run.open && !run.empty));
+const _ndc = new THREE.Vector2();
+function screenOf(p) {
+  const r = canvas.getBoundingClientRect(), v = p.clone().project(camera);
+  return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height];
+}
+function handleScreen() { world.updateMatrixWorld(true); const { pivot, tip } = app.valvePoints(); return { pivot: screenOf(pivot), knob: screenOf(tip) }; }
+function overHandle(e) {
+  if (renderer.xr.isPresenting || vrPreview) return false;
+  const h = handleScreen();
+  return VR.handleHit(e.clientX, e.clientY, h.pivot, h.knob, e.pointerType === "touch");
+}
+/** The pointer's position on the handle's own plane, in the apparatus frame (the same frame the headset code uses). */
+function pointerOnHandlePlane(e) {
+  const r = canvas.getBoundingClientRect();
+  _ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  raycaster.setFromCamera(_ndc, camera);
+  world.updateMatrixWorld(true);
+  const { pivot } = app.valvePoints();
+  const n = new THREE.Vector3(0, 0, 1).transformDirection(app.root.matrixWorld);
+  const hit = VR.rayPlaneHit(raycaster.ray.origin.toArray(), raycaster.ray.direction.toArray(), pivot.toArray(), n.toArray());
+  return hit ? world.worldToLocal(new THREE.Vector3(...hit)) : null;
+}
+/** Apply a handle fraction from a drag to the run, the same rules as the headset valve. */
+function deskSetValve(frac) {
+  dh.frac = frac;
+  const want = VR.dragToValve(frac, st.Q);
+  if (want.Q !== st.Q) setQ(want.Q);
+  if (want.open !== run.open && !run.empty && st.stage !== "predict") {
+    run.open = want.open;
+    if (run.open && st.stage === "ready") st.stage = "running";
+    syncUi(true);
+  }
+}
+function endHandleDrag() {
+  if (dh.id == null) return;
+  try { canvas.releasePointerCapture(dh.id); } catch (e) { /* already released */ }
+  // turning past the dead zone on the way shut passes through the 0.05 L/s minimum: a valve that ends shut keeps the rate it had
+  if (!run.open && dh.qAtGrab != null && st.Q !== dh.qAtGrab) setQ(dh.qAtGrab);
+  dh.qAtGrab = null;
+  dh.id = null; dh.twist.release(); controls.enabled = !renderer.xr.isPresenting; canvas.style.cursor = dh.hover ? "grab" : "";
+  syncUi(true);
+}
+canvas.addEventListener("pointerdown", (e) => {
+  if (dh.id != null || (e.pointerType === "mouse" && e.button !== 0) || !overHandle(e)) return;
+  e.stopImmediatePropagation(); e.preventDefault();    // the camera does not orbit and no prediction is placed
+  if (VR.valveLocked(st.stage, run.empty)) {
+    st.nudgeUntil = performance.now() + 2600; syncUi(true);
+    const sheet = $("controls"); if (innerWidth <= 760 && sheet.scrollTo) sheet.scrollTo({ top: 0 });
+    return;
+  }
+  const p = pointerOnHandlePlane(e); if (!p) return;
+  const { pivot } = valveLocal();
+  dh.qAtGrab = st.Q; dh.frac = deskFrac(); dh.id = e.pointerId; controls.enabled = false;   // read the handle's place before the drag takes it over
+  dh.twist.grab(VR.angleAround(p.x, p.y, pivot.x, pivot.y), VR.angleFromFrac(dh.frac));
+  st.valveUsed = true; canvas.style.cursor = "grabbing";
+  try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* synthetic pointers cannot be captured */ }
+}, true);
+canvas.addEventListener("pointermove", (e) => {
+  if (dh.id != null) {
+    if (e.pointerId !== dh.id) return;
+    const p = pointerOnHandlePlane(e); if (!p) return;
+    const { pivot } = valveLocal();
+    deskSetValve(VR.fracFromAngle(dh.twist.move(VR.angleAround(p.x, p.y, pivot.x, pivot.y))));
+    e.stopImmediatePropagation(); return;
+  }
+  if (e.pointerType === "touch") return;
+  const over = overHandle(e);
+  if (over !== dh.hover) { dh.hover = over; canvas.style.cursor = over ? "grab" : ""; app.setValveHot(over); }
+}, true);
+const dragEnd = (e) => { if (e.pointerId === dh.id) { e.stopImmediatePropagation(); endHandleDrag(); } };
+canvas.addEventListener("pointerup", dragEnd, true);
+canvas.addEventListener("pointercancel", dragEnd, true);
+canvas.addEventListener("lostpointercapture", dragEnd, true);
+// the hint rides beside the knob until the handle has been used once
+const hintEl = $("valveHint");
+function updateHint() {
+  const on = !st.valveUsed && !vrActive() && !document.body.classList.contains("rec") && $("about").hidden;
+  app.setValveHint(on);
+  if (hintEl.hidden === on) hintEl.hidden = !on;
+  if (!on) return;
+  const h = handleScreen();
+  hintEl.style.left = Math.round(h.knob[0] + 30) + "px"; hintEl.style.top = Math.round(h.knob[1] - hintEl.offsetHeight / 2) + "px";
+}
 
 // ---------- headset ----------
 const aimDots = [0, 1].map(() => {
@@ -572,7 +674,8 @@ function tick(dtReal, nowMs) {
     }
   } else stepRun(run, 0);
   vrStep(vrSamples(), nowMs);
-  app.update(run, nowMs / 1000, dtReal * st.speed, vrActive() ? vr.frac : null);
+  app.update(run, nowMs / 1000, dtReal * st.speed, vrActive() ? vr.frac : deskFrac());
+  updateHint();
 }
 let last = performance.now();
 renderer.setAnimationLoop((now) => {
@@ -593,6 +696,7 @@ window.__mft = {
   st, get run() { return run; }, setPrediction, toggleValve, replay, setMode, applyView, setRec, cycleExag, setDT, setQ, newRun,
   manual(on) { st.manual = on; st.autoOpenAt = 0; },
   advance(dt) { tick(dt, performance.now()); syncUi(true); if (controls.enabled) controls.update(); renderer.render(scene, camera); },
+  deskValve() { const h = handleScreen(); return { frac: deskFrac(), angleDeg: -VR.angleFromFrac(deskFrac()) * 180 / Math.PI, open: run.open, Q: st.Q, stage: st.stage, dragging: dh.id != null, pivot: h.pivot, knob: h.knob, hint: !hintEl.hidden, cursor: canvas.style.cursor, orbit: controls.enabled }; },
   vrSim(o, d) { world.updateMatrixWorld(true); con.group.updateMatrixWorld(true); return selectWith(rayHit({ origin: new THREE.Vector3(...o), dir: new THREE.Vector3(...d).normalize() })); },
   vrLayout(eye = [0, 1.45, 0], look = [0.15, 1.0, -0.7]) {
     placeForHeadset(); controls.enabled = false; camera.clearViewOffset(); camera.fov = 90; camera.updateProjectionMatrix();
