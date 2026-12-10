@@ -15,6 +15,7 @@
     tassel: [700, 640, 260, 750], browL: [982, 1200, 183, 125], browR: [1678, 1183, 194, 125],
     eyeL: [979, 1385, 238, 315], eyeR: [1632, 1369, 238, 315], mouth: [1209, 1633, 420, 317]
   };
+  var jellyOK = !reduce && !!win.__loginJelly && !!(win.matchMedia && win.matchMedia("(hover: hover) and (pointer: fine)").matches);
   var mouse = { x: -9999, y: -9999, vx: 0, vy: 0, has: false, t: 0 };
   var rigs = [];
   var lastSubmit = 0;
@@ -267,18 +268,81 @@
     var btn = p.querySelector(".login-buttons button");
     if (btn && !reduce) {
       var bx = spring(170, 13), by = spring(170, 13), bs = spring(400, 16); bs.x = bs.t = 1;
-      btn.__la = { bx: bx, by: by, bs: bs };
+      btn.__la = { bx: bx, by: by, bs: bs, panel: p, jelly: null };
       p.addEventListener("pointermove", function (e) { var b = btn.getBoundingClientRect(), dx = e.clientX - (b.left + b.width / 2), dy = e.clientY - (b.top + b.height / 2); var d = Math.hypot(dx, dy); if (d < 110) { bx.t = dx * .28; by.t = dy * .35; } else { bx.t = by.t = 0; } });
       p.addEventListener("pointerleave", function () { bx.t = by.t = 0; });
       btn.addEventListener("pointerdown", function () { bs.t = .9; });
       ["pointerup", "pointerleave", "pointercancel"].forEach(function (ev) { btn.addEventListener(ev, function () { bs.t = 1; if (ev === "pointerup") bs.v += 3; }); });
+      if (jellyOK) btn.__la.jelly = buildJelly(btn);
     }
     if (btn) btn.addEventListener("click", function () { lastSubmit = performance.now(); }, true);
     p.addEventListener("keydown", function (e) { if (e.key === "Enter") lastSubmit = performance.now(); }, true);
     p.addEventListener("animationend", function () { p.classList.remove("la-enter"); });
   }
   function stepButtons(dt) {
-    doc.querySelectorAll(".la-card .login-buttons button").forEach(function (b) { var s = b.__la; if (!s) return; s.bx.step(dt); s.by.step(dt); s.bs.step(dt); b.style.transform = "translate(" + s.bx.x + "px," + s.by.x + "px) scale(" + s.bs.x + ")"; });
+    doc.querySelectorAll(".la-card .login-buttons button").forEach(function (b) {
+      var s = b.__la; if (!s) return;
+      s.bx.step(dt); s.by.step(dt); s.bs.step(dt);
+      if (s.jelly) { if (stepJelly(b, s, dt)) return; s.jelly.tx = s.bx.x; s.jelly.ty = s.by.x; }
+      b.style.transform = "translate(" + s.bx.x + "px," + s.by.x + "px) scale(" + s.bs.x + ")";
+    });
+  }
+
+  /* ---------------- jelly primary button ----------------
+     The button's own fill is swapped for an SVG blob (same blue, same shadow). Its outline is a ring of
+     springy points that chase the pill's drifting shape; points are pushed out of the stationary inputs
+     above and links below (login-jelly.js), so the pill bends around them. Fine pointers only. */
+  var JN = 56, JPAD = 6;
+  var SVGNS = "http://www.w3.org/2000/svg";
+  function buildJelly(btn) {
+    var svg = doc.createElementNS(SVGNS, "svg"), path = doc.createElementNS(SVGNS, "path");
+    svg.setAttribute("class", "la-jelly-svg"); svg.setAttribute("aria-hidden", "true"); svg.setAttribute("focusable", "false");
+    svg.setAttribute("width", "1"); svg.setAttribute("height", "1");
+    svg.appendChild(path); btn.insertBefore(svg, btn.firstChild); btn.classList.add("la-jelly");
+    return { path: path, pts: null, vel: null, tx: 0, ty: 0, d: "", w: 0, h: 0, rads: new WeakMap() };
+  }
+  function visRect(el) { var r = el.getBoundingClientRect(); return r.width && r.height ? r : null; }
+  function jellyObstacles(J, btn, s, br) {
+    var obs = [], cy = br.top + br.height / 2, nodes = s.panel.querySelectorAll(".login-input, a.login-link, .login-link-row button");
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i], r = visRect(el); if (!r) continue;
+      var mid = r.top + r.height / 2; if (Math.abs(mid - cy) > 140) continue;
+      var rad = J.rads.get(el);
+      if (rad === undefined) { rad = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0; J.rads.set(el, rad); }
+      obs.push({ l: r.left, t: r.top, r: r.right, b: r.bottom, rad: Math.min(rad, r.height / 2, r.width / 2), pad: JPAD, dir: mid < cy ? 1 : -1 });
+    }
+    return obs;
+  }
+  // returns true when it set the button transform itself
+  function stepJelly(btn, s, dt) {
+    var J = s.jelly, JG = win.__loginJelly, w = btn.offsetWidth, h = btn.offsetHeight;
+    if (!w || !h) return false;
+    var br = btn.getBoundingClientRect(), bsx = s.bs.x;
+    var lcx = br.left + br.width / 2 - J.tx, lcy = br.top + br.height / 2 - J.ty; // layout centre (scale is about the centre)
+    var obs = jellyObstacles(J, btn, s, br);
+    var tgt = JG.targetShape(w * bsx, h * bsx, lcx + s.bx.x, lcy + s.by.x, obs, JN);
+    if (!J.pts || J.w !== w || J.h !== h) { J.pts = tgt.map(function (p) { return [p[0], p[1]]; }); J.vel = tgt.map(function () { return [0, 0]; }); J.w = w; J.h = h; }
+    var n = JN, pts = J.pts, vel = J.vel, i, k, c, K = 380, D = 15, KC = 90, sub = 2, sdt = dt / sub;
+    for (k = 0; k < sub; k++) {
+      var dis = pts.map(function (p, j) { return [p[0] - tgt[j][0], p[1] - tgt[j][1]]; });
+      for (i = 0; i < n; i++) {
+        var a = dis[(i + n - 1) % n], b = dis[(i + 1) % n];
+        for (c = 0; c < 2; c++) {
+          var acc = -K * dis[i][c] - D * vel[i][c] + KC * ((a[c] + b[c]) / 2 - dis[i][c]);
+          vel[i][c] += acc * sdt; pts[i][c] += vel[i][c] * sdt;
+        }
+      }
+      JG.pushAll(pts, obs);
+    }
+    var out = JG.smooth(pts, 2, .25); JG.pushAll(out, obs);
+    // label follows the body of the blob (the button itself never reaches an obstacle's click area: only the blob does)
+    var mx = 0, my = 0; for (i = 0; i < n; i++) { mx += out[i][0]; my += out[i][1]; } mx /= n; my /= n;
+    var tx = mx - lcx, ty = my - lcy; J.tx = tx; J.ty = ty;
+    var ox = lcx + tx, oy = lcy + ty, inv = 1 / bsx;
+    for (i = 0; i < n; i++) { out[i][0] = (out[i][0] - ox) * inv; out[i][1] = (out[i][1] - oy) * inv; }
+    var d = JG.toPath(out); if (d !== J.d) { J.d = d; J.path.setAttribute("d", d); }
+    btn.style.transform = "translate(" + tx + "px," + ty + "px) scale(" + bsx + ")";
+    return true;
   }
 
   /* ---------------- state hooks ---------------- */
