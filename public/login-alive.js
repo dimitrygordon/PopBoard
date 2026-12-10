@@ -15,6 +15,7 @@
     tassel: [700, 640, 260, 750], browL: [982, 1200, 183, 125], browR: [1678, 1183, 194, 125],
     eyeL: [979, 1385, 238, 315], eyeR: [1632, 1369, 238, 315], mouth: [1209, 1633, 420, 317]
   };
+  var jellyOK = !reduce && !!win.__loginJelly && !!(win.matchMedia && win.matchMedia("(hover: hover) and (pointer: fine)").matches);
   var mouse = { x: -9999, y: -9999, vx: 0, vy: 0, has: false, t: 0 };
   var rigs = [];
   var lastSubmit = 0;
@@ -267,18 +268,258 @@
     var btn = p.querySelector(".login-buttons button");
     if (btn && !reduce) {
       var bx = spring(170, 13), by = spring(170, 13), bs = spring(400, 16); bs.x = bs.t = 1;
-      btn.__la = { bx: bx, by: by, bs: bs };
+      btn.__la = { bx: bx, by: by, bs: bs, panel: p, jelly: null };
       p.addEventListener("pointermove", function (e) { var b = btn.getBoundingClientRect(), dx = e.clientX - (b.left + b.width / 2), dy = e.clientY - (b.top + b.height / 2); var d = Math.hypot(dx, dy); if (d < 110) { bx.t = dx * .28; by.t = dy * .35; } else { bx.t = by.t = 0; } });
       p.addEventListener("pointerleave", function () { bx.t = by.t = 0; });
       btn.addEventListener("pointerdown", function () { bs.t = .9; });
       ["pointerup", "pointerleave", "pointercancel"].forEach(function (ev) { btn.addEventListener(ev, function () { bs.t = 1; if (ev === "pointerup") bs.v += 3; }); });
+      if (jellyOK) btn.__la.jelly = buildJelly(btn);
     }
     if (btn) btn.addEventListener("click", function () { lastSubmit = performance.now(); }, true);
     p.addEventListener("keydown", function (e) { if (e.key === "Enter") lastSubmit = performance.now(); }, true);
     p.addEventListener("animationend", function () { p.classList.remove("la-enter"); });
   }
   function stepButtons(dt) {
-    doc.querySelectorAll(".la-card .login-buttons button").forEach(function (b) { var s = b.__la; if (!s) return; s.bx.step(dt); s.by.step(dt); s.bs.step(dt); b.style.transform = "translate(" + s.bx.x + "px," + s.by.x + "px) scale(" + s.bs.x + ")"; });
+    doc.querySelectorAll(".la-card .login-buttons button").forEach(function (b) {
+      var s = b.__la; if (!s) return;
+      s.bx.step(dt); s.by.step(dt); s.bs.step(dt);
+      if (s.jelly) { if (stepJelly(b, s, dt)) return; s.jelly.tx = s.bx.x; s.jelly.ty = s.by.x; }
+      b.style.transform = "translate(" + s.bx.x + "px," + s.by.x + "px) scale(" + s.bs.x + ")";
+    });
+  }
+
+  /* ---------------- jelly primary button ----------------
+     The button's own fill is swapped for an SVG blob (same blue, same shadow). Its outline is a ring of
+     springy points that chase the pill's drifting shape; points are pushed out of the stationary inputs
+     above and links below (login-jelly.js), so the pill bends around them. Fine pointers only. */
+  var JN = 56, JPAD = 6;
+  var SVGNS = "http://www.w3.org/2000/svg";
+  var jellySeq = 0;
+  function svgEl(tag, attrs, parent) {
+    var el = doc.createElementNS(SVGNS, tag);
+    for (var k in attrs) el.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(el);
+    return el;
+  }
+  function buildJelly(btn) {
+    var svg = svgEl("svg", { "class": "la-jelly-svg", "aria-hidden": "true", focusable: "false", width: "1", height: "1" });
+    var path = svgEl("path", { "class": "la-jelly-base" }, svg);
+    btn.insertBefore(svg, btn.firstChild); btn.classList.add("la-jelly");
+    var J = { svg: svg, path: path, pts: null, vel: null, tx: 0, ty: 0, d: "", w: 0, h: 0, rads: new WeakMap(), fx: null };
+    var FX = win.__loginJelly.SQUISH_FX;
+    if (FX && FX.enabled) J.fx = buildFx(J, btn, FX);
+    return J;
+  }
+
+  /* squish color + gel layers. Everything is clipped to the blob path; only opacities, gradient stops and
+     positions change per frame (no per-frame filter recompute: blur and grain are pre-rendered filters). */
+  function buildFx(J, btn, FX) {
+    var id = "la-jf" + (++jellySeq), svg = J.svg, defs = svgEl("defs", {}, svg);
+    var grad = svgEl("linearGradient", { id: id + "g", gradientUnits: "userSpaceOnUse" }, defs);
+    var stops = FX.gradient.map(function (g) { return svgEl("stop", { offset: (g.at * 100) + "%" }, grad); });
+    var sheen = svgEl("radialGradient", { id: id + "s" }, defs);
+    svgEl("stop", { offset: "0%", "stop-color": "#fff", "stop-opacity": "1" }, sheen);
+    svgEl("stop", { offset: "60%", "stop-color": "#fff", "stop-opacity": ".45" }, sheen);
+    svgEl("stop", { offset: "100%", "stop-color": "#fff", "stop-opacity": "0" }, sheen);
+    var glow = svgEl("radialGradient", { id: id + "i" }, defs);
+    svgEl("stop", { offset: "0%", "stop-color": "rgb(" + FX.innerGlow.color + ")", "stop-opacity": "1" }, glow);
+    svgEl("stop", { offset: "55%", "stop-color": "rgb(" + FX.innerGlow.color + ")", "stop-opacity": ".5" }, glow);
+    svgEl("stop", { offset: "100%", "stop-color": "rgb(" + FX.innerGlow.color + ")", "stop-opacity": "0" }, glow);
+    var clip = svgEl("clipPath", { id: id + "c", clipPathUnits: "userSpaceOnUse" }, defs);
+    var clipPath = svgEl("path", {}, clip);
+    if (FX.grain.enabled) {
+      var gf = svgEl("filter", { id: id + "n", x: "0", y: "0", width: "100%", height: "100%" }, defs);
+      svgEl("feTurbulence", { type: "fractalNoise", baseFrequency: FX.grain.baseFrequency, numOctaves: "2", stitchTiles: "stitch" }, gf);
+      svgEl("feColorMatrix", { type: "saturate", values: "0" }, gf);
+    }
+    var layer = svgEl("g", { "class": "la-jelly-fx", "clip-path": "url(#" + id + "c)" }, svg);
+    var gGrad = svgEl("path", { fill: "url(#" + id + "g)" }, layer);
+    var gGlow = svgEl("ellipse", { fill: "url(#" + id + "i)" }, layer);
+    var gSheen = svgEl("ellipse", { fill: "url(#" + id + "s)" }, layer);
+    var bub = svgEl("g", {}, layer), bubbles = [], B = FX.bubbles;
+    var seed = 7;
+    function rnd() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
+    for (var i = 0; i < B.count; i++) {
+      var r = B.rMin + (B.rMax - B.rMin) * rnd();
+      var g = svgEl("g", {}, bub);
+      svgEl("circle", { r: r.toFixed(2), fill: "#fff" }, g);
+      svgEl("circle", { r: B.highlightR, cx: (-r * .35).toFixed(2), cy: (-r * .35).toFixed(2), fill: "#fff", "fill-opacity": B.highlightOpacity }, g);
+      bubbles.push({ el: g, u: rnd(), v: rnd(), per: B.loopSecMin + (B.loopSecMax - B.loopSecMin) * rnd(), ph: rnd() });
+    }
+    var stars = [], ST = win.__loginJelly.TOD.stars, starG = svgEl("g", {}, layer);
+    for (i = 0; i < ST.count; i++) {
+      stars.push({ el: svgEl("circle", { r: (ST.rMin + (ST.rMax - ST.rMin) * rnd()).toFixed(2), fill: "#fff" }, starG), u: rnd(), v: rnd(), ph: rnd() * 6.283 });
+    }
+    var grain = null;
+    if (FX.grain.enabled) grain = svgEl("rect", { filter: "url(#" + id + "n)", "fill": "#fff", style: "mix-blend-mode:soft-light" }, layer);
+    var base = FX.base || "#0a84ff";
+    return { FX: FX, base: base, grad: grad, stops: stops, clipPath: clipPath, gGrad: gGrad, glow: gGlow, sheen: gSheen, bub: bub, bubbles: bubbles, stars: stars, starG: starG, grain: grain,
+             s: 0, bubS: 0, ang: null, t: 0, last: "" };
+  }
+  function visRect(el) { var r = el.getBoundingClientRect(); return r.width && r.height ? r : null; }
+  function jellyObstacles(J, btn, s, br) {
+    var obs = [], cy = br.top + br.height / 2, nodes = s.panel.querySelectorAll(".login-input, a.login-link, .login-link-row button");
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i], r = visRect(el); if (!r) continue;
+      var mid = r.top + r.height / 2; if (Math.abs(mid - cy) > 140) continue;
+      var rad = J.rads.get(el);
+      if (rad === undefined) { rad = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0; J.rads.set(el, rad); }
+      obs.push({ l: r.left, t: r.top, r: r.right, b: r.bottom, rad: Math.min(rad, r.height / 2, r.width / 2), pad: JPAD, dir: mid < cy ? 1 : -1 });
+    }
+    return obs;
+  }
+  // returns true when it set the button transform itself
+  function stepJelly(btn, s, dt) {
+    var J = s.jelly, JG = win.__loginJelly, w = btn.offsetWidth, h = btn.offsetHeight;
+    if (!w || !h) return false;
+    var br = btn.getBoundingClientRect(), bsx = s.bs.x;
+    var lcx = br.left + br.width / 2 - J.tx, lcy = br.top + br.height / 2 - J.ty; // layout centre (scale is about the centre)
+    var obs = jellyObstacles(J, btn, s, br);
+    var tgt = JG.targetShape(w * bsx, h * bsx, lcx + s.bx.x, lcy + s.by.x, obs, JN);
+    if (!J.pts || J.w !== w || J.h !== h) { J.pts = tgt.map(function (p) { return [p[0], p[1]]; }); J.vel = tgt.map(function () { return [0, 0]; }); J.w = w; J.h = h; }
+    var n = JN, pts = J.pts, vel = J.vel, i, k, c, K = 380, D = 15, KC = 90, sub = 2, sdt = dt / sub;
+    for (k = 0; k < sub; k++) {
+      var dis = pts.map(function (p, j) { return [p[0] - tgt[j][0], p[1] - tgt[j][1]]; });
+      for (i = 0; i < n; i++) {
+        var a = dis[(i + n - 1) % n], b = dis[(i + 1) % n];
+        for (c = 0; c < 2; c++) {
+          var acc = -K * dis[i][c] - D * vel[i][c] + KC * ((a[c] + b[c]) / 2 - dis[i][c]);
+          vel[i][c] += acc * sdt; pts[i][c] += vel[i][c] * sdt;
+        }
+      }
+      JG.pushAll(pts, obs);
+    }
+    var out = JG.smooth(pts, 2, .25); JG.pushAll(out, obs);
+    // label follows the body of the blob (the button itself never reaches an obstacle's click area: only the blob does)
+    var mx = 0, my = 0; for (i = 0; i < n; i++) { mx += out[i][0]; my += out[i][1]; } mx /= n; my /= n;
+    var tx = mx - lcx, ty = my - lcy; J.tx = tx; J.ty = ty;
+    var ox = lcx + tx, oy = lcy + ty, inv = 1 / bsx;
+    for (i = 0; i < n; i++) { out[i][0] = (out[i][0] - ox) * inv; out[i][1] = (out[i][1] - oy) * inv; }
+    var d = JG.toPath(out); if (d !== J.d) { J.d = d; J.path.setAttribute("d", d); }
+    if (J.fx) stepFx(J, btn, out, d, lcx + s.bx.x, lcy + s.by.x, w * bsx, h * bsx, obs, ox, oy, inv, dt);
+    btn.style.transform = "translate(" + tx + "px," + ty + "px) scale(" + bsx + ")";
+    return true;
+  }
+
+  /* time of day: reuse the landing sky's sun altitude (login-sky.js, visitor location). ?tod=NAME forces a phase. */
+  var todQS = new URLSearchParams(location.search), todParam = todQS.get("tod") || todQS.get("sky");
+  var todCache = { key: "", pal: null };
+  function todPalette(JG, base) {
+    var TOD = JG.TOD, w = null;
+    if (TOD.enabled) {
+      w = JG.todForced(todParam);
+      if (!w && todParam && isFinite(parseFloat(todParam))) w = JG.todWeights(parseFloat(todParam), true); // numeric = sun altitude, morning side
+      if (!w) { var sky = win.__laSky && win.__laSky.state; w = sky ? JG.todWeights(sky.alt, sky.rising) : null; }
+    }
+    if (!w) w = { day: 1 };
+    var key = JSON.stringify(w) + base;
+    if (todCache.key !== key) { todCache.key = key; todCache.pal = JG.todPalette(w, base); }
+    return todCache.pal;
+  }
+  var rimLast = "";
+  if (!jellyOK && win.__loginJelly) setTimeout(function () { applyTeacherRim(todPalette(win.__loginJelly, "#0a84ff")); }, 0);
+  function applyTeacherRim(pal) {
+    var JG = win.__loginJelly, T = JG.TOD.teacherRim, c = JG.parseColor(pal.stops[T.stop]);
+    var v = "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + T.opacity + ")";
+    if (v !== rimLast) { rimLast = v; doc.documentElement.style.setProperty("--la-tod-rim", v); }
+  }
+
+  function stepFx(J, btn, out, d, dcx, dcy, w, h, obs, ox, oy, inv, dt) {
+    var F = J.fx, FX = F.FX, JG = win.__loginJelly, i;
+    F.t += dt;
+    F.tick = (F.tick || 0) + 1;
+    if (!FX.base && F.tick % 30 === 1 && !F.tinting) { var bf = getComputedStyle(J.path).fill; if (bf) F.base = bf; } // theme can change (not while we tint it)
+    // squish amount: how far the desired centre (where the pill wants to be) is pushed back by an obstacle
+    var q = JG.bodySquish(w, h, dcx, dcy, obs);
+    var raw = JG.clamp01(q.depth / FX.fullSquishPx);
+    var rising = raw > F.s;
+    F.s = JG.approach(F.s, raw, dt, rising ? FX.smoothMs : FX.releaseMs);
+    F.bubS = JG.approach(F.bubS, raw, dt, raw > F.bubS ? FX.smoothMs : FX.bubbles.fadeMs);
+    if (F.s < 0.002 && raw === 0) F.s = 0;
+    if (F.bubS < 0.002 && raw === 0) F.bubS = 0;
+    var e = JG.easeOutCubic(F.s), eb = JG.easeOutCubic(F.bubS);
+    // compressed-side direction (smoothed angle)
+    var nx = q.nx, ny = q.ny;
+    if (q.depth === 0) {
+      if (F.ang === null) { nx = 0; ny = 1; } else { nx = Math.cos(F.ang); ny = Math.sin(F.ang); }
+    }
+    if (FX.cursorPull > 0 && mouse.has) {
+      var cdx = mouse.x - ox, cdy = mouse.y - oy, cd = Math.hypot(cdx, cdy);
+      if (cd > 1) { nx = nx * (1 - FX.cursorPull) + cdx / cd * FX.cursorPull; ny = ny * (1 - FX.cursorPull) + cdy / cd * FX.cursorPull; }
+    }
+    var ang = Math.atan2(ny, nx);
+    if (F.ang === null) F.ang = ang;
+    else { var da = ang - F.ang; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI; F.ang = JG.approach(F.ang, F.ang + da, dt, FX.angleSmoothMs); }
+    nx = Math.cos(F.ang); ny = Math.sin(F.ang);
+
+    if (d !== F.clipD) { F.clipD = d; F.clipPath.setAttribute("d", d); F.gGrad.setAttribute("d", d); }
+    // blob bounds in button-local units
+    var minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
+    for (i = 0; i < out.length; i++) { var px = out[i][0], py = out[i][1]; if (px < minx) minx = px; if (px > maxx) maxx = px; if (py < miny) miny = py; if (py > maxy) maxy = py; }
+    var bw = maxx - minx, bh = maxy - miny, bcx = (minx + maxx) / 2, bcy = (miny + maxy) / 2;
+    // gradient line spans the blob along the axis; 0% at the compressed side
+    var half = (Math.abs(nx) * bw + Math.abs(ny) * bh) / 2;
+    F.grad.setAttribute("x1", (bcx + nx * half).toFixed(1)); F.grad.setAttribute("y1", (bcy + ny * half).toFixed(1));
+    F.grad.setAttribute("x2", (bcx - nx * half).toFixed(1)); F.grad.setAttribute("y2", (bcy - ny * half).toFixed(1));
+    var pal = todPalette(JG, F.base);
+    var st = FX.gradient.map(function (g, j) { return { at: g.at, color: JG.mixColor(pal.restBase, pal.stops[j], e) }; });
+    for (i = 0; i < st.length; i++) F.stops[i].setAttribute("stop-color", st[i].color);
+    // rest colour of the blob itself follows the phase (day = today's blue)
+    if (pal.restBase !== F.restSet) { F.restSet = pal.restBase; var tint = pal.restBase.replace(/\s/g, "") !== F.base.replace(/\s/g, ""); F.tinting = tint; J.path.style.fill = tint ? pal.restBase : ""; }
+    applyTeacherRim(pal);
+
+    // sheen along the top edge, stretched along the squish axis
+    var SH = FX.sheen, sw = bw * (SH.widthMin + (SH.widthMax - SH.widthMin) * e) / 2, sh = bh * SH.height / 2;
+    var stretch = 1 + SH.stretch * e, horiz = Math.abs(nx) > Math.abs(ny);
+    F.sheen.setAttribute("cx", bcx.toFixed(1)); F.sheen.setAttribute("cy", (miny + sh * .55).toFixed(1));
+    F.sheen.setAttribute("rx", (sw * (horiz ? stretch : 1)).toFixed(1)); F.sheen.setAttribute("ry", (sh * (horiz ? 1 : stretch)).toFixed(1));
+    F.sheen.setAttribute("opacity", (SH.opacity * e).toFixed(3));
+
+    // inner glow inset on the compressed side
+    var IG = FX.innerGlow, gr = Math.max(bw, bh) * 0.42;
+    F.glow.setAttribute("cx", (bcx + nx * (Math.abs(nx) * bw + Math.abs(ny) * bh) / 2 * .8).toFixed(1));
+    F.glow.setAttribute("cy", (bcy + ny * (Math.abs(nx) * bw + Math.abs(ny) * bh) / 2 * .8).toFixed(1));
+    F.glow.setAttribute("rx", gr.toFixed(1)); F.glow.setAttribute("ry", (gr * .8).toFixed(1));
+    F.glow.setAttribute("opacity", (IG.opacity * e).toFixed(3));
+
+    // bubbles: fixed random spots in the blob's box; ~compressedBias of them sit in the compressed half.
+    // They rise slowly and wrap (6-10 s loops, staggered). Static when reduced motion.
+    var B = FX.bubbles, drift = B.drift && !reduce;
+    for (i = 0; i < F.bubbles.length; i++) {
+      var bb = F.bubbles[i];
+      var along = bb.u < B.compressedBias ? 0.5 + 0.5 * bb.v : 0.5 * bb.v; // 0 = far side, 1 = compressed side
+      var across = (bb.ph * 2 - 1) * 0.8;
+      var tx0 = -ny, ty0 = nx; // perpendicular to the squish axis
+      var ax = bcx + nx * (along * 2 - 1) * half * 0.85 + tx0 * across * (Math.abs(tx0) * bw + Math.abs(ty0) * bh) / 2 * 0.8;
+      var ay = bcy + ny * (along * 2 - 1) * half * 0.85 + ty0 * across * (Math.abs(tx0) * bw + Math.abs(ty0) * bh) / 2 * 0.8;
+      var tph = drift ? ((F.t / bb.per) + bb.ph) % 1 : 0;
+      var span = bh * B.rise;
+      ay -= tph * span;
+      if (ay < miny + 1) ay += span;
+      bb.el.setAttribute("transform", "translate(" + ax.toFixed(1) + " " + ay.toFixed(1) + ")");
+    }
+    F.bub.setAttribute("opacity", (B.opacity * eb * (1 - pal.night)).toFixed(3));
+    // night: bubbles become tiny star points, twinkling slowly in opacity
+    var nw = pal.night * eb;
+    F.starG.setAttribute("opacity", nw.toFixed(3));
+    if (nw > 0.003) {
+      var STc = JG.TOD.stars;
+      for (i = 0; i < F.stars.length; i++) {
+        var sr = F.stars[i], tw = reduce ? 1 : 1 - STc.twinkleDepth * (0.5 + 0.5 * Math.sin(F.t * 6.283 / STc.twinkleSec + sr.ph));
+        sr.el.setAttribute("cx", (minx + (0.06 + 0.88 * sr.u) * bw).toFixed(1));
+        sr.el.setAttribute("cy", (miny + (0.12 + 0.76 * sr.v) * bh).toFixed(1));
+        sr.el.setAttribute("opacity", tw.toFixed(2));
+      }
+    }
+    if (F.grain) {
+      F.grain.setAttribute("x", minx.toFixed(1)); F.grain.setAttribute("y", miny.toFixed(1));
+      F.grain.setAttribute("width", bw.toFixed(1)); F.grain.setAttribute("height", bh.toFixed(1));
+      F.grain.setAttribute("opacity", (FX.grain.opacity * e).toFixed(3));
+    }
+    // label
+    var boost = 0; Object.keys(JG.TOD.labelShadowBoost).forEach(function (n) { boost += JG.TOD.labelShadowBoost[n] * (pal.weights[n] || 0); });
+    var ts = e > 0.001 ? FX.label.shadow.replace(/ALPHA/g, Math.min(0.9, (FX.label.alpha + boost) * e).toFixed(3)) : "";
+    if (ts !== F.last) { F.last = ts; btn.style.textShadow = ts; }
   }
 
   /* ---------------- state hooks ---------------- */

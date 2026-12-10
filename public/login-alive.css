@@ -61,6 +61,16 @@ body.la-on #login, body.la-on #teacherLogin, body.la-on #teacherSignup { positio
 }
 .la-card .login-buttons button:hover { background: var(--accent-hover) !important; }
 
+/* jelly primary button (login-jelly.js + login-alive.js): the blue fill is an SVG blob that bends around the
+   stationary inputs and links, so the button's own fill and shadow move onto it. Only the blob takes clicks. */
+.la-card .login-buttons button.la-jelly,
+.la-card .login-buttons button.la-jelly:hover { background: transparent !important; box-shadow: none !important; pointer-events: none; position: relative; }
+.la-jelly-svg { position: absolute; left: 50%; top: 50%; width: 1px; height: 1px; overflow: visible; z-index: -1; pointer-events: none; filter: drop-shadow(0 6px 9px color-mix(in srgb, var(--accent) 35%, transparent)); }
+.la-jelly-svg .la-jelly-base { fill: var(--accent); pointer-events: auto; cursor: pointer; }
+.la-jelly-svg .la-jelly-fx { pointer-events: none; }
+.la-card .login-buttons button.la-jelly:disabled .la-jelly-svg .la-jelly-base { pointer-events: none; cursor: default; }
+button.is-busy > .la-jelly-svg { visibility: visible; }
+
 /* ----- mascot rig ----- */
 .la-logo { position: relative; display: inline-block; width: 150px; height: 150px; margin: -12px 0 -8px; }
 .la-logo > img.la-src { position: absolute; inset: 0; width: 100% !important; height: 100% !important; max-width: none !important; animation: none !important; }
@@ -187,6 +197,9 @@ body.la-on #la-sky, body.la-sendoff #la-sky { display: block; }
 .la-card a.login-link.la-pill:hover { opacity: 1; background: rgba(255, 255, 255, .6); transform: translateY(-1px); }
 [data-theme="dark"] .la-card a.login-link.la-pill { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.14); box-shadow: none; }
 .la-card .login-note { font-size: 12.5px; opacity: .7; margin-top: 10px; }
+/* time-of-day rim (Leo): the frosted rim picks up the phase's 22% stop at 30% opacity */
+.la-card a.login-link.la-pill { border-color: var(--la-tod-rim, rgba(255, 255, 255, .55)); }
+[data-theme="dark"] .la-card a.login-link.la-pill { border-color: var(--la-tod-rim, rgba(255,255,255,.14)); }
 @media (prefers-reduced-motion: reduce) { .la-card a.login-link.la-pill { transition: none; } }
 
 /* Full-bleed sky behind the iOS status bar and toolbar */
