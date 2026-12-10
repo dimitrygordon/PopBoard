@@ -111,3 +111,44 @@ export function promptStep({ stage, run }) {
   if (stage === "running") return run.open ? { id: "watch", text: "Watch the front", target: "front" } : { id: "valve", text: "Twist the valve to open", target: "valve" };
   return null;
 }
+
+// ---- on-screen valve (desktop and phone): the same handle, turned with a mouse or finger ----
+// All of these are pure so the mapping and the sync rules can be tested in node.
+/** Handle fraction (0..1) the valve should show for the current flow state. This is the one source of truth when nobody is
+ *  holding the handle: it is derived from run.open and the inflow rate Q, so the panel button, the slider, a replay and the
+ *  handle can never disagree. Shut = 0. Open = Q / 0.25 L/s, kept inside the live part of the swing (0.2 .. 1). */
+export function flowToFrac(Q, open) {
+  if (!open) return 0;
+  return clamp(Q / VALVE_QMAX, VALVE_DEAD, 1);
+}
+/** A drag moved the handle to this fraction. Returns the valve state it asks for: open or shut, and the inflow rate.
+ *  The rate follows the handle (rounded to 0.01 L/s like the slider). A slider set above 0.25 L/s is kept while the handle
+ *  sits at its stop, because the stop cannot show more than 0.25. Inside the dead zone the rate is left as it was. */
+export function dragToValve(frac, Q) {
+  const f = valveToFlow(frac);
+  if (!f.open) return { open: false, Q };
+  if (clamp(frac, 0, 1) >= 1 && Q > VALVE_QMAX) return { open: true, Q };
+  return { open: true, Q: +f.Q.toFixed(2) };
+}
+/** The valve cannot be turned before a prediction is placed, or when the reservoir is empty. */
+export const valveLocked = (stage, empty) => stage === "predict" || !!empty;
+
+/** Where a ray meets a plane (arrays of 3 numbers). null when the ray is parallel to it or the plane is behind the ray. */
+export function rayPlaneHit(origin, dir, point, normal) {
+  const dn = dir[0] * normal[0] + dir[1] * normal[1] + dir[2] * normal[2];
+  if (Math.abs(dn) < 1e-6) return null;
+  const t = ((point[0] - origin[0]) * normal[0] + (point[1] - origin[1]) * normal[1] + (point[2] - origin[2]) * normal[2]) / dn;
+  if (t < 0) return null;
+  return [origin[0] + dir[0] * t, origin[1] + dir[1] * t, origin[2] + dir[2] * t];
+}
+/** Distance in pixels from a point to the segment a-b (the handle's arm on screen). */
+export function distToSegment2D(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+  const t = l2 > 0 ? clamp(((px - ax) * dx + (py - ay) * dy) / l2, 0, 1) : 0;
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+/** Screen hit test for the handle: near the arm, or a little further out around the knob. A finger gets a bigger zone. */
+export function handleHit(px, py, pivot, knob, touch) {
+  const r = touch ? 30 : 16;
+  return distToSegment2D(px, py, pivot[0], pivot[1], knob[0], knob[1]) <= r || Math.hypot(px - knob[0], py - knob[1]) <= r + 8;
+}

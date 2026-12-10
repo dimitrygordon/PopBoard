@@ -5,7 +5,7 @@
 // y by sqrt(f)), so the apparatus stays on the table. The model itself never changes.
 import * as THREE from "../vendor/three/three.module.min.js";
 import { mergeGeometries } from "../vendor/three/BufferGeometryUtils.js";
-import { TANK, RESERVOIR_L, PORT_X, PORT_Y, sampleProfile } from "./mft-model.js?v=20261208b";
+import { TANK, RESERVOIR_L, PORT_X, PORT_Y, sampleProfile } from "./mft-model.js?v=20261209a";
 
 export const TABLE_Y = 0.78;
 export const FLOOR_Y = TABLE_Y + 0.02;          // inside floor of the tank
@@ -170,6 +170,10 @@ export function createApparatus() {
   const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.02, 16), std(0x2a3038)); hub.rotation.x = Math.PI / 2; handle.add(hub);
   root.add(handle);
   const handleMat = arm.material;
+  // affordance ring around the knob, shown on screen versions until the handle has been used (never in a headset)
+  const halo = new THREE.Mesh(new THREE.RingGeometry(0.036, 0.045, 40), new THREE.MeshBasicMaterial({ color: 0xffc21a, transparent: true, opacity: 0.95, depthTest: false }));
+  halo.position.x = VALVE.arm; halo.position.z = 0.01; halo.renderOrder = 55; halo.visible = false; handle.add(halo);
+  let haloOn = false;
 
   // feed pipe: reservoir, valve, down to the mid-depth port, then in through the left wall
   const stripe = stripeTexture(); stripe.repeat.set(30, 1);
@@ -302,6 +306,7 @@ export function createApparatus() {
     // valve handle: closed = pointing right, fully open = pointing down along the pipe
     const frac = valveFrac == null ? (flowing ? 1 : 0) : valveFrac;
     handle.rotation.z = -frac * Math.PI / 2;
+    if (haloOn) { const k = 1 + 0.22 * (0.5 + 0.5 * Math.sin(tsec * 4.2)); halo.scale.set(k, k, 1); }
     handleMat.color.setHex(frac > 0.02 ? 0x2e9b5e : 0xd33a2c); knob.material.color.copy(handleMat.color);
 
     // spill and bucket: colour by what is spilling
@@ -347,6 +352,7 @@ export function createApparatus() {
   const tankBox = () => ({ cx: 0, cy: twY(H / 2), w: sx * L, h: sy * H });
   /** Light up the valve handle while a hand or controller is close enough to take hold of it. */
   function setValveHot(on) { const c = on ? 0x7a5a00 : 0x000000; handleMat.emissive.setHex(c); knob.material.emissive.setHex(c); }
+  function setValveHint(on) { haloOn = on; halo.visible = on; }
   layout();
-  return { root, fluid, labels: labelGroup, exagLabel, setMode, setExag, update, setPrediction, setHover, toTank, tankPoint, valvePoints, tankBox, setValveHot, BUCKET_L, RES, VALVE, get exag() { return exag; } };
+  return { root, fluid, labels: labelGroup, exagLabel, setMode, setExag, update, setPrediction, setHover, toTank, tankPoint, valvePoints, tankBox, setValveHot, setValveHint, BUCKET_L, RES, VALVE, get exag() { return exag; } };
 }

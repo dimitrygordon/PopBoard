@@ -25,6 +25,7 @@ button:focus-visible, canvas:focus-visible, input:focus-visible { outline: 3px s
   max-width: min(640px, calc(100% - 24px)); padding: 8px 14px; border-radius: calc(var(--r-12, 12px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; background: var(--mf-chip); border: 1px solid var(--mf-border); font-weight: 650; text-align: center; }
 .banner:empty { display: none; }
 .banner.good { border-color: #2e8b57; }
+.banner.nudge { border-color: #d49b00; background: #fff3c4; }
 .banner.miss { border-color: var(--mf-warm); }
 
 .controls { position: fixed; z-index: 5; right: 12px; top: calc(max(8px, env(safe-area-inset-top)) + 56px); width: 330px; max-height: calc(100% - 80px); overflow: auto;
@@ -57,6 +58,10 @@ input[type="range"] { width: 100%; accent-color: var(--mf-accent); margin: 0; }
 .about-title { font-weight: 800; font-size: 1.15rem; margin: 0 0 6px; }
 .about .small { color: var(--mf-dim); font-size: 0.9rem; }
 
+#scene { cursor: default; }
+.valve-hint { position: fixed; z-index: 4; margin: 0; padding: 4px 10px; border-radius: calc(var(--r-10, 10px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; background: #fff3c4; border: 1px solid #d49b00; font-size: 0.86rem; font-weight: 700; white-space: nowrap; pointer-events: none; }
+.valve-hint::before { content: ""; position: absolute; left: -7px; top: 50%; margin-top: -6px; border: 6px solid transparent; border-right-color: #d49b00; border-left: 0; }
+body.rec .valve-hint { display: none !important; }
 body.rec .hud, body.rec .controls { display: none !important; }
 body.rec .banner { top: max(14px, env(safe-area-inset-top)); left: auto; right: 16px; transform: none; max-width: min(560px, 46%); }
 body.rec .caps { width: min(620px, calc(100% - 28px)); }
@@ -64,6 +69,7 @@ body.rec .caps { bottom: 12px; }
 body.nocap .banner, body.nocap .caps { display: none !important; }
 
 @media (max-width: 760px) {
+  .controls .banner { position: static; transform: none; max-width: none; margin: 0 0 2px; font-size: 0.9rem; }
   .hud #viewBtn, .hud #recBtn { display: none; }
   .controls { left: 8px; right: 8px; top: auto; bottom: max(8px, env(safe-area-inset-bottom)); width: auto; max-height: 72%; padding: 10px 12px; gap: 4px; }
   .btns { grid-template-columns: 1.4fr 1fr 1fr 0.7fr; }
