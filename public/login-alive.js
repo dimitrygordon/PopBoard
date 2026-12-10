@@ -517,7 +517,7 @@
     }
     // label
     var boost = 0; Object.keys(JG.TOD.labelShadowBoost).forEach(function (n) { boost += JG.TOD.labelShadowBoost[n] * (pal.weights[n] || 0); });
-    var ts = e > 0.001 ? FX.label.shadow.replace("ALPHA", Math.min(0.9, (FX.label.alpha + boost) * e).toFixed(3)) : "";
+    var ts = e > 0.001 ? FX.label.shadow.replace(/ALPHA/g, Math.min(0.9, (FX.label.alpha + boost) * e).toFixed(3)) : "";
     if (ts !== F.last) { F.last = ts; btn.style.textShadow = ts; }
   }
 
