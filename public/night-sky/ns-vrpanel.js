@@ -3,8 +3,8 @@
 // drawTime/drawSky with hit rects matching his layout; Time page 2, Sky page 2 ("Display"), Place and Help are built
 // from his primitives (surface, squircle, text, icon) with the same sizes: 56 px minimum text, 112-128 px targets.
 import { THEME, squircle, surface, panelBackground, tabs, drawTime, drawSky, text, icon, iconAlpha, labelColor } from "./ui/ns-ui-look.js";
-import { PLACES } from "./ns-state.js";
-import { fmtLocal } from "./ns-ui.js";
+import { PLACES } from "./ns-state.js?v=20261211a";
+import { fmtLocal } from "./ns-ui.js?v=20261211a";
 
 export const PANEL_PX = 1024, PANEL_M = 0.8;
 const ICONS = ["art", "brightness", "close", "grid", "ground", "help-off", "lines", "lock", "names", "now", "pause", "planets", "play", "reset", "reverse", "speed",
@@ -86,11 +86,15 @@ export class VRPanel {
     panelBackground(g); tabs(g, this.icons, TAB_IDS.indexOf(this.tab), hoverTab); tabHits();
     let y = 196;
     let gapY = 8;
-    const row = (iconName, items, locked, h = 112) => {
+    const row = (iconName, items, locked, h = 112, fit = false) => {
       let x = 40;
       if (iconName) { icon(g, this.icons[iconName], 82, y + h / 2, 64, locked ? 0.4 : 0.9); x = 124; }
-      const free = 984 - x, gap = 12, w = (free - gap * (items.length - 1)) / items.length;
-      items.forEach((it) => {
+      const free = 984 - x, gap = 12, w0 = (free - gap * (items.length - 1)) / items.length;
+      // fit: widths follow the label widths (equal padding), for a crowded row whose labels are not the same length
+      g.font = THEME.type.label;
+      const tw = fit ? items.map((it) => g.measureText(it.text).width) : null, pad = fit ? (free - gap * (items.length - 1) - tw.reduce((a, c) => a + c, 0)) / items.length : 0;
+      items.forEach((it, n) => {
+        const w = fit ? tw[n] + pad : w0;
         const itemLocked = !!(locked || it.locked);
         const s = itemLocked ? "locked" : S(it.id, it.on, false);
         g.save();
@@ -119,7 +123,7 @@ export class VRPanel {
       this.pageDots(g, 2, 1, 960, 262); this.backArrow(g, hit);
     } else if (this.tab === "sky") { // page 2: Display. 7 rows of 112 px (Leo's row height) fit 176..996 with 6 px gaps
       y = 176; gapY = 6;
-      row("star-names", [{ id: "starnames", text: "Star names", on: st.starnames, action: { type: "toggle", key: "starnames" } }, { id: "polaris", text: "Polaris", on: st.hl === "polaris", action: { type: "set", key: "hl", value: st.hl === "polaris" ? "" : "polaris" } }], lockS);
+      row("star-names", [{ id: "starnames", text: "Star names", on: st.starnames, action: { type: "toggle", key: "starnames" } }, { id: "polaris", text: "Polaris", on: st.hl === "polaris", action: { type: "set", key: "hl", value: st.hl === "polaris" ? "" : "polaris" } }, { id: "milkyway", text: "Milky Way", on: st.milkyway, action: { type: "toggle", key: "milkyway" } }], lockS, 112, true);
       row("grid", [["altaz", "Alt/Az"], ["eq", "RA/Dec"], ["ecl", "Ecliptic"]].map(([k, t]) => ({ id: "g-" + k, text: t, on: st.grid.includes(k), action: { type: "toggleGrid", grid: k } })), lockS);
       const passLock = !!info.seeRoom;
       row("planets", [{ id: "planets", text: "Planets, Moon", on: st.planets, action: { type: "toggle", key: "planets" } }, { id: "sky-real", text: "Daylight", on: st.sky === "real", action: { type: "set", key: "sky", value: st.sky === "real" ? "night" : "real" }, locked: passLock }], lockS);
