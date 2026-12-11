@@ -1,0 +1,2009 @@
+{
+  "module": "PopBoard Planet Forge",
+  "style": "Colorful Space-Age Bitmap (spec section 15)",
+  "render_notes": [
+    "All sprites are native 1x; scale by whole numbers only with image-rendering: pixelated",
+    "Transparent PNGs with hard alpha (0 or 255); planet sprites are 80x80 with centre (40,40); ring, orbit and altitude layers are 160x96 with centre (80,48)",
+    "Draw order: backdrop > host star > ring back > orbit tracks > planet > ring front > moons > altitude overlay",
+    "Pulsar (neutron star), 40x40, 3 stepped lighthouse frames: 1 beam tilted off-axis, 2 beam swings toward the viewer with a bright flash (the pulse), 3 beam rotated past to the other side. Loop 1>2>3>2 at about 6 fps; reduced motion shows frame 1. Many neutron stars never point a beam at Earth. Not a jet: jets belong to accreting systems and black holes",
+    "Brown dwarf is SUBSTELLAR (a failed star), not a stellar remnant. Jupiter-sized. White dwarf is a stellar remnant, Earth-sized, hard-edged, no halo",
+    "Black hole: accreting sprite (black_hole.png, disk colors artistic, real star-mass disks peak in X-rays) and isolated sprite (black_hole_isolated.png, no disk). Shadow radius 2.6 r_s = 16 px, photon ring 1 px, disk inner edge about 3 r_s, jets start outside the shadow",
+    "Host stars are main-sequence stars; label the picker 'main-sequence star'. Tints locked by Tesla",
+    "Sparkle twinkle: swap glyph_sparkle_11_frame1/frame2",
+    "Texture index masks: gray = 20 + 26 x index; 0..4 = style ramp shade, 5+ = accent slots"
+  ],
+  "sample_world_card_values": {
+    "M_kg": 1.19e+25,
+    "R_m": 7020000.0,
+    "g_m_s2": 16.117,
+    "g_over_Earth": 1.641,
+    "rho_kg_m3": 8212.0,
+    "constants": "G 6.6743e-11, M_earth 5.9722e24 kg, R_earth 6.371e6 m, surface g 9.820 (Tesla locked)",
+    "classifier": "Me = 1.99, rho_c = rho / Me^0.19 = 7.20 > 7.0 so IRON-RICH PLANET (locked label), a close call with ROCKY (cut at 7.0) and under the iron ceiling 13.5 g/cm^3. Locked label replaces 'Iron-rich super-Earth'",
+    "note": "checked against Tesla's science doc 2026-12-11"
+  },
+  "assets": [
+    {
+      "path": "sprites/planets/planet_rocky.png",
+      "w": 80,
+      "h": 80,
+      "purpose": "rocky planet body, G-star rim, #FF9F7A halo",
+      "category": "planets"
+    },
+    {
+      "path": "sprites/planets/planet_gaseous.png",
+      "w": 80,
+      "h": 80,
+      "purpose": "gaseous planet body, G-star rim, #C77DFF halo",
+      "category": "planets"
+    },
+    {
+      "path": "sprites/planets/planet_icy.png",
+      "w": 80,
+      "h": 80,
+      "purpose": "icy planet body, G-star rim, #9FF0FF halo",
+      "category": "planets"
+    },
+    {
+      "path": "sprites/planets/planet_oceanic.png",
+      "w": 80,
+      "h": 80,
+      "purpose": "oceanic planet body, G-star rim, #5FC8FF halo",
+      "category": "planets"
+    },
+    {
+      "path": "sprites/planets/planet_volcanic.png",
+      "w": 80,
+      "h": 80,
+      "purpose": "volcanic planet body, G-star rim, #FF7A2A halo",
+      "category": "planets"
+    },
+    {
+      "path": "sprites/planets/planet_mixed.png",
+      "w": 80,
+      "h": 80,
+      "purpose": "mixed planet body, G-star rim, #7CF0C0 halo",
+      "category": "planets"
+    },
+    {
+      "path": "sprites/planets/planet_rocky_rim_O.png",
+      "w": 80,
+      "h": 80,
+      "purpose": "violet rocky planet lit by O star, 2 px rim (rim tint comparison)",
+      "category": "planets"
+    },
+    {
+      "path": "sprites/planets/planet_rocky_rim_G.png",
+      "w": 80,
+      "h": 80,
+      "purpose": "violet rocky planet lit by G star, 2 px rim (rim tint comparison)",
+      "category": "planets"
+    },
+    {
+      "path": "sprites/planets/planet_rocky_rim_M.png",
+      "w": 80,
+      "h": 80,
+      "purpose": "violet rocky planet lit by M star, 2 px rim (rim tint comparison)",
+      "category": "planets"
+    },
+    {
+      "path": "sprites/planets/ring_faint_back.png",
+      "w": 160,
+      "h": 96,
+      "purpose": "faint ring back half; centre aligns with planet centre at (80,48)",
+      "category": "planets"
+    },
+    {
+      "path": "sprites/planets/ring_faint_front.png",
+      "w": 160,
+      "h": 96,
+      "purpose": "faint ring front half; centre aligns with planet centre at (80,48)",
+      "category": "planets"
+    },
+    {
+      "path": "sprites/planets/ring_saturn_back.png",
+      "w": 160,
+      "h": 96,
+      "purpose": "saturn ring back half; centre aligns with planet centre at (80,48)",
+      "category": "planets"
+    },
+    {
+      "path": "sprites/planets/ring_saturn_front.png",
+      "w": 160,
+      "h": 96,
+      "purpose": "saturn ring front half; centre aligns with planet centre at (80,48)",
+      "category": "planets"
+    },
+    {
+      "path": "sprites/planets/ring_tilted_back.png",
+      "w": 160,
+      "h": 96,
+      "purpose": "tilted ring back half; centre aligns with planet centre at (80,48)",
+      "category": "planets"
+    },
+    {
+      "path": "sprites/planets/ring_tilted_front.png",
+      "w": 160,
+      "h": 96,
+      "purpose": "tilted ring front half; centre aligns with planet centre at (80,48)",
+      "category": "planets"
+    },
+    {
+      "path": "sprites/planets/moon_3px.png",
+      "w": 7,
+      "h": 7,
+      "purpose": "moon, 3 px diameter",
+      "category": "planets"
+    },
+    {
+      "path": "sprites/planets/moon_5px.png",
+      "w": 9,
+      "h": 9,
+      "purpose": "moon, 5 px diameter",
+      "category": "planets"
+    },
+    {
+      "path": "sprites/planets/moon_7px.png",
+      "w": 11,
+      "h": 11,
+      "purpose": "moon, 7 px diameter",
+      "category": "planets"
+    },
+    {
+      "path": "sprites/planets/moon_9px.png",
+      "w": 13,
+      "h": 13,
+      "purpose": "moon, 9 px diameter",
+      "category": "planets"
+    },
+    {
+      "path": "sprites/planets/moon_orbit_tracks.png",
+      "w": 160,
+      "h": 96,
+      "purpose": "dotted 1 px moon orbit tracks",
+      "category": "planets"
+    },
+    {
+      "path": "sprites/planets/altitude_overlay.png",
+      "w": 160,
+      "h": 96,
+      "purpose": "altitude mode overlay: R line, h line, craft marker, dotted orbit",
+      "category": "planets"
+    },
+    {
+      "path": "sprites/planets/textures/tex_rocky.png",
+      "w": 64,
+      "h": 64,
+      "purpose": "seamless rocky surface texture",
+      "category": "planets"
+    },
+    {
+      "path": "sprites/planets/textures/tex_rocky_index_mask.png",
+      "w": 64,
+      "h": 64,
+      "purpose": "rocky shade index mask (gray level = ramp index) for palette swaps",
+      "category": "planets"
+    },
+    {
+      "path": "sprites/planets/textures/tex_gaseous.png",
+      "w": 64,
+      "h": 64,
+      "purpose": "seamless gaseous surface texture",
+      "category": "planets"
+    },
+    {
+      "path": "sprites/planets/textures/tex_gaseous_index_mask.png",
+      "w": 64,
+      "h": 64,
+      "purpose": "gaseous shade index mask (gray level = ramp index) for palette swaps",
+      "category": "planets"
+    },
+    {
+      "path": "sprites/planets/textures/tex_icy.png",
+      "w": 64,
+      "h": 64,
+      "purpose": "seamless icy surface texture",
+      "category": "planets"
+    },
+    {
+      "path": "sprites/planets/textures/tex_icy_index_mask.png",
+      "w": 64,
+      "h": 64,
+      "purpose": "icy shade index mask (gray level = ramp index) for palette swaps",
+      "category": "planets"
+    },
+    {
+      "path": "sprites/planets/textures/tex_oceanic.png",
+      "w": 64,
+      "h": 64,
+      "purpose": "seamless oceanic surface texture",
+      "category": "planets"
+    },
+    {
+      "path": "sprites/planets/textures/tex_oceanic_index_mask.png",
+      "w": 64,
+      "h": 64,
+      "purpose": "oceanic shade index mask (gray level = ramp index) for palette swaps",
+      "category": "planets"
+    },
+    {
+      "path": "sprites/planets/textures/tex_volcanic.png",
+      "w": 64,
+      "h": 64,
+      "purpose": "seamless volcanic surface texture",
+      "category": "planets"
+    },
+    {
+      "path": "sprites/planets/textures/tex_volcanic_index_mask.png",
+      "w": 64,
+      "h": 64,
+      "purpose": "volcanic shade index mask (gray level = ramp index) for palette swaps",
+      "category": "planets"
+    },
+    {
+      "path": "sprites/planets/textures/tex_mixed.png",
+      "w": 64,
+      "h": 64,
+      "purpose": "seamless mixed surface texture",
+      "category": "planets"
+    },
+    {
+      "path": "sprites/planets/textures/tex_mixed_index_mask.png",
+      "w": 64,
+      "h": 64,
+      "purpose": "mixed shade index mask (gray level = ramp index) for palette swaps",
+      "category": "planets"
+    },
+    {
+      "path": "sprites/remnants/star_O.png",
+      "w": 96,
+      "h": 96,
+      "purpose": "main-sequence O-class host star, tint #9BB0FF, disc r=18 px (log size feel: r = 6 x rel_diameter^0.45), dithered corona, 4-point spikes; centre (48,48)",
+      "category": "remnants"
+    },
+    {
+      "path": "sprites/remnants/star_B.png",
+      "w": 96,
+      "h": 96,
+      "purpose": "main-sequence B-class host star, tint #AABFFF, disc r=12 px (log size feel: r = 6 x rel_diameter^0.45), dithered corona, 4-point spikes; centre (48,48)",
+      "category": "remnants"
+    },
+    {
+      "path": "sprites/remnants/star_A.png",
+      "w": 96,
+      "h": 96,
+      "purpose": "main-sequence A-class host star, tint #CAD7FF, disc r=8 px (log size feel: r = 6 x rel_diameter^0.45), dithered corona, 4-point spikes; centre (48,48)",
+      "category": "remnants"
+    },
+    {
+      "path": "sprites/remnants/star_F.png",
+      "w": 96,
+      "h": 96,
+      "purpose": "main-sequence F-class host star, tint #F8F7FF, disc r=7 px (log size feel: r = 6 x rel_diameter^0.45), dithered corona, 4-point spikes; centre (48,48)",
+      "category": "remnants"
+    },
+    {
+      "path": "sprites/remnants/star_G.png",
+      "w": 96,
+      "h": 96,
+      "purpose": "main-sequence G-class host star, tint #FFF4EA, disc r=6 px (log size feel: r = 6 x rel_diameter^0.45), dithered corona, 4-point spikes; centre (48,48)",
+      "category": "remnants"
+    },
+    {
+      "path": "sprites/remnants/star_K.png",
+      "w": 96,
+      "h": 96,
+      "purpose": "main-sequence K-class host star, tint #FFD2A1, disc r=5 px (log size feel: r = 6 x rel_diameter^0.45), dithered corona, 4-point spikes; centre (48,48)",
+      "category": "remnants"
+    },
+    {
+      "path": "sprites/remnants/star_M.png",
+      "w": 96,
+      "h": 96,
+      "purpose": "main-sequence M-class host star, tint #FFCC6F, disc r=4 px (log size feel: r = 6 x rel_diameter^0.45), dithered corona, 4-point spikes; centre (48,48)",
+      "category": "remnants"
+    },
+    {
+      "path": "sprites/remnants/main_sequence_star.png",
+      "w": 128,
+      "h": 128,
+      "purpose": "classifier result 'Star' (main-sequence): bright core, dithered corona, spikes; larger than the brown dwarf",
+      "category": "remnants"
+    },
+    {
+      "path": "sprites/remnants/brown_dwarf.png",
+      "w": 64,
+      "h": 64,
+      "purpose": "classifier result: brown dwarf, SUBSTELLAR (not a remnant), Jupiter-sized (r=26, same width as the gas giant sprite), dim red-brown, faint glow",
+      "category": "remnants"
+    },
+    {
+      "path": "sprites/remnants/white_dwarf.png",
+      "w": 32,
+      "h": 32,
+      "purpose": "classifier result: white dwarf (stellar remnant), small hard-edged Earth-sized disc, no halo; blue-white while young, cools with age, faint overall",
+      "category": "remnants"
+    },
+    {
+      "path": "sprites/remnants/black_hole.png",
+      "w": 192,
+      "h": 128,
+      "purpose": "classifier result: accreting black hole. Shadow 2.6 r_s, 1 px photon ring, narrow gap, disk inner edge 3 r_s, lensed arc, polar jets launched outside the shadow. Disk colors are artistic (real star-mass disks peak in X-rays)",
+      "category": "remnants"
+    },
+    {
+      "path": "sprites/remnants/black_hole_isolated.png",
+      "w": 192,
+      "h": 128,
+      "purpose": "classifier result: isolated black hole, truly black shadow with faint photon ring and lensed starfield, no disk (disk is optional)",
+      "category": "remnants"
+    },
+    {
+      "path": "sprites/remnants/backdrop_void_tile.png",
+      "w": 320,
+      "h": 180,
+      "purpose": "320x180 void backdrop, tiles horizontally; sparse stars and stippled galactic band",
+      "category": "remnants"
+    },
+    {
+      "path": "sprites/remnants/neutron_star_pulsar_1.png",
+      "w": 40,
+      "h": 40,
+      "purpose": "pulsar lighthouse frame 1 of 3: beam tilted off-axis, narrow, not pointing at us. Core is a 2x2 px dot, the smallest body sprite (about 24 km across, not to scale)",
+      "category": "remnants"
+    },
+    {
+      "path": "sprites/remnants/neutron_star_pulsar_2.png",
+      "w": 40,
+      "h": 40,
+      "purpose": "pulsar lighthouse frame 2 of 3: beam sweeps toward the viewer: short foreshortened beams plus a bright flash (the pulse). Core is a 2x2 px dot, the smallest body sprite (about 24 km across, not to scale)",
+      "category": "remnants"
+    },
+    {
+      "path": "sprites/remnants/neutron_star_pulsar_3.png",
+      "w": 40,
+      "h": 40,
+      "purpose": "pulsar lighthouse frame 3 of 3: beam rotated past to the other side. Core is a 2x2 px dot, the smallest body sprite (about 24 km across, not to scale)",
+      "category": "remnants"
+    },
+    {
+      "path": "sprites/icons/class_black_hole.png",
+      "w": 32,
+      "h": 32,
+      "purpose": "object class icon: BLACK HOLE",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/class_neutron_star.png",
+      "w": 32,
+      "h": 32,
+      "purpose": "object class icon: NEUTRON STAR",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/class_white_dwarf.png",
+      "w": 32,
+      "h": 32,
+      "purpose": "object class icon: WHITE DWARF",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/class_star_main_sequence.png",
+      "w": 32,
+      "h": 32,
+      "purpose": "object class icon: STAR (MAIN-SEQ)",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/class_brown_dwarf.png",
+      "w": 32,
+      "h": 32,
+      "purpose": "object class icon: BROWN DWARF (SUBSTELLAR)",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/class_too_dense.png",
+      "w": 32,
+      "h": 32,
+      "purpose": "object class icon: TOO DENSE",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/class_unphysical_fluff.png",
+      "w": 32,
+      "h": 32,
+      "purpose": "object class icon: FLUFF CLOUD",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/class_gas_giant.png",
+      "w": 32,
+      "h": 32,
+      "purpose": "object class icon: GAS GIANT",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/class_ice_giant.png",
+      "w": 32,
+      "h": 32,
+      "purpose": "object class icon: ICE GIANT",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/class_mini_neptune_water_world.png",
+      "w": 32,
+      "h": 32,
+      "purpose": "object class icon: MINI-NEPTUNE / WATER WORLD",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/class_icy_world.png",
+      "w": 32,
+      "h": 32,
+      "purpose": "object class icon: ICY WORLD",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/class_very_loose_ice_ball.png",
+      "w": 32,
+      "h": 32,
+      "purpose": "object class icon: VERY LOOSE ICE BALL",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/class_iron_rich_planet.png",
+      "w": 32,
+      "h": 32,
+      "purpose": "object class icon: IRON-RICH PLANET",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/class_rocky_planet.png",
+      "w": 32,
+      "h": 32,
+      "purpose": "object class icon: ROCKY PLANET",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/class_asteroid_comet_dwarf_planet.png",
+      "w": 32,
+      "h": 32,
+      "purpose": "object class icon: ASTEROID, COMET OR DWARF",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/star_badge_O.png",
+      "w": 32,
+      "h": 32,
+      "purpose": "O-class main-sequence spectral badge (tint #9BB0FF, log size feel)",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/star_badge_B.png",
+      "w": 32,
+      "h": 32,
+      "purpose": "B-class main-sequence spectral badge (tint #AABFFF, log size feel)",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/star_badge_A.png",
+      "w": 32,
+      "h": 32,
+      "purpose": "A-class main-sequence spectral badge (tint #CAD7FF, log size feel)",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/star_badge_F.png",
+      "w": 32,
+      "h": 32,
+      "purpose": "F-class main-sequence spectral badge (tint #F8F7FF, log size feel)",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/star_badge_G.png",
+      "w": 32,
+      "h": 32,
+      "purpose": "G-class main-sequence spectral badge (tint #FFF4EA, log size feel)",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/star_badge_K.png",
+      "w": 32,
+      "h": 32,
+      "purpose": "K-class main-sequence spectral badge (tint #FFD2A1, log size feel)",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/star_badge_M.png",
+      "w": 32,
+      "h": 32,
+      "purpose": "M-class main-sequence spectral badge (tint #FFCC6F, log size feel)",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/mode_free_build.png",
+      "w": 102,
+      "h": 14,
+      "purpose": "mode badge: FREE BUILD",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/mode_target_challenge.png",
+      "w": 150,
+      "h": 14,
+      "purpose": "mode badge: TARGET CHALLENGE",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/mode_altitude_mode.png",
+      "w": 126,
+      "h": 14,
+      "purpose": "mode badge: ALTITUDE MODE",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/mode_style_only.png",
+      "w": 102,
+      "h": 14,
+      "purpose": "mode badge: STYLE ONLY",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/stamp_target_hit.png",
+      "w": 108,
+      "h": 22,
+      "purpose": "World Card stamp: TARGET HIT",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/stamp_free_build.png",
+      "w": 108,
+      "h": 22,
+      "purpose": "World Card stamp: FREE BUILD",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/stamp_extreme_state.png",
+      "w": 132,
+      "h": 22,
+      "purpose": "World Card stamp: EXTREME STATE",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/glyph_chevron_right.png",
+      "w": 9,
+      "h": 9,
+      "purpose": "glyph: chevron right",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/glyph_chevron_left.png",
+      "w": 9,
+      "h": 9,
+      "purpose": "glyph: chevron left",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/glyph_chevron_down.png",
+      "w": 9,
+      "h": 9,
+      "purpose": "glyph: chevron down",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/glyph_chevron_up.png",
+      "w": 9,
+      "h": 9,
+      "purpose": "glyph: chevron up",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/glyph_sparkle_7.png",
+      "w": 7,
+      "h": 7,
+      "purpose": "glyph: sparkle 7",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/glyph_sparkle_11_frame1.png",
+      "w": 11,
+      "h": 11,
+      "purpose": "glyph: sparkle 11 frame1",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/glyph_sparkle_11_frame2.png",
+      "w": 11,
+      "h": 11,
+      "purpose": "glyph: sparkle 11 frame2",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/glyph_stepbar_6of8.png",
+      "w": 49,
+      "h": 9,
+      "purpose": "step-gradient pixel bar, 8 blocks, 6 lit (blocks are 5x7, 1 px gaps)",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/glyph_gravity_well.png",
+      "w": 57,
+      "h": 48,
+      "purpose": "gravity-well funnel mesh",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/glyph_spiral_galaxy.png",
+      "w": 32,
+      "h": 32,
+      "purpose": "pixel-staircased spiral galaxy",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/glyph_orbital_atom.png",
+      "w": 25,
+      "h": 25,
+      "purpose": "orbital / atom glyph",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/glyph_wireframe_globe.png",
+      "w": 25,
+      "h": 25,
+      "purpose": "wireframe globe glyph",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/glyph_ringed_planet.png",
+      "w": 33,
+      "h": 17,
+      "purpose": "wireframe ringed planet glyph",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/glyph_telemetry_tag.png",
+      "w": 170,
+      "h": 20,
+      "purpose": "telemetry micro-label sample (decorative only)",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/style_chip_rocky.png",
+      "w": 16,
+      "h": 16,
+      "purpose": "Style Your World chip: rocky",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/style_chip_gaseous.png",
+      "w": 16,
+      "h": 16,
+      "purpose": "Style Your World chip: gaseous",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/style_chip_icy.png",
+      "w": 16,
+      "h": 16,
+      "purpose": "Style Your World chip: icy",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/style_chip_oceanic.png",
+      "w": 16,
+      "h": 16,
+      "purpose": "Style Your World chip: oceanic",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/style_chip_volcanic.png",
+      "w": 16,
+      "h": 16,
+      "purpose": "Style Your World chip: volcanic",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/icons/style_chip_mixed.png",
+      "w": 16,
+      "h": 16,
+      "purpose": "Style Your World chip: mixed",
+      "category": "icons"
+    },
+    {
+      "path": "sprites/ui/card_frame_9slice.png",
+      "w": 24,
+      "h": 24,
+      "purpose": "World Card / panel frame, 9-slice with 8 px slices (hairline, dashed inner hairline, corner ticks, gold notch)",
+      "category": "ui"
+    },
+    {
+      "path": "sprites/ui/card_frame_195x300.png",
+      "w": 195,
+      "h": 300,
+      "purpose": "World Card frame at phone width (195 native = 390 px at 2x)",
+      "category": "ui"
+    },
+    {
+      "path": "sprites/ui/corner_tick.png",
+      "w": 5,
+      "h": 5,
+      "purpose": "pixel corner tick (rotate for other corners)",
+      "category": "ui"
+    },
+    {
+      "path": "sprites/ui/divider_dashed_64.png",
+      "w": 64,
+      "h": 1,
+      "purpose": "dashed 1 px hairline divider (repeat-x, period 4 px)",
+      "category": "ui"
+    },
+    {
+      "path": "sprites/ui/stepbar_blocks.png",
+      "w": 54,
+      "h": 9,
+      "purpose": "step-gradient palette: 8 lit block colors + 1 unlit block, each 5x7",
+      "category": "ui"
+    },
+    {
+      "path": "sprites/ui/density_bar_example.png",
+      "w": 97,
+      "h": 16,
+      "purpose": "log density step bar: lit blocks, reference ticks (water, rock, Earth, iron), gold value chevron",
+      "category": "ui"
+    },
+    {
+      "path": "sprites/ui/target_match_meter.png",
+      "w": 61,
+      "h": 9,
+      "purpose": "target-match meter, 10 blocks, 7 lit",
+      "category": "ui"
+    },
+    {
+      "path": "sprites/ui/slider_track_121.png",
+      "w": 121,
+      "h": 9,
+      "purpose": "pixel slider track with ticks (fill in gold up to thumb)",
+      "category": "ui"
+    },
+    {
+      "path": "sprites/ui/slider_thumb.png",
+      "w": 11,
+      "h": 15,
+      "purpose": "square pixel slider thumb",
+      "category": "ui"
+    },
+    {
+      "path": "sprites/ui/slider_thumb_focus.png",
+      "w": 11,
+      "h": 15,
+      "purpose": "slider thumb with visible 1 px cyan keyboard focus outline",
+      "category": "ui"
+    },
+    {
+      "path": "sprites/ui/typed_value_box.png",
+      "w": 40,
+      "h": 13,
+      "purpose": "typed-value box beside each slider, pixel caret",
+      "category": "ui"
+    },
+    {
+      "path": "sprites/ui/toggle_on.png",
+      "w": 19,
+      "h": 11,
+      "purpose": "pixel toggle, on",
+      "category": "ui"
+    },
+    {
+      "path": "sprites/ui/toggle_off.png",
+      "w": 19,
+      "h": 11,
+      "purpose": "pixel toggle, off",
+      "category": "ui"
+    },
+    {
+      "path": "sprites/ui/world_card_sample.png",
+      "w": 191,
+      "h": 546,
+      "purpose": "sample World Card at native 1x (2x = 390 px phone width): student name field (DESIGNER [ YOUR NAME ], placeholder only), COPY AS TEXT and EXPORT JPG buttons, print-ready tip",
+      "category": "ui"
+    },
+    {
+      "path": "sprites/icons/pathway_atmo_stripping_tail.png",
+      "w": 32,
+      "h": 32,
+      "category": "icons",
+      "purpose": "13.3 actively stripping badge, 32x32 compact pathway badge, transparent"
+    },
+    {
+      "path": "sprites/icons/pathway_comet_coma_tail.png",
+      "w": 32,
+      "h": 32,
+      "category": "icons",
+      "purpose": "13.4 A coma and tail badge, 32x32 compact pathway badge, transparent"
+    },
+    {
+      "path": "sprites/icons/pathway_ring_dusty_rocky.png",
+      "w": 32,
+      "h": 32,
+      "category": "icons",
+      "purpose": "13.4 B dusty or rocky ring badge, 32x32 compact pathway badge, transparent"
+    },
+    {
+      "path": "sprites/icons/pathway_tidal_lock.png",
+      "w": 32,
+      "h": 32,
+      "category": "icons",
+      "purpose": "13.4 C tidal lock badge (molten day, cold night), 32x32 compact pathway badge, transparent"
+    },
+    {
+      "path": "sprites/icons/pathway_hot_jupiter_outflow.png",
+      "w": 32,
+      "h": 32,
+      "category": "icons",
+      "purpose": "13.4 E hot Jupiter outflow badge, 32x32 compact pathway badge, transparent"
+    },
+    {
+      "path": "sprites/planets/ring_dusty_rocky_back.png",
+      "w": 240,
+      "h": 144,
+      "category": "planets",
+      "anchor": {
+        "cx": 120,
+        "cy": 72,
+        "r": 28
+      },
+      "purpose": "13.4 B dusty or rocky ring, back half, static (frame 1). Order: ring back > planet > ring front. 80x80 planet sprite at (80, 32)"
+    },
+    {
+      "path": "sprites/planets/ring_dusty_rocky_front.png",
+      "w": 240,
+      "h": 144,
+      "category": "planets",
+      "anchor": {
+        "cx": 120,
+        "cy": 72,
+        "r": 28
+      },
+      "purpose": "13.4 B dusty or rocky ring, front half, static (frame 1). Order: ring back > planet > ring front. 80x80 planet sprite at (80, 32)"
+    }
+  ],
+  "sheets": [
+    {
+      "path": "sheets/01_palette_sheet.png",
+      "scale": 3,
+      "native": [
+        480,
+        610
+      ]
+    },
+    {
+      "path": "sheets/02_icons_badges_sheet.png",
+      "scale": 3,
+      "native": [
+        600,
+        798
+      ]
+    },
+    {
+      "path": "sheets/03_planets_rings_sheet.png",
+      "scale": 3,
+      "native": [
+        528,
+        532
+      ]
+    },
+    {
+      "path": "sheets/04_stars_remnants_sheet.png",
+      "scale": 3,
+      "native": [
+        620,
+        898
+      ]
+    },
+    {
+      "path": "sheets/05_world_card_preview.png",
+      "scale": 4,
+      "native": [
+        207,
+        562
+      ]
+    },
+    {
+      "path": "sheets/05_world_card_phone_390px.png",
+      "scale": 2,
+      "native": [
+        195,
+        550
+      ]
+    },
+    {
+      "path": "sheets/05_world_card_grayscale_check.png",
+      "scale": 4,
+      "native": [
+        207,
+        562
+      ]
+    },
+    {
+      "path": "sheets/06_gifs_filmstrip_check.png",
+      "scale": 3,
+      "native": [
+        800,
+        1702
+      ]
+    },
+    {
+      "path": "sheets/07_section13_gifs_filmstrip.png",
+      "scale": 2,
+      "native": [
+        1060,
+        1974
+      ]
+    }
+  ],
+  "unused": [
+    "unused/explore_dither_density_2x2_4x4_8x8.png",
+    "unused/explore_black_hole_all_warm_no_cyan.png",
+    "unused/explore_rocky_magenta_preset_O_star.png"
+  ],
+  "gifs": {
+    "rules": [
+      "Stepped frames on the native pixel grid, Bayer dithering, nearest-neighbour scaling only, no blur",
+      "1x GIFs: shared palette, index 0 = transparent (except black_hole and world_card_hero, opaque on #050A14), disposal=2 on every frame, loop=0 (infinite)",
+      "preview/ GIFs are the same frames scaled by whole numbers onto #050A14, for showing off in chat",
+      "prefers-reduced-motion: show path_static_fallback (frame 1, native 1x) instead of the GIF",
+      "Use image-rendering: pixelated and display 1x GIFs at whole-number multiples"
+    ],
+    "items": [
+      {
+        "name": "planet_rocky",
+        "group": "planets",
+        "path_1x": "gifs/1x/planet_rocky.gif",
+        "path_preview": "gifs/preview/planet_rocky.gif",
+        "path_static_fallback": "gifs/static/planet_rocky.png",
+        "w": 80,
+        "h": 80,
+        "preview_w": 240,
+        "preview_h": 240,
+        "preview_scale": 3,
+        "frames": 16,
+        "frame_ms": 120,
+        "loop": 0,
+        "transparent": true,
+        "background": null,
+        "disposal": [
+          2
+        ],
+        "bytes_1x": 14724,
+        "bytes_preview": 60576,
+        "ghost_pixel_mismatches": 0,
+        "decoded_frames": 16,
+        "note": "rocky surface turns one full revolution in 16 steps; rim light, terminator, outline and halo stay anchored"
+      },
+      {
+        "name": "planet_gaseous",
+        "group": "planets",
+        "path_1x": "gifs/1x/planet_gaseous.gif",
+        "path_preview": "gifs/preview/planet_gaseous.gif",
+        "path_static_fallback": "gifs/static/planet_gaseous.png",
+        "w": 80,
+        "h": 80,
+        "preview_w": 240,
+        "preview_h": 240,
+        "preview_scale": 3,
+        "frames": 16,
+        "frame_ms": 120,
+        "loop": 0,
+        "transparent": true,
+        "background": null,
+        "disposal": [
+          2
+        ],
+        "bytes_1x": 18674,
+        "bytes_preview": 74096,
+        "ghost_pixel_mismatches": 0,
+        "decoded_frames": 16,
+        "note": "gaseous surface turns one full revolution in 16 steps; rim light, terminator, outline and halo stay anchored"
+      },
+      {
+        "name": "planet_icy",
+        "group": "planets",
+        "path_1x": "gifs/1x/planet_icy.gif",
+        "path_preview": "gifs/preview/planet_icy.gif",
+        "path_static_fallback": "gifs/static/planet_icy.png",
+        "w": 80,
+        "h": 80,
+        "preview_w": 240,
+        "preview_h": 240,
+        "preview_scale": 3,
+        "frames": 16,
+        "frame_ms": 120,
+        "loop": 0,
+        "transparent": true,
+        "background": null,
+        "disposal": [
+          2
+        ],
+        "bytes_1x": 16410,
+        "bytes_preview": 67796,
+        "ghost_pixel_mismatches": 0,
+        "decoded_frames": 16,
+        "note": "icy surface turns one full revolution in 16 steps; rim light, terminator, outline and halo stay anchored"
+      },
+      {
+        "name": "planet_oceanic",
+        "group": "planets",
+        "path_1x": "gifs/1x/planet_oceanic.gif",
+        "path_preview": "gifs/preview/planet_oceanic.gif",
+        "path_static_fallback": "gifs/static/planet_oceanic.png",
+        "w": 80,
+        "h": 80,
+        "preview_w": 240,
+        "preview_h": 240,
+        "preview_scale": 3,
+        "frames": 16,
+        "frame_ms": 120,
+        "loop": 0,
+        "transparent": true,
+        "background": null,
+        "disposal": [
+          2
+        ],
+        "bytes_1x": 16394,
+        "bytes_preview": 67752,
+        "ghost_pixel_mismatches": 0,
+        "decoded_frames": 16,
+        "note": "oceanic surface turns one full revolution in 16 steps; rim light, terminator, outline and halo stay anchored"
+      },
+      {
+        "name": "planet_volcanic",
+        "group": "planets",
+        "path_1x": "gifs/1x/planet_volcanic.gif",
+        "path_preview": "gifs/preview/planet_volcanic.gif",
+        "path_static_fallback": "gifs/static/planet_volcanic.png",
+        "w": 80,
+        "h": 80,
+        "preview_w": 240,
+        "preview_h": 240,
+        "preview_scale": 3,
+        "frames": 16,
+        "frame_ms": 120,
+        "loop": 0,
+        "transparent": true,
+        "background": null,
+        "disposal": [
+          2
+        ],
+        "bytes_1x": 19037,
+        "bytes_preview": 77662,
+        "ghost_pixel_mismatches": 0,
+        "decoded_frames": 16,
+        "note": "volcanic surface turns one full revolution in 16 steps; rim light, terminator, outline and halo stay anchored"
+      },
+      {
+        "name": "planet_mixed",
+        "group": "planets",
+        "path_1x": "gifs/1x/planet_mixed.gif",
+        "path_preview": "gifs/preview/planet_mixed.gif",
+        "path_static_fallback": "gifs/static/planet_mixed.png",
+        "w": 80,
+        "h": 80,
+        "preview_w": 240,
+        "preview_h": 240,
+        "preview_scale": 3,
+        "frames": 16,
+        "frame_ms": 120,
+        "loop": 0,
+        "transparent": true,
+        "background": null,
+        "disposal": [
+          2
+        ],
+        "bytes_1x": 14496,
+        "bytes_preview": 59908,
+        "ghost_pixel_mismatches": 0,
+        "decoded_frames": 16,
+        "note": "mixed surface turns one full revolution in 16 steps; rim light, terminator, outline and halo stay anchored"
+      },
+      {
+        "name": "ringed_planet_saturn",
+        "group": "rings",
+        "path_1x": "gifs/1x/ringed_planet_saturn.gif",
+        "path_preview": "gifs/preview/ringed_planet_saturn.gif",
+        "path_static_fallback": "gifs/static/ringed_planet_saturn.png",
+        "w": 160,
+        "h": 96,
+        "preview_w": 480,
+        "preview_h": 288,
+        "preview_scale": 3,
+        "frames": 32,
+        "frame_ms": 100,
+        "loop": 0,
+        "transparent": true,
+        "background": null,
+        "disposal": [
+          2
+        ],
+        "bytes_1x": 62892,
+        "bytes_preview": 270594,
+        "ghost_pixel_mismatches": 0,
+        "decoded_frames": 32,
+        "note": "Saturn-like ringed gas giant, two moons hop along dotted tracks, passing behind and in front"
+      },
+      {
+        "name": "ringed_planet_tilted",
+        "group": "rings",
+        "path_1x": "gifs/1x/ringed_planet_tilted.gif",
+        "path_preview": "gifs/preview/ringed_planet_tilted.gif",
+        "path_static_fallback": "gifs/static/ringed_planet_tilted.png",
+        "w": 160,
+        "h": 96,
+        "preview_w": 480,
+        "preview_h": 288,
+        "preview_scale": 3,
+        "frames": 32,
+        "frame_ms": 100,
+        "loop": 0,
+        "transparent": true,
+        "background": null,
+        "disposal": [
+          2
+        ],
+        "bytes_1x": 62056,
+        "bytes_preview": 268461,
+        "ghost_pixel_mismatches": 0,
+        "decoded_frames": 32,
+        "note": "tilted-ring icy planet under a B star, one moon on a tilted orbit"
+      },
+      {
+        "name": "black_hole",
+        "group": "remnants",
+        "path_1x": "gifs/1x/black_hole.gif",
+        "path_preview": "gifs/preview/black_hole.gif",
+        "path_static_fallback": "gifs/static/black_hole.png",
+        "w": 192,
+        "h": 128,
+        "preview_w": 576,
+        "preview_h": 384,
+        "preview_scale": 3,
+        "frames": 24,
+        "frame_ms": 100,
+        "loop": 0,
+        "transparent": false,
+        "background": "#050A14",
+        "disposal": [
+          2
+        ],
+        "bytes_1x": 38060,
+        "bytes_preview": 148363,
+        "ghost_pixel_mismatches": 0,
+        "decoded_frames": 24,
+        "note": "accreting black hole: disk pattern and specks orbit, photon ring glints, jets pulse outward from outside the shadow"
+      },
+      {
+        "name": "pulsar",
+        "group": "remnants",
+        "path_1x": "gifs/1x/pulsar.gif",
+        "path_preview": "gifs/preview/pulsar.gif",
+        "path_static_fallback": "gifs/static/pulsar.png",
+        "w": 64,
+        "h": 64,
+        "preview_w": 192,
+        "preview_h": 192,
+        "preview_scale": 3,
+        "frames": 8,
+        "frame_ms": 100,
+        "loop": 0,
+        "transparent": true,
+        "background": null,
+        "disposal": [
+          2
+        ],
+        "bytes_1x": 1450,
+        "bytes_preview": 5286,
+        "ghost_pixel_mismatches": 0,
+        "decoded_frames": 8,
+        "note": "neutron star lighthouse: tilted beams sweep around a 2x2 core, flash when one points at the viewer (twice per turn)"
+      },
+      {
+        "name": "host_star_O",
+        "group": "stars",
+        "path_1x": "gifs/1x/host_star_O.gif",
+        "path_preview": "gifs/preview/host_star_O.gif",
+        "path_static_fallback": "gifs/static/host_star_O.png",
+        "w": 96,
+        "h": 96,
+        "preview_w": 288,
+        "preview_h": 288,
+        "preview_scale": 3,
+        "frames": 8,
+        "frame_ms": 120,
+        "loop": 0,
+        "transparent": true,
+        "background": null,
+        "disposal": [
+          2
+        ],
+        "bytes_1x": 5641,
+        "bytes_preview": 23831,
+        "ghost_pixel_mismatches": 0,
+        "decoded_frames": 8,
+        "note": "O-class main-sequence star, tint #9BB0FF: stepped corona dither shimmer and twinkling spikes"
+      },
+      {
+        "name": "host_star_G",
+        "group": "stars",
+        "path_1x": "gifs/1x/host_star_G.gif",
+        "path_preview": "gifs/preview/host_star_G.gif",
+        "path_static_fallback": "gifs/static/host_star_G.png",
+        "w": 96,
+        "h": 96,
+        "preview_w": 288,
+        "preview_h": 288,
+        "preview_scale": 3,
+        "frames": 8,
+        "frame_ms": 120,
+        "loop": 0,
+        "transparent": true,
+        "background": null,
+        "disposal": [
+          2
+        ],
+        "bytes_1x": 1986,
+        "bytes_preview": 8843,
+        "ghost_pixel_mismatches": 0,
+        "decoded_frames": 8,
+        "note": "G-class main-sequence star, tint #FFF4EA: stepped corona dither shimmer and twinkling spikes"
+      },
+      {
+        "name": "host_star_M",
+        "group": "stars",
+        "path_1x": "gifs/1x/host_star_M.gif",
+        "path_preview": "gifs/preview/host_star_M.gif",
+        "path_static_fallback": "gifs/static/host_star_M.png",
+        "w": 96,
+        "h": 96,
+        "preview_w": 288,
+        "preview_h": 288,
+        "preview_scale": 3,
+        "frames": 8,
+        "frame_ms": 120,
+        "loop": 0,
+        "transparent": true,
+        "background": null,
+        "disposal": [
+          2
+        ],
+        "bytes_1x": 1763,
+        "bytes_preview": 8061,
+        "ghost_pixel_mismatches": 0,
+        "decoded_frames": 8,
+        "note": "M-class main-sequence star, tint #FFCC6F: stepped corona dither shimmer and twinkling spikes"
+      },
+      {
+        "name": "classifier_star",
+        "group": "stars",
+        "path_1x": "gifs/1x/classifier_star.gif",
+        "path_preview": "gifs/preview/classifier_star.gif",
+        "path_static_fallback": "gifs/static/classifier_star.png",
+        "w": 128,
+        "h": 128,
+        "preview_w": 384,
+        "preview_h": 384,
+        "preview_scale": 3,
+        "frames": 8,
+        "frame_ms": 120,
+        "loop": 0,
+        "transparent": true,
+        "background": null,
+        "disposal": [
+          2
+        ],
+        "bytes_1x": 9702,
+        "bytes_preview": 39585,
+        "ghost_pixel_mismatches": 0,
+        "decoded_frames": 8,
+        "note": "classifier result Star: corona shimmer and twinkling spikes"
+      },
+      {
+        "name": "brown_dwarf",
+        "group": "stars",
+        "path_1x": "gifs/1x/brown_dwarf.gif",
+        "path_preview": "gifs/preview/brown_dwarf.gif",
+        "path_static_fallback": "gifs/static/brown_dwarf.png",
+        "w": 64,
+        "h": 64,
+        "preview_w": 192,
+        "preview_h": 192,
+        "preview_scale": 3,
+        "frames": 16,
+        "frame_ms": 140,
+        "loop": 0,
+        "transparent": true,
+        "background": null,
+        "disposal": [
+          2
+        ],
+        "bytes_1x": 13276,
+        "bytes_preview": 53429,
+        "ghost_pixel_mismatches": 0,
+        "decoded_frames": 16,
+        "note": "substellar brown dwarf: slow band rotation and faint heat shimmer"
+      },
+      {
+        "name": "glyph_wireframe_globe",
+        "group": "glyphs",
+        "path_1x": "gifs/1x/glyph_wireframe_globe.gif",
+        "path_preview": "gifs/preview/glyph_wireframe_globe.gif",
+        "path_static_fallback": "gifs/static/glyph_wireframe_globe.png",
+        "w": 32,
+        "h": 32,
+        "preview_w": 128,
+        "preview_h": 128,
+        "preview_scale": 4,
+        "frames": 8,
+        "frame_ms": 100,
+        "loop": 0,
+        "transparent": true,
+        "background": null,
+        "disposal": [
+          2
+        ],
+        "bytes_1x": 2141,
+        "bytes_preview": 11168,
+        "ghost_pixel_mismatches": 0,
+        "decoded_frames": 8,
+        "note": "meridians step around the wireframe globe"
+      },
+      {
+        "name": "glyph_spiral_galaxy",
+        "group": "glyphs",
+        "path_1x": "gifs/1x/glyph_spiral_galaxy.gif",
+        "path_preview": "gifs/preview/glyph_spiral_galaxy.gif",
+        "path_static_fallback": "gifs/static/glyph_spiral_galaxy.png",
+        "w": 32,
+        "h": 32,
+        "preview_w": 128,
+        "preview_h": 128,
+        "preview_scale": 4,
+        "frames": 12,
+        "frame_ms": 100,
+        "loop": 0,
+        "transparent": true,
+        "background": null,
+        "disposal": [
+          2
+        ],
+        "bytes_1x": 2653,
+        "bytes_preview": 11511,
+        "ghost_pixel_mismatches": 0,
+        "decoded_frames": 12,
+        "note": "spiral galaxy turns through 12 steps"
+      },
+      {
+        "name": "glyph_orbital_atom",
+        "group": "glyphs",
+        "path_1x": "gifs/1x/glyph_orbital_atom.gif",
+        "path_preview": "gifs/preview/glyph_orbital_atom.gif",
+        "path_static_fallback": "gifs/static/glyph_orbital_atom.png",
+        "w": 32,
+        "h": 32,
+        "preview_w": 128,
+        "preview_h": 128,
+        "preview_scale": 4,
+        "frames": 12,
+        "frame_ms": 100,
+        "loop": 0,
+        "transparent": true,
+        "background": null,
+        "disposal": [
+          2
+        ],
+        "bytes_1x": 3043,
+        "bytes_preview": 14763,
+        "ghost_pixel_mismatches": 0,
+        "decoded_frames": 12,
+        "note": "electrons hop along the colored rings"
+      },
+      {
+        "name": "glyph_gravity_well",
+        "group": "glyphs",
+        "path_1x": "gifs/1x/glyph_gravity_well.gif",
+        "path_preview": "gifs/preview/glyph_gravity_well.gif",
+        "path_static_fallback": "gifs/static/glyph_gravity_well.png",
+        "w": 32,
+        "h": 32,
+        "preview_w": 128,
+        "preview_h": 128,
+        "preview_scale": 4,
+        "frames": 8,
+        "frame_ms": 120,
+        "loop": 0,
+        "transparent": true,
+        "background": null,
+        "disposal": [
+          2
+        ],
+        "bytes_1x": 1657,
+        "bytes_preview": 7020,
+        "ghost_pixel_mismatches": 0,
+        "decoded_frames": 8,
+        "note": "gravity well funnel mesh pulses with a stepped ripple"
+      },
+      {
+        "name": "glyph_sparkle",
+        "group": "glyphs",
+        "path_1x": "gifs/1x/glyph_sparkle.gif",
+        "path_preview": "gifs/preview/glyph_sparkle.gif",
+        "path_static_fallback": "gifs/static/glyph_sparkle.png",
+        "w": 11,
+        "h": 11,
+        "preview_w": 44,
+        "preview_h": 44,
+        "preview_scale": 4,
+        "frames": 8,
+        "frame_ms": 100,
+        "loop": 0,
+        "transparent": true,
+        "background": null,
+        "disposal": [
+          2
+        ],
+        "bytes_1x": 629,
+        "bytes_preview": 1603,
+        "ghost_pixel_mismatches": 0,
+        "decoded_frames": 8,
+        "note": "4-point sparkle grows and shrinks"
+      },
+      {
+        "name": "world_card_hero",
+        "group": "hero",
+        "path_1x": "gifs/1x/world_card_hero.gif",
+        "path_preview": "gifs/preview/world_card_hero.gif",
+        "path_static_fallback": "gifs/static/world_card_hero.png",
+        "w": 176,
+        "h": 96,
+        "preview_w": 528,
+        "preview_h": 288,
+        "preview_scale": 3,
+        "frames": 24,
+        "frame_ms": 100,
+        "loop": 0,
+        "transparent": false,
+        "background": "#050A14",
+        "disposal": [
+          2
+        ],
+        "bytes_1x": 67281,
+        "bytes_preview": 278597,
+        "ghost_pixel_mismatches": 0,
+        "decoded_frames": 24,
+        "note": "KERNEL PRIME: volcanic planet with faint ring turns, moon hops round, G star twinkles, stippled galactic backdrop"
+      },
+      {
+        "name": "fluff",
+        "group": "section13_main_visualizer",
+        "path_1x": "gifs/1x/fluff.gif",
+        "path_preview": "gifs/preview/fluff.gif",
+        "path_static_fallback": "gifs/static/fluff.png",
+        "w": 128,
+        "h": 128,
+        "preview_w": 384,
+        "preview_h": 384,
+        "preview_scale": 3,
+        "frames": 24,
+        "frame_ms": 120,
+        "loop_ms": 2880,
+        "loop": 0,
+        "transparent": true,
+        "background": null,
+        "disposal": [
+          2
+        ],
+        "bytes_1x": 31170,
+        "bytes_preview": 133776,
+        "bytes_static": 1882,
+        "ghost_pixel_mismatches": 0,
+        "ghost_pixel_mismatches_preview": 0,
+        "decoded_frames": 24,
+        "anchor": {
+          "cx": 64,
+          "cy": 64,
+          "r": 34
+        },
+        "note": "Row 7 Fluff: see-through violet and cyan gas puff (Bayer coverage, holes are transparent), puffs bob on their own loops, stardust motes twinkle"
+      },
+      {
+        "name": "asteroid_small_body",
+        "group": "section13_main_visualizer",
+        "path_1x": "gifs/1x/asteroid_small_body.gif",
+        "path_preview": "gifs/preview/asteroid_small_body.gif",
+        "path_static_fallback": "gifs/static/asteroid_small_body.png",
+        "w": 128,
+        "h": 128,
+        "preview_w": 384,
+        "preview_h": 384,
+        "preview_scale": 3,
+        "frames": 32,
+        "frame_ms": 120,
+        "loop_ms": 3840,
+        "loop": 0,
+        "transparent": true,
+        "background": null,
+        "disposal": [
+          2
+        ],
+        "bytes_1x": 48303,
+        "bytes_preview": 212261,
+        "bytes_static": 3356,
+        "ghost_pixel_mismatches": 0,
+        "ghost_pixel_mismatches_preview": 0,
+        "decoded_frames": 32,
+        "anchor": {
+          "cx": 64,
+          "cy": 64,
+          "r": 40
+        },
+        "note": "Row 12 asteroid, comet or dwarf planet: lumpy cratered rock, one slow tumble per loop about a tilted axis; light stays fixed at upper left, G-tint rim, 1 px keyline"
+      },
+      {
+        "name": "loose_ice_comet_ball",
+        "group": "section13_main_visualizer",
+        "path_1x": "gifs/1x/loose_ice_comet_ball.gif",
+        "path_preview": "gifs/preview/loose_ice_comet_ball.gif",
+        "path_static_fallback": "gifs/static/loose_ice_comet_ball.png",
+        "w": 128,
+        "h": 128,
+        "preview_w": 384,
+        "preview_h": 384,
+        "preview_scale": 3,
+        "frames": 32,
+        "frame_ms": 120,
+        "loop_ms": 3840,
+        "loop": 0,
+        "transparent": true,
+        "background": null,
+        "disposal": [
+          2
+        ],
+        "bytes_1x": 44405,
+        "bytes_preview": 193479,
+        "bytes_static": 2925,
+        "ghost_pixel_mismatches": 0,
+        "ghost_pixel_mismatches_preview": 0,
+        "decoded_frames": 32,
+        "anchor": {
+          "cx": 64,
+          "cy": 64,
+          "r": 40
+        },
+        "note": "Row 9d very loose ice ball: craggy porous snowball, glacier cyan and white with dithered pores, tumbles once per loop, frosty glint twinkles at the specular spot"
+      },
+      {
+        "name": "unstable_collapse",
+        "group": "section13_main_visualizer",
+        "path_1x": "gifs/1x/unstable_collapse.gif",
+        "path_preview": "gifs/preview/unstable_collapse.gif",
+        "path_static_fallback": "gifs/static/unstable_collapse.png",
+        "w": 128,
+        "h": 128,
+        "preview_w": 384,
+        "preview_h": 384,
+        "preview_scale": 3,
+        "frames": 24,
+        "frame_ms": 100,
+        "loop_ms": 2400,
+        "loop": 0,
+        "transparent": true,
+        "background": null,
+        "disposal": [
+          2
+        ],
+        "bytes_1x": 31458,
+        "bytes_preview": 123418,
+        "bytes_static": 2338,
+        "ghost_pixel_mismatches": 0,
+        "ghost_pixel_mismatches_preview": 0,
+        "decoded_frames": 24,
+        "anchor": {
+          "cx": 64,
+          "cy": 64,
+          "r": 10
+        },
+        "note": "Row 6a Unstable (would collapse), gravity wins: gold to crimson rings and infall streaks pull inward (accelerating), core glow pulses as each ring lands"
+      },
+      {
+        "name": "too_compressed_expand",
+        "group": "section13_main_visualizer",
+        "path_1x": "gifs/1x/too_compressed_expand.gif",
+        "path_preview": "gifs/preview/too_compressed_expand.gif",
+        "path_static_fallback": "gifs/static/too_compressed_expand.png",
+        "w": 128,
+        "h": 128,
+        "preview_w": 384,
+        "preview_h": 384,
+        "preview_scale": 3,
+        "frames": 24,
+        "frame_ms": 100,
+        "loop_ms": 2400,
+        "loop": 0,
+        "transparent": true,
+        "background": null,
+        "disposal": [
+          2
+        ],
+        "bytes_1x": 25862,
+        "bytes_preview": 100669,
+        "bytes_static": 1749,
+        "ghost_pixel_mismatches": 0,
+        "ghost_pixel_mismatches_preview": 0,
+        "decoded_frames": 24,
+        "anchor": {
+          "cx": 64,
+          "cy": 64,
+          "r": 7.5
+        },
+        "note": "Row 6b Too compressed (would expand), pressure beats gravity: hot core shudders and launches broken cyan and amber pressure arcs outward, 3 waves per loop"
+      },
+      {
+        "name": "atmo_stripping_tail",
+        "group": "section13_pathway_overlay",
+        "path_1x": "gifs/1x/atmo_stripping_tail.gif",
+        "path_preview": "gifs/preview/atmo_stripping_tail.gif",
+        "path_static_fallback": "gifs/static/atmo_stripping_tail.png",
+        "w": 240,
+        "h": 144,
+        "preview_w": 480,
+        "preview_h": 288,
+        "preview_scale": 2,
+        "frames": 24,
+        "frame_ms": 110,
+        "loop_ms": 2640,
+        "loop": 0,
+        "transparent": true,
+        "background": null,
+        "disposal": [
+          2
+        ],
+        "bytes_1x": 28681,
+        "bytes_preview": 111266,
+        "bytes_static": 1645,
+        "ghost_pixel_mismatches": 0,
+        "ghost_pixel_mismatches_preview": 0,
+        "decoded_frames": 24,
+        "anchor": {
+          "cx": 60,
+          "cy": 44,
+          "r": 28
+        },
+        "note": "13.3 Actively stripping (0.5 <= q < 2, Mars today): blue-white thin-air limb plus wispy plume straight away from the star; detached wisps drift downwind. Drawn at full length; clip by strength",
+        "preview_note": "preview shows the overlay over a demo body on #050A14 for context; the 1x GIF and static PNG are the overlay only",
+        "tail_axis": {
+          "origin": [
+            60,
+            44
+          ],
+          "direction": [
+            0.8493,
+            0.5279
+          ],
+          "max_length_px": 176,
+          "strength_clip": "hide pixels whose distance along direction from origin exceeds strength x max_length_px (or scale the overlay's opacity by strength)",
+          "strength_rule": "clamp(ln(q / 0.5) / ln(4), 0, 1)",
+          "planet_sprite_80_offset": [
+            20,
+            4
+          ]
+        }
+      },
+      {
+        "name": "comet_coma_tail",
+        "group": "section13_pathway_overlay",
+        "path_1x": "gifs/1x/comet_coma_tail.gif",
+        "path_preview": "gifs/preview/comet_coma_tail.gif",
+        "path_static_fallback": "gifs/static/comet_coma_tail.png",
+        "w": 240,
+        "h": 144,
+        "preview_w": 480,
+        "preview_h": 288,
+        "preview_scale": 2,
+        "frames": 24,
+        "frame_ms": 100,
+        "loop_ms": 2400,
+        "loop": 0,
+        "transparent": true,
+        "background": null,
+        "disposal": [
+          2
+        ],
+        "bytes_1x": 55362,
+        "bytes_preview": 176673,
+        "bytes_static": 2569,
+        "ghost_pixel_mismatches": 0,
+        "ghost_pixel_mismatches_preview": 0,
+        "decoded_frames": 24,
+        "anchor": {
+          "cx": 60,
+          "cy": 44,
+          "r": 28
+        },
+        "note": "13.4 A coma and tail (170 K <= T_eq < 400 K, Ice surface, classes 9d, 12, or 9c Stripped): glowing coma, straight cyan-blue ion tail exactly anti-stellar with streaming knots, curved pale gold dust tail",
+        "preview_note": "preview shows the overlay over a demo body on #050A14 for context; the 1x GIF and static PNG are the overlay only",
+        "tail_axis": {
+          "origin": [
+            60,
+            44
+          ],
+          "direction": [
+            0.8493,
+            0.5279
+          ],
+          "max_length_px": 176,
+          "strength_clip": "hide pixels whose distance along direction from origin exceeds strength x max_length_px (or scale the overlay's opacity by strength)",
+          "strength_rule": "clamp((T_eq - 170) / 80, 0, 1)",
+          "planet_sprite_80_offset": [
+            20,
+            4
+          ]
+        }
+      },
+      {
+        "name": "ring_dusty_rocky",
+        "group": "section13_pathway_overlay",
+        "path_1x": "gifs/1x/ring_dusty_rocky.gif",
+        "path_preview": "gifs/preview/ring_dusty_rocky.gif",
+        "path_static_fallback": "gifs/static/ring_dusty_rocky.png",
+        "w": 240,
+        "h": 144,
+        "preview_w": 480,
+        "preview_h": 288,
+        "preview_scale": 2,
+        "frames": 32,
+        "frame_ms": 110,
+        "loop_ms": 3520,
+        "loop": 0,
+        "transparent": true,
+        "background": null,
+        "disposal": [
+          2
+        ],
+        "bytes_1x": 28766,
+        "bytes_preview": 150233,
+        "bytes_static": 1720,
+        "ghost_pixel_mismatches": 0,
+        "ghost_pixel_mismatches_preview": 0,
+        "decoded_frames": 32,
+        "anchor": {
+          "cx": 120,
+          "cy": 72,
+          "r": 28
+        },
+        "note": "13.4 B dusty or rocky ring (170 K < T_eq <= 1500 K): faint #A89880 base, warm amber clumps, gritty bands and a gap; inner lane laps 3 times, middle 2, outer 1 per loop. Back half is pre-cut where the planet hides it",
+        "preview_note": "preview shows the overlay over a demo body on #050A14 for context; the 1x GIF and static PNG are the overlay only",
+        "layering": "draw over the planet (back half is already cut where the disc hides it), or use the static back/front layers: ring back > planet > ring front",
+        "planet_sprite_80_offset": [
+          80,
+          32
+        ],
+        "ring_geometry": {
+          "inner_R": 1.35,
+          "outer_R": 2.3,
+          "gap_R": [
+            1.74,
+            1.84
+          ],
+          "minor_over_major": 0.34,
+          "rotation_rad": -0.1
+        }
+      },
+      {
+        "name": "tidal_lock_overlay",
+        "group": "section13_pathway_overlay",
+        "path_1x": "gifs/1x/tidal_lock_overlay.gif",
+        "path_preview": "gifs/preview/tidal_lock_overlay.gif",
+        "path_static_fallback": "gifs/static/tidal_lock_overlay.png",
+        "w": 128,
+        "h": 128,
+        "preview_w": 384,
+        "preview_h": 384,
+        "preview_scale": 3,
+        "frames": 24,
+        "frame_ms": 120,
+        "loop_ms": 2880,
+        "loop": 0,
+        "transparent": true,
+        "background": null,
+        "disposal": [
+          2
+        ],
+        "bytes_1x": 55408,
+        "bytes_preview": 307748,
+        "bytes_static": 4069,
+        "ghost_pixel_mismatches": 0,
+        "ghost_pixel_mismatches_preview": 0,
+        "decoded_frames": 24,
+        "anchor": {
+          "cx": 64,
+          "cy": 64,
+          "r": 48
+        },
+        "note": "13.4 C tidal lock, airless (eps 0), T_eq 1400 K shown: day side T = 1980 mu^(1/4) K, molten patch where T >= 1300 K with shimmering seams, 13.2 tint toward the terminator, night side 40 K stop tint over deep shadow",
+        "preview_note": "preview shows the overlay over a demo body on #050A14 for context; the 1x GIF and static PNG are the overlay only"
+      },
+      {
+        "name": "tidal_lock_overlay_80",
+        "group": "section13_pathway_overlay",
+        "path_1x": "gifs/1x/tidal_lock_overlay_80.gif",
+        "path_preview": "gifs/preview/tidal_lock_overlay_80.gif",
+        "path_static_fallback": "gifs/static/tidal_lock_overlay_80.png",
+        "w": 80,
+        "h": 80,
+        "preview_w": 240,
+        "preview_h": 240,
+        "preview_scale": 3,
+        "frames": 24,
+        "frame_ms": 120,
+        "loop_ms": 2880,
+        "loop": 0,
+        "transparent": true,
+        "background": null,
+        "disposal": [
+          2
+        ],
+        "bytes_1x": 26001,
+        "bytes_preview": 128376,
+        "bytes_static": 1919,
+        "ghost_pixel_mismatches": 0,
+        "ghost_pixel_mismatches_preview": 0,
+        "decoded_frames": 24,
+        "anchor": {
+          "cx": 40,
+          "cy": 40,
+          "r": 28
+        },
+        "note": "Same tidal lock overlay sized 1:1 for the existing 80x80 planet sprites (r = 28)",
+        "preview_note": "preview shows the overlay over a demo body on #050A14 for context; the 1x GIF and static PNG are the overlay only"
+      },
+      {
+        "name": "hot_jupiter_outflow",
+        "group": "section13_pathway_overlay",
+        "path_1x": "gifs/1x/hot_jupiter_outflow.gif",
+        "path_preview": "gifs/preview/hot_jupiter_outflow.gif",
+        "path_static_fallback": "gifs/static/hot_jupiter_outflow.png",
+        "w": 240,
+        "h": 144,
+        "preview_w": 480,
+        "preview_h": 288,
+        "preview_scale": 2,
+        "frames": 24,
+        "frame_ms": 100,
+        "loop_ms": 2400,
+        "loop": 0,
+        "transparent": true,
+        "background": null,
+        "disposal": [
+          2
+        ],
+        "bytes_1x": 43169,
+        "bytes_preview": 157470,
+        "bytes_static": 2434,
+        "ghost_pixel_mismatches": 0,
+        "ghost_pixel_mismatches_preview": 0,
+        "decoded_frames": 24,
+        "anchor": {
+          "cx": 60,
+          "cy": 44,
+          "r": 28
+        },
+        "note": "13.4 E hot Jupiter (T_eq >= 1000 K), drawn at strength 1 (T_eq 2000 K, ultra-hot): 13.2 dayside tint with eps 0.3, glowing limb, turbulent gas tail cooling from gold to magenta downstream. Clip by strength",
+        "preview_note": "preview shows the overlay over a demo body on #050A14 for context; the 1x GIF and static PNG are the overlay only",
+        "tail_axis": {
+          "origin": [
+            60,
+            44
+          ],
+          "direction": [
+            0.8493,
+            0.5279
+          ],
+          "max_length_px": 176,
+          "strength_clip": "hide pixels whose distance along direction from origin exceeds strength x max_length_px (or scale the overlay's opacity by strength)",
+          "strength_rule": "clamp((T_eq - 1000) / 1000, 0, 1); ultra-hot label at T_eq >= 2000 K",
+          "planet_sprite_80_offset": [
+            20,
+            4
+          ]
+        }
+      }
+    ]
+  },
+  "section13": {
+    "spec": "PopBoard/docs/planet-forge-science.md Section 13 (Tesla) and Rows 6a, 6b, 7, 9d, 12",
+    "density": "finer pixel density than the 80x80 planet pack: main-visualizer sprites 128x128, tail and ring overlays 240x144, tidal lock 128x128 (plus an 80x80 copy that fits the existing planets 1:1)",
+    "light": "host star at upper left; anti-stellar direction (0.849, 0.528) in screen pixels (x right, y down)",
+    "compositing": [
+      "Overlays are transparent and sized around a planet of radius r centred at (cx, cy). Tail and ring overlays use r = 28, so the existing 80x80 planet sprites sit 1:1 at (cx - 40, cy - 40)",
+      "Draw order with overlays: host star > comet coma and tail overlay > ring back > planet > tidal lock overlay > ring front > atmosphere and hot Jupiter tails. The comet overlay goes BEHIND the nucleus (its coma fills under the body)",
+      "Atmosphere and hot Jupiter tails already hide the planet disc (the hot Jupiter dayside tint is drawn on the disc on purpose); the ring GIF already hides the back half behind the disc",
+      "Scale only by whole numbers with image-rendering: pixelated",
+      "prefers-reduced-motion: show path_static_fallback (frame 1)"
+    ],
+    "gifs": [
+      "fluff",
+      "asteroid_small_body",
+      "loose_ice_comet_ball",
+      "unstable_collapse",
+      "too_compressed_expand",
+      "atmo_stripping_tail",
+      "comet_coma_tail",
+      "ring_dusty_rocky",
+      "tidal_lock_overlay",
+      "tidal_lock_overlay_80",
+      "hot_jupiter_outflow"
+    ],
+    "badges": [
+      {
+        "path": "sprites/icons/pathway_atmo_stripping_tail.png",
+        "w": 32,
+        "h": 32,
+        "category": "icons",
+        "purpose": "13.3 actively stripping badge, 32x32 compact pathway badge, transparent"
+      },
+      {
+        "path": "sprites/icons/pathway_comet_coma_tail.png",
+        "w": 32,
+        "h": 32,
+        "category": "icons",
+        "purpose": "13.4 A coma and tail badge, 32x32 compact pathway badge, transparent"
+      },
+      {
+        "path": "sprites/icons/pathway_ring_dusty_rocky.png",
+        "w": 32,
+        "h": 32,
+        "category": "icons",
+        "purpose": "13.4 B dusty or rocky ring badge, 32x32 compact pathway badge, transparent"
+      },
+      {
+        "path": "sprites/icons/pathway_tidal_lock.png",
+        "w": 32,
+        "h": 32,
+        "category": "icons",
+        "purpose": "13.4 C tidal lock badge (molten day, cold night), 32x32 compact pathway badge, transparent"
+      },
+      {
+        "path": "sprites/icons/pathway_hot_jupiter_outflow.png",
+        "w": 32,
+        "h": 32,
+        "category": "icons",
+        "purpose": "13.4 E hot Jupiter outflow badge, 32x32 compact pathway badge, transparent"
+      }
+    ],
+    "ring_layers": [
+      {
+        "path": "sprites/planets/ring_dusty_rocky_back.png",
+        "w": 240,
+        "h": 144,
+        "category": "planets",
+        "anchor": {
+          "cx": 120,
+          "cy": 72,
+          "r": 28
+        },
+        "purpose": "13.4 B dusty or rocky ring, back half, static (frame 1). Order: ring back > planet > ring front. 80x80 planet sprite at (80, 32)"
+      },
+      {
+        "path": "sprites/planets/ring_dusty_rocky_front.png",
+        "w": 240,
+        "h": 144,
+        "category": "planets",
+        "anchor": {
+          "cx": 120,
+          "cy": 72,
+          "r": 28
+        },
+        "purpose": "13.4 B dusty or rocky ring, front half, static (frame 1). Order: ring back > planet > ring front. 80x80 planet sprite at (80, 32)"
+      }
+    ],
+    "filmstrip": "sheets/07_section13_gifs_filmstrip.png"
+  }
+}

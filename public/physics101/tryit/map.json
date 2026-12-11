@@ -123,6 +123,10 @@
    "caption": "Fire a mountain cannon faster until the shot never lands, then derive orbital speed"
   },
   {
+   "id": "planet-forge",
+   "caption": "Design your own planet: pick M and R, calculate g, and see what you built"
+  },
+  {
    "id": "checkride",
    "caption": "PRAXIS exam drills span the whole course; best as a Study Questions extra, not tied to one lesson"
   },
