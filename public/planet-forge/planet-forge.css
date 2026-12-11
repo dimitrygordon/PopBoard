@@ -178,6 +178,15 @@ textarea { resize: vertical; }
 .pf-about { max-width: 560px; width: 100%; }
 
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+/* Alive HUD: stepped blink on the readouts' cursor and a ticking scan on the density blocks. Nothing moves under reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  #gOut::after, #rhoOut::after { content: "_"; color: var(--cyan); animation: pf-blink 1.2s steps(1) infinite; }
+  .pf-bar i.scan { background: var(--gold); border-color: var(--gold); }
+}
+@keyframes pf-blink { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0; } }
+.pf-seg button:disabled { opacity: 0.32; cursor: not-allowed; }
+.pf-seg button:disabled:hover { background: var(--panel); }
+.pf-seg.is-off { outline: 1px dashed var(--hair); }
 
 .pf-swatches .pf-auto { width: auto; padding: 0 6px; font: 15px/1 var(--px); color: var(--cyan); background: var(--void); }
 .pf-seg button .pf-badge { vertical-align: middle; margin-right: 4px; }
@@ -202,7 +211,9 @@ textarea { resize: vertical; }
 /* Leo's GIFs: whole-number scale, hard pixels */
 .pf-gif img { image-rendering: pixelated; display: block; max-width: none; }
 .pf-glyph { display: inline-flex; }
-.pf-classanim { display: flex; justify-content: center; margin: 6px 0; overflow: hidden; }
+.pf-classanim { display: flex; justify-content: center; margin: 6px 0; padding: 6px; max-width: 100%; box-sizing: border-box; background: var(--void); border: 1px solid var(--hair); }
+.pf-classanim .pf-gif, .pf-classanim picture { display: block; max-width: 100%; }
+.pf-classanim .pf-gif img, .pf-classanim picture img { max-width: 100%; height: auto; }
 .pf-hero { display: flex; justify-content: center; margin: 4px 0 10px; }
 @media (max-width: 480px) { .pf-hero img { width: 176px; height: 96px; } }
 /* iOS zooms the page when a focused field is under 16px; keep phone fields at 16px */

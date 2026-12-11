@@ -87,10 +87,11 @@ export const CLASSIFIER = {
   iceCut: 3.0, looseIceCut: 1.0, ironCut: 7.0, // rho_c cuts, g/cm^3
   smallBodyR: 0.15 * R_EARTH,          // 955 km
   closeCallBand: 0.05,                 // UI convention (not from the doc): note when a 5% nudge to M or R flips the label
-  mostLikePrefix: "Most like"
+  mostLikePrefix: "Most like",
+  collapseToBh: { msMin: 1.1, rBelow: 9e3 } // 6a: Ms >= 1.1 squeezed below 9 km (outside r_s) collapses to a black hole
 };
 
-// The 12 rows (row 9 has four variants, row 6 four reasons). extreme = rows 1-5: styling steps aside (spec 6, 9).
+// The 13 outcomes (row 9 has three icy variants, row 6 splits into 6a and 6b). extreme = rows 1-5: styling steps aside (spec 6, 9).
 // Labels match Tesla's classifier.py output; reasons are the doc's student wording.
 export const CLASSES = [
   { id: "black-hole", label: "Black hole", extreme: true, reason: "Your object is smaller than its Schwarzschild radius, the size where even light cannot escape. It got there by being squeezed, not by getting heavier." },
@@ -98,13 +99,19 @@ export const CLASSES = [
   { id: "white-dwarf", label: "White dwarf", extreme: true, reason: "A star's worth of mass packed into a ball about the size of Earth." },
   { id: "star", label: "Star", extreme: true, reason: "Massive enough to fuse hydrogen in its core.", giantNote: "Puffed up, like a giant star." },
   { id: "brown-dwarf", label: "Brown dwarf", extreme: true, reason: "Too light to be a star, too heavy to be a planet. It stays about as wide as Jupiter, however heavy it gets." },
-  { id: "too-dense", label: "Too dense to be real", extreme: false, reason: "Nothing known is packed this tightly. Even pure iron would be less dense.",
+  // Row 6 is split in two (Tesla, 2026-12-11): 6a gravity wins, 6b pressure wins. Keep the label strings here only.
+  { id: "unstable", row: "6a", label: "Unstable (would collapse)", extreme: false, reason: "Gravity wins, and it would collapse.",
     reasons: {
-      "over-chandrasekhar": "A star this heavy cannot hold itself up at this size. It would collapse.",
-      "squeezed-star": "A star this heavy cannot hold itself up at this size. It would collapse.",
-      "over-neutron-limit": "More mass than a neutron star can carry. It would collapse into a black hole.",
-      "denser-than-iron": "Nothing known is packed this tightly. Even pure iron would be less dense.",
-      "giant-too-small": "Giant planets and brown dwarfs stay about as wide as Jupiter, so this size is not possible."
+      "over-mass": "More mass than a white dwarf or neutron star can hold up. Gravity wins, and it would collapse into a black hole.",
+      "squeezed-ns": "Squeezed tighter than a stable neutron star. Gravity wins, and it would collapse into a black hole.",
+      "over-chandrasekhar": "Too heavy to stop as a white dwarf. Gravity wins, and it would collapse into a neutron star.",
+      "star-squeezed": "Squeezed smaller than a normal star, but not yet packed like a white dwarf. Gravity would pull it inward until it either heats back up or shrinks to a white dwarf."
+    } },
+  { id: "too-compressed", row: "6b", label: "Too compressed (would expand)", extreme: false, reason: "Internal pressure would push it back out.",
+    reasons: {
+      "star-core": "Squeezed tighter than a white dwarf of this mass, without enough mass to crush it further. Internal pressure would push it back out.",
+      "giant-too-small": "Squeezed smaller than a giant planet or brown dwarf can stay. Its mass is too small to collapse further, so internal pressure would push it back out toward Jupiter's size.",
+      "denser-than-iron": "Squeezed denser than pure iron, with nowhere near enough mass to collapse into a neutron star or black hole. If you let go, pressure inside would push it back out."
     } },
   { id: "fluff", label: "Fluff", extreme: false, reason: "This is more like a cloud than a world." },
   { id: "gas-giant", label: "Gas giant", mostLike: true, extreme: false, reason: "Mostly hydrogen and helium, like Jupiter or Saturn." },
@@ -120,17 +127,36 @@ export const CLASSES = [
   { id: "small-body", label: "Asteroid, comet or dwarf planet", mostLike: true, extreme: false, reason: "Small and solid, like Ceres or a large asteroid." }
 ];
 
-// Which looks agree with each class, for the gentle clash note (spec 9). Extreme classes override instead.
-export const STYLE_FIT = {
-  "too-dense": ["rocky", "volcanic", "mixed"],
-  "fluff": ["gaseous"],
-  "gas-giant": ["gaseous", "mixed"],
-  "ice-world": ["icy", "oceanic", "gaseous", "mixed"],
-  "loose-ice": ["icy", "rocky", "mixed"],
-  "iron-rich": ["rocky", "volcanic", "mixed"],
-  "rocky-planet": ["rocky", "oceanic", "volcanic", "mixed", "icy"],
-  "small-body": ["rocky", "icy", "mixed"]
+// Colors for the object kinds that are not styled by the Look chips (Leo's ramps stay the source for rocky looks).
+// ramp = 5 shades dark to light; glow = atmosphere or halo; accents/dust/storm = extra hues. Visual only: no physics reads this.
+export const VISUALS = {
+  "gas-giant":     { ramp: ["#3A1A0A", "#8A4A1A", "#D88A3A", "#F0C070", "#FFE8B8"], glow: "#FFB060", storm: ["#7A1420", "#C23B3B", "#FFB8A0"] },
+  "ice-giant":     { ramp: ["#050F3A", "#0F2A78", "#1F55B8", "#3FA0E0", "#9BE8F0"], glow: "#4DA8FF" },
+  "mini-neptune":  { ramp: ["#062A4A", "#0F5F8A", "#2A9ABF", "#6FD6E0", "#CFF8F0"], glow: "#7DEAFF" },
+  "icy-world":     { ramp: ["#1C3A58", "#5A8FB0", "#A8DCEB", "#E0F6FA", "#FFFFFF"], glow: "#BDF4FF", crack: "#3E7090" },
+  "loose-ice":     { ramp: ["#3C5068", "#8CA6BC", "#C8DDE8", "#EEF7FA", "#FFFFFF"], glow: "#DFF6FF", dust: ["#6A5A3E", "#A8946A", "#D8C79A"] },
+  "iron-rich":     { ramp: ["#0E1014", "#232831", "#454C57", "#7A828F", "#C9CED6"], glow: "#8A93A6", accents: ["#5A2E14", "#8F4F24", "#B87333", "#E0A070", "#FFD2A8"] },
+  "small-body":    { ramp: ["#1E1814", "#3E342B", "#665849", "#94826C", "#C9B89C"], glow: "#665849" },
+  "fluff":         { ramp: ["#2A1A5A", "#5A3AA0", "#8A6AE0", "#B8A0FF", "#E8DCFF"], glow: "#7DEAFF" },
+  "unstable":      { ramp: ["#2A0408", "#7A0F1A", "#C81E2A", "#FF7A2A", "#FFD166"], glow: "#FF5A4A" },
+  "too-compressed": { ramp: ["#2A0A3A", "#8A1A6A", "#FF5D8F", "#FF9F43", "#FFF6D8"], glow: "#FF9F43" }
 };
+
+// Surface looks each object kind can wear (spec 9, add-on d). Kinds not listed (small bodies, fluff, stars, remnants,
+// 6a and 6b) wear none: the Look buttons are disabled and no look is active.
+export const LOOKS_BY_KIND = {
+  "rocky": ["rocky", "oceanic", "mixed", "volcanic", "icy"],
+  "iron-rich": ["rocky", "mixed", "volcanic", "icy"],
+  "gas-giant": ["gaseous"],
+  "ice-giant": ["gaseous", "icy"],
+  "mini-neptune": ["oceanic", "icy", "gaseous"],
+  "icy-world": ["icy"],
+  "loose-ice": ["icy"]
+};
+// Where the look lands when the category changes and the current look is not allowed.
+export const DEFAULT_LOOK = { "rocky": "rocky", "iron-rich": "rocky", "gas-giant": "gaseous", "ice-giant": "icy", "mini-neptune": "oceanic", "icy-world": "icy", "loose-ice": "icy" };
+// What the student reads on the buttons. The ids stay put (they key Leo's art and the palette).
+export const LOOK_LABELS = { rocky: "Rocky", gaseous: "Gas Banded", icy: "Ice", oceanic: "Oceanic", volcanic: "Lava", mixed: "Desert" };
 
 // ---- Reference worlds (Tesla's test-world inputs, science doc section 12) ----
 const MS = 1.3271244e20 / G;
@@ -256,4 +282,4 @@ export const HUD = {
 };
 
 // ---- Pixel scene (spec 15.2) ----
-export const SCENE = { w: 320, h: 180, fps: 6, bayer: 8 };
+export const SCENE = { w: 320, h: 180, fps: 10, bayer: 8, densities: [2, 1.5, 1] }; // base grid; P x denser internal canvases, 2 preferred, 1 only when nothing finer fits at 1:1

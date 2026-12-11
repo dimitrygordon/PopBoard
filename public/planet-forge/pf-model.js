@@ -1,8 +1,8 @@
 // Planet Forge state, lenses, Target-g Challenge, scene resolution and World Card. Pure, no DOM.
 import { CONST, EXPORT, VALIDITY, CHALLENGE, LENSES, STORY_LENS, DEFAULT_LENS, DEFAULT_STYLE, DISTANCE_VIBES, RANGES, STAR_CLASSES,
-  SURFACE_STYLES, RING_OPTIONS, STYLE_FIT, MASS_TO_CLASS } from "./pf-config.js?v=20261211a";
-import { PALETTE } from "./pf-palette.js?v=20261211a";
-import { derive, gravity, distance, sci, classLabel, trim } from "./pf-physics.js?v=20261211a";
+  SURFACE_STYLES, RING_OPTIONS, MASS_TO_CLASS, VISUALS, LOOKS_BY_KIND, DEFAULT_LOOK } from "./pf-config.js?v=20261211b";
+import { PALETTE } from "./pf-palette.js?v=20261211b";
+import { derive, gravity, distance, sci, classLabel, trim } from "./pf-physics.js?v=20261211b";
 
 const { G, M_EARTH, R_EARTH, M_SUN } = CONST;
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
@@ -51,10 +51,12 @@ export function setPhys(state, patch) {
   phys.R = clamp(phys.R, RANGES.R.min, RANGES.R.max);
   phys.h = clamp(phys.h || 0, 0, RANGES.h.max);
   const same = phys.M === state.phys.M && phys.R === state.phys.R && phys.h === state.phys.h && phys.altitudeOn === state.phys.altitudeOn;
-  const id = derive(phys).cls.id;
+  const cls = derive(phys).cls, id = cls.id;
   const goals = state.challenge.goals || [];
   const reached = goals.includes(id) && !state.reached.includes(id) ? [...state.reached, id] : state.reached;
-  return { ...state, phys, reached, hand: same ? state.hand : null };
+  const look = settleLook(sceneKind(cls), state.style.look); // a category change moves the look to one that fits (never touches physics)
+  const style = look && look !== state.style.look ? { ...state.style, look } : state.style;
+  return { ...state, phys, style, reached, hand: same ? state.hand : null };
 }
 // Student name for the World Card: trimmed of control characters and capped. Never touches physics or style.
 export function setStudent(state, name) {
@@ -76,6 +78,8 @@ export function shrinkToBlackHole(state) {
 // Styling setters touch state.style only (spec 9: styling never changes physics).
 export function setStyle(state, patch) {
   const s = { ...state.style, ...patch };
+  const kind = sceneKind(derive(state.phys).cls);
+  if (patch.look !== undefined && !allowedLooks(kind).includes(patch.look)) s.look = state.style.look; // disabled buttons are also refused here
   s.name = String(s.name || "").slice(0, RANGES.nameMax);
   s.moons = clamp(Math.round(+s.moons || 0), 0, RANGES.moonsMax);
   if (!RING_OPTIONS.includes(s.rings)) s.rings = "none";
@@ -165,21 +169,39 @@ export function matchBlocks(g, target, n = 12) {
 }
 
 // ---- Scene resolution: what the canvas draws and which note shows (spec 9, 15.3) ----
+// Every class draws its own object; the Look chips paint rocky planets only. Colors the student picked still apply to all.
+export const RINGED_KINDS = ["rocky", "gas-giant", "ice-giant", "mini-neptune", "icy-world", "iron-rich"]; // kinds that can wear rings and moons
+const KIND_OF = { "gas-giant": "gas-giant", "iron-rich": "iron-rich", "loose-ice": "loose-ice", "small-body": "small-body", "fluff": "fluff", "rocky-planet": "rocky" };
+// What the picture draws for a class. Extremes, 6a and 6b draw themselves.
+export function sceneKind(cls) {
+  if (cls.extreme || cls.id === "unstable" || cls.id === "too-compressed") return cls.id;
+  if (cls.id === "ice-world") return cls.variant === "mini-neptune" ? "mini-neptune" : cls.variant === "icy-world" ? "icy-world" : "ice-giant";
+  return KIND_OF[cls.id] || "rocky";
+}
+export const allowedLooks = (kind) => LOOKS_BY_KIND[kind] || [];
+// The look to show: the current one when it fits the kind, else the kind's default; null when the kind wears no look.
+export function settleLook(kind, look) {
+  const ok = allowedLooks(kind);
+  return !ok.length ? look : ok.includes(look) ? look : DEFAULT_LOOK[kind];
+}
 export function resolveScene(cls, style) {
-  if (cls.extreme) {
-    const name = cls.label.toLowerCase();
-    return { object: cls.id, override: true, note: `Your numbers made a ${name}, so the styling steps aside.` };
-  }
-  const fit = STYLE_FIT[cls.id] || [];
-  const clash = !fit.includes(style.look);
+  const object = sceneKind(cls);
+  if (cls.extreme) return { object, override: true, note: `Your numbers made a ${cls.label.toLowerCase()}, so the styling steps aside.` };
+  if (object === "unstable" || object === "too-compressed") return { object, override: true, note: "Your numbers cannot stay as they are, so the picture shows what would happen instead of a planet." };
+  return { object, override: false, note: "" };
+}
+// Colors for the scene: rocky planets use Leo's look ramps; every other kind has its own ramp (VISUALS), recolored by the student's picks.
+export function scenePalette(scene, style) {
+  const lookDriven = scene.object === "rocky" || (scene.object === "mini-neptune" && style.look === "oceanic");
+  if (lookDriven) return stylePalette(style);
+  const v = VISUALS[scene.object] || VISUALS["ice-giant"];
   return {
-    object: "planet", override: false,
-    note: !clash ? "" : cls.mostLike
-      ? `You painted ${an(style.look)} surface, but your density says ${(cls.sublabel || cls.label).toLowerCase()}! Keep the look if you like it.`
-      : `You painted ${an(style.look)} surface, but your numbers say "${cls.label.toLowerCase()}"! Keep the look if you like it.`
+    ramp: style.surface === "auto" ? v.ramp : rampFor(style.surface),
+    accents: style.bands === "auto" ? v.accents || null : rampFor(style.bands),
+    glow: style.glow === "auto" ? v.glow : style.glow,
+    ring: PALETTE.ring_ramp, storm: v.storm || null, dust: v.dust || null, crack: v.crack || null
   };
 }
-const an = (w) => (/^[aeiou]/i.test(w) ? "an " : "a ") + w;
 export function ownStarClass(M) { return MASS_TO_CLASS.find((k) => M / M_SUN < k.below).cls; }
 
 // ---- World Card (spec 10) ----

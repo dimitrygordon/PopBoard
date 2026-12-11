@@ -15,6 +15,7 @@ const C = await import("../public/planet-forge/pf-config.js");
 const P = await import("../public/planet-forge/pf-physics.js");
 const Mo = await import("../public/planet-forge/pf-model.js");
 const { PALETTE } = await import("../public/planet-forge/pf-palette.js");
+const FXm = await import("../public/planet-forge/pf-fx.js");
 const A = await import("../public/planet-forge/pf-assets.js");
 const { CONST } = C;
 const ME = CONST.M_EARTH, RE = CONST.R_EARTH, MS = CONST.M_SUN;
@@ -103,8 +104,9 @@ test("styling never changes physics; extreme states override styling with a note
   assert.equal(sc.override, true);
   assert.equal(sc.object, "black-hole");
   assert.match(sc.note, /styling steps aside/);
-  const clash = Mo.resolveScene(P.classify({ M: ME, R: RE }), { ...s.style, look: "gaseous" });
-  assert.match(clash.note, /^You painted a gaseous surface/);
+  // no mismatch note any more: a planet scene has an empty note whatever the look says
+  assert.equal(Mo.resolveScene(P.classify({ M: ME, R: RE }), { ...s.style, look: "gaseous" }).note, "");
+  assert.equal(Mo.resolveScene(P.classify({ M: 1e27, R: 7e7 }), s.style).note, "");
 });
 
 test("target challenge hides g until the hand calculation is submitted, then gives hints", () => {
@@ -265,4 +267,170 @@ test("no em dashes in Planet Forge files", () => {
   const files = ["study-planet-forge.html", ...readdirSync(PF).filter((f) => /\.(js|css)$/.test(f)).map((f) => "planet-forge/" + f)];
   for (const f of files) assert.doesNotMatch(read(f), /\u2014/, f);
   assert.doesNotMatch(readFileSync(fileURLToPath(import.meta.url), "utf8"), new RegExp("\\u" + "2014"));
+});
+
+
+// ---------- Row 6 split (Tesla's doc, section 4): 6a Unstable (would collapse) and 6b Too compressed (would expand) ----------
+const MJ = CONST.M_JUP, RJ = CONST.R_JUP;
+const cls = (M, R) => P.classify({ M, R });
+test("6a Unstable (would collapse): every branch of the doc, with its own reason", () => {
+  const ms = (x) => x * MS;
+  const rms = (x) => P.msRadius(x) * CONST.R_SUN;
+  const rwd = (x) => P.wdRadius(x) * CONST.R_SUN;
+  const cases = [
+    ["over-mass", cls(ms(3), 1e5), cls(ms(10), 1e7)],
+    ["squeezed-ns", cls(ms(1.2), 5e3), cls(ms(2.5), 8.5e3)],
+    ["over-chandrasekhar", cls(ms(1.6), 5e4), cls(ms(2.4), 0.4 * rms(2.4))],
+    ["star-squeezed", cls(ms(0.5), 3 * rwd(0.5)), cls(ms(1), 0.4 * rms(1))]
+  ];
+  for (const [key, ...worlds] of cases) for (const w of worlds) {
+    assert.equal(w.id, "unstable", key);
+    assert.equal(w.reasonKey, key);
+    assert.equal(w.label, "Unstable (would collapse)");
+    assert.ok(w.reason.length > 30);
+  }
+  assert.match(cls(ms(3), 1e5).reason, /collapse into a black hole/);
+  assert.match(cls(ms(1.6), 5e4).reason, /collapse into a neutron star/);
+  assert.match(cls(ms(1), 0.4 * rms(1)).reason, /pull it inward/);
+  assert.ok(!cls(ms(3), 1e5).extreme);
+});
+test("6b Too compressed (would expand): every branch of the doc, with its own reason", () => {
+  const rwd = (x) => P.wdRadius(x) * CONST.R_SUN;
+  const cases = [
+    ["star-core", cls(0.5 * MS, 0.3 * rwd(0.5)), cls(0.2 * MS, 0.1 * rwd(0.2))],
+    ["giant-too-small", cls(50 * ME, 0.5 * RJ), cls(0.03 * MS, 0.4 * RJ), cls(20 * MJ, 0.3 * RJ)],
+    ["denser-than-iron", cls(2 * ME, 0.4 * RE), cls(1e20, 1e3), cls(10 * ME, 0.6 * RE)]
+  ];
+  for (const [key, ...worlds] of cases) for (const w of worlds) {
+    assert.equal(w.id, "too-compressed", key);
+    assert.equal(w.reasonKey, key);
+    assert.equal(w.label, "Too compressed (would expand)");
+    assert.match(w.reason, /push|pressure/i);
+  }
+  assert.match(cls(2 * ME, 0.4 * RE).reason, /denser than pure iron/i);
+});
+test("6a and 6b never overlap, never replace stars or remnants, and the old 'Too dense' class is gone", () => {
+  assert.equal(C.CLASSES.find((k) => k.id === "too-dense"), undefined);
+  assert.equal(C.CLASSES.filter((k) => k.id === "unstable" || k.id === "too-compressed").length, 2);
+  for (const [M, R] of [[MS, 6.957e8], [1.018 * MS, 0.0084 * 6.957e8], [1.4 * MS, 12e3], [10 * MS, 1.5e4]]) {
+    assert.ok(!["unstable", "too-compressed"].includes(cls(M, R).id));
+  }
+  for (const k of ["unstable", "too-compressed"]) assert.ok(C.VISUALS[k].ramp.length === 5);
+  // sweep: whatever lands in 6a/6b has a reason from its own list
+  for (let lm = 18; lm <= 34; lm += 0.5) for (let lr = 2; lr <= 11; lr += 0.25) {
+    const c = cls(10 ** lm, 10 ** lr);
+    if (c.id === "unstable" || c.id === "too-compressed") assert.ok(Object.keys(C.CLASSES.find((k) => k.id === c.id).reasons).includes(c.reasonKey), `${lm} ${lr}`);
+  }
+});
+
+// ---------- surface looks: allow-list, auto-switch, isolation (add-on d) ----------
+test("each category lists the looks it can wear; kinds without a surface wear none", () => {
+  const worldKinds = {
+    rocky: cls(ME, RE), "gas-giant": cls(1e27, 7e7), "ice-giant": cls(1e26, 2.5e7), "mini-neptune": cls(8.2 * ME, 2.74 * RE), "icy-world": cls(1.5e23, 2.6e6),
+    "iron-rich": cls(2.6 * ME, 1.16 * RE), "loose-ice": cls(3e20, 1e6), "small-body": cls(1e18, 2e5), fluff: cls(1e24, 3e8), star: cls(MS, 6.957e8),
+    "brown-dwarf": cls(7e28, 6.3e7), "white-dwarf": cls(1.018 * MS, 5.8e6), "neutron-star": cls(1.4 * MS, 12e3), "black-hole": cls(10 * MS, 1.5e4),
+    unstable: cls(3 * MS, 1e5), "too-compressed": cls(2 * ME, 0.4 * RE)
+  };
+  for (const [kind, c] of Object.entries(worldKinds)) assert.equal(Mo.sceneKind(c), kind, kind);
+  assert.deepEqual(Mo.allowedLooks("gas-giant"), ["gaseous"]);
+  assert.deepEqual(Mo.allowedLooks("icy-world"), ["icy"]);
+  assert.deepEqual(Mo.allowedLooks("loose-ice"), ["icy"]);
+  assert.ok(Mo.allowedLooks("rocky").includes("oceanic") && !Mo.allowedLooks("rocky").includes("gaseous"));
+  assert.ok(Mo.allowedLooks("iron-rich").includes("volcanic"));
+  assert.ok(Mo.allowedLooks("ice-giant").includes("icy") && Mo.allowedLooks("ice-giant").includes("gaseous"));
+  for (const k of ["small-body", "fluff", "star", "brown-dwarf", "white-dwarf", "neutron-star", "black-hole", "unstable", "too-compressed"]) assert.deepEqual(Mo.allowedLooks(k), [], k);
+  for (const [kind, list] of Object.entries(C.LOOKS_BY_KIND)) { assert.ok(list.includes(C.DEFAULT_LOOK[kind]), kind); for (const l of list) assert.ok(C.SURFACE_STYLES.includes(l)); }
+});
+test("changing the category auto-switches an invalid look to the new category's default", () => {
+  let s = Mo.createState();
+  s = Mo.setStyle(s, { look: "volcanic" });                       // an Earth-sized rocky world, lava look
+  s = Mo.setPhys(s, { M: 1e27, R: 7e7 });                          // becomes a gas giant
+  assert.equal(s.style.look, "gaseous");
+  s = Mo.setPhys(s, { M: 1.5e23, R: 2.6e6 });                      // an icy world
+  assert.equal(s.style.look, "icy");
+  s = Mo.setPhys(s, { M: ME, R: RE });                             // rocky again: icy is allowed, so it stays
+  assert.equal(s.style.look, "icy");
+  s = Mo.setStyle(s, { look: "volcanic" });
+  s = Mo.setPhys(s, { M: 2.6 * ME, R: 1.16 * RE });                // iron-rich accepts volcanic
+  assert.equal(s.style.look, "volcanic");
+  s = Mo.setPhys(s, { M: 8.2 * ME, R: 2.74 * RE });                // mini-neptune: volcanic is not allowed
+  assert.equal(s.style.look, "oceanic");
+  s = Mo.setPhys(s, { M: 10 * MS, R: 1.5e4 });                     // a black hole wears none: the look is left alone
+  assert.equal(s.style.look, "oceanic");
+  s = Mo.setPhys(s, { M: ME, R: RE });
+  assert.equal(s.style.look, "oceanic");
+});
+test("an incompatible look is refused by the model, not only by the disabled button", () => {
+  let s = Mo.setPhys(Mo.createState(), { M: 1e27, R: 7e7 });       // gas giant
+  const before = s.style.look;
+  s = Mo.setStyle(s, { look: "oceanic" });
+  assert.equal(s.style.look, before);
+  s = Mo.setPhys(s, { M: 1e24, R: 3e8 });                          // fluff wears no look: every look is refused
+  s = Mo.setStyle(s, { look: "icy" });
+  assert.equal(s.style.look, before);
+  s = Mo.setStyle(s, { name: "Still works", moons: 3, rings: "faint", star: "K" });
+  assert.equal(s.style.name, "Still works");
+});
+test("styling and auto-switching never change the physics", () => {
+  let s = Mo.createState();
+  for (const [M, R] of [[ME, RE], [1e27, 7e7], [1.5e23, 2.6e6], [10 * MS, 1.5e4], [3 * MS, 1e5]]) {
+    s = Mo.setPhys(s, { M, R });
+    const before = JSON.stringify(P.derive(s.phys));
+    for (const look of C.SURFACE_STYLES) s = Mo.setStyle(s, { look, rings: "tilted", moons: 4, star: "M", distance: 0.9, surface: "#FF5D8F" });
+    assert.equal(JSON.stringify(P.derive(s.phys)), before);
+  }
+  const src = readFileSync(join(PF, "pf-physics.js"), "utf8");
+  assert.ok(!/style|look|palette/i.test(src.replace(/\/\/.*$/gm, "")), "physics must not read styling");
+});
+test("the scene resolves to an object for every class and carries no look-mismatch note", () => {
+  const style = Mo.createState().style;
+  for (const [M, R] of [[ME, RE], [1e27, 7e7], [1e24, 3e8], [3e20, 1e6], [10 * MS, 1.5e4], [3 * MS, 1e5], [2 * ME, 0.4 * RE]]) {
+    const sc = Mo.resolveScene(cls(M, R), style);
+    assert.ok(sc.object);
+    if (!sc.override) assert.equal(sc.note, "");
+    const pal = Mo.scenePalette(sc, style);
+    assert.equal(pal.ramp.length, 5);
+  }
+  assert.equal(Mo.resolveScene(cls(3 * MS, 1e5), style).override, true);
+  assert.equal(Mo.resolveScene(cls(2 * ME, 0.4 * RE), style).override, true);
+});
+
+// ---------- visual craft: pf-fx (pure), grid density, transitions ----------
+test("grid: base 320 x 180 at 10 fps, Bayer 8, internal densities 2x and 1.5x then the 1x fallback", () => {
+  assert.equal(C.SCENE.bayer, 8);
+  assert.equal(C.SCENE.fps, 10);
+  assert.deepEqual(C.SCENE.densities, [2, 1.5, 1]);
+  for (const P of C.SCENE.densities) assert.ok(Number.isInteger(C.SCENE.w * P) && Number.isInteger(C.SCENE.h * P));
+});
+test("starfield and nebula are deterministic, layered and stepped; the shooting star is rare", () => {
+  const a = FXm.starfield(640, 360, 2), b = FXm.starfield(640, 360, 2);
+  assert.deepEqual(a, b);
+  assert.deepEqual(a.map((L) => L.id), ["far", "mid", "near"]);
+  assert.ok(a[0].speed < a[1].speed && a[1].speed < a[2].speed);
+  for (let f = 0; f < 60; f++) { assert.ok(Number.isInteger(FXm.driftOf(a[2].speed, f))); for (const s of a[2].stars.slice(0, 5)) assert.ok([0, 1, 2].includes(FXm.twinkle(s, f))); }
+  const n = FXm.nebulaField(640, 360, 7), n2 = FXm.nebulaField(640, 360, 7);
+  assert.deepEqual([...n.a.slice(0, 500)], [...n2.a.slice(0, 500)]);
+  const active = Array.from({ length: 600 }, (_, f) => FXm.shootingStar(f)).filter(Boolean).length;
+  assert.ok(active > 0 && active < 60, `shooting star frames: ${active}`);
+});
+test("phase transitions play only when entering a star or remnant, and end on their own", () => {
+  for (const id of ["star", "white-dwarf", "neutron-star", "black-hole"]) {
+    assert.equal(FXm.transitionFor("rocky-planet", id), id);
+    assert.equal(FXm.transitionFor(id, id), null);
+    assert.equal(FXm.transitionAge(id, 0), 0);
+    assert.equal(FXm.transitionAge(id, FXm.FX.transitions[id]), -1);
+  }
+  for (const id of ["rocky-planet", "gas-giant", "fluff", "unstable", "too-compressed", "brown-dwarf"]) assert.equal(FXm.transitionFor("star", id), null, id);
+  assert.equal(FXm.transitionFor(null, "star"), null);   // the first render never plays one
+});
+test("renderer and page: reduced motion freezes on frame 0, the export is a clean 2x frame, no clipping on the GIF frame", () => {
+  const ui = readFileSync(join(PF, "pf-ui.js"), "utf8"), rd = readFileSync(join(PF, "pf-render.js"), "utf8"), css = readFileSync(join(PF, "planet-forge.css"), "utf8");
+  assert.match(ui, /animate: !reduced\.matches/);
+  assert.match(rd, /const f = view\.animate \? frame : 0;/);
+  assert.match(ui, /createRenderer\(cv, art, 2\)\.draw\(\{ \.\.\.view\(derive\(S\.phys\)\), animate: false, clean: true, transition: null \}, 0\)/);
+  assert.match(css, /@media \(prefers-reduced-motion: no-preference\)[^}]*pf-blink/s);
+  assert.match(css, /\.pf-classanim \{[^}]*max-width: 100%/);
+  assert.ok(!/\.pf-classanim \{[^}]*overflow: hidden/.test(css));
+  assert.match(rd, /image|putImageData/);
+  assert.ok(!/imageSmoothingEnabled = true/.test(rd + ui));
 });

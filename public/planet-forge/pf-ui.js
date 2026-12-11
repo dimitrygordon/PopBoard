@@ -1,14 +1,15 @@
 // Planet Forge page wiring. Physics lives in pf-physics.js, state rules in pf-model.js, numbers in pf-config.js,
 // drawing in pf-render.js, Leo's art slots in pf-assets.js.
 import { CONFIG_VERSION, CONST, EXPORT, VALIDITY, FEEL, RANGES, DENSITY_MARKERS, DENSITY_BAR, REFERENCE_WORLDS, ALTITUDE_PRESETS, CHALLENGE, CLASSES,
-  RING_OPTIONS, SURFACE_STYLES, STAR_ORDER, STAR_CLASSES, SCENE } from "./pf-config.js?v=20261211a";
-import { PALETTE } from "./pf-palette.js?v=20261211a";
-import { derive, sciPretty, sci, sciTag, trim, classLabel, substitutedEquation } from "./pf-physics.js?v=20261211a";
+  RING_OPTIONS, SURFACE_STYLES, LOOK_LABELS, STAR_ORDER, STAR_CLASSES, SCENE } from "./pf-config.js?v=20261211b";
+import { PALETTE } from "./pf-palette.js?v=20261211b";
+import { derive, sciPretty, sci, sciTag, trim, classLabel, substitutedEquation } from "./pf-physics.js?v=20261211b";
 import { parseSettings, createState, setPhys, setStyle, vibe, toEarthM, toEarthR, fromEarthM, fromEarthR, lengthText, gHidden,
   submitHand, checkHand, targetResult, matchBlocks, resolveScene, ownStarClass, worldCard, worldCardText, parseNumber, logToPos, posToLog,
-  shrinkToBlackHole, stylePalette, setStudent, exportFileName } from "./pf-model.js?v=20261211a";
-import { createRenderer, integerScale, recolorStar, setPixelFontReady } from "./pf-render.js?v=20261211a";
-import { renderBadge, loadArt, classBadgeId, CARD_FRAME, ART_BASE, gifPicture, previewGifId, GIFS } from "./pf-assets.js?v=20261211a";
+  shrinkToBlackHole, scenePalette, allowedLooks, setStudent, exportFileName } from "./pf-model.js?v=20261211b";
+import { transitionFor, transitionAge } from "./pf-fx.js?v=20261211b";
+import { createRenderer, integerScale, pickDensity, recolorStar, setPixelFontReady } from "./pf-render.js?v=20261211b";
+import { renderBadge, loadArt, classBadgeId, CARD_FRAME, ART_BASE, gifPicture, previewGifId, GIFS } from "./pf-assets.js?v=20261211b";
 import { forwardStudyQuery } from "../board-return.js?v=20261022a";
 
 const $ = (id) => document.getElementById(id);
@@ -16,8 +17,9 @@ const settings = parseSettings(location.search);
 let S = createState(settings);
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const art = { sprites: {}, textures: {} };
-const R = createRenderer($("scene"), art);
+let R = createRenderer($("scene"), art, 2);
 let frame = 0;
+let prevId = null, trans = null; // phase transition in flight: { kind, start }
 
 // ---------- helpers ----------
 const fmt = (x) => (x >= 1e4 || x < 0.01 ? sciPretty(x) : trim(x));
@@ -49,7 +51,7 @@ $("aboutCfg").textContent = `Config ${CONFIG_VERSION}. Constants and class bound
 for (const w of REFERENCE_WORLDS) $("refSel").add(new Option(w.name, w.id));
 $("hPresets").replaceChildren(...ALTITUDE_PRESETS.map((p) => { const b = document.createElement("button"); b.type = "button"; b.dataset.h = p.h; b.textContent = `${p.label} ${lengthText(p.h)}`; return b; }));
 segButtons($("ringSeg"), RING_OPTIONS, "ring", (v) => ({ none: "None", faint: "Faint", saturn: "Saturn-like", tilted: "Tilted" })[v]);
-segButtons($("lookSeg"), SURFACE_STYLES, "look", (v) => `<span class="pf-badge" data-badge="look:${v}"></span>${v[0].toUpperCase() + v.slice(1)}`);
+segButtons($("lookSeg"), SURFACE_STYLES, "look", (v) => `<span class="pf-badge" data-badge="look:${v}"></span>${LOOK_LABELS[v]}`);
 segButtons($("starSeg"), STAR_ORDER, "star", (v) => `<span class="pf-badge" data-badge="star:${v}"></span><span class="sr-only">${STAR_CLASSES[v].label}</span>`);
 document.querySelectorAll("[data-gif]").forEach((el) => { const pic = gifPicture(el.dataset.gif, Number(el.dataset.scale || 1)); if (pic) el.replaceChildren(pic); });
 document.querySelectorAll("[data-badge]").forEach((el) => renderBadge(el, el.dataset.badge, /^(star|look):|^badge:altitude$/.test(el.dataset.badge) ? 1 : 2, recolorStar));
@@ -155,7 +157,9 @@ function apply(next) { S = next; render(); }
 
 function view(d) {
   const scene = resolveScene(d.cls, S.style);
-  return { phys: S.phys, d, style: S.style, palette: stylePalette(S.style), scene, ownTint: STAR_CLASSES[ownStarClass(S.phys.M)].tint, animate: !reduced.matches };
+  const age = trans ? transitionAge(trans.kind, frame - trans.start) : -1;
+  if (trans && age < 0) trans = null;
+  return { phys: S.phys, d, style: S.style, palette: scenePalette(scene, S.style), scene, ownTint: STAR_CLASSES[ownStarClass(S.phys.M)].tint, animate: !reduced.matches, transition: trans ? { kind: trans.kind, age } : null };
 }
 
 function render() {
@@ -233,6 +237,11 @@ function render() {
   $("altBadge").hidden = !S.phys.altitudeOn;
 
   const scene = resolveScene(d.cls, S.style);
+  // entering a star or remnant plays a short stepped transient; telemetry above is already updated. Skipped under reduced motion.
+  const kind = transitionFor(prevId, d.cls.id);
+  if (kind && !reduced.matches) trans = { kind, start: frame };
+  else if (!kind && prevId !== d.cls.id) trans = null;
+  prevId = d.cls.id;
   $("sceneNote").hidden = !scene.note;
   $("sceneNote").textContent = scene.note ? (scene.override ? `${scene.note} ${d.cls.reason}` : scene.note) : "";
 
@@ -289,12 +298,15 @@ function renderStyle() {
   setIf($("moonSlider"), s.moons);
   $("moonTag").textContent = `[ ${s.moons} ]`;
   check($("ringSeg"), "ring", s.rings);
-  check($("lookSeg"), "look", s.look);
+  const scene = resolveScene(derive(S.phys).cls, s), okLooks = allowedLooks(scene.object);
+  $("lookSeg").querySelectorAll("[data-look]").forEach((b) => { b.disabled = !okLooks.includes(b.dataset.look); b.setAttribute("aria-disabled", String(b.disabled)); });
+  check($("lookSeg"), "look", okLooks.length ? s.look : "");
+  $("lookSeg").classList.toggle("is-off", !okLooks.length);
   check($("starSeg"), "star", s.star);
   setIf($("distSlider"), Math.round(s.distance * 100));
   $("vibeTag").textContent = `[ ${vibe(s.distance).label.toUpperCase()} // FOR FUN ]`;
   document.querySelectorAll(".pf-swatches").forEach((host) => host.querySelectorAll("[data-c]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.c.toUpperCase() === String(s[host.dataset.color]).toUpperCase()))));
-  const pal = stylePalette(s), autoHex = { surface: pal.ramp[2], glow: pal.glow, bands: pal.ramp[4] };
+  const pal = scenePalette(scene, s), autoHex = { surface: pal.ramp[2], glow: pal.glow, bands: pal.ramp[4] };
   document.querySelectorAll("[data-pick]").forEach((inp) => { const v = s[inp.dataset.pick]; setIf(inp, (v === "auto" ? autoHex[inp.dataset.pick] : v).toLowerCase()); });
 }
 
@@ -322,17 +334,20 @@ function draw() {
   pc.drawImage($("scene"), 0, 0);
 }
 
-// Whole-number scaling for the scene and the card picture (spec 15.2)
+// Whole-number scaling for the scene and the card picture (spec 15.2). The internal density (2x, 1.5x or 1x the 320 x 180 base)
+// is whichever fits the space best at a whole-number scale; the renderer is rebuilt when it changes.
 function fit() {
   const dpr = devicePixelRatio || 1;
   const vp = $("viewport");
   const w = vp.clientWidth - 2;
   const maxH = innerWidth > 700 ? Math.min(innerHeight * 0.62, 560) : w;
-  const s = integerScale(w, maxH, dpr, SCENE.w, SCENE.h);
+  const P = pickDensity(w, maxH, dpr);
+  if (R.P !== P) { R = createRenderer($("scene"), art, P); const pic = $("cardPic"); pic.width = R.W; pic.height = R.H; draw(); }
+  const s = integerScale(w, maxH, dpr, R.W, R.H);
   const cv = $("scene"); cv.style.width = s.cssW + "px"; cv.style.height = s.cssH + "px";
-  const pw = Math.min($("card").clientWidth - 26, 320);
-  const p = integerScale(pw, 180, dpr, SCENE.w, SCENE.h);
-  $("cardPic").style.width = p.cssW + "px"; $("cardPic").style.height = p.cssH + "px";
+  // card picture: whole-number up-scale, or a clean 1:n step down when the card is narrower than the picture
+  const pw = Math.min($("card").clientWidth - 26, 320) * dpr, up = Math.floor(pw / R.W), sc = up >= 1 ? up : 1 / Math.ceil(R.W / pw);
+  $("cardPic").style.width = (R.W * sc) / dpr + "px"; $("cardPic").style.height = (R.H * sc) / dpr + "px";
 }
 new ResizeObserver(fit).observe(document.body);
 addEventListener("resize", fit);
@@ -353,9 +368,15 @@ function drawBall(dt) {
   }
   ball.fillStyle = "#FFD166"; ball.fillRect(6, y, 4, 3); ball.fillRect(7, y - 1, 2, 5);
 }
+// a single lit block ticks along the density bar's filled blocks (stepped; nothing moves under reduced motion)
+function scanBar() {
+  const on = [...$("rhoBar").children].filter((b) => b.classList.contains("on"));
+  $("rhoBar").querySelectorAll(".scan").forEach((b) => b.classList.remove("scan"));
+  if (on.length > 3 && !(frame % 2)) on[(frame >> 1) % on.length].classList.add("scan");
+}
 setInterval(() => {
   const now = performance.now(), dt = now - last; last = now;
-  if (!reduced.matches && !document.hidden) { frame++; draw(); }
+  if (!reduced.matches && !document.hidden) { frame++; draw(); scanBar(); }
   drawBall(dt);
 }, 1000 / SCENE.fps);
 
@@ -374,6 +395,12 @@ const THEMES = {
   print:  { bg: "#FFFFFF", frame: "#000000", tick: "#000000", title: "#000000", label: "#333333", value: "#000000", hot: "#000000", stamp: "#000000", hit: "#000000", sceneFrame: "#000000" },
   screen: { bg: "#050A14", frame: "#A9BEDD", tick: "#FFD166", title: "#F4F6FA", label: "#A9BEDD", value: "#F4F6FA", hot: "#FFD166", stamp: "#FFD166", hit: "#7DEAFF", sceneFrame: "#2A4166" }
 };
+// The exported picture is always a clean 2x frame (frame 0: no transient, no shooting star), so it stays crisp and prints well.
+function exportScene() {
+  const cv = document.createElement("canvas");
+  createRenderer(cv, art, 2).draw({ ...view(derive(S.phys)), animate: false, clean: true, transition: null }, 0);
+  return cv;
+}
 async function downloadCard(format = "jpg") {
   const fmt0 = EXPORT[format];
   const T = THEMES[fmt0.theme];
@@ -403,7 +430,7 @@ async function downloadCard(format = "jpg") {
   const sc = card.stamp === "TARGET HIT" ? T.hit : T.stamp;
   ctx.fillStyle = sc; ctx.strokeStyle = sc;
   const sw = ctx.measureText(card.stamp).width + 16; ctx.lineWidth = 2; ctx.strokeRect(W - pad - sw, pad + 4, sw, 30); ctx.fillText(card.stamp, W - pad - sw + 8, pad + 8);
-  ctx.drawImage($("scene"), pad, top, 640, 360);
+  ctx.drawImage(exportScene(), pad, top, 640, 360);
   ctx.strokeStyle = T.sceneFrame; ctx.lineWidth = 2; ctx.strokeRect(pad - 1, top - 1, 642, 362);
   let y = top + 360 + 16;
   ctx.font = '22px "VT323", monospace';

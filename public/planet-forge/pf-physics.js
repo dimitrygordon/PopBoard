@@ -1,5 +1,5 @@
 // Planet Forge physics: pure functions, no DOM. Every number comes from pf-config.js.
-import { CONST, CLASSIFIER, CLASSES, FEEL, DENSITY_HINTS, VALIDITY } from "./pf-config.js?v=20261211a";
+import { CONST, CLASSIFIER, CLASSES, FEEL, DENSITY_HINTS, VALIDITY } from "./pf-config.js?v=20261211b";
 
 const { G, c, M_EARTH, R_EARTH, g_EARTH, M_JUP, M_SUN, R_SUN, R_JUP } = CONST;
 const BY_ID = Object.fromEntries(CLASSES.map((k, i) => [k.id, { ...k, order: i + 1 }]));
@@ -62,19 +62,23 @@ export function classify({ M, R }) {
     if (Ms >= wd.msMin && Ms < wd.msMax && within(Rs, wd.bandLo * wdRadius(Ms), wd.bandHi * wdRadius(Ms))) return out("white-dwarf");
     const rms = msRadius(Ms);
     if (Rs >= K.star.rFrac * rms) return out("star", { note: Rs > K.star.giantFrac * rms ? BY_ID.star.giantNote : "" });
-    if (Ms >= K.chandrasekhar && R > K.neutronStar.rMax) return out("too-dense", { reasonKey: "over-chandrasekhar" });
-    if (Ms > K.neutronStar.msMax && R <= K.neutronStar.rMax) return out("too-dense", { reasonKey: "over-neutron-limit" });
-    return out("too-dense", { reasonKey: "squeezed-star" });
+    // Row 6a: gravity wins (the star-mass object cannot stay as it is)
+    if (Ms > K.neutronStar.msMax) return out("unstable", { reasonKey: "over-mass" });
+    if (Ms >= K.collapseToBh.msMin && R < K.collapseToBh.rBelow) return out("unstable", { reasonKey: "squeezed-ns" });
+    if (Ms >= K.chandrasekhar) return out("unstable", { reasonKey: "over-chandrasekhar" });
+    // Below 1.44 Suns: smaller than 0.6 R_wd, pressure pushes back out (6b); otherwise gravity pulls it in (6a)
+    if (Rs < wd.bandLo * wdRadius(Ms)) return out("too-compressed", { reasonKey: "star-core" });
+    return out("unstable", { reasonKey: "star-squeezed" });
   }
   if (M >= K.brownDwarf.mjMin * M_JUP) {
     if (within(Rj, K.brownDwarf.rjMin, K.brownDwarf.rjMax)) return out("brown-dwarf");
-    return Rj < K.brownDwarf.rjMin ? out("too-dense", { reasonKey: "giant-too-small" }) : out("fluff");
+    return Rj < K.brownDwarf.rjMin ? out("too-compressed", { reasonKey: "giant-too-small" }) : out("fluff");
   }
   if (Me >= K.gasGiant.meMin) {
     if (within(Rj, K.gasGiant.rjMin, K.gasGiant.rjMax)) return out("gas-giant");
-    return Rj < K.gasGiant.rjMin ? out("too-dense", { reasonKey: "giant-too-small" }) : out("fluff");
+    return Rj < K.gasGiant.rjMin ? out("too-compressed", { reasonKey: "giant-too-small" }) : out("fluff");
   }
-  if (rho > ironCeiling(Me)) return out("too-dense", { reasonKey: "denser-than-iron" });
+  if (rho > ironCeiling(Me)) return out("too-compressed", { reasonKey: "denser-than-iron" });
   if (rho < K.fluffRho) return out("fluff");
   const rc = compressedDensity(rho, Me);
   if (R < K.smallBodyR) return out("small-body");

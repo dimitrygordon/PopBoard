@@ -109,7 +109,8 @@ Helper values (all on the same constants as Section 1):
 | 3 | White dwarf | 0.15 <= Ms < 1.44 and 0.6 R_wd(Ms) <= Rs <= 2.5 R_wd(Ms) | "A star's worth of mass packed into a ball about the size of Earth." | E / C |
 | 4 | Star | Ms >= 0.08 and Rs >= 0.5 R_ms(Ms). If Rs > 3 R_ms, add the note "puffed up, like a giant star" | "Massive enough to fuse hydrogen in its core." | E |
 | 5 | Brown dwarf | 13 M_jup <= M < 0.08 Suns and 0.6 <= Rj <= 3 | "Too light to be a star, too heavy to be a planet. It stays about as wide as Jupiter, however heavy it gets." | C (13) / E |
-| 6 | Too dense to be real | any case below | see the three reasons under the table | E |
+| 6a | Unstable (would collapse) | star-mass object squeezed into a collapse regime (see cases below) | see the collapse reasons under the table | E |
+| 6b | Too compressed (would expand) | sub-stellar object (or low-mass stellar core below R_wd) squeezed past its equilibrium size but still outside r_s | see the rebound reasons under the table | E |
 | 7 | Fluff | rho < 0.02 g/cm^3 (below 50 Earths), or a heavy giant or brown dwarf wider than the allowed band | "This is more like a cloud than a world." | C |
 | 8 | Gas giant | Me >= 50 and 0.6 <= Rj <= 2.2 | "Mostly hydrogen and helium, like Jupiter or Saturn." | C |
 | 9a | Ice giant | 10 <= Me < 50 and rho_c < 3.0 | "A thick shell of water, ammonia and methane ices around a rocky core, with a hydrogen and helium sky. Uranus and Neptune are examples." | E / C |
@@ -122,16 +123,23 @@ Helper values (all on the same constants as Section 1):
 
 The order of evaluation in code (this differs from the table's numbering, which keeps the spec's row order for readability):
 1. Black hole test.
-2. If Ms >= 0.08: neutron star, white dwarf, star, then "too dense".
-3. Else if M >= 13 M_jup: brown dwarf if 0.6 <= Rj <= 3, else "too dense" (Rj < 0.6) or "fluff" (Rj > 3).
-4. Else if Me >= 50: gas giant if 0.6 <= Rj <= 2.2, else "too dense" (Rj < 0.6) or "fluff" (Rj > 2.2).
-5. Else (below 50 Earths): "too dense" if rho > rho_fe(Me); "fluff" if rho < 0.02; asteroid if R < 0.15 R_earth; then 9a, 9b, 9c, 9d, iron-rich if rho_c > 7, else rocky.
+2. If Ms >= 0.08: neutron star, white dwarf, star, then 6a ("Unstable (would collapse)") or 6b ("Too compressed (would expand)") per the sub-cases below.
+3. Else if M >= 13 M_jup: brown dwarf if 0.6 <= Rj <= 3, else 6b ("Too compressed (would expand)") if Rj < 0.6, else "fluff" (Rj > 3).
+4. Else if Me >= 50: gas giant if 0.6 <= Rj <= 2.2, else 6b ("Too compressed (would expand)") if Rj < 0.6, else "fluff" (Rj > 2.2).
+5. Else (below 50 Earths): 6b ("Too compressed (would expand)") if rho > rho_fe(Me); "fluff" if rho < 0.02; asteroid if R < 0.15 R_earth; then 9a, 9b, 9c, 9d, iron-rich if rho_c > 7, else rocky.
 
-Three reasons for the one "Too dense to be real" label (pick by case, so students learn the physics):
-- Star mass squeezed, Ms >= 1.44 and R above 20 km (or a star squeezed below the star band): "A star this heavy cannot hold itself up at this size. It would collapse." (white dwarfs top out near 1.44 Suns, established, Chandrasekhar)
-- Ms above 2.5 and R up to 20 km: "More mass than a neutron star can carry. It would collapse into a black hole." (the neutron star limit, unknown exactly, about 2.2 to 2.9 Suns)
-- Planet-mass: denser than iron at that mass: "Nothing known is packed this tightly. Even pure iron would be less dense."
-- Giants and brown dwarfs smaller than 0.6 Jupiter radii: "Giant planets and brown dwarfs stay about as wide as Jupiter, so this size is not possible."
+Split of Row 6 into two physical labels (pick the matching reason by case):
+
+**6a. Unstable (would collapse)** (gravity wins):
+- Ms > 2.5 (below 0.5 R_ms, outside r_s): "More mass than a white dwarf or neutron star can hold up. Gravity wins, and it would collapse into a black hole." (established above ~2.9 Suns; 2.5 Suns is the teaching cap)
+- 1.1 <= Ms <= 2.5 and r_s < R < 9 km: "Squeezed tighter than a stable neutron star. Gravity wins, and it would collapse into a black hole." (established)
+- 1.44 <= Ms <= 2.5 and 20 km < R < 0.5 R_ms: "Too heavy to stop as a white dwarf. Gravity wins, and it would collapse into a neutron star." (established, Chandrasekhar limit near 1.44 Suns)
+- 0.08 <= Ms < 1.44 and 2.5 R_wd(Ms) < R < 0.5 R_ms: "Squeezed smaller than a normal star, but not yet packed like a white dwarf. Gravity would pull it inward until it either heats back up or shrinks to a white dwarf." (established)
+
+**6b. Too compressed (would expand)** (internal atomic or electron pressure beats gravity, still outside r_s):
+- 0.08 <= Ms < 1.44 and R < 0.6 R_wd(Ms) (excluding NS band 1.1 to 1.44 at 9 to 20 km, and excluding R < 9 km for Ms >= 1.1): "Squeezed tighter than a white dwarf of this mass, without enough mass to crush it further. Internal pressure would push it back out." (established)
+- 50 Earths <= M < 0.08 Suns and Rj < 0.6: "Squeezed smaller than a giant planet or brown dwarf can stay. Its mass is too small to collapse further, so internal pressure would push it back out toward Jupiter's size." (established)
+- M < 50 Earths and rho > rho_fe(Me): "Squeezed denser than pure iron, with nowhere near enough mass to collapse into a neutron star or black hole. If you let go, pressure inside would push it back out." (established)
 
 ### 4.1 Why each spec row changed (evidence)
 
