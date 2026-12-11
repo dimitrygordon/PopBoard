@@ -83,7 +83,13 @@ test("wiring: page loads the geometry before login-alive.js, cache strings match
   assert.equal(v(g), v(a));
   assert.equal(/login-alive\.css\?v=(\w+)/.exec(html)[1], v(a));
   const js = readFileSync(join(ROOT, "public/login-alive.js"), "utf8");
-  assert.match(js, /var jellyOK = !reduce && !!win\.__loginJelly[^;]*hover: hover\) and \(pointer: fine\)/);
+  // regression (Dimitry saw no jelly on desktop Safari and Chrome): never gate on hover/pointer media queries
+  assert.match(js, /var jellyOK = !reduce && !!win\.__loginJelly;/);
+  assert.doesNotMatch(js, /matchMedia\("\(hover: hover\)/);
+  assert.match(js, /e\.pointerType/, "jelly is built from the real pointer type");
+  assert.match(js, /jLastType === "touch"\) dropJelly/, "touch tears the blob down");
+  assert.match(js, /try \{ done = stepJelly/, "a jelly exception must not kill the animation loop");
+  assert.match(js, /jellydebug=1/);
 });
 
 test("squish amount: 0 at rest, rises with obstacle penetration, clamped to 1", () => {
@@ -143,4 +149,18 @@ test("time of day palettes: day = Leo's day stops, night rest base shifts ~12% t
   assert.equal(night.night, 1);
   const rb = J.parseColor(night.restBase), b = [10, 132, 255], t = J.parseColor("#2A44B8");
   for (let i = 0; i < 3; i++) assert.ok(Math.abs(rb[i] - (b[i] + (t[i] - b[i]) * 0.12)) <= 1);
+});
+
+test("login-jelly.js exposes window.__loginJelly even when a global `module` exists", async () => {
+  const vm = await import("node:vm");
+  const src = readFileSync(join(ROOT, "public/login-jelly.js"), "utf8");
+  const win = {}; win.window = win;
+  const ctx = vm.createContext({ window: win, module: { exports: {} }, console });
+  vm.runInContext(src, ctx);
+  assert.equal(typeof win.__loginJelly, "object");
+  assert.equal(typeof win.__loginJelly.targetShape, "function");
+  const bare = vm.createContext({ window: {} });
+  bare.window.window = bare.window;
+  vm.runInContext(src, bare);
+  assert.ok(bare.window.__loginJelly);
 });
