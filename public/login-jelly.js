@@ -251,6 +251,7 @@
     function approach(cur, tgt, dt, ms) { if (ms <= 0) return tgt; return cur + (tgt - cur) * (1 - Math.exp(-dt * 1000 / ms)); }
 
   var api = { TOD: TOD, todWeights: todWeights, todForced: todForced, todPalette: todPalette, SQUISH_FX: SQUISH_FX, clamp01: clamp01, easeOutCubic: easeOutCubic, bodySquish: bodySquish, parseColor: parseColor, mixColor: mixColor, gradientStops: gradientStops, approach: approach, pillPoints: pillPoints, pillArea: pillArea, polyArea: polyArea, surfaceY: surfaceY, pushPoint: pushPoint, pushAll: pushAll, smooth: smooth, toPath: toPath, targetShape: targetShape };
-  if (typeof module !== "undefined" && module.exports) module.exports = api;
-  else root.__loginJelly = api;
+  // Always expose on the global (a stray global named "module" must not hide it); also export for node tests.
+  root.__loginJelly = api;
+  if (typeof module !== "undefined" && module && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -15,7 +15,11 @@
     tassel: [700, 640, 260, 750], browL: [982, 1200, 183, 125], browR: [1678, 1183, 194, 125],
     eyeL: [979, 1385, 238, 315], eyeR: [1632, 1369, 238, 315], mouth: [1209, 1633, 420, 317]
   };
-  var jellyOK = !reduce && !!win.__loginJelly && !!(win.matchMedia && win.matchMedia("(hover: hover) and (pointer: fine)").matches);
+  // Jelly needs the geometry module and motion allowed. It is NOT gated on (hover)/(pointer) media queries, which some
+  // desktop setups misreport; instead it is built on the first mouse/pen pointer event and torn down on touch.
+  var jellyOK = !reduce && !!win.__loginJelly;
+  var jDebug = /[?&]jellydebug=1(&|$)/.test(location.search), jErrors = [], jLastType = "none", jMoves = 0;
+  win.addEventListener("error", function (e) { jErrors.push(String(e && e.message || e).slice(0, 120)); });
   var mouse = { x: -9999, y: -9999, vx: 0, vy: 0, has: false, t: 0 };
   var rigs = [];
   var lastSubmit = 0;
@@ -269,11 +273,10 @@
     if (btn && !reduce) {
       var bx = spring(170, 13), by = spring(170, 13), bs = spring(400, 16); bs.x = bs.t = 1;
       btn.__la = { bx: bx, by: by, bs: bs, panel: p, jelly: null };
-      p.addEventListener("pointermove", function (e) { var b = btn.getBoundingClientRect(), dx = e.clientX - (b.left + b.width / 2), dy = e.clientY - (b.top + b.height / 2); var d = Math.hypot(dx, dy); if (d < 110) { bx.t = dx * .28; by.t = dy * .35; } else { bx.t = by.t = 0; } });
+      p.addEventListener("pointermove", function (e) { jLastType = e.pointerType || "mouse"; jMoves++; if (jellyOK && !btn.__la.jellyOff) { if (jLastType === "touch") dropJelly(btn, false); else if (!btn.__la.jelly) btn.__la.jelly = safeBuildJelly(btn); } var b = btn.getBoundingClientRect(), dx = e.clientX - (b.left + b.width / 2), dy = e.clientY - (b.top + b.height / 2); var d = Math.hypot(dx, dy); if (d < 110) { bx.t = dx * .28; by.t = dy * .35; } else { bx.t = by.t = 0; } });
       p.addEventListener("pointerleave", function () { bx.t = by.t = 0; });
       btn.addEventListener("pointerdown", function () { bs.t = .9; });
       ["pointerup", "pointerleave", "pointercancel"].forEach(function (ev) { btn.addEventListener(ev, function () { bs.t = 1; if (ev === "pointerup") bs.v += 3; }); });
-      if (jellyOK) btn.__la.jelly = buildJelly(btn);
     }
     if (btn) btn.addEventListener("click", function () { lastSubmit = performance.now(); }, true);
     p.addEventListener("keydown", function (e) { if (e.key === "Enter") lastSubmit = performance.now(); }, true);
@@ -283,7 +286,12 @@
     doc.querySelectorAll(".la-card .login-buttons button").forEach(function (b) {
       var s = b.__la; if (!s) return;
       s.bx.step(dt); s.by.step(dt); s.bs.step(dt);
-      if (s.jelly) { if (stepJelly(b, s, dt)) return; s.jelly.tx = s.bx.x; s.jelly.ty = s.by.x; }
+      if (s.jelly) {
+        var done = false;
+        try { done = stepJelly(b, s, dt); } catch (err) { jErrors.push("jelly: " + String(err && err.message || err).slice(0, 120)); dropJelly(b, true); }
+        if (done) return;
+        if (s.jelly) { s.jelly.tx = s.bx.x; s.jelly.ty = s.by.x; }
+      }
       b.style.transform = "translate(" + s.bx.x + "px," + s.by.x + "px) scale(" + s.bs.x + ")";
     });
   }
@@ -295,6 +303,16 @@
   var JN = 56, JPAD = 6;
   var SVGNS = "http://www.w3.org/2000/svg";
   var jellySeq = 0;
+  function safeBuildJelly(btn) {
+    try { return buildJelly(btn); } catch (err) { jErrors.push("build: " + String(err && err.message || err).slice(0, 120)); btn.__la.jellyOff = true; dropJelly(btn, true); return null; }
+  }
+  // Remove the blob and give the native button back; permanent when it failed.
+  function dropJelly(btn, permanent) {
+    var s = btn.__la; if (!s) return;
+    if (s.jelly && s.jelly.svg && s.jelly.svg.parentNode) s.jelly.svg.parentNode.removeChild(s.jelly.svg);
+    s.jelly = null; btn.classList.remove("la-jelly"); btn.style.textShadow = "";
+    if (permanent) s.jellyOff = true;
+  }
   function svgEl(tag, attrs, parent) {
     var el = doc.createElementNS(SVGNS, tag);
     for (var k in attrs) el.setAttribute(k, attrs[k]);
@@ -417,7 +435,7 @@
     return todCache.pal;
   }
   var rimLast = "";
-  if (!jellyOK && win.__loginJelly) setTimeout(function () { applyTeacherRim(todPalette(win.__loginJelly, "#0a84ff")); }, 0);
+  if (win.__loginJelly) setTimeout(function () { applyTeacherRim(todPalette(win.__loginJelly, "#0a84ff")); }, 0);
   function applyTeacherRim(pal) {
     var JG = win.__loginJelly, T = JG.TOD.teacherRim, c = JG.parseColor(pal.stops[T.stop]);
     var v = "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + T.opacity + ")";
@@ -581,7 +599,37 @@
   }, { passive: true });
   doc.addEventListener("pointerleave", function () { mouse.has = false; });
 
+  /* ?jellydebug=1: small readout of why the jelly is or is not active (harmless, read-only). */
+  function jellyDebug() {
+    var el = doc.createElement("pre");
+    el.setAttribute("aria-hidden", "true");
+    el.style.cssText = "position:fixed;left:6px;bottom:6px;z-index:99999;margin:0;padding:6px 8px;font:11px/1.35 ui-monospace,Menlo,monospace;color:#0f0;background:rgba(0,0,0,.78);border-radius:6px;max-width:92vw;white-space:pre-wrap;pointer-events:none";
+    doc.body.appendChild(el);
+    var mq = function (q) { try { return win.matchMedia(q).matches; } catch (e) { return "err"; } };
+    function draw() {
+      var b = $("joinBtn"), s = b && b.__la, f = s && s.jelly && s.jelly.fx;
+      var JG = win.__loginJelly, tod = "n/a";
+      if (JG && win.__laSky && win.__laSky.state) { var w = JG.todWeights(win.__laSky.state.alt, win.__laSky.state.rising); tod = Object.keys(w).filter(function (k) { return w[k] > 0.01; }).map(function (k) { return k + ":" + w[k].toFixed(2); }).join(" "); }
+      el.textContent = [
+        "jelly debug  v=" + ((doc.querySelector('script[src*="login-alive.js"]') || {}).src || "?").split("?v=")[1],
+        "loginJelly module: " + !!JG + "   la loaded: yes",
+        "reduce-motion: " + reduce + "   jellyOK: " + jellyOK,
+        "(hover:hover) " + mq("(hover: hover)") + "  (pointer:fine) " + mq("(pointer: fine)") + "  (any-pointer:fine) " + mq("(any-pointer: fine)"),
+        "maxTouchPoints " + navigator.maxTouchPoints + "  ontouchstart " + ("ontouchstart" in win),
+        "last pointerType: " + jLastType + "  panel moves: " + jMoves,
+        "joinBtn found: " + !!b + "  decorated: " + !!s + "  blob: " + !!(s && s.jelly) + "  fx: " + !!f + "  off: " + !!(s && s.jellyOff),
+        "squish s: " + (f ? f.s.toFixed(2) : "-") + "  bubS: " + (f ? f.bubS.toFixed(2) : "-"),
+        "sky: " + (win.__laSky && win.__laSky.state ? "alt " + win.__laSky.state.alt.toFixed(1) + " " + (win.__laSky.state.rising ? "rising" : "setting") : "n/a") + "  tod " + tod,
+        "dpr " + win.devicePixelRatio + "  viewport " + win.innerWidth + "x" + win.innerHeight,
+        "errors: " + (jErrors.length ? jErrors.join(" | ") : "none"),
+        (navigator.userAgent || "").slice(0, 110)
+      ].join("\n");
+    }
+    draw(); setInterval(draw, 250);
+  }
+
   function init() {
+    if (jDebug) jellyDebug();
     PANELS.forEach(function (id) {
       var p = $(id); if (!p) return;
       decoratePanel(p);
