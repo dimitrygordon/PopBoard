@@ -1,6 +1,6 @@
 // Night Sky page: boots the scene, the HTML panel (desktop and phone), the tap card, Enter VR, copy link, theme.
-import { boot } from "./ns-main.js";
-import { panelModel, renderDom } from "./ns-ui.js";
+import { boot } from "./ns-main.js?v=20261211a";
+import { panelModel, renderDom } from "./ns-ui.js?v=20261211a";
 import { attachDesktop } from "./ns-input.js";
 import { offerLookAround } from "./ns-orient.js";
 import { forwardStudyQuery } from "../board-return.js?v=20261022a";
@@ -101,6 +101,7 @@ let lastRender = 0;
       else if (/^[lL]$/.test(e.key)) app.dispatch({ type: "toggle", key: "lines" });
       else if (/^[aA]$/.test(e.key)) app.dispatch({ type: "toggle", key: "art" });
       else if (/^[nN]$/.test(e.key)) app.dispatch({ type: "toggle", key: "names" });
+      else if (/^[mM]$/.test(e.key)) app.dispatch({ type: "toggle", key: "milkyway" });
       else if (e.key === "Escape") applySelection(null);
     },
   });

@@ -1,7 +1,7 @@
 // Night Sky controls. One panel model (tabs, rows, buttons -> reducer actions) rendered two ways:
 // as HTML on the page (desktop and phone). The headset panel (no DOM overlay in immersive-vr on Quest) is
 // ns-vrpanel.js, Leo's look. Wording is placeholder for Socrates.
-import { PLACES } from "./ns-state.js";
+import { PLACES } from "./ns-state.js?v=20261211a";
 
 export const TABS = [{ id: "time", label: "Time" }, { id: "place", label: "Place" }, { id: "sky", label: "Sky" }, { id: "help", label: "Help" }];
 const H = 3600e3, DAY = 24 * H;
@@ -49,6 +49,7 @@ export function panelModel(st, info) {
       { label: "Constellations", items: [b("lines", "Lines", { type: "toggle", key: "lines" }, st.lines, "sky"), b("art", info.artStatus === "loading" && st.art ? "Art (loading)" : "Art", { type: "toggle", key: "art" }, st.art, "sky"), b("names", "Names", { type: "toggle", key: "names" }, st.names, "sky"), b("helpoff", "Help off", { type: "helpOff" }, 0, "sky")] },
       { label: `Art brightness ${Math.round(st.artalpha * 100)}%`, items: [b("aa-", "Dimmer", { type: "set", key: "artalpha", value: Math.max(0, +(st.artalpha - 0.1).toFixed(2)) }, 0, "sky"), b("aa+", "Brighter", { type: "set", key: "artalpha", value: Math.min(1, +(st.artalpha + 0.1).toFixed(2)) }, 0, "sky")] },
       { label: "Labels and guides", items: [b("starnames", "Star names", { type: "toggle", key: "starnames" }, st.starnames, "sky"), b("polaris", "Find Polaris", { type: "set", key: "hl", value: st.hl === "polaris" ? "" : "polaris" }, st.hl === "polaris", "sky"), b("planets", "Planets and Moon", { type: "toggle", key: "planets" }, st.planets, "sky")] },
+      { label: "Backdrop", items: [b("milkyway", "Milky Way", { type: "toggle", key: "milkyway" }, st.milkyway, "sky")] },
       { label: "Grid", items: [b("g-altaz", "Alt/Az", { type: "toggleGrid", grid: "altaz" }, st.grid.includes("altaz"), "sky"), b("g-eq", "RA/Dec", { type: "toggleGrid", grid: "eq" }, st.grid.includes("eq"), "sky"), b("g-ecl", "Ecliptic", { type: "toggleGrid", grid: "ecl" }, st.grid.includes("ecl"), "sky")] },
       { label: "Ground", items: [b("ground1", "Solid", { type: "set", key: "ground", value: true }, st.ground, "sky"), b("ground0", "Faded", { type: "set", key: "ground", value: false }, !st.ground, "sky")] },
       ...(info.arSupported ? [{ label: "Headset", items: [b("seeRoom", "See my room", { type: "seeRoom", value: !info.seeRoom }, info.seeRoom, null)] }] : []),
@@ -60,8 +61,8 @@ export function panelModel(st, info) {
     help: [
       { readout: info.vr
         ? ["Point and pull the trigger to pick a star or press a button.", "Hold grip and sweep to scrub time. Thumbstick left/right scrubs too.", "B or Y shows and hides this panel. Drag the top bar to move it.", "See my room overlays the sky on the real room (Quest 3 passthrough)."]
-        : ["Drag to look around. Click or tap a star for its card.", "Keys: Space play/pause, arrows step 1 hour (Shift: 1 day),", "L lines, A art, N names."], id: "controls" },
-      { label: "Credits", readout: ["Stars: HYG database v4.4, astronexus (David Nash), CC BY-SA 4.0.", "Lines and names: Stellarium sky culture (western), CC BY-SA.", "Art: Johan Meuris (Stellarium), restyled by Leo, Free Art License 1.3.", "Font: Inter, SIL Open Font License 1.1.", "Planets: JPL approximate elements. Sun and Moon: Meeus.", "Planets are enlarged so you can find them. Through your eyes they look like bright stars."], id: "credits" },
+        : ["Drag to look around. Click or tap a star for its card.", "Keys: Space play/pause, arrows step 1 hour (Shift: 1 day),", "L lines, A art, N names, M Milky Way."], id: "controls" },
+      { label: "Credits", readout: ["Stars: HYG database v4.4, astronexus (David Nash), CC BY-SA 4.0.", "Lines and names: Stellarium sky culture (western), CC BY-SA.", "Art: Johan Meuris (Stellarium), restyled by Leo, Free Art License 1.3.", "Font: Inter, SIL Open Font License 1.1.", "Planets: JPL approximate elements. Sun and Moon: Meeus.", "Milky Way: drawn at its real galactic coordinates (IAU pole), an artist's model, not a photograph.", "Planets are enlarged so you can find them. Through your eyes they look like bright stars."], id: "credits" },
     ],
   };
   return { tabs: TABS, rows: tabs };

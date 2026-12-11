@@ -23,9 +23,9 @@ export const GRIDS = ["altaz", "eq", "ecl"];
 export const LOOKS = { north: [0, 20], east: [90, 20], south: [180, 20], west: [270, 20] };
 export const LOCK_GROUPS = ["time", "place", "sky"];
 const KNOWN = ["v", "loc", "lat", "lon", "tz", "date", "time", "utc", "speed", "lines", "art", "names", "artalpha", "starnames", "grid",
-  "planets", "trails", "ground", "sky", "mag", "look", "hl", "ui", "lock", "lab", "debug"];
+  "planets", "milkyway", "trails", "ground", "sky", "mag", "look", "hl", "ui", "lock", "lab", "debug"];
 
-const SKY_DEFAULTS = { lines: false, art: false, names: false, artalpha: 0.40, starnames: false, grid: [], planets: true, trails: 0, ground: true, sky: "night", mag: 6.5 };
+const SKY_DEFAULTS = { lines: false, art: false, names: false, artalpha: 0.40, starnames: false, grid: [], planets: true, milkyway: false, trails: 0, ground: true, sky: "night", mag: 6.5 };
 
 export function defaultState(wallMs = Date.now()) {
   const p = PLACES.jasper;
@@ -86,7 +86,7 @@ export function parseQuery(query, wallMs = Date.now()) {
   const speed = num(get("speed"), -MAX_SPEED, MAX_SPEED);
   if (speed !== undefined) st.clock.speed = speed;
   if (t !== undefined) { const c = clampMs(t); st.clampNote = c !== t; st.clock.t0 = c; st.clock.w0 = wallMs; }
-  for (const k of ["lines", "art", "names", "starnames", "planets"]) { const b = bool(get(k)); if (b !== undefined) st[k] = b; }
+  for (const k of ["lines", "art", "names", "starnames", "planets", "milkyway"]) { const b = bool(get(k)); if (b !== undefined) st[k] = b; }
   const g = get("ground"); if (g === "1" || g === "0") st.ground = g === "1";
   const aa = num(get("artalpha"), 0, 1); if (aa !== undefined) st.artalpha = aa;
   const grid = get("grid");
@@ -121,6 +121,7 @@ export function serialize(st, wallMs = Date.now()) {
   if (st.starnames) p.push(["starnames", "1"]);
   if (st.grid.length) p.push(["grid", st.grid.join(",")]);
   if (!st.planets) p.push(["planets", "0"]);
+  if (st.milkyway) p.push(["milkyway", "1"]);
   if (st.trails) p.push(["trails", fmtNum(st.trails, 2)]);
   if (!st.ground) p.push(["ground", "0"]);
   if (st.sky !== "night") p.push(["sky", st.sky]);
@@ -142,7 +143,7 @@ export function simTimeMs(st, wallMs = Date.now()) { return clampMs(st.clock.t0 
 const GROUP = { setSpeed: "time", togglePlay: "time", jump: "time", setTime: "time", now: "time", tonight: "time", season: "time", scrub: "time",
   setPlace: "place", nudge: "place",
   toggle: "sky", set: "sky", helpOff: "sky", reset: "sky", setGrid: "sky", toggleGrid: "sky" };
-const SKY_KEYS = new Set(["lines", "art", "names", "starnames", "planets", "ground", "artalpha", "trails", "sky", "mag", "hl", "look", "debug", "ui"]);
+const SKY_KEYS = new Set(["lines", "art", "names", "starnames", "planets", "milkyway", "ground", "artalpha", "trails", "sky", "mag", "hl", "look", "debug", "ui"]);
 
 function retime(st, newT, wallMs, speed = st.clock.speed) {
   const c = clampMs(newT);

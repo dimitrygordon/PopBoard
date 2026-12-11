@@ -1,6 +1,6 @@
 // Night Sky: boot, renderer, XR session, frame loop, picking. The page glue (HTML panel, card, buttons) is ns-page-ui.js.
 import * as THREE from "../vendor/three/three.module.min.js";
-import { parseQuery, serialize, reduce, simTimeMs, LOOKS } from "./ns-state.js";
+import { parseQuery, serialize, reduce, simTimeMs, LOOKS } from "./ns-state.js?v=20261211a";
 import { skyMatrix, dateMatrix, worldToAltAz, colorClass, LY_PER_PC, centuriesSinceJ2000, lstDeg, refractDir, unrefractDir } from "./ns-astro.js";
 import { sunPosition } from "./ns-ephem.js";
 import { loadCatalog } from "./ns-catalog.js";
@@ -17,8 +17,9 @@ import { gridLayer } from "./layers/grid.js";
 import { trailsLayer } from "./layers/trails.js";
 import { solarLayer, PLANET_SIZE_NOTE } from "./layers/solar.js";
 import { starNamesLayer } from "./layers/starnames.js";
+import { milkyWayLayer } from "./layers/milkyway.js?v=20261211a";
 import { LabelCard, TextBillboards } from "./ns-labels.js";
-import { VRPanel, loadPanelAssets, UNITS } from "./ns-vrpanel.js";
+import { VRPanel, loadPanelAssets, UNITS } from "./ns-vrpanel.js?v=20261211a";
 import { XRInput } from "./ns-input.js";
 
 const D2R = Math.PI / 180;
@@ -47,7 +48,7 @@ export async function boot({ canvas, onState = () => {}, onStatus = () => {}, on
     get state() { return state; }, observer: () => ({ type: "surface", latDeg: state.lat, lonDeg: state.lon, tz: state.tz }),
     clock: { get simTimeMs() { return simTimeMs(state, wallNow()); } }, highlightDir: () => highlight(), onLayerStatus: () => refresh() };
   const panelAssets = await loadPanelAssets(baseUrl); // Inter must be loaded before any label atlas is drawn
-  for (const L of [starsLayer(), constellationsLayer(), starNamesLayer(), gridLayer(), trailsLayer(), solarLayer(), groundLayer()]) registerLayer(L);
+  for (const L of [milkyWayLayer(), starsLayer(), constellationsLayer(), starNamesLayer(), gridLayer(), trailsLayer(), solarLayer(), groundLayer()]) registerLayer(L);
   computeFrame();
   await initLayers(ctx);
 
@@ -494,6 +495,7 @@ export async function boot({ canvas, onState = () => {}, onStatus = () => {}, on
       return { x: (v.x + 1) / 2 * r.width, y: (1 - v.y) / 2 * r.height, visible: v.z < 1 && Math.abs(v.x) <= 1.05 && Math.abs(v.y) <= 1.05 };
     },
     serialize: () => serialize(state, wallNow()),
+    milkyWayReady: () => { const L = getLayer("milkyway"); return !!(L && L.isReady && L.isReady()); }, // the map is painted a few rows per frame on first use
     altAzOf(raHours, decDeg) { return worldToAltAz(apply(frame.M, raDecVec(raHours * 15, decDeg))); },
     debugInfo: () => ({ lstDeg: lstDeg(frame.simMs, state.lat === undefined ? 0 : state.lon), T: centuriesSinceJ2000(frame.simMs), calls: stats.calls, tris: stats.tris }),
   };
