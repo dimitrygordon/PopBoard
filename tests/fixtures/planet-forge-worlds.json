@@ -1,0 +1,355 @@
+{
+ "source": "Tesla, /workspace/planet-forge-science-work/classifier.py, docs/planet-forge-science.md section 12",
+ "worlds": [
+  {
+   "name": "Sun",
+   "M": 1.988409870698051e+30,
+   "R": 695700000.0,
+   "label": "Star",
+   "note": ""
+  },
+  {
+   "name": "Proxima Cen (0.122Msun,0.154Rsun)",
+   "M": 2.425860042251622e+29,
+   "R": 107137800.0,
+   "label": "Star",
+   "note": ""
+  },
+  {
+   "name": "TRAPPIST-1 (0.09Msun,0.12Rsun)",
+   "M": 1.78559206388685e+29,
+   "R": 82927440.0,
+   "label": "Star",
+   "note": ""
+  },
+  {
+   "name": "Sirius A (2.06,1.71)",
+   "M": 4.096124333637985e+30,
+   "R": 1190342700.0,
+   "label": "Star",
+   "note": ""
+  },
+  {
+   "name": "O5V (43,11.45)",
+   "M": 8.550162444001619e+31,
+   "R": 7965764999.999999,
+   "label": "Star",
+   "note": ""
+  },
+  {
+   "name": "Betelgeuse-ish giant 18Msun,764Rsun",
+   "M": 3.579137767256492e+31,
+   "R": 531514800000.0,
+   "label": "Star",
+   "note": "giant-like"
+  },
+  {
+   "name": "Arcturus 1.1Msun 25Rsun",
+   "M": 2.1872508577678563e+30,
+   "R": 17670780000.0,
+   "label": "Star",
+   "note": "giant-like"
+  },
+  {
+   "name": "Sirius B (1.018,0.0084)",
+   "M": 2.0242012483706158e+30,
+   "R": 5843880.0,
+   "label": "White dwarf",
+   "note": ""
+  },
+  {
+   "name": "typical WD 0.6/0.0124",
+   "M": 1.1930459224188305e+30,
+   "R": 8626680.0,
+   "label": "White dwarf",
+   "note": ""
+  },
+  {
+   "name": "Procyon B 0.6/0.0096",
+   "M": 1.1930459224188305e+30,
+   "R": 6678719.999999999,
+   "label": "White dwarf",
+   "note": ""
+  },
+  {
+   "name": "massive WD 1.3/0.0041",
+   "M": 2.5849328319074664e+30,
+   "R": 2852370.0000000005,
+   "label": "White dwarf",
+   "note": ""
+  },
+  {
+   "name": "ELM WD 0.17/0.04",
+   "M": 3.380296780186687e+29,
+   "R": 27828000.0,
+   "label": "White dwarf",
+   "note": ""
+  },
+  {
+   "name": "PSR J0740 2.08/12.39km",
+   "M": 4.135892531051946e+30,
+   "R": 12390.0,
+   "label": "Neutron star",
+   "note": ""
+  },
+  {
+   "name": "NS 1.4/12km",
+   "M": 2.783773818977271e+30,
+   "R": 12000.0,
+   "label": "Neutron star",
+   "note": ""
+  },
+  {
+   "name": "light NS 1.17/12km",
+   "M": 2.3264395487167196e+30,
+   "R": 12000.0,
+   "label": "Neutron star",
+   "note": ""
+  },
+  {
+   "name": "J0952 2.35/12km (just above 2.3)",
+   "M": 4.67276319614042e+30,
+   "R": 12000.0,
+   "label": "Neutron star",
+   "note": ""
+  },
+  {
+   "name": "Sgr A* 4.3e6 Msun",
+   "M": 8.550162444001619e+36,
+   "R": 12698975327.231073,
+   "label": "Black hole",
+   "note": "horizon"
+  },
+  {
+   "name": "Earth squeezed",
+   "M": 5.9722e+24,
+   "R": 0.008781401843127638,
+   "label": "Black hole",
+   "note": "horizon"
+  },
+  {
+   "name": "10 Msun BH",
+   "M": 1.988409870698051e+31,
+   "R": 29532.5007610025,
+   "label": "Black hole",
+   "note": "horizon"
+  },
+  {
+   "name": "Gliese 229B 38MJ,0.9RJ (BD)",
+   "M": 7.212873697616231e+28,
+   "R": 67917400.0,
+   "label": "Brown dwarf",
+   "note": ""
+  },
+  {
+   "name": "60 MJ 0.85 RJ",
+   "M": 1.1388747943604575e+29,
+   "R": 60768200.0,
+   "label": "Brown dwarf",
+   "note": ""
+  },
+  {
+   "name": "Jupiter",
+   "M": 1.89813e+27,
+   "R": 69911000.0,
+   "label": "Gas giant",
+   "note": ""
+  },
+  {
+   "name": "Saturn",
+   "M": 5.6832e+26,
+   "R": 58232000.0,
+   "label": "Gas giant",
+   "note": ""
+  },
+  {
+   "name": "3 MJ hot Jupiter R=1.1RJ",
+   "M": 5.694373971802287e+27,
+   "R": 78641200.0,
+   "label": "Gas giant",
+   "note": ""
+  },
+  {
+   "name": "10 MJ R=1RJ",
+   "M": 1.898124657267429e+28,
+   "R": 71492000.0,
+   "label": "Gas giant",
+   "note": ""
+  },
+  {
+   "name": "WASP-193b 0.139MJ 1.46RJ",
+   "M": 2.6383932736017266e+26,
+   "R": 104378320.0,
+   "label": "Ice giant / icy world",
+   "note": "ice giant"
+  },
+  {
+   "name": "HD 149026b 0.36MJ 0.65RJ",
+   "M": 6.833248766162744e+26,
+   "R": 46469800.0,
+   "label": "Gas giant",
+   "note": ""
+  },
+  {
+   "name": "Uranus",
+   "M": 8.6811e+25,
+   "R": 25362000.0,
+   "label": "Ice giant / icy world",
+   "note": "ice giant"
+  },
+  {
+   "name": "Neptune",
+   "M": 1.02409e+26,
+   "R": 24622000.0,
+   "label": "Ice giant / icy world",
+   "note": "ice giant"
+  },
+  {
+   "name": "GJ 1214b 8.2ME 2.74RE",
+   "M": 4.8792874e+25,
+   "R": 17456540.0,
+   "label": "Ice giant / icy world",
+   "note": "mini-Neptune or water world"
+  },
+  {
+   "name": "Kepler-51d 5.7ME 9.7RE (super-puff)",
+   "M": 3.4041540000000004e+25,
+   "R": 61798699.99999999,
+   "label": "Ice giant / icy world",
+   "note": "mini-Neptune or water world"
+  },
+  {
+   "name": "Earth",
+   "M": 5.9722e+24,
+   "R": 6371000.0,
+   "label": "Rocky planet",
+   "note": ""
+  },
+  {
+   "name": "Venus",
+   "M": 4.8673e+24,
+   "R": 6051800.0,
+   "label": "Rocky planet",
+   "note": ""
+  },
+  {
+   "name": "Mars",
+   "M": 6.4169e+23,
+   "R": 3389500.0,
+   "label": "Rocky planet",
+   "note": ""
+  },
+  {
+   "name": "Mercury",
+   "M": 3.301e+23,
+   "R": 2439700.0,
+   "label": "Rocky planet",
+   "note": ""
+  },
+  {
+   "name": "Moon",
+   "M": 7.346e+22,
+   "R": 1737400.0,
+   "label": "Rocky planet",
+   "note": ""
+  },
+  {
+   "name": "Kepler-10b 3.3ME 1.47RE",
+   "M": 1.970826e+25,
+   "R": 9365370.0,
+   "label": "Rocky planet",
+   "note": ""
+  },
+  {
+   "name": "55 Cnc e 8ME 1.88RE",
+   "M": 4.77776e+25,
+   "R": 11977480.0,
+   "label": "Rocky planet",
+   "note": ""
+  },
+  {
+   "name": "Kepler-20b-ish 9.7ME 1.87RE",
+   "M": 5.793034e+25,
+   "R": 11913770.0,
+   "label": "Rocky planet",
+   "note": ""
+  },
+  {
+   "name": "K2-229b super-Mercury 2.6ME 1.16RE",
+   "M": 1.5527720000000002e+25,
+   "R": 7390359.999999999,
+   "label": "Iron-rich planet",
+   "note": ""
+  },
+  {
+   "name": "Earth-comp 10ME R=M^0.27 (1.86RE)",
+   "M": 5.9722e+25,
+   "R": 11863357.14767913,
+   "label": "Rocky planet",
+   "note": ""
+  },
+  {
+   "name": "Earth-comp 5ME",
+   "M": 2.9861e+25,
+   "R": 9838513.961547766,
+   "label": "Rocky planet",
+   "note": ""
+  },
+  {
+   "name": "Ganymede",
+   "M": 1.4819e+23,
+   "R": 2634100.0,
+   "label": "Ice giant / icy world",
+   "note": "icy world"
+  },
+  {
+   "name": "Titan",
+   "M": 1.3452e+23,
+   "R": 2574700.0,
+   "label": "Ice giant / icy world",
+   "note": "icy world"
+  },
+  {
+   "name": "Pluto",
+   "M": 1.303e+22,
+   "R": 1188300.0,
+   "label": "Ice giant / icy world",
+   "note": "icy world"
+  },
+  {
+   "name": "Ceres",
+   "M": 9.38e+20,
+   "R": 469700.0,
+   "label": "Asteroid, comet or dwarf planet",
+   "note": ""
+  },
+  {
+   "name": "Vesta",
+   "M": 2.59e+20,
+   "R": 262700.0,
+   "label": "Asteroid, comet or dwarf planet",
+   "note": ""
+  },
+  {
+   "name": "Eris 1.66e22 1163km",
+   "M": 1.66e+22,
+   "R": 1163000.0,
+   "label": "Ice giant / icy world",
+   "note": "icy world"
+  },
+  {
+   "name": "Comet 67P 1e13 kg R=1.7km",
+   "M": 10000000000000.0,
+   "R": 1700.0,
+   "label": "Asteroid, comet or dwarf planet",
+   "note": ""
+  },
+  {
+   "name": "Bennu 7.3e10 kg R=245m",
+   "M": 73290000000.0,
+   "R": 245.0,
+   "label": "Asteroid, comet or dwarf planet",
+   "note": ""
+  }
+ ]
+}

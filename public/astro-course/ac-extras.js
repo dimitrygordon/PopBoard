@@ -31,6 +31,7 @@ export const MODULES = {
   "fourth-dimension": { file: "study-fourth-dimension.html", name: "Beyond 3D", blurb: "Build a line, a square, a cube, and a tesseract, then turn the tesseract's shadow." },
   "periodic-table-studio": { file: "study-periodic-table-studio.html", name: "Periodic Table", blurb: "Open any element and read its mass, configuration, and isotopes." },
   "waves": { file: "study-waves.html", name: "Waves", blurb: "Match wavelength and frequency, then watch a moving source bunch the waves." },
+  "planet-forge": { file: "study-planet-forge.html", name: "Planet Forge", blurb: "Pick a mass and a radius, calculate g, and see what you actually built." },
   "stellar-life": { file: "study-stellar-life.html", name: "Stellar Life Cycle VR", blurb: "Run a star of 0.2 to 40 Suns from cloud to remnant on the H-R diagram, then compare two masses." }
 };
 
@@ -65,7 +66,7 @@ export const EXTRAS = {
   d05: { tryIt: { 19: "climate", 25: "plate-tectonics" } },
   d06: { sandboxes: { 18: "resonance" }, tryIt: { 14: "tides", 17: "tides", 24: "orbits" } },
   d07: { sandboxes: { 20: "pluto", 25: "crater", 27: "crater", 28: "crater", 29: "crater", 30: "crater" }, tryIt: { 16: "orbits" } },
-  d08: { tryIt: { 9: "plate-tectonics", 15: "climate", 22: "exoplanets" } },
+  d08: { tryIt: { 9: "plate-tectonics", 15: "climate", 22: "exoplanets", 25: "planet-forge" } },
   d09: { tryIt: { 15: "plate-tectonics", 16: "plate-tectonics", 23: "plate-tectonics" } },
   d10: { tryIt: { 7: "plate-tectonics" } },
   d11: { tryIt: { 12: "climate", 15: "climate" } },
@@ -75,11 +76,11 @@ export const EXTRAS = {
   d14: { tryIt: { 7: "stars", 8: "atom-builder", 15: "em-spectrum" } },
   d15: { tryIt: { 3: "em-spectrum", 4: "waves", 5: "spectra", 7: ["spectra", { id: "waves", caption: "Hear the Doppler effect with sound waves. Light shifts the same way, but it needs no air, and for stars we use Doppler shift: (change in wavelength) / (wavelength) = (speed) / (speed of light)." }], 10: "optics", 13: "spaceships", 16: "luminosity", 20: "hrdiagram", 21: "hrdiagram" } },
   d16: { tryIt: { 7: "stars", 13: "stars" } },
-  d17: { tryIt: { 3: ["stellar-life", "stars"], 4: "stellar-life", 6: "stars", 11: "stellar-life", 19: "black-hole", 21: ["black-hole", "periodic-table-studio"], 23: "stellar-life" } },
+  d17: { tryIt: { 3: ["stellar-life", "stars"], 4: "stellar-life", 6: "stars", 11: "stellar-life", 19: ["black-hole", "planet-forge"], 21: ["black-hole", "periodic-table-studio"], 23: "stellar-life" } },
   "d17-5": { tryIt: { 13: "spaceships", 17: "orbits", 18: "kepler" } },
   d18: { tryIt: { 9: "black-hole", 10: "black-hole" } },
   d19: { tryIt: { 4: "spectra", 9: "powers-of-ten", 14: "em-spectrum" } },
-  d20: { tryIt: { 4: "exoplanets", 5: "exoplanets", 12: "exoplanets" } },
+  d20: { tryIt: { 4: "exoplanets", 5: "exoplanets", 12: "exoplanets", 14: "planet-forge" } },
   d21: { tryIt: { 8: "relativity", 19: "black-hole" } },
   d22: { tryIt: { 4: "quantum", 7: ["relativity", { id: "fourth-dimension", caption: "Explore the geometry of a fourth spatial dimension. This is a way to picture extra dimensions, not a model of string theory." }] } },
   d23: { tryIt: { 16: "stars", 18: "tides" } },

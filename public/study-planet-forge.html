@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="shared/layout/layout.css">
+<script type="module" src="shared/layout/layout.js"></script>
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#050A14">
+<title>Planet Forge // PopBoard</title>
+<link rel="icon" type="image/png" href="popboard-logo.png">
+<link rel="preload" href="fonts/vt323-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="planet-forge/planet-forge.css?v=20261211a">
+<link rel="stylesheet" href="/shared/corners/corners.css?v=20261124a">
+<script defer src="/shared/corners/corners.js?v=20261124a"></script>
+</head>
+<body class="pf">
+<h1 class="sr-only">Planet Forge: Design Your Own Planet</h1>
+<p class="sr-only">Pick a mass and a radius, and optionally an altitude. See the gravity, density, and object type your numbers make, style the world, and save a World Card.</p>
+
+<header class="pf-top">
+  <button id="studyBackBtn" class="pf-btn pf-back" type="button" data-study-back aria-label="Back to Study library">
+    <span aria-hidden="true">&lt;</span> <span class="back-label">Back</span>
+  </button>
+  <p class="pf-title">PLANET <b>FORGE</b> <span class="pf-sub">Design Your Own Planet</span></p>
+  <span class="pf-tag" id="lensTag">LENS [ ]</span>
+  <button id="helpBtn" class="pf-btn" type="button" aria-label="About this module" aria-haspopup="dialog">?</button>
+</header>
+
+<nav class="pf-modes" aria-label="Mode">
+  <div class="pf-seg" role="radiogroup" aria-label="Mode">
+    <button type="button" role="radio" data-mode="free" aria-checked="true"><span class="pf-badge" data-badge="mode:free"></span>Free Build</button>
+    <button type="button" role="radio" data-mode="target" aria-checked="false"><span class="pf-badge" data-badge="mode:target"></span>Target Challenge</button>
+  </div>
+  <p class="pf-prompt" id="prompt"></p>
+</nav>
+
+<main class="pf-grid">
+  <section class="pf-panel pf-view" aria-label="Planet view">
+    <div class="pf-viewport" id="viewport"><canvas id="scene" class="pf-px" role="img" aria-label="Pixel view of your world"></canvas></div>
+    <p class="pf-note" id="sceneNote" aria-live="polite" hidden></p>
+  </section>
+
+  <section class="pf-panel pf-phys" aria-labelledby="physH">
+    <h2 class="pf-h" id="physH"><span class="pf-glyph" data-gif="glyph:globe"></span>PHYSICS <b>INPUTS</b></h2>
+    <div class="pf-seg pf-units" role="radiogroup" aria-label="Unit system">
+      <button type="button" role="radio" data-units="earth" aria-checked="false">Earth units</button>
+      <button type="button" role="radio" data-units="si" aria-checked="true">SI</button>
+    </div>
+    <div class="pf-field">
+      <label for="mSlider">MASS <span class="pf-tagv" id="mTag"></span></label>
+      <input id="mSlider" type="range" min="0" max="1000" step="1" aria-describedby="mTag">
+      <span class="pf-typed"><input id="mBox" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="Mass, typed"><span class="pf-unit" id="mUnit">kg</span></span>
+    </div>
+    <div class="pf-field">
+      <label for="rSlider">RADIUS <span class="pf-tagv" id="rTag"></span></label>
+      <input id="rSlider" type="range" min="0" max="1000" step="1" aria-describedby="rTag">
+      <span class="pf-typed"><input id="rBox" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="Radius, typed"><span class="pf-unit" id="rUnit">m</span></span>
+    </div>
+    <div class="pf-field">
+      <label class="pf-check"><input id="hOn" type="checkbox"> ALTITUDE h <span class="pf-tagv" id="hTag">[ OFF ]</span> <span class="pf-badge" id="altBadge" data-badge="badge:altitude" hidden></span></label>
+      <div id="hControls" hidden>
+        <input id="hSlider" type="range" min="0" max="1000" step="1" aria-label="Altitude h">
+        <span class="pf-typed"><input id="hBox" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="Altitude h, typed, in meters"><span class="pf-unit">m</span></span>
+        <div class="pf-chips" id="hPresets"></div>
+        <p class="pf-small" id="rLine"></p>
+      </div>
+    </div>
+    <div class="pf-field">
+      <label for="refSel">LOAD A REAL WORLD</label>
+      <select id="refSel"><option value="">Pick one to compare</option></select>
+    </div>
+    <button type="button" class="pf-btn" id="shrinkBtn">Shrink to a black hole</button>
+    <button type="button" class="pf-btn pf-link" id="insideBtn">What about inside a planet?</button>
+    <p class="pf-small pf-warn" id="insideNote" hidden></p>
+  </section>
+
+  <section class="pf-panel pf-read" aria-labelledby="readH">
+    <h2 class="pf-h" id="readH"><span class="pf-glyph" data-gif="glyph:well"></span>TELEMETRY</h2>
+    <div class="pf-big" aria-live="polite">
+      <span class="pf-lbl" id="gLabel">Surface gravity g</span>
+      <span class="pf-num" id="gOut">g = </span>
+      <span class="pf-sec" id="gxOut"></span>
+      <span class="pf-small pf-warn" id="gTag" hidden></span>
+    </div>
+    <div class="pf-feel">
+      <canvas id="ball" class="pf-px" width="16" height="40" aria-hidden="true"></canvas>
+      <dl class="pf-dl"><dt>DROP 2 m</dt><dd id="dropOut"></dd><dt>JUMP</dt><dd id="jumpOut"></dd></dl>
+    </div>
+    <div class="pf-dens">
+      <span class="pf-lbl">Bulk density</span>
+      <span class="pf-num pf-num-s" id="rhoOut"></span>
+      <span class="pf-sec" id="rhoKgOut"></span>
+      <div class="pf-bar" id="rhoBar" role="img" aria-label="Density scale"></div>
+      <div class="pf-marks" id="rhoMarks" aria-hidden="true"></div>
+      <p class="pf-small" id="rhoHint"></p>
+      <p class="pf-small" id="rhoLegend"></p>
+    </div>
+    <div class="pf-class" aria-live="polite">
+      <span class="pf-lbl">WHAT DID YOU ACTUALLY BUILD?</span>
+      <div class="pf-classanim" id="classAnim" hidden></div>
+      <div class="pf-classrow"><span class="pf-badge" id="classBadge"></span><span class="pf-tagv pf-gold" id="classOut"></span></div>
+      <p class="pf-small" id="classWhy"></p>
+      <p class="pf-small pf-gold" id="closeCall" hidden></p>
+      <p class="pf-small" id="rsOut"></p>
+    </div>
+    <details class="pf-eq" id="eqBox" open>
+      <summary>SUBSTITUTED EQUATION</summary>
+      <code id="eqOut"></code>
+    </details>
+  </section>
+
+  <section class="pf-panel pf-chal" id="chal" aria-labelledby="chalH" hidden>
+    <h2 class="pf-h" id="chalH"><span class="pf-glyph" data-gif="glyph:atom"></span>TARGET <b>CHALLENGE</b></h2>
+    <div class="pf-field" id="targetField">
+      <label for="targetSel">TARGET g</label>
+      <select id="targetSel"></select>
+      <span class="pf-typed" id="customWrap" hidden><input id="targetBox" type="text" inputmode="decimal" aria-label="Teacher target g in meters per second squared"><span class="pf-unit">m/s^2</span></span>
+    </div>
+    <p class="pf-small" id="targetNote" hidden></p>
+    <p class="pf-small pf-gold" id="goalLine" hidden></p>
+    <fieldset class="pf-cons" id="consBox"><legend>CONSTRAINTS</legend></fieldset>
+    <label class="pf-check"><input id="checkOn" type="checkbox" checked> Check My Hand Calculation</label>
+    <form class="pf-hand" id="handForm" autocomplete="off">
+      <label for="handBox">MY HAND-CALCULATED g</label>
+      <span class="pf-typed"><input id="handBox" type="text" inputmode="decimal" aria-describedby="handResult"><span class="pf-unit">m/s^2</span></span>
+      <button type="submit" class="pf-btn pf-primary">Check</button>
+    </form>
+    <div class="pf-result" id="handResult" aria-live="polite"></div>
+    <div class="pf-meter-wrap">
+      <span class="pf-lbl">TARGET MATCH</span>
+      <div class="pf-bar" id="meter" role="img" aria-label="Target match meter"></div>
+    </div>
+    <p class="pf-status" id="targetStatus" aria-live="polite"></p>
+  </section>
+
+  <section class="pf-panel pf-style" aria-labelledby="styleH">
+    <h2 class="pf-h" id="styleH"><span class="pf-glyph" data-gif="glyph:sparkle" data-scale="2"></span>STYLE YOUR <b>WORLD</b> <span class="pf-only" data-badge="badge:style-only" aria-label="Style only"></span></h2>
+    <p class="pf-small">Style only: these choices do not change g or density.</p>
+    <div class="pf-sgrid">
+      <div class="pf-field"><label for="nameBox">NAME</label><input id="nameBox" type="text" maxlength="24"></div>
+      <div class="pf-field"><label for="moonSlider">MOONS <span class="pf-tagv" id="moonTag"></span></label><input id="moonSlider" type="range" min="0" max="5" step="1"></div>
+      <div class="pf-field"><span class="pf-flabel" id="ringL">RINGS</span><div class="pf-seg pf-seg-s" role="radiogroup" aria-labelledby="ringL" id="ringSeg"></div></div>
+      <div class="pf-field"><span class="pf-flabel" id="lookL">LOOK</span><div class="pf-seg pf-seg-s pf-wrap" role="radiogroup" aria-labelledby="lookL" id="lookSeg"></div></div>
+      <div class="pf-field pf-colors">
+        <span class="pf-flabel">COLORS</span>
+        <div class="pf-colrow"><span>Surface</span><div class="pf-swatches" data-color="surface"></div><input type="color" data-pick="surface" aria-label="Custom surface color"></div>
+        <div class="pf-colrow"><span>Glow</span><div class="pf-swatches" data-color="glow"></div><input type="color" data-pick="glow" aria-label="Custom atmosphere glow color"></div>
+        <div class="pf-colrow"><span>Bands</span><div class="pf-swatches" data-color="bands"></div><input type="color" data-pick="bands" aria-label="Custom bands and clouds color"></div>
+      </div>
+      <div class="pf-field"><span class="pf-flabel" id="starL">HOST STAR</span><div class="pf-seg pf-seg-s pf-stars" role="radiogroup" aria-labelledby="starL" id="starSeg"></div></div>
+      <div class="pf-field"><label for="distSlider">DISTANCE FROM STAR <span class="pf-tagv" id="vibeTag"></span></label><input id="distSlider" type="range" min="0" max="100" step="1"><span class="pf-small">The hot / temperate / frozen tag is for fun.</span></div>
+    </div>
+  </section>
+
+  <section class="pf-panel pf-cardwrap" aria-labelledby="cardH">
+    <h2 class="pf-h" id="cardH"><span class="pf-glyph" data-gif="glyph:galaxy"></span>WORLD <b>CARD</b></h2>
+    <article class="pf-card" id="card">
+      <header class="pf-card-h"><span class="pf-card-name" id="cardName"></span><span class="pf-stamp" id="cardStamp"></span></header>
+      <div class="pf-student"><label for="studentBox">DESIGNER</label><span class="pf-brk">[</span><input id="studentBox" type="text" maxlength="40" autocomplete="off" placeholder="YOUR NAME" aria-label="Designer: your name (student name)"><span class="pf-brk">]</span></div>
+      <div class="pf-card-body">
+        <div class="pf-card-pic"><canvas id="cardPic" class="pf-px" width="320" height="180" role="img" aria-label="Small picture of the styled world"></canvas>
+          <div class="pf-card-badges"><span class="pf-badge" id="cardClassBadge"></span><span class="pf-badge" id="cardStarBadge"></span></div></div>
+        <dl class="pf-card-rows" id="cardRows"></dl>
+      </div>
+      <div class="pf-reason">
+        <label for="whyBox">Why did I choose these values?</label><textarea id="whyBox" rows="2" placeholder="Type here, or write it on paper"></textarea>
+        <label for="surpriseBox">What surprised me?</label><textarea id="surpriseBox" rows="2" placeholder="Type here, or write it on paper"></textarea>
+      </div>
+    </article>
+    <div class="pf-cardbtns">
+      <button type="button" class="pf-btn pf-copy" id="copyBtn">&gt; COPY AS TEXT</button>
+      <button type="button" class="pf-btn pf-export" id="jpgBtn"><span aria-hidden="true">&#8595;</span> EXPORT JPG</button>
+    </div>
+    <p class="pf-tip">TIP: PRINT-READY JPG <button type="button" class="pf-btn pf-link" id="pngBtn">or download a PNG for screens</button></p>
+    <p class="pf-small" id="copyMsg" aria-live="polite"></p>
+  </section>
+</main>
+
+<div class="pf-about-wrap" id="about" hidden>
+  <section class="pf-about pf-panel" role="dialog" aria-modal="true" aria-labelledby="aboutTitle">
+    <h2 class="pf-h" id="aboutTitle">ABOUT <b>PLANET FORGE</b></h2>
+    <div class="pf-hero" data-gif="hero:card" data-scale="2"></div>
+    <p>g = GM / r<sup>2</sup>, with r = R at the surface, or r = R + h at altitude h. Density = M / ((4/3) &pi; R<sup>3</sup>). Schwarzschild radius r<sub>s</sub> = 2GM / c<sup>2</sup>.</p>
+    <p>The object type reads as "most like": nature has overlaps. Styling never changes the physics. When your numbers make a star or a stellar remnant, the styling steps aside.</p>
+    <p class="pf-small" id="aboutCfg"></p>
+    <button type="button" class="pf-btn pf-primary" id="aboutOk">Got it</button>
+  </section>
+</div>
+
+<script type="module" src="planet-forge/pf-ui.js?v=20261211a"></script>
+<script type="module" src="astro-course/story-return.js"></script>
+</body>
+</html>
