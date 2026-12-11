@@ -1,15 +1,16 @@
 // Planet Forge page wiring. Physics lives in pf-physics.js, state rules in pf-model.js, numbers in pf-config.js,
 // drawing in pf-render.js, Leo's art slots in pf-assets.js.
 import { CONFIG_VERSION, CONST, EXPORT, VALIDITY, FEEL, RANGES, DENSITY_MARKERS, DENSITY_BAR, REFERENCE_WORLDS, ALTITUDE_PRESETS, CHALLENGE, CLASSES,
-  RING_OPTIONS, SURFACE_STYLES, LOOK_LABELS, STAR_ORDER, STAR_CLASSES, SCENE } from "./pf-config.js?v=20261211b";
-import { PALETTE } from "./pf-palette.js?v=20261211b";
-import { derive, sciPretty, sci, sciTag, trim, classLabel, substitutedEquation } from "./pf-physics.js?v=20261211b";
-import { parseSettings, createState, setPhys, setStyle, vibe, toEarthM, toEarthR, fromEarthM, fromEarthR, lengthText, gHidden,
+  RING_OPTIONS, SURFACE_STYLES, LOOK_LABELS, STAR_ORDER, STAR_CLASSES, SCENE, ENV, ENV_TEXT } from "./pf-config.js?v=20261211c";
+import { PALETTE } from "./pf-palette.js?v=20261211c";
+import { derive, sciPretty, sci, sciTag, trim, classLabel, substitutedEquation } from "./pf-physics.js?v=20261211c";
+import { parseSettings, createState, setPhys, setStyle, effectiveStyle, toEarthM, toEarthR, fromEarthM, fromEarthR, lengthText, gHidden,
   submitHand, checkHand, targetResult, matchBlocks, resolveScene, ownStarClass, worldCard, worldCardText, parseNumber, logToPos, posToLog,
-  shrinkToBlackHole, scenePalette, allowedLooks, setStudent, exportFileName } from "./pf-model.js?v=20261211b";
-import { transitionFor, transitionAge } from "./pf-fx.js?v=20261211b";
-import { createRenderer, integerScale, pickDensity, recolorStar, setPixelFontReady } from "./pf-render.js?v=20261211b";
-import { renderBadge, loadArt, classBadgeId, CARD_FRAME, ART_BASE, gifPicture, previewGifId, GIFS } from "./pf-assets.js?v=20261211b";
+  shrinkToBlackHole, scenePalette, setStudent, exportFileName } from "./pf-model.js?v=20261211c";
+import { environment, auOf, SURFACE_OF_LOOK } from "./pf-env.js?v=20261211c";
+import { transitionFor, transitionAge } from "./pf-fx.js?v=20261211c";
+import { createRenderer, integerScale, pickDensity, recolorStar, setPixelFontReady } from "./pf-render.js?v=20261211c";
+import { renderBadge, loadArt, classBadgeId, CARD_FRAME, ART_BASE, gifPicture, previewGifId, previewStack, stackElement, envPathways, GIFS } from "./pf-assets.js?v=20261211c";
 import { forwardStudyQuery } from "../board-return.js?v=20261022a";
 
 const $ = (id) => document.getElementById(id);
@@ -52,6 +53,7 @@ for (const w of REFERENCE_WORLDS) $("refSel").add(new Option(w.name, w.id));
 $("hPresets").replaceChildren(...ALTITUDE_PRESETS.map((p) => { const b = document.createElement("button"); b.type = "button"; b.dataset.h = p.h; b.textContent = `${p.label} ${lengthText(p.h)}`; return b; }));
 segButtons($("ringSeg"), RING_OPTIONS, "ring", (v) => ({ none: "None", faint: "Faint", saturn: "Saturn-like", tilted: "Tilted" })[v]);
 segButtons($("lookSeg"), SURFACE_STYLES, "look", (v) => `<span class="pf-badge" data-badge="look:${v}"></span>${LOOK_LABELS[v]}`);
+segButtons($("atmSeg"), ENV.tiers, "atm");
 segButtons($("starSeg"), STAR_ORDER, "star", (v) => `<span class="pf-badge" data-badge="star:${v}"></span><span class="sr-only">${STAR_CLASSES[v].label}</span>`);
 document.querySelectorAll("[data-gif]").forEach((el) => { const pic = gifPicture(el.dataset.gif, Number(el.dataset.scale || 1)); if (pic) el.replaceChildren(pic); });
 document.querySelectorAll("[data-badge]").forEach((el) => renderBadge(el, el.dataset.badge, /^(star|look):|^badge:altitude$/.test(el.dataset.badge) ? 1 : 2, recolorStar));
@@ -125,8 +127,9 @@ $("nameBox").addEventListener("input", (e) => apply(setStyle(S, { name: e.target
 $("moonSlider").addEventListener("input", (e) => apply(setStyle(S, { moons: +e.target.value })));
 $("ringSeg").addEventListener("click", (e) => { const b = e.target.closest("[data-ring]"); if (b) apply(setStyle(S, { rings: b.dataset.ring })); });
 $("lookSeg").addEventListener("click", (e) => { const b = e.target.closest("[data-look]"); if (b) apply(setStyle(S, { look: b.dataset.look })); });
-$("starSeg").addEventListener("click", (e) => { const b = e.target.closest("[data-star]"); if (b) apply(setStyle(S, { star: b.dataset.star })); });
-$("distSlider").addEventListener("input", (e) => apply(setStyle(S, { distance: +e.target.value / 100 })));
+$("atmSeg").addEventListener("click", (e) => { const b = e.target.closest("[data-atm]"); if (b && !b.disabled) apply(setStyle(S, { atm: b.dataset.atm })); });
+$("starSeg").addEventListener("click", (e) => { const b = e.target.closest("[data-star]"); if (b && !b.disabled) apply(setStyle(S, { star: b.dataset.star })); });
+$("distSlider").addEventListener("input", (e) => apply(setStyle(S, { distance: +e.target.value / ENV.distance.steps })));
 document.querySelectorAll(".pf-swatches").forEach((host) => host.addEventListener("click", (e) => { const b = e.target.closest("[data-c]"); if (b) apply(setStyle(S, { [host.dataset.color]: b.dataset.c })); }));
 document.querySelectorAll("[data-pick]").forEach((inp) => inp.addEventListener("input", () => apply(setStyle(S, { [inp.dataset.pick]: inp.value.toUpperCase() }))));
 
@@ -159,7 +162,8 @@ function view(d) {
   const scene = resolveScene(d.cls, S.style);
   const age = trans ? transitionAge(trans.kind, frame - trans.start) : -1;
   if (trans && age < 0) trans = null;
-  return { phys: S.phys, d, style: S.style, palette: scenePalette(scene, S.style), scene, ownTint: STAR_CLASSES[ownStarClass(S.phys.M)].tint, animate: !reduced.matches, transition: trans ? { kind: trans.kind, age } : null };
+  const env = environment(S.phys, S.style, d.cls), style = effectiveStyle(S.style, env); // Section 13: draw the effective values
+  return { phys: S.phys, d, env, style, palette: scenePalette(scene, style), scene, ownTint: STAR_CLASSES[ownStarClass(S.phys.M)].tint, animate: !reduced.matches, transition: trans ? { kind: trans.kind, age } : null };
 }
 
 function render() {
@@ -224,10 +228,12 @@ function render() {
     $("rhoLegend").textContent = "Markers (g/cm\u00b3): " + DENSITY_MARKERS.map((m) => `${m.label} ${m.rho >= 1e4 ? sciPretty(m.rho, 1) : m.rho}`).join(", ") + ".";
   }
   renderBadge($("classBadge"), classBadgeId(d.cls), 1);
-  const gid = previewGifId(d.cls, S.style), anim = $("classAnim");
-  anim.hidden = !gid;
-  if (gid && anim.dataset.gif !== gid) { anim.dataset.gif = gid; anim.replaceChildren(gifPicture(gid, 1)); }
-  if (!gid) anim.dataset.gif = "";
+  // Leo's GIFs: one category or object GIF, or a layered Section 13 stack (planet + overlays in his draw order)
+  const env0 = environment(S.phys, S.style, d.cls), stack = previewStack(d.cls, effectiveStyle(S.style, env0), env0), anim = $("classAnim");
+  const key = stack ? JSON.stringify(stack.layers.map((l) => [l.gif || l.src, l.x, l.y, l.clip || ""])) : "";
+  anim.hidden = !stack;
+  if (stack && anim.dataset.gif !== key) { anim.dataset.gif = key; anim.replaceChildren(stackElement(stack, 1)); }
+  if (!stack) anim.dataset.gif = "";
   $("classOut").textContent = `CLASS [ ${classLabel(d.cls).toUpperCase()} ]`;
   $("classWhy").textContent = d.cls.reason + (d.cls.note ? " " + d.cls.note : "");
   $("closeCall").textContent = d.closeCall;
@@ -245,8 +251,10 @@ function render() {
   $("sceneNote").hidden = !scene.note;
   $("sceneNote").textContent = scene.note ? (scene.override ? `${scene.note} ${d.cls.reason}` : scene.note) : "";
 
+  const env = environment(S.phys, S.style, d.cls);
+  renderEnv(env);
   renderChallenge(d, hidden);
-  renderStyle();
+  renderStyle(env);
   renderCard();
   draw();
 }
@@ -292,22 +300,107 @@ function renderChallenge(d, hidden) {
   }
 }
 
-function renderStyle() {
-  const s = S.style;
+// Section 13: buttons show the effective value; the request is kept and comes back when the world allows it.
+// Disabled options stay visible with their one-line reason (title + the reason line under the row).
+function setOpts(host, attr, active, okOf, whyOf) {
+  host.querySelectorAll(`[data-${attr}]`).forEach((b) => {
+    const v = b.dataset[attr], ok = okOf(v);
+    b.disabled = !ok; b.setAttribute("aria-disabled", String(!ok));
+    b.title = ok ? "" : whyOf(v);
+    b.setAttribute("aria-checked", String(v === active));
+  });
+}
+function why(id, text) { const el = $(id); el.hidden = !text; el.textContent = text || ""; }
+function renderStyle(env) {
+  const s = S.style, T = ENV_TEXT;
   setIf($("nameBox"), s.name);
-  setIf($("moonSlider"), s.moons);
-  $("moonTag").textContent = `[ ${s.moons} ]`;
-  check($("ringSeg"), "ring", s.rings);
-  const scene = resolveScene(derive(S.phys).cls, s), okLooks = allowedLooks(scene.object);
-  $("lookSeg").querySelectorAll("[data-look]").forEach((b) => { b.disabled = !okLooks.includes(b.dataset.look); b.setAttribute("aria-disabled", String(b.disabled)); });
-  check($("lookSeg"), "look", okLooks.length ? s.look : "");
-  $("lookSeg").classList.toggle("is-off", !okLooks.length);
+  const nonplanet = env.kind === "NONPLANET";
+  // Surface
+  const surfWhy = (lk) => { const w = env.surfaces[lk].why; return w === "nonplanet" ? T.surface.nonplanet.replace("{label}", env.cls.label.toLowerCase()) : T.surface[w] || ""; };
+  setOpts($("lookSeg"), "look", env.look, (lk) => env.surfaces[lk].ok, surfWhy);
+  $("lookSeg").classList.toggle("is-off", nonplanet);
+  const off = Object.keys(env.surfaces).filter((lk) => !env.surfaces[lk].ok);
+  let lw = "";
+  if (nonplanet) lw = surfWhy("rocky");
+  else if (env.kind !== "SOLID") lw = env.kind === "FLUFF" ? "A loose cloud shows bands of dust, not a surface." : T.surface.envelope;
+  else {
+    const reasons = [...new Set(off.map((lk) => `${LOOK_LABELS[lk]}: ${surfWhy(lk).replace(/\.$/, "")}`))];
+    lw = (env.look !== s.look ? `Showing ${LOOK_LABELS[env.look]}. Your ${LOOK_LABELS[s.look]} pick comes back when this world allows it. ` : "") + (reasons.length ? `Off now: ${reasons.join("; ")}.` : "");
+    if (env.coma == null && SURFACE_OF_LOOK[s.look] === "Ice" && env.surface !== "Ice" && env.Teq >= ENV.smallIceT && env.cls && ["loose-ice", "small-body"].includes(env.cls.id)) lw = T.iceGone + " " + lw;
+  }
+  why("lookWhy", lw);
+  // Atmosphere
+  setOpts($("atmSeg"), "atm", env.kind === "SOLID" ? env.atm : "", (t) => !!env.tiers[t], () => (env.kind === "SOLID" ? T.atm.disabledTier : env.kind === "FLUFF" ? T.atm.fluff : nonplanet ? surfWhy("rocky") : T.atm.envelope));
+  $("atmSeg").classList.toggle("is-off", env.kind !== "SOLID");
+  why("atmWhy", env.kind === "SOLID" ? (env.atm !== s.atm ? `Showing ${env.atm}. ${T.atm.disabledTier} Your ${s.atm} pick comes back when it can.` : "") : env.kind === "ENVELOPE" ? T.atm.envelope : env.kind === "FLUFF" ? T.atm.fluff : "");
+  // Rings and moons
+  setOpts($("ringSeg"), "ring", env.ringCtl ? env.ringsDraw : "none", (v) => v === "none" || env.ringCtl, () => (env.ringsWhy ? T.rings[env.ringsWhy] : "Only planets can wear rings."));
+  if (!env.ringCtl) $("ringSeg").querySelector('[data-ring="none"]').disabled = !(env.kind === "SOLID" || env.kind === "ENVELOPE");
+  why("ringWhy", env.ringsWhy && (env.ringsWhy !== "dusty" || s.rings !== "none") ? T.rings[env.ringsWhy] : "");
+  setIf($("moonSlider"), env.moonCtl ? s.moons : 0);
+  $("moonSlider").disabled = !env.moonCtl;
+  $("moonSlider").title = env.moonsWhy ? T.moons[env.moonsWhy] : "";
+  $("moonTag").textContent = `[ ${env.moonCtl ? s.moons : 0} ]`;
+  why("moonWhy", env.moonsWhy ? T.moons[env.moonsWhy] : "");
+  // Host star and distance
   check($("starSeg"), "star", s.star);
-  setIf($("distSlider"), Math.round(s.distance * 100));
-  $("vibeTag").textContent = `[ ${vibe(s.distance).label.toUpperCase()} // FOR FUN ]`;
+  $("starSeg").querySelectorAll("[data-star]").forEach((b) => { b.disabled = !env.starCtl; b.title = env.starCtl ? "" : T.nonplanetStar; });
+  $("distSlider").disabled = !env.starCtl;
+  why("starWhy", env.starCtl ? "" : T.nonplanetStar);
+  setIf($("distSlider"), Math.round(s.distance * ENV.distance.steps));
+  const au = auOf(s.distance);
+  $("vibeTag").textContent = `[ ${au >= 10 ? trim(au, 3) : trim(au, 2)} AU${env.vibe ? " // " + env.vibe.toUpperCase() : ""} ]`;
+  $("starTag").textContent = `[ ${ENV.stars[s.star].rep} ]`;
+  // Colors
   document.querySelectorAll(".pf-swatches").forEach((host) => host.querySelectorAll("[data-c]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.c.toUpperCase() === String(s[host.dataset.color]).toUpperCase()))));
-  const pal = scenePalette(scene, s), autoHex = { surface: pal.ramp[2], glow: pal.glow, bands: pal.ramp[4] };
+  const eff = effectiveStyle(s, env), pal = scenePalette(resolveScene(env.cls, eff), eff), autoHex = { surface: pal.ramp[2], glow: pal.glow, bands: pal.ramp[4] };
   document.querySelectorAll("[data-pick]").forEach((inp) => { const v = s[inp.dataset.pick]; setIf(inp, (v === "auto" ? autoHex[inp.dataset.pick] : v).toLowerCase()); });
+}
+
+// Telemetry: Section 13 temperature, air, and couplings. Text only from ENV_TEXT; no popups.
+const BADGE_TITLES = { stripping: "Air being stripped away", coma: "Comet coma and tail", "dusty-rings": "Dusty rock rings", "tidal-lock": "Tidally locked or nearly", "hot-jupiter": "Hot Jupiter outflow" };
+const kC = (T) => `${Math.round(T)} K (${Math.round(T - 273.15)} \u00b0C)`;
+function renderEnv(env) {
+  const T = ENV_TEXT, rows = [], notes = [];
+  if (env.kind === "NONPLANET") {
+    $("tOut").textContent = "T: n/a"; $("tVibe").hidden = true;
+    bar($("tBar"), 16, 0);
+    $("envRows").replaceChildren();
+    $("envNotes").replaceChildren(Object.assign(document.createElement("li"), { textContent: T.nonplanetStar }));
+    $("envBadges").hidden = true; $("envBadges").dataset.k = "";
+    return;
+  }
+  const solid = env.kind === "SOLID";
+  $("tOut").textContent = `${solid ? "T_surf" : "T_eq"} = ${kC(env.temp)}`;
+  const tv = $("tVibe"); tv.hidden = false; tv.dataset.v = env.vibe; tv.textContent = `[ ${env.vibe.toUpperCase()} ]`;
+  // 16 blocks on a log scale from 40 K to 3000 K, colored by the thermal tint ramp
+  const pos = Math.max(0, Math.min(1, (Math.log10(env.temp) - Math.log10(40)) / (Math.log10(3000) - Math.log10(40))));
+  bar($("tBar"), 16, Math.max(1, Math.ceil(pos * 16)), { cur: true });
+  $("tBar").setAttribute("aria-label", `Temperature scale: ${Math.round(env.temp)} kelvin`);
+  rows.push(["STAR", `${ENV.stars[env.star].rep} at ${trim(env.dAU, 3)} AU, starlight ${sci(env.S)} x Earth's`]);
+  rows.push(["T_EQ", `${kC(env.Teq)} (albedo 0.30)`]);
+  if (solid) {
+    rows.push(["AIR", `${env.atm}${env.atm !== S.style.atm ? ` (asked ${S.style.atm})` : ""} // ${env.retention.toUpperCase()} q = ${sci(env.q)}`, env.retention === "Retained" ? "" : "warn"]);
+    notes.push([T.retention[env.retention], env.retention === "Retained" ? "" : "warn"]);
+    if (env.gh !== "-") notes.push([T.gh[env.gh], "warn"]);
+    if (env.star === "M") notes.push([T.mDwarf, ""]);
+    if (env.coma != null) notes.push([T.coma, ""]);
+  } else if (env.kind === "ENVELOPE") {
+    rows.push(["AIR", T.atm.envelope]);
+    if (env.hot !== "no") notes.push([T.hot[env.hot], "warn"]);
+  } else rows.push(["AIR", T.atm.fluff]);
+  if (env.locked && env.kind !== "FLUFF") {
+    const [td, tn] = env.cue ? [env.cue.Tday, env.cue.Tnight] : env.dayNight;
+    rows.push(["SPIN", `${T.lockLabel.toUpperCase()} // day ${Math.round(td)} K, night ${Math.round(tn)} K`, "gold"]);
+    notes.push([T.lock, ""]);
+    if (env.cue && env.cue.daysideLava && env.surface !== "Lava") notes.push([T.moltenDay, "warn"]);
+  }
+  notes.push([T.hzNote, ""]);
+  const pw = envPathways(env), pb = $("envBadges"), pk = pw.join(",");
+  if (pb.dataset.k !== pk) { pb.dataset.k = pk; pb.replaceChildren(...pw.map((k) => { const sp = document.createElement("span"); sp.className = "pf-badge"; sp.title = BADGE_TITLES[k]; renderBadge(sp, "pathway:" + k, 1); return sp; })); }
+  pb.hidden = !pw.length;
+  $("envRows").replaceChildren(...rows.flatMap(([k, v, cl]) => { const dt = document.createElement("dt"); dt.textContent = k; const dd = document.createElement("dd"); dd.textContent = v; if (cl) dd.className = cl; return [dt, dd]; }));
+  $("envNotes").replaceChildren(...notes.map(([t, cl]) => { const li = document.createElement("li"); li.textContent = t; if (cl) li.className = cl; return li; }));
 }
 
 function renderCard() {

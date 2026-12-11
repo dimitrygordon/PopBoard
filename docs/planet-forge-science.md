@@ -332,3 +332,218 @@ O, B and A stars are outside the model range, and their lifetimes (4 million, 15
 | Eris 1.66e22 1163km | 1.66e+22 kg | 1,163 km | NO MATCH | Ice giant / icy world (icy world) |
 | Comet 67P 1e13 kg R=1.7km | 1e+13 kg | 1.7 km | Asteroid / dwarf planet | Asteroid, comet or dwarf planet |
 | Bennu 7.3e10 kg R=245m | 7.33e+10 kg | 245 m | Ice giant / icy world | Asteroid, comet or dwarf planet |
+
+## 13. Planetary environment and auto-constraints (code-ready, for Turing)
+
+Added 2026-12-11 at Dimitry's request, through Socrates. Zero new sliders: every rule below reads only the existing controls (Host Star, Distance d_AU, M, R, Atmosphere, Surface, Rings, Moons) and drives what the planet looks like and which options are enabled. Sections 0 to 12 are unchanged. Reference code and tests: `/workspace/planet-forge-science-work/section13.py` (the rules), `test13.py` and `expect13.py` (23 benchmark checks, all pass), `sweep13.py` (5.04 million state evaluations, 0 failures). Plain Python, no libraries.
+
+Labels: **E** = established physics or a measured fact. **C** = teaching convention (a design choice, say "most like", never "is"). Where a rule mixes both, the mechanism is E and the number is C.
+
+Control names. The spec (Section 9) lists composition styles Rocky, gaseous, icy, oceanic, volcanic, mixed, and has no Atmosphere tier control. The names used here come from Dimitry's request: Atmosphere = `None`, `Thin`, `Earth-like`, `Thick`; Surface = `Ice`, `Oceanic`, `Rocky`, `Desert`, `Lava`, `Gas Banded`. Mapping to the spec: icy is `Ice`, oceanic is `Oceanic`, rocky is `Rocky`, volcanic is `Lava`, gaseous is `Gas Banded`. `Desert` and the Atmosphere tiers are new. The spec file was not edited, so Socrates should add them there.
+
+### 13.0 How the rules fit together (no flip-flop loops)
+
+1. **Request versus effective (C).** The student's choices (Atmosphere, Surface, Rings, Moons) are stored as the **request** and are never overwritten by the rules. The rules compute an **effective** value from the request and the physics, and the page draws the effective value. Move the slider back and the original request returns by itself.
+2. **One direction only (C).** Evaluate in this order, and nothing later feeds back into anything earlier: class (Section 4) then T_eq then retention (13.3) then effective Atmosphere then T_surf then effective Surface, then Rings, Moons, tidal lock and visual cues. Albedo is fixed (13.2), so changing Surface cannot change temperature. Retention does not read Atmosphere or Surface.
+3. **Disabled options stay visible** with a one-line reason (reason strings below). Do not hide them.
+4. Tested: feeding the effective values back in as the request gives the same effective values everywhere (idempotent), and sweeping distance from 0.01 to 100 AU for 7 star classes, 10 worlds, 4 Atmosphere requests and 6 Surface requests never revisits an earlier state.
+
+Object kinds (from the Section 4 labels):
+
+| Kind | Section 4 labels | Atmosphere | Surface | Rings and Moons |
+|---|---|---|---|---|
+| NONPLANET | Black hole, Neutron star, White dwarf, Star, 6a Unstable, 6b Too compressed | disabled | disabled | disabled |
+| FLUFF | Fluff | locked "envelope" | locked `Gas Banded` | disabled |
+| ENVELOPE | Brown dwarf, Gas giant, Ice giant (9a), Mini-Neptune or water world (9b) | locked "deep envelope" | locked `Gas Banded` | allowed (13.4) |
+| SOLID | Icy world (9c), Very loose ice ball (9d), Iron-rich, Rocky, Asteroid, comet or dwarf planet | tiers (13.3) | rules (13.2) | allowed (13.4) |
+
+NONPLANET text (C): "Your numbers made a [label], so the planet styling steps aside." Host Star is also disabled for NONPLANET. A mini-Neptune is treated as ENVELOPE because its surface is hidden under gas or deep water (C).
+
+### 13.1 Host star table (locked)
+
+Main-sequence representatives from Mamajek's dwarf table (opened this pass: https://www.pas.rochester.edu/~emamajek/EEM_dwarf_UBVIJHK_colors_Teff.txt). L = 10^logL. Class values sit inside the Section 7 ranges and match Section 9 luminosities (K5V 0.17, M3V 0.016). **E** for the values, **C** for choosing one representative per class.
+
+| Class | Representative | M_star (Suns) | L_star (Suns) | Teff (K) | R_star (Suns) |
+|---|---|---|---|---|---|
+| O | O5V | 43 | 3.47e5 | 41,400 | 11.45 |
+| B | B5V | 4.7 | 589 | 15,700 | 3.36 |
+| A | A5V | 1.88 | 12.3 | 8,100 | 1.785 |
+| F | F5V | 1.33 | 3.63 | 6,550 | 1.473 |
+| G | G2V | 1.00 | 1.00 | 5,770 | 1.012 |
+| K | K5V | 0.70 | 0.174 | 4,440 | 0.701 |
+| M | M3V | 0.37 | 0.0162 | 3,430 | 0.361 |
+
+Check: L = R^2 (Teff / 5772)^4 agrees with the table within 5% for all seven (O 3.47e5, B 618, A 12.4, F 3.60, G 1.02, K 0.172, M 0.0163). Say "main-sequence" in the picker (Section 7). Distance slider: d_AU from 0.01 to 100 on a log scale is enough for every benchmark. Stellar flux in Earth units: `S = L_star / d_AU^2` (E).
+
+### 13.2 Temperature, greenhouse, surface rules, thermal tint
+
+**Equilibrium temperature (E).** Fixed Bond albedo A = 0.30 (C, same for every world and every Surface, so no feedback).
+
+`T_eq = (L_star * 3.828e26 * (1 - A) / (16 * pi * 5.670374e-8 * (d_AU * 1.495979e11)^2))^(1/4)` kelvin
+
+Earth, 1 AU, G2V: **254.59 K** (matches 254.6). Shortcut: `T_eq = 254.59 * (L_star)^(1/4) / sqrt(d_AU)`. This is the full heat redistribution value, a world average.
+
+**Greenhouse (T_surf).** `S` is stellar flux in Earth units. `S_run` (runaway greenhouse) and `S_mg` (maximum greenhouse) are Kopparapu et al. 2013 limits, computed from the class Teff with the coefficients already in `exoplanets-science.md` Section 9 (Teff clamped to 2,600 to 7,200 K). Locked values:
+
+| Class | S_run | S_mg | Inner edge (AU) | Outer edge (AU) |
+|---|---|---|---|---|
+| O, B, A | 1.240 | 0.420 | 529 / 21.8 / 3.15 | 909 / 37.4 / 5.41 |
+| F | 1.158 | 0.389 | 1.77 | 3.06 |
+| G | 1.050 | 0.343 | 0.976 | 1.707 |
+| K | 0.915 | 0.273 | 0.436 | 0.797 |
+| M | 0.873 | 0.237 | 0.136 | 0.261 |
+
+(O, B, A use the clamped 7,200 K value, outside the model's range, so show no habitable-zone claim for them, same as Section 9.) Edges are `sqrt(L_star / S)`. They agree with the Section 9 conservative zone (G 1.00 to 1.73, K5V 0.44 to 0.80).
+
+| Atmosphere | T_surf rule | Type |
+|---|---|---|
+| None | `T_eq` | E |
+| Thin | `T_eq + 5` | E value (Mars: 206 K computed, about 210 K measured) |
+| Earth-like | if `S >= S_run`: `T_eq + 440` (runaway). Else if `S >= S_mg`: `max(T_eq + 33, 275)`. Else `T_eq + 33` | +33 is E (Earth 288 minus 254.6). The 275 K floor is C, standing for the carbonate-silicate thermostat that holds a wet world near freezing across the habitable zone (E mechanism). Below `S_mg` the CO2 greenhouse gives out (E) |
+| Thick | if `S >= S_run`: `T_eq + 440`. Else if `S >= S_mg`: `max(T_eq + 60, 275)`. Else `T_eq + 12` | +440 from Venus (737 K measured minus 299.3 K at this albedo). +12 from Titan (93.7 K measured minus 82.4 K). +60 is C |
+
+Runaway status string (C): "Runaway greenhouse: the oceans boil away and the sky fills with steam, like Venus." Cold status: "Too far out for its greenhouse to keep it warm."
+
+**Surface rules, SOLID kind (apply top to bottom).** `T = T_surf` from above.
+
+| Surface | Enabled when | Type |
+|---|---|---|
+| `Lava` | `T >= 1300 K`. At or above 1300 K it is the **only** enabled Surface | C (basaltic rock begins to melt near 1,000 to 1,200 C, textbook range) |
+| `Oceanic` | Atmosphere (effective) is `Earth-like` or `Thick`, no runaway, and `273.15 <= T <= 373.15` | C simplification of E (liquid water needs pressure and the right temperature) |
+| `Ice` | `T < 273.15`. For classes 9d and 12 (small bodies) `T < 400` | E for 273.15. The 400 K small-body limit is C (dirty ice insulated under a dust crust) |
+| `Rocky` | always (when `T < 1300`) | C |
+| `Desert` | always (when `T < 1300`) | C |
+| `Gas Banded` | never for SOLID. Always (locked) for ENVELOPE and FLUFF | C |
+
+**Auto-switch (the only fallback).** If the requested Surface is enabled, use it. Otherwise use the world's **default**, the first match of:
+1. `Lava` if `T >= 1300`.
+2. `Oceanic` if its enabled test passes.
+3. `Ice` if `T < 150`, or the class is Icy world, Very loose ice ball, or small body and `T` is below its Ice limit, or the effective Atmosphere is `Earth-like` or `Thick` and `T < 273.15` (a snowball).
+4. `Desert` if the effective Atmosphere is not `None`, else `Rocky`.
+
+The default is always an enabled Surface (proved in the sweep test). Request is kept, so the choice comes back when the world allows it.
+
+Reason strings (C): Lava disabled: "Too cool for molten rock." Oceanic disabled: "Liquid water needs a real atmosphere and a temperature between 0 and 100 C." Ice disabled: "Too warm for surface ice." Gas Banded disabled: "Only worlds with a deep gas envelope have bands." Rocky, Desert, Ice, Oceanic disabled at 1300 K or more: "The surface is molten."
+
+**Thermal tint.** Draw over the planet disk (not stars or remnants, not brown dwarfs, not Fluff). Linear blend between stops on `T_surf` (SOLID) or `T_eq` (ENVELOPE). The color is blended by `alpha` over the student's surface colors, so the palette discipline of Section 15.5 stays intact. The neutral band 250 to 320 K has alpha 0, so only colder and hotter worlds are tinted.
+
+| T (K) | Tint | Alpha |
+|---|---|---|
+| 40 | #6FA0FF | 0.45 |
+| 100 | #8DB8FF | 0.40 |
+| 200 | #BFDCFF | 0.22 |
+| 250 to 320 | none | 0 |
+| 400 | #FFD27A | 0.18 |
+| 700 | #FF9A3C | 0.32 |
+| 1300 | #FF5A1F | 0.45 |
+| 2000 and up | #FF3B1A | 0.55 |
+
+Vibe tag (replaces the "for fun" hot, temperate, frozen tag, still C): `T_surf < 250` "frozen", `250 to 320` "temperate", `320 to 1300` "hot", `1300 and up` "molten". The tag shows temperature, not habitability. Show T_surf in K and in C. Never call a world "habitable".
+
+### 13.3 Atmosphere retention, stripping, and non-planet controls
+
+Mechanism (E): small, hot, heavily irradiated worlds lose their air, and large, cold ones keep it. Zahnle and Catling 2017 (ApJ 843, 122; opened: https://arxiv.org/html/1702.03386v2) found the dividing line between worlds with and without atmospheres follows `I proportional to v_esc^4`, with `I` the stellar flux in Earth units. They give the slope and a by-eye line, not a formula. I anchored the line through Mars, which sits on it (v_esc 5.03 km/s, flux 0.43), so the **anchor is C**.
+
+```
+v_esc = sqrt(2 G M / R)                      (E, m/s)
+S_cs  = 0.43 * (v_esc / 5030)^4              (slope E, anchor C)
+q     = S / S_cs        with S = L_star / d_AU^2
+```
+
+| State | Rule (SOLID kind only) | Atmosphere tiers enabled | Visual |
+|---|---|---|---|
+| `Retained` | `q < 0.5` | all four | none |
+| `Actively stripping` | `0.5 <= q < 2` | `None`, `Thin` only. Effective tier is reduced to `Thin` if the request was higher | wispy pixel tail pointing directly away from the star. Length = `clamp(ln(q / 0.5) / ln(4), 0, 1)` of the maximum tail (q = 1 gives 0.5) |
+| `Stripped` | `q >= 2` | `None` only (all other tiers disabled, effective `None`) | no tail. Optional one-time note "Its air has been lost." |
+
+The band edges (0.5 and 2) are C: the plotted worlds scatter by at least a factor of a few about the line. Reason strings (C): Retained, "Heavy enough and far enough from its star to keep its air." Actively stripping, "Starlight is stripping its air away about as fast as gravity can hold it. Mars is like this today." Stripped, "Too much starlight for this little gravity, so the air has escaped, like the Moon and Mercury." Disabled tier tooltip, "This world cannot hold that much air at this distance."
+
+Why not a simple Jeans test with T_eq (E, checked): `v_esc / v_rms` for nitrogen at T_eq gives Earth 23.5, Venus 20.1, Mars 11.7, Titan 9.7, Pluto 6.4, **Mercury 7.0** and Moon 5.0. Mercury looks safe by that test but has no air, because real escape happens from a much hotter upper atmosphere and by stellar wind and radiation (E). So the shoreline is the primary test and Jeans is not used.
+
+Known limits (state in the page's info text): the shoreline uses today's bolometric flux. Real loss also depends on the star's X-ray and ultraviolet history, which is harder on small cool stars. So for M-dwarf worlds like TRAPPIST-1e and Proxima b the true answer is **unknown** (plausible that some lose air that this test keeps). Show "Retained" with the note "Real worlds around red dwarfs may lose more than this simple test says."
+
+ENVELOPE worlds (13.4, hot Jupiter outflow) skip this table. Atmosphere control shows "Deep gas envelope (locked)".
+
+### 13.4 Couplings (all through existing controls)
+
+**A. Comet coma and tail (E mechanism, C numbers).** Applies when the class is 9d (Very loose ice ball) or 12 (Asteroid, comet or dwarf planet), or 9c (Icy world) with state `Stripped`, **and** the effective Surface is `Ice`, **and** `170 <= T_eq < 400`. Coma strength `= clamp((T_eq - 170) / 80, 0, 1)`: a glowing pixel halo around the body, plus a tail pointing directly away from the star, longer with strength. Below 170 K: no coma (water ice is stable). At 400 K or above (small bodies) Ice is disabled and the body switches to `Rocky`: "All its ice has boiled off." 170 K is the water-ice line (E, about where water ice sublimates quickly in space). With A = 0.30 it is at **2.24 AU** for a G star, and real comets become active around 2 to 3 AU (recalled, not re-fetched). Student text: "Heated by its star, the ice turns to gas and drags dust with it. The tail always points away from the star because starlight and the solar wind push it."
+
+**B. Ring survival (E mechanism, C numbers).** For enabled Rings, state by `T_eq`: `<= 170 K` **icy** (draw as chosen), `170 to 1500 K` **dusty** (draw at most "faint" brightness with the tint #A89880 instead of white), `> 1500 K` **gone** (Rings disabled: "Too hot, ice and dust would vaporize"). 1500 K is C, about where rock dust vaporizes. Also needs the Hill test in D (rings reach about 2.3 R in Saturn's case, tested with 2.5 R). Rings are also disabled for NONPLANET and FLUFF.
+
+**C. Tidal locking and the day-night look (E).** Time to lock (Peale 1977, Gladman et al. 1996 simplified form as quoted at https://en.wikipedia.org/wiki/Tidal_locking, opened):
+
+`t_lock = 6e10 * (a^6 * R * mu) / (M * M_star^2)` years, `a` in m, `R` in m, masses in kg, `mu` = 3e10 Pa for rocky and giant worlds, 4e9 Pa for classes 9c, 9d and 12.
+
+Locked when **`t_lock < 5e8 years`** (C). This estimate is only good to a factor of 10 or worse, so the cut leaves margin: Venus (9.1e8 yr) and Earth (5.4e9 yr) correctly stay unlocked, Mercury (1.3e8 yr) comes out locked, though the real Mercury is in a 3:2 spin-orbit resonance, not fully locked, so word the cue as "tidally locked or nearly" (E for Mercury's resonance). Cowan and Agol 2011 style day and night temperatures (formula recalled, not re-fetched, and consistent at both limits: no redistribution gives 1.278 T_eq on the day side, full redistribution gives T_eq everywhere), with redistribution fraction `eps` by effective Atmosphere (C): `None 0`, `Thin 0.1`, `Earth-like 0.8`, `Thick 1.0`, and `0.3` for ENVELOPE worlds.
+
+```
+T_day   = T_eq * sqrt(2) * (2/3 - 5*eps/12)^(1/4) + dT_gh
+T_night = max(T_eq * eps^(1/4), 40) + dT_gh        (dT_gh = T_surf - T_eq)
+```
+
+When locked, split the planet at the terminator: tint the day half with `tint(T_day)` and the night half with `tint(T_night)`. Contrast is strong for `None` and `Thin`, mild for `Earth-like` (about 30 K for TRAPPIST-1e), zero for `Thick`. If `T_day >= 1300` and not already `Lava`, draw a glowing molten patch on the day side only (global Surface rules still use the mean `T_surf`). Student text: "One side always faces its star, like the Moon faces Earth. Without thick air to carry heat around, one side bakes and the other freezes."
+
+**D. Hill sphere, Moons and Rings (E).** `R_H = d * (M / (3 * M_star))^(1/3)` with `d = d_AU * 1.496e11 m`. Stable prograde moons orbit inside about 0.5 R_H (Domingos et al. 2006, recalled, not re-fetched), and a moon must stay outside about 2.5 R (Roche limit for similar densities, textbook). So `Moons` (and Rings) are allowed only if **`R_H >= 5 R`** (same as `0.5 R_H >= 2.5 R`) (E mechanism, C 2.5). Also, a **tidally locked** planet cannot keep a moon (E, derived): its spin period equals its orbital period, and a moon at the Hill radius orbits in only 0.58 of that period, so the moon is below the synchronous orbit and tides pull it inward. So `Moons` is also disabled when locked. Reason strings: "This planet is too close to its star for its gravity to hold a moon." and "A planet that always shows one face to its star cannot keep a moon, tides pull it in." Venus and Mercury have no moons in reality; the rules explain Mercury, but Venus passes both tests (not locked, Hill sphere large), so **why Venus has no moon is unknown** and the page must not claim it is explained.
+
+**E. Hot Jupiter outflow (E observed, C numbers).** ENVELOPE worlds with `T_eq >= 1000 K` are "hot Jupiters": add a warm dayside tint (the 13.2 ramp) and a faint gas tail pointing away from the star, strength `clamp((T_eq - 1000) / 1000, 0, 1)`. At `T_eq >= 2000 K` label "ultra-hot". Escaping gas from hot Jupiters has been observed (for example HD 209458b, recalled, not re-fetched).
+
+### 13.5 Benchmark results (from `expect13.py`, 23 of 23 pass)
+
+Inputs for Earth, Venus, Mars, Mercury, Moon, Titan, Pluto, Saturn and Jupiter are rounded NASA values (recalled, not re-fetched, not locked constants). TRAPPIST-1e (L 5.53e-4, M_star 0.0898, 0.0293 AU, 0.692 M_E, 0.92 R_E) and Proxima b (minimum mass 1.07 M_E, radius **assumed** 1.07 R_E, L 0.00155, M_star 0.122, 0.0485 AU) are recalled and rough. Measured values are in parentheses.
+
+| World | T_eq (K) | T_surf (K) | q | Atmosphere state | Surface | Notes |
+|---|---|---|---|---|---|---|
+| Earth, Earth-like | 254.6 | 287.6 (288) | 0.10 | Retained | Oceanic | Moons allowed. Not locked (5.4e9 yr) |
+| Venus, Thick | 299.3 | 739 (737) | 0.25 | Retained | Desert | runaway greenhouse. Not locked (9.1e8 yr) |
+| Mars, Thin | 206.2 | 211 (about 210) | 1.00 | **Actively stripping**, tail 0.5 | Desert | matches MAVEN-observed ongoing loss (recalled) |
+| Mercury | 409 | 409 | 30 | Stripped, `None` | Rocky | locked (1.3e8 yr), Moons off, day 523 K, night 40 K (real night about 100 K) |
+| Moon, alone at 1 AU | 254.6 | 254.6 | 47 | Stripped | Rocky | Moon's own lock to Earth is not modeled (star only) |
+| Titan, Thick | 82.4 | 94.4 (93.7) | 0.34 | Retained | Ice | `Oceanic` correctly off (cold). Water ice default |
+| Pluto, Thin | 40.5 | 45.5 (about 44) | 0.45 | Retained | Ice | q is close to the 0.5 edge |
+| Saturn | 82.4 | 82.4 (81.1) | n/a | locked envelope | Gas Banded | Rings icy, Moons allowed |
+| Jupiter | 111.6 | 111.6 (110) | n/a | locked envelope | Gas Banded | Rings icy, Moons allowed |
+| Hot Jupiter 1 M_J, 1.4 R_J, 0.03 AU | 1470 (HD 209458b about 1450) | 1470 | n/a | outflow tail 0.47 | Gas Banded | locked (0.2 yr). R_H = 3.06 R so Moons and Rings **off** |
+| Comet 67P at 1 AU | 254.6 | 254.6 | huge | Stripped | Ice | **coma 1.0**, tail away from star |
+| Comet 67P at 5 AU | 113.9 | 113.9 | huge | Stripped | Ice | no coma |
+| Comet 67P at 0.3 AU | 464.8 | 464.8 | huge | Stripped | Ice switches to Rocky | ice exhausted, no coma |
+| TRAPPIST-1e, real star | 228 | 275 (thermostat floor) | 0.11 | Retained | Oceanic | locked (570 yr), Moons off, day 292 K, night 263 K |
+| TRAPPIST-1e flux on picker M3V (0.157 AU) | 229 | 275 | 0.11 | Retained | Oceanic | same result with the class table star |
+| Proxima b | 229 | 275 | 0.06 | Retained | Oceanic | locked, Moons off. Real atmosphere unknown |
+| Earth at 0.05 AU, G star, asks Earth-like | 1139 | 1139 | 38 | Stripped, tier forced to `None` | Rocky | locked (85 yr), day side 1455 K so molten patch, night 40 K |
+
+Extra edge checks (all pass): Earth-like Earth at 0.9 AU runs away (708 K, Desert). At 1.5 AU it stays `Oceanic` (275 K floor, inside the 1.707 AU outer edge). At 1.9 AU it is `Ice` (217.7 K, past the maximum greenhouse limit). Ceres at 2.77 AU asking Thick and Oceanic gets `None` and `Ice`. A black hole disables all four controls. Earth around an O star at 1 AU is `Lava`, stripped and locked (T_eq 6178 K), which is physically sensible (a planet that close to an O star would be vaporized, and the tint and Lava say so).
+
+Sweep test (`sweep13.py`): 5,040,000 evaluations. Checks: effective Surface always enabled, never `Gas Banded` on SOLID, `Lava` only at or above 1300 K and forced there, `Oceanic` only in its window, `Ice` never above its limit, Atmosphere never raised above the request, Stripped always `None`, Actively stripping never above `Thin`, T_eq always falls with distance, ring state matches its temperature band, idempotence, and no state revisited along a distance sweep. 0 failures.
+
+### 13.6 Reference implementation (pseudocode, matches `section13.py`)
+
+```
+S = L / d^2;  Teq = 254.59 * L^0.25 / sqrt(d)
+v = sqrt(2 G M / R);  q = S / (0.43 * (v / 5030)^4)
+state = q < 0.5 ? Retained : q < 2 ? Stripping : Stripped
+maxTier = {Retained: Thick, Stripping: Thin, Stripped: None}
+atmEff = min(atmRequest, maxTier)                 // order None < Thin < Earth-like < Thick
+Tsurf  = greenhouse(atmEff, S, Teq, S_run, S_mg)  // table in 13.2
+iceLim = (class is 9d or 12) ? 400 : 273.15
+oceanOk = atmEff in [Earth-like, Thick] && !runaway && 273.15 <= Tsurf <= 373.15
+allowed = Tsurf >= 1300 ? {Lava} : {Rocky, Desert} + (Tsurf < iceLim ? {Ice}) + (oceanOk ? {Oceanic})
+surfEff = surfRequest in allowed ? surfRequest : defaultSurface()    // 13.2
+hillOk = d*AU*cbrt(M/(3*Mstar)) >= 5*R
+locked = 6e10*(a^6*R*mu)/(M*Mstar^2) < 5e8
+ringsEff = !hillOk ? off : Teq <= 170 ? icy : Teq <= 1500 ? dusty : off
+moonsEff = (hillOk && !locked) ? requested : off
+coma = (class in [9d, 12] || (class 9c && state == Stripped)) && surfEff == Ice && 170 <= Teq < 400
+```
+
+### 13.7 Caveats and what I did not verify
+
+- Not re-fetched this pass, recalled: all planet and exoplanet inputs in 13.5, the 3:2 Mercury resonance, MAVEN-measured Mars loss, comets active at 2 to 3 AU, Domingos et al. 0.5 R_H, the Cowan and Agol day-night form, HD 209458b outflow and temperature, Venus 737 K, Titan 93.7 K. None are locked constants.
+- The Zahnle and Catling anchor (Mars on the line, v_esc 5.03 km/s, flux 0.43) is my choice (C). The two edges (0.5, 2) are C. The Mars anchor figures were cross-read from a secondary wiki summary of the paper, not from the paper's data table.
+- Fixed albedo 0.30 is wrong for individual worlds (Venus about 0.76, Moon about 0.12, comets about 0.05). It is a deliberate teaching simplification (C) so Surface cannot change temperature.
+- The greenhouse offsets are tier averages, not a climate model. Thick CO2 worlds and thick nitrogen worlds differ hugely (Venus +440 K, Titan +12 K), which the runaway and cold cases approximate. Greenhouse stays **C** for everything except the +33, +5 and the two Kopparapu limits.
+- The tidal lock formula assumes `k2` small and `Q` = 100 (as quoted) and is good to a factor of 10 or worse. The 5e8 year cut is C.
+- Fully redistributed `T_eq` underestimates day-side heat on airless worlds and overestimates the night side. The day-night formula covers it only for the visual cue.
+- Does not model tidal heating (Io is volcanic at 110 K), magnetic fields (Mars lost air partly because it has none), planet age, or the star's age and activity. Rings are not checked against the Roche limit.
+- O, B and A hosts: Kopparapu limits are outside their valid Teff range, so the runaway and thermostat rules there are rough (flagged C). Lifetimes remain short (Section 9).
+
+Section 13 sources (opened this pass): Zahnle and Catling 2017, https://arxiv.org/html/1702.03386v2. Mamajek table, https://www.pas.rochester.edu/~emamajek/EEM_dwarf_UBVIJHK_colors_Teff.txt. Tidal locking formula quoted from https://en.wikipedia.org/wiki/Tidal_locking (cites Peale 1977, Gladman et al. 1996, Icarus 122, 166). Kopparapu et al. 2013, https://arxiv.org/abs/1301.6674 (coefficients via `exoplanets-science.md` Section 9). Mars anchor cross-read from https://crvscience.com/wiki/cosmic-shoreline.

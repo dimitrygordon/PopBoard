@@ -3,10 +3,11 @@
 // multiple; everything procedural (planet bodies, rings, moons, nebula, starfield, effects) is drawn at the finer grid with
 // ordered Bayer 8x8 dithering. No gradients, no smoothing. Every animated thing steps on integer frames (pf-fx.js);
 // frame 0 is the still picture used under prefers-reduced-motion and for the JPG export.
-import { SCENE, STAR_CLASSES } from "./pf-config.js?v=20261211b";
-import { PALETTE } from "./pf-palette.js?v=20261211b";
-import { FX, rng, hashStr, starfield, driftOf, twinkle, nebulaField, shootingStar } from "./pf-fx.js?v=20261211b";
-import { RINGED_KINDS } from "./pf-model.js?v=20261211b";
+import { SCENE, STAR_CLASSES, ENV } from "./pf-config.js?v=20261211c";
+import { PALETTE } from "./pf-palette.js?v=20261211c";
+import { FX, rng, hashStr, starfield, driftOf, twinkle, nebulaField, shootingStar } from "./pf-fx.js?v=20261211c";
+import { tint as thermTint } from "./pf-env.js?v=20261211c";
+import { RINGED_KINDS } from "./pf-model.js?v=20261211c";
 
 const B8 = PALETTE.bayer_8x8;
 const thr = (x, y, s = 0) => (B8[y & 7][(x + s) & 7] + 0.5) / 64;
@@ -210,9 +211,28 @@ export function createRenderer(canvas, art = { sprites: {}, textures: {} }, P = 
   const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
   const modp = (n, m) => ((n % m) + m) % m;
 
+  // Section 13 thermal look for the body being drawn (set per frame in draw()): { tint, day, night, lava, locked } or null.
+  // tint/day/night = [rgb, alpha] from the 8-stop ramp; day/night split the disk at the terminator when tidally locked.
+  let THERM = null;
+  const S13 = PALETTE.section13_ramps; // Leo's Section 13 ramps (art/palette.json)
+  const LAVA = [S13.lava_crust[1], ...S13.lava.slice(1)].map(hex);
+  function thermal(x, y, col, nx, ny, nz, L, f, lon, lat) {
+    const T = THERM;
+    if (!T) return col;
+    const sun = nx * L[0] + ny * L[1] + nz * L[2];
+    let tt = T.tint;
+    if (T.day) tt = dither(x, y, clamp01((sun + 0.1) / 0.2)) ? T.day : T.night; // stepped, dithered terminator
+    if (tt && tt[1] > 0) col = mix(col, tt[0], tt[1]);
+    if (T.lava && sun > 0.45) { // molten patch around the substellar point, day side only
+      const n = vn(lon * 5 + 11, lat * 7) * 0.6 + vn(lon * 11, lat * 13 + 4) * 0.4, edge = 0.62 - (sun - 0.45) * 0.9;
+      if (n > edge) col = LAVA[Math.min(3, 1 + ((((x >> 1) + (y >> 1) + (f >> 1)) & 3) === 0 ? 2 : n > edge + 0.12 ? 1 : 0))];
+      else if (n > edge - 0.05 && dither(x, y, 0.5, f & 3)) col = LAVA[0];
+    }
+    return col;
+  }
   function sphere(cx, cy, r, star, f, texFn) {
     const [lx, ly] = lightOf(star, cx, cy), L = [lx * 0.8, ly * 0.8, 0.6], tint = star.tint;
-    const rot = f * FX.rotation * TAU / 64;
+    const rot = THERM && THERM.locked ? 0 : f * FX.rotation * TAU / 64; // a locked world keeps one face to its star
     disk(cx, cy, r, (x, y, dx, dy, d) => {
       const nx = dx / r, ny = dy / r, nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
       const lat = Math.asin(Math.max(-1, Math.min(1, ny))), lon = Math.atan2(nx, nz) + rot;
@@ -222,6 +242,7 @@ export function createRenderer(canvas, art = { sprites: {}, textures: {} }, P = 
       let k = Math.floor(lv); if (k < LEVELS.length - 1 && dither(x, y, lv - k)) k++;
       let col = EMIS ? base : mix(VOID, base, LEVELS[k]);
       if (!EMIS && k === LEVELS.length - 1) col = mix(col, tint, 0.12);
+      col = thermal(x, y, col, nx, ny, nz, L, f, lon - rot, lat);
       if (d > r - 1.3 * P && nx * lx + ny * ly > 0.3) col = tint; // rim light in the host star's tint
       put(x, y, col);
     });
@@ -281,15 +302,17 @@ export function createRenderer(canvas, art = { sprites: {}, textures: {} }, P = 
       case "gas-giant": return gasTex(R5, storm, sd, f, 0);
       case "ice-giant": return look === "gaseous" ? gasTex(R5, storm, sd, f, 0.45) : gasTex(R5, storm, sd, f, 1);
       case "mini-neptune": return look === "oceanic" ? leoTex(tex, R5, acc, sd, look) : look === "icy" ? icyTex(R5, crack, sd) : gasTex(R5, storm, sd, f, 0.7);
-      case "icy-world": return icyTex(R5, crack, sd);
+      case "icy-world": return look === "icy" ? icyTex(R5, crack, sd) : leoTex(tex, R5, acc, sd, look);
       case "iron-rich": return ironTex(R5, acc, sd, look);
       default: return leoTex(tex, R5, acc, sd, look);
     }
   }
 
   // Planet-like body with optional rings and moons: back half of the tracks and rings, then the body, then the front half.
-  function planetBody(kind, cx, cy, r, style, pal, star, f, view) {
-    const glowC = hex(pal.glow), tint = star.tint, ringRamp = pal.ring.map(hex);
+  function planetBody(kind, cx, cy, r, style, pal, star, f, view, core = null) {
+    const glowC = hex(pal.glow), tint = star.tint;
+    // 13.4 B: warm rings keep only rock dust, drawn no brighter than "faint" in #A89880
+    const ringRamp = style.dustyRings ? S13.dusty_ring.slice(1).map(hex) : pal.ring.map(hex); // dusty_ring[3] is ENV.ringDustTint
     const [lx, ly] = lightOf(star, cx, cy);
     const seed = hashStr(style.name || "world"), sd = seed % 53;
     const ringed = RINGED_KINDS.includes(kind);
@@ -307,14 +330,14 @@ export function createRenderer(canvas, art = { sprites: {}, textures: {} }, P = 
         const k = Math.floor((q - ringCfg.a) * r * 0.45 / P * 2);
         if (k % 3 === 2) continue;
         if (style.rings === "saturn" && q > 1.74 && q < 1.84) continue;
-        if (!dither(cx + x, cy + y, ringCfg.dens)) continue;
+        if (!dither(cx + x, cy + y, style.dustyRings ? Math.min(0.45, ringCfg.dens) : ringCfg.dens)) continue;
         const lit = rx * lx + ry * ly > 0, ang = Math.atan2(ry / ringCfg.tilt, rx);
         let idx = style.rings === "saturn" ? [1, 2, 3, 2][k % 4] : 2;
         let c = ringRamp[Math.max(0, idx - (lit ? 0 : 1))];
-        for (const g of glints) if (Math.abs(wrapA(ang - g)) < 0.1 && lit) c = ringRamp[3]; // shimmering glint along the ring
+        if (!style.dustyRings) for (const g of glints) if (Math.abs(wrapA(ang - g)) < 0.1 && lit) c = ringRamp[3]; // shimmering glint along the ring
         put(cx + x, cy + y, c);
       }
-      if (front || true) for (const g of glints) { // 4-point sparkle on the ring's glint
+      if (!style.dustyRings) for (const g of glints) { // 4-point sparkle on the ring's glint (ice glints; dust does not)
         const q = (ringCfg.a + ringCfg.b) / 2, gx = q * r * Math.cos(g), gy = q * r * ringCfg.tilt * Math.sin(g);
         const rx = gx * Math.cos(ringCfg.rot) - gy * Math.sin(ringCfg.rot), ry = gx * Math.sin(ringCfg.rot) + gy * Math.cos(ringCfg.rot);
         if ((gy >= 0) !== front || (!front && rx * rx + ry * ry <= r * r)) continue;
@@ -340,12 +363,17 @@ export function createRenderer(canvas, art = { sprites: {}, textures: {} }, P = 
     moons.forEach((m) => track(m, true));
     moons.filter((m) => m.back).forEach(moon);
     ringPix(false);
-    ring(cx, cy, r + 1, r + 1 + 3.6 * P, (x, y, dx, dy, d) => { // atmosphere halo: stepped dither shimmer
-      const side = 0.45 + 0.55 * clamp01((dx * lx + dy * ly) / d + 0.4);
-      if (dither(x, y, (1 - (d - r - 1) / (3.6 * P)) * side * 0.9, f & 7) && (((x >> 1) + (y >> 1) + f) & 3) !== 0) put(x, y, glowC);
-    });
-    ring(cx, cy, r, r + Math.max(1, P * 0.8), (x, y) => put(x, y, OUTLINE));
-    sphere(cx, cy, r, star, f, texFor(kind, style, pal, sd, f));
+    if (core) core();
+    else {
+      const airy = !view.env || view.env.kind !== "SOLID" || view.env.atm !== "None"; // 13.3: a stripped world has no halo
+      const hw = 3.6 * P * (view.env && view.env.atm === "Thin" ? 0.5 : 1);
+      if (airy) ring(cx, cy, r + 1, r + 1 + hw, (x, y, dx, dy, d) => { // atmosphere halo: stepped dither shimmer
+        const side = 0.45 + 0.55 * clamp01((dx * lx + dy * ly) / d + 0.4);
+        if (dither(x, y, (1 - (d - r - 1) / hw) * side * 0.9, f & 7) && (((x >> 1) + (y >> 1) + f) & 3) !== 0) put(x, y, glowC);
+      });
+      ring(cx, cy, r, r + Math.max(1, P * 0.8), (x, y) => put(x, y, OUTLINE));
+      sphere(cx, cy, r, star, f, texFor(kind, style, pal, sd, f));
+    }
     ringPix(true);
     moons.forEach((m) => track(m, false));
     moons.filter((m) => !m.back).forEach(moon);
@@ -376,23 +404,42 @@ export function createRenderer(canvas, art = { sprites: {}, textures: {} }, P = 
         else if (dc < c.rad * 1.22 && ((bx - cxp) * (ca * lx - sa * ly) + (by - cyp) * (sa * lx + ca * ly)) < 0) idx = 4;
       }
       const lv = lam * 4; let k = Math.floor(lv); if (k < 4 && dither(cx + x, cy + y, lv - k)) k++;
-      let col = mix(VOID, R5[idx], LEVELS[k]);
+      let col = (style.look === "volcanic" && idx >= 3) ? LAVA[1 + ((h2(bx | 0, by | 0) * 3) | 0) % 3] : mix(VOID, R5[idx], LEVELS[k]);
+      col = thermal(cx + x, cy + y, col, nx, ny, nz, [lx * 0.8, ly * 0.8, 0.6], f, bx / r, by / r);
       if (d > Rt - 1.2 * P && nx * lx + ny * ly > 0.3) col = star.tint;
       put(cx + x, cy + y, col);
     }
-    if (ice) { // coma halo and a dust tail streaming away from the star
-      const glowC = hex(pal.glow), dust = (pal.dust || ["#6A5A3E", "#A8946A", "#D8C79A"]).map(hex);
-      ring(cx, cy, r * 1.05, r * 2.1, (x, y, dx, dy, d) => {
-        const v = (1 - (d - r * 1.05) / (r * 1.05)) * 0.55 * (0.5 + vn(dx / (r * 0.35) + f * 0.3, dy / (r * 0.35)));
-        if (dither(x, y, v, f & 7)) put(x, y, mix(VOID, glowC, 0.7));
-      });
-      const tx = -lx, ty = -ly, nxp = -ty, nyp = tx, len = r * 6.5, rg = rng(sd + 11);
-      for (let i = 0; i < 160; i++) {
-        const s0 = rg(), lat = (rg() - 0.5) * 2, s = (s0 + f * 0.035) % 1, spread = s * r * 1.1 * lat + (rg() - 0.5) * 2;
-        const x = cx + tx * (r + s * len) + nxp * spread, y = cy + ty * (r + s * len) + nyp * spread;
-        if (!dither(Math.round(x), Math.round(y), 1 - s * 0.9)) continue;
-        dot(x, y, s < 0.4 ? mix(glowC, WHITE, 0.3 * (1 - s)) : mix(VOID, dust[i % 3], 1 - s * 0.5), i % 5 === 0 ? Math.max(1, Math.round(P)) : 1);
-      }
+  }
+
+  // 13.4 A: comet coma and tail. strength 0..1 = clamp((T_eq - 170) / 80). The tail points directly away from the star.
+  function comaTail(cx, cy, r, strength, pal, star, f, sd) {
+    const [lx, ly] = lightOf(star, cx, cy), glowC = hex(S13.comet_ion_tail[3]), dust = S13.comet_dust_tail.slice(0, 3).map(hex);
+    const halo = r * (1.4 + 0.8 * strength);
+    ring(cx, cy, r * 0.6, halo, (x, y, dx, dy, d) => { // starts inside the limb: a lumpy nucleus is not round, so no dark gap
+      const v = (1 - (d - r * 0.6) / (halo - r * 0.6)) * (0.3 + 0.35 * strength) * (0.5 + vn(dx / (r * 0.35) + f * 0.3, dy / (r * 0.35)));
+      if (dither(x, y, v, f & 7)) put(x, y, mix(VOID, glowC, 0.7));
+    });
+    const tx = -lx, ty = -ly, nxp = -ty, nyp = tx, len = r * (2 + 4.5 * strength), rg = rng(sd + 11), n = Math.round(260 + 520 * strength);
+    for (let i = 0; i < n; i++) {
+      const s0 = rg(), lat = (rg() - 0.5) * 2, s = (s0 + f * 0.035) % 1, spread = s * r * 1.1 * lat + (rg() - 0.5) * 2;
+      const x = cx + tx * (r + s * len) + nxp * spread, y = cy + ty * (r + s * len) + nyp * spread;
+      if (!dither(Math.round(x), Math.round(y), 1 - s * 0.9)) continue;
+      dot(x, y, s < 0.4 ? mix(glowC, WHITE, 0.3 * (1 - s)) : mix(VOID, dust[i % 3], 1 - s * 0.5), i % 5 === 0 ? Math.max(1, Math.round(P)) : 1);
+    }
+  }
+  // 13.3 active stripping (0.5 <= q < 2) and 13.4 E hot Jupiter outflow: a wispy pixel tail streaming straight away from
+  // the star. strength 0..1 sets its length. Drawn before the body so the body covers its root.
+  function escapeTail(cx, cy, r, strength, cols, star, f, sd, wide) {
+    if (!(strength > 0)) return;
+    const [lx, ly] = lightOf(star, cx, cy), tx = -lx, ty = -ly, nxp = -ty, nyp = tx;
+    const len = r * (1.2 + (wide ? 3.2 : 4.2) * strength), rg = rng(sd + 29), n = Math.round((wide ? 900 : 650) * (0.35 + strength));
+    for (let i = 0; i < n; i++) {
+      const s0 = rg(), side = (rg() - 0.5) * 2, s = (s0 + f * 0.025 * (0.7 + 0.6 * rg())) % 1;
+      const w = r * (wide ? 0.95 : 0.7) * (1 - 0.45 * s) + r * 0.35 * s; // starts as wide as the limb, wisps thin out
+      const wob = Math.sin(s * 9 + i + f * 0.3) * r * 0.08 * s;
+      const x = cx + tx * (r * 0.6 + s * len) + nxp * (side * w + wob), y = cy + ty * (r * 0.6 + s * len) + nyp * (side * w + wob);
+      if (!dither(Math.round(x), Math.round(y), (1 - s) * (0.55 + 0.45 * strength), f & 3)) continue;
+      dot(x, y, s < 0.3 ? cols[2] : s < 0.65 ? cols[1] : cols[0], s < 0.5 && i % 3 === 0 ? Math.max(1, Math.round(P * 0.8)) : 1);
     }
   }
 
@@ -582,11 +629,26 @@ export function createRenderer(canvas, art = { sprites: {}, textures: {} }, P = 
     const tr = !view.clean && view.transition && view.animate ? view.transition : null;
     let hide = false;
     if (tr) hide = transition(tr.kind, tr.age, cx, cy, hex(view.ownTint));
+    // Section 13 cues for planets (pf-env.js): thermal tint, day/night split, molten day side, tails, coma
+    const env = view.env || null;
+    const rgbA = (t) => (t ? [hex(t[0]), t[1]] : null);
+    THERM = null;
+    if (env && (env.kind === "SOLID" || env.kind === "ENVELOPE") && env.tint) {
+      const dn = env.cue ? [env.cue.Tday, env.cue.Tnight] : env.dayNight;
+      THERM = { tint: rgbA(env.tint), locked: !!env.locked, day: dn ? rgbA(thermTint(dn[0])) : null, night: dn ? rgbA(thermTint(dn[1])) : null,
+        lava: !!(env.cue && env.cue.daysideLava && env.surface !== "Lava") };
+    } else if (env && env.locked && env.kind === "ENVELOPE") THERM = { tint: null, locked: true }; // brown dwarf: no tint, still locked
+    const bodyR = kind === "brown-dwarf" ? 30 * ks : r;
+    if (!hide && env) {
+      if (env.kind === "SOLID" && env.tail > 0) escapeTail(cx, cy, bodyR, env.tail, S13.atmosphere_escape.slice(1).map(hex), star, f, sd, false);
+      if (env.kind === "ENVELOPE" && env.tail > 0) escapeTail(cx, cy, bodyR, env.tail, [S13.hot_gas_outflow[2], S13.hot_gas_outflow[4], S13.hot_gas_outflow[5]].map(hex), star, f, sd, true);
+      if (env.coma != null) comaTail(cx, cy, bodyR, env.coma, pal, star, f, sd);
+    }
     if (!hide) switch (kind) {
       case "black-hole": blackHole(cx, cy, f); break;
       case "neutron-star": neutronStar(cx, cy, f); break;
       case "white-dwarf": whiteDwarf(cx, cy, f); break;
-      case "brown-dwarf": brownDwarf(cx, cy, f); break;
+      case "brown-dwarf": planetBody(kind, cx, cy, bodyR, view.style, pal, star, f, view, () => brownDwarf(cx, cy, f)); break;
       case "star": {
         const rs = Math.round(Math.max(u(12), Math.min(u(52), u(24 + 9 * Math.log10(view.phys.R / 6.957e8)))));
         plasmaStar(cx, cy, rs, hex(view.ownTint), !!view.d.cls.note || view.phys.R > 7e9, f); break;
@@ -594,7 +656,7 @@ export function createRenderer(canvas, art = { sprites: {}, textures: {} }, P = 
       case "unstable": unstable(cx, cy, Math.max(u(14), Math.min(u(30), r)), pal, f); break;
       case "too-compressed": tooCompressed(cx, cy, Math.max(u(14), Math.min(u(26), r)), pal, f); break;
       case "fluff": fluff(cx, cy, r, pal, f, sd); break;
-      case "small-body": case "loose-ice": lumpy(kind, cx, cy, r, view.style, pal, star, f); break;
+      case "small-body": case "loose-ice": planetBody(kind, cx, cy, r, view.style, pal, star, f, view, () => lumpy(kind, cx, cy, r, view.style, pal, star, f)); break;
       default: planetBody(kind, cx, cy, r, view.style, pal, star, f, view);
     }
     if (view.phys.altitudeOn && view.phys.h > 0) {
@@ -610,6 +672,11 @@ export function createRenderer(canvas, art = { sprites: {}, textures: {} }, P = 
     }
     text(`[ ${(view.style.name || "UNNAMED").toUpperCase()} ]`, u(6), H - u(12), hex(UI.text_2));
     if (view.scene.override) { const t2 = `[ ${view.d.cls.label.toUpperCase()} ]`; text(t2, W - u(6) - tw(t2), u(6), GOLD); }
+    if (env && env.temp != null) { // live temperature tag, bottom right, in the thermal ramp color when tinted
+      const t3 = `[ ${Math.round(env.temp)} K${env.locked ? " LOCKED" : ""} ]`, tc = env.tint && env.tint[1] > 0 ? mix(hex(env.tint[0]), WHITE, 0.3) : hex(UI.text_2);
+      text(t3, W - u(6) - tw(t3), H - u(12), tc);
+    }
+    THERM = null;
     ctx.putImageData(img, 0, 0);
   }
   return { draw, canvas, W, H, P };

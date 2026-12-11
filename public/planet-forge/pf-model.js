@@ -1,8 +1,9 @@
 // Planet Forge state, lenses, Target-g Challenge, scene resolution and World Card. Pure, no DOM.
-import { CONST, EXPORT, VALIDITY, CHALLENGE, LENSES, STORY_LENS, DEFAULT_LENS, DEFAULT_STYLE, DISTANCE_VIBES, RANGES, STAR_CLASSES,
-  SURFACE_STYLES, RING_OPTIONS, MASS_TO_CLASS, VISUALS, LOOKS_BY_KIND, DEFAULT_LOOK } from "./pf-config.js?v=20261211b";
-import { PALETTE } from "./pf-palette.js?v=20261211b";
-import { derive, gravity, distance, sci, classLabel, trim } from "./pf-physics.js?v=20261211b";
+import { CONST, EXPORT, VALIDITY, CHALLENGE, LENSES, STORY_LENS, DEFAULT_LENS, DEFAULT_STYLE, RANGES, STAR_CLASSES,
+  SURFACE_STYLES, RING_OPTIONS, MASS_TO_CLASS, VISUALS, ENV } from "./pf-config.js?v=20261211c";
+import { environment, auOf, SURFACE_OF_LOOK } from "./pf-env.js?v=20261211c";
+import { PALETTE } from "./pf-palette.js?v=20261211c";
+import { derive, gravity, distance, sci, classLabel, trim } from "./pf-physics.js?v=20261211c";
 
 const { G, M_EARTH, R_EARTH, M_SUN } = CONST;
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
@@ -54,9 +55,8 @@ export function setPhys(state, patch) {
   const cls = derive(phys).cls, id = cls.id;
   const goals = state.challenge.goals || [];
   const reached = goals.includes(id) && !state.reached.includes(id) ? [...state.reached, id] : state.reached;
-  const look = settleLook(sceneKind(cls), state.style.look); // a category change moves the look to one that fits (never touches physics)
-  const style = look && look !== state.style.look ? { ...state.style, look } : state.style;
-  return { ...state, phys, style, reached, hand: same ? state.hand : null };
+  // Section 13.0: the style is the student's request and is never rewritten here. Effective values come from environment().
+  return { ...state, phys, reached, hand: same ? state.hand : null };
 }
 // Student name for the World Card: trimmed of control characters and capped. Never touches physics or style.
 export function setStudent(state, name) {
@@ -78,8 +78,11 @@ export function shrinkToBlackHole(state) {
 // Styling setters touch state.style only (spec 9: styling never changes physics).
 export function setStyle(state, patch) {
   const s = { ...state.style, ...patch };
-  const kind = sceneKind(derive(state.phys).cls);
-  if (patch.look !== undefined && !allowedLooks(kind).includes(patch.look)) s.look = state.style.look; // disabled buttons are also refused here
+  // A disabled Surface or Atmosphere button is refused here too (13.0 item 3). An accepted request is stored as is.
+  const env = environment(state.phys, state.style);
+  if (patch.look !== undefined && !(env.surfaces[patch.look] && env.surfaces[patch.look].ok)) s.look = state.style.look;
+  if (patch.atm !== undefined && !env.tiers[patch.atm]) s.atm = state.style.atm;
+  if (!ENV.tiers.includes(s.atm)) s.atm = "Earth-like";
   s.name = String(s.name || "").slice(0, RANGES.nameMax);
   s.moons = clamp(Math.round(+s.moons || 0), 0, RANGES.moonsMax);
   if (!RING_OPTIONS.includes(s.rings)) s.rings = "none";
@@ -90,7 +93,11 @@ export function setStyle(state, patch) {
   return { ...state, style: s };
 }
 
-export function vibe(distance01) { return DISTANCE_VIBES.find((v) => distance01 < v.upTo); }
+// What the page draws: the request with Section 13's effective look, rings and moons swapped in. Never stored.
+export function effectiveStyle(style, env) {
+  return { ...style, look: env.look || style.look, rings: env.ringsDraw, moons: env.moonsDraw, dustyRings: !!env.ringsDusty };
+}
+export const envOf = (state) => environment(state.phys, state.style);
 
 // ---- Unit conversion ----
 export const toEarthM = (kg) => kg / M_EARTH;
@@ -170,19 +177,13 @@ export function matchBlocks(g, target, n = 12) {
 
 // ---- Scene resolution: what the canvas draws and which note shows (spec 9, 15.3) ----
 // Every class draws its own object; the Look chips paint rocky planets only. Colors the student picked still apply to all.
-export const RINGED_KINDS = ["rocky", "gas-giant", "ice-giant", "mini-neptune", "icy-world", "iron-rich"]; // kinds that can wear rings and moons
+export const RINGED_KINDS = ["rocky", "gas-giant", "ice-giant", "mini-neptune", "icy-world", "iron-rich", "brown-dwarf", "small-body", "loose-ice"]; // kinds that can wear rings and moons (13.0: ENVELOPE and SOLID worlds)
 const KIND_OF = { "gas-giant": "gas-giant", "iron-rich": "iron-rich", "loose-ice": "loose-ice", "small-body": "small-body", "fluff": "fluff", "rocky-planet": "rocky" };
 // What the picture draws for a class. Extremes, 6a and 6b draw themselves.
 export function sceneKind(cls) {
   if (cls.extreme || cls.id === "unstable" || cls.id === "too-compressed") return cls.id;
   if (cls.id === "ice-world") return cls.variant === "mini-neptune" ? "mini-neptune" : cls.variant === "icy-world" ? "icy-world" : "ice-giant";
   return KIND_OF[cls.id] || "rocky";
-}
-export const allowedLooks = (kind) => LOOKS_BY_KIND[kind] || [];
-// The look to show: the current one when it fits the kind, else the kind's default; null when the kind wears no look.
-export function settleLook(kind, look) {
-  const ok = allowedLooks(kind);
-  return !ok.length ? look : ok.includes(look) ? look : DEFAULT_LOOK[kind];
 }
 export function resolveScene(cls, style) {
   const object = sceneKind(cls);
@@ -192,11 +193,15 @@ export function resolveScene(cls, style) {
 }
 // Colors for the scene: rocky planets use Leo's look ramps; every other kind has its own ramp (VISUALS), recolored by the student's picks.
 export function scenePalette(scene, style) {
-  const lookDriven = scene.object === "rocky" || (scene.object === "mini-neptune" && style.look === "oceanic");
+  // style here is the effective style: Section 13 has already picked a surface that can exist
+  const lookDriven = scene.object === "rocky" || (scene.object === "icy-world" && style.look !== "icy");
   if (lookDriven) return stylePalette(style);
-  const v = VISUALS[scene.object] || VISUALS["ice-giant"];
+  const lumpy = scene.object === "small-body" || scene.object === "loose-ice";
+  // small bodies take their colors from the effective surface: ice, bare rock, dust or lava (13.4 A: a comet's ice can boil off)
+  const v = lumpy ? VISUALS[style.look === "icy" ? "loose-ice" : "small-body"] : VISUALS[scene.object] || VISUALS["ice-giant"];
+  const autoRamp = lumpy && (style.look === "mixed" || style.look === "volcanic") ? PALETTE.style_ramps[style.look] : v.ramp;
   return {
-    ramp: style.surface === "auto" ? v.ramp : rampFor(style.surface),
+    ramp: style.surface === "auto" ? autoRamp : rampFor(style.surface),
     accents: style.bands === "auto" ? v.accents || null : rampFor(style.bands),
     glow: style.glow === "auto" ? v.glow : style.glow,
     ring: PALETTE.ring_ramp, storm: v.storm || null, dust: v.dust || null, crack: v.crack || null
@@ -211,7 +216,7 @@ export function worldCard(state) {
   const hand = state.hand ? state.hand.value : null;
   const hidden = gHidden(state);
   const tr = state.mode === "target" ? targetResult(state) : null;
-  const v = vibe(state.style.distance);
+  const env = environment(state.phys, state.style, d.cls);
   const rows = [
     ["Designer", (state.student || "").trim() || "(write your name here)"],
     ["Planet name", state.style.name || "Unnamed world"],
@@ -229,7 +234,10 @@ export function worldCard(state) {
     ? `Target Challenge, ${state.challenge.goals ? "goals: " + state.challenge.goals.join(", ").replace(/-/g, " ") : "target g = " + sci(state.challenge.target) + " m/s^2"}${tr && tr.hit ? " (TARGET HIT)" : ""}`
     : "Free Build"]);
   rows.push(["Host star", `Class ${state.style.star}`]);
-  rows.push(["Distance vibe (for fun)", v.label]);
+  rows.push(["Distance", env.kind === "NONPLANET" ? "steps aside" : `${trim(auOf(state.style.distance), 3)} AU (starlight ${sci(env.S)} x Earth's)`]);
+  if (env.kind !== "NONPLANET") rows.push(["Temperature", `${Math.round(env.temp)} K (${Math.round(env.temp - 273.15)} C), ${env.vibe}${env.kind === "SOLID" ? "" : ", equilibrium"}`]);
+  if (env.kind === "SOLID") rows.push(["Air and surface", `${env.atm}, ${env.retention.toLowerCase()}. ${SURFACE_OF_LOOK[env.look]} surface`]);
+  else if (env.kind !== "NONPLANET") rows.push(["Air and surface", "Deep gas envelope, banded"]);
   const stamp = state.mode === "target" && tr && tr.hit ? "TARGET HIT" : d.cls.extreme ? "EXTREME STATE" : state.mode === "target" ? "TARGET CHALLENGE" : "FREE BUILD";
   return { rows, stamp, d, hidden };
 }

@@ -17,6 +17,7 @@ const Mo = await import("../public/planet-forge/pf-model.js");
 const { PALETTE } = await import("../public/planet-forge/pf-palette.js");
 const FXm = await import("../public/planet-forge/pf-fx.js");
 const A = await import("../public/planet-forge/pf-assets.js");
+const E = await import("../public/planet-forge/pf-env.js");
 const { CONST } = C;
 const ME = CONST.M_EARTH, RE = CONST.R_EARTH, MS = CONST.M_SUN;
 const close = (a, b, rel = 1e-9) => assert.ok(Math.abs(a - b) <= Math.abs(b) * rel, `${a} vs ${b}`);
@@ -149,7 +150,8 @@ test("World Card carries every field, the student (Designer) name, and copyable 
   assert.equal(s.student, "Ada Lovelace ");
   const card = Mo.worldCard(s);
   const keys = card.rows.map(([k]) => k);
-  for (const k of ["Designer", "Planet name", "Mass M", "Radius R", "My hand-calculated g", "Simulator Surface gravity g", "Bulk density", "Object type", "Mode", "Host star", "Distance vibe (for fun)"]) assert.ok(keys.includes(k), k);
+  for (const k of ["Designer", "Planet name", "Mass M", "Radius R", "My hand-calculated g", "Simulator Surface gravity g", "Bulk density", "Object type", "Mode", "Host star", "Distance", "Temperature", "Air and surface"]) assert.ok(keys.includes(k), k);
+  assert.ok(!keys.includes("Distance vibe (for fun)"), "the for-fun vibe is replaced by Section 13 temperature");
   assert.equal(card.rows[0][1], "Ada Lovelace");
   const txt = Mo.worldCardText(s, { why: "Earth twin" });
   assert.match(txt, /Designer: Ada Lovelace/);
@@ -199,7 +201,7 @@ test("star tints are locked in pf-config.js and match Leo's palette.json", () =>
 test("every art slot points at a file in Leo's manifest", () => {
   const man = JSON.parse(readFileSync(join(PF, "art/manifest.json"), "utf8"));
   const paths = new Set(man.assets.map((a) => a.path));
-  assert.equal(man.assets.length, 112);
+  assert.equal(man.assets.length, 119);
   for (const a of man.assets) assert.ok(existsSync(join(PF, "art", a.path)), a.path);
   for (const [id, slot] of Object.entries(A.BADGES)) if (slot.src) assert.ok(paths.has(slot.src), id + " " + slot.src);
   for (const [id, s] of Object.entries(A.SPRITES)) for (const f of s.frames) assert.ok(paths.has(f), id + " " + f);
@@ -213,7 +215,7 @@ test("every art slot points at a file in Leo's manifest", () => {
 
 test("Leo's GIFs: every slot has a GIF and a reduced-motion still, and custom palettes keep the live canvas", () => {
   const man = JSON.parse(readFileSync(join(PF, "art/manifest.json"), "utf8"));
-  assert.equal(man.gifs.items.length, 21);
+  assert.equal(man.gifs.items.length, 32);
   const byPath = new Map(man.gifs.items.map((g) => [g.path_1x, g]));
   for (const [id, g] of Object.entries(A.GIFS)) {
     const m = byPath.get(g.src);
@@ -222,7 +224,7 @@ test("Leo's GIFs: every slot has a GIF and a reduced-motion still, and custom pa
     assert.equal(m.w, g.w, id); assert.equal(m.h, g.h, id);
     assert.ok(existsSync(join(PF, "art", g.src)) && existsSync(join(PF, "art", g.still)), id);
   }
-  assert.equal(Object.keys(A.GIFS).length, 21);
+  assert.equal(Object.keys(A.GIFS).length, 32);
   const auto = { ...C.DEFAULT_STYLE, rings: "none", look: "icy" };
   const rocky = P.classify({ M: ME, R: RE });
   assert.equal(A.previewGifId(rocky, auto), "planet:icy");
@@ -324,7 +326,9 @@ test("6a and 6b never overlap, never replace stars or remnants, and the old 'Too
 });
 
 // ---------- surface looks: allow-list, auto-switch, isolation (add-on d) ----------
-test("each category lists the looks it can wear; kinds without a surface wear none", () => {
+test("surface buttons per category follow Section 13: envelopes lock Gas Banded, non-planets disable all six", () => {
+  const style = Mo.createState().style;
+  const ok = (M, R, st = style) => Object.entries(E.environment({ M, R }, st).surfaces).filter(([, v]) => v.ok).map(([k]) => k).sort();
   const worldKinds = {
     rocky: cls(ME, RE), "gas-giant": cls(1e27, 7e7), "ice-giant": cls(1e26, 2.5e7), "mini-neptune": cls(8.2 * ME, 2.74 * RE), "icy-world": cls(1.5e23, 2.6e6),
     "iron-rich": cls(2.6 * ME, 1.16 * RE), "loose-ice": cls(3e20, 1e6), "small-body": cls(1e18, 2e5), fluff: cls(1e24, 3e8), star: cls(MS, 6.957e8),
@@ -332,33 +336,267 @@ test("each category lists the looks it can wear; kinds without a surface wear no
     unstable: cls(3 * MS, 1e5), "too-compressed": cls(2 * ME, 0.4 * RE)
   };
   for (const [kind, c] of Object.entries(worldKinds)) assert.equal(Mo.sceneKind(c), kind, kind);
-  assert.deepEqual(Mo.allowedLooks("gas-giant"), ["gaseous"]);
-  assert.deepEqual(Mo.allowedLooks("icy-world"), ["icy"]);
-  assert.deepEqual(Mo.allowedLooks("loose-ice"), ["icy"]);
-  assert.ok(Mo.allowedLooks("rocky").includes("oceanic") && !Mo.allowedLooks("rocky").includes("gaseous"));
-  assert.ok(Mo.allowedLooks("iron-rich").includes("volcanic"));
-  assert.ok(Mo.allowedLooks("ice-giant").includes("icy") && Mo.allowedLooks("ice-giant").includes("gaseous"));
-  for (const k of ["small-body", "fluff", "star", "brown-dwarf", "white-dwarf", "neutron-star", "black-hole", "unstable", "too-compressed"]) assert.deepEqual(Mo.allowedLooks(k), [], k);
-  for (const [kind, list] of Object.entries(C.LOOKS_BY_KIND)) { assert.ok(list.includes(C.DEFAULT_LOOK[kind]), kind); for (const l of list) assert.ok(C.SURFACE_STYLES.includes(l)); }
+  for (const [M, R] of [[1e27, 7e7], [1e26, 2.5e7], [8.2 * ME, 2.74 * RE], [7e28, 6.3e7], [1e24, 3e8]]) assert.deepEqual(ok(M, R), ["gaseous"], `${M} ${R}`);
+  for (const [M, R] of [[MS, 6.957e8], [1.018 * MS, 5.8e6], [1.4 * MS, 12e3], [10 * MS, 1.5e4], [3 * MS, 1e5], [2 * ME, 0.4 * RE]]) {
+    const env = E.environment({ M, R }, style);
+    assert.deepEqual(ok(M, R), [], `${M} ${R}`);
+    assert.equal(env.kind, "NONPLANET");
+    assert.ok(Object.values(env.surfaces).every((v) => v.why === "nonplanet"));
+    assert.equal(env.starCtl, false);
+  }
+  assert.deepEqual(ok(ME, RE), ["mixed", "oceanic", "rocky"]);          // Earth at 1 AU: Rocky, Desert, Oceanic (288 K, no Ice, no Lava)
+  assert.deepEqual(ok(ME, RE, { ...style, distance: E.posOf(0.03) }), ["volcanic"]); // 1470 K, molten: Lava only
+  assert.deepEqual(ok(ME, RE, { ...style, distance: E.posOf(0.05) }), ["mixed", "rocky"]); // 1139 K: stripped bare rock (day side melts)
+  assert.deepEqual(ok(1.5e23, 2.6e6, { ...style, distance: E.posOf(9.5) }), ["icy", "mixed", "rocky"]); // icy world far out
+  // never Gas Banded on a SOLID world
+  for (const d of [0.01, 0.1, 1, 10, 100]) for (const [M, R] of [[ME, RE], [1.5e23, 2.6e6], [3e20, 1e6], [2.6 * ME, 1.16 * RE]]) assert.ok(!ok(M, R, { ...style, distance: E.posOf(d) }).includes("gaseous"));
 });
-test("changing the category auto-switches an invalid look to the new category's default", () => {
+test("Section 13 request is kept: sliding back into a valid regime brings the student's own choice back", () => {
   let s = Mo.createState();
-  s = Mo.setStyle(s, { look: "volcanic" });                       // an Earth-sized rocky world, lava look
-  s = Mo.setPhys(s, { M: 1e27, R: 7e7 });                          // becomes a gas giant
-  assert.equal(s.style.look, "gaseous");
-  s = Mo.setPhys(s, { M: 1.5e23, R: 2.6e6 });                      // an icy world
-  assert.equal(s.style.look, "icy");
-  s = Mo.setPhys(s, { M: ME, R: RE });                             // rocky again: icy is allowed, so it stays
-  assert.equal(s.style.look, "icy");
-  s = Mo.setStyle(s, { look: "volcanic" });
-  s = Mo.setPhys(s, { M: 2.6 * ME, R: 1.16 * RE });                // iron-rich accepts volcanic
-  assert.equal(s.style.look, "volcanic");
-  s = Mo.setPhys(s, { M: 8.2 * ME, R: 2.74 * RE });                // mini-neptune: volcanic is not allowed
-  assert.equal(s.style.look, "oceanic");
-  s = Mo.setPhys(s, { M: 10 * MS, R: 1.5e4 });                     // a black hole wears none: the look is left alone
-  assert.equal(s.style.look, "oceanic");
+  assert.equal(s.style.look, "oceanic"); assert.equal(s.style.atm, "Earth-like");
+  assert.equal(Mo.envOf(s).surface, "Oceanic");
+  s = Mo.setStyle(s, { distance: E.posOf(0.03) });                    // close in: stripped, molten
+  let env = Mo.envOf(s);
+  assert.equal(env.surface, "Lava"); assert.equal(env.atm, "None"); assert.equal(env.retention, "Stripped");
+  assert.equal(s.style.look, "oceanic"); assert.equal(s.style.atm, "Earth-like"); // request untouched
+  s = Mo.setStyle(s, { distance: 0.5 });                              // back to 1 AU
+  env = Mo.envOf(s);
+  assert.equal(env.surface, "Oceanic"); assert.equal(env.atm, "Earth-like");
+  // category changes keep the request too
+  s = Mo.setPhys(s, { M: 1e27, R: 7e7 });
+  assert.equal(Mo.envOf(s).surface, "Gas Banded"); assert.equal(s.style.look, "oceanic");
+  s = Mo.setPhys(s, { M: 10 * MS, R: 1.5e4 });
+  assert.equal(Mo.envOf(s).surface, "disabled");
   s = Mo.setPhys(s, { M: ME, R: RE });
-  assert.equal(s.style.look, "oceanic");
+  assert.equal(Mo.envOf(s).surface, "Oceanic");
+  // rings and moons: blocked, not erased
+  s = Mo.setStyle(s, { rings: "saturn", moons: 3, distance: E.posOf(0.05) });
+  env = Mo.envOf(s);
+  assert.equal(env.moonsDraw, 0); assert.equal(env.moonsWhy, "lock"); assert.equal(s.style.moons, 3);
+  s = Mo.setStyle(s, { distance: 0.5 });
+  assert.equal(Mo.envOf(s).moonsDraw, 3); assert.equal(Mo.envOf(s).ringsDraw, "saturn");
+});
+test("disabled Surface and Atmosphere buttons are refused by the model, with a reason for each", () => {
+  let s = Mo.setStyle(Mo.createState(), { distance: E.posOf(0.03) });   // molten Earth
+  s = Mo.setStyle(s, { look: "icy" });
+  assert.equal(s.style.look, "oceanic", "Ice refused while molten");
+  s = Mo.setStyle(s, { atm: "Thick" });
+  assert.equal(s.style.atm, "Earth-like", "Thick refused while stripped");
+  const env = Mo.envOf(s);
+  assert.equal(env.surfaces.icy.why, "molten");
+  assert.equal(C.ENV_TEXT.surface.molten, "The surface is molten.");
+  assert.equal(C.ENV_TEXT.atm.disabledTier, "This world cannot hold that much air at this distance.");
+  s = Mo.setStyle(Mo.createState(), { look: "rocky" });
+  s = Mo.setStyle(s, { look: "volcanic" });
+  assert.equal(s.style.look, "rocky", "Lava refused at 288 K");
+  assert.equal(Mo.envOf(s).surfaces.volcanic.why, "Lava");
+  assert.equal(C.ENV_TEXT.surface.Lava, "Too cool for molten rock.");
+  for (const k of ["Oceanic", "Ice", "Gas Banded"]) assert.ok(C.ENV_TEXT.surface[k]);
+  const ui = readFileSync(join(PF, "pf-ui.js"), "utf8");
+  assert.match(ui, /b\.disabled = !ok/);
+  assert.match(ui, /b\.title = ok \? "" : whyOf\(v\)/);
+  assert.ok(!/You painted|Keep the look if you like it/.test(ui + readFileSync(join(PF, "pf-model.js"), "utf8")), "no mismatch popups");
+});
+test("Section 13 golden replay: pf-env.js gives the same answers as section13.py (23 benchmarks + 1,400 sweep states)", () => {
+  const fx = JSON.parse(readFileSync(join(ROOT, "tests/fixtures/planet-forge-section13.json"), "utf8"));
+  assert.equal(fx.benchmarks.length, 23);
+  const key = { RH_over_R: "rhOverR", t_lock: "tLock", day_night: "dayNight", atm_allowed: "atmAllowed", dayside_lava: "daysideLava" };
+  const same = (a, b, path) => {
+    if (typeof b === "number") return assert.ok(typeof a === "number" && Math.abs(a - b) <= 1e-5 * Math.max(1, Math.abs(b)) + (Math.abs(b) <= 1 ? 0.0051 : 0), `${path}: ${a} vs ${b}`);
+    if (Array.isArray(b)) { assert.ok(Array.isArray(a) && a.length === b.length, `${path}: ${JSON.stringify(a)} vs ${JSON.stringify(b)}`); return b.forEach((v, i) => same(a[i], v, path + "." + i)); }
+    if (b && typeof b === "object") return Object.keys(b).forEach((k) => same(a && a[key[k] || k], b[k], path + "." + k));
+    assert.equal(a, b, path);
+  };
+  let n = 0;
+  for (const r of [...fx.benchmarks, ...fx.sweep]) {
+    const k = r.in;
+    const o = E.evaluate(k.M, k.R, { star: k.star || "G", dAU: k.d_au, atm: k.atm, surf: k.surf, rings: !!k.rings, moons: k.moons || 0, Lstar: k.Lstar, Mstar: k.Mstar, teff: k.teff });
+    for (const [kk, v] of Object.entries(r.out)) same(o[key[kk] || kk], v, `${r.name} ${kk}`);
+    n++;
+  }
+  assert.equal(n, 1423);
+});
+
+// The 23 named checks of expect13.py, ported one for one.
+const BENCH = {
+  Earth: [ME, RE, { star: "G", dAU: 1.0, atm: "Earth-like", surf: "Oceanic", rings: false, moons: 1 }],
+  Venus: [4.8673e24, 6.0518e6, { dAU: 0.7233, atm: "Thick", surf: "Desert", moons: 1 }],
+  Mars: [6.4169e23, 3.3895e6, { dAU: 1.5237, atm: "Thin", surf: "Desert", moons: 2 }],
+  Mercury: [3.301e23, 2.4397e6, { dAU: 0.3871, atm: "None", surf: "Rocky", moons: 1 }],
+  Moon: [7.346e22, 1.7374e6, { dAU: 1.0, atm: "None", surf: "Rocky" }],
+  Titan: [1.3452e23, 2.5747e6, { dAU: 9.537, atm: "Thick", surf: "Ice" }],
+  Pluto: [1.303e22, 1.1883e6, { dAU: 39.48, atm: "Thin", surf: "Ice", moons: 1 }],
+  Saturn: [5.6834e26, 5.8232e7, { dAU: 9.537, atm: "Thick", surf: "Gas Banded", rings: true, moons: 3 }],
+  Jupiter: [1.89813e27, 6.9911e7, { dAU: 5.204, atm: "Thick", surf: "Gas Banded", rings: true, moons: 4 }],
+  HotJupiter: [1.89813e27, 1.4 * 7.1492e7, { dAU: 0.03, atm: "Thick", surf: "Gas Banded", rings: true, moons: 1 }],
+  Comet1: [1.0e13, 1.7e3, { dAU: 1.0, atm: "None", surf: "Ice" }],
+  Comet5: [1.0e13, 1.7e3, { dAU: 5.0, atm: "None", surf: "Ice" }],
+  Comet03: [1.0e13, 1.7e3, { dAU: 0.3, atm: "None", surf: "Ice" }],
+  Trappist: [0.692 * ME, 0.920 * RE, { star: "M", Lstar: 5.53e-4, Mstar: 0.0898, dAU: 0.02928, atm: "Earth-like", surf: "Oceanic", moons: 1 }],
+  TrappistPicker: [0.692 * ME, 0.920 * RE, { star: "M", dAU: 0.157, atm: "Earth-like", surf: "Oceanic", moons: 1 }],
+  Proxima: [1.07 * ME, 1.07 * RE, { star: "M", Lstar: 0.00155, Mstar: 0.1221, dAU: 0.0485, atm: "Earth-like", surf: "Oceanic", moons: 1 }],
+  Earth005: [ME, RE, { star: "G", dAU: 0.05, atm: "Earth-like", surf: "Oceanic", moons: 1 }],
+  Earth15: [ME, RE, { star: "G", dAU: 1.5, atm: "Earth-like", surf: "Oceanic" }],
+  Earth19: [ME, RE, { star: "G", dAU: 1.9, atm: "Earth-like", surf: "Oceanic" }],
+  Earth09: [ME, RE, { star: "G", dAU: 0.9, atm: "Earth-like", surf: "Oceanic" }],
+  Ceres: [9.38e20, 4.697e5, { dAU: 2.77, atm: "Thick", surf: "Oceanic" }],
+  BlackHole: [ME, 0.0087, { star: "G", dAU: 1.0, atm: "Thick", surf: "Rocky", rings: true, moons: 2 }]
+};
+const B13 = Object.fromEntries(Object.entries(BENCH).map(([k, [M, R, q]]) => [k, E.evaluate(M, R, { star: "G", ...q })]));
+const near13 = (a, b, tol) => Math.abs(a - b) < tol;
+const EXPECT13 = [
+  ["Earth", (r = B13.Earth) => near13(r.Teq, 254.6, 0.1) && near13(r.Tsurf, 288, 1) && r.retention === "Retained" && r.surface === "Oceanic"],
+  ["Venus", (r = B13.Venus) => near13(r.Tsurf, 737, 10) && r.retention === "Retained" && r.surface === "Desert" && r.gh === "runaway"],
+  ["Mars", (r = B13.Mars) => near13(r.Tsurf, 210, 6) && r.retention === "Actively stripping" && r.atm === "Thin" && r.tail > 0],
+  ["Mercury", (r = B13.Mercury) => r.retention === "Stripped" && r.atm === "None" && r.locked && r.moons.startsWith("disabled") && r.Teq > 400 && r.Teq < 420],
+  ["Moon", (r = B13.Moon) => r.retention === "Stripped" && r.atm === "None" && r.surface === "Rocky"],
+  ["Titan", (r = B13.Titan) => near13(r.Tsurf, 94, 3) && r.retention === "Retained" && r.atm === "Thick"],
+  ["Pluto", (r = B13.Pluto) => near13(r.Tsurf, 44, 4) && r.retention === "Retained" && r.surface === "Ice"],
+  ["Saturn", (r = B13.Saturn) => near13(r.Teq, 81, 3) && r.rings === "icy" && r.hot === "no"],
+  ["Jupiter", (r = B13.Jupiter) => near13(r.Teq, 110, 3) && r.rings === "icy"],
+  ["Hot Jupiter", (r = B13.HotJupiter) => near13(r.Teq, 1450, 60) && r.hot === "hot Jupiter" && r.tail > 0 && r.moons === "disabled (hill)" && r.locked],
+  ["Comet 67P 1 AU", (r = B13.Comet1) => r.coma > 0 && r.surface === "Ice"],
+  ["Comet 67P 5 AU", (r = B13.Comet5) => r.coma === null && r.surface === "Ice"],
+  ["Comet 67P 0.3 AU", (r = B13.Comet03) => r.coma === null && r.surface === "Rocky"],
+  ["TRAPPIST-1e, real star", (r = B13.Trappist) => r.locked && r.moons === "disabled (tidal lock)" && r.cue.contrast > 0 && r.retention === "Retained"],
+  ["TRAPPIST-1e flux on picker M star", (r = B13.TrappistPicker) => r.locked && r.moons === "disabled (tidal lock)" && r.cue.contrast > 0 && r.retention === "Retained"],
+  ["Proxima b", (r = B13.Proxima) => r.locked && r.moons === "disabled (tidal lock)" && r.cue.contrast > 0 && r.retention === "Retained"],
+  ["Earth at 0.05 AU", (r = B13.Earth005) => r.retention === "Stripped" && r.atm === "None" && r.locked && r.cue.daysideLava && r.cue.Tnight < 100],
+  ["Earth not locked", () => !B13.Earth.locked && !B13.Venus.locked && !B13.Mars.locked],
+  ["Earth 1.5 AU oceanic", () => B13.Earth15.surface === "Oceanic"],
+  ["Earth 1.9 AU ice", () => B13.Earth19.surface === "Ice"],
+  ["Earth 0.9 AU runaway", () => B13.Earth09.gh === "runaway"],
+  ["Ceres overreach", () => B13.Ceres.atm === "None" && B13.Ceres.surface === "Ice"],
+  ["Black hole all off", () => B13.BlackHole.atm === "disabled"]
+];
+test("Section 13 real-world benchmarks: 23 of 23 (expect13.py)", () => {
+  assert.equal(EXPECT13.length, 23);
+  const failed = EXPECT13.filter(([, fn]) => !fn()).map(([n]) => n);
+  assert.deepEqual(failed, [], `failed: ${failed.join(", ")}`);
+});
+test("Section 13 sweep (sweep13.py port): legal states, idempotent, no flip-flop along distance", () => {
+  const worlds = [[ME, RE], [6.4169e23, 3.3895e6], [7.346e22, 1.7374e6], [1.3452e23, 2.5747e6], [1.303e22, 1.1883e6], [1e13, 1.7e3],
+    [1.89813e27, 6.9911e7], [5 * ME, 5 ** 0.27 * RE], [9.38e20, 4.697e5], [8.6811e25, 2.5362e7]];
+  const N = 240, ds = Array.from({ length: N }, (_, i) => 10 ** (-2 + (4 * i) / (N - 1)));
+  const TIERS = C.ENV.tiers, SURFS = ["Ice", "Oceanic", "Rocky", "Desert", "Lava", "Gas Banded"];
+  let bad = [], checks = 0;
+  for (const star of "OBAFGKM") for (const [M, R] of worlds) {
+    const c = cls(M, R);
+    for (const atm of TIERS) for (const surf of SURFS) {
+      const seen = { retention: [], atm: [], surface: [], rings: [], moons: [] };
+      let Tprev = Infinity;
+      for (const dAU of ds) {
+        const q = { star, dAU, atm, surf, rings: true, moons: 2 };
+        const r = E.evaluate(M, R, q, c); checks++;
+        if (r.kind === "SOLID") {
+          const r2 = E.evaluate(M, R, { ...q, atm: r.atm, surf: r.surface }, c);
+          for (const k of Object.keys(seen)) if (r[k] !== r2[k]) bad.push(`not idempotent ${k}`);
+          if (!r.allowed.includes(r.surface) || r.surface === "Gas Banded") bad.push("illegal surface");
+          if (TIERS.indexOf(r.atm) > TIERS.indexOf(atm)) bad.push("atm raised");
+          if (r.retention === "Stripped" && r.atm !== "None") bad.push("stripped with air");
+          if (r.retention === "Actively stripping" && (r.atm === "Earth-like" || r.atm === "Thick")) bad.push("stripping but thick");
+          if (r.surface === "Oceanic" && !(r.Tsurf >= 273.15 && r.Tsurf <= 373.15 && (r.atm === "Earth-like" || r.atm === "Thick"))) bad.push("ocean outside window");
+          if (r.surface === "Lava" && r.Tsurf < 1300) bad.push("cold lava");
+          if (r.Tsurf >= 1300 && r.surface !== "Lava") bad.push("hot not lava");
+          if (r.surface === "Ice" && r.Tsurf >= (E.smallIcy(c) ? 400 : 273.15)) bad.push("warm ice");
+        }
+        if ((r.kind === "SOLID" || r.kind === "ENVELOPE") && r.Teq > Tprev + 1e-9) bad.push("Teq rose with distance");
+        if (r.Teq != null) Tprev = r.Teq;
+        if (r.kind === "ENVELOPE" && r.surface !== "Gas Banded") bad.push("envelope surface");
+        if (r.rings === "dusty" && !(r.Teq > 170 && r.Teq <= 1500)) bad.push("dusty range");
+        for (const k of Object.keys(seen)) if (!seen[k].length || seen[k].at(-1) !== r[k]) seen[k].push(r[k]);
+      }
+      for (const [k, runs] of Object.entries(seen)) if (runs.length !== new Set(runs).size) bad.push(`flip-flop ${star} ${M} ${atm} ${surf} ${k}: ${runs.join(" > ")}`);
+    }
+  }
+  assert.equal(checks, 7 * 10 * 4 * 6 * N);
+  assert.deepEqual(bad.slice(0, 5), []);
+});
+test("Section 13 constants, ramps and strings are in pf-config.js, and the doc is synced", () => {
+  assert.equal(C.ENV.albedo, 0.30);
+  assert.equal(C.ENV.ramp.length, 9); // 8 color stops, the 250..320 K neutral band spans two rows
+  close(E.tEq(1, 1), 254.59, 1e-4);
+  assert.deepEqual(E.tint(288), ["#FFFFFF", 0]);
+  assert.deepEqual(E.tint(40), ["#6FA0FF", 0.45]);
+  assert.deepEqual(E.tint(5000), ["#FF3B1A", 0.55]);
+  assert.equal(E.vibeOf(249), "frozen"); assert.equal(E.vibeOf(300), "temperate"); assert.equal(E.vibeOf(1299), "hot"); assert.equal(E.vibeOf(1300), "molten");
+  assert.equal(E.retention(0.49), "Retained"); assert.equal(E.retention(0.5), "Actively stripping"); assert.equal(E.retention(2), "Stripped");
+  close(E.auOf(0.5), 1); close(E.auOf(0), 0.01); close(E.auOf(1), 100);
+  assert.match(C.ENV_TEXT.mDwarf, /red dwarfs may lose more than this simple test says/);
+  assert.match(C.ENV_TEXT.mDwarf, /today's total starlight/);
+  assert.equal(C.ENV_TEXT.lockLabel, "Tidally locked or nearly");
+  assert.ok(!/habitable/i.test(JSON.stringify(C.ENV_TEXT).replace(/not whether anything could live/, "")), "never call a world habitable");
+  const ui = readFileSync(join(PF, "pf-ui.js"), "utf8");
+  assert.match(ui, /T\.mDwarf/); assert.match(ui, /T\.lockLabel/);
+  const doc = readFileSync(join(ROOT, "docs/planet-forge-science.md"), "utf8");
+  assert.match(doc, /## 13\. Planetary environment and auto-constraints/);
+  assert.match(doc, /23 of 23 pass/);
+  const env = readFileSync(join(PF, "pf-env.js"), "utf8");
+  assert.ok(!/\b\d+\.\d+e\d+|\b(1300|273\.15|0\.43|5030)\b/.test(env.replace(/\/\/.*$/gm, "")), "pf-env.js reads its numbers from ENV");
+});
+test("styling isolation still holds with Section 13: air, star and distance never touch g, density or the class", () => {
+  let s = Mo.createState();
+  for (const [M, R] of [[ME, RE], [1e27, 7e7], [1e13, 1.7e3]]) {
+    s = Mo.setPhys(s, { M, R });
+    const before = JSON.stringify(P.derive(s.phys));
+    for (const atm of C.ENV.tiers) for (const d of [0, 0.3, 0.5, 1]) s = Mo.setStyle(s, { atm, distance: d, star: "O" });
+    assert.equal(JSON.stringify(P.derive(s.phys)), before);
+  }
+});
+test("Section 13 visuals are wired: thermal tint, lock split, molten day side, tails, coma, dusty rings, hook slots", () => {
+  const rd = readFileSync(join(PF, "pf-render.js"), "utf8");
+  for (const k of ["THERM", "escapeTail", "comaTail", "dustyRings", "daysideLava", "S13.dusty_ring", "S13.lava", "S13.hot_gas_outflow", "S13.atmosphere_escape", "S13.comet_ion_tail", "env.coma", "env.tail"]) assert.ok(rd.includes(k), k);
+  assert.match(rd, /THERM && THERM\.locked \? 0/, "a locked world stops spinning relative to its star");
+  for (const id of ["category:fluff", "category:small-body", "category:loose-ice", "category:unstable", "category:too-compressed",
+    "env:stripping", "env:coma", "env:dusty-rings", "env:tidal-lock", "env:tidal-lock-128", "env:hot-jupiter"]) assert.ok(A.SECTION13_GIFS[id] && A.GIFS[id], id);
+  assert.equal(PALETTE.section13_ramps.dusty_ring[3], C.ENV.ringDustTint, "Leo's dusty ring ramp carries the 13.6 tint");
+  assert.equal(A.envGifId(Mo.envOf(Mo.setPhys(Mo.setStyle(Mo.createState(), { distance: E.posOf(0.03) }), { M: C.CONST.M_JUP, R: 1.4 * 7.1492e7 }))), "env:hot-jupiter");
+  assert.equal(A.envGifId(Mo.envOf(Mo.setPhys(Mo.createState(), { M: 1e13, R: 1.7e3 }))), "env:coma");
+  assert.equal(A.envGifId(Mo.envOf(Mo.createState())), "env:dusty-rings"); // Earth at 1 AU (T_eq 255 K) can only keep rock-dust rings
+  assert.equal(A.envGifId(Mo.envOf(Mo.setStyle(Mo.createState(), { rings: "none" }))), null);
+  // cache strings bumped on every Planet Forge import
+  const files = ["study-planet-forge.html", ...readdirSync(PF).filter((f) => f.endsWith(".js")).map((f) => "planet-forge/" + f)];
+  for (const f of files) { const t = read(f); assert.ok(!/\?v=20261211[ab]"/.test(t), f); }
+  assert.match(read("study-planet-forge.html"), /pf-ui\.js\?v=20261211c/);
+});
+test("Leo's Section 13 pack: sizes, anchors, badges, ring halves and the layered preview order", () => {
+  const man = JSON.parse(readFileSync(join(PF, "art/manifest.json"), "utf8"));
+  const paths = new Set(man.assets.map((a) => a.path)), info = new Map(man.assets.map((a) => [a.path, a]));
+  const s13 = new Map(man.gifs.items.map((g) => [g.path_1x, g]));
+  for (const [id, g] of Object.entries(A.SECTION13_GIFS)) {
+    const m = s13.get(g.src);
+    assert.ok(m, id);
+    assert.deepEqual([m.anchor.cx, m.anchor.cy], g.anchor, id); assert.equal(m.w, g.w, id); assert.equal(m.h, g.h, id);
+  }
+  for (const k of ["stripping", "coma", "dusty-rings", "tidal-lock", "hot-jupiter"]) {
+    const b = A.BADGES["pathway:" + k];
+    assert.ok(b && paths.has(b.src), k);
+    assert.equal(info.get(b.src).w, 32); assert.equal(info.get(b.src).h, 32);
+  }
+  for (const f of [A.DUSTY_RING_LAYERS.back, A.DUSTY_RING_LAYERS.front]) { assert.ok(paths.has(f), f); assert.equal(info.get(f).w, 240); assert.equal(info.get(f).h, 144); }
+  const st = (s) => A.previewStack(P.classify(s.phys), Mo.effectiveStyle(s.style, Mo.envOf(s)), Mo.envOf(s));
+  const names = (k) => k.layers.map((l) => l.gif || l.src.split("/").pop());
+  // Earth with Saturn rings at 1 AU: ring back > planet > ring front, planet centered on the ring anchor (120, 72)
+  const earth = st(Mo.createState());
+  assert.deepEqual(names(earth), ["ring_dusty_rocky_back.png", "planet:" + Mo.createState().style.look, "ring_dusty_rocky_front.png"]);
+  assert.deepEqual([earth.layers[1].x, earth.layers[1].y], [80, 32]);
+  // comet: coma behind the nucleus, clipped by strength along the tail axis
+  const comet = st(Mo.setStyle(Mo.setPhys(Mo.createState(), { M: 1e13, R: 1.7e3 }), { rings: "none" }));
+  assert.deepEqual(names(comet), ["env:coma", "planet:icy"]);
+  assert.deepEqual([comet.layers[1].x, comet.layers[1].y], [20, 4]);
+  assert.match(comet.layers[0].clip, /^polygon\(/);
+  // hot Jupiter: planet, then the outflow on top (the overlay leaves the disc empty)
+  const hj = st(Mo.setStyle(Mo.setPhys(Mo.createState(), { M: 1.898e27, R: 1e8 }), { rings: "none", distance: E.posOf(0.03) }));
+  assert.equal(names(hj).at(-1), "env:hot-jupiter");
+  assert.ok(names(hj).indexOf("env:tidal-lock") > names(hj).indexOf("planet:gaseous"));
+  // Earth at 0.05 AU: tidally locked, molten day side overlay right over the planet
+  const lock = st(Mo.setStyle(Mo.createState(), { rings: "none", distance: E.posOf(0.05) }));
+  assert.ok(names(lock).includes("env:tidal-lock"));
+  // plain Earth, no rings: just the planet
+  assert.equal(st(Mo.setStyle(Mo.createState(), { rings: "none" })).layers.length, 1);
+  // reduced motion + crisp pixels on every layer
+  const css = read("planet-forge/planet-forge.css");
+  assert.match(css, /\.pf-stack \.pf-layer \{[^}]*image-rendering: pixelated/);
 });
 test("an incompatible look is refused by the model, not only by the disabled button", () => {
   let s = Mo.setPhys(Mo.createState(), { M: 1e27, R: 7e7 });       // gas giant

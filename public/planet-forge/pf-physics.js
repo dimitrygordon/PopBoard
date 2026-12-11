@@ -1,5 +1,5 @@
 // Planet Forge physics: pure functions, no DOM. Every number comes from pf-config.js.
-import { CONST, CLASSIFIER, CLASSES, FEEL, DENSITY_HINTS, VALIDITY } from "./pf-config.js?v=20261211b";
+import { CONST, CLASSIFIER, CLASSES, FEEL, DENSITY_HINTS, VALIDITY } from "./pf-config.js?v=20261211c";
 
 const { G, c, M_EARTH, R_EARTH, g_EARTH, M_JUP, M_SUN, R_SUN, R_JUP } = CONST;
 const BY_ID = Object.fromEntries(CLASSES.map((k, i) => [k.id, { ...k, order: i + 1 }]));

@@ -351,5 +351,146 @@ export const PALETTE = {
    53,
    21
   ]
- ]
+ ],
+ "thermal_tint_ramp_13_2": {
+  "source": "Tesla, PopBoard/docs/planet-forge-science.md Section 13.2 (locked 2026-12-11)",
+  "stops": [
+   {
+    "T_K": 40,
+    "tint": "#6FA0FF",
+    "alpha": 0.45
+   },
+   {
+    "T_K": 100,
+    "tint": "#8DB8FF",
+    "alpha": 0.4
+   },
+   {
+    "T_K": 200,
+    "tint": "#BFDCFF",
+    "alpha": 0.22
+   },
+   {
+    "T_K": 250,
+    "tint": null,
+    "alpha": 0
+   },
+   {
+    "T_K": 320,
+    "tint": null,
+    "alpha": 0
+   },
+   {
+    "T_K": 400,
+    "tint": "#FFD27A",
+    "alpha": 0.18
+   },
+   {
+    "T_K": 700,
+    "tint": "#FF9A3C",
+    "alpha": 0.32
+   },
+   {
+    "T_K": 1300,
+    "tint": "#FF5A1F",
+    "alpha": 0.45
+   },
+   {
+    "T_K": 2000,
+    "tint": "#FF3B1A",
+    "alpha": 0.55
+   }
+  ],
+  "neutral_band_K": [
+   250,
+   320
+  ],
+  "use": "Draw over the planet disk only (not stars, remnants, brown dwarfs or Fluff). T = T_surf for SOLID worlds, T_eq for ENVELOPE worlds. Linear blend between stops",
+  "pixel_art_rule": "In sprites a blend is a Bayer dither of the two neighbouring stop hexes and alpha is Bayer coverage, so only the exact stop colors appear"
+ },
+ "section13_ramps": {
+  "dusty_ring_tint": "#A89880",
+  "dusty_ring": [
+   "#2A241C",
+   "#4E4434",
+   "#7A6C58",
+   "#A89880",
+   "#C8B898"
+  ],
+  "dusty_ring_clumps": [
+   "#8A5A2A",
+   "#D8A05A",
+   "#F0C878"
+  ],
+  "atmosphere_escape": [
+   "#1F5C8C",
+   "#4DB4E0",
+   "#A6ECF8",
+   "#F2FFFF"
+  ],
+  "comet_ion_tail": [
+   "#16308C",
+   "#2F6BFF",
+   "#4DE3FF",
+   "#B8F4FF"
+  ],
+  "comet_dust_tail": [
+   "#6E5A2E",
+   "#C8A060",
+   "#FFE0A8",
+   "#FFF6D8"
+  ],
+  "hot_gas_outflow": [
+   "#2E0630",
+   "#7A0F6E",
+   "#D11FA8",
+   "#FF3B1A",
+   "#FF9A3C",
+   "#FFD27A",
+   "#FFF4D0"
+  ],
+  "lava": [
+   "#B8220C",
+   "#FF5A1F",
+   "#FFB020",
+   "#FFE66B"
+  ],
+  "lava_crust": [
+   "#2A0A06",
+   "#5C1408",
+   "#8A2410"
+  ],
+  "collapse_6a": [
+   "#FFE08A",
+   "#FFD166",
+   "#FF9F43",
+   "#FF5A4A",
+   "#B81E2A"
+  ],
+  "rebound_6b_cyan": [
+   "#E4FFFF",
+   "#7DEAFF",
+   "#4DE3FF",
+   "#1F7AA8"
+  ],
+  "rebound_6b_amber": [
+   "#FFF4D0",
+   "#FFD166",
+   "#FFA040",
+   "#C25A12"
+  ],
+  "fluff_core": [
+   "#160A3A",
+   "#3B1A8C",
+   "#7340E0",
+   "#A77DFF",
+   "#E0CCFF"
+  ],
+  "fluff_rim": [
+   "#1F5C8C",
+   "#4DB4E0",
+   "#4DE3FF",
+   "#B8FFEA"
+  ]
+ }
 };

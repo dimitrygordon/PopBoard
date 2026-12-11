@@ -142,19 +142,7 @@ export const VISUALS = {
   "too-compressed": { ramp: ["#2A0A3A", "#8A1A6A", "#FF5D8F", "#FF9F43", "#FFF6D8"], glow: "#FF9F43" }
 };
 
-// Surface looks each object kind can wear (spec 9, add-on d). Kinds not listed (small bodies, fluff, stars, remnants,
-// 6a and 6b) wear none: the Look buttons are disabled and no look is active.
-export const LOOKS_BY_KIND = {
-  "rocky": ["rocky", "oceanic", "mixed", "volcanic", "icy"],
-  "iron-rich": ["rocky", "mixed", "volcanic", "icy"],
-  "gas-giant": ["gaseous"],
-  "ice-giant": ["gaseous", "icy"],
-  "mini-neptune": ["oceanic", "icy", "gaseous"],
-  "icy-world": ["icy"],
-  "loose-ice": ["icy"]
-};
-// Where the look lands when the category changes and the current look is not allowed.
-export const DEFAULT_LOOK = { "rocky": "rocky", "iron-rich": "rocky", "gas-giant": "gaseous", "ice-giant": "icy", "mini-neptune": "oceanic", "icy-world": "icy", "loose-ice": "icy" };
+// Which Surface buttons are enabled is decided by Section 13 (pf-env.js environment()), from temperature, air and kind.
 // What the student reads on the buttons. The ids stay put (they key Leo's art and the palette).
 export const LOOK_LABELS = { rocky: "Rocky", gaseous: "Gas Banded", icy: "Ice", oceanic: "Oceanic", volcanic: "Lava", mixed: "Desert" };
 
@@ -238,14 +226,8 @@ export const RING_OPTIONS = ["none", "faint", "saturn", "tilted"];
 export const DEFAULT_STYLE = {
   // "auto" = Leo's ramp, accents and glow for the chosen look (pf-palette.js); a hex = the student's own color
   name: "Nova Prime", moons: 2, rings: "saturn", surface: "auto", glow: "auto", bands: "auto",
-  look: "oceanic", star: "G", distance: 0.5
+  look: "oceanic", star: "G", distance: 0.5, atm: "Earth-like" // distance = slider position 0..1 on a log AU scale (ENV.distance)
 };
-// Distance slider (0 = closest, 1 = farthest) to the "for fun" vibe tag. Aesthetic only in v1 (spec 9, 18.5).
-export const DISTANCE_VIBES = [
-  { upTo: 0.33, id: "hot", label: "Hot" },
-  { upTo: 0.66, id: "temperate", label: "Temperate" },
-  { upTo: 1.01, id: "frozen", label: "Frozen" }
-];
 
 // ---- OBAFGKM star tints (science doc section 7, Charity class table; locked). Display tints for main-sequence stars. ----
 // M uses the Charity class value #FFCC6F (Leo and Tesla, 2026-12-11); K vs M stays legible through the corona ramp. relDiameter = doc section 8 size feel.
@@ -283,3 +265,94 @@ export const HUD = {
 
 // ---- Pixel scene (spec 15.2) ----
 export const SCENE = { w: 320, h: 180, fps: 10, bayer: 8, densities: [2, 1.5, 1] }; // base grid; P x denser internal canvases, 2 preferred, 1 only when nothing finer fits at 1:1
+
+// ---- Section 13: planetary environment and auto-constraints (science doc section 13, Tesla, locked 2026-12-11) ----
+// Exact port of /workspace/planet-forge-science-work/section13.py. Rules live in pf-env.js; every number lives here.
+// E = established physics, C = teaching convention (say "most like", never "is").
+const MSUN_13 = 1.98841e30; // section13.py MSUN (same as CONST.M_SUN to 6 figures)
+export const ENV = {
+  AU: 1.495978707e11, SIGMA: 5.670374419e-8, L_SUN: 3.828e26, // m; W m^-2 K^-4; W (IAU 2015 nominal)
+  M_SUN: MSUN_13, M_JUP: 1.89813e27, R_JUP: 7.1492e7,
+  albedo: 0.30,                                  // C: fixed Bond albedo, so Surface never feeds back into temperature
+  distance: { minAU: 0.01, maxAU: 100, steps: 400 }, // log slider; position 0.5 = 1 AU
+  // 13.1 host star table: Mamajek main-sequence representatives. M Suns, L Suns, Teff K, R Suns
+  stars: {
+    O: { rep: "O5V", M: 43.0, L: 10 ** 5.54, Teff: 41400, R: 11.45 },
+    B: { rep: "B5V", M: 4.7, L: 10 ** 2.77, Teff: 15700, R: 3.36 },
+    A: { rep: "A5V", M: 1.88, L: 10 ** 1.09, Teff: 8100, R: 1.785 },
+    F: { rep: "F5V", M: 1.33, L: 10 ** 0.56, Teff: 6550, R: 1.473 },
+    G: { rep: "G2V", M: 1.0, L: 1.0, Teff: 5770, R: 1.012 },
+    K: { rep: "K5V", M: 0.70, L: 10 ** -0.76, Teff: 4440, R: 0.701 },
+    M: { rep: "M3V", M: 0.37, L: 10 ** -1.79, Teff: 3430, R: 0.361 }
+  },
+  // Kopparapu et al. 2013 Table 3: S0, a, b, c, d. Teff clamped to 2600..7200 K, T = Teff - 5780
+  kopparapu: {
+    run: [1.0512, 1.3242e-4, 1.5418e-8, -7.9895e-12, -1.8328e-15],
+    maxgh: [0.3438, 5.8942e-5, 1.6558e-9, -3.0045e-12, -5.2983e-16],
+    teffMin: 2600, teffMax: 7200, teffRef: 5780
+  },
+  tiers: ["None", "Thin", "Earth-like", "Thick"],
+  // 13.2 greenhouse offsets, K. thin +5 (E, Mars); earth +33 (E); thick +60 in the thermostat band (C);
+  // runaway +440 (Venus, C value, E trigger); cold earth +33 / thick +12 (Titan); thermostat floor 275 K (C)
+  greenhouse: { thin: 5, earth: 33, thickBand: 60, thickCold: 12, runaway: 440, floor: 275 },
+  eps: { None: 0.0, Thin: 0.1, "Earth-like": 0.8, Thick: 1.0, envelope: 0.3 }, // C heat redistribution
+  nightFloor: 40,                                   // K
+  // 13.2 thermal tint ramp: T K, hex, alpha. Neutral band 250..320 K. Blended over SOLID T_surf or ENVELOPE T_eq.
+  ramp: [[40, "#6FA0FF", 0.45], [100, "#8DB8FF", 0.40], [200, "#BFDCFF", 0.22], [250, "#FFFFFF", 0.0],
+    [320, "#FFFFFF", 0.0], [400, "#FFD27A", 0.18], [700, "#FF9A3C", 0.32], [1300, "#FF5A1F", 0.45], [2000, "#FF3B1A", 0.55]],
+  vibes: [{ below: 250, id: "frozen" }, { below: 320, id: "temperate" }, { below: 1300, id: "hot" }, { below: Infinity, id: "molten" }],
+  // 13.2 surface limits, K
+  lavaT: 1300, freezeT: 273.15, boilT: 373.15, smallIceT: 400, deepColdT: 150,
+  // 13.3 cosmic shoreline (Zahnle and Catling 2017; slope 4 E, Mars anchor C): S_cs = 0.43 (v_esc / 5030)^4
+  shoreline: { s0: 0.43, v0: 5030, retained: 0.5, stripped: 2.0 },
+  maxTier: { Retained: 3, "Actively stripping": 1, Stripped: 0 },
+  // 13.4 couplings
+  iceLineT: 170, comaSpan: 80, ringDustT: 1500, ringDustTint: "#A89880",
+  hill: 5,                                          // R_H >= 5 R for moons and rings (E mechanism, C 2.5 R)
+  lock: { muRock: 3e10, muIce: 4e9, years: 5e8 },   // Pa; locked when t_lock < 5e8 yr (C)
+  hotJupiterT: 1000, ultraHotT: 2000, outflowSpan: 1000
+};
+// Section 13 student strings (C). Never call a world "habitable".
+export const ENV_TEXT = {
+  surface: {
+    Lava: "Too cool for molten rock.",
+    Oceanic: "Liquid water needs a real atmosphere and a temperature between 0 and 100 C.",
+    Ice: "Too warm for surface ice.",
+    "Gas Banded": "Only worlds with a deep gas envelope have bands.",
+    molten: "The surface is molten.",
+    envelope: "Its deep gas envelope hides any surface, so it shows bands.",
+    nonplanet: "Your numbers made a {label}, so the planet styling steps aside."
+  },
+  atm: {
+    disabledTier: "This world cannot hold that much air at this distance.",
+    envelope: "Deep gas envelope (locked)",
+    fluff: "A loose cloud, not a world with an atmosphere (locked)."
+  },
+  retention: {
+    Retained: "Heavy enough and far enough from its star to keep its air.",
+    "Actively stripping": "Starlight is stripping its air away about as fast as gravity can hold it. Mars is like this today.",
+    Stripped: "Too much starlight for this little gravity, so the air has escaped, like the Moon and Mercury."
+  },
+  gh: {
+    runaway: "Runaway greenhouse: the oceans boil away and the sky fills with steam, like Venus.",
+    cold: "Too far out for its greenhouse to keep it warm."
+  },
+  mDwarf: "Real worlds around red dwarfs may lose more than this simple test says. The test uses today's total starlight, not the strong X-ray and ultraviolet flares young red dwarfs give off.",
+  coma: "Heated by its star, the ice turns to gas and drags dust with it. The tail always points away from the star because starlight and the solar wind push it.",
+  iceGone: "All its ice has boiled off.",
+  lockLabel: "Tidally locked or nearly",
+  lock: "One side always faces its star, like the Moon faces Earth. Without thick air to carry heat around, one side bakes and the other freezes.",
+  moltenDay: "The day side is hot enough to melt rock.",
+  rings: {
+    hill: "This planet is too close to its star for its gravity to hold rings.",
+    dusty: "Too warm for icy rings, so only faint rock dust is left.",
+    gone: "Too hot, ice and dust would vaporize."
+  },
+  moons: {
+    hill: "This planet is too close to its star for its gravity to hold a moon.",
+    lock: "A planet that always shows one face to its star cannot keep a moon, tides pull it in."
+  },
+  hot: { "hot Jupiter": "Hot Jupiter: starlight heats its gas so much that some escapes in a faint tail.", "ultra-hot": "Ultra-hot Jupiter: starlight heats its gas so much that some escapes in a faint tail." },
+  nonplanetStar: "Host star and distance step aside while your numbers make a star or a stellar remnant.",
+  hzNote: "Temperature is a world average with a fixed albedo of 0.30. It shows temperature, not whether anything could live there."
+};

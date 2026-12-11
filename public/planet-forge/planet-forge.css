@@ -219,3 +219,26 @@ textarea { resize: vertical; }
 /* iOS zooms the page when a focused field is under 16px; keep phone fields at 16px */
 @media (max-width: 700px) { input[type="text"], select, textarea { font-size: 16px; } }
 .pf-check { flex-wrap: wrap; } #altBadge { max-width: 100%; }
+
+/* ---- Section 13 environment telemetry and reason lines ---- */
+.pf-env { border-bottom: 1px dashed var(--hair); padding-bottom: 10px; margin-bottom: 10px; }
+.pf-envrow { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.pf-envrow .pf-num { display: inline-block; }
+.pf-vibe { font: 20px/1 var(--px); color: var(--cyan); border: 1px solid currentColor; padding: 1px 6px; }
+.pf-vibe[data-v="frozen"] { color: #8DB8FF; } .pf-vibe[data-v="temperate"] { color: #7CF0A0; }
+.pf-vibe[data-v="hot"] { color: var(--orange); } .pf-vibe[data-v="molten"] { color: #FF5A1F; }
+.pf-tbar { height: 10px; margin-bottom: 8px; }
+.pf-envdl { margin-top: 4px; }
+.pf-envdl dd.warn { color: var(--orange); } .pf-envdl dd.gold { color: var(--gold); }
+.pf-envnotes { list-style: none; margin: 6px 0 0; padding: 0; font-size: 13px; color: var(--label); }
+.pf-envnotes li { margin: 3px 0; padding-left: 14px; text-indent: -14px; }
+.pf-envnotes li::before { content: "> "; color: var(--cyan); font-family: var(--mono); }
+.pf-envnotes li.warn { color: var(--orange); } .pf-envnotes li.warn::before { color: var(--orange); }
+.pf-why { color: var(--label); border-left: 2px solid var(--hair2); padding-left: 6px; }
+.pf-cursor { display: inline-block; width: 6px; height: 12px; margin-right: 6px; background: var(--cyan); vertical-align: -1px; }
+@media (prefers-reduced-motion: no-preference) { .pf-cursor { animation: pf-blink 1.2s steps(1) infinite; } }
+input[type="range"]:disabled { opacity: 0.35; cursor: not-allowed; }
+.pf-envbadges { display: flex; gap: 6px; margin: 4px 0 6px; }
+.pf-stack { position: relative; flex: none; max-width: 100%; }
+.pf-stack .pf-layer { position: absolute; display: block; image-rendering: pixelated; }
+.pf-stack .pf-layer img { display: block; image-rendering: pixelated; }

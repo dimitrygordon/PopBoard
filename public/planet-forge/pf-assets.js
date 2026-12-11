@@ -41,6 +41,11 @@ export const BADGES = {
   "stamp:target-challenge":   { src: I + "mode_target_challenge.png", alt: "TARGET CHALLENGE", glyph: "target", colors: { a: "#FFD166", b: "#FF9F43", c: "#F4F6FA", k: "#050A14" } },
   "glyph:sparkle":            { src: I + "glyph_sparkle_11_frame1.png", alt: "", glyph: "sparkle", colors: { a: "#7DEAFF", b: "#FFD166", c: "#F4F6FA", k: "#050A14" } }
 };
+// Section 13 pathway badges (Leo, 32 x 32)
+for (const [k, file, alt] of [["stripping", "pathway_atmo_stripping_tail", "Air being stripped"], ["coma", "pathway_comet_coma_tail", "Comet coma and tail"],
+  ["dusty-rings", "pathway_ring_dusty_rocky", "Dusty rock rings"], ["tidal-lock", "pathway_tidal_lock", "Tidally locked or nearly"], ["hot-jupiter", "pathway_hot_jupiter_outflow", "Hot Jupiter outflow"]]) {
+  BADGES["pathway:" + k] = { src: I + file + ".png", alt, glyph: "sparkle", colors: { a: "#FF9F43", b: "#4DE3FF", c: "#FFD166", k: "#050A14" } };
+}
 // Star class badges, one slot per class. Leo drew them with the locked tints; recolorStar is a guard that only acts if
 // pf-config.js and art/palette.json ever disagree.
 for (const cls of ["O", "B", "A", "F", "G", "K", "M"]) {
@@ -74,10 +79,101 @@ export const GIFS = {
   "glyph:well": gif("glyph_gravity_well", 32, 32), "glyph:sparkle": gif("glyph_sparkle", 11, 11),
   "hero:card": gif("world_card_hero", 176, 96, "A World Card being stamped")
 };
+// Leo's Section 13 pack (art/manifest.json "section13", finer density). Category GIFs are 128 x 128; pathway overlays are
+// transparent and sized around a planet of radius 28 (anchor = where that planet's center sits in the overlay), so the
+// 80 x 80 planet GIFs drop in 1:1. Static frame-1 PNGs in gifs/static serve prefers-reduced-motion.
+export const SECTION13_GIFS = {
+  "category:fluff": { ...gif("fluff", 128, 128, "A see-through cloud of violet and cyan gas"), anchor: [64, 64] },
+  "category:small-body": { ...gif("asteroid_small_body", 128, 128, "A lumpy, cratered rock tumbling slowly"), anchor: [64, 64] },
+  "category:loose-ice": { ...gif("loose_ice_comet_ball", 128, 128, "A craggy, porous snowball tumbling slowly"), anchor: [64, 64] },
+  "category:unstable": { ...gif("unstable_collapse", 128, 128, "Rings pulling inward: gravity wins and it would collapse"), anchor: [64, 64] },
+  "category:too-compressed": { ...gif("too_compressed_expand", 128, 128, "Pressure arcs pushing outward: it would expand"), anchor: [64, 64] },
+  "env:stripping": { ...gif("atmo_stripping_tail", 240, 144), anchor: [60, 44], tail: { dir: [0.8493, 0.5279], max: 176 } },
+  "env:coma": { ...gif("comet_coma_tail", 240, 144), anchor: [60, 44], tail: { dir: [0.8493, 0.5279], max: 176 } },
+  "env:hot-jupiter": { ...gif("hot_jupiter_outflow", 240, 144), anchor: [60, 44], tail: { dir: [0.8493, 0.5279], max: 176 } },
+  "env:dusty-rings": { ...gif("ring_dusty_rocky", 240, 144), anchor: [120, 72] },
+  "env:tidal-lock": { ...gif("tidal_lock_overlay_80", 80, 80), anchor: [40, 40] },
+  "env:tidal-lock-128": { ...gif("tidal_lock_overlay", 128, 128), anchor: [64, 64] }
+};
+Object.assign(GIFS, SECTION13_GIFS);
+// Static ring halves (frame 1) for the "ring back > planet > ring front" order, same 240 x 144 frame and anchor.
+export const DUSTY_RING_LAYERS = { back: "sprites/planets/ring_dusty_rocky_back.png", front: "sprites/planets/ring_dusty_rocky_front.png", w: 240, h: 144, anchor: [120, 72] };
+// The Section 13 pathway to preview for an environment (pf-env.js environment()), in priority order.
+export function envGifId(env) {
+  if (!env) return null;
+  if (env.coma != null) return "env:coma";
+  if (env.kind === "ENVELOPE" && env.tail > 0) return "env:hot-jupiter";
+  if (env.kind === "SOLID" && env.tail > 0) return "env:stripping";
+  if (env.locked && (env.cue || env.dayNight)) return "env:tidal-lock";
+  if (env.ringsDusty && env.ringsDraw !== "none") return "env:dusty-rings";
+  return null;
+}
+// Every active pathway (for the telemetry badges), in Leo's layer order.
+export function envPathways(env) {
+  if (!env) return [];
+  const out = [];
+  if (env.coma != null) out.push("coma");
+  if (env.ringsDusty && env.ringsDraw !== "none") out.push("dusty-rings");
+  if (env.locked && (env.cue || env.dayNight) && env.kind !== "FLUFF") out.push("tidal-lock");
+  if (env.kind === "SOLID" && env.tail > 0) out.push("stripping");
+  if (env.kind === "ENVELOPE" && env.tail > 0) out.push("hot-jupiter");
+  return out;
+}
+// The layered "what you built" preview, in Leo's draw order:
+// comet coma and tail > ring back > planet > tidal lock > ring front > atmosphere and hot Jupiter tails.
+// Returns { w, h, layers: [{ gif | src, x, y, w, h, clip? }] } in 1x pixels, or null when the live canvas is the only true picture.
+export function previewStack(cls, style, env) {
+  const paths = envPathways(env);
+  const id = paths.includes("coma") ? "planet:icy" : previewGifId(cls, style, null);
+  if (!id) return null;
+  if (!id.startsWith("planet:") && !id.startsWith("rings:")) return { w: GIFS[id].w, h: GIFS[id].h, layers: [{ gif: id, x: 0, y: 0, w: GIFS[id].w, h: GIFS[id].h }] };
+  if (!paths.length) return { w: GIFS[id].w, h: GIFS[id].h, layers: [{ gif: id, x: 0, y: 0, w: GIFS[id].w, h: GIFS[id].h }] };
+  const tailId = paths.includes("coma") ? "env:coma" : paths.includes("hot-jupiter") ? "env:hot-jupiter" : paths.includes("stripping") ? "env:stripping" : null;
+  const W = 240, H = 144, [ax, ay] = tailId ? [60, 44] : [120, 72];   // where the planet's center sits
+  const planet = paths.includes("coma") ? "planet:icy" : "planet:" + style.look; // the 80 x 80 body (comet nucleus: Leo's icy planet)
+  const at = (g, w, h, anchor, extra = {}) => ({ ...g, x: ax - anchor[0], y: ay - anchor[1], w, h, ...extra });
+  const layers = [];
+  const strength = (k) => (k === "env:coma" ? env.coma : env.tail);
+  const clipFor = (k) => { // hide tail pixels beyond strength x max length along the tail axis (Leo's strength_clip rule)
+    const t = SECTION13_GIFS[k].tail, L = Math.max(0, Math.min(1, strength(k))) * t.max, [dx, dy] = t.dir, nx = -dy, ny = dx, o = SECTION13_GIFS[k].anchor, B = 1000;
+    const p = (a, b) => `${Math.round(o[0] + dx * a + nx * b)}px ${Math.round(o[1] + dy * a + ny * b)}px`;
+    return `polygon(${p(-B, -B)}, ${p(L, -B)}, ${p(L, B)}, ${p(-B, B)})`;
+  };
+  if (tailId === "env:coma") layers.push(at({ gif: tailId }, 240, 144, [60, 44], { clip: clipFor(tailId) }));
+  if (paths.includes("dusty-rings")) layers.push(at({ src: DUSTY_RING_LAYERS.back }, 240, 144, DUSTY_RING_LAYERS.anchor));
+  layers.push(at({ gif: planet }, 80, 80, [40, 40]));
+  if (paths.includes("tidal-lock")) layers.push(at({ gif: "env:tidal-lock" }, 80, 80, [40, 40]));
+  if (paths.includes("dusty-rings")) layers.push(at({ src: DUSTY_RING_LAYERS.front }, 240, 144, DUSTY_RING_LAYERS.anchor));
+  if (tailId && tailId !== "env:coma") layers.push(at({ gif: tailId }, 240, 144, [60, 44], { clip: clipFor(tailId) }));
+  return { w: W, h: H, layers };
+}
+// Build the stack as DOM: absolutely placed <picture>/<img> layers at a whole-number scale, pixelated.
+export function stackElement(stack, scale = 1) {
+  if (!stack || typeof document === "undefined") return null;
+  const box = document.createElement("div");
+  box.className = "pf-stack"; box.style.width = stack.w * scale + "px"; box.style.height = stack.h * scale + "px";
+  for (const L of stack.layers) {
+    let el;
+    if (L.gif) el = gifPicture(L.gif, scale);
+    else { el = document.createElement("img"); el.src = new URL(L.src, ART_BASE).href; el.width = L.w * scale; el.height = L.h * scale; el.alt = ""; el.setAttribute("aria-hidden", "true"); }
+    if (!el) continue;
+    el.classList.add("pf-layer");
+    el.style.left = L.x * scale + "px"; el.style.top = L.y * scale + "px";
+    if (L.clip) el.style.clipPath = scale === 1 ? L.clip : L.clip.replace(/(-?\d+)px/g, (m, n) => n * scale + "px");
+    box.append(el);
+  }
+  return box;
+}
+
 // Which animation previews "what you built". Planets only animate when the colors are Leo's own (all three on auto);
 // a custom palette means the live canvas is the only true picture, so the GIF steps aside.
-export function previewGifId(cls, style) {
-  if (cls.extreme) return GIFS["object:" + cls.id] ? "object:" + cls.id : null;
+export function previewGifId(cls, style, env = null) {
+  if (cls.extreme && GIFS["object:" + cls.id]) return "object:" + cls.id;
+  const pathway = envGifId(env);                       // a single Section 13 overlay, when asked for one
+  if (pathway && GIFS[pathway]) return pathway;
+  const cat = "category:" + (cls.id === "ice-world" ? "" : cls.id);
+  if (GIFS[cat]) return cat;
+  if (cls.extreme || ["unstable", "too-compressed", "fluff", "small-body", "loose-ice"].includes(cls.id)) return null;
   const auto = ["surface", "glow", "bands"].every((k) => style[k] === "auto");
   if (!auto) return null;
   if (style.rings === "saturn" || style.rings === "tilted") return "rings:" + style.rings;

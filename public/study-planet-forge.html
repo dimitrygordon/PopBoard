@@ -10,7 +10,7 @@
 <title>Planet Forge // PopBoard</title>
 <link rel="icon" type="image/png" href="popboard-logo.png">
 <link rel="preload" href="fonts/vt323-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="planet-forge/planet-forge.css?v=20261211b">
+<link rel="stylesheet" href="planet-forge/planet-forge.css?v=20261211c">
 <link rel="stylesheet" href="/shared/corners/corners.css?v=20261124a">
 <script defer src="/shared/corners/corners.js?v=20261124a"></script>
 </head>
@@ -104,6 +104,14 @@
       <p class="pf-small pf-gold" id="closeCall" hidden></p>
       <p class="pf-small" id="rsOut"></p>
     </div>
+    <div class="pf-env" id="envBox" aria-live="polite">
+      <span class="pf-lbl"><span class="pf-cursor" aria-hidden="true"></span>ENVIRONMENT</span>
+      <div class="pf-envrow"><span class="pf-num pf-num-s" id="tOut"></span><span class="pf-tagv pf-vibe" id="tVibe"></span></div>
+      <div class="pf-envbadges" id="envBadges" hidden></div>
+      <div class="pf-bar pf-tbar" id="tBar" role="img" aria-label="Temperature scale"></div>
+      <dl class="pf-dl pf-envdl" id="envRows"></dl>
+      <ul class="pf-envnotes" id="envNotes"></ul>
+    </div>
     <details class="pf-eq" id="eqBox" open>
       <summary>SUBSTITUTED EQUATION</summary>
       <code id="eqOut"></code>
@@ -136,20 +144,21 @@
 
   <section class="pf-panel pf-style" aria-labelledby="styleH">
     <h2 class="pf-h" id="styleH"><span class="pf-glyph" data-gif="glyph:sparkle" data-scale="2"></span>STYLE YOUR <b>WORLD</b> <span class="pf-only" data-badge="badge:style-only" aria-label="Style only"></span></h2>
-    <p class="pf-small">Style only: these choices do not change g or density.</p>
+    <p class="pf-small">These choices never change g, density, or the object type. Host star, distance and air set the temperature, and the temperature decides which surfaces, rings and moons can exist.</p>
     <div class="pf-sgrid">
       <div class="pf-field"><label for="nameBox">NAME</label><input id="nameBox" type="text" maxlength="24"></div>
-      <div class="pf-field"><label for="moonSlider">MOONS <span class="pf-tagv" id="moonTag"></span></label><input id="moonSlider" type="range" min="0" max="5" step="1"></div>
-      <div class="pf-field"><span class="pf-flabel" id="ringL">RINGS</span><div class="pf-seg pf-seg-s" role="radiogroup" aria-labelledby="ringL" id="ringSeg"></div></div>
-      <div class="pf-field"><span class="pf-flabel" id="lookL">LOOK</span><div class="pf-seg pf-seg-s pf-wrap" role="radiogroup" aria-labelledby="lookL" id="lookSeg"></div></div>
+      <div class="pf-field"><label for="moonSlider">MOONS <span class="pf-tagv" id="moonTag"></span></label><input id="moonSlider" type="range" min="0" max="5" step="1" aria-describedby="moonWhy"><p class="pf-small pf-why" id="moonWhy" hidden></p></div>
+      <div class="pf-field"><span class="pf-flabel" id="ringL">RINGS</span><div class="pf-seg pf-seg-s" role="radiogroup" aria-labelledby="ringL" id="ringSeg"></div><p class="pf-small pf-why" id="ringWhy" hidden></p></div>
+      <div class="pf-field"><span class="pf-flabel" id="atmL">ATMOSPHERE</span><div class="pf-seg pf-seg-s pf-wrap" role="radiogroup" aria-labelledby="atmL" id="atmSeg"></div><p class="pf-small pf-why" id="atmWhy" hidden></p></div>
+      <div class="pf-field"><span class="pf-flabel" id="lookL">SURFACE</span><div class="pf-seg pf-seg-s pf-wrap" role="radiogroup" aria-labelledby="lookL" id="lookSeg"></div><p class="pf-small pf-why" id="lookWhy" hidden></p></div>
       <div class="pf-field pf-colors">
         <span class="pf-flabel">COLORS</span>
         <div class="pf-colrow"><span>Surface</span><div class="pf-swatches" data-color="surface"></div><input type="color" data-pick="surface" aria-label="Custom surface color"></div>
         <div class="pf-colrow"><span>Glow</span><div class="pf-swatches" data-color="glow"></div><input type="color" data-pick="glow" aria-label="Custom atmosphere glow color"></div>
         <div class="pf-colrow"><span>Bands</span><div class="pf-swatches" data-color="bands"></div><input type="color" data-pick="bands" aria-label="Custom bands and clouds color"></div>
       </div>
-      <div class="pf-field"><span class="pf-flabel" id="starL">HOST STAR</span><div class="pf-seg pf-seg-s pf-stars" role="radiogroup" aria-labelledby="starL" id="starSeg"></div></div>
-      <div class="pf-field"><label for="distSlider">DISTANCE FROM STAR <span class="pf-tagv" id="vibeTag"></span></label><input id="distSlider" type="range" min="0" max="100" step="1"><span class="pf-small">The hot / temperate / frozen tag is for fun.</span></div>
+      <div class="pf-field"><span class="pf-flabel" id="starL">HOST STAR <span class="pf-tagv" id="starTag"></span></span><div class="pf-seg pf-seg-s pf-stars" role="radiogroup" aria-labelledby="starL" id="starSeg"></div></div>
+      <div class="pf-field"><label for="distSlider">DISTANCE FROM STAR <span class="pf-tagv" id="vibeTag"></span></label><input id="distSlider" type="range" min="0" max="400" step="1"><p class="pf-small pf-why" id="starWhy" hidden></p></div>
     </div>
   </section>
 
@@ -188,7 +197,7 @@
   </section>
 </div>
 
-<script type="module" src="planet-forge/pf-ui.js?v=20261211b"></script>
+<script type="module" src="planet-forge/pf-ui.js?v=20261211c"></script>
 <script type="module" src="astro-course/story-return.js"></script>
 </body>
 </html>
