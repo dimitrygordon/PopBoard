@@ -3,11 +3,11 @@
 import * as THREE from "../../vendor/three/three.module.min.js";
 import { OrbitControls } from "../../vendor/three/OrbitControls.js";
 import * as P from "../../seasons-physics.js";
-import * as C from "./sv-core.js?v=20261212a";
-import * as G from "./sv-geom.js?v=20261212a";
-import * as L from "./sv-panel-layout.js?v=20261212a";
-import { drawConsole, drawBoard, drawDiagramCard, measurer, boardMoreRect } from "./sv-panel.js?v=20261212a";
-import { buildScene, ORRERY_Z } from "./sv-scene.js?v=20261212a";
+import * as C from "./sv-core.js?v=20261212b";
+import * as G from "./sv-geom.js?v=20261212b";
+import * as L from "./sv-panel-layout.js?v=20261212b";
+import { drawConsole, drawBoard, drawDiagramCard, measurer, boardMoreRect } from "./sv-panel.js?v=20261212b";
+import { buildScene, ORRERY_Z } from "./sv-scene.js?v=20261212b";
 
 const CON_WORLD_W = 0.9, BOARD_WORLD_W = 1.2, GRAB_R = { earth: 0.09, moon: 0.05, tip: 0.05, ring: 0.035, observer: 0.035 };
 const HOUR_MODES = ["eclipses", "nodes", "sky", "sandbox"];

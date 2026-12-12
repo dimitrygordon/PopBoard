@@ -3,7 +3,7 @@
 import { forwardStudyQuery } from "./board-return.js?v=20261022a";
 import * as P from "./seasons-physics.js";
 import { loadArt, readTokens, drawStage, drawDiagram } from "./seasons-render.js";
-import * as C from "./seasons/vr/sv-core.js?v=20261212a";
+import * as C from "./seasons/vr/sv-core.js?v=20261212b";
 
 const $ = (id) => document.getElementById(id);
 const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -154,7 +154,7 @@ async function openVR(sim) {
   try {
     // the session request is the first await, while the click still counts as a user gesture
     if (!sim) session = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "hand-tracking"] });
-    vrMod ||= await import("./seasons/vr/sv-vr.js?v=20261212a");
+    vrMod ||= await import("./seasons/vr/sv-vr.js?v=20261212b");
     await vrMod.start(vrApi, { sim, session });
   } catch (err) {
     if (session) session.end().catch(() => {});

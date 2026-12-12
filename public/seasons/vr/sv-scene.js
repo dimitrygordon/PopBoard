@@ -2,7 +2,7 @@
 // Positions come from sv-geom.js (pure, tested); this file places meshes and paints labels.
 import * as THREE from "../../vendor/three/three.module.min.js";
 import * as P from "../../seasons-physics.js";
-import * as G from "./sv-geom.js?v=20261212a";
+import * as G from "./sv-geom.js?v=20261212b";
 
 export const PAL = {
   indigo: 0x0a0f2a, indigoMid: 0x151d4a, floor: 0x05070f, brass: 0xc9a24a, glow: 0xffd36e, parchment: 0xefe3c2,
