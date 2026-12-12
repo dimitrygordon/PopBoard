@@ -344,8 +344,8 @@ test("?xrsim=1 presets parse, clamp and alias", () => {
 test("page wiring: gated Enter VR button, lazy import, requestSession first, cache strings bumped, VR flag in study.html", () => {
   const html = read("study-ripple-tank.html"), ui = read("ripple-tank/rt-ui.js");
   assert.match(html, /<button id="vrBtn" type="button" class="vr-btn" hidden>Enter VR<\/button>/);
-  assert.match(html, /rt-ui\.js\?v=20261212c/); assert.match(html, /ripple-tank-theme\.css\?v=20261212c/);
-  assert.match(ui, /isSessionSupported\("immersive-vr"\)/); assert.match(ui, /import\("\.\/vr\/rv-vr\.js\?v=20261212c"\)/);
+  assert.match(html, /rt-ui\.js\?v=20261212d/); assert.match(html, /ripple-tank-theme\.css\?v=20261212c/);
+  assert.match(ui, /isSessionSupported\("immersive-vr"\)/); assert.match(ui, /import\("\.\/vr\/rv-vr\.js\?v=20261212d"\)/);
   const open = ui.slice(ui.indexOf("async function openVR"));
   assert.ok(open.indexOf("requestSession") < open.indexOf("await import"), "requestSession is the first await");
   assert.doesNotMatch(ui.slice(0, ui.indexOf("// ---------- headset")), /three\.module/);

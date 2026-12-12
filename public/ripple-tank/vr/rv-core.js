@@ -244,7 +244,7 @@ export const restoreSlow = (savedSlow, touched, current) => (touched ? current :
 const num = (q, k) => { if (!q.has(k)) return undefined; const v = Number(q.get(k)); return Number.isFinite(v) ? v : undefined; };
 export const TABS = ["scenes", "tools", "dials", "view"];
 export const TAB_ALIAS = { scenes: "scenes", scene: "scenes", guided: "scenes", tools: "tools", sandbox: "tools", tool: "tools", dials: "dials", sliders: "dials", controls: "dials", view: "view", overlays: "view", display: "view" };
-export const CAMS = ["bench", "top", "sheet", "side", "close", "console", "board"];
+export const CAMS = ["bench", "top", "sheet", "side", "close", "console", "board", "floor"];
 /** Parse the headset preview URL (all optional, all clamped, unknown values ignored). */
 export function readParams(search) {
   const q = new URLSearchParams(search), out = { cfg: {}, view: {} };

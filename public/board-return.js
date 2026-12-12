@@ -12,7 +12,8 @@ export var BOARD_RETURN_STORAGE_KEY = "popboard.boardReturn";
 
 var ROLES = { teacher: true, student: true, display: true, portal: true };
 var RETURN_QUERY_KEYS = ["board", "student", "name", "pbreturn"];
-var FORWARD_QUERY_KEYS = ["board", "student", "name", "teacher", "pbreturn", "emulators"];
+// "mp" carries a live VR Class Session id between the gallery and the lab (labs ignore a session for another module)
+var FORWARD_QUERY_KEYS = ["board", "student", "name", "teacher", "pbreturn", "emulators", "mp"];
 
 // The emulator switch is a localhost testing flag. The live site must
 // keep talking to the real Firebase project even if the query is copied.
