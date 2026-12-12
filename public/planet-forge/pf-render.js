@@ -512,7 +512,7 @@ export function createRenderer(canvas, art = { sprites: {}, textures: {} }, P = 
     return false;
   }
 
-  const objRadius = (kind, r) => ({ star: r, "brown-dwarf": 30 * ks, "white-dwarf": 5 * ks, "neutron-star": 6 * ks, "black-hole": 16 * ks, fluff: r * 1.5, unstable: r * 0.8, "too-compressed": r * 0.6 }[kind] || r);
+  const objRadius = (kind, r) => ({ star: r, "brown-dwarf": 30 * ks, "white-dwarf": 5 * ks, "neutron-star": 3.5 * ks, "black-hole": 16 * ks, fluff: r * 1.5, unstable: r * 0.8, "too-compressed": r * 0.6 }[kind] || r);
 
   // view: { phys, d, style, palette, scene, ownTint, animate, transition, clean }
   function draw(view, frame = 0) {

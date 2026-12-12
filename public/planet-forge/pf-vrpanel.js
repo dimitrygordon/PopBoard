@@ -11,13 +11,13 @@ import { setPhys, setStyle, setStudent, effectiveStyle, toEarthM, toEarthR, from
 import { environment, auOf, SURFACE_OF_LOOK } from "./pf-env.js?v=20261211c";
 
 export const PANEL = {
-  W: 1024, H: 1280,      // canvas px; the mesh is 0.56 x 0.70 m
+  W: 1024, H: 1360,      // canvas px; the mesh is 0.56 x 0.74 m
   FONT: 56,              // smallest text on the panel
   BIG: 72,               // headline numbers
   HIT: 112,              // smallest button edge
   CH: 0.5,               // VT323 advance, in em, for layout wrapping (paint() measures for real)
   REPAINT_MS: 333,       // about 3 repaints a second while nothing is pressed
-  HEADER_Y: 0, TAB_Y: 120, BODY_Y: 248, PITCH: 120, ROWS: 7, INFO_Y: 1092
+  HEADER_Y: 0, TAB_Y: 120, BODY_Y: 248, PITCH: 132, ROWS: 7, INFO_Y: 1176, INSET: 6 /* buttons are drawn this much smaller than their hit area: air between them */
 };
 export const TABS = [
   { id: "physics", label: "PHYSICS", short: "PHYS" }, { id: "telemetry", label: "TELEMETRY", short: "DATA" }, { id: "challenge", label: "CHALLENGE", short: "TARGET" },
@@ -39,7 +39,7 @@ export function keypadPress(buf, key) {
   if (/^[0-9]$/.test(key)) return (s + key).slice(0, 24);
   if (key === "back") return s.endsWith("x10^") ? s.slice(0, -4) : s.slice(0, -1);
   if (key === "clear") return "";
-  if (key === ".") { const part = s.split(/e|x10\^/i).pop(); return part.includes(".") ? s : s + (part === "" || part === "-" ? "0." : "."); }
+  if (key === ".") { if (/e|x10\^/i.test(s)) return s; /* the exponent is a whole number */ const part = s.split(/e|x10\^/i).pop(); return part.includes(".") ? s : s + (part === "" || part === "-" ? "0." : "."); }
   if (key === "e" || key === "x10^") return /e|x10\^/i.test(s) || !/\d/.test(s) ? s : s + key;
   if (key === "sign") { // the exponent's sign once there is one, else the number's
     const m = /(e|x10\^)(-?)(\d*)$/i.exec(s);
@@ -69,7 +69,7 @@ export function commitField(S, field, text) {
   const earth = S.units === "earth";
   if (field === "M") return setPhys(S, { M: earth ? fromEarthM(v) : v });
   if (field === "R") return setPhys(S, { R: earth ? fromEarthR(v) : v });
-  if (field === "h") return setPhys(S, { h: v, altitudeOn: true });
+  if (field === "h") return setPhys(S, { h: v }); // like the desktop h box: it does not switch altitude on
   if (field === "target") return v > 0 ? { ...S, challenge: { ...S.challenge, target: v, goals: null } } : null;
   if (field === "hand") return v > 0 ? submitHand(S, v) : null;
   return null;
@@ -84,7 +84,11 @@ export function keyboardPress(buf, key, max) {
 }
 
 // ---------- UI state (tab, sub view, pages); never part of the planet state ----------
+// Preview and capture URLs say vrtab=data or vrtab=target; those are the names on the buttons, so they map to the real tabs.
+export const TAB_ALIAS = { data: "telemetry", target: "challenge", targets: "challenge", phys: "physics" };
+export function normTab(t) { const k = String(t || "").toLowerCase(), m = TAB_ALIAS[k] || k; return TABS.some((x) => x.id === m) ? m : "physics"; }
 export function createUI(tab = "physics") {
+  tab = normTab(tab);
   return { tab, sub: null, page: { worlds: 0, telemetry: 0, targets: 0 }, stylePage: "surface", colorTarget: "surface", kp: null, kb: null, msg: "", hover: null };
 }
 
@@ -93,16 +97,44 @@ const ROW = (k) => PANEL.BODY_Y + k * PANEL.PITCH;
 const H = PANEL.HIT;
 const fmt = (x) => (x >= 1e4 || x < 0.01 ? sciPretty(x) : trim(x));
 const kC = (T) => `${Math.round(T)} K (${Math.round(T - 273.15)} \u00b0C)`;
-export function wrap(text, w, font = PANEL.FONT) {
-  const max = Math.max(4, Math.floor((w - 16) / (font * PANEL.CH))), out = [];
-  let line = "";
-  for (const word of String(text || "").split(/\s+/)) {
-    if (!word) continue;
-    const t = line ? line + " " + word : word;
-    if (t.length > max && line) { out.push(line); line = word; } else line = t;
+// Text width in canvas px. In a browser this is ctx.measureText with the panel's own font; Node (tests) can inject a measurer.
+let measurer = null;
+export function setMeasure(fn) { measurer = fn; }
+export const fontOf = (px) => px + 'px "VT323", ui-monospace, monospace';
+function measure(text, px) {
+  if (!measurer && typeof document !== "undefined") {
+    const g = document.createElement("canvas").getContext("2d");
+    measurer = (t, p) => { g.font = fontOf(p); return g.measureText(t).width; };
   }
-  if (line) out.push(line);
+  return measurer ? measurer(text, px) : text.length * px * PANEL.CH;
+}
+// Wrap to w px by measuring. A newline forces a break, and "1.29 x 10^12" never splits (the number stays whole).
+export function wrap(text, w, font = PANEL.FONT) {
+  const out = [], room = w - 16;
+  for (const para of String(text || "").split("\n")) {
+    const words = para.replace(/(\d) ([x\u00d7X]) (10)/g, "$1\u0001$2\u0001$3").split(/[ \t]+/).filter(Boolean).map((t) => t.replace(/\u0001/g, " "));
+    let line = "";
+    for (const word of words) {
+      const t = line ? line + " " + word : word;
+      if (line && measure(t, font) > room) { out.push(line); line = word; } else line = t;
+    }
+    if (line) out.push(line);
+  }
   return out;
+}
+// One line that fits w px: an ellipsis only when it truly overflows.
+export function fitLine(text, w, font = PANEL.FONT) {
+  let t = String(text || "");
+  if (measure(t, font) <= w - 16) return t;
+  while (t.length > 1 && measure(t + "\u2026", font) > w - 16) t = t.slice(0, -1);
+  return t + "\u2026";
+}
+// The end of a long typed string (what the student is typing now, like the exponent), with an ellipsis in front.
+export function fitTail(text, w, font = PANEL.FONT) {
+  let t = String(text || "");
+  if (measure(t, font) <= w - 16) return t;
+  while (t.length > 1 && measure("\u2026" + t, font) > w - 16) t = t.slice(1);
+  return "\u2026" + t;
 }
 const btn = (id, x, y, w, label, act, o = {}) => ({ kind: "btn", id, x, y, w, h: o.h || H, label, act, font: PANEL.FONT, ...o });
 const txt = (id, x, y, w, lines, o = {}) => ({ kind: "text", id, x, y, w, h: o.h || H, lines: Array.isArray(lines) ? lines : [lines], font: o.font || PANEL.FONT, color: o.color || C.text, ...o });
@@ -126,11 +158,11 @@ export function styleState(S) {
     looks: SURFACE_STYLES.map((lk) => ({ v: lk, ok: env.surfaces[lk].ok, why: env.surfaces[lk].ok ? "" : surfWhy(lk), on: lk === env.look })),
     tiers: ENV.tiers.map((t) => ({ v: t, ok: !!env.tiers[t], why: env.tiers[t] ? "" : atmWhy(), on: env.kind === "SOLID" && t === env.atm })),
     rings: ["none", "faint", "saturn", "tilted"].map((v) => ({ v, ok: v === "none" ? env.ringCtl || env.kind === "SOLID" || env.kind === "ENVELOPE" : env.ringCtl, why: ringWhy(), on: v === (env.ringCtl ? env.ringsDraw : "none") })),
-    moonsOk: env.moonCtl, moonsWhy: env.moonsWhy ? T.moons[env.moonsWhy] : "", moons: env.moonCtl ? s.moons : 0,
+    moonsOk: env.moonCtl, moonsWhy: env.moonsWhy ? T.moons[env.moonsWhy] : "", moonsOffWhy: env.moonsWhy ? T.moons[env.moonsWhy] : nonplanet ? surfWhy("rocky") : env.kind === "FLUFF" ? T.atm.fluff : env.kind === "ENVELOPE" ? T.atm.envelope : "Moons need a planet.", moons: env.moonCtl ? s.moons : 0,
     starOk: env.starCtl, starWhy: env.starCtl ? "" : T.nonplanetStar,
     lookLine: nonplanet ? surfWhy("rocky") : env.kind !== "SOLID" ? (env.kind === "FLUFF" ? "A loose cloud shows bands of dust, not a surface." : T.surface.envelope)
       : env.look !== s.look ? `Showing ${LOOK_LABELS[env.look]}. Your ${LOOK_LABELS[s.look]} pick comes back when this world allows it.` : "",
-    atmLine: env.kind === "SOLID" ? (env.atm !== s.atm ? `Showing ${env.atm}. ${T.atm.disabledTier}` : "") : env.kind === "ENVELOPE" ? T.atm.envelope : env.kind === "FLUFF" ? T.atm.fluff : "",
+    atmLine: env.kind === "SOLID" ? (env.atm !== s.atm ? `Showing ${env.atm}. ${T.atm.disabledTier}` : "") : env.kind === "ENVELOPE" ? T.atm.envelope : env.kind === "FLUFF" ? T.atm.fluff : nonplanet ? surfWhy("rocky") : "",
     ringLine: env.ringsWhy && (env.ringsWhy !== "dusty" || s.rings !== "none") ? T.rings[env.ringsWhy] : "",
     autoHex: { surface: pal.ramp[2], glow: pal.glow, bands: pal.ramp[4] }
   };
@@ -160,23 +192,26 @@ export function layout(S, ui) {
   else if (ui.sub === "worlds") worldsView(items, S, ui);
   else if (ui.sub === "targets") targetsView(items, S, ui);
   else if (ui.sub === "constraints") constraintsView(items, S, ui);
-  else ({ physics: physicsView, telemetry: telemetryView, challenge: challengeView, style: styleView, card: cardView })[ui.tab](items, S, ui);
+  else if (ui.sub === "status") { items.push(txt("stAll", 16, ROW(0), 992, wrap(statusLine(S), 992), { h: 6 * PANEL.PITCH, lineH: 74, color: C.label }), btn("stBack", 16, ROW(6), 992, "BACK", { t: "back" })); }
+  else ({ physics: physicsView, telemetry: telemetryView, challenge: challengeView, style: styleView, card: cardView })[normTab(ui.tab)](items, S, ui);
   const hov = ui.hover && items.find((i) => i.id === ui.hover);
   const info = hov && hov.disabled && hov.why ? hov.why : hov && hov.tip ? hov.tip : ui.msg || defaultInfo(S, ui);
-  items.push(txt("info", 16, PANEL.INFO_Y, 992, wrap(info, 992).slice(0, 3), { h: 180, color: hov && hov.disabled ? C.gold : C.label, info: true }));
+  items.push(txt("info", 16, PANEL.INFO_Y, 992, infoLines(info), { h: 180, color: hov && hov.disabled ? C.gold : C.label, info: true, lineH: 58, colors: !hov && !ui.msg && info === defaultInfo(S, ui) ? [C.gold, C.text] : undefined }));
   return items;
 }
+function infoLines(info) { const l = wrap(info, 992); return l.length > 3 ? [...l.slice(0, 2), fitLine(l[2] + " \u2026", 992)] : l; }
 function defaultInfo(S, ui) {
   const d = derive(S.phys);
   if (ui.tab === "challenge" && S.mode === "target") return statusLine(S);
-  return `CLASS [ ${classLabel(d.cls).toUpperCase()} ]` + (gHidden(S) ? "  g hidden until you check." : d.g == null ? "  No surface g." : `  g = ${sciPretty(d.g)} m/s\u00b2`);
+  return `CLASS [ ${classLabel(d.cls).toUpperCase()} ]\n` + (gHidden(S) ? "g hidden until you check." : d.g == null ? "No surface g." : `g = ${sciPretty(d.g)} m/s\u00b2`);
 }
 
 function physicsView(items, S) {
   const earth = S.units === "earth", p = S.phys;
+  const hi = (k) => p[k] >= RANGES[k].max, lo = (k) => p[k] <= RANGES[k].min; // the steps clamp at the slider ends, so say so
   const step = (k, y) => [
-    btn(k + ":-10", 388, y, 112, "\u00f710", { t: "step", k, d: -10 }, { tip: "Divide by 10." }), btn(k + ":-1", 508, y, 112, "\u2212", { t: "step", k, d: -1 }, { tip: "A small step down." }),
-    btn(k + ":+1", 628, y, 112, "+", { t: "step", k, d: 1 }, { tip: "A small step up." }), btn(k + ":+10", 748, y, 112, "\u00d710", { t: "step", k, d: 10 }, { tip: "Multiply by 10." }),
+    btn(k + ":-10", 388, y, 112, "\u00f710", { t: "step", k, d: -10 }, { disabled: lo(k), why: "At the minimum.", tip: "Divide by 10." }), btn(k + ":-1", 508, y, 112, "\u2212", { t: "step", k, d: -1 }, { disabled: lo(k), why: "At the minimum.", tip: "A small step down." }),
+    btn(k + ":+1", 628, y, 112, "+", { t: "step", k, d: 1 }, { disabled: hi(k), why: "At the maximum.", tip: "A small step up." }), btn(k + ":+10", 748, y, 112, "\u00d710", { t: "step", k, d: 10 }, { disabled: hi(k), why: "At the maximum.", tip: "Multiply by 10." }),
     btn(k + ":keys", 868, y, 140, "KEYS", { t: "keypad", field: k }, { tip: "Type it in scientific notation, like 5.97e24." })];
   items.push(txt("mVal", 16, ROW(0), 368, ["M " + (earth ? trim(toEarthM(p.M), 4) + " M_E" : sciTag(p.M) + " kg")]), ...step("M", ROW(0)));
   items.push(txt("rVal", 16, ROW(1), 368, ["R " + (earth ? trim(toEarthR(p.R), 4) + " R_E" : sciTag(p.R) + " m")]), ...step("R", ROW(1)));
@@ -190,7 +225,7 @@ function physicsView(items, S) {
   items.push(btn("shrink", 528, ROW(4), 480, "MAKE BLACK HOLE", { t: "shrink" }, { tip: "Keep the mass, squeeze R just inside the Schwarzschild radius." }));
   items.push(btn("worlds", 16, ROW(5), 992, "LOAD A REAL WORLD \u25b8", { t: "sub", sub: "worlds" }, { tip: "Compare with the 14 reference worlds." }));
   const d = derive(p);
-  items.push(txt("cls", 16, ROW(6), 992, [p.altitudeOn ? "r = R + h = " + sciPretty(d.r) + " m" : "BUILT: " + d.cls.label.toUpperCase()], { color: C.gold }));
+  if (p.altitudeOn) items.push(txt("cls", 16, ROW(6), 992, ["r = R + h = " + sciPretty(d.r) + " m"], { color: C.gold }));
 }
 function worldsView(items, S, ui) {
   const pg = pageOf(REFERENCE_WORLDS, 6, ui.page.worlds);
@@ -199,37 +234,40 @@ function worldsView(items, S, ui) {
   rowOf(items, ROW(4), 16, 1008, [{ id: "wPrev", label: "\u25c4 PREV", act: { t: "page", key: "worlds", d: -1 }, disabled: pg.p === 0, why: "First page." },
     { id: "wBack", label: "BACK", act: { t: "back" } }, { id: "wNext", label: "NEXT \u25ba", act: { t: "page", key: "worlds", d: 1 }, disabled: pg.p >= pg.pages - 1, why: "Last page." }]);
 }
-export function telemetryLines(S) {
-  const d = derive(S.phys), hidden = gHidden(S), env = environment(S.phys, S.style, d.cls), out = [];
-  const push = (t, color = C.text) => wrap(t, 992).forEach((l) => out.push([l, color]));
-  push(hidden ? "g = ? m/s\u00b2 (hidden until you check)" : d.g == null ? "g: no surface" : `${d.label.toUpperCase().replace(/^SURFACE GRAVITY G$/, "g")} = ${sciPretty(d.g)} m/s\u00b2`, C.gold);
-  if (!hidden && d.g != null) { push(`${fmt(d.gx)} \u00d7 Earth`); if (d.validity === "newtonian") push(VALIDITY.newtonianTag, C.gold); push(`DROP 2 m: ${fmt(d.drop)} s`); push(`JUMP: ${d.jump >= 1000 ? lengthText(d.jump) : fmt(d.jump) + " m"} (0.5 m on Earth)`); }
-  else if (d.g == null) push(VALIDITY.horizonText);
-  push(`DENSITY ${sciPretty(d.rho)} g/cm\u00b3`);
-  push(`Density: ${d.hint}.`, C.label);
-  push(`CLASS [ ${classLabel(d.cls).toUpperCase()} ]`, C.gold);
-  push(d.cls.reason + (d.cls.note ? " " + d.cls.note : ""), C.label);
-  if (d.closeCall) push(d.closeCall, C.gold);
-  if (env.kind === "NONPLANET") push("T: n/a. " + ENV_TEXT.nonplanetStar, C.label);
+// DATA tab: three short pages of big, scannable numbers. Each entry is [text, color, font px].
+const takeaway = (d, hidden) => (hidden ? "Check your math to see g." : d.g == null ? "No surface to stand on." : d.gx < 0.3 ? "Light pull: you would bounce." : d.gx < 0.9 ? "Weaker pull than Earth." : d.gx < 1.15 ? "About an Earth-like pull." : d.gx < 3 ? "Heavier pull than Earth." : "A crushing pull.");
+export function telemetryPages(S) {
+  const d = derive(S.phys), hidden = gHidden(S), env = environment(S.phys, S.style, d.cls), G = C.gold, L = C.label, B = PANEL.BIG;
+  const hero = [[hidden ? "g = ?" : d.g == null ? "g: no surface" : `g = ${sciPretty(d.g)} m/s\u00b2`, G, B]];
+  if (!hidden && d.g != null) hero.push([`${fmt(d.gx)} \u00d7 Earth`, C.text, PANEL.FONT], [`Density ${sciPretty(d.rho)} g/cm\u00b3`, C.text, PANEL.FONT], [`Jump ${d.jump >= 1000 ? lengthText(d.jump) : fmt(d.jump) + " m"}  Drop ${fmt(d.drop)} s`, C.text, PANEL.FONT]);
+  else hero.push([`Density ${sciPretty(d.rho)} g/cm\u00b3`, C.text, PANEL.FONT]);
+  hero.push([takeaway(d, hidden), L, PANEL.FONT]);
+  const where = [[`CLASS [ ${classLabel(d.cls).toUpperCase()} ]`, G, PANEL.FONT]];
+  if (env.kind === "NONPLANET") where.push(["No temperature or host star:", L, PANEL.FONT], ["this is not a planet.", L, PANEL.FONT]);
   else {
-    push(`${env.kind === "SOLID" ? "T_surf" : "T_eq"} = ${kC(env.temp)} [ ${env.vibe.toUpperCase()} ]`);
-    push(`STAR ${ENV.stars[env.star].rep} at ${trim(env.dAU, 3)} AU`, C.label);
-    if (env.kind === "SOLID") push(`AIR ${env.atm} // ${env.retention.toUpperCase()}`, env.retention === "Retained" ? C.text : C.gold);
-    else push("AIR " + (env.kind === "ENVELOPE" ? ENV_TEXT.atm.envelope : ENV_TEXT.atm.fluff), C.label);
-    if (env.locked && env.kind !== "FLUFF") push(ENV_TEXT.lockLabel.toUpperCase(), C.gold);
+    where.push([`${env.kind === "SOLID" ? "T_surf" : "T_eq"} ${Math.round(env.temp)} K (${Math.round(env.temp - 273.15)} \u00b0C)`, G, B]);
+    where.push([`${env.vibe}`, C.text, PANEL.FONT], [`Star ${ENV.stars[env.star].rep} at ${trim(env.dAU, 3)} AU`, L, PANEL.FONT]);
+    where.push([env.kind === "SOLID" ? `Air: ${env.atm}, ${env.retention.toLowerCase()}` : "Air: " + (env.kind === "ENVELOPE" ? "thick envelope" : "loose cloud"), env.kind === "SOLID" && env.retention !== "Retained" ? G : L, PANEL.FONT]);
+    if (env.locked && env.kind !== "FLUFF") where.push([ENV_TEXT.lockLabel, G, PANEL.FONT]);
   }
-  push(`r_s = 2GM/c\u00b2 = ${sciPretty(d.rs)} m`, C.label);
-  push(d.g == null ? "Inside the event horizon there is no surface value of g." : substitutedEquation(S.phys, hidden ? null : d.g).replace(/\^2/g, "\u00b2"), C.label);
-  return out;
+  const math = [[`r_s = ${sciPretty(d.rs)} m`, L, PANEL.FONT]];
+  const eq = d.g == null ? "Inside the horizon: no surface g." : substitutedEquation(S.phys, hidden ? null : d.g).replace(/\^2/g, "\u00b2");
+  wrap(eq, 992).forEach((l) => math.push([l, C.text, PANEL.FONT]));
+  return [hero, where, math];
 }
-const TEL_PER = 9;
+export const telemetryLines = (S) => telemetryPages(S).flat().map(([t, c]) => [t, c]);
 function telemetryView(items, S, ui) {
-  const lines = telemetryLines(S), pg = pageOf(lines, TEL_PER, ui.page.telemetry);
-  items.push(txt("tel", 16, ROW(0), 992, pg.items.map((l) => l[0]), { h: 6 * PANEL.PITCH - 8, colors: pg.items.map((l) => l[1]), lineH: 76 }));
+  const pages = telemetryPages(S), pg = pageOf(pages, 1, ui.page.telemetry), lines = pg.items[0];
+  items.push(txt("tel", 24, ROW(0) + 8, 976, lines.map((l) => l[0]), { h: 6 * PANEL.PITCH - 24, colors: lines.map((l) => l[1]), fonts: lines.map((l) => l[2]), lineH: 104 }));
   rowOf(items, ROW(6), 16, 1008, [{ id: "tPrev", label: "\u25c4", act: { t: "page", key: "telemetry", d: -1 }, disabled: pg.p === 0, why: "First page." },
     { id: "tPage", label: `${pg.p + 1}/${pg.pages}`, act: { t: "page", key: "telemetry", d: pg.p >= pg.pages - 1 ? -pg.p : 1 } },
     { id: "tNext", label: "\u25ba", act: { t: "page", key: "telemetry", d: 1 }, disabled: pg.p >= pg.pages - 1, why: "Last page." }]);
 }
+const FAIL_SHORT = {
+  "It turned into a star or stellar remnant.": "turned into a star or remnant", "It is not denser than water.": "not denser than water", "It is not a rocky world.": "not a rocky world",
+  "Keep Earth's M and R and change only h.": "keep Earth's M and R, change only h", "Use a mass and radius that are not Earth's.": "use M and R that are not Earth's",
+  "There is no surface g inside the event horizon.": "no surface g inside the event horizon"
+};
 export function statusLine(S) {
   const ch = S.challenge, tr = targetResult(S);
   if (gHidden(S)) return "Check your hand calculation to unlock the match meter.";
@@ -237,7 +275,7 @@ export function statusLine(S) {
   const parts = [];
   if (tr.kind === "g" && !tr.gOk && tr.off != null) parts.push(`g is ${trim(Math.abs(tr.off) * 100, 3)}% ${tr.off > 0 ? "above" : "below"} the target (need within ${trim(ch.band * 100)}%).`);
   if (tr.kind === "class" && !tr.gOk) parts.push(`Made ${tr.reached.length} of ${ch.goals.length}. Next: ${CLASSES.find((k) => k.id === ch.goals.find((g) => !tr.reached.includes(g))).label.toLowerCase()}.`);
-  parts.push(...tr.fails);
+  if (tr.fails.length) parts.push("Rules broken: " + tr.fails.map((f) => FAIL_SHORT[f] || f.replace(/\.$/, "")).join("; ") + ".");
   return parts.join(" ");
 }
 export function meterLit(S) {
@@ -253,7 +291,9 @@ function challengeView(items, S, ui) {
     const tr = targetResult(S);
     items.push(txt("goals", 16, ROW(1), 992, ch.goals.map((g) => `[${tr.reached.includes(g) ? "X" : " "}] ${CLASSES.find((k) => k.id === g).label.toUpperCase()}`), { h: 3 * PANEL.PITCH, color: C.gold }));
     items.push({ kind: "meter", id: "meter", x: 16, y: ROW(4), w: 992, h: H, n: 12, lit: meterLit(S) });
-    items.push(txt("status", 16, ROW(5), 992, wrap(statusLine(S), 992).slice(0, 2), { h: 2 * PANEL.PITCH }));
+    const sl = wrap(statusLine(S), 992), more = sl.length > 4;
+    items.push(txt("status", 16, ROW(5), 992, sl.slice(0, more ? 3 : 4).concat(more ? ["\u2026"] : []), { h: 2 * PANEL.PITCH, lineH: 58, color: C.label }));
+    if (more) items.push(btn("statusAll", 16, ROW(6), 992, "SEE ALL \u25b8", { t: "sub", sub: "status" }, { tip: "Everything that is still off." }));
     return;
   }
   const t = CHALLENGE.targets.find((x) => x.g === ch.target);
@@ -269,10 +309,12 @@ function challengeView(items, S, ui) {
       if (r.sim == null) lines.push(...wrap("CHECK THIS: " + r.hint, 992));
       else { lines.push(`SIM ${sciPretty(r.sim)}  DIFF ${r.pct >= 0 ? "+" : ""}${trim(r.pct, 3)}%`); lines.push(...wrap(r.ok ? "MATCH: your hand calculation agrees with the simulator." : "CHECK THIS: " + r.hint, 992)); }
     } else lines.push(...wrap("Type your hand-calculated g, then APPLY. Changing M, R or h clears it.", 992));
-    items.push(txt("handRes", 16, ROW(4), 992, lines.slice(0, 3), { h: 2 * PANEL.PITCH - 8, color: S.hand && checkHand(S.phys, S.hand.value).ok ? C.ok : C.label, lineH: 64 }));
+    items.push(txt("handRes", 16, ROW(4), 992, lines.slice(0, 4), { h: 2 * PANEL.PITCH, color: S.hand && checkHand(S.phys, S.hand.value).ok ? C.ok : C.label, lineH: 58 })); // 4 lines: the hint ends with G = 6.67 x 10^-11
   } else items.push(txt("noCheck", 16, ROW(3), 992, wrap("The simulator g shows right away while the check is off.", 992), { h: 2 * PANEL.PITCH, color: C.label }));
-  items.push({ kind: "meter", id: "meter", x: 16, y: ROW(6), w: 540, h: H, n: 12, lit: meterLit(S) });
-  items.push(btn("constraints", 568, ROW(6), 440, `RULES (${ch.constraints.length}) \u25b8`, { t: "sub", sub: "constraints" }, { tip: "Constraints the build must keep." }));
+  const all = wrap(statusLine(S), 992), overflow = all.length > 3; // the info bar shows 3 lines; SEE ALL shows the rest
+  items.push({ kind: "meter", id: "meter", x: 16, y: ROW(6), w: overflow ? 330 : 540, h: H, n: 12, lit: meterLit(S) });
+  if (overflow) items.push(btn("statusAll", 354, ROW(6), 170, "ALL \u25b8", { t: "sub", sub: "status" }, { tip: "Everything that is still off." }));
+  items.push(btn("constraints", overflow ? 532 : 568, ROW(6), overflow ? 476 : 440, `RULES (${ch.constraints.length}) \u25b8`, { t: "sub", sub: "constraints" }, { tip: "Constraints the build must keep." }));
 }
 function targetsView(items, S, ui) {
   const opts = [...CHALLENGE.targets.map((t) => ({ id: "tg:" + t.id, label: t.label.replace(/\^2/g, "\u00b2").replace("(not Earth's M and R)", "NOT EARTH").toUpperCase(), act: { t: "target", g: t.g }, on: S.challenge.target === t.g && !S.challenge.goals, tip: t.note || t.label })),
@@ -302,9 +344,9 @@ function styleView(items, S, ui) {
     items.push(txt("ringL", 16, ROW(2), 184, ["RINGS"], { color: C.label }));
     st.rings.forEach((o, i) => items.push(btn("ring:" + o.v, 208 + i * 202, ROW(2), 194, RING_SHORT[o.v], { t: "ring", v: o.v }, { on: o.on, disabled: !o.ok, why: o.why })));
     items.push(txt("moonL", 16, ROW(3), 600, ["MOONS " + st.moons], { color: st.moonsOk ? C.text : C.dim }));
-    items.push(btn("moons:-1", 648, ROW(3), 172, "\u2212", { t: "moons", d: -1 }, { disabled: !st.moonsOk || st.moons <= 0, why: st.moonsWhy || "No moons left to remove." }),
-      btn("moons:+1", 836, ROW(3), 172, "+", { t: "moons", d: 1 }, { disabled: !st.moonsOk || st.moons >= RANGES.moonsMax, why: st.moonsWhy || "Five moons is the most." }));
-    why("airWhy", [st.atmLine, st.ringLine, st.moonsWhy].filter(Boolean).join(" "), 4, 3);
+    items.push(btn("moons:-1", 648, ROW(3), 172, "\u2212", { t: "moons", d: -1 }, { disabled: !st.moonsOk || st.moons <= 0, why: !st.moonsOk ? st.moonsOffWhy : "No moons left to remove." }),
+      btn("moons:+1", 836, ROW(3), 172, "+", { t: "moons", d: 1 }, { disabled: !st.moonsOk || st.moons >= RANGES.moonsMax, why: !st.moonsOk ? st.moonsOffWhy : "Five moons is the most." }));
+    why("airWhy", [...new Set([st.atmLine, st.ringLine, st.moonsOk ? "" : st.moonsOffWhy].filter(Boolean))].join(" "), 4, 3);
   } else if (ui.stylePage === "star") {
     items.push(txt("starL", 16, ROW(1), 992, [`HOST STAR ${s.star} // ${ENV.stars[s.star].rep}`], { color: C.label }));
     STAR_ORDER.forEach((k, i) => items.push(btn("star:" + k, 16 + i * 142, ROW(2), 134, k, { t: "star", v: k }, { on: s.star === k, disabled: !st.starOk, why: st.starWhy, tip: STAR_CLASSES[k].label, swatch: STAR_CLASSES[k].tint })));
@@ -330,14 +372,14 @@ function cardView(items, S) {
   items.push(txt("cardName", 16, ROW(0), 992, [`${(S.style.name || "UNNAMED WORLD").toUpperCase()}  [ ${card.stamp} ]`], { color: C.gold }));
   NAME_CHIPS.forEach((n, i) => items.push(btn("chip:" + i, i % 2 ? 520 : 16, ROW(1 + (i >> 1)), 488, n, { t: "name", v: n }, { on: (S.style.name || "").toUpperCase() === n, tip: "Name your world " + n + "." })));
   items.push(btn("kb:name", 16, ROW(3), 992, "TYPE A NAME (KEYBOARD)", { t: "keyboard", field: "name" }));
-  items.push(txt("designer", 16, ROW(4), 620, ["DESIGNER [ " + ((S.student || "").trim().toUpperCase() || "YOUR NAME") + " ]"].map((l) => l.slice(0, 22))));
+  items.push(txt("designer", 16, ROW(4), 620, [fitLine("DESIGNER [ " + ((S.student || "").trim().toUpperCase() || "YOUR NAME") + " ]", 620)]));
   items.push(btn("kb:student", 648, ROW(4), 360, "TYPE NAME", { t: "keyboard", field: "student" }, { tip: "Your own name for the World Card." }));
-  items.push(txt("cardSum", 16, ROW(5), 992, [(card.hidden ? "g hidden until checked" : d.g == null ? "no surface g" : "g " + sciPretty(d.g) + " m/s\u00b2") + " // " + classLabel(d.cls).toUpperCase()].map((l) => l.slice(0, 34)), { color: C.label }));
+  items.push(txt("cardSum", 16, ROW(5), 992, wrap((card.hidden ? "g hidden until checked" : d.g == null ? "no surface g" : "g " + sciPretty(d.g) + " m/s\u00b2") + "\n" + classLabel(d.cls).toUpperCase(), 992).slice(0, 2), { color: C.label, lineH: 56 }));
   items.push(btn("export", 16, ROW(6), 992, "EXIT VR TO EXPORT", { t: "export" }, { tone: "primary", tip: "Back on the page: EXPORT JPG or COPY AS TEXT. Your world comes with you." }));
 }
 function keypadView(items, S, ui) {
   const kp = ui.kp, info = fieldInfo(kp.field, S);
-  items.push(txt("kpDisp", 16, ROW(0), 992, [`${info.label}: ${prettyTyped(kp.buf)}_`.slice(0, 34)], { color: C.gold, display: true }));
+  items.push(txt("kpDisp", 16, ROW(0), 992, [fitTail(`${info.label}: ${prettyTyped(kp.buf)}_`, 992)], { color: C.gold, display: true }));
   KEYPAD.forEach((row, r) => {
     const w = row.length === 4 ? 244 : 496;
     row.forEach((k, i) => items.push(btn("kp:" + k, 16 + i * (w + 8), ROW(1 + r), w, KEY_LABEL[k] || k, { t: "key", key: k }, { tone: k === "apply" ? "primary" : undefined, tip: k === "x10^" ? "Times ten to the power: 5.97 \u00d7 10^24." : k === "e" ? "e means \u00d7 10^: 5.97e24." : undefined })));
@@ -347,8 +389,9 @@ function keypadView(items, S, ui) {
 }
 function keyboardView(items, S, ui) {
   const kb = ui.kb;
-  items.push(txt("kbDisp", 16, ROW(0), 992, [`${kb.field === "name" ? "NAME" : "DESIGNER"}: ${kb.buf}_`.slice(0, 34)], { color: C.gold, display: true }));
-  KEYBOARD.forEach((row, r) => [...row].forEach((k, i) => items.push(btn("kb:" + k, 8 + i * 113, ROW(1 + r), 112, k, { t: "kbkey", key: k }))));
+  items.push(txt("kbDisp", 16, ROW(0), 992, [fitTail(`${kb.field === "name" ? "NAME" : "DESIGNER"}: ${kb.buf}_`, 992)], { color: C.gold, display: true }));
+  KEYBOARD.forEach((row, r) => [...row].forEach((k, i) => { const ch = /[A-Z]/.test(k) && !kb.caps ? k.toLowerCase() : k; items.push(btn("kb:" + k, 8 + i * 113, ROW(1 + r), 112, ch, { t: "kbkey", key: ch })); }));
+  items.push(btn("kb:shift", 8, ROW(6), 992, kb.caps ? "CAPITALS ON  (TAP FOR lowercase)" : "lowercase ON  (TAP FOR CAPITALS)", { t: "kbkey", key: "shift" }, { on: kb.caps, tip: "Names keep the letters exactly as you type them." }));
   [["0", 1], ["space", 2], ["back", 2], ["cancel", 2], ["done", 2]].reduce((x, [k, n]) => { items.push(btn("kb:" + k, 8 + x * 113, ROW(5), n * 113 - 1, { space: "SPACE", back: "\u232b", cancel: "CANCEL", done: "DONE" }[k] || k, { t: "kbkey", key: k }, { tone: k === "done" ? "primary" : undefined })); return x + n; }, 0);
 }
 
@@ -376,17 +419,20 @@ export function act(S, ui0, item) {
       const kp = ui.kp;
       if (a.key === "cancel") return { S, ui: { ...ui, sub: kp.back || null, kp: null } };
       if (a.key === "apply") {
+        const typed = parseNumber(kp.buf);
+        if (typed < 0 || ((kp.field === "target" || kp.field === "hand") && typed === 0)) return { S, ui: { ...ui, msg: "Must be positive. Type a number above zero." } };
         const next = commitField(S, kp.field, kp.buf);
         if (!next) return { S, ui: { ...ui, msg: "Cannot read that number. Try 5.97e24 or 5.97 \u00d7 10^24." } };
-        return { S: next, ui: { ...ui, sub: kp.field === "target" ? null : kp.back || null, kp: null, tab: kp.field === "target" || kp.field === "hand" ? "challenge" : ui.tab, msg: kp.field === "hand" ? "Checked. See your result." : "Applied." } };
+        return { S: next, ui: { ...ui, sub: kp.field === "target" ? null : kp.back || null, kp: null, tab: kp.field === "target" || kp.field === "hand" ? "challenge" : ui.tab, msg: kp.field === "hand" ? "Checked. See your result." : kp.field === "h" && !next.phys.altitudeOn ? "Applied. Altitude is off: tap h OFF to use it." : "Applied." } };
       }
       return { S, ui: { ...ui, kp: { ...kp, buf: keypadPress(kp.buf, a.key) } } };
     }
-    case "keyboard": return { S, ui: { ...ui, sub: "keyboard", kb: { field: a.field, buf: (a.field === "name" ? S.style.name : S.student || "").toUpperCase() } } };
+    case "keyboard": return { S, ui: { ...ui, sub: "keyboard", kb: { field: a.field, buf: a.field === "name" ? S.style.name || "" : S.student || "", caps: true } } };
     case "kbkey": {
       const kb = ui.kb, max = kb.field === "name" ? RANGES.nameMax : EXPORT.studentMax;
       if (a.key === "cancel") return { S, ui: { ...ui, sub: null, kb: null } };
       if (a.key === "done") return { S: kb.field === "name" ? setStyle(S, { name: kb.buf.trim() }) : setStudent(S, kb.buf), ui: { ...ui, sub: null, kb: null, msg: "Saved on the World Card." } };
+      if (a.key === "shift") return { S, ui: { ...ui, kb: { ...kb, caps: !kb.caps } } };
       return { S, ui: { ...ui, kb: { ...kb, buf: keyboardPress(kb.buf, a.key, max) } } };
     }
     case "altOn": return { S: setPhys(S, { altitudeOn: !p.altitudeOn }), ui };
@@ -443,25 +489,26 @@ export function paint(g, items, hoverId = null) {
       g.fillStyle = hov ? C.cyan : C.label; g.font = font(PANEL.FONT); g.textAlign = "center"; g.fillText(it.label, it.x + it.w / 2, it.y + it.h / 2 + 2);
       for (let k = 0; k < 3; k++) { g.fillRect(it.x + 28, it.y + 36 + k * 16, 40, 6); g.fillRect(it.x + it.w - 68, it.y + 36 + k * 16, 40, 6); }
     } else if (it.kind === "btn") {
+      const ins = it.tabBtn ? 4 : PANEL.INSET, bx = it.x + ins, by = it.y + ins, bw = it.w - 2 * ins, bh = it.h - 2 * ins; // the hit area stays full size; the drawn button leaves air around it
       const primary = it.tone === "primary", warn = it.tone === "warn";
       g.fillStyle = it.swatch && !it.label ? it.swatch : primary ? (it.disabled ? C.hi : C.gold) : hov ? "#16284A" : C.hi;
-      g.fillRect(it.x, it.y, it.w, it.h);
+      g.fillRect(bx, by, bw, bh);
       g.lineWidth = it.on || hov ? 6 : 3;
       g.strokeStyle = it.disabled ? C.hair : hov ? C.cyan : it.on ? C.gold : warn ? C.pink : C.hair2;
       if (it.disabled) g.setLineDash([10, 8]);
-      g.strokeRect(it.x + g.lineWidth / 2, it.y + g.lineWidth / 2, it.w - g.lineWidth, it.h - g.lineWidth);
+      g.strokeRect(bx + g.lineWidth / 2, by + g.lineWidth / 2, bw - g.lineWidth, bh - g.lineWidth);
       g.setLineDash([]);
-      if (it.swatch && it.label) { g.fillStyle = it.swatch; g.fillRect(it.x + 10, it.y + 10, 18, it.h - 20); }
+      if (it.swatch && it.label) { g.fillStyle = it.swatch; g.fillRect(bx + 10, by + 10, 18, bh - 20); }
       if (it.label) {
         g.fillStyle = it.disabled ? C.dim : primary ? C.void : it.on ? C.gold : warn ? C.pink : C.text;
-        g.textAlign = "center"; const label = fit(it.label, it.short, it.w, PANEL.FONT);
-        g.font = font(PANEL.FONT); g.fillText(label, it.x + it.w / 2 + (it.swatch ? 10 : 0), it.y + it.h / 2 + 2, it.w - 16);
+        g.textAlign = "center"; const label = fit(it.label, it.short, bw, PANEL.FONT);
+        g.font = font(PANEL.FONT); g.fillText(label, bx + bw / 2 + (it.swatch ? 10 : 0), by + bh / 2 + 2, bw - 16);
       }
-      if (it.on && it.swatch && !it.label) { g.strokeStyle = "#FFFFFF"; g.lineWidth = 6; g.strokeRect(it.x + 9, it.y + 9, it.w - 18, it.h - 18); }
+      if (it.on && it.swatch && !it.label) { g.strokeStyle = "#FFFFFF"; g.lineWidth = 6; g.strokeRect(bx + 9, by + 9, bw - 18, bh - 18); }
     } else if (it.kind === "text") {
-      g.textAlign = "left"; g.font = font(it.font);
+      g.textAlign = "left";
       const lh = it.lineH || (it.lines.length > 1 ? 62 : it.h);
-      it.lines.forEach((l, i) => { g.fillStyle = (it.colors && it.colors[i]) || it.color; g.fillText(l, it.x, it.y + (it.lines.length > 1 || it.info ? lh / 2 + i * lh : it.h / 2) + 2, it.w); });
+      it.lines.forEach((l, i) => { g.font = font((it.fonts && it.fonts[i]) || it.font); g.fillStyle = (it.colors && it.colors[i]) || it.color; g.fillText(l, it.x, it.y + (it.lines.length > 1 || it.info ? lh / 2 + i * lh : it.h / 2) + 2, it.w); });
     } else if (it.kind === "meter") {
       const steps = PALETTE.step_bar, bw = (it.w - (it.n - 1) * 8) / it.n;
       for (let i = 0; i < it.n; i++) { const on = i < it.lit; g.fillStyle = on ? steps[Math.min(steps.length - 1, Math.floor((i / it.n) * steps.length))] : C.hi; g.fillRect(it.x + i * (bw + 8), it.y + 20, bw, it.h - 40); g.strokeStyle = C.hair2; g.lineWidth = 2; g.strokeRect(it.x + i * (bw + 8), it.y + 20, bw, it.h - 40); }

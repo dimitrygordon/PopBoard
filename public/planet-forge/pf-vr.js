@@ -5,19 +5,22 @@ import * as THREE from "../vendor/three/three.module.min.js";
 import { OrbitControls } from "../vendor/three/OrbitControls.js";
 import { XRInput } from "../night-sky/ns-input.js";
 import { REFERENCE_WORLDS } from "./pf-config.js?v=20261211c";
-import { setPhys, setStyle } from "./pf-model.js?v=20261211c";
-import { VOX, buildVoxels, buildSky, buildHostStar } from "./pf-voxel.js?v=20261212a";
-import { PANEL, createUI, layout, act, hitTest, paint } from "./pf-vrpanel.js?v=20261212a";
+import { setPhys, setStyle, shrinkToBlackHole } from "./pf-model.js?v=20261211c";
+import { VOX, buildVoxels, buildSky, buildHostStar } from "./pf-voxel.js?v=20261212b";
+import { PANEL, createUI, normTab, layout, act, hitTest, paint } from "./pf-vrpanel.js?v=20261212b";
 
 // Stage layout in meters (local-floor, viewer at the origin looking down -z). The stage is moved to the head on entry.
 const EYE = 1.6;
 const PLANET_POS = new THREE.Vector3(0, 1.45, -1.9);
-const PANEL_POS = new THREE.Vector3(0.5, 1.32, -0.62);
+// well to the right of the planet and a little nearer, turned gently in toward the viewer: clear of rings, moon tracks and the black hole disk
+const PANEL_POS = new THREE.Vector3(1.1, 1.3, -0.86);
 const HOST_OFF = new THREE.Vector3(-0.55, 0.38, 0.3); // up and to the left of the planet, as in 2D; scaled by star distance
 const PANEL_W = 0.56, PANEL_H = PANEL_W * PANEL.H / PANEL.W;
 const STEP_MS = 100; // SCENE.fps = 10: the voxel world steps like the 2D scene
-const SLICE_MS = 4; // planet shell colors are filled in slices of at most this much time per frame
-const SIM_CAM = { pos: new THREE.Vector3(0.1, 1.6, 0.75), target: new THREE.Vector3(0.1, 1.45, -1.5) };
+const SLICE_MS = 3; // planet shell colors are filled in slices of at most this much time per frame
+const SLICE_SYNC_MS = 6; // after a press the new body gets a bigger slice, still never the whole job in one frame
+const SIM_CAM = { pos: new THREE.Vector3(0.45, 1.62, 1.1), target: new THREE.Vector3(0.45, 1.42, -1.4) };
+const WORLD_ALIAS = { pulsar: "neutron", "neutron-star": "neutron", whitedwarf: "sirius-b", "white-dwarf": "sirius-b", blackhole: "@blackhole", "black-hole": "@blackhole" };
 
 // sRGB byte -> linear float, so the palette survives the sRGB output encode exactly (unlit, no tone mapping)
 const LIN = new Float32Array(256).map((_, i) => { const c = i / 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); });
@@ -75,11 +78,12 @@ function makePool(parent, geo, mats) {
 // api (from pf-ui.js): state(), apply(next), view(), step(), frame(), animating(), art, setActive(on), toCard()
 export function createForgeVR(api) {
   const q = new URLSearchParams(location.search);
-  let renderer = null, scene, camera, stage, anchor, body, hostG, skyG, panel, tex, pg, input = null, controls = null;
+  let renderer = null, scene, camera, stage, anchor, body, overG, hostG, skyG, panel, tex, pg, input = null, controls = null;
   let pools = null, mode = null, placed = false, drag = null, frozen = null, lightDirty = true, pendingCard = false;
-  let ui = createUI(q.get("vrtab") || "physics"), items = [], hoverBy = [null, null], mouseHover = null;
+  let ui = createUI(q.get("vrtab")), items = [], hoverBy = [null, null], mouseHover = null;
   let lastS = null, lastArt = -1, lastStep = 0, lastPaint = 0, paintDirty = true, paintedS = null, job = null;
   const stats = { total: 0, buildMs: 0, jobMs: 0, fps: 0, frames: 0, t0: performance.now(), kind: "" };
+  const NONE = new Set(), wP = new THREE.Vector3(), wH = new THREE.Vector3(), wC = new THREE.Vector3();
   const ray = new THREE.Raycaster(), tmpV = new THREE.Vector3(), tmpQ = new THREE.Quaternion();
 
   const canvas = document.createElement("canvas");
@@ -109,16 +113,18 @@ export function createForgeVR(api) {
     skyG = new THREE.Group(); skyG.position.set(0, EYE, 0); stage.add(skyG);
     const geo = new THREE.BoxGeometry(1, 1, 1);
     const mats = { solid: new THREE.MeshBasicMaterial({ color: 0xffffff }), overlay: new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, depthWrite: false }) };
-    pools = { body: makePool(body, geo, mats), host: makePool(hostG, geo, mats), sky: makePool(skyG, geo, mats) };
+    overG = new THREE.Group(); overG.scale.setScalar(VOX.size); anchor.add(overG); // R and h labels: they do not turn with the planet, so they stay readable
+    pools = { body: makePool(body, geo, mats), over: makePool(overG, geo, mats), host: makePool(hostG, geo, mats), sky: makePool(skyG, geo, mats) };
     // the console: one canvas texture, repainted about 3 times a second (PANEL.REPAINT_MS) or right after a press
     const pc = document.createElement("canvas"); pc.width = PANEL.W; pc.height = PANEL.H; pg = pc.getContext("2d");
     tex = new THREE.CanvasTexture(pc); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-    panel = new THREE.Mesh(new THREE.PlaneGeometry(PANEL_W, PANEL_H), new THREE.MeshBasicMaterial({ map: tex, depthTest: false, depthWrite: false })); // the console is never hidden by voxels
-    panel.position.copy(PANEL_POS); panel.renderOrder = 20; stage.add(panel);
-    panel.lookAt(0, EYE, 0);
+    panel = new THREE.Mesh(new THREE.PlaneGeometry(PANEL_W, PANEL_H), new THREE.MeshBasicMaterial({ map: tex })); // depth tested, so a controller or hand in front of it is never hidden by it
+    panel.renderOrder = 20; stage.add(panel);
+    resetPanel();
     addEventListener("resize", resize);
   }
 
+  function resetPanel() { panel.position.copy(PANEL_POS); panel.lookAt(stage.localToWorld(new THREE.Vector3(0, EYE, 0))); }
   // The controller rig is built before setSession (PopBoard Quest convention), so the first select is never missed.
   function rig() {
     if (input) return;
@@ -142,7 +148,7 @@ export function createForgeVR(api) {
     if (!h || !h.uv) return null;
     return { distance: h.distance, px: h.uv.x * PANEL.W, py: (1 - h.uv.y) * PANEL.H };
   }
-  function setHover(id) { if (ui.hover !== id) { ui = { ...ui, hover: id }; paintDirty = true; } }
+  function setHover(id) { if (ui.hover !== id) { ui = { ...ui, hover: id }; paintDirty = true; lastPaint = 0; } } // hover feedback is not throttled
   function press(h, who) {
     const it = hitTest(items, h.px, h.py);
     if (!it) return;
@@ -164,7 +170,7 @@ export function createForgeVR(api) {
   // turn the planet (grip sweep, thumbstick, or shift-drag in the preview); the light stays with the host star
   function spin(rad, pitch = 0) {
     if (rad) body.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0).applyQuaternion(stage.quaternion), rad);
-    if (pitch) body.rotateOnWorldAxis(new THREE.Vector3(1, 0, 0).applyQuaternion(stage.quaternion), pitch);
+    if (pitch) body.rotateOnWorldAxis(new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion), pitch); // screen-right, so it still works after a yaw
     lightDirty = true;
   }
 
@@ -174,37 +180,53 @@ export function createForgeVR(api) {
     body.getWorldQuaternion(tmpQ).invert();
     return d.applyQuaternion(tmpQ).toArray();
   }
-  function hostPlace(view) {
-    const k = 0.85 + 0.3 * (view.style.distance == null ? 0.5 : view.style.distance);
+  function hostPlace(view, nonplanet) {
+    const k = nonplanet ? 1 : 0.85 + 0.3 * (view.style.distance == null ? 0.5 : view.style.distance); // fixed default light for stars and remnants
     hostG.position.copy(PLANET_POS).addScaledVector(HOST_OFF, k);
   }
   function rebuild(sync) {
-    const t0 = performance.now(), view = api.view(), f = frozen != null ? frozen : api.frame();
-    hostPlace(view);
+    const t0 = performance.now(), f0 = frozen != null ? frozen : api.frame();
+    let view = api.view();
+    // a frozen frame (vrframe, captures) shows the settled object, never a class-change transition caught mid-way
+    if (frozen != null && view.transition) view = { ...view, transition: null };
+    const nonplanet = !!view.env && view.env.kind === "NONPLANET"; // stars and remnants have no host star
+    hostPlace(view, nonplanet);
     stage.updateMatrixWorld(true);
-    const pw = anchor.getWorldPosition(new THREE.Vector3()), hw = hostG.getWorldPosition(new THREE.Vector3()), cw = camera.getWorldPosition(new THREE.Vector3());
+    const pw = anchor.getWorldPosition(wP), hw = hostG.getWorldPosition(wH), cw = camera.getWorldPosition(wC);
     const L = localDir(pw, hw), eye = localDir(pw, cw);
-    const b = buildVoxels(view, f, { L, eye, textures: api.art.textures, deferShell: true });
-    const ids = new Set();
+    if (sync) job = null; // a new world: never finish the old body's colors
+    const b = buildVoxels(view, f0, { L, eye, textures: api.art.textures, deferShell: true, reuse: true });
+    const ids = new Set(), overIds = new Set();
+    let hasJob = false;
     for (const lay of b.layers) {
-      ids.add(lay.id);
-      if (lay.job) { if (sync || !job) { job = { lay, i: 0 }; if (sync) runJob(Infinity); } continue; }
-      pools.body.upload(lay);
+      const pool = lay.overlay ? pools.over : pools.body;
+      (lay.overlay ? overIds : ids).add(lay.id);
+      if (lay.job) {
+        hasJob = true;
+        if (sync || !job) {
+          job = { lay, i: 0 };
+          const m = pools.body.meshes.get(lay.id);
+          if (m && m.key !== lay.key) m.mesh.visible = false; // a different sphere is on its way: hide the old one instead of flashing it
+        }
+        continue;
+      }
+      pool.upload(lay);
     }
-    pools.body.keep(ids);
-    const host = buildHostStar(view.style.star, f, localDirStage(hw, cw));
-    pools.host.upload(host);
-    pools.sky.upload(buildSky(f));
-    stats.total = b.total + host.n + pools.sky.count(); stats.kind = b.kind; stats.buildMs = performance.now() - t0;
+    if (!hasJob) job = null;
+    pools.body.keep(ids); pools.over.keep(overIds);
+    if (nonplanet) pools.host.keep(NONE); // no host star for a star or a remnant; the light stays at its default direction
+    else pools.host.upload(buildHostStar(view.style.star, f0, localDirStage(hw, cw), true));
+    pools.sky.upload(buildSky(f0, true));
+    stats.total = b.total + (nonplanet ? 0 : pools.host.count()) + pools.sky.count(); stats.kind = b.kind; stats.buildMs = performance.now() - t0;
     lightDirty = false;
   }
   function localDirStage(from, to) { const d = to.clone().sub(from).normalize(); stage.getWorldQuaternion(tmpQ).invert(); return d.applyQuaternion(tmpQ).toArray(); }
-  function runJob(budget = SLICE_MS) {
+  function runJob(budget = SLICE_MS) { // never the whole job in one frame: a press gets a bigger slice, not an unbounded one
     if (!job) return;
     const t0 = performance.now(), { lay } = job, n = lay.job.n;
     while (job.i < n && performance.now() - t0 < budget) { const e = Math.min(n, job.i + 512); lay.job.run(job.i, e); job.i = e; }
     stats.jobMs = performance.now() - t0;
-    if (job.i >= n) { pools.body.upload(lay); job = null; }
+    if (job.i >= n) { const done = job.lay; job = null; pools.body.upload(done); }
   }
   function tick(now) {
     const S = api.state(), nArt = Object.keys(api.art.textures || {}).length;
@@ -212,6 +234,7 @@ export function createForgeVR(api) {
     const due = now - lastStep >= STEP_MS;
     if (due) { lastStep = now; if (frozen == null && api.animating()) api.step(); }
     if (changed || due || lightDirty) rebuild(changed);
+    if (changed && job) runJob(SLICE_SYNC_MS);
     lastS = S; lastArt = nArt;
   }
   function maybePaint(now) {
@@ -273,12 +296,17 @@ export function createForgeVR(api) {
   async function enterVR() {
     // requestSession must be the first await, so the click's user activation still counts
     const session = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "bounded-floor", "hand-tracking"] });
-    if (mode === "sim") exitSim();
-    setup(); rig();
-    renderer.xr.setFoveation(1);
-    session.addEventListener("end", ended, { once: true });
-    await renderer.xr.setSession(session);
-    begin("xr");
+    try {
+      if (mode === "sim") exitSim();
+      setup(); rig(); resetPanel();
+      renderer.xr.setFoveation(1);
+      session.addEventListener("end", ended, { once: true });
+      await renderer.xr.setSession(session);
+      begin("xr");
+    } catch (err) { // never leave a headset session open with nothing drawing in it
+      try { await session.end(); } catch { /* already ended */ }
+      throw err;
+    }
   }
 
   // ---------- ?xrsim=1: the same scene, flat ----------
@@ -329,13 +357,15 @@ export function createForgeVR(api) {
   // ---------- hooks for previews and tests (window.pfVR) ----------
   const hooks = {
     setWorld(w) {
-      const ref = typeof w === "number" ? REFERENCE_WORLDS[w] : REFERENCE_WORLDS.find((x) => x.id === w || x.name.toLowerCase().startsWith(String(w).toLowerCase()));
+      const key = typeof w === "string" ? WORLD_ALIAS[w.toLowerCase()] || w : w;
+      if (key === "@blackhole") { api.apply(shrinkToBlackHole(setPhys(api.state(), { M: 1.989e31 }))); return true; } // 10 Suns squeezed inside r_s
+      const ref = typeof key === "number" ? REFERENCE_WORLDS[key] : REFERENCE_WORLDS.find((x) => x.id === key || x.name.toLowerCase().startsWith(String(key).toLowerCase()));
       if (ref) api.apply(setPhys(api.state(), { M: ref.M, R: ref.R }));
       return !!ref;
     },
     setPhys(p) { api.apply(setPhys(api.state(), p)); },
     setStyle(p) { api.apply(setStyle(api.state(), p)); },
-    setTab(tab, extra = {}) { ui = { ...ui, tab, sub: null, kp: null, kb: null, ...extra }; paintDirty = true; lastPaint = 0; },
+    setTab(tab, extra = {}) { ui = { ...ui, tab: normTab(tab), sub: null, kp: null, kb: null, ...extra }; paintDirty = true; lastPaint = 0; },
     press(id) { const it = layout(api.state(), ui).find((x) => x.id === id); if (it) doAct(it); return !!it; },
     hover(id) { setHover(id); },
     items() { return layout(api.state(), ui).filter((x) => x.kind === "btn").map((x) => x.id); },

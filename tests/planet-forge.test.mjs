@@ -557,7 +557,7 @@ test("Section 13 visuals are wired: thermal tint, lock split, molten day side, t
   // cache strings bumped on every Planet Forge import
   const files = ["study-planet-forge.html", ...readdirSync(PF).filter((f) => f.endsWith(".js")).map((f) => "planet-forge/" + f)];
   for (const f of files) { const t = read(f); assert.ok(!/\?v=20261211[ab]"/.test(t), f); }
-  assert.match(read("study-planet-forge.html"), /pf-ui\.js\?v=20261212a/);
+  assert.match(read("study-planet-forge.html"), /pf-ui\.js\?v=20261212b/);
 });
 test("Leo's Section 13 pack: sizes, anchors, badges, ring halves and the layered preview order", () => {
   const man = JSON.parse(readFileSync(join(PF, "art/manifest.json"), "utf8"));

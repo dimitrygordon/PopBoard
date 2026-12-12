@@ -11,13 +11,14 @@ import { PALETTE } from "./pf-palette.js?v=20261211c";
 import { STAR_CLASSES } from "./pf-config.js?v=20261211c";
 import { RINGED_KINDS } from "./pf-model.js?v=20261211c";
 import { hex, mix, mul, clamp01, TAU, h2, vn, fbm, dither, LEVELS, wrapA, LAVA, S13, VOID, WHITE, thermal, sphereColorAt, texFor, thermOf } from "./pf-sample.js?v=20261212a";
-import { F3 } from "./pf-render.js?v=20261212a";
+import { F3, lockedRamp } from "./pf-render.js?v=20261212b";
+import { nebulaField } from "./pf-fx.js?v=20261211c";
 
 export const VOX = {
   size: 0.009,        // meters per base-grid px: Earth (r 28.5 px) is 0.51 m across
   maxShellR: 38,      // bodies wider than this are built on a coarser grid with bigger cubes (same size in meters)
   budget: 50000,      // hard ceiling for all instances in the scene (Quest: 72-90 fps)
-  caps: { halo: 8000, rings: 10000, corona: 6000, field: 2500, beam: 3000, disk: 2200, tail: 2600, fluff: 9000, sky: 1400, host: 3500, fx: 4000 },
+  caps: { halo: 8000, rings: 10000, corona: 6000, field: 2500, beam: 3000, disk: 3600, tail: 2600, fluff: 9000, sky: 4200, host: 3500, fx: 4000 },
   moonOrbitMax: 100   // px; the 2D picture allows 150, which would swing a moon past the student's face
 };
 
@@ -46,8 +47,19 @@ const ditherAt = (x, y, z, v, s = 0) => dither(cx2(x, y, z), cy2(x, y, z), v, s)
 // ---------- layers ----------
 // A layer is one InstancedMesh in pf-vr.js: n cubes, pos (px), col (sRGB bytes), cube edge in px.
 // key: when two builds give the same key the positions did not move (pf-vr.js skips the matrix upload).
+// Frame pacing on Quest: with reuse on (pf-vr.js), builds recycle their scratch arrays and output typed buffers instead of
+// allocating new ones every 100 ms step, so the garbage collector has nothing to do mid-frame. The returned layers are only
+// valid until the next build (pf-vr.js uploads them at once). Off by default, so tests and tools keep independent results.
+let REUSE = false, seq = new Map();
+const scratch = new Map();
+const nextKey = (id) => { const n = (seq.get(id) || 0) + 1; seq.set(id, n); return id + "#" + n; };
+function grabbed(key) { let g = scratch.get(key); if (!g) scratch.set(key, (g = { p: [], c: [], pos: new Float32Array(0), scl: new Float32Array(0), col: new Uint8Array(0), cols: new Map() })); return g; }
 class Layer {
-  constructor(id, size = 1, opts = {}) { this.id = id; this.size = size; this.p = []; this.c = []; Object.assign(this, opts); }
+  constructor(id, size = 1, opts = {}) {
+    this.id = id; this.size = size;
+    if (REUSE) { this.g = grabbed(nextKey(id)); this.p = this.g.p; this.c = this.g.c; this.p.length = 0; this.c.length = 0; } else { this.p = []; this.c = []; }
+    Object.assign(this, opts);
+  }
   add(x, y, z, c, s = 0) { this.p.push(x, y, z, s); this.c.push(c[0], c[1], c[2]); }
   get n() { return this.c.length / 3; }
   cap(max) { // keep an even spread of max cubes (deterministic)
@@ -61,7 +73,12 @@ class Layer {
     this.p.length = o * 4; this.c.length = o * 3; return this;
   }
   done() {
-    const n = this.n, pos = new Float32Array(n * 3), scl = new Float32Array(n), col = new Uint8Array(n * 3);
+    const n = this.n, g = this.g;
+    let pos, scl, col;
+    if (g) { // recycled buffers (grown when needed), returned as views of exactly n cubes
+      if (g.pos.length < n * 3) { const m = Math.ceil(n * 1.25); g.pos = new Float32Array(m * 3); g.scl = new Float32Array(m); g.col = new Uint8Array(m * 3); }
+      pos = g.pos.subarray(0, n * 3); scl = g.scl.subarray(0, n); col = g.col.subarray(0, n * 3);
+    } else { pos = new Float32Array(n * 3); scl = new Float32Array(n); col = new Uint8Array(n * 3); }
     for (let i = 0; i < n; i++) { pos[i * 3] = this.p[i * 4]; pos[i * 3 + 1] = this.p[i * 4 + 1]; pos[i * 3 + 2] = this.p[i * 4 + 2]; scl[i] = this.p[i * 4 + 3] || this.size; }
     for (let i = 0; i < col.length; i++) col[i] = Math.max(0, Math.min(255, Math.round(this.c[i])));
     const out = { id: this.id, n, pos, scl, col, size: this.size };
@@ -115,10 +132,12 @@ function shellGeo(rv, k) {
   return g;
 }
 // The planet shell. Returns a layer plus a job that fills its colors (pf-vr.js runs the job in slices between frames).
+const shellCols = new Map();
+function shellCol(key, len) { let c = shellCols.get(key); if (!c) { if (shellCols.size > 8) shellCols.clear(); shellCols.set(key, (c = new Uint8Array(len))); } return c; }
 function planetShell(id, r, ctx, colorAt) {
   const { rv, k } = gridOf(r), sh = hollowShell(rv), n = sh.length / 3;
   const g = shellGeo(rv, k), { pos, scl, nrm, ll } = g;
-  const col = new Uint8Array(n * 3);
+  const col = REUSE ? shellCol(id + ":" + rv + ":" + n, n * 3) : new Uint8Array(n * 3);
   const run = (a = 0, b = n, out = col) => {
     for (let i = a; i < b; i++) {
       const nv = [nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2]];
@@ -202,8 +221,32 @@ export function skyStars() {
   });
   return (skyCache = out);
 }
-export function buildSky(f) {
+// The far nebula: Leo's 2D stippled clouds (pf-fx.js nebulaField, same seed and palette) wrapped around the sky as a faint
+// low-contrast purple band. Built once; it drifts with the slowest star layer.
+const NEB_COLORS = [PRE.electric_blue[2], PRE.violet[3], PRE.magenta[2], PRE.teal[2]].map(hex);
+let nebCache = null;
+function nebulaVoxels() {
+  if (nebCache) return nebCache;
+  const W = 220, Hh = 96, nf = nebulaField(W, Hh, 7), out = [];
+  for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) {
+    const k = y * W + x, a = nf.a[k];
+    if (a < 45) continue;
+    const i = (a - 45) / 210, n = h2(x, y);
+    if (i * 0.95 + 0.12 <= (dither(x, y, 0.5) ? 0.3 : 0.6) * 0.5 + n * 0.5) continue; // stippled, no grid
+    const hp = (nf.hue[k] / 255) * (NEB_COLORS.length - 1) * 0.999, hk = Math.floor(hp), col = NEB_COLORS[hk + (hp - hk > n ? 1 : 0)];
+    const az = (x / W) * TAU, el = (0.5 - y / Hh) * Math.PI * 0.85, ce = Math.cos(el);
+    out.push({ dir: [ce * Math.cos(az), Math.sin(el), ce * Math.sin(az)], c: mix(VOID, col, 0.1 + 0.2 * i), s: 0.5 + 0.35 * i });
+  }
+  return (nebCache = out);
+}
+export function buildSky(f, reuse = false) {
+  REUSE = reuse; seq = new Map();
+  try { return skyInner(f); } finally { REUSE = false; }
+}
+function skyInner(f) {
   const lay = new Layer("sky", 1, { frame: "sky" }), stars = skyStars();
+  const nAng = (driftOf(FX.layers[0].speed, f) / 320) * TAU * 0.25, nca = Math.cos(nAng), nsa = Math.sin(nAng);
+  for (const nb of nebulaVoxels()) lay.add((nb.dir[0] * nca - nb.dir[2] * nsa) * 33, nb.dir[1] * 33, (nb.dir[0] * nsa + nb.dir[2] * nca) * 33, nb.c, nb.s);
   const sizes = [0.07, 0.1, 0.15]; // meters at 30 m
   for (const s of stars) {
     const ang = (driftOf(s.speed, f) / 320) * TAU * 0.25, ca = Math.cos(ang), sa = Math.sin(ang); // stepped drift about the vertical axis
@@ -217,26 +260,36 @@ export function buildSky(f) {
 }
 
 // ---------- the host star (world frame, placed up and to the left by pf-vr.js) ----------
-export function buildHostStar(cls, f, eye = [0.6, -0.4, 0.7]) {
-  const tint = hex(STAR_CLASSES[cls].tint);
+export function buildHostStar(cls, f, eye = [0.6, -0.4, 0.7], reuse = false) {
+  REUSE = reuse; seq = new Map();
+  try { return hostStarInner(cls, f, eye); } finally { REUSE = false; }
+}
+function hostStarInner(cls, f, eye) {
+  const tint = hex(STAR_CLASSES[cls].tint), ramp = lockedRamp(cls); // Leo's corona ramp around the locked tint: warm gold and peach for G
   const disc = (PALETTE.star_radius_feel_px[cls] || 6), k = Math.max(1, disc / 8), dv = disc / k;
   const lay = new Layer("host", k, { frame: "host" });
   for (const [x, y, z] of chunk3(hollowShell(dv))) {
     const d = Math.hypot(x, y, z) || 1, nz = Math.abs((x * eye[0] + y * eye[1] + z * eye[2]) / d), rad = Math.sqrt(Math.max(0, 1 - nz * nz));
-    lay.add(x * k, y * k, z * k, rad < 0.55 ? WHITE : rad < 0.85 ? mix(tint, WHITE, 0.45) : tint);
+    lay.add(x * k, y * k, z * k, rad < 0.55 ? WHITE : rad < 0.85 ? ramp[4] : tint);
   }
-  // corona: a stepped dither shimmer between 1.5 and 2.7 disc radii
-  sparseShells(lay, [dv * 1.6, dv * 2.05], k, (n, d, x, y, z) => {
+  // corona: stepped dither shimmer in the ramp's warm shades (never mixed toward the void, so it stays gold, not grey)
+  sparseShells(lay, [dv * 1.5, dv * 1.85, dv * 2.2], k, (n, d, x, y, z) => {
     if (!outside(n, d, disc, eye, 0.1)) return null;
-    const v = (1 - (d - disc * 1.5) / (disc * 1.2)) * 0.32;
-    return v > 0 && ditherAt(x, y, z, v, f % 8) && dither(cy2(x, y, z), cx2(x, y, z), 0.7, f >> 1) ? mix(VOID, tint, d < disc * 1.8 ? 0.5 : 0.32) : null;
+    const t = (d - disc) / (disc * 1.3), v = (1 - t) * 0.55;
+    return v > 0 && ditherAt(x, y, z, v, f % 8) ? (t < 0.45 ? ramp[3] : t < 0.75 ? ramp[2] : ramp[1]) : null;
   });
+  // four diffraction spikes facing the student, crisp and tapering
+  const [u, v] = basis(eye), L = disc * 3.4;
+  for (const d of [u, v, mul(u, -1), mul(v, -1)]) for (let i = disc * 1.1; i < L; i += 1) {
+    const t = (i - disc) / (L - disc), c = t < 0.3 ? WHITE : t < 0.65 ? ramp[3] : ramp[2];
+    lay.add(d[0] * i, d[1] * i, d[2] * i, c, k * Math.max(0.4, 1 - t * 0.7));
+  }
   return lay.cap(VOX.caps.host).done();
 }
 function* chunk3(a) { for (let i = 0; i < a.length; i += 3) yield [a[i], a[i + 1], a[i + 2]]; }
 
 // ---------- the object at the center: every class builds its own cubes ----------
-const objRadius = (kind, r) => ({ "brown-dwarf": 30, "white-dwarf": 5, "neutron-star": 6, "black-hole": 16, fluff: r * 1.5, unstable: r * 0.8, "too-compressed": r * 0.6 }[kind] || r);
+const objRadius = (kind, r) => ({ "brown-dwarf": 30, "white-dwarf": 6, "neutron-star": 3.5, "black-hole": 16, fluff: r * 1.5, unstable: r * 0.8, "too-compressed": r * 0.6 }[kind] || r);
 export const starRadius = (R) => Math.round(Math.max(12, Math.min(52, 24 + 9 * Math.log10(R / 6.957e8))));
 export function bodyRadius(view) {
   const kind = view.scene.object;
@@ -247,6 +300,10 @@ export function bodyRadius(view) {
 // view: the page's view() (pf-ui.js): { phys, d, env, style, palette, scene, ownTint, animate, transition, clean }
 // ctx: { L, eye, textures, deferShell }. Returns { layers, total, kind, r, R } (R = outer size of the object in px).
 export function buildVoxels(view, frame = 0, ctx0 = {}) {
+  REUSE = !!ctx0.reuse; seq = new Map();
+  try { return buildVoxelsInner(view, frame, ctx0); } finally { REUSE = false; }
+}
+function buildVoxelsInner(view, frame, ctx0) {
   const ctx = { L: norm(ctx0.L || [-0.72, 0.5, 0.48]), eye: norm(ctx0.eye || [0, 0, 1]), textures: ctx0.textures || {}, deferShell: !!ctx0.deferShell };
   const f = view.animate ? frame : 0;
   const kind = view.scene.object, pal = view.palette, style = view.style, env = view.env || null;
@@ -304,8 +361,9 @@ function planetBody(B, kind, r) {
       const halo = new Layer("halo", k);
       sparseShells(halo, radii, k, (n, d, x, y, z) => {
         if (!outside(n, d, r, ctx.eye)) return null;
-        const side = 0.45 + 0.55 * clamp01(dot3(n, ctx.L) + 0.4);
-        return ditherAt(x, y, z, (1 - (d - r - 1) / hw) * side * 0.9, f & 7) && (((cx2(x, y, z) >> 1) + (cy2(x, y, z) >> 1) + f) & 3) !== 0 ? glowC : null;
+        const t = clamp01((d - r - 1) / hw), side = Math.pow(clamp01(dot3(n, ctx.L) * 0.8 + 0.25), 1.6); // lit limb first, nothing on the night side
+        const keep = ((cx2(x, y, z) >> 1) + (cy2(x, y, z) >> 1) + f) & 3; // 1 of 4 voxels, shimmering
+        return keep === 0 && ditherAt(x, y, z, (1 - t) * side * 0.85, f & 7) ? (t < 0.5 ? glowC : mix(glowC, VOID, 0.45)) : null;
       });
       layers.push(halo.cap(VOX.caps.halo).done());
     }
@@ -492,17 +550,14 @@ function plasmaStar(B, r, tint, giant, f0) {
 }
 
 function whiteDwarf(B) {
-  const { layers, ctx, f } = B, blue = hex("#BBCCFF"), sr = 5, lay = new Layer("body", 1);
-  solidBall(lay, 0, 0, 0, sr, (x, y, z, d) => (d > sr - 1 ? (Math.abs(dot3(norm([x, y, z]), ctx.eye)) < 0.5 ? blue : WHITE) : null));
-  sparseShells(lay, [sr * 1.6, sr * 2.2, sr * 2.9], 1, (n, d, x, y, z) => (ditherAt(x, y, z, (1 - (d - sr) / (sr * 2.4)) * 0.8, f & 7) ? mix(VOID, blue, 0.7) : null));
-  const L = 34 + (f % 4 === 1 ? 6 : f % 4 === 3 ? -3 : 0), sp = new Layer("spikes", 1), [u, v] = basis(ctx.eye);
-  const at = (a, b, i) => [a[0] * i + b[0], a[1] * i + b[1], a[2] * i + b[2]];
-  for (let i = sr; i < L; i++) {
-    const c = i < L * 0.5 ? WHITE : mix(blue, VOID, (i - L * 0.5) / (L * 0.5));
-    for (const d of [u, v, mul(u, -1), mul(v, -1)]) sp.add(...at(d, [0, 0, 0], i), c);
+  const { layers, ctx, f } = B, ice = hex("#DDEBFF"), sr = 6, lay = new Layer("body", 1);
+  // a blazing ice-white core; no halo (a real white dwarf has none), only the camera's own diffraction cross
+  solidBall(lay, 0, 0, 0, sr, (x, y, z, d) => (d > sr - 1 ? (Math.abs(dot3(norm([x, y, z]), ctx.eye)) < 0.3 ? ice : WHITE) : null));
+  const L = 38 + (f % 4 === 1 ? 6 : f % 4 === 3 ? -3 : 0), sp = new Layer("spikes", 1), [u, v] = basis(ctx.eye);
+  for (let i = sr + 1; i < L; i++) {
+    const t = (i - sr) / (L - sr), c = t < 0.45 ? WHITE : mix(WHITE, ice, (t - 0.45) / 0.55);
+    for (const d of [u, v, mul(u, -1), mul(v, -1)]) sp.add(d[0] * i, d[1] * i, d[2] * i, c, Math.max(0.4, 1 - t * 0.6));
   }
-  const d1 = norm([u[0] + v[0], u[1] + v[1], u[2] + v[2]]), d2 = norm([u[0] - v[0], u[1] - v[1], u[2] - v[2]]);
-  for (let i = sr; i < L * 0.45; i += 2) { const c = mix(blue, VOID, i / (L * 0.45)); for (const d of [d1, d2, mul(d1, -1), mul(d2, -1)]) sp.add(...at(d, [0, 0, 0], i), c); }
   layers.push(lay.done(), sp.done());
 }
 
@@ -512,7 +567,7 @@ export function pulsarAxis(f) { const tilt = 0.6, phi = (f % 12) * (Math.PI / 6)
 function neutronStar(B) {
   const { layers, f } = B, m = pulsarAxis(f), [e1, e2] = basis(m);
   const body = new Layer("body", 1);
-  solidBall(body, 0, 0, 0, 6, (x, y, z, d) => (d > 4.6 ? ((x + y + z + f) & 3 ? WHITE : CYAN) : null));
+  solidBall(body, 0, 0, 0, 3.5, (x, y, z, d) => (d > 1.8 ? ((x + y + z + f) & 3 ? WHITE : CYAN) : null)); // 7 cubes across: smaller than the Earth-sized white dwarf
   const field = new Layer("field", 1);
   for (const s of [14, 22, 32]) for (let az = 0; az < 4; az++) {
     const ca = Math.cos(az * Math.PI / 2 + 0.4), sa = Math.sin(az * Math.PI / 2 + 0.4);
@@ -524,7 +579,7 @@ function neutronStar(B) {
     }
   }
   const beam = new Layer("beam", 1);
-  for (const sg of [1, -1]) for (let i = 4; i < 70; i++) {
+  for (const sg of [1, -1]) for (let i = 3; i < 70; i++) {
     const w = Math.max(0.6, i * 0.07), v = (1 - i / 70) * 0.95;
     for (let a = -w; a <= w; a += 1) for (let b = -w; b <= w; b += 1) {
       const j = Math.hypot(a, b); if (j > w) continue;
@@ -537,18 +592,25 @@ function neutronStar(B) {
 
 // Black hole: a true black ball (the shadow), a photon ring around it, and dust on Kepler orbits in a tipped disk.
 const dust = Array.from({ length: 46 }, (_, i) => ({ a: 24 + 46 * h2(i, 3), th: h2(i, 5) * TAU, big: i % 6 === 0, dop: i % 9 === 0 }));
-const disk = (() => { const r = rng(777); return Array.from({ length: 1400 }, () => ({ a: 20 + 50 * Math.pow(r(), 0.8), th: r() * TAU, y: (r() - 0.5) * 2 })); })();
+const disk = (() => { const r = rng(777); return Array.from({ length: 2800 }, () => ({ a: 20 + 50 * Math.pow(r(), 1.25), th: r() * TAU, y: (r() - 0.5) * 2 })); })();
 function blackHole(B) {
   const { layers, ctx, f } = B, sh = 16, lay = new Layer("body", 1);
   for (const [x, y, z] of chunk3(hollowShell(sh))) lay.add(x, y, z, [0, 0, 0]);
-  const pr = new Layer("photon", 1), [u, v] = basis(ctx.eye), ph = hex(BHA.photon_ring);
-  const n = Math.round(TAU * (sh + 1.2));
-  for (let i = 0; i < n; i++) { const a = (i / n) * TAU, rr = sh + 1.2; pr.add(u[0] * Math.cos(a) * rr + v[0] * Math.sin(a) * rr + ctx.eye[0] * 2, u[1] * Math.cos(a) * rr + v[1] * Math.sin(a) * rr + ctx.eye[1] * 2, u[2] * Math.cos(a) * rr + v[2] * Math.sin(a) * rr + ctx.eye[2] * 2, ph); }
+  // photon ring: three voxels deep, warm white at the lip falling to amber outward, and a little depth along the line of sight
+  const pr = new Layer("photon", 1), [u, v] = basis(ctx.eye), ph = hex(BHA.photon_ring), ringC = [ph, mix(ph, BH[5], 0.55), BH[4]];
+  for (let t = 0; t < 3; t++) {
+    const rr = sh + 1 + t, n = Math.round(TAU * rr);
+    for (let dz = t === 2 ? 0 : -1; dz <= (t === 2 ? 0 : 1); dz++) for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU, cu = Math.cos(a) * rr, sv = Math.sin(a) * rr, e = 2 + dz;
+      pr.add(u[0] * cu + v[0] * sv + ctx.eye[0] * e, u[1] * cu + v[1] * sv + ctx.eye[1] * e, u[2] * cu + v[2] * sv + ctx.eye[2] * e, ringC[t]);
+    }
+  }
   const tilt = -0.2, toW = ringFrame({ tilt: 0.27, rot: tilt }), dl = new Layer("disk", 1);
   for (const p of disk) { // the faint accretion disk: inner dust turns faster (Kepler)
     const th = p.th + f * (0.13 / Math.pow(p.a / 30, 1.5)), q = toW(p.a * Math.cos(th), p.y, p.a * Math.sin(th));
     const kk = BH[Math.max(0, Math.min(7, 7 - Math.floor(((p.a - 20) / 50) * 8)))];
-    if (dither(Math.round(p.a), Math.round(th * 8), 0.55)) dl.add(q[0], q[1], q[2], mix(VOID, kk, 0.85));
+    const inner = p.a < 42; // the hot inner disk is denser and brighter
+    if (dither(Math.round(p.a), Math.round(th * 8), inner ? 0.9 : 0.62)) dl.add(q[0], q[1], q[2], mix(VOID, kk, inner ? 1 : 0.9), inner ? 1.15 : 1);
   }
   for (const p of dust) { // the bright clumps, as in the 2D picture
     const th = p.th + f * (0.13 / Math.pow(p.a / 30, 1.5)), q = toW(p.a * Math.cos(th), 0, p.a * Math.sin(th));

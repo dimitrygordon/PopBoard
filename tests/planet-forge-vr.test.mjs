@@ -174,7 +174,7 @@ test("keypad: scientific notation feeds parseNumber, and APPLY uses the desktop 
   S = Pn.commitField(S0, "R", "6.371e6");
   assert.ok(S);
   const h = Pn.commitField(S0, "h", "4e5");
-  assert.ok(h.phys.altitudeOn && h.phys.h === 4e5);
+  assert.equal(h.phys.h, 4e5); assert.equal(h.phys.altitudeOn, S0.phys.altitudeOn, "h KEYS acts like the desktop h box: it does not switch altitude on");
   assert.equal(Pn.commitField(S0, "M", "abc"), null, "bad input is refused, not guessed");
   const t = Pn.commitField(S0, "target", "15");
   assert.equal(t.challenge.target, 15);
@@ -244,7 +244,7 @@ test("Quest conventions in pf-vr.js and the gated Enter VR button", () => {
   assert.match(ui, /isSessionSupported\("immersive-vr"\)/);
   assert.match(ui, /vrBtn\.hidden = !\(xrOk \|\| xrSim\)/);
   assert.match(html, /<button id="vrBtn"[^>]* hidden/);
-  assert.match(html, /pf-ui\.js\?v=20261212a/);
+  assert.match(html, /pf-ui\.js\?v=20261212b/);
   assert.match(html, /planet-forge\.css\?v=20261212a/);
   // one copy of the shared modules: every import of an unchanged module uses the same version string
   const all = ["pf-ui.js", "pf-vr.js", "pf-voxel.js", "pf-vrpanel.js", "pf-render.js", "pf-sample.js"].map(src).join("\n");
@@ -260,4 +260,211 @@ test("VR drives the same state: no physics in the VR files", () => {
   }
   assert.match(src("pf-vr.js"), /api\.apply\(/);
   assert.match(src("pf-ui.js"), /!vrOn\) \{ frame\+\+; draw\(\)/, "2D scene pauses while VR is up");
+});
+
+// ============ Round 2 ============
+const vrSrc = src("pf-vr.js"), voxSrc = src("pf-voxel.js"), uiSrc = src("pf-ui.js");
+const bodyOf = (id, S, f = 3, extra = {}) => V.buildVoxels(viewOf(M, S), f, { eye: [0, 0, 1], ...extra }).layers.find((l) => l.id === id);
+const maxR = (l) => { let m = 0; for (let i = 0; i < l.n; i++) m = Math.max(m, Math.hypot(l.pos[i * 3], l.pos[i * 3 + 1], l.pos[i * 3 + 2]) + l.scl[i] / 2); return m; };
+const stateOf = (id) => CASES.find((c) => c[0] === id)[1];
+const lum = (c) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
+const colAt = (l, i) => [l.col[i * 3], l.col[i * 3 + 1], l.col[i * 3 + 2]];
+const fakeMeasure = (perChar) => (t) => t.length * perChar;
+
+test("R2 #1 neutron star is smaller than the Earth-sized white dwarf, in 3D and in 2D", () => {
+  const ns = bodyOf("body", stateOf("neutron")), wd = bodyOf("body", stateOf("sirius-b"));
+  assert.ok(maxR(ns) >= 3 && maxR(ns) <= 4.2, "neutron star radius " + maxR(ns));
+  assert.ok(maxR(ns) < maxR(wd), "neutron star " + maxR(ns) + " < white dwarf " + maxR(wd));
+  const rd = src("pf-render.js");
+  assert.match(rd, /"white-dwarf": 5 \* ks, "neutron-star": 3\.5 \* ks/);
+});
+
+test("R2 #2 stars and remnants get no host star and a fixed light; planets keep theirs", () => {
+  for (const id of ["neutron", "sirius-b", "sun"]) assert.equal(E.environment(stateOf(id).phys, stateOf(id).style).kind, "NONPLANET", id);
+  assert.match(vrSrc, /const nonplanet = !!view\.env && view\.env\.kind === "NONPLANET"/);
+  assert.match(vrSrc, /if \(nonplanet\) pools\.host\.keep\(NONE\)/);
+  assert.match(vrSrc, /const k = nonplanet \? 1 :/, "light direction fixed for non-planets");
+  assert.match(vrSrc, /else pools\.host\.upload\(buildHostStar/);
+});
+
+test("R2 #3 white dwarf: no halo, a bright ice-white core, only four minimal spikes", () => {
+  const b = V.buildVoxels(viewOf(M, stateOf("sirius-b")), 3, { eye: [0, 0, 1] });
+  assert.deepEqual(b.layers.map((l) => l.id).sort(), ["body", "spikes"], "no halo layer");
+  const body = b.layers.find((l) => l.id === "body"), sp = b.layers.find((l) => l.id === "spikes");
+  assert.ok(maxR(body) > 5.5, "core enlarged");
+  let white = 0; for (let i = 0; i < body.n; i++) if (lum(colAt(body, i)) > 235) white++;
+  assert.ok(white / body.n > 0.5, "blazing core");
+  for (let i = 0; i < sp.n; i++) assert.ok(lum(colAt(sp, i)) > 170, "spikes never fade to a dark muddy grey");
+  const dirs = new Set(); for (let i = 0; i < sp.n; i++) { const x = sp.pos[i * 3], y = sp.pos[i * 3 + 1], d = Math.hypot(x, y, sp.pos[i * 3 + 2]); dirs.add(Math.round(x / d) + "," + Math.round(y / d)); }
+  assert.ok(sp.n < 400, "minimal spikes");
+  assert.ok(dirs.size <= 4, "four points: " + [...dirs]);
+});
+
+test("R2 #4 host star corona is warm (Leo's gold and peach ramp), with four crisp spikes", async () => {
+  const h = V.buildHostStar("G", 2, [0, 0, 1]);
+  let warm = 0; for (let i = 0; i < h.n; i++) { const [r, g, b] = colAt(h, i); if (r >= g && g >= b) warm++; assert.ok(r >= 60, "no void-darkened grey: " + [r, g, b]); }
+  assert.equal(warm, h.n, "every host voxel is warm");
+  const disc = (await import("../public/planet-forge/pf-palette.js")).PALETTE.star_radius_feel_px.G; let far = 0;
+  for (let i = 0; i < h.n; i++) if (Math.hypot(h.pos[i * 3], h.pos[i * 3 + 1], h.pos[i * 3 + 2]) > disc * 2.6) far++;
+  assert.ok(far > 8, "diffraction spikes reach out past the corona: " + far);
+  assert.doesNotMatch(src("pf-voxel.js").slice(src("pf-voxel.js").indexOf("function hostStarInner"), src("pf-voxel.js").indexOf("function* chunk3")), /mix\(VOID/, "corona never mixes toward the void");
+});
+
+test("R2 #5 atmosphere halo is sparse and sits on the lit limb", () => {
+  const earth = Mo.setStyle(Mo.setPhys(Mo.createState(), { M: ME, R: RE }), { rings: "none", moons: 0 });
+  const L = [-0.72, 0.5, 0.48], n = Math.hypot(...L), halo = V.buildVoxels(viewOf(M, earth), 0, { eye: [0, 0, 1], L }).layers.find((l) => l.id === "halo");
+  const shell = V.buildVoxels(viewOf(M, earth), 0, { eye: [0, 0, 1], L }).layers.find((l) => l.id === "shell");
+  assert.ok(halo.n < shell.n * 0.3, "halo " + halo.n + " vs shell " + shell.n);
+  let lit = 0, dark = 0; for (let i = 0; i < halo.n; i++) { const d = (halo.pos[i * 3] * L[0] + halo.pos[i * 3 + 1] * L[1] + halo.pos[i * 3 + 2] * L[2]) / n; d > 0 ? lit++ : dark++; }
+  assert.ok(lit > dark * 2, "lit " + lit + " dark " + dark);
+});
+
+test("R2 #6 console sits well right of the planet, outside the widest ring, moon track and black hole disk", () => {
+  const m = /const PANEL_POS = new THREE\.Vector3\(([\d.-]+), ([\d.-]+), ([\d.-]+)\)/.exec(vrSrc), pl = /const PLANET_POS = new THREE\.Vector3\(([\d.-]+), ([\d.-]+), ([\d.-]+)\)/.exec(vrSrc);
+  const [px, , pz] = m.slice(1).map(Number), [cx, , cz] = pl.slice(1).map(Number);
+  const left = px - 0.28, ang = (x, z) => Math.atan2(x, -z) * 180 / Math.PI; // PANEL_W / 2; angles seen from the viewer at the origin
+  const widest = Math.max(...CASES.map(([, S]) => { const v = viewOf(M, S), b = V.buildVoxels(v, 0, {}); return b.layers.filter((l) => l.n && !l.overlay).reduce((a, l) => Math.max(a, maxR(l)), 0); }).filter((r) => r < 140));
+  assert.ok(ang(left, pz) > ang(cx + widest * V.VOX.size, cz) + 5, "panel edge " + ang(left, pz).toFixed(1) + " deg vs widest object edge " + ang(cx + widest * V.VOX.size, cz).toFixed(1) + " deg");
+  assert.ok(pz > cz, "console is nearer the viewer than the planet");
+});
+
+test("R2 #7 wrap measures real text width; g sits on its own line; no truncation on the card; sci notation never splits", () => {
+  Pn.setMeasure(fakeMeasure(20));
+  try {
+    for (const l of Pn.wrap("Check each step: units in kg and m, r squared, and G = 6.67 x 10^-11. Then try again with care.", 992)) assert.ok(l.length * 20 <= 992 - 16, l);
+    const joined = Pn.wrap("g = 1.29 x 10^12 m/s2 on a very dense little object indeed yes", 400);
+    assert.ok(joined.some((l) => l.includes("1.29 x 10^12")), "the number stays whole: " + joined.join("|"));
+    const bh = Mo.shrinkToBlackHole(Mo.setPhys(Mo.createState(), { M: 2e30 })), ns = stateOf("neutron");
+    for (const S of [Mo.createState(), ns, bh]) {
+      const info = Pn.layout(S, Pn.createUI()).find((i) => i.id === "info");
+      assert.match(info.lines[0], /^CLASS \[/);
+      assert.ok(info.lines.length >= 2 && /^(g = |No surface g)/.test(info.lines[1]), "g on its own second line: " + info.lines.join(" | "));
+    }
+    const card = Pn.layout(Mo.setStyle(Mo.createState(), { name: "A Very Long World Name" }), { ...Pn.createUI("card") });
+    const sum = card.find((i) => i.id === "cardSum").lines.join(" ");
+    assert.ok(!sum.includes("\u2026"), "no ellipsis"); assert.match(sum, /ROCKY PLANET|MOST LIKE/);
+    assert.ok(!/\.slice\(0, 34\)/.test(src("pf-vrpanel.js").replace(/kpDisp[^\n]*/g, "")), "no 34-char truncation left");
+    const sunCard = Pn.layout(stateOf("sun"), Pn.createUI("card")).find((i) => i.id === "cardSum").lines.join(" ");
+    assert.ok(sunCard.toUpperCase().includes("STAR"), sunCard);
+  } finally { Pn.setMeasure(null); }
+});
+
+test("R2 #8 black hole: a three-deep warm photon ring, a denser hotter inner disk, still no jets", () => {
+  const b = V.buildVoxels(viewOf(M, stateOf("shrunk")), 3, { eye: [0, 0, 1] });
+  const pr = b.layers.find((l) => l.id === "photon"), dk = b.layers.find((l) => l.id === "disk");
+  const radii = new Set(); for (let i = 0; i < pr.n; i++) radii.add(Math.round(Math.hypot(pr.pos[i * 3], pr.pos[i * 3 + 1])));
+  assert.ok(radii.size >= 3, "radial depth " + [...radii]);
+  const cols = new Set(); for (let i = 0; i < pr.n; i++) cols.add(colAt(pr, i).join(","));
+  assert.ok(cols.size >= 3, "white to amber falloff");
+  for (let i = 0; i < pr.n; i++) { const [r, g, bl] = colAt(pr, i); assert.ok(r >= g && g >= bl, "warm"); }
+  assert.ok(dk.n > 1600, "disk density " + dk.n);
+  assert.ok(!b.layers.some((l) => /jet/i.test(l.id)), "no polar jets");
+});
+
+test("R2 #9 the far sky has a faint purple stippled nebula", () => {
+  const sky = V.buildSky(3);
+  let neb = 0, bright = 0;
+  for (let i = 0; i < sky.n; i++) { const [r, g, b] = colAt(sky, i), big = sky.scl[i] >= 0.4; if (big) { neb++; assert.ok(b >= g && lum([r, g, b]) < 110, "low contrast"); if (r > g) bright++; } }
+  assert.ok(neb > 300, "nebula voxels " + neb);
+  assert.ok(bright / neb > 0.3, "purple tinted");
+  assert.ok(sky.n <= V.VOX.caps.sky);
+});
+
+test("R2 #10 preview URL aliases and settled captures", () => {
+  assert.equal(Pn.normTab("data"), "telemetry"); assert.equal(Pn.normTab("target"), "challenge"); assert.equal(Pn.normTab("Style"), "style");
+  assert.equal(Pn.normTab("nonsense"), "physics"); assert.equal(Pn.createUI("data").tab, "telemetry");
+  assert.doesNotThrow(() => Pn.layout(Mo.createState(), { ...Pn.createUI(), tab: "bogus" }));
+  for (const k of ["pulsar", "whitedwarf", "blackhole"]) assert.match(vrSrc, new RegExp(k + ":"));
+  assert.match(vrSrc, /if \(frozen != null && view\.transition\) view = \{ \.\.\.view, transition: null \}/);
+});
+
+// ---------- 2TUR P1 and P2 ----------
+test("P1: the hand-calc hint keeps its G constant (4 lines), and a failing build lists every broken rule", () => {
+  let S = Mo.submitHand({ ...Mo.createState(), mode: "target", challenge: { ...Mo.createState().challenge, check: true } }, 123);
+  const items = Pn.layout(S, Pn.createUI("challenge")), res = items.find((i) => i.id === "handRes");
+  assert.ok(res.lines.length <= 4 && res.lines.join(" ").includes("6.67 x 10^-11"), res.lines.join(" | "));
+  const sun = { ...stateOf("sun"), mode: "target", challenge: { ...Mo.createState().challenge, constraints: ["no-star", "denser-than-water", "rocky"], goals: null, check: false } };
+  const line = Pn.statusLine(sun);
+  for (const t of ["star or remnant", "rocky"]) assert.ok(line.includes(t), t + " in: " + line);
+  const sub = Pn.layout(sun, { ...Pn.createUI("challenge"), sub: "status" }).find((i) => i.id === "stAll");
+  assert.ok(sub.lines.join(" ").includes("not a rocky world"), "the full list is one tap away");
+});
+
+test("P1: moons +/- on a non-planet explain why (not a generic line), and the AIR page says so too", () => {
+  const items = Pn.layout(stateOf("neutron"), { ...Pn.createUI("style"), stylePage: "air" });
+  for (const id of ["moons:-1", "moons:+1"]) { const it = items.find((i) => i.id === id); assert.ok(it.disabled && it.why && !/most|left to remove/i.test(it.why), id + ": " + it.why); }
+  assert.ok(items.find((i) => i.id === "airWhy").lines.join(" ").length > 10);
+});
+
+test("P1: a new world never finishes the old body's colors; sync builds are sliced", () => {
+  assert.match(vrSrc, /if \(sync\) job = null;/);
+  assert.match(vrSrc, /if \(!hasJob\) job = null;/);
+  assert.doesNotMatch(vrSrc, /runJob\(Infinity\)/, "no unbounded job in one frame");
+  assert.match(vrSrc, /runJob\(SLICE_SYNC_MS\)/);
+});
+
+test("P1: builds can recycle their buffers (no per-step allocation) and stay correct", () => {
+  const S = stateOf("earth"), a = V.buildVoxels(viewOf(M, S), 1, { reuse: true }), sa = a.layers.find((l) => l.id === "rings") || a.layers[0];
+  const bufA = sa.pos.buffer, copyA = Array.from(sa.col.slice(0, 30));
+  const b = V.buildVoxels(viewOf(M, S), 1, { reuse: true }), sb = b.layers.find((l) => l.id === sa.id);
+  assert.equal(sb.pos.buffer, bufA, "same typed buffer");
+  assert.deepEqual(Array.from(sb.col.slice(0, 30)), copyA, "same colors");
+  const c = V.buildVoxels(viewOf(M, S), 1, {}), d = V.buildVoxels(viewOf(M, S), 1, {});
+  assert.notEqual(c.layers.find((l) => l.id === "halo").pos.buffer, d.layers.find((l) => l.id === "halo").pos.buffer, "default builds stay independent");
+  assert.deepEqual(Array.from(c.layers.find((l) => l.id === sa.id).col), Array.from(sb.col.slice(0, sb.n * 3)), "reuse changes no voxel");
+});
+
+test("P2: keypad blocks a dot in the exponent, says 'must be positive', and shows the tail of long input", () => {
+  const type = (keys) => keys.reduce((b, k) => Pn.keypadPress(b, k), "");
+  assert.equal(type(["5", "e", "."]), "5e"); assert.equal(type(["5", "x10^", "."]), "5x10^");
+  const S = Mo.createState(), ui = { ...Pn.createUI(), sub: "keypad", kp: { field: "M", buf: "-5" } };
+  const r = Pn.act(S, ui, Pn.layout(S, ui).find((i) => i.id === "kp:apply"));
+  assert.match(r.ui.msg, /positive/i); assert.equal(r.S, S);
+  Pn.setMeasure(fakeMeasure(30));
+  try {
+    const long = { ...Pn.createUI(), sub: "keypad", kp: { field: "M", buf: "123456789012345678901234x10^-12" } };
+    const disp = Pn.layout(S, long).find((i) => i.id === "kpDisp").lines[0];
+    assert.ok(disp.startsWith("\u2026") && disp.endsWith("^-12_"), "tail shown: " + disp);
+  } finally { Pn.setMeasure(null); }
+});
+
+test("P2: keyboard keeps mixed case; x10 and + disable at the slider ends", () => {
+  const S0 = Mo.setStyle(Mo.createState(), { name: "Kepler Nine" });
+  let r = Pn.act(S0, Pn.createUI("card"), { act: { t: "keyboard", field: "name" } });
+  assert.equal(r.ui.kb.buf, "Kepler Nine");
+  const kb = Pn.layout(S0, r.ui);
+  assert.ok(kb.some((i) => i.id === "kb:A" && i.label === "A"));
+  r = Pn.act(S0, r.ui, kb.find((i) => i.id === "kb:shift"));
+  assert.ok(Pn.layout(S0, r.ui).some((i) => i.id === "kb:A" && i.label === "a"));
+  r = Pn.act(S0, r.ui, Pn.layout(S0, r.ui).find((i) => i.id === "kb:S"));
+  r = Pn.act(S0, r.ui, Pn.layout(S0, r.ui).find((i) => i.id === "kb:done"));
+  assert.equal(r.S.style.name, Mo.setStyle(S0, { name: "Kepler Nines" }).style.name);
+  const max = Mo.setPhys(Mo.createState(), { M: C.RANGES.M.max });
+  const phys = Pn.layout(max, Pn.createUI());
+  assert.ok(phys.find((i) => i.id === "M:+10").disabled && phys.find((i) => i.id === "M:+1").disabled);
+  assert.ok(!phys.find((i) => i.id === "M:-10").disabled);
+});
+
+test("P2: Quest safety in pf-vr.js and pf-ui.js", () => {
+  assert.doesNotMatch(vrSrc, /depthTest: false, depthWrite: false \}\)\); \/\/ the console/, "console is depth tested");
+  assert.match(vrSrc, /function setHover\(id\)[^\n]*lastPaint = 0/, "hover bypasses the repaint throttle");
+  assert.match(vrSrc, /rotateOnWorldAxis\(new THREE\.Vector3\(1, 0, 0\)\.applyQuaternion\(camera\.quaternion\)/, "pitch about the viewer's right axis");
+  assert.match(vrSrc, /try \{[\s\S]*?await renderer\.xr\.setSession\(session\);[\s\S]*?\} catch \(err\) \{[\s\S]*?session\.end\(\)/, "a failed setSession ends the session");
+  assert.match(vrSrc, /setup\(\); rig\(\); resetPanel\(\);/, "panel aim reset on entry");
+  assert.match(vrSrc, /overG = new THREE\.Group\(\)/); assert.match(vrSrc, /lay\.overlay \? pools\.over : pools\.body/, "R and h labels do not turn with the planet");
+  assert.match(uiSrc, /if \(vrCtl\) goVR\(vrCtl\)/, "click calls requestSession without an await when preloaded");
+});
+
+// ---------- 2LEO addendum: a calmer console ----------
+test("console is calm: one class line and one g line, big telemetry numbers, short takeaway, air between rows", () => {
+  const S = Mo.createState(), items = Pn.layout(S, Pn.createUI());
+  assert.ok(!items.some((i) => i.id === "cls"), "no BUILT line repeating the class");
+  assert.ok(Pn.PANEL.PITCH - Pn.PANEL.HIT >= 16, "row gap");
+  const pages = Pn.telemetryPages(S);
+  assert.equal(pages.length, 3);
+  const hero = pages[0];
+  assert.ok(hero[0][2] >= 72 && /^g = /.test(hero[0][0]), "g is the big number");
+  assert.ok(hero.length <= 5, "five lines at most");
+  assert.ok(hero[hero.length - 1][0].split(/\s+/).length <= 7, "takeaway is 7 words or fewer: " + hero[hero.length - 1][0]);
+  for (const [, S2] of CASES) for (const pg of Pn.telemetryPages(S2)) for (const [t] of pg) assert.ok(t.length <= 64, "short lines: " + t);
 });
