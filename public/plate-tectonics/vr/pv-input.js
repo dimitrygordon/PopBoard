@@ -4,6 +4,8 @@ import { MAX_RATE, MAX_TIME, FIT_TOLERANCE } from "../pt-model.js";
 import { dragToRate, DRAG_PER, rubberBand, snapRate } from "./pv-core.js";
 export { Hysteresis, PokeTracker, wantsGrab, PINCH_ON, PINCH_OFF, FIST_ON, FIST_OFF, rayPlaneHit, fingerCurl } from "../../moving-front-tank/mft-vr.js";
 
+/** Only controllers and the preview mouse use the far ray. A hand has none (its ray is hidden), so it never selects or hovers at range. */
+export const farRayOk = (src) => !(src && src.handInput);
 export const PLATE_W = 1.2;                 // diorama width, meters
 export const PER_M = PLATE_W * DRAG_PER;    // 0.042 m of hand travel per cm/yr, the desktop mapping scaled to the diorama
 export const GRAB_R = 0.12;                 // how close a grip must be to the right plate or its handle bar

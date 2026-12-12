@@ -92,7 +92,7 @@ test("Quest conventions in pv-vr.js: rig before setSession, fresh rays, foveatio
   assert.match(enter, /addEventListener\("end", ended, \{ once: true \}\)/);
   const fresh = vr.slice(vr.indexOf("function freshRay"), vr.indexOf("function hitConsoleRay"));
   assert.match(fresh, /s\.c\.updateMatrixWorld\(true\)/); assert.match(fresh, /consoleMesh\.updateMatrixWorld\(true\)/);
-  assert.match(vr, /onSelectStart: \(i\) => select\(i, freshRay\(i\)\)/);
+  assert.match(vr, /onSelectStart: \(i\) => \{ farSelect\(input\.ctrl\[i\], i, freshRay\(i\)\); \}/);
   const end = vr.slice(vr.indexOf("function ended()"), vr.indexOf("// ---------- immersive VR"));
   assert.match(end, /setAnimationLoop\(null\)/); assert.match(end, /release\(i\)/); assert.match(end, /shareHash\(\)/); assert.match(end, /api\.setActive\(false\)/);
   assert.match(vr, /import \* as THREE from "\.\.\/\.\.\/vendor\/three\/three\.module\.min\.js"/);
@@ -114,7 +114,66 @@ test("page wiring: gated #vrBtn, VR code loads only on demand, study card flagge
   assert.doesNotMatch(ui, /^import[^\n]*(three|pv-vr)/m);
   assert.match(ui, /isSessionSupported\("immersive-vr"\)/); assert.match(ui, /\$\("vrBtn"\)\.hidden = !\(ok \|\| xrSim\)/);
   const click = ui.slice(ui.indexOf('$("vrBtn").addEventListener'), ui.indexOf("(async () => {", ui.indexOf('$("vrBtn").addEventListener')));
-  assert.ok(click.indexOf("requestSession") < click.indexOf("loadVR()).enterVR"), "requestSession is the first await in the click");
+  assert.ok(click.indexOf("requestSession") < click.indexOf("vr = await loadVR()"), "requestSession is the first await in the click");
   assert.match(ui, /The headset did not open\. The screen version still works\./);
   assert.match(pub("study.html").split('id: "plate-tectonics"')[1].split("icon:")[0], /vr: true/);
+});
+
+// ---------- Turing P1-1: a failed XR start recovers cleanly ----------
+test("P1-1: failed XR start ends the session, stops the loop, resets the caches, and a second tap while opening is ignored", () => {
+  const ui = pub("plate-tectonics/pt-ui.js"), vr = pub("plate-tectonics/vr/pv-vr.js");
+  const click = ui.slice(ui.indexOf('$("vrBtn").addEventListener'), ui.indexOf("(async () => {", ui.indexOf('$("vrBtn").addEventListener')));
+  assert.match(click, /vr = await loadVR\(\); await vr\.enterVR\(session\)/, "enterVR is awaited, so its rejection reaches the catch");
+  assert.match(click, /if \(opening\) return;/); assert.match(click, /finally \{ opening = false; \}/);
+  assert.match(click, /if \(!vr\) \{ try \{ await session\.end\(\)/, "a failed load closes the session; enterVR closes its own");
+  assert.match(click, /toast\(VR_FAIL\)/);
+  assert.match(ui, /\.catch\(\(err\) => \{ vrLoad = null; throw err; \}\)/, "a rejected load is never cached");
+  assert.match(ui, /\.catch\(\(err\) => \{ vrImport = null; throw err; \}\)/);
+  assert.match(ui, /if \(ok\) importVR\(\)/, "prefetch the module once the headset is known to be supported");
+  const enter = vr.slice(vr.indexOf("async function enterVR"), vr.indexOf("// ---------- ?xrsim=1"));
+  const catchPart = enter.slice(enter.indexOf("catch (err)"));
+  for (const need of [/removeEventListener\("end", ended\)/, /setAnimationLoop\(null\)/, /api\.setActive\(false\)/, /session\.end\(\)/, /throw err/]) assert.match(catchPart, need);
+});
+
+// ---------- Turing P1-2: hands never use the far ray ----------
+test("P1-2: a hand has no far ray, so it never selects, hovers or gates the pinch at range", () => {
+  assert.equal(I.farRayOk({ handInput: true }), false);
+  assert.equal(I.farRayOk({ handInput: false }), true);
+  assert.equal(I.farRayOk(undefined), true, "the preview mouse has no source and keeps its ray");
+  const vr = pub("plate-tectonics/vr/pv-vr.js");
+  assert.match(vr, /function farSelect\(src, i, r\) \{ if \(!IN\.farRayOk\(src\)\) return false;/);
+  assert.match(vr, /function farHover\(src, r\) \{ if \(!IN\.farRayOk\(src\)\) return null;/);
+  const frame = vr.slice(vr.indexOf("function xrInputFrame"), vr.indexOf("function setHover"));
+  assert.match(frame, /pinch, fist/, "the pinch is not gated by an invisible ray over the console");
+  assert.doesNotMatch(frame, /pinch && !hitConsoleRay/);
+  assert.match(frame, /farHover\(s, r\)/); assert.doesNotMatch(frame, /hitConsoleRay\(r\)/, "no raw far-ray console test in the headset frame");
+  assert.match(frame, /pokers\[i\]\.update/, "console presses by hand stay on the fingertip poke");
+});
+
+// ---------- Turing P1-3: texture memory ----------
+test("P1-3: every CanvasTexture is made by canvasTexture (no mipmaps, linear), canvases are RES-scaled, VRAM is reported", () => {
+  const scene = pub("plate-tectonics/vr/pv-scene.js"), vr = pub("plate-tectonics/vr/pv-vr.js"), panel = pub("plate-tectonics/vr/pv-panel.js");
+  for (const [name, src] of [["pv-scene", scene], ["pv-vr", vr]]) {
+    const n = (src.match(/new THREE\.CanvasTexture/g) || []).length;
+    assert.equal(n, name === "pv-scene" ? 1 : 0, name + ": CanvasTexture only inside canvasTexture()");
+  }
+  assert.match(scene, /generateMipmaps = false/); assert.match(scene, /minFilter = THREE\.LinearFilter/);
+  assert.equal(P.RES, 0.75);
+  assert.equal(Math.round(P.PANEL.W * P.RES) + "x" + Math.round(P.PANEL.H * P.RES), "768x1080");
+  assert.equal(Math.round(P.BOARD.W * P.RES) + "x" + Math.round(P.BOARD.H * P.RES), "768x570");
+  assert.match(panel, /g\.setTransform\(RES, 0, 0, RES, 0, 0\)/);
+  const bytes = (w, h) => w * h * 4;
+  assert.ok((bytes(768, 1080) + bytes(768, 570)) / 1048576 < 5, "console plus board stay under 5 MiB");
+  assert.match(vr, /realVramMiB: gpu\.total \/ 1048576/); assert.match(vr, /4 \/ 3/, "a texture that keeps mipmaps counts its tail");
+  assert.match(scene, /const medalAtlas/, "medals share one atlas");
+});
+
+// ---------- Turing P1-4: draw calls ----------
+test("P1-4: static features are merged per material and instanced, not one mesh each", () => {
+  const scene = pub("plate-tectonics/vr/pv-scene.js"), build = scene.slice(scene.indexOf("function build("), scene.indexOf("function setFoci"));
+  assert.match(scene, /function mergeParts\(parts\)/);
+  assert.match(build, /mergeParts\(bandParts\[k\]\)/); assert.match(build, /mergeParts\(rockParts\)/); assert.match(build, /mergeParts\(glowParts\)/);
+  assert.match(build, /meltMesh\.count/); assert.match(scene, /new THREE\.InstancedMesh\(ribbonGeo, ribbonMat, CHEV \* RIBBON_MAX\)/);
+  assert.doesNotMatch(build, /for \(const band of b\.bands\) \{ const m = new THREE\.Mesh/, "no mesh per band");
+  assert.doesNotMatch(build, /new THREE\.Mesh\(own\(new THREE\.IcosahedronGeometry/, "no mesh per melt pocket");
 });

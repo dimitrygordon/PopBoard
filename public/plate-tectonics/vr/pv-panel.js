@@ -1,6 +1,6 @@
 // Plate Tectonics VR: paints the console and board items (pv-panel-layout.js) onto 2D canvases for CanvasTextures.
 // Text is measured with ctx.measureText and wrapped, never clipped. Brass and slate, 56 px minimum on the console.
-import { PANEL, BOARD, wrapLines } from "./pv-panel-layout.js";
+import { PANEL, BOARD, RES, wrapLines } from "./pv-panel-layout.js";
 import { DEPTH_STOPS } from "./pv-geom.js";
 
 export const INK = { slate: "#1d2228", slate2: "#2b3139", line: "#4a525c", brass: "#b9954a", brassHi: "#e2c17a", ink: "#f6efe2", dim: "#cfc6b6", on: "#1a1408", hover: "#3a434e" };
@@ -20,6 +20,7 @@ function label(g, text, r, px, color, minPx = px) {
 }
 export function paintConsole(g, items, hoverId, h) {
   const W = PANEL.W;
+  g.setTransform(RES, 0, 0, RES, 0, 0);                 // layout units in, RES-scaled texture pixels out
   g.clearRect(0, 0, W, PANEL.H);
   g.fillStyle = INK.slate; rr(g, 0, 0, W, h, 40); g.fill();
   g.strokeStyle = INK.brass; g.lineWidth = 6; rr(g, 3, 3, W - 6, h - 6, 38); g.stroke();
@@ -62,6 +63,7 @@ export function paintConsole(g, items, hoverId, h) {
 }
 export function paintBoard(g, items) {
   const { W, H } = BOARD, report = { clipped: [] };
+  g.setTransform(RES, 0, 0, RES, 0, 0);
   g.fillStyle = INK.slate; g.fillRect(0, 0, W, H);
   g.strokeStyle = INK.brass; g.lineWidth = 10; g.strokeRect(5, 5, W - 10, H - 10);
   for (const it of items) {

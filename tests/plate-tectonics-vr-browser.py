@@ -99,13 +99,14 @@ try:
             if bag: fail("%s errors: %s" % (name, bag))
             if not s["btn"]: fail(name + ": #vrBtn hidden in xrsim")
             if s["hud"] != "none": fail(name + ": desktop header still shown in xrsim")
-            if st["calls"] > 80: fail("%s: %d draw calls" % (name, st["calls"]))
+            if st["calls"] > 60: fail("%s: %d draw calls (budget 60)" % (name, st["calls"]))
+            if st["realVramMiB"] > 12: fail("%s: real VRAM %.2f MiB (budget 12)" % (name, st["realVramMiB"]))
             if st["triangles"] > 90000: fail("%s: %d triangles" % (name, st["triangles"]))
             for k in ("console", "board"):
                 if st.get(k) and st[k]["clipped"]: fail("%s: clipped %s text %s" % (name, k, st[k]["clipped"]))
             if s["maxKm"] > 700: fail(name + ": focus deeper than 700 km")
             if "fallback" in name and not st["fallback"]: fail(name + ": fallback ladder did not engage")
-            results.append((name, {k: st[k] for k in ("calls", "triangles", "geometries", "textures", "foci", "fallback")}, s["o"]["feature"]))
+            results.append((name, {k: (round(st[k], 2) if k == "realVramMiB" else st[k]) for k in ("calls", "realVramMiB", "triangles", "geometries", "textures", "foci", "fallback")}, s["o"]["feature"]))
             ctx.close()
         # ---------- interaction: console press, plate grab, lever, session exit and re-entry, state parity ----------
         if not ONLY or ONLY == "interact":
@@ -120,6 +121,12 @@ try:
               await wait(200);
               h.hitConsole(...center('crust:left:oceanic')); h.hitConsole(...center('crust:right:continental'));
               out.crust = [h.st.left, h.st.right];
+              // P1-2: a hand has no far ray. A missed pinch cannot press or hover anything; a controller still can.
+              const ray = h.consoleRay('crust:left:continental');
+              out.handSelect = h.farSelectRoom(true, ray.origin, ray.dir); out.leftAfterHand = h.st.left;
+              out.handHover = h.farHoverRoom(true, ray.origin, ray.dir); out.ctrlHover = h.farHoverRoom(false, ray.origin, ray.dir);
+              out.ctrlSelect = h.farSelectRoom(false, ray.origin, ray.dir); out.leftAfterCtrl = h.st.left;
+              h.hitConsole(...center('crust:left:oceanic'));
               // grab the right plate's handle and push it toward the left plate by 0.21 m (= 5 cm/yr together)
               const hp = h.worldOf('handle');
               out.grab0 = h.injectHands([{ i: 0, pos: hp, grab: true }]);
@@ -150,6 +157,8 @@ try:
             print("INTERACT", json.dumps(r))
             if bag: fail("interact errors: %s" % bag)
             if r["crust"] != ["oceanic", "continental"]: fail("console crust press")
+            if r["handSelect"] or r["leftAfterHand"] != "oceanic" or r["handHover"] is not None: fail("P1-2: a hand used the far ray: %s" % json.dumps([r["handSelect"], r["leftAfterHand"], r["handHover"]]))
+            if not r["ctrlSelect"] or r["leftAfterCtrl"] != "continental" or r["ctrlHover"] != "crust:left:continental": fail("P1-2: controller far ray broke: %s" % json.dumps([r["ctrlSelect"], r["leftAfterCtrl"], r["ctrlHover"]]))
             if r["grab0"][0] != "plate": fail("plate grab did not start")
             if abs(r["vxHeld"] + 5) > 0.01: fail("drag to rate: %s" % r["vxHeld"])
             if r["vxReleased"] != -5 or not r["playing"]: fail("release snap/autoplay")
@@ -158,6 +167,27 @@ try:
             if not r["inspectSame"]: fail("inspect changed state")
             if len(set(map(tuple, r["leak"]))) != 1: fail("leak across re-entry: %s" % r["leak"])
             if not r["hash"]: fail("share hash not written on exit")
+            ctx.close()
+        # ---------- P1-1: a failed XR start leaves nothing wedged, and a second try works ----------
+        if not ONLY or ONLY == "xrfail":
+            ctx = b.new_context(viewport={"width": 1280, "height": 800}, device_scale_factor=1)
+            ctx.add_init_script("""(() => { window.__xr = { requests: 0, ended: 0 };
+              const session = () => ({ addEventListener() {}, removeEventListener() {}, async end() { window.__xr.ended++; }, inputSources: [], renderState: {}, async requestReferenceSpace() { throw new Error('no space'); }, updateRenderState() {} });
+              Object.defineProperty(navigator, 'xr', { configurable: true, value: { async isSessionSupported() { return true; }, async requestSession() { window.__xr.requests++; return session(); }, addEventListener() {} } }); })()""")
+            page = ctx.new_page(); bag = []; attach(page, bag)
+            page.goto(BASE, wait_until="networkidle"); page.wait_for_timeout(800)
+            pre = page.evaluate("() => performance.getEntriesByType('resource').some(e => /pv-vr[.]js/.test(e.name))")
+            page.wait_for_function("() => !document.getElementById('vrBtn').hidden", timeout=5000)
+            seq = []
+            for k in range(2):
+                page.click("#vrBtn"); page.wait_for_function("(n) => window.__xr.ended >= n", arg=k + 1, timeout=15000); page.wait_for_timeout(400)
+                seq.append(page.evaluate("() => ({ requests: window.__xr.requests, ended: window.__xr.ended, mode: window.__ptVR && window.__ptVR.mode, pressed: document.getElementById('vrBtn').getAttribute('aria-pressed'), toast: document.body.innerText.includes('The headset did not open') })"))
+            page.screenshot(path=os.path.join(OUT, "xrfail-after.png"))
+            print("XRFAIL", json.dumps({"prefetched": pre, "seq": seq}))
+            if not pre: fail("P1-1: pv-vr.js was not prefetched once the headset was known to be supported")
+            for k, q in enumerate(seq):
+                if q["ended"] != k + 1 or q["requests"] != k + 1: fail("P1-1: try %d: session not ended once, or the retry never reached requestSession: %s" % (k + 1, q))
+                if q["mode"] is not None or q["pressed"] != "false" or not q["toast"]: fail("P1-1: try %d left the page wedged: %s" % (k + 1, q))
             ctx.close()
         b.close()
 finally:

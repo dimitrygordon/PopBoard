@@ -7,9 +7,9 @@ import { XRInput } from "../../night-sky/ns-input.js";
 import { MAX_TIME, SCENES, SHARE_SCHEMA, BOUNDARY, MANTLE_INFO, SCALE_LABEL, classify } from "../pt-model.js";
 import { featureTag, springStep, QUAKE_TOAST } from "./pv-core.js?v=20261212a";
 import { diorama, foci as genFoci, FOCI_CAP, BLOCK } from "./pv-geom.js?v=20261212a";
-import { PANEL, BOARD, layoutConsole, layoutBoard, hitTest, sliderValue } from "./pv-panel-layout.js?v=20261212a";
+import { PANEL, BOARD, RES, layoutConsole, layoutBoard, hitTest, sliderValue } from "./pv-panel-layout.js?v=20261212a";
 import { paintConsole, paintBoard } from "./pv-panel.js?v=20261212a";
-import { createDiorama, ROOM } from "./pv-scene.js?v=20261212a";
+import { createDiorama, ROOM, canvasTexture } from "./pv-scene.js?v=20261212a";
 import * as IN from "./pv-input.js?v=20261212a";
 
 const EYE = 1.6;
@@ -66,14 +66,14 @@ export function createPlateVR(api) {
     room = new THREE.Group(); scene.add(room);
     D = createDiorama(THREE); room.add(D.root);
     // lectern console: one CanvasTexture, repainted only when something changed
-    const pc = document.createElement("canvas"); pc.width = PANEL.W; pc.height = PANEL.H; cg = pc.getContext("2d");
-    consoleTex = new THREE.CanvasTexture(pc); consoleTex.colorSpace = THREE.SRGBColorSpace; consoleTex.anisotropy = 4;
+    const pc = document.createElement("canvas"); pc.width = Math.round(PANEL.W * RES); pc.height = Math.round(PANEL.H * RES); cg = pc.getContext("2d");
+    consoleTex = canvasTexture(THREE, pc);
     const cw = ROOM.console.w, ch = cw * PANEL.H / PANEL.W;
     consoleMesh = new THREE.Mesh(new THREE.PlaneGeometry(cw, ch), new THREE.MeshBasicMaterial({ map: consoleTex, transparent: true, alphaTest: 0.02 })); // empty canvas area never hides what is behind it
     consoleMesh.position.set(ROOM.console.x, ROOM.console.y, ROOM.console.z); consoleMesh.renderOrder = 20; consoleMesh.name = "console"; room.add(consoleMesh);
     consoleMesh.lookAt(0.1, EYE, 0.25);
-    const bc = document.createElement("canvas"); bc.width = BOARD.W; bc.height = BOARD.H; bg = bc.getContext("2d");
-    boardTex = new THREE.CanvasTexture(bc); boardTex.colorSpace = THREE.SRGBColorSpace; boardTex.anisotropy = 4;
+    const bc = document.createElement("canvas"); bc.width = Math.round(BOARD.W * RES); bc.height = Math.round(BOARD.H * RES); bg = bc.getContext("2d");
+    boardTex = canvasTexture(THREE, bc);
     const bw = ROOM.board.w; boardMesh = new THREE.Mesh(new THREE.PlaneGeometry(bw, bw * BOARD.H / BOARD.W), new THREE.MeshBasicMaterial({ map: boardTex }));
     boardMesh.position.set(ROOM.board.x, ROOM.board.y, ROOM.board.z); boardMesh.name = "board"; room.add(boardMesh);
     addEventListener("resize", resize);
@@ -84,7 +84,7 @@ export function createPlateVR(api) {
     if (input) return;
     input = new XRInput(THREE, renderer, scene, {
       onHover: () => {},                                   // hover runs in frame() with a fresh ray
-      onSelectStart: (i) => select(i, freshRay(i)),
+      onSelectStart: (i) => { farSelect(input.ctrl[i], i, freshRay(i)); },
       onSelectEnd: (i) => { if (grabs[i] && grabs[i].by === "select") release(i); },
       onScrubHours: () => {},                              // no thumbstick verbs (comfort and parity)
       onTogglePanel: () => { consoleMesh.visible = !consoleMesh.visible; }
@@ -158,12 +158,17 @@ export function createPlateVR(api) {
     const w = Math.ceil(g.measureText(msg).width) + 64; c.width = w; c.height = 104; g.font = "800 56px system-ui, sans-serif";
     g.fillStyle = "rgba(29,34,40,0.95)"; g.beginPath(); g.roundRect(3, 3, w - 6, 98, 49); g.fill(); g.strokeStyle = "#b9954a"; g.lineWidth = 5; g.stroke();
     g.fillStyle = "#f6efe2"; g.textBaseline = "middle"; g.fillText(msg, 32, 54);
-    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    const tex = canvasTexture(THREE, c);
     toastSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true })); toastSprite.renderOrder = 40;
     toastSprite.scale.set(0.09 * w / 104, 0.09, 1); room.add(toastSprite);
     toastSprite.position.set(ROOM.board.x - ROOM.board.w / 2 - 0.36, ROOM.board.y - 0.12, ROOM.board.z + 0.05);   // beside the board, never over the specimen
     toastUntil = performance.now() + 2400;
   }
+
+  // Hands have no far ray (the ray is hidden): a missed pinch must never press anything unseen. Hands poke the console with the
+  // fingertip (PokeTracker) and pinch only for near grabs. Controllers and the preview mouse keep the far ray.
+  function farSelect(src, i, r) { if (!IN.farRayOk(src)) return false; select(i, r); return true; }
+  function farHover(src, r) { if (!IN.farRayOk(src)) return null; const h = hitConsoleRay(r); return { h, it: h && hitTest(items, h.px, h.py) }; }
 
   // ---------- select (trigger, pinch, click) ----------
   function select(i, r) {
@@ -264,7 +269,7 @@ export function createPlateVR(api) {
         }
       }
       const gp = gripPoint(s);
-      const want = IN.wantsGrab({ squeeze: s.squeezing, pinch: pinch && !hitConsoleRay(r), fist });
+      const want = IN.wantsGrab({ squeeze: s.squeezing, pinch, fist });
       if (want && !grabs[i] && gp) {
         const kind = nearestGrab(gp);
         if (kind) startGrab(i, kind, r, 0, "grip", gp);
@@ -272,9 +277,8 @@ export function createPlateVR(api) {
       }
       if (grabs[i] && grabs[i].by !== "select" && !want) release(i);
       else if (grabs[i]) moveGrab(i, grabs[i].by === "grip" && gp ? gp : handPoint(i, r, grabs[i].dist));
-      const h = hitConsoleRay(r);
-      input.setRayLength(i, h ? h.distance : 3);
-      if (h) { const it = hitTest(items, h.px, h.py); if (it) hoverId = hoverId || it.id; }
+      const fh = farHover(s, r);
+      if (fh) { input.setRayLength(i, fh.h ? fh.h.distance : 3); if (fh.it) hoverId = hoverId || fh.it.id; }
     });
     setHover(hoverId);
   }
@@ -372,11 +376,20 @@ export function createPlateVR(api) {
   // ---------- immersive VR (Quest) ----------
   async function enterVR(session) {
     if (mode === "sim") exitSim();
-    setup(); rig();                                        // rig BEFORE setSession
-    renderer.xr.setFoveation(1);
-    session.addEventListener("end", ended, { once: true });
-    await renderer.xr.setSession(session);
-    begin("xr");
+    try {
+      setup(); rig();                                      // rig BEFORE setSession
+      renderer.xr.setFoveation(1);
+      session.addEventListener("end", ended, { once: true });
+      await renderer.xr.setSession(session);
+      begin("xr");
+    } catch (err) {
+      // a failed start leaves nothing running: no loop, no end listener, the page is the desktop again, the session is closed
+      session.removeEventListener("end", ended);
+      try { renderer && renderer.setAnimationLoop(null); } catch (e) { /* nothing to stop */ }
+      mode = null; api.setActive(false);
+      try { await session.end(); } catch (e) { /* already ended */ }
+      throw err;
+    }
   }
 
   // ---------- ?xrsim=1: the same scene, flat, with a mouse rig ----------
@@ -451,17 +464,43 @@ export function createPlateVR(api) {
   }
   function onUp() { if (grabs[2]) release(2); }
 
+  /** What the scene really holds on the GPU: every texture (w x h x 4 bytes RGBA8, plus the 4/3 mip tail on any texture that keeps mipmaps)
+   *  and every vertex, index and instance buffer, each counted once. */
+  function gpuBytes() {
+    const texs = new Set(), geos = new Set(), bufs = new Set(); let tex = 0, geo = 0;
+    scene.traverse((o) => {
+      for (const m of [].concat(o.material || [])) for (const k of Object.keys(m)) { const v = m[k]; if (v && v.isTexture) texs.add(v); }
+      if (o.geometry) geos.add(o.geometry);
+      for (const a of [o.instanceMatrix, o.instanceColor]) if (a) bufs.add(a);
+    });
+    gpuBytes.list = [...texs].map((t) => [t.image && t.image.width, t.image && t.image.height]);
+    for (const t of texs) { const im = t.image; if (!im || !im.width) continue; const mip = t.generateMipmaps && t.minFilter !== THREE.LinearFilter && t.minFilter !== THREE.NearestFilter; tex += im.width * im.height * 4 * (mip ? 4 / 3 : 1); }
+    for (const g of geos) { if (g.index) bufs.add(g.index); for (const k of Object.keys(g.attributes)) bufs.add(g.attributes[k]); }
+    for (const b of bufs) geo += b.array.byteLength;
+    return { tex, geo, total: tex + geo, texCount: texs.size };
+  }
+
   // ---------- test hooks ----------
   const hooks = {
-    st, core,
+    st, core, farSelect, farHover,
     outcome: () => api.outcome(),
     foci: () => genFoci(api.outcome(), seed, fociCap),
     desc: () => D && D.desc,
     sceneStats: () => {
       if (!renderer) return null;
+      const gpu = gpuBytes();
       const info = renderer.info; let tris = 0, calls = 0;
-      return { calls: info.render.calls, triangles: info.render.triangles, geometries: info.memory.geometries, textures: info.memory.textures, fps: stats.fps, rebuilds: stats.rebuilds, fallback: stats.fallback, fociCap, foci: D.fociMesh.count, owned: D.ownedCount(), mode, console: stats.console, board: stats.board, tab: ui.tab, hover: ui.hover, consoleVisible: consoleMesh.visible };
+      return { calls: info.render.calls, realVramMiB: gpu.total / 1048576, texMiB: gpu.tex / 1048576, geoMiB: gpu.geo / 1048576, texCount: gpu.texCount, triangles: info.render.triangles, geometries: info.memory.geometries, textures: info.memory.textures, fps: stats.fps, rebuilds: stats.rebuilds, fallback: stats.fallback, fociCap, foci: D.fociMesh.count, owned: D.ownedCount(), mode, console: stats.console, board: stats.board, tab: ui.tab, hover: ui.hover, consoleVisible: consoleMesh.visible };
     },
+    /** A ray at a console item, from 0.5 m in front of it (room coordinates), for the hand and controller tests. */
+    consoleRay(id) {
+      const it = items.find((q) => q.id === id); if (!it) return null; consoleMesh.updateMatrixWorld(true);
+      const cw = ROOM.console.w, ch = cw * PANEL.H / PANEL.W, c = consoleMesh.localToWorld(new THREE.Vector3(((it.rect.x + it.rect.w / 2) / PANEL.W - 0.5) * cw, (0.5 - (it.rect.y + it.rect.h / 2) / PANEL.H) * ch, 0));
+      const n = new THREE.Vector3(0, 0, 1).transformDirection(consoleMesh.matrixWorld), o = c.clone().addScaledVector(n, 0.5);
+      return { origin: room.worldToLocal(o.clone()).toArray(), dir: room.worldToLocal(c.clone()).sub(room.worldToLocal(o.clone())).normalize().toArray() };
+    },
+    farSelectRoom(handInput, origin, dir) { const r = { origin: room.localToWorld(new THREE.Vector3(...origin)), dir: new THREE.Vector3(...dir).transformDirection(room.matrixWorld).normalize() }; const ran = farSelect({ handInput }, 0, r); if (grabs[0]) release(0); return ran; },
+    farHoverRoom(handInput, origin, dir) { const r = { origin: room.localToWorld(new THREE.Vector3(...origin)), dir: new THREE.Vector3(...dir).transformDirection(room.matrixWorld).normalize() }; const f = farHover({ handInput }, r); return f && f.it ? f.it.id : null; },
     /** Fire a select along a ray given in room coordinates (arrays). */
     vrSim(origin, dir, opts = {}) { const r = { origin: room.localToWorld(new THREE.Vector3(...origin)), dir: new THREE.Vector3(...dir).transformDirection(room.matrixWorld).normalize() }; if (opts.hover) { const h = hitConsoleRay(r); setHover(h && hitTest(items, h.px, h.py)?.id || null); return ui.hover; } select(2, r); const g = !!grabs[2]; if (!opts.hold) release(2); return g; },
     /** Grab samples: [{ i, pos: [x, y, z] (room), grab: bool }] run through the same grab code as the headset. */
@@ -469,6 +508,7 @@ export function createPlateVR(api) {
     hitConsole(px, py) { const it = hitTest(items, px, py); if (it && it.kind !== "handle") press(it.id, px); return it ? it.id : null; },
     items: () => items.map((it) => ({ id: it.id, kind: it.kind, rect: it.rect, label: it.label || it.text })),
     worldOf(name) { const o = name === "handle" ? D.handle : name === "knob" ? D.knob : name === "africa" ? D.africa : null; if (!o) return null; o.getWorldPosition(tv); return room.worldToLocal(tv.clone()).toArray(); },
+    texList: () => { gpuBytes(); return gpuBytes.list; },
     renderNow() { if (renderer) { update(performance.now(), 1 / 72); renderer.render(scene, camera); } },
     setCam: (n) => setCam(n), setFallback, enterSim: () => startSim(), get mode() { return mode; },
     exit: () => leave(), dispose

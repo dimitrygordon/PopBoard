@@ -5,6 +5,9 @@ import { MAX_TIME, PREDICT, BOUNDARY, CRUST } from "../pt-model.js";
 import { sceneHint, statusText, boundaryTitle } from "./pv-core.js";
 import { LEGEND_TITLE, DEPTH_CLASSES } from "./pv-geom.js";
 
+/** RES: canvas pixels per layout unit. The layout stays in 1024-wide units (hit tests, fonts, rects); the GPU texture is RES times that,
+ *  no mipmaps, so the console is 768 x 1080 and the board 768 x 570 (about 4.8 MiB together, against 11.9 MiB at full size with mips). */
+export const RES = 0.75;
 export const PANEL = { W: 1024, H: 1440, PAD: 48, GAP: 16, ROW: 128, FONT: 56, SMALL: 56, REPAINT_MS: 120 };
 export const BOARD = { W: 1024, H: 760, PAD: 48 };
 export const TABS = [{ id: "guided", label: "Guided" }, { id: "sandbox", label: "Sandbox" }, { id: "fossils", label: "Fossils" }];

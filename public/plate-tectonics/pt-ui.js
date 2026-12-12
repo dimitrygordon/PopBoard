@@ -292,20 +292,28 @@ const vrApi = {
     renderMode(); syncTime(); chipSync(); layoutUI();
   }
 };
-let vrLoad = null;
-const loadVR = () => (vrLoad ||= import("./vr/pv-vr.js?v=20261212a").then((m) => m.createPlateVR(vrApi)));
+// Two caches, both cleared when they reject, so one failed load never sticks (a retry loads again).
+let vrImport = null, vrLoad = null, opening = false;
+const importVR = () => (vrImport ||= import("./vr/pv-vr.js?v=20261212a").catch((err) => { vrImport = null; throw err; }));
+const loadVR = () => (vrLoad ||= importVR().then((m) => m.createPlateVR(vrApi)).catch((err) => { vrLoad = null; throw err; }));
 const VR_FAIL = "The headset did not open. The screen version still works.";
 $("vrBtn").addEventListener("click", async () => {
+  if (opening) return;                                   // one open at a time: a second tap never starts a second session
+  opening = true;
   try {
     if (!navigator.xr) { (await loadVR()).startSim(); return; }
     // requestSession is the first await, so the click's user activation still counts on Quest
     const session = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "hand-tracking"] });
-    (await loadVR()).enterVR(session);
+    let vr = null;
+    try { vr = await loadVR(); await vr.enterVR(session); }
+    catch (err) { if (!vr) { try { await session.end(); } catch (e) { /* already ended */ } } throw err; }   // enterVR closes its own session; a failed load closes it here
   } catch (err) { console.warn(err); toast(VR_FAIL); }
+  finally { opening = false; }
 });
 (async () => {
   let ok = false;
   try { ok = !!(navigator.xr && navigator.xr.isSessionSupported) && await navigator.xr.isSessionSupported("immersive-vr"); } catch (e) { ok = false; }
   $("vrBtn").hidden = !(ok || xrSim);
+  if (ok) importVR().catch(() => {});                    // warm the module cache so the click path after requestSession stays short
   if (xrSim) loadVR().then((vr) => vr.startSim()).catch((err) => { console.warn(err); toast(VR_FAIL); });
 })();
