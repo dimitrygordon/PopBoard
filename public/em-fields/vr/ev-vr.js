@@ -13,7 +13,9 @@ import { CAMS, BENCH, PLANE_Y, fromScene, toScene, clampToView, inBin, clampZ, r
 import * as IN from "./ev-input.js";
 
 const EYE = 1.6, SLOW_MS = 1000 / 60, SLOW_FRAMES = 60, BOARD_MS = 150;
-const CON = { x: 0.98, y: 1.1, z: -0.34, w: 0.56 }, BRD = { x: 0, y: 1.62, z: -1.32, w: 1.1 };
+// The console hangs from a fixed top edge, so its lowest possible edge stays above 0.95 m (clear of the bench corner)
+const CON = { x: 1.16, top: 1.92, z: -0.34, w: 0.58 }, BRD = { x: 0, y: 1.38, z: -1.32, w: 0.95 };
+CON.y = CON.top - CON.w * PANEL.HMAX / PANEL.W / 2;
 const CAMS_ALL = { ...CAMS, default: CAMS.bench };
 
 // api (from emfields-ui.js): core, reduced(), setActive(on), toast(msg)
@@ -47,7 +49,7 @@ export function createFieldsVR(api) {
     renderer.xr.setReferenceSpaceType("local-floor");
     renderer.xr.setFramebufferScaleFactor?.(1.0);
     scene = new THREE.Scene(); scene.background = new THREE.Color(0x050608);
-    camera = new THREE.PerspectiveCamera(55, 1, 0.02, 30);
+    camera = new THREE.PerspectiveCamera(62, 1, 0.02, 30);
     room = new THREE.Group(); scene.add(room);
     B = createBenchScene(THREE); room.add(B.root);
     const pc = document.createElement("canvas"); pc.width = PANEL.W; pc.height = PANEL.HMAX; cg = pc.getContext("2d");
@@ -479,7 +481,18 @@ export function createFieldsVR(api) {
     },
     renderNow() { if (renderer) { update(performance.now(), 1 / 72); renderer.render(scene, camera); } },
     setCam: (n) => setCam(n), setFallback, enterSim: () => startSim(), get mode() { return mode; },
-    exit: () => leave(), dispose
+    exit: () => leave(), dispose,
+    /** Numbers the browser check holds the bench to (label sizes, console clearance, hand spacing, cutaway opacity). */
+    audit() {
+      const sp = B.kit.sprites.map((s) => ({ text: s.userData.text, h: s.scale.y, w: s.scale.x, px: s.userData.px, visible: s.visible }));
+      consoleMesh.updateMatrixWorld(true);
+      const pl = consoleMesh.geometry.parameters, y0 = new THREE.Vector3(0, -pl.height / 2, 0).applyMatrix4(consoleMesh.matrixWorld).y;
+      const hands = B.hands, wd = hands.left.visible && hands.right.visible ? Math.hypot(hands.left.matrix.elements[12] - hands.right.matrix.elements[12], hands.left.matrix.elements[14] - hands.right.matrix.elements[14]) : null;
+      const up = B.kit.upper.material, cu = B.kit.coilU.material;
+      return { sprites: sp, consoleBottom: y0, consoleX: consoleMesh.position.x, consoleW: pl.width, wrongSep: wd, upperOpacity: up.transparent ? up.opacity : 1, coilUpperOpacity: cu.transparent ? cu.opacity : 1,
+        hudShown: getComputedStyle(document.querySelector(".hud")).display !== "none", scaleXNegative: [hands.left, hands.right, hands.wire].some((h) => h.scale.x < 0 || h.matrixWorld.determinant() < 0),
+        floor: B.kit.M.floor.color.getHex(), bg: scene.background.getHex() };
+    }
   };
   window.__emfieldsVR = hooks;
   function dispose() { if (mode) leave(); if (B) B.dispose(); consoleTex?.dispose(); boardTex?.dispose(); consoleMesh?.geometry.dispose(); consoleMesh?.material.dispose(); boardMesh?.geometry.dispose(); boardMesh?.material.dispose(); renderer?.dispose(); }

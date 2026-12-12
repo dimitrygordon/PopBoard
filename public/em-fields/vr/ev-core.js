@@ -38,7 +38,9 @@ export const VR_TEXT = Object.freeze({
   landscape: "Height is potential, clamped near the charges",
   electronRule: "Use the right-hand rule as for a positive charge, then reverse the force direction.",
   flatRules: "Flat rules: motion stays in the page, as on the screen. Wires do not steer the particle.",
-  rules3d: "3D rules: a +q moving along +I is pulled toward the wire, against it pushed away. Motion along B makes a helix.",
+  rules3d: "3D rules: a +q moving along +I is pulled toward the wire. Moving against +I, it is pushed away. Electrons do the opposite. Motion along B makes a helix.",
+  uniform3d: "In 3D rules, the uniform B fills the whole bench volume. The magnet is a schematic picture.",
+  electronTag: "Electron: F reversed",
   parallel: "v is nearly along B: almost no magnetic force."
 });
 

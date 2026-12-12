@@ -57,13 +57,18 @@ XRSIM = [
     ("board-field", "mode=field&preset=three&vrcam=board"),
     ("board-magnetic", "mode=magnetic&preset=parallel&vrcam=board"),
     ("board-sandbox-3d", "mode=sandbox&rules=3d&vrrun=1&vrframe=60&vrcam=board"),
+    ("hand-wrong-closeup", "mode=sandbox&particle=electron&rules=3d&rhr=wrong&vrrun=1&vrframe=40&vrcam=hand"),
+    ("field-3d-rules-bench", "mode=field&preset=three&rules=3d&vrcam=bench"),
+    ("magnetic-3d-bench", "mode=magnetic&preset=opposite&rhr=1&vrcam=bench"),
     ("fallback", "mode=field&preset=three&vrcam=bench&vrforceMs=25"),
 ]
 
 def attach(page, bag):
-    page.on("console", lambda m: bag.append("console." + m.type + ": " + m.text) if m.type == "error" else None)
+    # third-party hosts (the shared corners script asks a public weather API) are out of scope; our own origin is not
+    own = lambda u: u.startswith("http://127.0.0.1:%d/" % PORT)
+    page.on("console", lambda m: bag.append("console." + m.type + ": " + m.text) if m.type == "error" and "ERR_CONNECTION" not in m.text else None)
     page.on("pageerror", lambda e: bag.append("pageerror: " + str(e)))
-    page.on("requestfailed", lambda r: bag.append("requestfailed: " + r.url + " " + str(r.failure)))
+    page.on("requestfailed", lambda r: bag.append("requestfailed: " + r.url + " " + str(r.failure)) if own(r.url) else None)
     page.on("response", lambda r: bag.append("http %d: %s" % (r.status, r.url)) if r.status >= 400 else None)
 
 READY = "() => window.__emfieldsVR && window.__emfieldsVR.sceneStats() && window.__emfieldsVR.sceneStats().calls > 0"
@@ -118,6 +123,21 @@ try:
             if st.get("apronClipped"): fail("%s: clipped knob labels %s" % (name, st["apronClipped"]))
             if "electron-blocked" in name and (s["cyc"] != "proton" or s["sel"] != "proton"): fail(name + ": electron reached Circles or Selector")
             if "fallback" in name and not st["fallback"]: fail(name + ": fallback ladder did not engage")
+            a = page.evaluate("() => window.__emfieldsVR.audit()")
+            for sp in a["sprites"]:
+                if not sp["visible"]: continue
+                pill = sp["text"] in ("v", "B", "F", "I")
+                if sp["h"] < (0.045 if pill else 0.036) - 1e-9: fail("%s: label %r is %.3f m tall" % (name, sp["text"], sp["h"]))
+                if sp["px"] < 56: fail("%s: label %r is %s px" % (name, sp["text"], sp["px"]))
+            if a["consoleBottom"] < 0.95: fail("%s: console bottom %.3f m" % (name, a["consoleBottom"]))
+            if a["consoleX"] < 1.12: fail("%s: console x %.2f" % (name, a["consoleX"]))
+            if a["wrongSep"] is not None and a["wrongSep"] < 0.35: fail("%s: wrong hand only %.2f m away" % (name, a["wrongSep"]))
+            if a["upperOpacity"] > 0.15 or a["coilUpperOpacity"] > 0.15: fail("%s: upper pole cutaway too opaque %s %s" % (name, a["upperOpacity"], a["coilUpperOpacity"]))
+            if a["hudShown"]: fail(name + ": desktop header still shown in the preview")
+            if a["scaleXNegative"]: fail(name + ": a hand is mirrored")
+            if a["floor"] != a["bg"]: fail("%s: floor %06x vs backdrop %06x" % (name, a["floor"], a["bg"]))
+            ex = page.evaluate("() => { const b = document.querySelector('.ev-vrbar button'), c = getComputedStyle(b); return [c.borderTopColor, c.backgroundColor] }")
+            if ex[0] != "rgb(184, 115, 51)" or ex[1] != "rgb(13, 15, 19)": fail("%s: Exit preview not copper-on-dark: %s" % (name, ex))
             r = s["rhr"]
             if r and r.get("kind") == "particle" and r["visible"]:
                 if r["rightScaleX"] < 0 or r["leftScaleX"] < 0 or r["rightDet"] <= 0 or (r["leftVisible"] and r["leftDet"] <= 0): fail(name + ": mirrored hand " + json.dumps(r))

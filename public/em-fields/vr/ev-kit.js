@@ -17,12 +17,14 @@ export function createKit(THREE, own, mergeGeometries) {
   const M = {
     bench: std(HEX.bench, { roughness: 0.95 }), copper: std(HEX.copper, { metalness: 0.7, roughness: 0.38 }),
     red: std(HEX.red, { roughness: 0.62 }), blue: std(HEX.blue, { roughness: 0.62 }), dark: std(0x15171c, { roughness: 0.85 }),
-    floor: own(new THREE.MeshBasicMaterial({ color: 0x08090c }))
+    floor: own(new THREE.MeshBasicMaterial({ color: HEX.room }))
   };
-  // the upper pole sits between the eye and the orbit, so it is see-through (schematic); the lower one is solid ceramic
-  M.redT = std(HEX.red, { roughness: 0.62, transparent: true, opacity: 0.38, depthWrite: false });
-  M.blueT = std(HEX.blue, { roughness: 0.62, transparent: true, opacity: 0.38, depthWrite: false });
-  M.copperT = std(HEX.copper, { metalness: 0.7, roughness: 0.38, transparent: true, opacity: 0.45, depthWrite: false });
+  // the upper pole sits between the eye and the orbit, so it is a cutaway: a faint ghost (at most 0.15 opacity) with a
+  // crisp rim ring, so the neon vectors stay clean; the lower pole is solid matte ceramic
+  const ghost = (c, o) => std(c, { roughness: 0.62, transparent: true, opacity: o, depthWrite: false });
+  M.redT = ghost(HEX.red, 0.12); M.blueT = ghost(HEX.blue, 0.12); M.copperT = ghost(HEX.copper, 0.15);
+  M.rimRed = own(new THREE.MeshBasicMaterial({ color: 0xff6b6b, transparent: true, opacity: 0.7, depthWrite: false }));
+  M.rimBlue = own(new THREE.MeshBasicMaterial({ color: 0x6fa8ff, transparent: true, opacity: 0.7, depthWrite: false }));
   // ---------- light: one soft overhead key, a cool fill, no shadows ----------
   const key = new THREE.DirectionalLight(0xffffff, 1.2); key.position.set(0.3, 3, 0.8); root.add(key);
   root.add(new THREE.HemisphereLight(0x9fb4d8, 0x050608, 0.25));
@@ -66,18 +68,25 @@ export function createKit(THREE, own, mergeGeometries) {
   }
   // ---------- schematic electromagnet: two ceramic pole pieces wrapped in copper coils ----------
   const poles = new THREE.Group(); poles.name = "poles"; root.add(poles);
-  const poleG = own(new THREE.CylinderGeometry(POLE_R, POLE_R, POLE_T, 48));
+  const poleG = own(new THREE.CylinderGeometry(POLE_R, POLE_R, POLE_T, 64));
   const lower = new THREE.Mesh(poleG, M.red), upper = new THREE.Mesh(poleG, M.blueT); upper.renderOrder = 3;
   lower.position.set(BENCH.cx, PLANE_Y - POLE_GAP / 2 - POLE_T / 2, BENCH.cz); upper.position.set(BENCH.cx, PLANE_Y + POLE_GAP / 2 + POLE_T / 2, BENCH.cz);
   lower.name = "pole:lower"; upper.name = "pole:upper"; poles.add(lower, upper);
   const coilParts = [];
-  for (let k = 0; k < 8; k++) { const t = new THREE.TorusGeometry(POLE_R + 0.008, 0.0042, 6, 24); t.rotateX(Math.PI / 2); t.translate(0, -POLE_T / 2 + 0.006 + k * (POLE_T - 0.012) / 7, 0); coilParts.push(t); }
+  for (let k = 0; k < 8; k++) { const t = new THREE.TorusGeometry(POLE_R + 0.004, 0.003, 8, 64); t.rotateX(Math.PI / 2); t.translate(0, -POLE_T / 2 + 0.006 + k * (POLE_T - 0.012) / 7, 0); coilParts.push(t); }
   const coilG = own(mergeGeometries(coilParts.map((g) => g.toNonIndexed()), false)); coilParts.forEach((g) => g.dispose());
   const coilL = new THREE.Mesh(coilG, M.copper), coilU = new THREE.Mesh(coilG, M.copperT); coilU.renderOrder = 3;
   coilL.position.copy(lower.position); coilU.position.copy(upper.position); poles.add(coilL, coilU);
-  // uniform B region: faint cyan glass between the poles (the field is the slider value inside, zero outside)
-  const glass = new THREE.Mesh(own(new THREE.CylinderGeometry(POLE_R, POLE_R, POLE_GAP, 48, 1, true)), own(new THREE.MeshBasicMaterial({ color: HEX.B, transparent: true, opacity: 0.07, side: THREE.DoubleSide, depthWrite: false })));
-  glass.position.set(BENCH.cx, PLANE_Y, BENCH.cz); glass.renderOrder = 2; poles.add(glass);
+  // rim rings on the cutaway pole (the outline that stays readable at 0.12 opacity)
+  const rimG = own(new THREE.TorusGeometry(POLE_R, 0.0025, 6, 96)); rimG.rotateX(Math.PI / 2);
+  const rimTop = new THREE.Mesh(rimG, M.rimBlue), rimBot = new THREE.Mesh(rimG, M.rimBlue); rimTop.renderOrder = rimBot.renderOrder = 3;
+  rimTop.position.set(0, POLE_T / 2, 0); rimBot.position.set(0, -POLE_T / 2, 0); upper.add(rimTop, rimBot);
+  // the uniform B volume: a faint cyan box (the slider value fills it; sized per rules by setPoles in ev-scene.js)
+  const boxU = own(new THREE.BoxGeometry(1, 1, 1));
+  const glass = new THREE.Mesh(boxU, own(new THREE.MeshBasicMaterial({ color: HEX.B, transparent: true, opacity: 0.05, side: THREE.DoubleSide, depthWrite: false })));
+  glass.renderOrder = 2; poles.add(glass);
+  const glassEdges = new THREE.LineSegments(own(new THREE.EdgesGeometry(boxU)), own(new THREE.LineBasicMaterial({ color: HEX.B, transparent: true, opacity: 0.3, depthWrite: false })));
+  glassEdges.renderOrder = 2; poles.add(glassEdges);
   // ---------- selector: copper plates (+ top, - bottom), slit screen with phosphor strip ----------
   const selector = new THREE.Group(); selector.name = "selector"; root.add(selector);
   const plateG = own(new THREE.BoxGeometry(1, 0.05, 0.006)), plateTop = new THREE.Mesh(plateG, M.copper), plateBot = new THREE.Mesh(plateG, M.copper);
@@ -98,7 +107,7 @@ export function createKit(THREE, own, mergeGeometries) {
     lines.forEach((l, i) => g.fillText(l, tw / 2, 16 + px * 0.6 + i * px * 1.2));
     const tex = own(new THREE.CanvasTexture(c)); tex.colorSpace = THREE.SRGBColorSpace;
     const sp = new THREE.Sprite(own(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true })));
-    const lineH = h * (c.height / (px * 1.2 + 32)); sp.scale.set(lineH * tw / c.height, lineH, 1); sp.renderOrder = 30; sp.visible = false; sp.userData.text = text;
+    const lineH = h * (c.height / (px * 1.2 + 32)); sp.scale.set(lineH * tw / c.height, lineH, 1); sp.renderOrder = 30; sp.visible = false; sp.userData.text = text; sp.userData.px = px;
     sprites.push(sp); root.add(sp); return sp;
   }
   // ---------- knob bank on the bench front (the mode's log sliders) and its label apron ----------
@@ -110,5 +119,5 @@ export function createKit(THREE, own, mergeGeometries) {
   const apronTex = own(new THREE.CanvasTexture(apronC)); apronTex.colorSpace = THREE.SRGBColorSpace; apronTex.anisotropy = 4;
   const apron = new THREE.Mesh(own(new THREE.PlaneGeometry(1.08, 1.08 * 120 / 1024)), own(new THREE.MeshBasicMaterial({ map: apronTex })));
   apron.position.set(BENCH.cx, BENCH.top - 0.064, BENCH.cz + BENCH.d / 2 + 0.002); apron.name = "apron"; root.add(apron);
-  return { root, benchG, stage, paintGrid, poles, lower, upper, coilL, coilU, glass, selector, plateTop, plateBot, screenA, screenB, phosphor, label, sprites, knobs, ticks, apron, apronX, apronTex, M };
+  return { root, benchG, stage, paintGrid, poles, lower, upper, coilL, coilU, glass, glassEdges, rimTop, rimBot, selector, plateTop, plateBot, screenA, screenB, phosphor, label, sprites, knobs, ticks, apron, apronX, apronTex, M };
 }

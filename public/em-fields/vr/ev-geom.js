@@ -43,8 +43,10 @@ export function clampToView(mode, x, y, m = 0.01) {
 /** Off the bench into the bin: released more than 3 cm (sim) outside the view rectangle. */
 export function inBin(mode, x, y, m = 0.03) { const r = rectOf(mode); return x < r.x0 - m || x > r.x1 + m || y < r.y0 - m || y > r.y1 + m; }
 /** 3D rules: charges and the launch point may leave the page by up to 0.15 m (sim), but not through the bench. */
-export function zLimits(mode) { return { z0: -(BENCH.lift - 0.02) / scaleFor(mode), z1: 0.15 }; }
+export function zLimits(mode) { return { z0: -(BENCH.lift - 0.02) / scaleFor(mode), z1: 0.25 / scaleFor(mode) }; }
 export const clampZ = (mode, z) => { const L = zLimits(mode); return Math.max(L.z0, Math.min(L.z1, z)); };
+/** The bench volume: 3D field lines and parts live between the stage posts and this height above the page plane (scene m). */
+export const VOLUME_TOP = 0.25;
 
 /** Pole pieces for a uniform B (schematic electromagnet). B up (+z, out of the page) means the field leaves the LOWER
  *  pole, so the lower pole is N (red) and the upper is S (blue); B down is the reverse. Field lines leave N, enter S. */
@@ -86,11 +88,11 @@ export const KNOBS = Object.freeze({ xs: [-0.42, -0.14, 0.14, 0.42], z: BENCH.cz
 export const MODE_IDS = MODES;
 /** Camera presets for ?xrsim=1 (eye position, look target), room frame. */
 export const CAMS = Object.freeze({
-  bench: [[0, 1.55, 0.25], [0, PLANE_Y, -0.62]],
+  bench: [[0.2, 1.66, 1.2], [0.3, 1.0, -0.6]],
   top: [[0, 2.35, -0.6], [0, PLANE_Y, -0.62]],
   side: [[-1.2, PLANE_Y + 0.08, -0.62], [0, PLANE_Y + 0.05, -0.62]],
   closeup: [[0.1, 1.25, -0.2], [0, PLANE_Y, -0.6]],
   hand: [[0.32, 1.28, -0.25], [0.02, PLANE_Y + 0.08, -0.62]],
-  console: [[0.42, 1.42, 0.55], [0.86, 1.16, -0.32]],
-  board: [[0, 1.6, 0.1], [0, 1.6, -1.3]]
+  console: [[0.1, 1.6, 0.2], [1.16, 1.45, -0.34]],   // straight on: from where the student stands
+  board: [[0, 1.38, 0.2], [0, 1.38, -1.3]]
 });

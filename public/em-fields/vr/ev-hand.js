@@ -38,11 +38,11 @@ export { PARALLEL_SIN };
 
 // ---------- mesh (three.js) ----------
 const GHOST_VS = "varying vec3 vN; varying vec3 vV; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }";
-const GHOST_FS = "uniform vec3 uBody; uniform vec3 uRim; uniform float uAlpha; varying vec3 vN; varying vec3 vV; void main(){ float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.2); gl_FragColor = vec4(mix(uBody, uRim, f), uAlpha + 0.55 * f);\n#include <colorspace_fragment>\n}";
-export function ghostMaterial(THREE, rim = 0x19d3ff) {
+const GHOST_FS = "uniform vec3 uBody; uniform vec3 uRim; uniform float uAlpha; varying vec3 vN; varying vec3 vV; void main(){ float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.2); gl_FragColor = vec4(mix(uBody, uRim, min(1.0, 1.35 * f)), uAlpha + 0.6 * f);\n#include <colorspace_fragment>\n}";
+export function ghostMaterial(THREE, rim = 0x4fe6ff) {
   return new THREE.ShaderMaterial({
     vertexShader: GHOST_VS, fragmentShader: GHOST_FS, transparent: true, depthWrite: false,
-    uniforms: { uBody: { value: new THREE.Color(0xdff6ff) }, uRim: { value: new THREE.Color(rim) }, uAlpha: { value: 0.28 } }
+    uniforms: { uBody: { value: new THREE.Color(0xeaf9ff) }, uRim: { value: new THREE.Color(rim) }, uAlpha: { value: 0.4 } }
   });
 }
 /** Build one hand geometry. side: "right" | "left" (thumb +Z or -Z, built that way, not mirrored). pose: "rhr" | "curl".
@@ -55,13 +55,24 @@ export function buildHandGeometry(THREE, mergeGeometries, { side = "right", pose
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize());
     g.applyQuaternion(q); const m = A.clone().add(B).multiplyScalar(0.5); g.translate(m.x, m.y, m.z); parts.push(g);
   };
-  const palm = new THREE.BoxGeometry(0.075, 0.022, 0.07, 1, 1, 1); palm.translate(-0.04, 0, 0); parts.push(palm);
+  // Tapered palm: wide at the knuckles (x = 0), narrow and thin at the wrist (x = -0.085). Built per side (z * zs), and the
+  // triangle winding is flipped for the left hand so both stay outward-facing (never a scale.x = -1 mirror).
+  const palm = new THREE.BoxGeometry(1, 1, 1, 1, 1, 1), pp = palm.attributes.position;
+  for (let i = 0; i < pp.count; i++) {
+    const t = pp.getX(i) + 0.5, sy = Math.sign(pp.getY(i)), sz = Math.sign(pp.getZ(i));
+    const halfT = 0.011 + 0.005 * t, halfW = 0.03 + 0.019 * t, zc = -0.012 - 0.008 * t;   // 22 mm thick at the wrist, 32 mm at the knuckles
+    pp.setXYZ(i, -0.085 + 0.085 * t, sy * halfT, (zc + sz * halfW) * zs);
+  }
+  if (zs < 0) { const ix = palm.index.array; for (let i = 0; i < ix.length; i += 3) { const a = ix[i]; ix[i] = ix[i + 2]; ix[i + 2] = a; } }
+  parts.push(palm);
   if (pose === "rhr") {
-    seg([0, 0, 0.022 * zs * -0.2], [0.09, 0, 0], 0.0085);                       // index, straight along +X (v)
-    seg([0.0, 0, -0.012 * zs], [0.012, 0.075, -0.012 * zs], 0.0085);            // middle, bent to +Y (B)
-    seg([-0.005, 0, -0.03 * zs], [0.01, 0.03, -0.03 * zs], 0.008);              // ring, curled
-    seg([-0.012, 0, -0.046 * zs], [0.0, 0.025, -0.046 * zs], 0.0075);           // pinky, curled
-    seg([-0.05, 0, 0.03 * zs], [-0.03, 0, 0.1 * zs], 0.009);                    // thumb along +Z (right) or -Z (left)
+    // fingers are 0.0095 to 0.012 m in radius (the ghost hand reads at arm's length); index straight, middle bent
+    seg([-0.004, 0, 0.012 * zs], [0.115, 0, 0.012 * zs], 0.0115);                                     // index, extended along +X (v)
+    seg([-0.004, 0, -0.014 * zs], [0.006, 0.05, -0.014 * zs], 0.0115);                                // middle, knuckle up ...
+    seg([0.006, 0.05, -0.014 * zs], [0.02, 0.098, -0.014 * zs], 0.0105);                              // ... bent on to +Y (B)
+    seg([-0.006, 0, -0.038 * zs], [0.008, 0.03, -0.038 * zs], 0.0095);                                // ring, curled
+    seg([-0.014, 0, -0.058 * zs], [0.0, 0.026, -0.058 * zs], 0.0085);                                 // pinky, curled
+    seg([-0.06, 0, 0.022 * zs], [-0.035, 0, 0.115 * zs], 0.0125);                                     // thumb along +Z (right) or -Z (left)
   } else {
     // fist around a rod along +Z: thumb up the rod, four fingers curl counterclockwise seen from the thumb tip
     const thumb = new THREE.CapsuleGeometry(0.009, 0.06, 3, 8); thumb.rotateX(Math.PI / 2); thumb.translate(0.03, 0, 0.06); parts.push(thumb);

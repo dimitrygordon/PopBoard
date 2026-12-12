@@ -97,7 +97,9 @@ input[type="range"] { width: 100%; min-height: var(--ef-hit); margin: 0; accent-
 /* ?xrsim=1 flat preview: the three.js canvas covers the page; the HUD stays reachable. */
 .ev-vrcanvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 8; display: block; touch-action: none; background: #050608; }
 .ev-vrcanvas[hidden] { display: none !important; }
-.ev-vrbar { position: fixed; z-index: 9; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); display: flex; gap: 8px; }
+.ev-vrbar { position: fixed; z-index: 9; right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); display: flex; gap: 8px; }
+.ev-vrbar button { font: 700 15px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #e8edf3; background: #0d0f13; border: 2px solid #b87333; border-radius: calc(var(--r-12, 12px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; padding: 12px 18px; min-height: 44px; cursor: pointer; }
+.ev-vrbar button:hover, .ev-vrbar button:focus-visible { background: #b87333; color: #14100a; outline: none; }
 .ev-vrbar[hidden] { display: none !important; }
 html.ev-vr-sim .stage, html.ev-vr-sim .toolbar { visibility: hidden; }
-html.ev-vr-sim .hud { z-index: 9; }
+html.ev-vr-sim .hud { display: none; }   /* the desktop header would cover the bench; Exit preview is the way back */

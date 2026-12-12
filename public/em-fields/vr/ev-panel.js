@@ -40,7 +40,7 @@ export function paintConsole(g, items, hoverId, h) {
       g.fillStyle = it.disabled ? INK.bg2 : hov ? INK.copperHi : INK.copper; g.beginPath(); g.arc(cx, ty, it.thumb / 2 - 10, 0, Math.PI * 2); g.fill();
       g.strokeStyle = hov ? "#ffffff" : INK.bg; g.lineWidth = 4; g.stroke();
     } else if (it.kind === "label") {
-      g.font = FONT(56, 800); g.fillStyle = roleColor(it.role); g.textAlign = "left"; g.textBaseline = "middle";
+      g.font = FONT(it.big ? 64 : 56, 800); g.fillStyle = roleColor(it.role); g.textAlign = "left"; g.textBaseline = "middle";
       if (g.measureText(it.text).width > r.w) report.clipped.push(it.id);
       g.fillText(it.text, r.x, r.y + r.h / 2);
     } else if (it.kind === "value") {

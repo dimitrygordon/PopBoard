@@ -4,7 +4,7 @@
 // Physics comes only from emfields-physics.js (flat rules) and emfields-3d.js (3D rules); layout from ev-geom.js.
 import * as P from "../emfields-physics.js";
 import { traceFieldLines3, sliceGrid, landscapeHeight, eField3, wiresB3, lorentz3, cross3, len3 } from "../emfields-3d.js";
-import { BENCH, PLANE_Y, scaleFor, rectOf, toScene, dirToScene, poleLayout, POLE_GAP, POLE_R, arrowMeters, vectorGrid, budgetLines, decimate, RIBBON_CAPS, TRAIL_CAP, TRAIL_CAP_FALLBACK, KNOBS, zLimits } from "./ev-geom.js";
+import { BENCH, PLANE_Y, scaleFor, rectOf, toScene, dirToScene, poleLayout, POLE_GAP, POLE_R, POLE_T, arrowMeters, vectorGrid, budgetLines, decimate, RIBBON_CAPS, TRAIL_CAP, TRAIL_CAP_FALLBACK, KNOBS, zLimits, VOLUME_TOP } from "./ev-geom.js";
 import { rhrFrame, wrongHandFrame, wirePose, buildHandGeometry, ghostMaterial, SHOW_SIN, PARALLEL_SIN } from "./ev-hand.js";
 import { createRibbons, createArrows } from "./ev-lines.js";
 import { createKit, HEX } from "./ev-kit.js";
@@ -77,16 +77,17 @@ export function createBenchScene(THREE) {
   dyn.add(handR, handL, handW);
   // labels (made once)
   const L = {
-    v: kit.label("v", { color: "#ffc21a", h: 0.03 }), B: kit.label("B", { color: "#19d3ff", h: 0.03 }), F: kit.label("F", { color: "#ff4f7b", h: 0.03 }), I: kit.label("I", { color: "#ffc21a", h: 0.03 }),
-    Bw: kit.label("B", { color: "#19d3ff", h: 0.03 }),
-    electron: kit.label(VR_TEXT.electronRule, { px: 56, color: "#ff4f7b", h: 0.022, maxW: 760 }),
-    wrong: kit.label("Wrong hand: opposite F", { px: 56, color: "#ff4f7b", h: 0.024 }),
-    magnet: kit.label(VR_TEXT.electromagnet, { px: 56, color: "#19d3ff", h: 0.026 }),
-    N: kit.label("N", { color: "#ffffff", bg: "rgba(163,37,43,0.95)", border: "#ff8a8a", h: 0.03 }), S: kit.label("S", { color: "#ffffff", bg: "rgba(31,79,158,0.95)", border: "#8ab4ff", h: 0.03 }),
-    plus: kit.label("+", { color: "#ff6b57", h: 0.034 }), minus: kit.label("\u2212", { color: "#4aa3ff", h: 0.034 }),
-    terrain: kit.label(VR_TEXT.landscape, { px: 56, color: "#b6ff3b", h: 0.024 }),
-    scale: kit.label("Arrow length is not to scale", { px: 48, color: "#9aa6b4", h: 0.02 }),
-    parallel: kit.label(VR_TEXT.parallel, { px: 56, color: "#e8edf3", h: 0.022, maxW: 760 })
+    // pills: >= 0.045 m tall, 64 px type; every other in-scene label is >= 0.036 m and >= 56 px
+    v: kit.label("v", { px: 64, color: "#ffc21a", h: 0.05 }), B: kit.label("B", { px: 64, color: "#19d3ff", h: 0.05 }), F: kit.label("F", { px: 64, color: "#ff4f7b", h: 0.05 }), I: kit.label("I", { px: 64, color: "#ffc21a", h: 0.05 }),
+    Bw: kit.label("B", { px: 64, color: "#19d3ff", h: 0.05 }),
+    electron: kit.label(VR_TEXT.electronTag, { px: 56, color: "#ff4f7b", h: 0.04 }),
+    wrong: kit.label("Wrong hand: opposite F", { px: 56, color: "#ff4f7b", h: 0.045 }),
+    magnet: kit.label(VR_TEXT.electromagnet, { px: 56, color: "#19d3ff", h: 0.04 }),
+    N: kit.label("N", { px: 64, color: "#ffffff", bg: "rgba(163,37,43,0.95)", border: "#ff8a8a", h: 0.05 }), S: kit.label("S", { px: 64, color: "#ffffff", bg: "rgba(31,79,158,0.95)", border: "#8ab4ff", h: 0.05 }),
+    plus: kit.label("+", { px: 64, color: "#ff6b57", h: 0.05 }), minus: kit.label("\u2212", { px: 64, color: "#4aa3ff", h: 0.05 }),
+    terrain: kit.label(VR_TEXT.landscape, { px: 56, color: "#b6ff3b", h: 0.036, maxW: 900 }),
+    scale: kit.label("Arrow length is not to scale", { px: 56, color: "#9aa6b4", h: 0.036, maxW: 1100 }),
+    parallel: kit.label(VR_TEXT.parallel, { px: 56, color: "#e8edf3", h: 0.036, maxW: 760 })
   };
 
   // ---------- state of the build ----------
@@ -101,23 +102,28 @@ export function createBenchScene(THREE) {
     kit.paintGrid(S, m === "cyclotron" ? "10 cm" : "5 cm");
     linesKey = cardKey = knobKey = "";
   }
-  // pole pieces cover the uniform-B region: the whole view in Circles and Sandbox (as the desktop's uniform box), the
-  // plate region in the Selector. Field direction picks which pole is N (red): B up means the lower pole is N.
-  function setPoles(on, Bdir) {
-    for (const o of [kit.lower, kit.upper, kit.coilL, kit.coilU, kit.glass]) o.visible = on;
+  // Schematic electromagnet: two proper 0.40 m ceramic poles (never stretched), the lower one solid and the upper one a faint
+  // cutaway. The uniform B itself is drawn as a faint cyan box: the view area in flat rules, and the WHOLE bench volume (down
+  // to the stage, up to VOLUME_TOP) in 3D rules, because the physics applies the same B at every height.
+  function setPoles(on, Bdir, r3) {
+    const parts = [kit.lower, kit.upper, kit.coilL, kit.coilU, kit.glass, kit.glassEdges];
+    for (const o of parts) o.visible = on;
     L.N.visible = L.S.visible = L.magnet.visible = on;
     if (!on) return;
-    let sx, sz, cx, cz;
-    if (mode === "selector") { const S = scaleFor(mode), a = pos(0, 0), b = pos(P.SELECTOR.L, 0); cx = (a[0] + b[0]) / 2; cz = a[2]; sx = (P.SELECTOR.L * S / 2 + 0.03) / POLE_R; sz = (P.SELECTOR.gap * S / 2 + 0.05) / POLE_R; }
-    else { cx = BENCH.cx; cz = BENCH.cz; sx = (BENCH.areaW / 2 + 0.04) / POLE_R; sz = (BENCH.areaD / 2 + 0.03) / POLE_R; }
-    for (const o of [kit.lower, kit.upper, kit.coilL, kit.coilU, kit.glass]) { o.position.x = cx; o.position.z = cz; o.scale.set(sx, 1, sz); }
+    let cx = BENCH.cx, cz = BENCH.cz, bw = BENCH.areaW + 0.04, bd = BENCH.areaD + 0.04, y0 = PLANE_Y - POLE_GAP / 2, y1 = PLANE_Y + POLE_GAP / 2;
+    if (mode === "selector") { const S = scaleFor(mode), a = pos(0, 0), b = pos(P.SELECTOR.L, 0); cx = (a[0] + b[0]) / 2; cz = a[2]; bw = P.SELECTOR.L * S; bd = P.SELECTOR.gap * S + 0.02; }
+    else if (r3) { y0 = PLANE_Y - 0.12; y1 = PLANE_Y + VOLUME_TOP; }
+    for (const o of [kit.lower, kit.upper, kit.coilL, kit.coilU]) { o.position.x = cx; o.position.z = cz; }
+    kit.glass.position.set(cx, (y0 + y1) / 2, cz); kit.glass.scale.set(bw, y1 - y0, bd);
+    kit.glassEdges.position.copy(kit.glass.position); kit.glassEdges.scale.copy(kit.glass.scale);
     const lay = poleLayout(Bdir), M = kit.M;
     kit.lower.material = lay.lower === "N" ? M.red : M.blue;
     kit.upper.material = lay.upper === "N" ? M.redT : M.blueT;
-    const front = cz + sz * POLE_R + 0.02;
-    L.N.position.set(cx - 0.12, lay.upper === "N" ? kit.upper.position.y : kit.lower.position.y, front);
-    L.S.position.set(cx - 0.12, lay.upper === "S" ? kit.upper.position.y : kit.lower.position.y, front);
-    L.magnet.position.set(cx + 0.16, PLANE_Y + POLE_GAP / 2 + 0.075, front - 0.02);
+    kit.rimTop.material = kit.rimBot.material = lay.upper === "N" ? M.rimRed : M.rimBlue;
+    const front = cz + POLE_R + 0.05;
+    L.N.position.set(cx - 0.14, lay.upper === "N" ? kit.upper.position.y : kit.lower.position.y, front);
+    L.S.position.set(cx - 0.14, lay.upper === "S" ? kit.upper.position.y : kit.lower.position.y, front);
+    L.magnet.position.set(cx + 0.1, BENCH.top + 0.035, front + 0.06);   // on the bench lip below the poles, out of the orbit's way
   }
   function setSelectorParts(on, st) {
     kit.selector.visible = on; L.plus.visible = L.minus.visible = on;
@@ -173,8 +179,12 @@ export function createBenchScene(THREE) {
     const showE = (m === "field" && st.show.lines) || (m === "potential" && st.show.potLines) || (m === "sandbox" && st.show.lines);
     let eLines = [];
     if (showE && chargesNow.length) {
-      const raw = r3 && (m === "field" || m === "sandbox") ? traceFieldLines3(chargesNow, { ...rect, ...zLimits(m) }) : P.traceFieldLines(chargesNow, rect);
-      const b = budgetLines(raw.map((l) => polyToScene(l, r3 && (m === "field" || m === "sandbox"))), capE);
+      const vol3 = r3 && (m === "field" || m === "sandbox"), zl = zLimits(m);
+      // 3D lines are clipped to the bench volume: the view rectangle, the stage posts below and VOLUME_TOP above the page plane
+      const inVol = (p) => p[0] >= rect.x0 && p[0] <= rect.x1 && p[1] >= rect.y0 && p[1] <= rect.y1 && p[2] >= zl.z0 && p[2] <= zl.z1;
+      const clip = (l) => { const o = []; for (const p of l) { if (!inVol(p)) break; o.push(p); } return o.length >= 2 ? o : l.slice(0, 2); };
+      const raw = vol3 ? traceFieldLines3(chargesNow, { ...rect, ...zl }).map(clip) : P.traceFieldLines(chargesNow, rect);
+      const b = budgetLines(raw.map((l) => polyToScene(l, vol3)), capE);
       eLines = b.lines; stats.lineStep = b.step; stats.lines = eLines.length;
       headsAlong(arr.E, eLines, HEAD_EVERY, 0.002);
     }
@@ -216,13 +226,13 @@ export function createBenchScene(THREE) {
         arr.B.add([s[0], PLANE_Y - Bdir * 0.07, s[2]], [0, Bdir, 0], 0.14, 0.0016);
       }
     }
-    setPoles(Bon, Bdir);
+    setPoles(Bon, Bdir, r3 && m === "sandbox");
     // compasses: needles along the net B (red end along B), skipping spots next to a wire
     let nC = 0;
     if (m === "magnetic" && st.show.compass) {
       for (let j = 0; j < 5; j++) for (let i = 0; i < 7; i++) {
         const x = rect.x0 + (i + 0.5) * (rect.x1 - rect.x0) / 7, y = rect.y0 + (j + 0.5) * (rect.y1 - rect.y0) / 5;
-        if (wiresNow.some((w) => Math.hypot(w.x - x, w.y - y) < 0.025) || nC >= COMPASS_CAP) continue;
+        if (wiresNow.some((w) => Math.hypot(w.x - x, w.y - y) < 0.045) || nC >= COMPASS_CAP) continue;
         const b = P.bField(wiresNow, x, y), s = pos(x, y), d = dirToScene(b);
         tp.set(s[0], PLANE_Y - 0.01, s[2]); tm.compose(tp, tq.identity(), ts.set(1, 1, 1)); housings.setMatrixAt(nC, tm);
         const l = Math.hypot(d[0], d[2]) || 1; tq.setFromUnitVectors(Yup, tp.set(d[0] / l, 0, d[2] / l));
@@ -299,6 +309,8 @@ export function createBenchScene(THREE) {
     tm.makeBasis(e1, e2, e3); tm.scale(ts.set(scale, scale, scale)); tm.setPosition(at[0], at[1], at[2]);
     mesh.matrix.copy(tm); mesh.matrixWorldNeedsUpdate = true; mesh.visible = true;
   }
+  const HS = 1.3;               // ghost hand scale (the mesh is about 0.2 m long at 1.0)
+  const WRONG_OFFSET = 0.4;   // the wrong-hand comparison stands 0.40 m to the side of the real one
   const add3 = (a, d, k) => [a[0] + d[0] * k, a[1] + d[1] * k, a[2] + d[2] * k];
   const unitS = (d) => { const l = Math.hypot(d[0], d[1], d[2]) || 1; return [d[0] / l, d[1] / l, d[2] / l]; };
   /** Particle, its v, B, F arrows and the ghost hand. p: { x, y, z?, vx, vy, vz? }, B: sim vector at the particle. */
@@ -307,24 +319,27 @@ export function createBenchScene(THREE) {
     bead.visible = true; bead.position.set(s[0], s[1], s[2]); bead.scale.setScalar(part.q < 0 ? 0.0045 : 0.006);
     bead.material.color.setHex(part.q < 0 ? 0x9fd0ff : 0xfff1c2);
     const vel = { x: p.vx, y: p.vy, z: r3 ? p.vz || 0 : 0 }, vd = unitS(dirToScene(vel));
-    arr.I.add(s, vd, 0.075, 0.003);
+    const ak = mode === "cyclotron" ? 1.5 : 1, lv = 0.075 * ak, lb = 0.055 * ak;   // Circles: 1.5x longer v, B and F arrows
+    arr.I.add(s, vd, lv, 0.003);
     const Bm = len3(Bv);
-    if (Bm > 0) arr.Bt.add(s, unitS(dirToScene(Bv)), 0.055, 0.003);
+    if (Bm > 0) arr.Bt.add(s, unitS(dirToScene(Bv)), lb, 0.003);
     const ratio = Bm && len3(vel) ? len3(cross3(vel, Bv)) / (len3(vel) * Bm) : 0;
     handShown = handShown ? ratio > PARALLEL_SIN : ratio > SHOW_SIN;      // hysteresis: no flicker near parallel
     const f = rhrFrame(vel, Bv, part.q);
     const ok = handShown && f.ok;
-    if (ok) arr.F.add(s, unitS(dirToScene(f.force)), 0.055, 0.0032);
+    if (ok) arr.F.add(s, unitS(dirToScene(f.force)), lb, 0.0032);
     L.parallel.visible = !ok && Bm > 0 && v.rhr;
-    if (L.parallel.visible) L.parallel.position.set(s[0], s[1] + 0.09, s[2]);
+    if (L.parallel.visible) L.parallel.position.set(s[0], s[1] + 0.11, s[2]);
     if (v.rhr && ok) {
-      setHand(handR, f, s, 0.9); stats.handTris = handR.geometry.attributes.position.count / 3;
+      setHand(handR, f, s, HS); stats.handTris = handR.geometry.attributes.position.count / 3;
       L.v.visible = L.B.visible = L.F.visible = true;
-      placeAt(L.v, add3(s, vd, 0.095)); placeAt(L.B, add3(s, unitS(dirToScene(Bv)), 0.075)); placeAt(L.F, add3(s, unitS(dirToScene(f.force)), 0.075));
-      L.electron.visible = !!tagElectron; if (tagElectron) L.electron.position.set(s[0], s[1] - 0.06, s[2] + 0.05);
+      // pills sit past both the arrow tip and the fingertip, so they never cover the hand
+      placeAt(L.v, add3(s, vd, Math.max(lv, 0.115 * HS) + 0.05)); placeAt(L.B, add3(s, unitS(dirToScene(Bv)), Math.max(lb, 0.1 * HS) + 0.05)); placeAt(L.F, add3(s, unitS(dirToScene(f.force)), Math.max(lb, 0.125 * HS) + 0.05));
+      // the electron tag is short and sits below the particle, clear of the v, B and F pills (the full rule is on the board's Note page)
+      L.electron.visible = !!tagElectron; if (tagElectron) L.electron.position.set(s[0], s[1] - 0.13, s[2] + 0.06);
       if (v.wrong) {
-        const w = wrongHandFrame(vel, Bv), at = [s[0] + 0.24, s[1], s[2]];
-        if (w.ok) { setHand(handL, w, at, 0.9); L.wrong.visible = true; L.wrong.position.set(at[0], at[1] + 0.12, at[2]); }
+        const w = wrongHandFrame(vel, Bv), at = [s[0] + WRONG_OFFSET, s[1], s[2]];
+        if (w.ok) { setHand(handL, w, at, HS); L.wrong.visible = true; L.wrong.position.set(at[0], at[1] + 0.15, at[2]); }
       }
     }
     if (trail) rib.I.set(trail);
@@ -368,7 +383,7 @@ export function createBenchScene(THREE) {
     launchRing.visible = m === "sandbox";
     if (launchRing.visible) { const s = pos(st.box.launch.x, st.box.launch.y, r3 ? st.box.launch.z || 0 : 0); launchRing.position.set(s[0], s[1], s[2]); launchRing.scale.setScalar(0.035); }
     L.scale.visible = (m === "field" && (st.show.vectors || st.show.parts)) || m === "magnetic";
-    if (L.scale.visible) L.scale.position.set(BENCH.cx + 0.34, PLANE_Y + 0.02, BENCH.cz + BENCH.areaD / 2 + 0.035);
+    if (L.scale.visible) L.scale.position.set(BENCH.cx + 0.3, PLANE_Y + 0.02, BENCH.cz + BENCH.areaD / 2 + 0.05);
     // test charge superposition arrows (E field) and net B at the probe
     if (m === "field") {
       const t = st.test, s = pos(t.x, t.y);
@@ -383,12 +398,12 @@ export function createBenchScene(THREE) {
       if (v.rhr && w) {
         const ws = pos(w.x, w.y), at = [ws[0], PLANE_Y + 0.12, ws[2]], up = w.I > 0 ? 1 : -1;
         const e3 = new THREE.Vector3(0, up, 0), e1 = new THREE.Vector3(1, 0, 0), e2 = new THREE.Vector3().crossVectors(e3, e1);
-        tm.makeBasis(e1, e2, e3); tm.setPosition(at[0], at[1], at[2]); handW.matrix.copy(tm); handW.matrixWorldNeedsUpdate = true; handW.visible = true;
-        L.I.visible = true; L.I.position.set(at[0] + 0.045, at[1] + up * 0.11, at[2]);
+        tm.makeBasis(e1, e2, e3); tm.scale(ts.set(HS, HS, HS)); tm.setPosition(at[0], at[1], at[2]); handW.matrix.copy(tm); handW.matrixWorldNeedsUpdate = true; handW.visible = true;
+        L.I.visible = true; L.I.position.set(at[0] + 0.11, at[1] + up * 0.17, at[2]);   // the I pill stands 6+ cm off the thumb
         // B beside the fist, from the same right-hand rule as wirePose(): thumb x r_perp (point on the +x side)
         const pose = wirePose(w, { x: w.x + 0.02, y: w.y, z: 0 }), cd = dirToScene(pose.curl);
-        L.Bw.visible = true; L.Bw.position.set(at[0] + 0.04, at[1] + 0.03, at[2] + 0.05);
-        arr.Bt.add([at[0] + 0.034, at[1], at[2]], cd, 0.03, 0.0025);
+        L.Bw.visible = true; L.Bw.position.set(at[0] + 0.046 + 0.08, at[1] + 0.01, at[2] + cd[2] * 0.03);   // 6+ cm past the B arrow
+        arr.Bt.add([at[0] + 0.046, at[1], at[2]], cd, 0.035, 0.0025);
       }
     }
     // particles

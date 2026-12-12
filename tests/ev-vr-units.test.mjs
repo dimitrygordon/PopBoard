@@ -104,7 +104,7 @@ test("pole layout: B out of the page leaves the lower N pole; budgets and grids 
   const t = G.decimate(Array.from({ length: 4000 }, (_, i) => i), 1500); assert.ok(t.length <= 1500 && t.at(-1) === 3999);
   assert.ok(G.RIBBON_CAPS.E + G.RIBBON_CAPS.B + G.RIBBON_CAPS.I + G.TRAIL_CAP <= 4000 + 1500, "8,000 ribbon vertices at 2 per point");
   assert.ok(G.inBin("field", 1, 0) && !G.inBin("field", 0, 0));
-  assert.ok(G.clampZ("sandbox", -1) >= -(G.BENCH.lift) / G.scaleFor("sandbox") && G.clampZ("sandbox", 1) === 0.15);
+  assert.ok(G.clampZ("sandbox", -1) >= -(G.BENCH.lift) / G.scaleFor("sandbox") && Math.abs(G.clampZ("sandbox", 1) - G.VOLUME_TOP / G.scaleFor("sandbox")) < 1e-12, "3D parts and lines stop 0.25 m above the page plane");
 });
 
 // ---------- input ----------
@@ -164,6 +164,28 @@ test("board: wrapped readout pages, Note page carries the override wording", () 
   assert.match(pot.join(" "), /clamped near the charges/);
   for (const m of P.MODES) { const b = L.layoutBoard({ mode: m, view: "read", lines: core(m).readouts().split("\n") }); for (const it of b.items) assert.ok(it.rect.y + it.rect.h <= L.BOARD.H + 0.5, m + " " + it.id); }
   assert.equal(L.roleOf("Net force: 2 N"), "F"); assert.equal(L.roleOf("E from +2 nC: 3 kN/C at 40\u00b0"), "E");
+});
+
+test("3D rules note: the new wording, plus the uniform-B sentence (Tesla R1), next to the locked override strings", () => {
+  assert.equal(VR_TEXT.rules3d, "3D rules: a +q moving along +I is pulled toward the wire. Moving against +I, it is pushed away. Electrons do the opposite. Motion along B makes a helix.");
+  assert.equal(VR_TEXT.uniform3d, "In 3D rules, the uniform B fills the whole bench volume. The magnet is a schematic picture.");
+  assert.equal(VR_TEXT.electronTag, "Electron: F reversed");
+  const texts = L.noteLines("sandbox", { rules: "3d", electron: true }).map((l) => l.text);
+  for (const t of [VR_TEXT.speed, VR_TEXT.rules3d, VR_TEXT.uniform3d, VR_TEXT.electronRule]) assert.ok(texts.includes(t), t.slice(0, 40));
+  assert.ok(!L.noteLines("sandbox", { rules: "flat" }).some((l) => l.text === VR_TEXT.uniform3d), "flat rules do not claim the volume");
+});
+
+test("console: Fields page carries the four line toggles, tab rows are equal width, headers have air above, console stays on the panel", () => {
+  const c = core("sandbox"), glyph = (s) => String(s).length * 56 * 0.56;
+  const idsOf = (page) => L.layoutConsole(consoleV(c, "sandbox", page), glyph).items.filter((i) => i.kind === "button").map((i) => i.id);
+  for (const t of ["toggle:lines", "toggle:blines", "toggle:vectors", "toggle:equip"]) { assert.ok(idsOf("fields").includes(t), t + " on Fields"); assert.ok(!idsOf("parts").includes(t), t + " off Parts"); }
+  for (const tab of ["field", "sandbox"]) {
+    const tabs = L.layoutConsole(consoleV(c, tab, "parts"), glyph).items.filter((i) => i.tab), w0 = tabs[0].rect.w;
+    assert.ok(tabs.length >= 3 && tabs.every((t) => Math.abs(t.rect.w - w0) < 1e-9), "equal-width tab columns");
+  }
+  const v = L.layoutConsole(consoleV(c, "view"), glyph).items, tabRowEnd = Math.max(...v.filter((i) => i.tab).map((i) => i.rect.y + i.rect.h));
+  for (const id of ["lbl:rules", "lbl:hand", "lbl:table"]) { const it = v.find((i) => i.id === id), above = Math.max(...v.filter((o) => o.rect.y + o.rect.h <= it.rect.y).map((o) => o.rect.y + o.rect.h)); assert.ok(it.rect.y - above >= 32 + 16 - 1e-9 || it.rect.y - tabRowEnd >= 32, id + " has 32 px above"); }
+  for (const l of L.layoutConsole(consoleV(c, "sandbox", "parts"), glyph).items.filter((i) => i.id && i.id.startsWith("lbl:"))) assert.ok(l.big && l.role !== "dim", "slider labels are large and bright");
 });
 
 test("VR text: schematic electromagnet label, notes unchanged from the desktop, no em-dashes in any VR file", () => {

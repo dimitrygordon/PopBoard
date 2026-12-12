@@ -45,7 +45,7 @@ area: `S = min(1.0 / viewW, 0.7 / viewH)`.
   desktop's 2D Boris step operation for operation (1000-step trace equal to 1e-12).
 - **Substeps** (override 4): every substep is at most T/80, with T = 2 pi m / (|q| |B|) and |B| including the wires'
   own field at the particle, so the smallest local period wins. The desktop's charge-distance and acceleration caps
-  are kept. Boris keeps the radius exactly and lags in phase by about 80 (w dt)^3 / 12, roughly 3e-3 rad per orbit at
+  are kept. Boris keeps the radius to within 0.1 percent and lags in phase by about 80 (w dt)^3 / 12, roughly 3e-3 rad per orbit at
   T/80, which the eye cannot see.
 - **Helix:** in a uniform B, radius = m v_perp / (|q| B) and pitch = |v_par| T. The pitch uses |v_par|, so a particle
   launched down the field has the same pitch as one launched up it. Measured after one integrated period: the z
@@ -56,6 +56,10 @@ area: `S = min(1.0 / viewW, 0.7 / viewH)`.
 - **Speed and energy:** "A magnetic force is always perpendicular to the motion, so it never changes the speed. An
   electric field can speed a particle up or slow it down." This sentence is on the readout board's Note page in
   Circles, Selector and Sandbox.
+- **Uniform B fills the volume (3D rules):** the uniform B slider value applies everywhere on the bench, at every height, so
+  helices stay tall enough to inspect. "In 3D rules, the uniform B fills the whole bench volume. The magnet is a schematic
+  picture." is on the Note page next to "3D rules: a +q moving along +I is pulled toward the wire. Moving against +I, it is
+  pushed away. Electrons do the opposite. Motion along B makes a helix."
 - **Rules switch:** Flat and 3D rules never mix. Switching resets the particle at the launch point. Flat rules in VR
   run the desktop integrator unchanged. The only addition is that a frame that hits its 1500-substep cap carries the
   unfinished time into the next frame, so slow headsets never lose time.

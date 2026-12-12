@@ -5,7 +5,7 @@
 import { PARTICLES, toSlider, STEPS } from "../emfields-physics.js";
 import { MODE_SLIDERS, PARTICLES_FOR, NOTES, VR_TEXT } from "./ev-core.js";
 
-export const PANEL = Object.freeze({ W: 1024, HMAX: 1600, PAD: 48, GAP: 16, ROW: 128, TAB: 112, FONT: 56, REPAINT_MS: 100 });
+export const PANEL = Object.freeze({ W: 1024, HMAX: 1664, PAD: 48, GAP: 16, ROW: 112, TAB: 112, SECTION: 32, FONT: 56, REPAINT_MS: 100 });
 export const BOARD = Object.freeze({ W: 1024, H: 768, PAD: 48, LINE: 66, FONT: 56 });
 export const COLORS = Object.freeze({ E: "#b6ff3b", B: "#19d3ff", I: "#ffc21a", F: "#ff4f7b", ink: "#e8edf3", dim: "#9aa6b4", copper: "#b87333", copperHi: "#e0a368" });
 export const TABS = Object.freeze([
@@ -16,7 +16,7 @@ export const MODE_TITLE = Object.freeze({ field: "E field", potential: "Potentia
 export const BOX_PAGES = Object.freeze([{ id: "parts", label: "Parts" }, { id: "fields", label: "Fields" }, { id: "launch", label: "Launch" }]);
 /** Short slider labels (the value carries the unit). */
 export const SLIDER_LABEL = Object.freeze({ charge: "|q|", testCharge: "q\u2080", current: "I", cycB: "B", cycV: "v", selE: "E", selB: "B", selV: "v", boxE: "E", boxB: "B", boxV: "v", slowmo: "Slow" });
-export const SLIDER_ROLE = Object.freeze({ charge: "ink", testCharge: "ink", current: "I", cycB: "B", cycV: "I", selE: "E", selB: "B", selV: "I", boxE: "E", boxB: "B", boxV: "I", slowmo: "dim" });
+export const SLIDER_ROLE = Object.freeze({ charge: "ink", testCharge: "ink", current: "I", cycB: "B", cycV: "I", selE: "E", selB: "B", selV: "I", boxE: "E", boxB: "B", boxV: "I", slowmo: "ink" });
 export const PART_SHORT = Object.freeze({ proton: "Proton", alpha: "Alpha", electron: "Electron" });
 
 /** Greedy word wrap with a measure function (ctx.measureText(s).width in the browser). Over-long words are split. */
@@ -40,7 +40,12 @@ export function layoutConsole(v, measure = roughMeasure) {
   const { W, PAD, GAP, ROW, TAB } = PANEL, inner = W - 2 * PAD, items = [];
   const push = (it) => { items.push(it); return it; };
   // a row of buttons; widths follow the labels (so "Potential" never clips), the spare width is shared evenly
-  const row = (y, defs, h = ROW) => {
+  const row = (y, defs, h = ROW, eq = false) => {
+    if (eq) {   // tab rows: equal-width columns
+      const w = (inner - GAP * (defs.length - 1)) / defs.length;
+      defs.forEach((d, i) => push({ kind: "button", ...d, rect: box(PAD + i * (w + GAP), y, w, h) }));
+      return y + h + GAP;
+    }
     const need = defs.map((d) => Math.max(h, measure(d.label) + 64)), spare = inner - GAP * (defs.length - 1) - need.reduce((a, b) => a + b, 0);
     const k = spare < 0 ? (inner - GAP * (defs.length - 1)) / (inner - GAP * (defs.length - 1) - spare) : 1;   // too wide: shrink to fit
     let x = PAD;
@@ -49,7 +54,7 @@ export function layoutConsole(v, measure = roughMeasure) {
   };
   const slider = (y, k) => {
     const dis = v.disabled(k);
-    push({ kind: "label", id: "lbl:" + k, text: SLIDER_LABEL[k], role: SLIDER_ROLE[k], rect: box(PAD, y, 200, 64) });
+    push({ kind: "label", id: "lbl:" + k, text: SLIDER_LABEL[k], role: SLIDER_ROLE[k] === "dim" ? "ink" : SLIDER_ROLE[k], big: true, rect: box(PAD, y, 200, 64) });
     push({ kind: "value", id: "val:" + k, text: dis ? "none selected" : v.sliderFmt[k](v.sliderGet[k]()), role: SLIDER_ROLE[k], dim: dis, rect: box(PAD + 200, y, inner - 200, 64) });
     y += 64 + 8;
     push({ kind: "button", id: "step:" + k + ":-1", label: "\u2212", disabled: dis, rect: box(PAD, y, ROW, ROW) });
@@ -61,16 +66,16 @@ export function layoutConsole(v, measure = roughMeasure) {
   push({ kind: "button", id: "tab:view", label: "View", on: v.tab === "view", rect: box(W - PAD - 260 - GAP - 200, 12, 200, 88) });
   push({ kind: "button", id: "exit", label: "Exit VR", rect: box(W - PAD - 260, 12, 260, 88) });
   let y = TAB + 24;
-  y = row(y, TABS.slice(0, 3).map((t) => ({ id: "tab:" + t.id, label: t.label, on: v.tab === t.id, tab: true })), TAB);
-  y = row(y, TABS.slice(3).map((t) => ({ id: "tab:" + t.id, label: t.label, on: v.tab === t.id, tab: true })), TAB);
+  y = row(y, TABS.slice(0, 3).map((t) => ({ id: "tab:" + t.id, label: t.label, on: v.tab === t.id, tab: true })), TAB, true);
+  y = row(y, TABS.slice(3).map((t) => ({ id: "tab:" + t.id, label: t.label, on: v.tab === t.id, tab: true })), TAB, true);
   y += 16;
   const st = v.st, m = v.tab, on = (k) => !!v.toggleOn(k);
   if (m === "view") {
-    push({ kind: "label", id: "lbl:rules", text: "Rules", rect: box(PAD, y, inner, 64), role: "dim" }); y += 72;
+    y += PANEL.SECTION; push({ kind: "label", id: "lbl:rules", text: "Rules", rect: box(PAD, y, inner, 64), role: "copperHi" }); y += 72;
     y = row(y, [{ id: "rules:flat", label: "Flat", on: v.view.rules === "flat" }, { id: "rules:3d", label: "3D", on: v.view.rules === "3d" }]);
-    push({ kind: "label", id: "lbl:hand", text: "Ghost hand", rect: box(PAD, y, inner, 64), role: "dim" }); y += 72;
+    y += PANEL.SECTION; push({ kind: "label", id: "lbl:hand", text: "Ghost hand", rect: box(PAD, y, inner, 64), role: "copperHi" }); y += 72;
     y = row(y, [{ id: "rhr", label: "Right hand", on: v.view.rhr }, { id: "wrong", label: "Wrong hand", on: v.view.wrong }]);
-    push({ kind: "label", id: "lbl:table", text: "Table", rect: box(PAD, y, inner, 64), role: "dim" }); y += 72;
+    y += PANEL.SECTION; push({ kind: "label", id: "lbl:table", text: "Table", rect: box(PAD, y, inner, 64), role: "copperHi" }); y += 72;
     y = row(y, [{ id: "height:-1", label: "Lower" }, { id: "height:1", label: "Raise" }]);
   } else if (m === "field" || m === "potential") {
     y = row(y, [{ id: "preset:single", label: "One" }, { id: "preset:dipole", label: "Dipole" }, { id: "preset:like", label: "Pair" }, { id: "preset:three", label: "Three" }]);
@@ -94,17 +99,17 @@ export function layoutConsole(v, measure = roughMeasure) {
     for (const k of MODE_SLIDERS[m]) y = slider(y, k);
   } else if (m === "sandbox") {
     const page = v.page || "parts", b = st.box;
-    y = row(y, BOX_PAGES.map((p) => ({ id: "page:" + p.id, label: p.label, on: page === p.id })), TAB);
+    y = row(y, BOX_PAGES.map((p) => ({ id: "page:" + p.id, label: p.label, on: page === p.id })), TAB, true);
     y += 8;
     if (page === "parts") {
       y = row(y, [["plus", "+q"], ["minus", "\u2212q"], ["out", "Out"], ["in", "In"]].map(([t, l]) => ({ id: "tool:" + t, label: l, on: b.tool === t })));
       y = row(y, [["launch", "Launch"], ["erase", "Erase"], ["move", "Move"]].map(([t, l]) => ({ id: "tool:" + t, label: l, on: b.tool === t })));
-      y = row(y, [{ id: "toggle:lines", label: "E lines", on: on("lines") }, { id: "toggle:blines", label: "B lines", on: on("blines") }]);
-      y = row(y, [{ id: "toggle:vectors", label: "Vectors", on: on("vectors") }, { id: "toggle:equip", label: "V lines", on: on("equip") }]);
       y = slider(y, "slowmo");
     } else if (page === "fields") {
       y = row(y, [{ id: "toggle:boxEOn", label: "E", on: b.Eon }, ...[0, 90, 180, 270].map((d) => ({ id: "edir:" + d, label: d + "\u00b0", on: b.Eon && b.Edir === d }))]);
       y = row(y, [{ id: "toggle:boxBOn", label: "B", on: b.Bon }, { id: "boxbdir:-1", label: "In", on: b.Bon && b.Bdir === -1 }, { id: "boxbdir:1", label: "Out", on: b.Bon && b.Bdir === 1 }]);
+      y = row(y, [{ id: "toggle:lines", label: "E lines", on: on("lines") }, { id: "toggle:blines", label: "B lines", on: on("blines") }]);
+      y = row(y, [{ id: "toggle:vectors", label: "Vectors", on: on("vectors") }, { id: "toggle:equip", label: "V lines", on: on("equip") }]);
       y = slider(y, "boxE"); y = slider(y, "boxB");
     } else {
       y = row(y, PARTICLES_FOR.box.map((id) => ({ id: "part:box:" + id, label: PART_SHORT[id], on: b.part === id })));
@@ -145,6 +150,7 @@ export function noteLines(mode, o = {}) {
   const lines = [];
   if (mode === "cyclotron" || mode === "selector" || mode === "sandbox") lines.push({ text: VR_TEXT.speed, role: "ink" });
   if (mode === "sandbox") lines.push({ text: o.rules === "3d" ? VR_TEXT.rules3d : VR_TEXT.flatRules, role: "dim" });
+  if (mode === "sandbox" && o.rules === "3d") lines.push({ text: VR_TEXT.uniform3d, role: "dim" });
   if (o.electron) lines.push({ text: VR_TEXT.electronRule, role: "F" });
   if (mode === "potential" && o.terrain) lines.push({ text: VR_TEXT.landscape, role: "E" });
   lines.push({ text: NOTES[mode], role: "dim" });
