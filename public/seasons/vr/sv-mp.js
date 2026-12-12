@@ -4,13 +4,13 @@
 // table height, the 3x node exaggeration, camera and panel pages. Each device runs its own clock from the shared anchor.
 import { createLabAdapter, startLabMp, overlayHost, num, bool } from "../../vr-mp/vr-mp-lab.js";
 import * as P from "../../seasons-physics.js";
-import { snapSlider, PLAY_RATE, SPEEDS } from "./sv-core.js?v=20261212e";
+import { snapSlider, PLAY_RATE, SPEEDS } from "./sv-core.js?v=20261212f";
 
 export const SLIDER_KEYS = ["tilt", "date", "lat", "hour", "incl", "year"];
 export const MP_KEYS = ["mode", ...SLIDER_KEYS, "playing", "rate", "epoch"];
 export const PRIVATE_KEYS = ["tableOffset", "nodes3x", "slow"]; // per-device view and comfort
 /** Classmates stand outside the floor ring, either side of the orrery, clear of the console (right) and the wall board (left, high). */
-export const PEER_RING = { r: 1.3, angScale: 1.3, shift: -0.425, rightShift: 0.25 }; // first pair at -1.4 / +0.8 rad: left of the board, right of centre
+export const PEER_RING = { r: 1.3, angScale: 0.6, shift: 0.25, rightShift: 0, pill: { scale: 1.4 } }; // first pair at -0.2 / +0.7 rad: inside the view, right of the wall board, left of the console
 export const SUMMARY = [{ k: "mode", label: "mode" }, { k: "tilt", label: "tilt", unit: "deg" }, { k: "lat", label: "lat", unit: "deg" }];
 /** Keys that move while the clock runs (an hour clock also rolls the date). */
 export const playKeys = (mode) => { const k = (PLAY_RATE[mode] || PLAY_RATE.seasons)[0]; return k === "hour" ? ["hour", "date"] : [k]; };

@@ -9,7 +9,7 @@ export const MP_KEYS = ["left", "right", "vx", "vy", "hotspot", "scene", "mode",
 export const PRIVATE_KEYS = ["piece", "guess", "ruler", "foci", "sound", "height"]; // student work and per-device view
 export const SYNC_MODES = ["guided", "sandbox"]; // the fossil match is each student's own puzzle
 /** Classmate arc around the pedestal: wide enough to clear the console (right, near) and the fossil table (left). */
-export const PEER_RING = { r: 1.15, angScale: 1.6, shift: -0.2, rightShift: 0.0 }; // first two seats stand beside the specimen, never behind its glass top
+export const PEER_RING = { r: 1.15, angScale: 1.6, shift: -0.2, rightShift: 0.0, pill: { scale: 1.3 } }; // first two seats stand beside the specimen, never behind its glass top
 export const SUMMARY = [{ k: "scene", label: "scene" }, { k: "vx", label: "vx", unit: "cm/yr" }, { k: "vy", label: "vy", unit: "cm/yr" }];
 const CRUST = ["oceanic", "continental"], SCENE_IDS = SCENES.map((s) => s.id);
 

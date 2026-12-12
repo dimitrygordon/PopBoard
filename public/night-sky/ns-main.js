@@ -408,6 +408,7 @@ export async function boot({ canvas, onState = () => {}, onStatus = () => {}, on
     const blend = (session && session.environmentBlendMode) || "opaque";
     if (mpLayer) { const g = scene.getObjectByName("vr-mp"), on = xr || MP_PREVIEW; if (g) g.visible = on; if (on) mpLayer.frame(dt, cam); } // classmates only in the headset (or the class preview)
     frame.passthrough = (xr && isPassthroughBlend(blend)) || previewPassthrough || !!(mpLayer && (xr || MP_PREVIEW) && mpLayer.stats().passthrough);
+    if (mpLayer) { const qd = scene.getObjectByName("vr-mp-quads"); if (qd) qd.renderOrder = mpLayer.stats().backdrop ? -1000 : 20; } // no backdrop to keep first (passthrough): names draw over the sky lines
     frame.lineWidthPx = lineWidthPx({ xr, passthrough: frame.passthrough });
     frame.starMinPx = starMinPx({ xr, passthrough: frame.passthrough });
     if (xr) {

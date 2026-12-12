@@ -29,6 +29,8 @@ html, body { margin: 0; height: 100%; background: var(--gs-bg); color: var(--gs-
 .gs-half svg { width: 18px; height: 18px; display: block; }
 .gs-ib .nm { line-height: 1.1; white-space: nowrap; }
 body.gs-noui .gs-bar { display: none; }
+/* Class Session lock note: floats centered above the dock, never wraps the dock buttons */
+.gs-bar > .mp-lock-note { position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); white-space: nowrap; margin: 0; max-width: calc(100vw - 24px); overflow: hidden; text-overflow: ellipsis; }
 /* ?xrsim=1 headset-view preview: nothing on screen but the room */
 body.gs-xrsim .gs-top, body.gs-xrsim .gs-bar, body.gs-xrsim .gs-status { display: none !important; }
 @media (max-width: 760px) {

@@ -3,7 +3,7 @@
 import { forwardStudyQuery } from "./board-return.js?v=20261022a";
 import * as P from "./seasons-physics.js";
 import { loadArt, readTokens, drawStage, drawDiagram } from "./seasons-render.js";
-import * as C from "./seasons/vr/sv-core.js?v=20261212e";
+import * as C from "./seasons/vr/sv-core.js?v=20261212f";
 
 const $ = (id) => document.getElementById(id);
 const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -168,7 +168,7 @@ async function openVR(sim) {
     let xrMode = "immersive-vr";
     if (!sim && mp && mp.arOk && mp.rt && mp.rt.st.live) { try { session = await navigator.xr.requestSession("immersive-ar", opts); xrMode = "immersive-ar"; } catch (e) { console.warn("Seasons: immersive-ar refused, using immersive-vr", e); } }
     if (!sim && !session) session = await navigator.xr.requestSession("immersive-vr", opts);
-    vrMod ||= await import("./seasons/vr/sv-vr.js?v=20261212e");
+    vrMod ||= await import("./seasons/vr/sv-vr.js?v=20261212f");
     await vrMod.start(vrApi, { sim, session, xrMode });
   } catch (err) {
     if (session) session.end().catch(() => {});
@@ -195,7 +195,7 @@ if (["board", "teacher", "mp", "mplocal", "mplite"].some((k) => new URLSearchPar
     sceneStats: () => (window.__seasonsVR && window.__seasonsVR.sceneStats ? window.__seasonsVR.sceneStats() : null),
     applyPassthrough: () => { if (vrApi.mpApply) vrApi.mpApply(); }
   };
-  import("./seasons/vr/sv-mp.js?v=20261212e").then(async ({ startSeasonsMp }) => {
+  import("./seasons/vr/sv-mp.js?v=20261212f").then(async ({ startSeasonsMp }) => {
     const { boot } = await startSeasonsMp(bridge);
     if (!boot) return;
     vrApi.mp = boot;

@@ -20,6 +20,8 @@ LABS = {
     "gravity-well": ("study-gravity-well.html", {"sun": "heavy"}, {"wedges": True}, {"sun": "medium"}),
     "planet-forge": ("study-planet-forge.html", {"units": "si"}, {"mode": "target"}, {"units": "earth"}),
 }
+# extra ?query for the headset stills: true mono views (gs, gw), the Class Session camera presets (seasons, plate tectonics)
+VR_Q = {"plate-tectonics": "&vrcam=class", "seasons-eclipses": "&vrcam=class", "gravity-sandbox": "&xr_mono=1", "gravity-well": "&xr_mono=1"}
 only = [x for x in os.environ.get("LABS", "").split(",") if x]
 errs, checks, stats_out = [], [], {}
 IGNORE = ("GPU stall due to ReadPixels",)
@@ -101,7 +103,7 @@ async def run_lab(b, lab, page, A, B, C):
     await shot(T, lab + "-a-teacher-console.png", 1000)
     # VR presence (classmates + HUD) at stage, sim pod-mates: budget + still
     V = await ctx.new_page(); hook(V, lab + "/vr")
-    await V.goto(S[2].url + "&xrsim=1&mpsim=2"); await xr_ready(V)
+    await V.goto(S[2].url + "&xrsim=1&mpsim=2" + VR_Q.get(lab, "")); await xr_ready(V)
     vs = await V.evaluate("window.__mpXr ? window.__mpXr.stats() : null")
     stats_out[lab] = vs
     ok(lab, "VR mp <= 3 draw calls and <= 0.65 MiB", bool(vs) and vs["drawCalls"] <= 3 and vs["vramMiB"] <= 0.65, vs)
@@ -112,7 +114,7 @@ async def run_lab(b, lab, page, A, B, C):
     await T.bring_to_front(); await T.click("#mpClassPt")
     for pg in S: ok(lab, "class passthrough forced on", await until(pg, "s.passthrough.on && s.passthrough.locked"))
     Ar = await ctx.new_page(); hook(Ar, lab + "/ar")
-    await Ar.goto(S[1].url + "&xrsim=1&arsim=1"); await xr_ready(Ar)
+    await Ar.goto(S[1].url + "&xrsim=1&arsim=1&mpsim=2" + VR_Q.get(lab, "")); await xr_ready(Ar)  # classmates in the passthrough still too
     ok(lab, "arsim: passthrough on hides the backdrop", await Ar.evaluate("(() => { const x = window.__mpXr; return !!x && window.__mp.state.passthrough.on && !x.stats().backdrop; })()"), await Ar.evaluate("JSON.stringify([window.__mp && window.__mp.state.passthrough, window.__mpXr && window.__mpXr.stats()])"))
     await Ar.screenshot(path=OUT + "/" + lab + "-d-vr-passthrough-on.png")
     await T.bring_to_front(); await T.click("#mpClassPt")

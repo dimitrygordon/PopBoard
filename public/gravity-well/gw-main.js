@@ -332,7 +332,7 @@ if (MP_CTX) {
     toast: mpToast, sceneStats: () => (mpLayer ? mpLayer.stats() : null),
     applyPassthrough: () => { if (mpLayer) mpLayer.applyPolicy(); }
   };
-  import("./gw-mp.js?v=20261212a").then(async ({ startWellMp, MP_HUD_POSE, PEER_RING }) => {
+  import("./gw-mp.js?v=20261212f").then(async ({ startWellMp, MP_HUD_POSE, PEER_RING }) => {
     const { boot } = await startWellMp(bridge, { hdr: $("gwTop"), controls: $("gwBar"), stage: document.body });
     if (!boot || !renderer) return;
     mpBoot = boot;

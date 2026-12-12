@@ -28,7 +28,7 @@ export function attachMpXr(THREE, {
     getBlendMode: () => (arSim ? "alpha-blend" : (renderer.xr && renderer.xr.getSession && renderer.xr.getSession() && renderer.xr.getSession().environmentBlendMode) || "opaque"),
     reducedMotion
   });
-  if (hudPose) { presence.hud.position.set(...hudPose.pos); presence.hud.rotation.set(hudPose.pitch || 0, hudPose.yaw || 0, 0, "YXZ"); }
+  if (hudPose) { presence.hud.position.set(...hudPose.pos); presence.hud.rotation.set(hudPose.pitch || 0, hudPose.yaw || 0, 0, "YXZ"); presence.hud.scale.setScalar(hudPose.scale || 1); }
   presence.showHud(true);
   let page = 0, hover = null, lastKey = "", lastDraw = 0, pick = null;
   const present = () => (rt.st.joined || []).filter((j) => j.data && Date.now() - (j.data.ts || 0) < 60e3).map((j) => j.id).sort();
@@ -40,6 +40,9 @@ export function attachMpXr(THREE, {
     drawHud(presence.hudCanvas.getContext("2d"), rt, { page, hover }); presence.hudDirty();
   };
   const offRt = rt.on(() => redraw(false)); redraw(true);
+  // the strip draws Oswald on a canvas: a page whose DOM never used it yet (headset previews hide the page HUD) gets the
+  // fallback face on the first paint, so repaint once the face is in
+  if (typeof document !== "undefined" && document.fonts && document.fonts.load) Promise.all([document.fonts.load("600 56px Oswald"), document.fonts.load("700 56px Oswald")]).then(() => { lastKey = ""; redraw(true); }, () => {});
 
   function press(act) {
     if (role === "teacher") {

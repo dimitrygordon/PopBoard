@@ -101,7 +101,9 @@ export function bustGeometry(THREE) {
   return g;
 }
 
-export function createPresence(THREE, { scene, anchor = () => ({ x: 0, y: 0, z: 0, yaw: 0 }), reducedMotion = () => false, hudPose = null } = {}) {
+export function createPresence(THREE, { scene, anchor = () => ({ x: 0, y: 0, z: 0, yaw: 0 }), reducedMotion = () => false, hudPose = null, pill = null } = {}) {
+  // pill: { scale, lift } per lab (a wide classmate ring needs bigger names to keep the Phase 1 cap height); same atlas, same quad batch
+  const pillH = PILL_H * (pill && pill.scale > 0 ? Math.min(2, pill.scale) : 1), pillLift = pill && Number.isFinite(pill.lift) ? pill.lift : 0.2;
   const group = new THREE.Group(); group.name = "vr-mp"; scene.add(group);
   // ---- 1. avatars ----
   const bust = bustGeometry(THREE);
@@ -128,7 +130,7 @@ export function createPresence(THREE, { scene, anchor = () => ({ x: 0, y: 0, z: 
   hudTex.generateMipmaps = false; hudTex.minFilter = THREE.LinearFilter; hudTex.magFilter = THREE.LinearFilter; hudTex.colorSpace = THREE.SRGBColorSpace;
   const hud = new THREE.Mesh(new THREE.PlaneGeometry(HUD.worldW, HUD.worldW * HUD.h / HUD.w), new THREE.MeshBasicMaterial({ map: hudTex, transparent: true, toneMapped: false }));
   hud.name = "vr-mp-hud"; hud.visible = false; group.add(hud);
-  if (hudPose) { hud.position.set(...hudPose.pos); hud.rotation.set(hudPose.pitch || 0, hudPose.yaw || 0, 0, "YXZ"); }
+  if (hudPose) { hud.position.set(...hudPose.pos); hud.rotation.set(hudPose.pitch || 0, hudPose.yaw || 0, 0, "YXZ"); hud.scale.setScalar(hudPose.scale || 1); }
 
   // ---- atlas text (names: 16 cells of 256 x 64, 56 px). A cell drawn this frame is never evicted, so 13 to 16
   //      pair-up labels never thrash getImageData or show a classmate under someone else's name. ----
@@ -196,11 +198,11 @@ export function createPresence(THREE, { scene, anchor = () => ({ x: 0, y: 0, z: 
       if (!p.label || pillN >= pillCap) continue;
       const g = glide.get(p.id); if (!g) continue;
       const c = cellFor(p.label); if (!c) continue;
-      const h = PILL_H, w = h * c.aspect, top = [g.cur[0], g.cur[1] + 0.2, g.cur[2]];
+      const h = pillH, w = h * c.aspect, top = [g.cur[0], g.cur[1] + pillLift, g.cur[2]];
       putQ(T.PILL, top, [w, h, 0, 0], p.role === "teacher" ? "#FFB300" : p.color, 1, [c.u0, c.v0, c.u1, c.v1]); pillN++;
       if (p.role === "driver" || p.role === "teacher") putQ(T.DIAMOND, [top[0], top[1] + h * 0.5 + 0.035, top[2]], [0, 0, 0, 0.032], "#FFB300", 1);
     }
-    for (const p of peers.filter((x) => x.pillOnly)) { const c = cellFor(p.label), h = PILL_H; if (!c) continue; putQ(T.PILL, p.at, [h * c.aspect, h, 0, 0], p.color, 1, [c.u0, c.v0, c.u1, c.v1]); }
+    for (const p of peers.filter((x) => x.pillOnly)) { const c = cellFor(p.label), h = pillH; if (!c) continue; putQ(T.PILL, p.at, [h * c.aspect, h, 0, 0], p.color, 1, [c.u0, c.v0, c.u1, c.v1]); }
     qg.instanceCount = nQ; for (const k in qa) qa[k].needsUpdate = true;
     quads.visible = nQ > 0;
   }

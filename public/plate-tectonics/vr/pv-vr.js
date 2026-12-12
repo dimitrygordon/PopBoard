@@ -19,6 +19,7 @@ const SLOW_MS = 1000 / 60;         // a frame slower than this counts toward the
 const SLOW_FRAMES = 60;
 const CAMS = {
   default: [[0.45, 1.58, 1.1], [0.4, 1.32, -0.85]],
+  class: [[0.45, 1.62, 1.35], [0.4, 1.37, -0.85]], // Class Session stills: a step back and a touch up, room for the classmates and the top readout
   front: [[0, 1.3, 0.55], [0, 1.18, -0.85]],
   under: [[0, 0.9, -0.2], [0, 1.18, -0.85]],
   top: [[0, 2.35, -0.35], [0, 1.38, -0.86]],

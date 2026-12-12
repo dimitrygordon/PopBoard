@@ -299,7 +299,7 @@ const vrApi = {
 };
 // Two caches, both cleared when they reject, so one failed load never sticks (a retry loads again).
 let vrImport = null, vrLoad = null, opening = false;
-const importVR = () => (vrImport ||= import("./vr/pv-vr.js?v=20261212b").catch((err) => { vrImport = null; throw err; }));
+const importVR = () => (vrImport ||= import("./vr/pv-vr.js?v=20261212f").catch((err) => { vrImport = null; throw err; }));
 const loadVR = () => (vrLoad ||= importVR().then((m) => m.createPlateVR(vrApi)).catch((err) => { vrLoad = null; throw err; }));
 const VR_FAIL = "The headset did not open. The screen version still works.";
 $("vrBtn").addEventListener("click", async () => {
@@ -330,7 +330,7 @@ if (["board", "teacher", "mp", "mplocal", "mplite"].some((k) => new URLSearchPar
     sceneStats: () => (window.__ptVR && window.__ptVR.sceneStats ? window.__ptVR.sceneStats() : null),
     applyPassthrough: () => { if (vrApi.mpApply) vrApi.mpApply(); }
   };
-  import("./vr/pv-mp.js?v=20261212a").then(async ({ startPlateMp }) => {
+  import("./vr/pv-mp.js?v=20261212f").then(async ({ startPlateMp }) => {
     const { boot } = await startPlateMp(bridge);
     if (!boot) return;
     vrApi.mp = boot;

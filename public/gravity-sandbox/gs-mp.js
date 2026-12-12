@@ -9,7 +9,7 @@ export const MP_KEYS = ["left", "right", "fire", "resets"];
 export const PRIVATE_KEYS = ["paused", "held", "calm", "turn", "border"];
 /** Classmates stand beyond the deck, either side of the seam, facing the rigs. */
 export const PEER_RING = { r: 1.7, angScale: 1.15, shift: 0, rightShift: 0 };
-export const MP_HUD_POSE = { pos: [-0.85, 1.45, 0.35], yaw: 0.95, pitch: 0.15 }; // upper left of the deck, above the left world dock, clear of the rigs and classmates
+export const MP_HUD_POSE = { pos: [-1.5, 1.2, -0.5], yaw: 0.8, pitch: 0.15 }; // upper left of the deck, in front of the viewer, above the left world dock, clear of the rigs and classmates
 export const SUMMARY = [{ k: "left", label: "left" }, { k: "right", label: "right" }];
 const cnt = (v, d) => (Number.isInteger(v) && v >= 0 && v < 1e9 ? v : d);
 

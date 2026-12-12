@@ -9,7 +9,7 @@ import { setPhys } from "./pf-model.js?v=20261211c";
 export const MP_KEYS = ["phys", "style", "units", "mode", "challenge"];
 export const PRIVATE_KEYS = ["student", "reached", "hand"];
 /** Classmates stand beyond the planet, either side, clear of the console (right) and the host star. */
-export const PEER_RING = { r: 1.45, angScale: 1.35, shift: 0, rightShift: -0.3 }; // outside the widest ring style, the right seat pulled in off the console
+export const PEER_RING = { r: 1.45, angScale: 1.35, shift: 0, rightShift: -0.3, pill: { scale: 1.4 } }; // outside the widest ring style, the right seat pulled in off the console
 export const SUMMARY = [{ k: "mode", label: "mode" }, { k: "units", label: "units" }];
 
 export function forgeState(S) {

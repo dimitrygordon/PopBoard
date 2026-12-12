@@ -298,9 +298,17 @@ if (renderer) renderer.setAnimationLoop(frame);
 // ---------- Class Session (multiplayer): loads only with ?board=, ?teacher=, ?mp=, ?mplocal=1 or ?mplite=1 ----------
 if (MP_CTX) {
   let envCache = null, envAt = 0;
-  const env = () => { // the sky half-domes only: the worlds' ground is the lesson and stays in the room
+  // Passthrough hides the scenery around the bench: sky half-domes, and inside each world the big backdrop, walls and
+  // distant terrain (any mesh over ENV_MIN_R m in radius: terrain, walls, deck rails). The bench, the rigs, the objects and small props stay in the room.
+  // A mesh joins the set once, while it is visible (hidden colliders never do), and stays in it, so turning passthrough
+  // off restores exactly the meshes it hid.
+  const ENV_MIN_R = 0.45, envSet = new Set(), wp = new THREE.Vector3(), wq = new THREE.Quaternion(), ws = new THREE.Vector3();
+  const inWorld = (o) => { for (let p = o.parent; p && p !== view.root; p = p.parent) if (/^(left|right):/.test(p.name || "")) return true; return false; };
+  const big = (o) => { const g = o.geometry; if (!g) return false; if (!g.boundingSphere) g.computeBoundingSphere(); o.updateWorldMatrix(true, false); o.matrixWorld.decompose(wp, wq, ws); return g.boundingSphere.radius * Math.max(ws.x, ws.y, ws.z) > ENV_MIN_R; };
+  const env = () => {
     const now = performance.now(); if (envCache && now - envAt < 1000) return envCache;
-    envCache = []; view.root.traverse((o) => { if (o.isMesh && /sky/i.test(o.name || "")) envCache.push(o); }); envAt = now; return envCache;
+    view.root.traverse((o) => { if (o.isMesh && o.visible && !envSet.has(o) && (/sky/i.test(o.name || "") || (inWorld(o) && big(o)))) envSet.add(o); });
+    envCache = [...envSet].filter((o) => o.parent); envAt = now; return envCache;
   };
   const anchor = () => ({ x: 0, y: 0.9, z: 0, yaw: 0 });
   const bridge = {
@@ -310,7 +318,7 @@ if (MP_CTX) {
     toast: mpToast, sceneStats: () => (mpLayer ? mpLayer.stats() : null),
     applyPassthrough: () => { if (mpLayer) mpLayer.applyPolicy(); }
   };
-  import("./gs-mp.js?v=20261212a").then(async ({ startSandboxMp, MP_HUD_POSE, PEER_RING }) => {
+  import("./gs-mp.js?v=20261212f").then(async ({ startSandboxMp, MP_HUD_POSE, PEER_RING }) => {
     const { boot } = await startSandboxMp(bridge, { hdr: $("gsTop"), controls: $("gsBar"), stage: document.body });
     if (!boot || !renderer) return;
     mpBoot = boot;

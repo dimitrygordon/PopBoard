@@ -9,7 +9,7 @@
 // and vr-mp-adapter.js resolve to the same module instances the session runtime uses (one echo-guard flag).
 import { defineAdapter, watchByPolling, applyRemote } from "./vr-mp-adapter.js";
 
-export const MP_VER = "20261212b"; // the cache-buster PR #240 ships for vr-mp-boot.js, vr-mp-presence.js and vr-mp-xr.js
+export const MP_VER = "20261212c"; // the cache-buster PR #240 ships for vr-mp-boot.js, vr-mp-presence.js and vr-mp-xr.js
 export const CLASS_KEYS = ["board", "teacher", "mp", "mplocal", "mplite"];
 /** True only when the page was opened with a class context. Solo pages never load any Class Session code. */
 export const hasClassContext = (search = globalThis.location ? location.search : "") => { const q = new URLSearchParams(search); return CLASS_KEYS.some((k) => q.has(k)); };
@@ -92,15 +92,16 @@ export async function requestLabSession(xr, boot, opts) {
 
 /**
  * Presence + passthrough for a lab's VR scene. o: { boot, renderer, scene, camera, anchor() -> {x,y,z,yaw},
- * environment() -> [Object3D], hudPose, hudParent, peerRing, isAr(), reducedMotion(), backdropColor, getPose() }
+ * environment() -> [Object3D], hudPose { pos, yaw, pitch, scale }, hudParent, peerRing { r, angScale, shift, rightShift, pill: { scale, lift } },
+ *     pill (overrides peerRing.pill), isAr(), reducedMotion(), backdropColor, getPose() }
  * Returns the vr-mp-xr object (frame, select, hoverAt, captures, stats, dispose) or null when the page has no session.
  */
 export async function attachLabXr(THREE, o) {
   const boot = o.boot; if (!boot || !boot.rt) return null;
   const [{ createPresence }, { attachMpXr }] = await Promise.all([import("./vr-mp-presence.js?v=" + MP_VER), import("./vr-mp-xr.js?v=" + MP_VER)]);
   const reducedMotion = o.reducedMotion || (() => !!(globalThis.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches));
-  const presence = createPresence(THREE, { scene: o.scene, anchor: o.anchor, reducedMotion, hudPose: o.hudPose });
   const peerRing = o.peerRing || (boot.adapter && boot.adapter.peerRing) || null;
+  const presence = createPresence(THREE, { scene: o.scene, anchor: o.anchor, reducedMotion, hudPose: o.hudPose, pill: o.pill || (peerRing && peerRing.pill) || null });
   const mp = attachMpXr(THREE, { renderer: o.renderer, scene: o.scene, camera: o.camera, rt: boot.rt, presence, environment: o.environment || (() => []), anchor: o.anchor, backdropColor: o.backdropColor || "#0d0f12", reducedMotion, hudPose: o.hudPose, peerRing, simCount: boot.sim.peers, arSim: boot.sim.ar, isAr: o.isAr || (() => false) });
   if (o.hudParent) o.hudParent.add(presence.hud); // a lab room that turns to face the viewer carries the strip with it (hudPose is room-local)
   const cam = () => (o.renderer.xr && o.renderer.xr.isPresenting ? o.renderer.xr.getCamera() : o.camera);

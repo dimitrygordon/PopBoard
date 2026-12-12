@@ -9,8 +9,8 @@ import { S1 } from "./gf-scenes.js";
 export const MP_KEYS = ["scene", "dist", "a", "b", "world", "alt", "obj", "twin"];
 export const PRIVATE_KEYS = ["who", "help", "lock", "ui", "view", "pred", "sort", "calm", "extra"];
 /** Classmates stand beyond the floor ring, behind the props, either side of centre. */
-export const PEER_RING = { r: 2.5, angScale: 0.75, shift: 0, rightShift: 0.04 };
-export const MP_HUD_POSE = { pos: [1.0, 1.12, -0.7], yaw: -0.75, pitch: 0.25 }; // right of the bench end, under the right classmate, clear of Earth, the Moon rail and the Pin it board
+export const PEER_RING = { r: 2.5, angScale: 0.75, shift: 0, rightShift: 0.38, pill: { scale: 2, lift: 0.62 } }; // names ride above the world labels; the right seat sits under Neutron star, clear of the two-line Jupiter label than the default, above the world labels
+export const MP_HUD_POSE = { pos: [-0.85, 1.1, -0.75], yaw: 0.4, pitch: 0.25, scale: 1.6 }; // 1.6x, left of the figure in the open air above the pads, clear of the scale, the labels and the classmates
 export const SUMMARY = [{ k: "scene", label: "scene" }, { k: "dist", label: "dist", unit: "x" }, { k: "world", label: "world" }];
 
 export function forceState(u) { const o = {}; for (const k of MP_KEYS) o[k] = u[k]; return o; }
@@ -35,8 +35,10 @@ export function createForceAdapter(bridge) {
     anchor: () => bridge.anchor(), environment: () => bridge.env(), sceneStats: () => bridge.sceneStats()
   });
 }
+/** The page HUD sits bottom-left of the stage; the ?xrsim=1 headset preview shows the in-scene strip instead. */
+function mpHost(stage) { const h = overlayHost(stage, { top: "auto", bottom: "12px" }); if (h && document.body.classList.contains("gf-xrsim")) h.style.display = "none"; return h; }
 export async function startGravityForceMp(bridge, { hdr, stage } = {}) {
   const adapter = createForceAdapter(bridge);
-  const boot = await startLabMp(adapter, { moduleInfo: { moduleId: "gravity-force", file: "study-gravity-force.html", title: "Gravity Force" }, host: overlayHost(stage, { top: "auto", bottom: "12px" }), hdr, applyPassthrough: () => bridge.applyPassthrough() });
+  const boot = await startLabMp(adapter, { moduleInfo: { moduleId: "gravity-force", file: "study-gravity-force.html", title: "Gravity Force" }, host: mpHost(stage), hdr, applyPassthrough: () => bridge.applyPassthrough() });
   return { adapter, boot };
 }

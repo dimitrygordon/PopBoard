@@ -19,7 +19,7 @@ export const CONFIG = {
   messagingSenderId: "1052089495081",
   appId: "1:1052089495081:web:15293be177ad3a6f577638"
 };
-export const VER = "20261212b";
+export const VER = "20261212c";
 export const MP_KEYS = ["board", "teacher", "mp", "mplocal"];
 export const wantsClassSession = (search = location.search) => { const q = new URLSearchParams(search); return MP_KEYS.some((k) => q.has(k)); };
 

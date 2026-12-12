@@ -8,7 +8,7 @@ export const MP_KEYS = ["sun", "nudge", "wedges", "resets"];
 export const PRIVATE_KEYS = ["paused", "held", "calm", "sound", "turn"];
 /** Classmates stand beyond the sheet rim, either side, clear of the sun stand and the marble tray. */
 export const PEER_RING = { r: 1.45, angScale: 1.2, shift: 0, rightShift: 0 };
-export const MP_HUD_POSE = { pos: [-0.62, 1.25, -0.3], yaw: 0.85, pitch: 0.25 }; // left of the sheet rim, under the left classmate, clear of the sun stand (right)
+export const MP_HUD_POSE = { pos: [0, 1.68, -1.15], yaw: 0, pitch: -0.05 }; // top centre, between the two classmates, above the sheet: always in view, clear of the sun stand (right)
 export const SUMMARY = [{ k: "sun", label: "sun" }, { k: "wedges", label: "wedges" }];
 const cnt = (v, d) => (Number.isInteger(v) && v >= 0 && v < 1e9 ? v : d);
 

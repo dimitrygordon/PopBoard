@@ -12,7 +12,7 @@ export const SKY_KEYS = ["lines", "art", "names", "artalpha", "starnames", "grid
 export const MP_KEYS = [...PLACE_KEYS, ...TIME_KEYS, ...SKY_KEYS];
 export const PRIVATE_KEYS = ["look", "ui", "debug", "lab", "extra", "lock", "vignette", "seeRoom", "lastSpeed", "clampNote"];
 /** Classmates stand around the viewer, on the horizon, front left and front right (the sky has no bench). */
-export const PEER_RING = { r: 2.4, angScale: 0.52, shift: 0, rightShift: 0 }; // first pair at +-22 deg, between S and SE / SW, so pills never sit on a cardinal letter
+export const PEER_RING = { r: 2.4, angScale: 0.52, shift: 0, rightShift: 0, pill: { scale: 1.9 } }; // first pair at +-22 deg, between S and SE / SW, so pills never sit on a cardinal letter
 export const SUMMARY = [{ k: "loc", label: "place" }, { k: "speed", label: "speed", unit: "x" }];
 export const MP_HUD_POSE = { pos: [0, 1.27, -0.85], yaw: 0, pitch: 0.45 }; // low and centred over the empty ground, under the classmates and the horizon
 const GRIDS = ["altaz", "eq", "ecl"];

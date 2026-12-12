@@ -3,7 +3,7 @@
 import * as THREE from "../../vendor/three/three.module.min.js";
 import { OrbitControls } from "../../vendor/three/OrbitControls.js";
 import * as P from "../../seasons-physics.js";
-import * as C from "./sv-core.js?v=20261212e";
+import * as C from "./sv-core.js?v=20261212f";
 import * as G from "./sv-geom.js?v=20261212e";
 import * as L from "./sv-panel-layout.js?v=20261212e";
 import { drawConsole, drawBoard, drawDiagramCard, measurer, boardMoreRect } from "./sv-panel.js?v=20261212e";
@@ -16,7 +16,8 @@ const CAMS = {
   top: [[0, 2.35, ORRERY_Z + 0.02], [0, 0.97, ORRERY_Z], 60],
   ecliptic: [[0.0, 0.985, 0.2], [0, 0.97, ORRERY_Z], 55],
   globe: null, dome: [[0, 1.4, 0.6], [0, 2.6, -1.6], 85], sky: [[0, 1.55, 0.2], [0, 2.1, -2.0], 90],
-  console: [[0.02, 1.5, 0.12], [0.95, 1.2, -0.2], 62], board: [[0, 1.6, 0.3], [-1.05, 1.72, -1.9], 60]
+  console: [[0.02, 1.5, 0.12], [0.95, 1.2, -0.2], 62], board: [[0, 1.6, 0.3], [-1.05, 1.72, -1.9], 60],
+  class: [[0, 1.75, 0.7], [0, 1.12, -0.9], 70] // Class Session stills: a step back, so the strip, both classmates, the Date board and the console fit
 };
 const PAGE_ALIAS = { modes: "modes", mode: "modes", sliders: "sliders", controls: "sliders", presets: "presets", chips: "presets", graph: "graph", diagram: "graph" };
 
@@ -31,7 +32,7 @@ function readParams(search) {
 
 // Class Session layer (only when seasons-ui.js booted a class context): presence, HUD strip, passthrough
 const MP_CTX = ["board", "teacher", "mp", "mplocal", "mplite"].some((k) => new URLSearchParams(location.search).has(k));
-const MP_HUD_POSE = { pos: [-0.58, 1.2, -0.36], yaw: 1.0, pitch: 0.3 }; // low over the left rim of the orrery, outside the Earth orbit, below the wall board and the classmates
+const MP_HUD_POSE = { pos: [-0.9, 1.0, -0.55], yaw: 0.6, pitch: 0.3 }; // low and left of the orrery table, clear of the Earth, the wall board and the classmates, inside the view
 const MP_VIEW_ONLY = /^(exit|sprev|snext|pprev|pnext|eye|tdown|tup|grip|page:.*)$/; // view, paging and table height never change shared inputs
 const mpLocked = () => !!(R && R.api.locked && R.api.locked());
 function mpBlocked() { if (!mpLocked()) return false; R.api.toast(R.api.lockReason()); return true; }

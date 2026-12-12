@@ -13,7 +13,7 @@
 .mp-dot { width: 10px; height: 10px; border-radius: 50%; corner-shape: round; --sq: 0; display: inline-block; flex: none; }
 .mp-live { box-shadow: 0 0 0 3px rgba(255,179,0,.22); }
 .mp-chip { background: var(--mp-panel2); border: 1px solid var(--mp-border); color: var(--mp-dim); }
-.mp-chip-drive { color: var(--mp-text); border: 2px solid var(--mp-amber); background: rgba(255,179,0,.10); }
+.mp-chip-drive { color: #FFE6A8; border: 2px solid var(--mp-amber); background: #2A2110; } /* solid fill: readable over any lab backdrop */
 .mp-chip-teacher { color: var(--mp-amber); border-color: var(--mp-amber); }
 .mp-baton { width: 10px; height: 10px; background: var(--mp-amber); transform: rotate(45deg); border-radius: 2px; corner-shape: round; --sq: 0; flex: none; }
 .mp-eye { width: 12px; height: 8px; border: 2px solid var(--mp-dim); border-radius: 50%; corner-shape: round; --sq: 0; flex: none; }
@@ -125,6 +125,9 @@ html.mp-frozen #stage { filter: brightness(.6); transition: filter .4s; }
 /* student join banner and the light (Paper) theme */
 .mp-joinbar { margin-top: 8px; }
 html[data-theme="light"] .mp-banner, html[data-theme="light"] .mp-hud .mp-pill, html[data-theme="light"] .mp-lock-note { --mp-panel:#FFFFFF; --mp-panel2:#F4F1EA; --mp-border2:#C9C3B6; --mp-text:#1F2328; --mp-dim:#5B6470; background-color: #FFFFFF; color: #1F2328; }
+html[data-theme="light"] .mp-hud .mp-chip { background: #F4F1EA; color: #3D4450; border-color: #C9C3B6; }
+html[data-theme="light"] .mp-hud .mp-chip-teacher { background: #FFF6DD; color: #7A4E00; border-color: #E0A100; }
+html[data-theme="light"] .mp-chip-drive, html[data-theme="light"] .mp-hud .mp-chip-drive { background: #FFF1CC; color: #1F2328; border-color: #E0A100; }
 /* ?arsim=1 stills only: a painted classroom (wall, whiteboard, floor) stands in for the passthrough camera feed behind the transparent canvas */
 body.mp-arsim .rv-xrsim-canvas { background: transparent; }
 .mp-arsim-room { position: fixed; inset: 0; z-index: 29; pointer-events: none;

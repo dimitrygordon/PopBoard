@@ -23,6 +23,9 @@ let renderer;
 // Class Session (multiplayer) only with ?board=, ?teacher=, ?mp=, ?mplocal=1 or ?mplite=1. alpha only then (Class Passthrough clears to
 // alpha 0); solo keeps its opaque context byte for byte. ?xrsim=1 in a class context previews classmates on the page.
 const MP_CTX = ["board", "teacher", "mp", "mplocal", "mplite"].some((k) => q.has(k)), MP_PREVIEW = MP_CTX && q.get("xrsim") === "1";
+// the class preview is a mono headset view: no panel, no top bar, no page HUD, the eye where a standing student's head is
+const MP_EYE = { pos: [0, 1.6, 0.35], tgt: [0, 1.25, -1.5], fov: 78 };
+if (MP_PREVIEW) { document.body.classList.add("gf-noui", "gf-xrsim"); const top = document.getElementById("gfTop"); if (top) top.style.display = "none"; }
 const mpLock = { on: false, reason: "" }, mpRay = new THREE.Raycaster(); let mpLayer = null, mpBoot = null;
 const mpToast = (m) => { if (!statusEl) return; statusEl.hidden = false; statusEl.textContent = m; clearTimeout(mpToast.t); mpToast.t = setTimeout(() => { if (statusEl.textContent === m) statusEl.hidden = true; }, 2400); };
 let mpKeys = null; // the adapter's synced keys, set when it boots
@@ -126,6 +129,7 @@ function resize() {
 addEventListener("resize", resize);
 const camEase = { pos: new THREE.Vector3(), tgt: new THREE.Vector3(), fov: 44, ready: false };
 function flatCamera(dt) {
+  if (MP_PREVIEW) { camera.position.set(...MP_EYE.pos); camera.fov = MP_EYE.fov; camera.lookAt(...MP_EYE.tgt); camera.updateProjectionMatrix(); return; }
   const sc = lab.url.scene; let V = VIEWS[sc]; if (sc === "iss" && lab.issStep === "station") V = VIEWS.issStation; if (lab.view === "sort" && sc === "well") V = VIEWS.sort;
   const tgt = new THREE.Vector3(...V.target), pos = new THREE.Vector3(...V.pos);
   if (sc === "weigh") { const on = lab.url.who === "robot" ? lab.url.world : lab.s3.on; const x = on ? padCenter(on).x : Math.max(-1.24, Math.min(1.24, lab.s3.pos.x)); tgt.x += x; pos.x += x * 0.85; }
@@ -347,7 +351,7 @@ if (MP_CTX) {
     toast: mpToast, sceneStats: () => (mpLayer ? { ...mpLayer.stats(), calls: renderer ? renderer.info.render.calls : 0 } : null),
     applyPassthrough: () => { if (mpLayer) mpLayer.applyPolicy(); }
   };
-  import("./gf-mp.js?v=20261212b").then(async ({ startGravityForceMp, MP_KEYS, MP_HUD_POSE, PEER_RING }) => {
+  import("./gf-mp.js?v=20261212f").then(async ({ startGravityForceMp, MP_KEYS, MP_HUD_POSE, PEER_RING }) => {
     mpKeys = MP_KEYS;
     const { boot } = await startGravityForceMp(bridge, { hdr: $("gfTop"), controls: $("gfPanel"), stage: canvas.parentElement });
     if (!boot || !renderer) return;
