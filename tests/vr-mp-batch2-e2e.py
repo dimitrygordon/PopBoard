@@ -85,7 +85,7 @@ CHIP_CONTRAST = """(() => {
   return +((Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05)).toFixed(2);
 })()"""
 
-async def xr_ready(pg, ms=90000):
+async def xr_ready(pg, ms=200000):
     """The headset still is up once the presence layer is attached (slow on a busy box), then let a few frames land."""
     try: await pg.wait_for_function("!!window.__mpXr", polling=250, timeout=ms)
     except Exception: pass

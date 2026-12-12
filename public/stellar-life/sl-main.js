@@ -363,7 +363,7 @@ let xrSession = null; const vrBtn = $("slVR"), vrNote = $("slVRNote");
 const panel = new XRPanel(THREE); scene.add(panel.mesh);
 async function checkXr() {
   let ok = false; if (navigator.xr && navigator.xr.isSessionSupported) { try { ok = await navigator.xr.isSessionSupported("immersive-vr"); } catch { ok = false; } }
-  if (vrBtn) vrBtn.hidden = !ok; if (vrNote) vrNote.hidden = ok;
+  if (vrBtn) vrBtn.hidden = !ok; if (vrNote) vrNote.hidden = ok || q.get("xrsim") === "1";
 }
 // the stage floats dist metres ahead and sits downDeg below eye level, so the viewer looks down on it (the desktop view is also tilted 16 deg) and a disk reads as a disk, not an edge-on line
 const XR_STAGE = { dist: 2.3, downDeg: 16 };
@@ -585,6 +585,7 @@ function hubFrame(cam, ph, xr, tanH, vpH, dtReal, qFace) {
 
 // test hook only (?manual=1&xrsim=1): draw the headset layout from a fixed eye at 1.6 m with a 90 degree view, for review stills
 const xrSim = manual && q.get("xrsim") === "1";
+if (xrSim && !q.get("xr_leftDeg")) PANEL_SPAWN.leftDeg = 34;   // review stills: the journey panel turned 34 deg left keeps its whole width inside the 90 deg sim view
 if (xrSim) { for (const k of ["centreDeg", "U", "sy"]) if (q.get("xr_" + k)) SHELF_XR[k] = +q.get("xr_" + k); for (const k of ["downDeg", "tiltDeg"]) if (q.get("xr_" + k)) PANEL_SPAWN.lectern[k] = +q.get("xr_" + k); if (q.get("xr_stageDown")) XR_STAGE.downDeg = +q.get("xr_stageDown"); if (q.get("xr_leftDeg")) PANEL_SPAWN.leftDeg = +q.get("xr_leftDeg"); }
 // the headset shows the caption, readouts and H-R card on its lectern panel, and the page copies never update while the sim draws
 // the headset view (they stayed on "Loading the stars"): hide them so the still is what a headset shows

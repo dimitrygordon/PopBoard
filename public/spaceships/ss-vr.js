@@ -187,7 +187,7 @@ function createViewer(canvas) {
   );
   panelMesh.frustumCulled = false;
   // Just below the view center, close enough that both eyes can read every button. Local -Z is forward.
-  panelMesh.position.set(-0.04, -0.5, -0.95);
+  panelMesh.position.set(-0.04, -0.4, -0.95);
   stage.add(panelMesh);
   // One ray and one dot per hand. A shared pair flickers because both controllers call showAim every frame.
   function makeAim() {

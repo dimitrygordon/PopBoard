@@ -31,7 +31,10 @@ a { color: var(--ss-accent); }
   background: rgba(0, 0, 0, 0.92); }
 body.ss-viewer .hud { position: fixed; left: 0; right: 0; background: transparent; pointer-events: none; }
 body.ss-viewer .hud > * { pointer-events: auto; }
-.hud .title { margin: 0; flex: 1 1 10rem; min-width: 0; font-weight: 600; font-size: 1.05rem; letter-spacing: -0.02em; line-height: 1.2; }
+/* a dark glass pill, like the Back button, so the title reads over a black screen and over a bright passthrough room */
+.hud .title { margin: 0 auto 0 0; flex: 0 1 auto; min-width: 0; padding: 6px 14px; font-weight: 600; font-size: 1.05rem; letter-spacing: -0.02em; line-height: 1.2;
+  background: rgba(0, 0, 0, 0.72); border: 1px solid var(--ss-border); border-radius: calc(var(--r-12, 12px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; }
+.hud .title:empty { display: none; }
 .study-back-btn { display: inline-flex; gap: 4px; align-items: center; }
 
 .search { flex: 1 1 12rem; min-width: 0; display: flex; }
