@@ -159,8 +159,8 @@ export function drawHud(c, rt, { page = 0, hover = null } = {}) {
     const dis = it.id === "room" && role !== "teacher" && st.passthrough.locked;
     rr(c, r.x + 8, r.y + 8, r.w - 16, r.h - 16, 14);
     c.fillStyle = on ? "#FFB300" : hover === it.id ? "#2C3742" : "#252E38"; c.fill();
-    c.lineWidth = 2; c.strokeStyle = on ? "#FFB300" : "#3A4854"; c.stroke();
-    c.fillStyle = on ? "#0F1216" : dis ? "#5C6874" : "#E9E6DE";
+    c.lineWidth = 3; c.strokeStyle = on ? "#FFB300" : dis ? "#56636F" : "#6B7A88"; c.stroke(); // inactive keys still read at arm's length
+    c.fillStyle = on ? "#0F1216" : dis ? "#AEB8C2" : "#F4F1EA";
     c.fillText(fitText(c, lbl, r.w - 28), r.x + r.w / 2, r.y + r.h / 2 + 3);
   }
   return true;

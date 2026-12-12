@@ -27,11 +27,11 @@ test("presence budget: 3 draw calls max and <= 0.65 MiB with 8 peers, pair-up ri
   assert.ok(s.quads <= 128 && s.avatars <= 48);
   p.dispose();
 });
-test("presence textures: R8 atlas 1024x192 and 512x192 HUD, no mipmaps, LinearFilter; budget math", () => {
+test("presence textures: R8 atlas 1024x256 (16 cells) and 512x192 HUD, no mipmaps, LinearFilter; budget math", () => {
   const scene = new THREE.Scene(), p = createPresence(THREE, { scene });
   for (const t of [p.atlas, p.hudTex]) { assert.equal(t.generateMipmaps, false); assert.equal(t.minFilter, THREE.LinearFilter); assert.equal(t.magFilter, THREE.LinearFilter); }
-  assert.equal(p.atlas.format, THREE.RedFormat); assert.deepEqual([ATLAS.w, ATLAS.h, HUD.w, HUD.h], [1024, 192, 512, 192]);
-  const b = budgetBytes(); assert.equal(b.atlas, 196608); assert.equal(b.hud, 393216); assert.ok(b.total / MiB <= 0.65 && b.total / MiB >= 0.55);
+  assert.equal(p.atlas.format, THREE.RedFormat); assert.deepEqual([ATLAS.w, ATLAS.h, HUD.w, HUD.h], [1024, 256, 512, 192]); assert.equal(ATLAS.cols * ATLAS.rows, 16);
+  const b = budgetBytes(); assert.equal(b.atlas, 262144); assert.equal(b.hud, 393216); assert.ok(b.total / MiB <= 0.65 && b.total / MiB >= 0.6, "VRAM " + b.total);
   assert.ok(ATLAS.font >= 56, "name pills drawn at >= 56 px");
   p.dispose();
 });

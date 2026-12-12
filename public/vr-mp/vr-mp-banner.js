@@ -14,5 +14,6 @@ export function mountBanner(host, { live, currentFile = "", onJoin }) {
 /** URL to open when joining: the live lab with the forwarded board context plus mp=<sid>. */
 export function joinUrl(lv, search = location.search) {
   const q = new URLSearchParams(search); q.set("mp", lv.sid);
+  if (lv.lite) q.set("mplite", "1"); else q.delete("mplite"); // Lite sessions live on the board doc: students must use the Lite transport
   return (lv.file || location.pathname.split("/").pop()) + "?" + q.toString();
 }

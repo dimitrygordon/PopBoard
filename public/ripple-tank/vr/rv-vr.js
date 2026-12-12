@@ -13,7 +13,7 @@ const CON_WORLD_W = 0.9, BOARD_WORLD_W = 1.2, GRAB_R = { bobber: 0.04, tray: 0.0
 export const VR_GOVERNOR = { slowMs: 11, fastMs: 8, window: 45 }; // judged on JS time per frame (a 72 Hz frame is 13.9 ms)
 export const CON_POSE = { pos: [0.78, 1.27, -0.22], yaw: -1.0, pitch: -0.45 }; // eased toward the tank, still readable from the bench
 export const BOARD_POSE = { pos: [-0.05, 1.47, -1.5] };
-export const MP_HUD_POSE = { pos: [-0.52, 1.3, -0.3], yaw: 0.75, pitch: -0.45 }; // Class Session strip: mirror of the console, left of the bench
+export const MP_HUD_POSE = { pos: [-0.46, 1.25, -0.33], yaw: 0.68, pitch: -0.45 }; // Class Session strip: mirror of the console, left of the bench
 // xrsim cameras [position, target, vertical fov]; "console" and "board" are placed square to their panel at run time
 const CAMS = {
   bench: [[0.16, 1.64, 0.72], [0.34, 1.08, -0.5], 72],
@@ -350,7 +350,19 @@ function showTips(c) {
   ["index-finger-tip", "thumb-tip"].forEach((name, k) => { const jt = j && j[name], m = c.tips[k]; m.visible = !!jt; if (jt) jt.getWorldPosition(m.position); });
 }
 let slowFrames = 0;
+/** immersive-ar without the Class Session layer (it failed to load): an opaque far-plane fill so the student never sees
+ *  their camera feed with no virtual room. three clears to alpha 0 in alpha-blend, so scene.background alone is not enough. */
+function arGuard() {
+  const need = R.xrMode === "immersive-ar" && !R.mp;
+  if (need && !R.arBackdrop) {
+    const bg = R.S.scene.background && R.S.scene.background.isColor ? R.S.scene.background : new THREE.Color(0x0d0f12);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { c: { value: bg.clone() } }, vertexShader: "void main() { gl_Position = vec4(position.xy, 1.0, 1.0); }", fragmentShader: "uniform vec3 c; void main() { gl_FragColor = vec4(c, 1.0); }", depthWrite: false }));
+    m.frustumCulled = false; m.renderOrder = -2000; m.name = "rv-ar-backdrop"; R.S.scene.add(m); R.arBackdrop = m;
+  }
+  if (R.arBackdrop) R.arBackdrop.visible = need;
+}
 function frame(now) {
+  arGuard();
   const dt = Math.min(0.05, (now - (R.last || now)) / 1000); R.last = now; R.frames = (R.frames || 0) + 1;
   // the governor judges the previous frame's JS time (sim, water mesh, painter), plus any forced test delay
   step(dt, now, (R.jsMs || 0) + R.prm.forceMs);
@@ -466,7 +478,8 @@ async function ensureMp() {
     const [{ createPresence }, { attachMpXr }] = await Promise.all([import("../../vr-mp/vr-mp-presence.js?v=" + MP_VER), import("../../vr-mp/vr-mp-xr.js?v=" + MP_VER)]);
     const anchor = () => { const p = R.S.tank.getWorldPosition(new THREE.Vector3()); return { x: p.x, y: p.y, z: p.z, yaw: 0 }; };
     const presence = createPresence(THREE, { scene: R.S.scene, anchor, reducedMotion: api.reducedMotion, hudPose: MP_HUD_POSE });
-    R.mp = attachMpXr(THREE, { renderer: R.renderer, scene: R.S.scene, camera: R.camera, rt: api.mp.rt, presence, environment: () => [R.S.floor], anchor, reducedMotion: api.reducedMotion, hudPose: MP_HUD_POSE, simCount: api.mp.sim.peers, arSim: api.mp.sim.ar, isAr: () => R.xrMode === "immersive-ar" });
+    const peerRing = (api.mp.adapter && api.mp.adapter.peerRing) || null; // the lab's classmate arc (clear of lamp and board)
+    R.mp = attachMpXr(THREE, { renderer: R.renderer, scene: R.S.scene, camera: R.camera, rt: api.mp.rt, presence, environment: () => [R.S.floor], anchor, reducedMotion: api.reducedMotion, hudPose: MP_HUD_POSE, peerRing, simCount: api.mp.sim.peers, arSim: api.mp.sim.ar, isAr: () => R.xrMode === "immersive-ar" });
     api.mpApply = () => R.mp && R.mp.applyPolicy();
     window.__mpXr = R.mp; // test hook
     api.mpAnchor = anchor; api.mpEnvironment = () => [R.S.floor];

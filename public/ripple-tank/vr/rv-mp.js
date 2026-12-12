@@ -6,6 +6,8 @@ import { toShare, fromShare, sanitizeConfig, TANK_CM, SHARE_SCHEMA } from "../rt
 
 export const PRIVATE_KEYS = ["slow"]; // comfort setting: a teacher can never switch off slow motion on a student device (Tesla rule)
 export const MP_KEYS = Object.keys(SHARE_SCHEMA).filter((k) => !PRIVATE_KEYS.includes(k)).concat(["epoch"]);
+/** Classmate busts sit on this arc around the tank, 18 cm wider than the default, so none touch the lamp or the Readout board. */
+export const PEER_RING = { r: 1.2, angScale: 1.08, shift: -0.03 }; // shift: the lamp is on the left
 export const SUMMARY = [{ k: "f", label: "f", unit: "Hz" }, { k: "barrier", label: "wall" }, { k: "nodal", label: "nodal" }];
 
 /** Adapter state: the share schema minus the private comfort keys, plus the run epoch. */
@@ -36,6 +38,7 @@ export function createRippleAdapter(bridge) {
     },
     setLocked(on, reason) { locked = !!on; bridge.setLockedUI(locked, reason); },
     onControlChange: (cb) => watchByPolling(getState, cb, { ms: 250 }),
+    peerRing: PEER_RING,
     keys: MP_KEYS, privateKeys: PRIVATE_KEYS, summaryKeys: SUMMARY, lockGroups: [], events: ["reset"],
     anchor: () => bridge.anchor(), environment: () => bridge.environment(), sceneStats: () => bridge.sceneStats(),
   });
@@ -44,7 +47,7 @@ export function createRippleAdapter(bridge) {
 /** Called by rt-ui.js only when the URL carries a class context (?board=, ?teacher=, ?mp=, ?mplocal=1). */
 export async function startRippleMp(bridge) {
   const adapter = createRippleAdapter(bridge);
-  const { bootClassSession } = await import("../../vr-mp/vr-mp-boot.js?v=20261212a");
+  const { bootClassSession } = await import("../../vr-mp/vr-mp-boot.js?v=20261212b");
   const boot = await bootClassSession(adapter, { moduleInfo: { moduleId: "ripple-tank", file: "study-ripple-tank.html", title: "Ripple Tank" }, applyPassthrough: (on) => bridge.applyPassthrough(on) });
   return { adapter, boot };
 }

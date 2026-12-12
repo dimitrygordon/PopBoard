@@ -19,7 +19,7 @@ export const CONFIG = {
   messagingSenderId: "1052089495081",
   appId: "1:1052089495081:web:15293be177ad3a6f577638"
 };
-export const VER = "20261212a";
+export const VER = "20261212b";
 export const MP_KEYS = ["board", "teacher", "mp", "mplocal"];
 export const wantsClassSession = (search = location.search) => { const q = new URLSearchParams(search); return MP_KEYS.some((k) => q.has(k)); };
 
@@ -66,7 +66,8 @@ export async function bootClassSession(adapter, {
   const P = new URLSearchParams(location.search);
   if (!wantsClassSession(location.search)) return null;
   ensureCss();
-  const local = P.get("mplocal") === "1", sid = P.get("mp") || "", sim = simParams(location.search);
+  const local = P.get("mplocal") === "1", sim = simParams(location.search);
+  let sid = P.get("mp") || "";
   const boardId = normalizeId(P.get("board") || "") || DEMO_BOARD;
   let me, names = {}, fb = null;
   if (local) {
@@ -84,7 +85,15 @@ export async function bootClassSession(adapter, {
   const make = (kind, role = me.role) => local ? createTransport(kind === "lite" ? "board-lite" : "local", { ...ctx(role), storage: localStorage }) : createTransport(kind === "lite" ? "board-lite-firestore" : "firestore", { ...ctx(role), fs: fb.fs, db: fb.db });
 
   const pt = { supported: !!sim.ar };
-  let rt = null, hud = null, director = null, banner = null, tBtn = null;
+  let rt = null, hud = null, director = null, banner = null, tBtn = null, bannerUnsub = null;
+  /** Keep mp=<sid> in the address bar so a reload (or a crashed tab) rejoins the same session. */
+  const rememberSid = (id, lite = false) => {
+    sid = id || ""; const q = new URLSearchParams(location.search);
+    if (sid) q.set("mp", sid); else q.delete("mp");
+    if (sid && lite) q.set("mplite", "1"); else q.delete("mplite");
+    try { history.replaceState(history.state, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash); } catch { /* sandboxed frame */ }
+  };
+  const boardDoc = () => make("full").store.get("boards/" + boardId).catch(() => null);
   const toast = (msg) => { const t = document.getElementById("toast"); if (t) { t.textContent = msg; t.hidden = false; setTimeout(() => { t.hidden = true; }, 4000); } };
 
   function runtime(transport) {
@@ -94,6 +103,7 @@ export async function bootClassSession(adapter, {
     return rt;
   }
   const openDirector = () => {
+    if (rt && rt.st.live) rt.teacher.clearStalePresence().catch(() => {}); // a crashed tab's Drop In must not lock a pod
     if (!director) director = mountDirector(rt, { adapter, moduleInfo, overlay: true, onClose: () => { director.hide(); tBtn && tBtn.setAttribute("aria-pressed", "false"); } });
     else director.show();
     tBtn && tBtn.setAttribute("aria-pressed", "true");
@@ -105,21 +115,35 @@ export async function bootClassSession(adapter, {
     rt.teacher.goLive = async ({ allowCode = false } = {}) => {
       const code = allowCode ? joinCode() : null, s = newSession({ ...moduleInfo, hostUid: me.uid, joinCode: code || "" }); s.allowGuests = !!code;
       const old = rt; const { transport, lite } = await goLiveWithFallback(() => make("full", "teacher"), () => make("lite", "teacher"), s, { stateJson: encodeAdapterState(adapter), code, title: moduleInfo.title });
-      old.useTransport(transport); rt.teacher.attach();
+      old.useTransport(transport); rt.teacher.attach(); rememberSid(transport.ctx.sid, lite);
       if (lite) toast("Class sessions need the new rules published. Running in Lite mode.");
-      tBtn.classList.add("mp-live-on"); tBtn.lastChild.textContent = " Class Session: Live";
+      markLive();
       return transport.ctx.sid;
     };
-    if (sid) { rt.useTransport(make("full", "teacher")); rt.teacher.attach(); }
+    const markLive = () => { if (tBtn) { tBtn.classList.add("mp-live-on"); tBtn.lastChild.textContent = " Class Session: Live"; } };
+    const reattach = (id, lite) => { rememberSid(id, lite); rt.useTransport(make(lite ? "lite" : "full", "teacher")); rt.teacher.attach(); markLive(); };
+    // Reload or crash recovery: mp=<sid> in the URL, or boards/{b}.liveVr pointing at a live session this teacher hosts
+    const resume = async () => {
+      const b = await boardDoc(), lv = b && b.liveVr;
+      if (sid) { reattach(sid, P.get("mplite") === "1" || !!(lv && lv.sid === sid && lv.lite)); return; }
+      if (!lv || !lv.sid) return;
+      if (lv.lite) { if (b.vrLive && b.vrLive.sid === lv.sid && b.vrLive.hostUid === me.uid) reattach(lv.sid, true); return; }
+      const s = await make("full", "teacher").store.get("boards/" + boardId + "/vrSessions/" + lv.sid).catch(() => null);
+      if (s && s.status === "live" && s.hostUid === me.uid && !(s.expiresAt && s.expiresAt < Date.now())) reattach(lv.sid, false);
+    };
     if (hdr) {
       tBtn = document.createElement("button"); tBtn.type = "button"; tBtn.className = "mp-tbtn"; tBtn.id = "mpClassBtn"; tBtn.setAttribute("aria-pressed", "false");
       const d = document.createElement("span"); d.className = "mp-dot"; d.style.background = "#FFB300"; tBtn.append(d, document.createTextNode(" Class Session"));
       hdr.insertBefore(tBtn, hdr.querySelector("#vrBtn") || hdr.querySelector("#soundBtn"));
       tBtn.addEventListener("click", () => { if (director && !director.el.hidden) { director.hide(); tBtn.setAttribute("aria-pressed", "false"); } else openDirector(); });
     }
+    await resume().catch(() => {});
   } else {
     if (sid) {
-      runtime(make(P.get("mplite") === "1" ? "lite" : "full"));
+      // Lite sessions live on boards/{b}.vrLive: honour mplite=1, or detect it when an old link lacks the flag
+      let lite = P.get("mplite") === "1";
+      if (!lite) { const b = await boardDoc(); lite = !!(b && b.vrLive && b.vrLive.lite && b.vrLive.sid === sid); }
+      runtime(make(lite ? "lite" : "full"));
       hud = mountStudentHud(host, rt, { xrActive: () => pt.supported });
       rt.on((st) => { if (controls) lockPanel(controls, st.mode.locked, st.mode.locked ? (st.mode.banner || rt.st.lockReason || lockText(st)) : ""); });
       rt.student.join();
@@ -130,8 +154,8 @@ export async function bootClassSession(adapter, {
       if (!lv || (sid && lv.sid === sid)) { if (banner) banner.render(null); return; }
       if (!banner) banner = mountBanner(host, { live: lv, currentFile: fileName(), onJoin: (L) => { location.href = joinUrl(L); } }); else banner.render(lv);
     };
-    if (local) make("full").store.onDoc("boards/" + boardId, (b) => watch(b && b.liveVr));
-    else fb.fs.onSnapshot(fb.fs.doc(fb.db, "boards", boardId), (s) => watch(s.exists() ? s.data().liveVr : null), () => {});
+    if (local) bannerUnsub = make("full").store.onDoc("boards/" + boardId, (b) => watch(b && b.liveVr));
+    else bannerUnsub = fb.fs.onSnapshot(fb.fs.doc(fb.db, "boards", boardId), (s) => watch(s.exists() ? s.data().liveVr : null), () => {});
   }
   function lockText(st) { return st.teacherInPod ? "Teacher is driving" : st.sess && st.sess.phase === "pods" && st.pod ? rt.label(st.pod.baton) + " is driving" : st.sess && st.sess.ctl === "copilot" ? rt.label(st.sess.copilotStudentId) + " is driving" : "Teacher is demoing"; }
   function hooks() {
@@ -143,10 +167,10 @@ export async function bootClassSession(adapter, {
     };
   }
   const api = {
-    get rt() { return rt; }, me, boardId, local, sim,
+    get rt() { return rt; }, me, boardId, local, sim, adapter,
     setPassthroughSupport(on) { pt.supported = !!on || !!sim.ar; if (rt) rt.policy(); },
     setPoseGetter(fn) { getPose = fn; }, openDirector,
-    destroy() { hud && hud.destroy(); director && director.destroy(); banner && banner.destroy(); rt && rt.close(); tBtn && tBtn.remove(); }
+    destroy() { if (typeof bannerUnsub === "function") bannerUnsub(); bannerUnsub = null; hud && hud.destroy(); director && director.destroy(); banner && banner.destroy(); rt && rt.close(); tBtn && tBtn.remove(); }
   };
   window.__mpBoot = api;
   return api;

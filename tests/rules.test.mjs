@@ -486,12 +486,16 @@ test("vr 11: presence: own doc in own pod; pins a list of <= 3 (2SOC guard); pos
   await assertSucceeds(getDocs(collection(anon("b1"), VS + "/pods/pod-1/presence")));
   await assertFails(getDocs(collection(anon("d1"), VS + "/pods/pod-1/presence")));
   await assertSucceeds(getDocs(collection(user("T"), VS + "/pods/pod-1/presence")));
-  await assertSucceeds(setDoc(doc(user("T"), VS + "/pods/pod-1/presence/teacher"), { pose: "", ts: ts(), label: "Teacher" }));
+  await assertSucceeds(setDoc(doc(user("T"), VS + "/pods/pod-1/presence/_teacher"), { pose: "", ts: ts(), label: "Teacher" }));
+  await assertFails(setDoc(doc(user("T"), VS + "/pods/pod-1/presence/_teacher"), { pose: "", ts: at(5), label: "Teacher" })); // server time only
+  await assertFails(setDoc(doc(user("T"), VS + "/pods/pod-1/presence/_teacher"), { pose: "", ts: ts(), label: "Teacher", wantBaton: true }));
 });
-test("vr 11b: teacher Drop In writes presence/teacher and never touches pods/{p}.baton (2SOC crash-safety)", async () => {
+test("vr 11b: teacher Drop In writes presence/_teacher and never touches pods/{p}.baton (2SOC crash-safety)", async () => {
   await seedVr();
   const t = tr(user("T"), TEACHER);
   await assertSucceeds(t.data.putPresence("pod-1", "AAAA", { device: "2d" }));
+  if (!(await getDoc(doc(user("T"), VS + "/pods/pod-1/presence/_teacher"))).exists()) throw new Error("teacher presence not at _teacher");
+  await assertSucceeds(t.data.delPresence("pod-1"));
   const pod = (await getDoc(doc(user("T"), VS + "/pods/pod-1"))).data();
   if (pod.baton !== "sA") throw new Error("drop-in changed the baton");
   await assertSucceeds(tr(anon("a1"), ALICE).data.putPresence("pod-1", "AAAA", { pins: [{ pos: [1, 2, 3], note: 1 }] }));
@@ -537,4 +541,90 @@ test("vr 15: End Session teardown deletes pairing/preview, pods, presence and th
     if ((await getDoc(doc(db, VS))).data().status !== "ended") throw new Error("not ended");
   });
   await assertFails(setDoc(doc(anon("a1"), VS + "/joined/sA"), { ts: ts(), device: "2d", v: 1, ready: true }));
+});
+
+
+// ---------- Round 2 security probes (P-a .. P-g) and debrief Co-Pilot ----------
+// The local transport mirrors the same probes in tests/vr-mp-round2.test.mjs.
+const PRES = (d = {}) => ({ pose: "AAAA", ts: ts(), device: "quest", react: 0, wantBaton: false, label: "Alice K.", ...d });
+async function seedImpostor() {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    for (const [uid, sid] of [["m7", "teacher"], ["m8", "_teacher"]]) await setDoc(doc(db, "boards/" + B + "/members/" + uid), { studentId: sid, username: uid });
+    await updateDoc(doc(db, VS + "/pods/pod-1"), { members: ["sA", "sB", "teacher", "_teacher"] });
+  });
+}
+test("vr P-a: reserved ids: nobody joins as 'teacher'; a legacy 'teacher' member never writes teacher presence, joined, pods or stage", async () => {
+  await seedVr({ ctl: "copilot", copilotStudentId: "teacher" });
+  await assertFails(joinBatch(anon("m5"), "m5", "teacher", "mallory").commit());
+  await assertFails(joinBatch(anon("m6"), "m6", "_teacher", "mallory2").commit());
+  await assertSucceeds(joinBatch(anon("m4"), "m4", "sM", "mallory3").commit()); // control: an ordinary id joins
+  await seedImpostor();
+  for (const [uid, sid] of [["m7", "teacher"], ["m8", "_teacher"]]) {
+    await assertFails(setDoc(doc(anon(uid), VS + "/pods/pod-1/presence/_teacher"), { pose: "", ts: ts(), label: "Teacher", device: "2d" }));
+    await assertFails(setDoc(doc(anon(uid), VS + "/pods/pod-1/presence/" + sid), PRES()));
+    await assertFails(setDoc(doc(anon(uid), VS + "/joined/" + sid), { ts: ts(), device: "2d", v: 1, ready: true }));
+    await assertFails(updateDoc(doc(anon(uid), VS + "/pods/pod-1"), { s: "{}", seq: 1, updatedBy: sid, updatedAt: ts() }));
+  }
+  await setSess({ phase: "stage" });
+  await assertFails(updateDoc(doc(anon("m7"), VS + "/stage/live"), { s: "{}", seq: 1, updatedBy: "teacher", updatedAt: ts() }));
+  await assertSucceeds(tr(user("T"), TEACHER).data.putPresence("pod-1", "AAAA", { device: "quest" }));
+});
+test("vr P-b: joined and presence types: device enum, bools are bools, v an int 1..99, required keys present", async () => {
+  await seedVr();
+  const j = (d) => setDoc(doc(anon("a1"), VS + "/joined/sA"), { ts: ts(), device: "2d", v: 1, ready: true, ...d });
+  await assertSucceeds(j({}));
+  for (const d of [{ device: "pc" }, { device: 1 }, { ready: "yes" }, { v: 0 }, { v: 100 }, { v: 1.5 }, { calibrated: 1 }, { pt: "on" }]) await assertFails(j(d));
+  await assertFails(setDoc(doc(anon("a1"), VS + "/joined/sA"), { ts: ts(), device: "2d", v: 1 })); // missing ready
+  const p = (d) => setDoc(doc(anon("a1"), VS + "/pods/pod-1/presence/sA"), PRES(d));
+  await assertSucceeds(p({}));
+  for (const d of [{ device: "pc" }, { wantBaton: "no" }, { pt: 1 }, { calibrated: "y" }, { pose: 5 }]) await assertFails(p(d));
+  await assertFails(setDoc(doc(anon("a1"), VS + "/pods/pod-1/presence/sA"), { pose: "AAAA", ts: ts(), device: "2d", react: 0, wantBaton: false })); // missing label
+});
+test("vr P-c: presence label is a string of at most 24 characters", async () => {
+  await seedVr();
+  const p = (label) => setDoc(doc(anon("a1"), VS + "/pods/pod-1/presence/sA"), PRES({ label }));
+  await assertSucceeds(p("x".repeat(24)));
+  await assertFails(p("x".repeat(25)));
+  await assertFails(p(7));
+});
+test("vr P-d: presence react is an int 0..6", async () => {
+  await seedVr();
+  const p = (react) => setDoc(doc(anon("a1"), VS + "/pods/pod-1/presence/sA"), PRES({ react }));
+  await assertSucceeds(p(0)); await assertSucceeds(p(6));
+  for (const r of [-1, 7, 1.5, "1"]) await assertFails(p(r));
+});
+test("vr P-e: pins: at most 3 maps of { pos: 3 numbers, note: int 0..9 }", async () => {
+  await seedVr();
+  const p = (pins) => setDoc(doc(anon("a1"), VS + "/pods/pod-1/presence/sA"), PRES({ pins }));
+  await assertSucceeds(p([{ pos: [0, 1.2, -0.3], note: 2 }, { pos: [1, 1, 1] }, { pos: [2, 2, 2], note: 9 }]));
+  for (const bad of [[1], [{ pos: [1, 2], note: 0 }], [{ pos: [1, 2, "3"] }], [{ pos: [1, 2, 3], note: 10 }], [{ pos: [1, 2, 3], note: 1.5 }], [{ pos: [1, 2, 3], x: 1 }], Array(4).fill({ pos: [0, 0, 0], note: 0 })]) await assertFails(p(bad));
+});
+test("vr P-f: pod events: at most 8 small maps of k/epoch/x/y/by", async () => {
+  await seedVr();
+  const w = (ev) => updateDoc(doc(anon("a1"), VS + "/pods/pod-1"), { s: "{}", seq: 1, updatedBy: "sA", updatedAt: ts(), ev });
+  await assertSucceeds(w([{ k: "ping", epoch: 1, x: 0.2, y: 0.4, by: "sA" }]));
+  await assertSucceeds(w(Array(8).fill({ k: "ping" })));
+  for (const bad of [Array(9).fill({ k: "ping" }), [{ k: "x".repeat(17) }], [{ k: 5 }], [{ k: "ping", epoch: 1.5 }], [{ k: "ping", x: "1" }], [{ k: "ping", by: "x".repeat(25) }], [{ k: "ping", evil: 1 }], ["ping"], { k: "ping" }]) await assertFails(w(bad));
+  await assertFails(updateDoc(doc(anon("a1"), VS + "/pods/pod-1"), { s: "{}", seq: "1", updatedBy: "sA", updatedAt: ts() })); // seq must be an int
+});
+test("vr P-g: stage, pod and baton writes stamp updatedAt with server time, never the client clock", async () => {
+  await seedVr();
+  await assertFails(updateDoc(doc(anon("a1"), VS + "/pods/pod-1"), { s: "{}", seq: 1, updatedBy: "sA", updatedAt: at(5) }));
+  await assertFails(updateDoc(doc(anon("a1"), VS + "/pods/pod-1"), { s: "{}", seq: 1, updatedBy: "sA" }));
+  await assertFails(updateDoc(doc(anon("a1"), VS + "/pods/pod-1"), { baton: "sB", batonAt: ts(), updatedBy: "sA", updatedAt: at(5) }));
+  await assertSucceeds(updateDoc(doc(anon("a1"), VS + "/pods/pod-1"), { baton: "sB", batonAt: ts(), updatedBy: "sA", updatedAt: ts() }));
+  await setSess({ phase: "stage", ctl: "copilot", copilotStudentId: "sA" });
+  await assertFails(updateDoc(doc(anon("a1"), VS + "/stage/live"), { s: "{}", seq: 1, updatedBy: "sA", updatedAt: at(5) }));
+  await assertFails(updateDoc(doc(anon("a1"), VS + "/stage/live"), { s: "{}", seq: "1", updatedBy: "sA", updatedAt: ts() }));
+  await assertSucceeds(updateDoc(doc(anon("a1"), VS + "/stage/live"), { s: "{}", seq: 1, updatedBy: "sA", updatedAt: ts() }));
+  await assertFails(setDoc(doc(anon("a1"), VS + "/joined/sA"), { ts: at(5), device: "2d", v: 1, ready: true }));
+  await assertFails(setDoc(doc(anon("a1"), VS + "/pods/pod-1/presence/sA"), PRES({ ts: at(5) })));
+});
+test("vr Co-Pilot in Debrief: the named student's transport putStage passes (client studentMode and rules agree)", async () => {
+  await seedVr({ phase: "debrief", ctl: "copilot", copilotStudentId: "sA" });
+  await assertSucceeds(tr(anon("a1"), ALICE).data.putStage('{"f":4}'));
+  await assertFails(tr(anon("b1"), BOB).data.putStage('{"f":4}'));
+  await setSess({ phase: "pods" });
+  await assertFails(tr(anon("a1"), ALICE).data.putStage('{"f":3}')); // Pods: Co-Pilot is suspended
 });

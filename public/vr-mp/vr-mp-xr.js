@@ -3,7 +3,7 @@
 // Quest 3 guard: with passthrough OFF inside immersive-ar, the quad batch draws an opaque far-plane backdrop (alpha 1)
 // and the clear alpha is 1, so translucent glass, water and overlays never punch holes through to the real room.
 import { createPassthrough, requestMpSession, mpXrMode } from "./vr-mp-passthrough.js";
-import { unpackPose, PALETTE } from "./vr-mp-core.js";
+import { unpackPose, PALETTE, TEACHER_KEY } from "./vr-mp-core.js";
 import { drawHud, hudHit } from "./vr-mp-hud.js";
 import { simPeers } from "./vr-mp-sim.js";
 
@@ -19,6 +19,7 @@ export function attachMpXr(THREE, {
   hudPose = null,
   simCount = 0,
   arSim = false,
+  peerRing = null, // { r, angScale, shift }: the lab's classmate arc (Ripple Tank: wider, clear of the lamp and the Readout board)
   isAr = () => false
 } = {}) {
   const role = rt.st.role === "teacher" ? "teacher" : "student";
@@ -84,10 +85,10 @@ export function attachMpXr(THREE, {
     const list = (s.presence || []).map((p) => ({ id: p.id, data: p.data }));
     const sims = simCount ? simPeers(simCount, t) : [];
     // seats on the far side of the bench, alternating left and right of the readout board, facing the tank
-    const place = (k) => { const ang = SEATS[k % SEATS.length], r = 1.05 + 0.35 * Math.floor(k / SEATS.length); return { x: a.x + Math.sin(ang) * r, z: a.z - Math.cos(ang) * r, yaw: -ang }; };
+    const place = (k) => { const ang = SEATS[k % SEATS.length] * ((peerRing && peerRing.angScale) || 1) + ((peerRing && peerRing.shift) || 0), r = ((peerRing && peerRing.r) || 1.05) + 0.35 * Math.floor(k / SEATS.length); return { x: a.x + Math.sin(ang) * r, z: a.z - Math.cos(ang) * r, yaw: -ang }; };
     list.forEach((p, k) => {
       const pose = p.data && p.data.pose ? unpackPose(p.data.pose) : null, sl = place(k);
-      const isT = p.id === "teacher", color = isT ? "#FFB300" : (s.pod && s.pod.color) || PALETTE[(k + 1) % PALETTE.length];
+      const isT = p.id === TEACHER_KEY, color = isT ? "#FFB300" : (s.pod && s.pod.color) || PALETTE[(k + 1) % PALETTE.length];
       const hy = pose && pose.head[1] > 0.5 ? pose.head[1] : 1.45;
       peers.push({ id: p.id, label: isT ? "Teacher" : (s.pod && s.pod.labels && s.pod.labels[p.id]) || (p.data && p.data.label) || rt.label(p.id), color, role: isT ? "teacher" : s.pod && s.pod.baton === p.id && !s.teacherInPod ? "driver" : "observer", world: [sl.x, hy, sl.z], rot: [0, sl.yaw, 0], rh: pose ? [Math.cos(sl.yaw) * 0.2, -0.32, -Math.sin(sl.yaw) * 0.2] : null, lh: pose ? [-Math.cos(sl.yaw) * 0.2, -0.32, Math.sin(sl.yaw) * 0.2] : null });
     });

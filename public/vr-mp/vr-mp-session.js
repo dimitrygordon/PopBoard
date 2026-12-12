@@ -3,12 +3,15 @@
 import {
   newSession, transition, studentMode, buildPodsPlan, proximityPlan, groupIndividual, groupPairs, groupOfN, groupSeatNeighbors,
   movePlan, soloPlan, autoSlot, canPassBaton, nextBaton, createCoalescer, encodeState, decodeState, passthroughPolicy,
-  displayLabel, labelFor, cleanPosXZ, calibrate, toClassroom, seatToClassroom, moveVirtual, packPose, unpackPose, poseMoved, joinCode, eventsAppend, PALETTE
+  displayLabel, labelFor, cleanPosXZ, calibrate, toClassroom, seatToClassroom, moveVirtual, packPose, unpackPose, poseMoved, joinCode, eventsAppend, PALETTE, TEACHER_KEY
 } from "./vr-mp-core.js";
 import { applyRemote } from "./vr-mp-adapter.js";
 import { previewFromJoined } from "./vr-mp-proximity.js";
 
 const FRESH_MS = 60e3;
+export const TEACHER_BEAT_MS = 20e3;   // a visible Drop In re-writes presence at least this often, even with no motion
+export const TEACHER_STALE_MS = 45e3;  // two missed beats: the teacher tab is gone and the pod unlocks
+export const HOST_LOST_MS = 90e3;      // no hostBeat for this long: students stop following a stranded Demo Lock
 
 export function createSessionRuntime({ transport, adapter, role, me, names = {}, moduleInfo = {}, passthroughSupported = () => false, applyPassthrough = () => {}, now = () => Date.now(), timers = globalThis, log = () => {} }) {
   let T = transport; const isTeacher = role === "teacher";
@@ -57,7 +60,8 @@ export function createSessionRuntime({ transport, adapter, role, me, names = {},
   let podUnsub = null, presUnsub = null, stageUnsub = null, spotUnsub = null, prevUnsub = null, podIdWatched = null, spotWatched = null;
   function recompute() {
     const prev = st.mode;
-    st.mode = isTeacher ? teacherMode(st.sess) : studentMode(st.sess, { me: me.studentId, pod: st.pod, teacherPresent: st.teacherInPod });
+    if (!isTeacher) { st.teacherInPod = teacherFresh(); st.hostLost = hostLostNow(); }
+    st.mode = isTeacher ? teacherMode(st.sess) : modeNow();
     adapter.setLocked(!!st.mode.locked, st.mode.locked ? lockReason() : "");
     // panic stash / restore
     if (!isTeacher) {
@@ -67,6 +71,19 @@ export function createSessionRuntime({ transport, adapter, role, me, names = {},
     }
     watchStage(); watchPod(); watchSpot(); watchPreview(); policy();
     emit();
+  }
+  function modeNow() { return studentMode(st.sess, { me: me.studentId, pod: st.pod, teacherPresent: st.teacherInPod, hostLost: st.hostLost, now: now() }); }
+  /** The teacher's Drop In presence counts only while its heartbeat is fresh (a crashed teacher tab must not lock a pod forever). */
+  function teacherFresh() { const t = st.teacherPresence; return !!(t && t.data && now() - (t.data.ts || 0) < TEACHER_STALE_MS); }
+  function hostLostNow() { const s = st.sess; return !isTeacher && !!(s && s.status === "live" && s.hostBeatAt && now() - s.hostBeatAt > HOST_LOST_MS); }
+  /** 1 Hz: re-check everything that can expire without a snapshot (teacher presence, host loss, spotlight, session expiry). */
+  function studentTick() {
+    if (isTeacher || !st.live || !st.sess) return;
+    if (st.sess.expiresAt && st.sess.expiresAt < now()) { endLocal(); emit(); return; }
+    const tip = teacherFresh(), lost = hostLostNow();
+    if (tip !== st.teacherInPod || lost !== st.hostLost) { recompute(); return; }
+    const m = modeNow();
+    if (m.follow !== st.mode.follow || m.locked !== st.mode.locked || m.write !== st.mode.write || m.banner !== st.mode.banner) recompute();
   }
   /** The teacher writes the stage, except while a Co-Pilot drives: then the teacher's lab follows the stage (panels stay usable, writes stay local). */
   function teacherMode(sess) {
@@ -99,7 +116,7 @@ export function createSessionRuntime({ transport, adapter, role, me, names = {},
     const pid = !isTeacher && st.live && st.assign ? st.assign.podId : null;
     if (pid === podIdWatched) return;
     if (podUnsub) { podUnsub(); podUnsub = null; } if (presUnsub) { presUnsub(); presUnsub = null; }
-    podIdWatched = pid; st.pod = null; st.presence = []; st.teacherInPod = false;
+    podIdWatched = pid; st.pod = null; st.presence = []; st.teacherPresence = null; st.teacherInPod = false;
     if (!pid) return;
     let lastEpoch = null, lastFork = null, first = true;
     podUnsub = T.data.onPod(pid, (d) => {
@@ -112,7 +129,7 @@ export function createSessionRuntime({ transport, adapter, role, me, names = {},
       }
       if (d && d.members && d.members.length > 1 && !presUnsub) presUnsub = T.data.onPresence(pid, (list) => {
         st.presence = list.filter((p) => p.id !== me.studentId);
-        st.teacherInPod = list.some((p) => p.id === "teacher" && now() - (p.data.ts || 0) < 90e3);
+        st.teacherPresence = list.find((p) => p.id === TEACHER_KEY) || null;
         st.requests = list.filter((p) => p.data.wantBaton && p.id !== me.studentId).map((p) => p.id);
         recompute();
       }, fail);
@@ -176,7 +193,7 @@ export function createSessionRuntime({ transport, adapter, role, me, names = {},
   }
 
   // ---------- presence (pods with 2+ members) ----------
-  let lastPose = null, presH = 0;
+  let lastPose = null, presH = 0, presAt = 0;
   function presenceTick(getPose) {
     if (isTeacher && !(st.dropIn && st.dropIn.visible)) return;
     const podId = isTeacher ? st.dropIn.podId : st.assign && st.assign.podId;
@@ -184,9 +201,10 @@ export function createSessionRuntime({ transport, adapter, role, me, names = {},
     if (!isTeacher && (!st.pod || (st.pod.members || []).length < 2)) return; // a pod of one writes no pose
     const pose = (getPose && getPose()) || { head: [0, 1.45, 0], rot: [0, 0, 0], rh: [0.2, -0.3, -0.25], lh: [-0.2, -0.3, -0.25], flags: 0, react: st.react || 0 };
     const packed = packPose(pose), un = unpackPose(packed);
-    const extrasChanged = presH === 0 || presenceTick.wb !== st.wantBaton || presenceTick.pt !== st.passthrough.on || presenceTick.react !== st.react;
-    if (!extrasChanged && !poseMoved(lastPose, un)) return;
-    lastPose = un; presH++; presenceTick.wb = st.wantBaton; presenceTick.pt = st.passthrough.on; presenceTick.react = st.react;
+    const extrasChanged = presH === 0 || presenceTick.wb !== st.wantBaton || presenceTick.pt !== st.passthrough.on || presenceTick.react !== st.react || presenceTick.pod !== podId;
+    const due = now() - presAt >= TEACHER_BEAT_MS; // heartbeat even when nobody moves (2D teacher, still headset)
+    if (!extrasChanged && !due && !poseMoved(lastPose, un)) return;
+    lastPose = un; presH++; presAt = now(); presenceTick.pod = podId; presenceTick.wb = st.wantBaton; presenceTick.pt = st.passthrough.on; presenceTick.react = st.react;
     T.data.putPresence(podId, packed, { device: me.device || "2d", react: st.react || 0, wantBaton: st.wantBaton, pins: st.pins || [], label: label(me.studentId), posXZ: st.pos ? [st.pos.x, st.pos.z] : undefined, calibrated: st.calibrated, pt: st.passthrough.on }).catch(fail);
   }
 
@@ -196,7 +214,6 @@ export function createSessionRuntime({ transport, adapter, role, me, names = {},
       const was = st.sess; st.sess = s;
       if (!s || s.status !== "live" || (s.expiresAt && s.expiresAt < now())) { if (st.live) endLocal(); return emit(); }
       st.live = true; st.ended = false;
-      st.hostLost = !isTeacher && !!s.hostBeatAt && now() - s.hostBeatAt > 90e3;
       if (!isTeacher && was && was.ctl !== s.ctl) st.chip = null;
       recompute(); beat(!was);
     }, fail));
@@ -218,7 +235,7 @@ export function createSessionRuntime({ transport, adapter, role, me, names = {},
   let loopH = null;
   function startLoop(getPose) {
     if (loopH) return;
-    loopH = timers.setInterval(() => { beat(false); teacherTick(); presenceTick(getPose); }, 1000);
+    loopH = timers.setInterval(() => { beat(false); teacherTick(); presenceTick(getPose); studentTick(); }, 1000);
   }
 
   // ---------- teacher actions ----------
@@ -264,7 +281,19 @@ export function createSessionRuntime({ transport, adapter, role, me, names = {},
     },
     passthrough: (on) => T.control.setPassthroughForced(on),
     setPodPassthrough: (podId, on) => T.control.setStudentPassthroughAllowed(podId, on, podsOnly()),
-    spotlight: (podId, ttlMs) => T.control.setSpotlight(podId, ttlMs),
+    /** Spotlight is a Pods / Debrief tool (cleared on the way back to Stage); a Stage-phase press is a no-op. */
+    /** Stage: no-op. Pods: pulls the class into Debrief, then spotlights (students follow a spotlight only in Debrief). */
+    async spotlight(podId, ttlMs) {
+      if (!st.sess || (podId && st.sess.phase === "stage")) return false;
+      if (podId && st.sess.phase === "pods") await T.control.setPhase(sessPatch("pullBack"));
+      await T.control.setSpotlight(podId, ttlMs); return true;
+    },
+    /** Director open: remove Drop In docs a crashed teacher tab left behind (every pod but the one this tab is visibly in). */
+    async clearStalePresence() {
+      const keep = st.dropIn && st.dropIn.visible ? st.dropIn.podId : null; let n = 0;
+      for (const p of st.pods) if (p.id !== keep) { await T.data.delPresence(p.id).catch(() => {}); n++; }
+      return n;
+    },
     async galleryWalk(on, sec = 75) {
       if (!on) { st.gallery = null; await T.control.setSpotlight(null); return; }
       st.gallery = { i: 0, sec, next: now() + sec * 1000 }; await T.control.setSpotlight(st.pods[0] && st.pods[0].id, sec * 1000 + 5000);
@@ -304,7 +333,7 @@ export function createSessionRuntime({ transport, adapter, role, me, names = {},
       const pod = st.pods.find((p) => p.id === podId); let stashT = null; try { stashT = mine(); } catch { /* none */ }
       st.dropIn = { podId, visible, stash: stashT };
       if (pod && pod.s) apply(pod.s, "pod");
-      if (visible) await T.data.putPresence(podId, packPose({ head: [0, 1.6, 0] }), { device: me.device || "2d" });
+      if (visible) { await T.data.putPresence(podId, packPose({ head: [0, 1.6, 0] }), { device: me.device || "2d" }); presAt = now(); presenceTick.pod = podId; presH++; }
       emit();
     },
     overridePosition(studentId, x, z) { const p = cleanPosXZ([x, z]); if (p) st.overrides[studentId] = p; else delete st.overrides[studentId]; emit(); },
@@ -350,7 +379,7 @@ export function createSessionRuntime({ transport, adapter, role, me, names = {},
     st, on(fn) { listeners.add(fn); return () => listeners.delete(fn); }, emit,
     teacher, student, label, startLoop, policy,
     useTransport(t) { T = t; st.lite = !!t.lite; st.sid = t.ctx.sid || st.sid; },
-    tick(getPose) { beat(false); teacherTick(); presenceTick(getPose); },
+    tick(getPose) { beat(false); teacherTick(); presenceTick(getPose); studentTick(); },
     flushWrites() { stageW.flush(); podW.flush(); },
     preview: () => (st.sess ? preview() : null),
     stats: () => ({ transport: T.stats(), denied: st.denied, errors: st.errors.length, kind: T.kind }),

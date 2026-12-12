@@ -6,6 +6,7 @@ export const SCHEMA = 1;
 export const STATE_MAX = 6000;          // chars of the JSON state string (rules cap it too)
 export const POSE_BYTES = 24;           // packs to 32 base64 chars
 export const POS_LIMIT_CM = 5000;       // classroom plane clamp, matches the rules
+export const TEACHER_KEY = "_teacher", RESERVED_IDS = ["teacher", "_teacher"]; // the teacher's presence key; never a student id
 export const MAX_POD = 6, SOFT_POD = 4, MAX_PINS = 3, MAX_EV = 8;
 export const PHASES = ["stage", "pods", "debrief"];
 export const CTLS = ["demo", "copilot", "open"];
@@ -272,9 +273,14 @@ export function joinedPayload({ ts, device = "2d", v = SCHEMA, ready = true, pos
   if (pt !== undefined) o.pt = !!pt;
   return o;
 }
-/** presence payload: pins always a list of at most 3; posXZ only when valid. */
+/** a pin as the rules accept it: { pos: [x, y, z] numbers, note: int 0..9 }, else null */
+export function cleanPin(p) {
+  if (!p || typeof p !== "object" || !Array.isArray(p.pos) || p.pos.length !== 3 || !p.pos.every((v) => Number.isFinite(+v))) return null;
+  return { pos: p.pos.map((v) => Math.round(+v * 1000) / 1000), note: clamp(Math.round(+p.note || 0), 0, 9) };
+}
+/** presence payload: pins always a list of at most 3 well-formed pins; posXZ only when valid. */
 export function presencePayload({ ts, pose, device = "2d", react = 0, wantBaton = false, pins, label = "", posXZ, calibrated, pt } = {}) {
-  const o = { ts, pose: typeof pose === "string" ? pose.slice(0, 48) : "", device: device === "quest" ? "quest" : "2d", react: clamp(react | 0, 0, REACTIONS.length - 1), wantBaton: !!wantBaton, pins: Array.isArray(pins) ? pins.slice(0, MAX_PINS) : [], label: String(label).slice(0, 24) };
+  const o = { ts, pose: typeof pose === "string" ? pose.slice(0, 48) : "", device: device === "quest" ? "quest" : "2d", react: clamp(react | 0, 0, REACTIONS.length - 1), wantBaton: !!wantBaton, pins: Array.isArray(pins) ? pins.map(cleanPin).filter(Boolean).slice(-MAX_PINS) : [], label: String(label).slice(0, 24) };
   const p = cleanPosXZ(posXZ); if (p) o.posXZ = p;
   if (calibrated !== undefined) o.calibrated = !!calibrated;
   if (pt !== undefined) o.pt = !!pt;
@@ -373,11 +379,13 @@ export function passthroughPolicy({ supported = false, forced = false, podAllowe
 }
 
 /** Student view of the session -> lock and follow decisions. */
-export function studentMode(sess, { me, pod = null, teacherPresent = false } = {}) {
+export function studentMode(sess, { me, pod = null, teacherPresent = false, hostLost = false, now = Date.now() } = {}) {
   if (!sess || sess.status !== "live") return { follow: "none", locked: false, write: "none", banner: "" };
-  if (sess.panic && sess.panic.on) return { follow: "stage", locked: true, write: "none", banner: "Eyes up. Teacher is talking." };
+  // the teacher's tab is gone: never strand the class in Demo Lock or a freeze (pods keep their own baton)
+  if (hostLost && sess.phase !== "pods") return { follow: "none", locked: false, write: "none", banner: "" };
+  if (sess.panic && sess.panic.on && !hostLost) return { follow: "stage", locked: true, write: "none", banner: "Eyes up. Teacher is talking." };
   if (sess.pairing && sess.pairing.on && sess.phase !== "pods") return { follow: "stage", locked: true, write: "none", banner: "Stand next to your partner, then wait for your teacher." };
-  if (sess.phase === "debrief" && sess.spotlightPodId && sess.spotlightUntil > Date.now()) return { follow: "spotlight", locked: true, write: "none", banner: "" };
+  if (sess.phase === "debrief" && sess.spotlightPodId && sess.spotlightUntil > now) return { follow: "spotlight", locked: true, write: "none", banner: "" };
   if (sess.phase === "stage" || sess.phase === "debrief") {
     if (sess.ctl === "copilot" && sess.copilotStudentId === me) return { follow: "stage", locked: false, write: "stage", banner: "" };
     if (sess.ctl === "open") return { follow: "chip", locked: false, write: "none", banner: "" };

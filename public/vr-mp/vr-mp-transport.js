@@ -2,7 +2,7 @@
 // A transport = a document store + the PopBoard data model on top. Stores: Firestore (Phase 1), "board-lite" (zero-paste
 // fallback on the board doc), and "local" (localStorage + storage events, with the rules mirrored in JS) for demos and
 // headless multi-tab tests. Phase 2 adds "rtdb" / "do-ws" data planes behind the same shape.
-import { STATE_MAX, MAX_EV, joinedPayload, presencePayload, eventsAppend, SCHEMA, isJoinCode } from "./vr-mp-core.js";
+import { STATE_MAX, MAX_EV, joinedPayload, presencePayload, eventsAppend, SCHEMA, isJoinCode, TEACHER_KEY, RESERVED_IDS, REACTIONS } from "./vr-mp-core.js";
 
 export const TS = Object.freeze({ __op: "ts" });             // server time
 export const DEL = Object.freeze({ __op: "del" });           // delete this field
@@ -125,6 +125,7 @@ export function localRules(me, read) {
   const board = (b) => read("boards/" + b) || {};
   const member = (b) => (me && me.uid ? read("boards/" + b + "/members/" + me.uid) : null);
   const sidOf = (b) => member(b)?.studentId;
+  const student = (b) => isMember(b) && !RESERVED_IDS.includes(sidOf(b)); // reserved ids never write as a student
   const canManage = (b) => !!me && !!me.uid && (board(b).ownerUid === me.uid || !!read("admins/" + me.uid));
   const isMember = (b) => !!member(b);
   const sess = (b, s) => read("boards/" + b + "/vrSessions/" + s) || {};
@@ -133,7 +134,15 @@ export function localRules(me, read) {
   const changedOnly = (before, after, keys) => { const all = new Set([...Object.keys(before || {}), ...Object.keys(after || {})]); for (const k of all) if (JSON.stringify((before || {})[k]) !== JSON.stringify((after || {})[k]) && !keys.includes(k)) return false; return true; };
   const keysOnly = (d, keys) => Object.keys(d || {}).every((k) => keys.includes(k));
   const posOk = (d) => !("posXZ" in (d || {})) || (Array.isArray(d.posXZ) && d.posXZ.length === 2 && d.posXZ.every((v) => typeof v === "number" && Math.abs(v) <= 5000));
-  const pinsOk = (d) => !("pins" in (d || {})) || (Array.isArray(d.pins) && d.pins.length <= 3);
+  const pinOk = (p) => !!p && typeof p === "object" && !Array.isArray(p) && keysOnly(p, ["pos", "note"]) && (!("pos" in p) || (Array.isArray(p.pos) && p.pos.length === 3 && p.pos.every((v) => typeof v === "number"))) && (!("note" in p) || (Number.isInteger(p.note) && p.note >= 0 && p.note <= 9));
+  const pinsOk = (d) => !("pins" in (d || {})) || (Array.isArray(d.pins) && d.pins.length <= 3 && d.pins.every(pinOk));
+  const num = (e, k) => !(k in e) || typeof e[k] === "number";
+  const evOk = (e) => !!e && typeof e === "object" && !Array.isArray(e) && keysOnly(e, ["k", "epoch", "x", "y", "by"]) && typeof (e.k ?? "") === "string" && String(e.k ?? "").length <= 16
+    && (!("epoch" in e) || Number.isInteger(e.epoch)) && num(e, "x") && num(e, "y") && (!("by" in e) || (typeof e.by === "string" && e.by.length <= 24));
+  const optBool = (d, k) => !(k in d) || typeof d[k] === "boolean";
+  const joinedOk = (d) => keysOnly(d, ["ts", "device", "v", "ready", "posXZ", "calibrated", "pt"]) && ["2d", "quest"].includes(d.device) && Number.isInteger(d.v) && d.v >= 1 && d.v <= 99 && typeof d.ready === "boolean" && optBool(d, "calibrated") && optBool(d, "pt") && posOk(d);
+  const presenceOk = (d) => keysOnly(d, ["pose", "ts", "device", "react", "wantBaton", "pins", "label", "posXZ", "calibrated", "pt"]) && typeof d.pose === "string" && d.pose.length <= 48 && ["2d", "quest"].includes(d.device)
+    && Number.isInteger(d.react) && d.react >= 0 && d.react < REACTIONS.length && typeof d.wantBaton === "boolean" && typeof d.label === "string" && d.label.length <= 24 && optBool(d, "calibrated") && optBool(d, "pt") && pinsOk(d) && posOk(d);
   return {
     read(p, d) {
       const s = segs(p);
@@ -168,27 +177,27 @@ export function localRules(me, read) {
       const sub = s[4], id = s[5], S = sess(b, sid), mySid = sidOf(b);
       if (sub === "stage") {
         if (canManage(b)) return true;
-        return op === "update" && id === "live" && isMember(b) && live(b, sid) && S.phase === "stage" && !S.frozen && S.ctl === "copilot" && S.copilotStudentId === mySid
-          && changedOnly(before, after, ["s", "seq", "updatedBy", "updatedAt"]) && after.updatedBy === mySid && typeof after.s === "string" && after.s.length <= STATE_MAX;
+        return op === "update" && id === "live" && student(b) && live(b, sid) && (S.phase === "stage" || S.phase === "debrief") && !S.frozen && S.ctl === "copilot" && S.copilotStudentId === mySid
+          && changedOnly(before, after, ["s", "seq", "updatedBy", "updatedAt"]) && after.updatedBy === mySid && Number.isInteger(after.seq) && typeof after.s === "string" && after.s.length <= STATE_MAX;
       }
       if (sub === "pairing" || sub === "assign") return canManage(b);
       if (sub === "joined") {
         if (op === "delete") return canManage(b) || (isMember(b) && mySid === id);
-        return isMember(b) && mySid === id && live(b, sid) && keysOnly(after, ["ts", "device", "v", "ready", "posXZ", "calibrated", "pt"]) && posOk(after);
+        return student(b) && mySid === id && live(b, sid) && joinedOk(after || {});
       }
       if (sub === "pods" && s.length === 6) {
         if (canManage(b)) return true;
-        if (op !== "update" || !isMember(b) || !(before.members || []).includes(mySid) || !live(b, sid) || S.phase !== "pods" || S.frozen || after.updatedBy !== mySid) return false;
-        const stateW = changedOnly(before, after, ["s", "seq", "updatedBy", "updatedAt", "ev"]) && typeof after.s === "string" && after.s.length <= STATE_MAX && (after.ev || []).length <= MAX_EV && (before.baton === mySid || S.batonMode === "free");
+        if (op !== "update" || !student(b) || !(before.members || []).includes(mySid) || !live(b, sid) || S.phase !== "pods" || S.frozen || after.updatedBy !== mySid) return false;
+        const stateW = changedOnly(before, after, ["s", "seq", "updatedBy", "updatedAt", "ev"]) && typeof after.s === "string" && after.s.length <= STATE_MAX && Number.isInteger(after.seq) && Array.isArray(after.ev || []) && (after.ev || []).length <= MAX_EV && (after.ev || []).every(evOk) && (before.baton === mySid || S.batonMode === "free");
         const batonW = changedOnly(before, after, ["baton", "batonAt", "updatedBy", "updatedAt"]) && before.baton === mySid && (before.members || []).includes(after.baton);
         return stateW || batonW;
       }
       if (sub === "pods" && s[6] === "presence") {
         const who = s[7];
         if (op === "delete") return canManage(b) || (isMember(b) && mySid === who);
-        if (canManage(b) && who === "teacher") return true;
-        return isMember(b) && mySid === who && live(b, sid) && inPod(b, sid, id) && keysOnly(after, ["pose", "ts", "device", "react", "wantBaton", "pins", "label", "posXZ", "calibrated", "pt"])
-          && String(after.pose || "").length <= 48 && pinsOk(after) && posOk(after);
+        if (canManage(b) && who === TEACHER_KEY) return keysOnly(after, ["pose", "ts", "label", "device"]);
+        if (who === TEACHER_KEY) return false; // only the board's teacher writes the teacher's presence
+        return student(b) && mySid === who && live(b, sid) && inPod(b, sid, id) && presenceOk(after || {});
       }
       return false;
     }
@@ -294,8 +303,8 @@ export function createTransportOn(store, ctx, stats) {
     },
     putPod: (podId, stateJson, meta = {}) => store.update(podPath(podId), { s: capS(stateJson), seq: ++seq, updatedBy: by(), updatedAt: TS, ...(meta.ev ? { ev: meta.ev.slice(-MAX_EV) } : {}) }),
     onPod: (podId, cb, err) => track(store.onDoc(podPath(podId), cb, err)),
-    putPresence: (podId, pose, extras = {}) => store.set(podPath(podId) + "/presence/" + (me.role === "teacher" ? "teacher" : me.studentId), me.role === "teacher" ? { pose, ts: TS, label: "Teacher", device: extras.device || "2d" } : presencePayload({ ...extras, pose, ts: TS })),
-    delPresence: (podId) => store.del(podPath(podId) + "/presence/" + (me.role === "teacher" ? "teacher" : me.studentId)),
+    putPresence: (podId, pose, extras = {}) => store.set(podPath(podId) + "/presence/" + (me.role === "teacher" ? TEACHER_KEY : me.studentId), me.role === "teacher" ? { pose, ts: TS, label: "Teacher", device: extras.device || "2d" } : presencePayload({ ...extras, pose, ts: TS })),
+    delPresence: (podId) => store.del(podPath(podId) + "/presence/" + (me.role === "teacher" ? TEACHER_KEY : me.studentId)),
     onPresence: (podId, cb, err) => track(store.onCol(podPath(podId) + "/presence", cb, err)),
     onSpotlight: (podId, cb, err) => track(store.onDoc(podPath(podId), cb, err)),
     async putEvent(podId, ev, prevEv) { await store.update(podPath(podId), { ev: eventsAppend(prevEv, ev), updatedBy: by(), updatedAt: TS }); }

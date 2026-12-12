@@ -1,4 +1,4 @@
-// Class Session presence renderer (Quest budget: 3 draw calls, about 0.58 MiB, ceiling 0.65 MiB).
+// Class Session presence renderer (Quest budget: 3 draw calls, about 0.64 MiB, ceiling 0.65 MiB).
 //  1. one InstancedMesh of a ~96-triangle stylized bust (heads + hands; visor band in the pod color)
 //  2. one instanced quad batch with one shader: name pills (R8 text atlas), rays, tethers, pins, pings, floor rings,
 //     and the far-plane opaque backdrop used when passthrough is OFF in an immersive-ar session
@@ -6,7 +6,8 @@
 // three.js is injected (the lab's own copy), so this module never loads a second three.
 
 export const AVATAR_CAP = 48, QUAD_CAP = 128;
-export const ATLAS = { w: 1024, h: 192, cols: 4, rows: 3, font: 56 };
+export const ATLAS = { w: 1024, h: 256, cols: 4, rows: 4, font: 56 }; // 16 name cells of 256 x 64 (a full pair-up of 16 never re-rasterizes)
+export const PILL_H = 0.11, TETHER_W = 0.02; // metres: names read at 1.5 to 2 m, the partner link reads at a glance
 export const HUD = { w: 512, h: 192, worldW: 0.42 };
 export const T = { PILL: 0, STRIP: 1, DIAMOND: 2, PING: 3, RING: 4, BACKDROP: 5 };
 
@@ -45,7 +46,7 @@ const QUAD_FS = [
   "    vec2 uv = vec2(mix(vD.x, vD.z, p.x * 0.5 + 0.5), mix(vD.w, vD.y, p.y * 0.5 + 0.5));",
   "    float txt = texture2D(atlas, uv).r;",
   "    vec3 col = mix(glass, vC.rgb, ring); col = mix(col, ink, txt * (1.0 - ring));",
-  "    gl_FragColor = vec4(col, 0.94 * edge); return;",
+  "    gl_FragColor = vec4(col, edge); return;",
   "  }",
   "  if (t == 1) {",
   "    float a = 1.0 - smoothstep(0.55, 1.0, abs(p.y));",
@@ -117,7 +118,7 @@ export function createPresence(THREE, { scene, anchor = () => ({ x: 0, y: 0, z: 
   const atlasData = new Uint8Array(ATLAS.w * ATLAS.h);
   const atlas = new THREE.DataTexture(atlasData, ATLAS.w, ATLAS.h, THREE.RedFormat, THREE.UnsignedByteType);
   atlas.generateMipmaps = false; atlas.minFilter = THREE.LinearFilter; atlas.magFilter = THREE.LinearFilter; atlas.flipY = false; atlas.needsUpdate = true;
-  const qMat = new THREE.ShaderMaterial({ vertexShader: QUAD_VS, fragmentShader: QUAD_FS, uniforms: { atlas: { value: atlas }, ink: { value: new THREE.Color(0xe9e6de) }, glass: { value: new THREE.Color(0x151a20) } }, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const qMat = new THREE.ShaderMaterial({ vertexShader: QUAD_VS, fragmentShader: QUAD_FS, uniforms: { atlas: { value: atlas }, ink: { value: new THREE.Color(0xf4f1ea) }, glass: { value: new THREE.Color(0x0f1216) } }, transparent: true, depthWrite: false, side: THREE.DoubleSide });
   const quads = new THREE.Mesh(qg, qMat); quads.frustumCulled = false; quads.renderOrder = -1000; quads.name = "vr-mp-quads";
   group.add(quads);
   // ---- 3. HUD plane ----
@@ -129,14 +130,21 @@ export function createPresence(THREE, { scene, anchor = () => ({ x: 0, y: 0, z: 
   hud.name = "vr-mp-hud"; hud.visible = false; group.add(hud);
   if (hudPose) { hud.position.set(...hudPose.pos); hud.rotation.set(hudPose.pitch || 0, hudPose.yaw || 0, 0, "YXZ"); }
 
-  // ---- atlas text (names: 12 cells of 256 x 64, 56 px) ----
-  const cells = new Map(); let cellNext = 0;
+  // ---- atlas text (names: 16 cells of 256 x 64, 56 px). A cell drawn this frame is never evicted, so 13 to 16
+  //      pair-up labels never thrash getImageData or show a classmate under someone else's name. ----
+  const cells = new Map(); let frameNo = 0, rasterized = 0;
   const atlasCanvas = typeof document !== "undefined" ? document.createElement("canvas") : null;
   if (atlasCanvas) { atlasCanvas.width = ATLAS.w; atlasCanvas.height = ATLAS.h; }
   function cellFor(text) {
-    if (cells.has(text)) return cells.get(text);
-    const idx = cellNext++ % (ATLAS.cols * ATLAS.rows);
-    for (const [k, c] of cells) if (c.idx === idx) cells.delete(k);
+    const hit = cells.get(text); if (hit) { hit.used = frameNo; return hit; }
+    const N = ATLAS.cols * ATLAS.rows, taken = new Set([...cells.values()].map((c) => c.idx));
+    let idx = -1; for (let i = 0; i < N; i++) if (!taken.has(i)) { idx = i; break; }
+    if (idx < 0) { // least recently used cell that is not on screen this frame; none free means skip this pill
+      let lru = null; for (const [k, c] of cells) if (c.used !== frameNo && (!lru || c.used < lru[1].used)) lru = [k, c];
+      if (!lru) return null;
+      idx = lru[1].idx; cells.delete(lru[0]);
+    }
+    rasterized++;
     const cw = ATLAS.w / ATLAS.cols, ch = ATLAS.h / ATLAS.rows, x0 = (idx % ATLAS.cols) * cw, y0 = Math.floor(idx / ATLAS.cols) * ch;
     let tw = cw * 0.6;
     if (atlasCanvas) {
@@ -150,10 +158,10 @@ export function createPresence(THREE, { scene, anchor = () => ({ x: 0, y: 0, z: 
       const img = c.getImageData(x0, y0, cw, ch).data;
       for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) atlasData[(y0 + y) * ATLAS.w + x0 + x] = img[(y * cw + x) * 4];
       atlas.needsUpdate = true;
-      const cell = { idx, u0: xs / ATLAS.w, u1: (xs + w) / ATLAS.w, v0: y0 / ATLAS.h, v1: (y0 + ch) / ATLAS.h, aspect: w / ch };
+      const cell = { idx, used: frameNo, u0: xs / ATLAS.w, u1: (xs + w) / ATLAS.w, v0: y0 / ATLAS.h, v1: (y0 + ch) / ATLAS.h, aspect: w / ch };
       cells.set(text, cell); return cell;
     }
-    const cell = { idx, u0: x0 / ATLAS.w, u1: (x0 + cw) / ATLAS.w, v0: y0 / ATLAS.h, v1: (y0 + ch) / ATLAS.h, aspect: 3 }; cells.set(text, cell); return cell;
+    const cell = { idx, used: frameNo, u0: x0 / ATLAS.w, u1: (x0 + cw) / ATLAS.w, v0: y0 / ATLAS.h, v1: (y0 + ch) / ATLAS.h, aspect: 3 }; cells.set(text, cell); return cell;
   }
 
   // ---- state ----
@@ -171,12 +179,12 @@ export function createPresence(THREE, { scene, anchor = () => ({ x: 0, y: 0, z: 
   };
 
   function rebuild(camera) {
-    nQ = 0;
+    nQ = 0; frameNo++;
     if (backdrop) putQ(T.BACKDROP, [0, 0, 0], [0, 0, 0, 0], backdrop, 1);
     // floor rings (proximity) and tethers
     const ringList = degradeLevel >= 2 ? rings.filter((r) => r.mine) : rings;
     for (const r of ringList) putQ(T.RING, [r.x, r.y ?? 0.005, r.z], [0, 0, 0, r.radius || 0.35], r.color, r.alpha ?? 0.35);
-    for (const t of tethers) putQ(T.STRIP, t.a, [t.b[0], t.b[1], t.b[2], 0.006], t.capped ? "#FFB300" : t.color, 0.5, [t.near ? 1 : 0, 0, 0, 0]);
+    for (const t of tethers) putQ(T.STRIP, t.a, [t.b[0], t.b[1], t.b[2], TETHER_W], t.capped ? "#FFB300" : t.color, 0.75, [t.near ? 1 : 0, 0, 0, 0]);
     for (const r of rays) putQ(T.STRIP, r.a, [r.b[0], r.b[1], r.b[2], 0.004], r.color, 0.8, [r.dashed ? 1 : 0, 0, 0, 0]);
     for (const p of pins) putQ(T.DIAMOND, p.pos, [0, 0, 0, 0.035], p.color || "#FFB300", 0.95);
     const now = typeof performance !== "undefined" ? performance.now() : Date.now();
@@ -187,11 +195,12 @@ export function createPresence(THREE, { scene, anchor = () => ({ x: 0, y: 0, z: 
     for (const p of peers) {
       if (!p.label || pillN >= pillCap) continue;
       const g = glide.get(p.id); if (!g) continue;
-      const c = cellFor(p.label), h = 0.06, w = h * c.aspect, top = [g.cur[0], g.cur[1] + 0.17, g.cur[2]];
+      const c = cellFor(p.label); if (!c) continue;
+      const h = PILL_H, w = h * c.aspect, top = [g.cur[0], g.cur[1] + 0.2, g.cur[2]];
       putQ(T.PILL, top, [w, h, 0, 0], p.role === "teacher" ? "#FFB300" : p.color, 1, [c.u0, c.v0, c.u1, c.v1]); pillN++;
-      if (p.role === "driver" || p.role === "teacher") putQ(T.DIAMOND, [top[0], top[1] + 0.06, top[2]], [0, 0, 0, 0.028], "#FFB300", 1);
+      if (p.role === "driver" || p.role === "teacher") putQ(T.DIAMOND, [top[0], top[1] + h * 0.5 + 0.035, top[2]], [0, 0, 0, 0.032], "#FFB300", 1);
     }
-    for (const p of peers.filter((x) => x.pillOnly)) { const c = cellFor(p.label), h = 0.06; putQ(T.PILL, p.at, [h * c.aspect, h, 0, 0], p.color, 1, [c.u0, c.v0, c.u1, c.v1]); }
+    for (const p of peers.filter((x) => x.pillOnly)) { const c = cellFor(p.label), h = PILL_H; if (!c) continue; putQ(T.PILL, p.at, [h * c.aspect, h, 0, 0], p.color, 1, [c.u0, c.v0, c.u1, c.v1]); }
     qg.instanceCount = nQ; for (const k in qa) qa[k].needsUpdate = true;
     quads.visible = nQ > 0;
   }
@@ -203,7 +212,7 @@ export function createPresence(THREE, { scene, anchor = () => ({ x: 0, y: 0, z: 
       let g = glide.get(p.id); if (!g) { g = { cur: [...target], rot: p.rot || [0, 0, 0] }; glide.set(p.id, g); }
       for (let i = 0; i < 3; i++) g.cur[i] += (target[i] - g.cur[i]) * k;
       g.rot = p.rot || g.rot;
-      e.set(g.rot[0] || 0, g.rot[1] || 0, 0, "YXZ"); // rot = [pitch, yaw, roll] q.setFromEuler(e);
+      e.set(g.rot[0] || 0, g.rot[1] || 0, 0, "YXZ"); q.setFromEuler(e); // rot = [pitch, yaw, roll]: busts face where the head faces
       m4.compose(v3.set(...g.cur), q, s3.set(1, 1, 1)); avatars.setMatrixAt(n, m4);
       hex(p.role === "teacher" ? "#FFB300" : p.color); iCol.array.set([col.r, col.g, col.b, 1], n * 4); n++;
       if (degradeLevel < 1) for (const hk of ["rh", "lh"]) { const h = p[hk]; if (!h || n >= AVATAR_CAP) continue; m4.compose(v3.set(g.cur[0] + h[0], g.cur[1] + h[1], g.cur[2] + h[2]), q, s3.set(0.3, 0.3, 0.3)); avatars.setMatrixAt(n, m4); hex(p.role === "teacher" ? "#FFB300" : p.color); iCol.array.set([col.r, col.g, col.b, 0], n * 4); n++; }
@@ -213,6 +222,8 @@ export function createPresence(THREE, { scene, anchor = () => ({ x: 0, y: 0, z: 
   }
   const api = {
     group, avatars, quads, hud, hudCanvas, hudTex, atlas,
+    /** Name atlas health: cells in use and how many times a label was rasterized (stable labels rasterize once). */
+    atlasStats() { return { cells: cells.size, capacity: ATLAS.cols * ATLAS.rows, rasterized }; },
     /** peers: [{ id, label, color, role, world:[x,y,z], rot:[pitch,yaw,roll], rh, lh }] or pill-only [{ id, label, color, pillOnly:true, at }] */
     setPeers(list) { peers = list || []; },
     setRings(list) { rings = list || []; }, setTethers(list) { tethers = list || []; }, setPins(list) { pins = list || []; }, setRays(list) { rays = list || []; },
@@ -243,7 +254,7 @@ export function createPresence(THREE, { scene, anchor = () => ({ x: 0, y: 0, z: 
       return { drawCalls: visible.length, maxDrawCalls: 3, vramBytes: bytes.total, vramMiB: +(bytes.total / 1048576).toFixed(3), parts: bytes, avatars: avatars.count, quads: qg.instanceCount, hud: hud.visible, backdrop: !!backdrop, degrade: degradeLevel, triangles: bust.attributes.position.count / 3 };
     },
     dispose() {
-      scene.remove(group); bust.dispose(); avMat.dispose(); qg.dispose(); qMat.dispose(); atlas.dispose(); hudTex.dispose(); hud.geometry.dispose(); hud.material.dispose();
+      scene.remove(group); avatars.dispose(); bust.dispose(); avMat.dispose(); qg.dispose(); qMat.dispose(); atlas.dispose(); hudTex.dispose(); hud.geometry.dispose(); hud.material.dispose();
     }
   };
   return api;

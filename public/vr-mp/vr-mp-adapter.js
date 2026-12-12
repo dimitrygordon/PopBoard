@@ -17,6 +17,7 @@ export function defineAdapter(a) {
     id: a.id, schema: a.schema || 1,
     getState: a.getState, applyState: a.applyState, setLocked: a.setLocked, onControlChange: a.onControlChange,
     keys: a.keys || Object.keys(sample), privateKeys: a.privateKeys || [], summaryKeys: a.summaryKeys || [], lockGroups: a.lockGroups || [],
+    peerRing: a.peerRing || null,
     anchor: a.anchor || (() => null), xr: a.xr || (() => null), environment: a.environment || (() => []),
     inputGate: a.inputGate || (() => false), events: a.events || [], presets: a.presets || null,
     sceneStats: a.sceneStats || null, degrade: a.degrade || (() => {}), frame: a.frame || (() => {})

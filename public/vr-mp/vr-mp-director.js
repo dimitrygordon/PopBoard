@@ -93,7 +93,7 @@ export function mountDirector(rt, { adapter, moduleInfo = {}, parent = document.
       h("span", { className: "mp-sub", textContent: st.lite ? "Lite mode" : (s.joinCode ? "Code " : "Class Session") }, s.joinCode ? h("b", { className: "mp-code", textContent: " " + s.joinCode }) : null),
       seg, h("span", { className: "mp-clock", id: "mpClock", textContent: mmss(now() - (s.createdAt || now())) }),
       h("span", { className: "mp-grow" }),
-      h("label", { className: "mp-sub" }, "Labels ", labels),
+      h("label", { className: "mp-sub" }, h("span", { className: "mp-lbl-word", textContent: "Labels " }), labels),
       h("span", { className: "mp-sub", id: "mpPtCount", textContent: "Passthrough " + ptOn + "/" + joinedQ.length }), ptSwitch,
       overlay ? h("button", { type: "button", className: "mp-tbtn", dataset: { act: "close" }, textContent: "Back to lab" }) : null,
       h("button", { type: "button", className: "mp-end", dataset: { act: "end" }, textContent: "End" }));
@@ -133,14 +133,14 @@ export function mountDirector(rt, { adapter, moduleInfo = {}, parent = document.
       let state = null; try { state = p.s ? JSON.parse(p.s) : null; } catch { state = null; }
       const chips = state && adapter ? summarize(adapter, state) : [];
       const stuck = s.phase === "pods" && podStuck(p, students, now());
-      const peeking = st.peek && st.peek.podId === p.id, dropped = st.dropIn && st.dropIn.podId === p.id, spot = s.spotlightPodId === p.id;
+      const peeking = st.peek && st.peek.podId === p.id, dropped = st.dropIn && st.dropIn.podId === p.id, spot = s.spotlightPodId === p.id && (+s.spotlightUntil || 0) > now();
       const card = h("article", { className: "mp-podcard" + (stuck ? " mp-stuck" : "") + (spot ? " mp-spot" : ""), style: "--c:" + p.color, dataset: { pod: p.id } },
         h("div", { className: "mp-podhead" }, h("span", { textContent: p.label }), h("small", { textContent: (p.formedBy || "") + (stuck ? "  needs a look" : "") })),
         h("div", { className: "mp-members" }, ...p.members.map((m) => h("span", { className: "mp-mem" + (m === p.baton && p.members.length > 1 ? " mp-driver" : "") }, m === p.baton && p.members.length > 1 ? h("span", { className: "mp-baton", title: "Driver" }) : null, (p.labels && p.labels[m]) || name(m)))),
         chips.length ? h("div", { className: "mp-summ" }, ...chips.map((c) => h("span", { textContent: c.label + " " + c.text }))) : null,
         peeking ? h("p", { className: "mp-empty", textContent: "Peeking: " + st.peekPresence.length + " live in this pod" }) : null,
         h("div", { className: "mp-acts" },
-          pressed(b("Peek", "peek", { dataset: { pod: p.id } }), peeking), pressed(b("Drop in", "dropin", { dataset: { pod: p.id } }), dropped), pressed(b("Spotlight", "spot", { dataset: { pod: p.id } }), spot),
+          pressed(b("Peek", "peek", { dataset: { pod: p.id } }), peeking), pressed(b("Drop in", "dropin", { dataset: { pod: p.id } }), dropped), pressed(b("Spotlight", "spot", { dataset: { pod: p.id }, props: { disabled: s.phase === "stage", title: s.phase === "pods" ? "Pull the class into Debrief on this pod" : s.phase === "debrief" ? "Show this pod to the class for 5 minutes" : "Spotlight works in Pods and Debrief" } }), spot),
           b("Baton", "give", { dataset: { pod: p.id }, props: { disabled: p.members.length < 2 } }), s.phase === "debrief" ? b("Adopt", "adopt", { dataset: { pod: p.id } }) : b("Re-fork", "refork", { dataset: { pod: p.id } }),
           pressed(b(p.studentPassthroughAllowed === false ? "Room: off" : "Room: on", "podpt", { dataset: { pod: p.id } }), p.studentPassthroughAllowed !== false)),
         ui.selected ? b("Move " + name(ui.selected) + " here", "move", { dataset: { pod: p.id }, props: { className: "mp-btn mp-primary" } }) : null);
@@ -195,7 +195,8 @@ export function mountDirector(rt, { adapter, moduleInfo = {}, parent = document.
     const top = topBar(st), body = h("div", { className: "mp-body" }, rosterCol(st), podsCol(st), mapCol(st), ctlCol(st));
     const fz = pressed(h("button", { type: "button", className: "mp-freeze", id: "mpFreeze", dataset: { act: "freeze" }, textContent: st.sess.panic && st.sess.panic.on ? "Release class" : "Freeze & Follow Me" }), st.sess.panic && st.sess.panic.on);
     const scroll = root.querySelector(".mp-body") ? root.querySelector(".mp-body").scrollTop : 0;
-    root.replaceChildren(top, body, fz);
+    const bar = h("footer", { className: "mp-actions" }, h("span", { className: "mp-actions-hint", textContent: st.sess.panic && st.sess.panic.on ? "Class is frozen on your view" : "Freezes every headset and pulls the class to you" }), fz);
+    root.replaceChildren(top, body, bar);
     body.scrollTop = scroll; built = true;
     drawMap();
   }

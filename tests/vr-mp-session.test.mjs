@@ -56,7 +56,7 @@ test("local transport mirrors the rules: students only see their own pod and pre
   await assert.rejects(s3.data.putPod("pod-1", "{}"), /permission-denied/);
   await assert.doesNotReject(s1.data.putPod("pod-1", '{"f":3}'));
   await assert.rejects(s1.data.putPresence("pod-2", "AAAA", {}), /permission-denied/);
-  await assert.doesNotReject(s1.data.putPresence("pod-1", "AAAA", { pins: [1, 2, 3, 4] }));
+  await assert.doesNotReject(s1.data.putPresence("pod-1", "AAAA", { pins: [1, 2, 3, 4].map((n) => ({ pos: [n, 1, 0], note: n })) }));
   const pres = await createTransport("local", { boardId: DEMO_BOARD, sid: "S", me: { uid: "T", role: "teacher" }, storage }).store.get("boards/" + DEMO_BOARD + "/vrSessions/S/pods/pod-1/presence/s1");
   assert.equal(pres.pins.length, 3); assert.equal("posXZ" in pres, false);
 });

@@ -147,7 +147,8 @@ test("2SOC 1: posXZ is never null (omitted or two clamped ints); pins is always 
   assert.equal("posXZ" in M.presencePayload({ ts: 1, posXZ: [NaN, 3] }), false);
   assert.deepEqual(M.joinedPayload({ ts: 1, posXZ: [9999.6, -12.4] }).posXZ, [5000, -12]);
   assert.deepEqual(M.presencePayload({ ts: 1, pins: null }).pins, []);
-  assert.equal(M.presencePayload({ ts: 1, pins: [1, 2, 3, 4, 5] }).pins.length, 3);
+  assert.equal(M.presencePayload({ ts: 1, pins: [1, 2, 3, 4, 5].map((n) => ({ pos: [n, 0, 0], note: n })) }).pins.length, 3);
+  assert.deepEqual(M.presencePayload({ ts: 1, pins: [1, 2, 3] }).pins, [], "malformed pins are dropped, never sent");
 });
 test("2SOC 3: Drop In shows Teacher is driving without any baton change", () => {
   const pod = { members: ["sA", "sB"], baton: "sA" };
