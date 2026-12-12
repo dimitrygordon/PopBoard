@@ -293,7 +293,12 @@ service cloud.firestore {
       function vrOptBool(d, k) { return !(k in d) || d[k] is bool; }
       function vrPinOk(p) {
         return p is map && p.keys().hasOnly(['pos', 'note'])
-          && (!('pos' in p) || (p.pos is list && p.pos.size() == 3 && p.pos[0] is number && p.pos[1] is number && p.pos[2] is number))
+          && p.keys().hasAll(['pos'])
+          // pin coordinates are metres in the room: finite numbers within +-50 m, the same bound as posXZ
+          && (p.pos is list && p.pos.size() == 3
+              && p.pos[0] is number && math.abs(p.pos[0]) <= 50
+              && p.pos[1] is number && math.abs(p.pos[1]) <= 50
+              && p.pos[2] is number && math.abs(p.pos[2]) <= 50)
           && (!('note' in p) || (p.note is int && p.note >= 0 && p.note <= 9));
       }
       // pins: absent, or a list of at most 3 {pos:[x,y,z], note:int} maps

@@ -598,7 +598,7 @@ test("vr P-e: pins: at most 3 maps of { pos: 3 numbers, note: int 0..9 }", async
   await seedVr();
   const p = (pins) => setDoc(doc(anon("a1"), VS + "/pods/pod-1/presence/sA"), PRES({ pins }));
   await assertSucceeds(p([{ pos: [0, 1.2, -0.3], note: 2 }, { pos: [1, 1, 1] }, { pos: [2, 2, 2], note: 9 }]));
-  for (const bad of [[1], [{ pos: [1, 2], note: 0 }], [{ pos: [1, 2, "3"] }], [{ pos: [1, 2, 3], note: 10 }], [{ pos: [1, 2, 3], note: 1.5 }], [{ pos: [1, 2, 3], x: 1 }], Array(4).fill({ pos: [0, 0, 0], note: 0 })]) await assertFails(p(bad));
+  for (const bad of [[1], [{ pos: [1, 2], note: 0 }], [{ pos: [1, 2, "3"] }], [{ pos: [1, 2, 3], note: 10 }], [{ pos: [1, 2, 3], note: 1.5 }], [{ note: 1 }], [{ pos: [1, 2, 51] }], [{ pos: [-50.5, 1, 1] }], [{ pos: [1, 1e9, 1] }], [{ pos: [1, 2, 3], x: 1 }], Array(4).fill({ pos: [0, 0, 0], note: 0 })]) await assertFails(p(bad));
 });
 test("vr P-f: pod events: at most 8 small maps of k/epoch/x/y/by", async () => {
   await seedVr();

@@ -276,7 +276,9 @@ export function joinedPayload({ ts, device = "2d", v = SCHEMA, ready = true, pos
 /** a pin as the rules accept it: { pos: [x, y, z] numbers, note: int 0..9 }, else null */
 export function cleanPin(p) {
   if (!p || typeof p !== "object" || !Array.isArray(p.pos) || p.pos.length !== 3 || !p.pos.every((v) => Number.isFinite(+v))) return null;
-  return { pos: p.pos.map((v) => Math.round(+v * 1000) / 1000), note: clamp(Math.round(+p.note || 0), 0, 9) };
+  const pos = p.pos.map((v) => Math.round(+v * 1000) / 1000);
+  if (!pos.every((v) => Math.abs(v) <= 50)) return null; // rules bound pin coordinates to +-50 m
+  return { pos, note: clamp(Math.round(+p.note || 0), 0, 9) };
 }
 /** presence payload: pins always a list of at most 3 well-formed pins; posXZ only when valid. */
 export function presencePayload({ ts, pose, device = "2d", react = 0, wantBaton = false, pins, label = "", posXZ, calibrated, pt } = {}) {

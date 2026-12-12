@@ -468,7 +468,7 @@ function settle() {
   sm.st.slow = slow; R.cfgDirty = true;
 }
 // ---------- Class Session layer (only when rt-ui.js booted a class context) ----------
-const MP_VER = "20261212a";
+const MP_VER = "20261212b";
 const MP_VIEW_ONLY = /^(page:|mode:|tool:|predict:|tank:|ov:anti$|ov:math$|about$|cork$|gentle$|play$|sharpen$|slow$|tdown$|tup$)/; // viewing, comfort and reading never change shared inputs
 const mpLocked = () => !!(R && R.api && R.api.locked && R.api.locked());
 async function ensureMp() {

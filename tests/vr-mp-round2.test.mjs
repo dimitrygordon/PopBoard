@@ -170,7 +170,7 @@ test("P-b .. P-f: strict joined and presence payloads", () => {
   // P-d react
   for (const react of [-1, 7, 1.5, "1"]) assert.equal(R.write("create", P + "s1", null, { ...goodPres(), react }), false, "react " + react);
   // P-e pins
-  for (const pins of [[1], [{ pos: [1, 2], note: 0 }], [{ pos: [1, 2, 3], note: 10 }], [{ pos: [1, 2, 3], x: 1 }], Array(4).fill({ pos: [0, 0, 0], note: 0 })]) assert.equal(R.write("create", P + "s1", null, { ...goodPres(), pins }), false, JSON.stringify(pins));
+  for (const pins of [[1], [{ pos: [1, 2], note: 0 }], [{ pos: [1, 2, 3], note: 10 }], [{ pos: [1, 2, 3], x: 1 }], [{ note: 1 }], [{ pos: [1, 2, 51] }], [{ pos: [-50.5, 1, 1] }], Array(4).fill({ pos: [0, 0, 0], note: 0 })]) assert.equal(R.write("create", P + "s1", null, { ...goodPres(), pins }), false, JSON.stringify(pins));
   assert.equal(R.write("create", P + "s1", null, { ...goodPres(), pins: [{ pos: [0, 1.2, -0.3], note: 2 }] }), true);
   // P-f pod events
   const before = { members: ["s1", "s9"], baton: "s1", s: "{}", seq: 0 }, w = (ev) => R.write("update", "boards/b/vrSessions/S/pods/p1", before, { ...before, s: "{}", seq: 1, updatedBy: "s1", updatedAt: 2, ev });

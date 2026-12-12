@@ -134,7 +134,7 @@ export function localRules(me, read) {
   const changedOnly = (before, after, keys) => { const all = new Set([...Object.keys(before || {}), ...Object.keys(after || {})]); for (const k of all) if (JSON.stringify((before || {})[k]) !== JSON.stringify((after || {})[k]) && !keys.includes(k)) return false; return true; };
   const keysOnly = (d, keys) => Object.keys(d || {}).every((k) => keys.includes(k));
   const posOk = (d) => !("posXZ" in (d || {})) || (Array.isArray(d.posXZ) && d.posXZ.length === 2 && d.posXZ.every((v) => typeof v === "number" && Math.abs(v) <= 5000));
-  const pinOk = (p) => !!p && typeof p === "object" && !Array.isArray(p) && keysOnly(p, ["pos", "note"]) && (!("pos" in p) || (Array.isArray(p.pos) && p.pos.length === 3 && p.pos.every((v) => typeof v === "number"))) && (!("note" in p) || (Number.isInteger(p.note) && p.note >= 0 && p.note <= 9));
+  const pinOk = (p) => !!p && typeof p === "object" && !Array.isArray(p) && keysOnly(p, ["pos", "note"]) && ("pos" in p && Array.isArray(p.pos) && p.pos.length === 3 && p.pos.every((v) => typeof v === "number" && Math.abs(v) <= 50)) && (!("note" in p) || (Number.isInteger(p.note) && p.note >= 0 && p.note <= 9));
   const pinsOk = (d) => !("pins" in (d || {})) || (Array.isArray(d.pins) && d.pins.length <= 3 && d.pins.every(pinOk));
   const num = (e, k) => !(k in e) || typeof e[k] === "number";
   const evOk = (e) => !!e && typeof e === "object" && !Array.isArray(e) && keysOnly(e, ["k", "epoch", "x", "y", "by"]) && typeof (e.k ?? "") === "string" && String(e.k ?? "").length <= 16

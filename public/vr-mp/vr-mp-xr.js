@@ -19,7 +19,7 @@ export function attachMpXr(THREE, {
   hudPose = null,
   simCount = 0,
   arSim = false,
-  peerRing = null, // { r, angScale, shift }: the lab's classmate arc (Ripple Tank: wider, clear of the lamp and the Readout board)
+  peerRing = null, // { r, angScale, shift, rightShift }: the lab's classmate arc (Ripple Tank: wider, clear of the lamp and the Readout board)
   isAr = () => false
 } = {}) {
   const role = rt.st.role === "teacher" ? "teacher" : "student";
@@ -85,7 +85,7 @@ export function attachMpXr(THREE, {
     const list = (s.presence || []).map((p) => ({ id: p.id, data: p.data }));
     const sims = simCount ? simPeers(simCount, t) : [];
     // seats on the far side of the bench, alternating left and right of the readout board, facing the tank
-    const place = (k) => { const ang = SEATS[k % SEATS.length] * ((peerRing && peerRing.angScale) || 1) + ((peerRing && peerRing.shift) || 0), r = ((peerRing && peerRing.r) || 1.05) + 0.35 * Math.floor(k / SEATS.length); return { x: a.x + Math.sin(ang) * r, z: a.z - Math.cos(ang) * r, yaw: -ang }; };
+    const place = (k) => { const seat = SEATS[k % SEATS.length], ang = seat * ((peerRing && peerRing.angScale) || 1) + ((peerRing && peerRing.shift) || 0) + (seat > 0 ? ((peerRing && peerRing.rightShift) || 0) : 0), r = ((peerRing && peerRing.r) || 1.05) + 0.35 * Math.floor(k / SEATS.length); return { x: a.x + Math.sin(ang) * r, z: a.z - Math.cos(ang) * r, yaw: -ang }; };
     list.forEach((p, k) => {
       const pose = p.data && p.data.pose ? unpackPose(p.data.pose) : null, sl = place(k);
       const isT = p.id === TEACHER_KEY, color = isT ? "#FFB300" : (s.pod && s.pod.color) || PALETTE[(k + 1) % PALETTE.length];

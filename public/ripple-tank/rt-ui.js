@@ -311,7 +311,7 @@ if (["board", "teacher", "mp", "mplocal"].some((k) => new URLSearchParams(locati
     sceneStats: () => (window.__rtVR && window.__rtVR.sceneStats ? window.__rtVR.sceneStats() : null),
     applyPassthrough: () => { if (vrApi.mpApply) vrApi.mpApply(); }
   };
-  import("./vr/rv-mp.js?v=20261212b").then(async ({ startRippleMp }) => {
+  import("./vr/rv-mp.js?v=20261212c").then(async ({ startRippleMp }) => {
     const { boot } = await startRippleMp(bridge);
     if (!boot) return;
     vrApi.mp = boot;

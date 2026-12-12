@@ -7,7 +7,7 @@ import { toShare, fromShare, sanitizeConfig, TANK_CM, SHARE_SCHEMA } from "../rt
 export const PRIVATE_KEYS = ["slow"]; // comfort setting: a teacher can never switch off slow motion on a student device (Tesla rule)
 export const MP_KEYS = Object.keys(SHARE_SCHEMA).filter((k) => !PRIVATE_KEYS.includes(k)).concat(["epoch"]);
 /** Classmate busts sit on this arc around the tank, 18 cm wider than the default, so none touch the lamp or the Readout board. */
-export const PEER_RING = { r: 1.2, angScale: 1.08, shift: -0.03 }; // shift: the lamp is on the left
+export const PEER_RING = { r: 1.2, angScale: 1.08, shift: -0.03, rightShift: -0.1 }; // shift: the lamp is on the left; rightShift pulls the right seat left, into the gap between the Readout board and the Console
 export const SUMMARY = [{ k: "f", label: "f", unit: "Hz" }, { k: "barrier", label: "wall" }, { k: "nodal", label: "nodal" }];
 
 /** Adapter state: the share schema minus the private comfort keys, plus the run epoch. */
