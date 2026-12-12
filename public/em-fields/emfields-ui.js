@@ -315,19 +315,26 @@ const vrApi = {
   },
   toast(msg) { $("canvasHint").textContent = msg; }
 };
-let vrLoad = null;
-const loadVR = () => (vrLoad ||= import("./vr/ev-vr.js?v=20261212a").then((m) => m.createFieldsVR(vrApi)));
+// Both caches are cleared when they reject, so one failed load never sticks (a retry loads again).
+let vrImport = null, vrLoad = null, opening = false;
+const importVR = () => (vrImport ||= import("./vr/ev-vr.js?v=20261212a").catch((err) => { vrImport = null; throw err; }));
+const loadVR = () => (vrLoad ||= importVR().then((m) => m.createFieldsVR(vrApi)).catch((err) => { vrLoad = null; throw err; }));
 $("vrBtn").addEventListener("click", async () => {
+  if (opening) return;                                   // one open at a time: a second tap never starts a second session
+  opening = true;
   try {
     if (!navigator.xr) { (await loadVR()).startSim(); return; }
     // requestSession is the first await, so the click's user activation still counts on Quest
     const session = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "hand-tracking"] });
-    (await loadVR()).enterVR(session);
+    try { await (await loadVR()).enterVR(session); }
+    catch (err) { try { await session.end(); } catch (e) { /* already ended */ } throw err; }   // never leave a headset session open behind a failed start
   } catch (err) { console.warn(err); vrApi.toast(VR_FAIL); }
+  finally { opening = false; }
 });
 (async () => {
   let ok = false;
   try { ok = !!(navigator.xr && navigator.xr.isSessionSupported) && await navigator.xr.isSessionSupported("immersive-vr"); } catch (e) { ok = false; }
   $("vrBtn").hidden = !(ok || xrSim);
+  if (ok) importVR().catch(() => {});                    // warm the module cache so the click path after requestSession stays short
   if (xrSim) loadVR().then((vr) => vr.startSim()).catch((err) => { console.warn(err); vrApi.toast(VR_FAIL); });
 })();

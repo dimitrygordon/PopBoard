@@ -88,11 +88,11 @@ export const KNOBS = Object.freeze({ xs: [-0.42, -0.14, 0.14, 0.42], z: BENCH.cz
 export const MODE_IDS = MODES;
 /** Camera presets for ?xrsim=1 (eye position, look target), room frame. */
 export const CAMS = Object.freeze({
-  bench: [[0.2, 1.66, 1.2], [0.3, 1.0, -0.6]],
+  bench: [[-0.085, 1.661, 0.93], [0.3, 1.1, -0.6]],   // round 2: about 15 percent closer to the bench, shifted left so board and console stay in frame
   top: [[0, 2.35, -0.6], [0, PLANE_Y, -0.62]],
   side: [[-1.2, PLANE_Y + 0.08, -0.62], [0, PLANE_Y + 0.05, -0.62]],
   closeup: [[0.1, 1.25, -0.2], [0, PLANE_Y, -0.6]],
-  hand: [[0.32, 1.28, -0.25], [0.02, PLANE_Y + 0.08, -0.62]],
+  hand: [[0.50, 1.40, -0.03], [-0.12, PLANE_Y + 0.20, -0.62]],
   console: [[0.1, 1.6, 0.2], [1.16, 1.45, -0.34]],   // straight on: from where the student stands
   board: [[0, 1.38, 0.2], [0, 1.38, -1.3]]
 });

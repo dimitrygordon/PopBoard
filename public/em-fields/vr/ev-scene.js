@@ -60,8 +60,8 @@ export function createBenchScene(THREE) {
   for (const r of Object.values(rib)) dyn.add(r.mesh);
   for (const a of Object.values(arr)) dyn.add(a.shafts, a.heads);
   // slice card (equipotentials painted with the desktop's contourSegments) and the potential landscape
-  const cardC = document.createElement("canvas"); cardC.width = 1024; cardC.height = 716; const cardX = cardC.getContext("2d");
-  const cardTex = own(new THREE.CanvasTexture(cardC)); cardTex.colorSpace = THREE.SRGBColorSpace; cardTex.anisotropy = 4;
+  const cardC = document.createElement("canvas"); cardC.width = 640; cardC.height = 448; const cardX = cardC.getContext("2d");
+  const cardTex = own(new THREE.CanvasTexture(cardC)); cardTex.colorSpace = THREE.SRGBColorSpace; cardTex.generateMipmaps = false; cardTex.minFilter = THREE.LinearFilter; cardTex.magFilter = THREE.LinearFilter;  cardTex.anisotropy = 4;
   const card = new THREE.Mesh(own(new THREE.PlaneGeometry(BENCH.areaW, BENCH.areaD)), own(new THREE.MeshBasicMaterial({ map: cardTex, transparent: true, depthWrite: false, side: THREE.DoubleSide })));
   card.rotation.x = -Math.PI / 2; card.renderOrder = 4; card.name = "card"; dyn.add(card);
   const TNX = 96, TNY = 64;
@@ -121,8 +121,9 @@ export function createBenchScene(THREE) {
     kit.upper.material = lay.upper === "N" ? M.redT : M.blueT;
     kit.rimTop.material = kit.rimBot.material = lay.upper === "N" ? M.rimRed : M.rimBlue;
     const front = cz + POLE_R + 0.05;
-    L.N.position.set(cx - 0.14, lay.upper === "N" ? kit.upper.position.y : kit.lower.position.y, front);
-    L.S.position.set(cx - 0.14, lay.upper === "S" ? kit.upper.position.y : kit.lower.position.y, front);
+    // N and S badges stand in front of the left rim of their poles, clear of a ghost hand placed left of the magnet
+    L.N.position.set(cx - 0.27, (lay.upper === "N" ? kit.upper.position.y : kit.lower.position.y) + 0.07, front - 0.02);
+    L.S.position.set(cx - 0.36, (lay.upper === "S" ? kit.upper.position.y : kit.lower.position.y) - 0.03, front + 0.02);
     L.magnet.position.set(cx + 0.1, BENCH.top + 0.035, front + 0.06);   // on the bench lip below the poles, out of the orbit's way
   }
   function setSelectorParts(on, st) {
@@ -336,7 +337,7 @@ export function createBenchScene(THREE) {
       // pills sit past both the arrow tip and the fingertip, so they never cover the hand
       placeAt(L.v, add3(s, vd, Math.max(lv, 0.115 * HS) + 0.05)); placeAt(L.B, add3(s, unitS(dirToScene(Bv)), Math.max(lb, 0.1 * HS) + 0.05)); placeAt(L.F, add3(s, unitS(dirToScene(f.force)), Math.max(lb, 0.125 * HS) + 0.05));
       // the electron tag is short and sits below the particle, clear of the v, B and F pills (the full rule is on the board's Note page)
-      L.electron.visible = !!tagElectron; if (tagElectron) L.electron.position.set(s[0], s[1] - 0.13, s[2] + 0.06);
+      L.electron.visible = !!tagElectron; if (tagElectron) L.electron.position.set(s[0] + 0.02, s[1] - 0.27, s[2] + 0.12);   // below and left of the particle, off the B pill
       if (v.wrong) {
         const w = wrongHandFrame(vel, Bv), at = [s[0] + WRONG_OFFSET, s[1], s[2]];
         if (w.ok) { setHand(handL, w, at, HS); L.wrong.visible = true; L.wrong.position.set(at[0], at[1] + 0.15, at[2]); }
@@ -369,7 +370,7 @@ export function createBenchScene(THREE) {
       cardKey = ck;
     }
     card.position.set(BENCH.cx, PLANE_Y + 0.003 + scaleFor(m) * (v.cardZ || 0), BENCH.cz);
-    if (terrOn) L.terrain.position.set(BENCH.cx, PLANE_Y + 0.16, BENCH.cz - BENCH.areaD / 2 - 0.02);
+    if (terrOn) L.terrain.position.set(BENCH.cx, BENCH.top + 0.03, BENCH.cz + BENCH.d / 2 - 0.03);   // on the front lip of the bench, below the stage
     // parts
     hideTransient();
     arr.I.begin(); arr.F.begin(); arr.Et.begin(); arr.Bt.begin();
@@ -399,7 +400,7 @@ export function createBenchScene(THREE) {
         const ws = pos(w.x, w.y), at = [ws[0], PLANE_Y + 0.12, ws[2]], up = w.I > 0 ? 1 : -1;
         const e3 = new THREE.Vector3(0, up, 0), e1 = new THREE.Vector3(1, 0, 0), e2 = new THREE.Vector3().crossVectors(e3, e1);
         tm.makeBasis(e1, e2, e3); tm.scale(ts.set(HS, HS, HS)); tm.setPosition(at[0], at[1], at[2]); handW.matrix.copy(tm); handW.matrixWorldNeedsUpdate = true; handW.visible = true;
-        L.I.visible = true; L.I.position.set(at[0] + 0.11, at[1] + up * 0.17, at[2]);   // the I pill stands 6+ cm off the thumb
+        L.I.visible = true; L.I.position.set(at[0] - 0.12, at[1] + up * 0.1, at[2] + 0.08);   // beside the rod, lower and in front of the thumb, below the board
         // B beside the fist, from the same right-hand rule as wirePose(): thumb x r_perp (point on the +x side)
         const pose = wirePose(w, { x: w.x + 0.02, y: w.y, z: 0 }), cd = dirToScene(pose.curl);
         L.Bw.visible = true; L.Bw.position.set(at[0] + 0.046 + 0.08, at[1] + 0.01, at[2] + cd[2] * 0.03);   // 6+ cm past the B arrow

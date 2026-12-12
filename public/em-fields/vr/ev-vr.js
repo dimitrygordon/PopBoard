@@ -16,6 +16,8 @@ const EYE = 1.6, SLOW_MS = 1000 / 60, SLOW_FRAMES = 60, BOARD_MS = 150;
 // The console hangs from a fixed top edge, so its lowest possible edge stays above 0.95 m (clear of the bench corner)
 const CON = { x: 1.16, top: 1.92, z: -0.34, w: 0.58 }, BRD = { x: 0, y: 1.38, z: -1.32, w: 0.95 };
 CON.y = CON.top - CON.w * PANEL.HMAX / PANEL.W / 2;
+// Canvas textures are stored at 5/8 resolution (drawn in logical pixels through a scaled context): keeps GPU texture memory under 12 MiB.
+const TEX_SCALE = 0.625;
 const CAMS_ALL = { ...CAMS, default: CAMS.bench };
 
 // api (from emfields-ui.js): core, reduced(), setActive(on), toast(msg)
@@ -52,13 +54,13 @@ export function createFieldsVR(api) {
     camera = new THREE.PerspectiveCamera(62, 1, 0.02, 30);
     room = new THREE.Group(); scene.add(room);
     B = createBenchScene(THREE); room.add(B.root);
-    const pc = document.createElement("canvas"); pc.width = PANEL.W; pc.height = PANEL.HMAX; cg = pc.getContext("2d");
-    consoleTex = new THREE.CanvasTexture(pc); consoleTex.colorSpace = THREE.SRGBColorSpace; consoleTex.anisotropy = 4;
+    const pc = document.createElement("canvas"); pc.width = Math.round(PANEL.W * TEX_SCALE); pc.height = Math.round(PANEL.HMAX * TEX_SCALE); cg = pc.getContext("2d"); cg.scale(TEX_SCALE, TEX_SCALE);
+    consoleTex = new THREE.CanvasTexture(pc); consoleTex.colorSpace = THREE.SRGBColorSpace; consoleTex.generateMipmaps = false; consoleTex.minFilter = THREE.LinearFilter; consoleTex.magFilter = THREE.LinearFilter;  consoleTex.anisotropy = 4;
     consoleMesh = new THREE.Mesh(new THREE.PlaneGeometry(CON.w, CON.w * PANEL.HMAX / PANEL.W), new THREE.MeshBasicMaterial({ map: consoleTex, transparent: true, alphaTest: 0.02 }));
     consoleMesh.position.set(CON.x, CON.y, CON.z); consoleMesh.renderOrder = 20; consoleMesh.name = "console"; room.add(consoleMesh);
     consoleMesh.lookAt(0.1, EYE, 0.2);
-    const bc = document.createElement("canvas"); bc.width = BOARD.W; bc.height = BOARD.H; bgx = bc.getContext("2d");
-    boardTex = new THREE.CanvasTexture(bc); boardTex.colorSpace = THREE.SRGBColorSpace; boardTex.anisotropy = 4;
+    const bc = document.createElement("canvas"); bc.width = Math.round(BOARD.W * TEX_SCALE); bc.height = Math.round(BOARD.H * TEX_SCALE); bgx = bc.getContext("2d"); bgx.scale(TEX_SCALE, TEX_SCALE);
+    boardTex = new THREE.CanvasTexture(bc); boardTex.colorSpace = THREE.SRGBColorSpace; boardTex.generateMipmaps = false; boardTex.minFilter = THREE.LinearFilter; boardTex.magFilter = THREE.LinearFilter;  boardTex.anisotropy = 4;
     boardMesh = new THREE.Mesh(new THREE.PlaneGeometry(BRD.w, BRD.w * BOARD.H / BOARD.W), new THREE.MeshBasicMaterial({ map: boardTex }));
     boardMesh.position.set(BRD.x, BRD.y, BRD.z); boardMesh.name = "board"; room.add(boardMesh);
     addEventListener("resize", resize);
@@ -69,7 +71,7 @@ export function createFieldsVR(api) {
     if (input) return;
     input = new XRInput(THREE, renderer, scene, {
       onHover: () => {},                                   // hover runs in frame() with a fresh ray
-      onSelectStart: (i) => select(i, freshRay(i)),
+      onSelectStart: (i) => { if (IN.farRayOk(input.ctrl[i].source)) select(i, freshRay(i)); },   // a hand pinch never fires an unseen far select
       onSelectEnd: (i) => { if (grabs[i] && grabs[i].by === "select") release(i); },
       onScrubHours: () => {},                              // no thumbstick verbs (comfort and parity)
       onTogglePanel: () => { consoleMesh.visible = !consoleMesh.visible; }
@@ -267,16 +269,17 @@ export function createFieldsVR(api) {
         }
       }
       const gp = gripPoint(s);
-      const want = IN.wantsGrab({ squeeze: s.squeezing, pinch: pinch && !hitConsoleRay(r), fist });
+      const far = IN.farRayOk(s.source);
+      const want = IN.wantsGrab({ squeeze: s.squeezing, pinch, fist });   // a hand pinch near a part is never blocked by its unseen ray
       if (want && !grabs[i] && gp) {
         const ref = nearestPart(gp);
         if (ref) startGrab(i, ref, r, 0, "grip", gp);
-        else if (s.squeezing && r) { const h = hitConsoleRay(r); if (h && hitTest(items, h.px, h.py)?.kind === "handle") startGrab(i, { kind: "console" }, r, h.distance, "ray"); else { const w = B.pick(r.origin, r.dir); if (w) startGrab(i, partRef(w), r, w.distance, "ray"); } }
+        else if (s.squeezing && r && far) { const h = hitConsoleRay(r); if (h && hitTest(items, h.px, h.py)?.kind === "handle") startGrab(i, { kind: "console" }, r, h.distance, "ray"); else { const w = B.pick(r.origin, r.dir); if (w) startGrab(i, partRef(w), r, w.distance, "ray"); } }
       }
       if (grabs[i] && grabs[i].by !== "select" && !want) release(i);
       else if (grabs[i]) moveGrab(i, grabs[i].by === "grip" && gp ? gp : r.origin.clone().addScaledVector(r.dir, grabs[i].dist), r);
-      const h = hitConsoleRay(r), bh = !h && hitBoardRay(r);
-      input.setRayLength(i, h ? h.distance : bh ? bh.distance : 3);
+      const h = far && hitConsoleRay(r), bh = far && !h && hitBoardRay(r);
+      if (far) input.setRayLength(i, h ? h.distance : bh ? bh.distance : 3);
       if (h) { const it = hitTest(items, h.px, h.py); if (it) hoverId = hoverId || it.id; }
       if (bh) { const it = hitTest(boardItems, bh.px, bh.py); if (it) boardHover = boardHover || it.id; }
     });
@@ -361,6 +364,21 @@ export function createFieldsVR(api) {
     begin("xr");
   }
 
+  /** What the scene really holds on the GPU: every texture (w x h x 4 bytes RGBA8, plus the 4/3 mip tail on any texture that keeps mipmaps)
+   *  and every vertex, index and instance buffer, each counted once. */
+  function gpuBytes() {
+    const texs = new Set(), geos = new Set(), bufs = new Set(); let tex = 0, geo = 0;
+    scene.traverse((o) => {
+      for (const m of [].concat(o.material || [])) for (const k of Object.keys(m)) { const v = m[k]; if (v && v.isTexture) texs.add(v); }
+      if (o.background && o.background.isTexture) texs.add(o.background);
+      if (o.geometry) geos.add(o.geometry);
+      for (const at of [o.instanceMatrix, o.instanceColor]) if (at) bufs.add(at);
+    });
+    for (const t of texs) { const im = t.image; if (!im || !im.width) continue; const mip = t.generateMipmaps && t.minFilter !== THREE.LinearFilter && t.minFilter !== THREE.NearestFilter; tex += im.width * im.height * 4 * (mip ? 4 / 3 : 1); }
+    for (const g of geos) { if (g.index) bufs.add(g.index); for (const k of Object.keys(g.attributes)) bufs.add(g.attributes[k]); }
+    for (const bf of bufs) geo += bf.array.byteLength;
+    return { tex, geo, total: tex + geo, texCount: texs.size };
+  }
   // ---------- ?xrsim=1: the same scene, flat, with a mouse rig ----------
   function applyParams() {
     const r = q.get("rules"); if (r === "3d") { view.rules = "3d"; core.setRules("3d"); }
@@ -443,8 +461,9 @@ export function createFieldsVR(api) {
     readouts: () => core.readouts(),
     sceneStats: () => {
       if (!renderer) return null;
+      const gpu = gpuBytes();
       const info = renderer.info;
-      return { calls: info.render.calls, triangles: info.render.triangles, geometries: info.memory.geometries, textures: info.memory.textures, owned: B.ownedCount(), fps: stats.fps, fallback: stats.fallback,
+      return { textureBytes: gpu.tex, geometryBytes: gpu.geo, gpuBytes: gpu.total, textureCount: gpu.texCount, calls: info.render.calls, triangles: info.render.triangles, geometries: info.memory.geometries, textures: info.memory.textures, owned: B.ownedCount(), fps: stats.fps, fallback: stats.fallback,
         ribbonVertices: B.stats.ribbonVertices, ribbonPoints: B.stats.ribbonPoints, arrows: B.stats.arrows, retraces: B.stats.retraces, lineStep: B.stats.lineStep, handTris: B.stats.handTris, apronClipped: B.stats.apronClipped || [],
         mode, station: st.mode, console: stats.console, board: stats.board, tab: ui.tab, page: ui.page, hover: ui.hover, consoleVisible: consoleMesh.visible, view: { ...view } };
     },

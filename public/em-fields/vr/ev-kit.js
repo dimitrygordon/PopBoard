@@ -43,8 +43,8 @@ export function createKit(THREE, own, mergeGeometries) {
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const g = new THREE.CylinderGeometry(0.008, 0.008, BENCH.lift, 10); g.translate(BENCH.cx + sx * (BENCH.areaW / 2 + 0.01), BENCH.top + BENCH.lift / 2, BENCH.cz + sz * (BENCH.areaD / 2 + 0.01)); railParts.push(g); }
   const rails = new THREE.Mesh(own(mergeGeometries(railParts.map((g) => g.toNonIndexed()), false)), M.copper); railParts.forEach((g) => g.dispose()); benchG.add(rails);
   // ---------- glass page stage with the engraved 1 cm sim grid (repainted per mode, same texture) ----------
-  const gridC = document.createElement("canvas"); gridC.width = 1024; gridC.height = 716; const gridX = gridC.getContext("2d");
-  const gridTex = own(new THREE.CanvasTexture(gridC)); gridTex.colorSpace = THREE.SRGBColorSpace; gridTex.anisotropy = 4;
+  const gridC = document.createElement("canvas"); gridC.width = 640; gridC.height = 448; const gridX = gridC.getContext("2d");
+  const gridTex = own(new THREE.CanvasTexture(gridC)); gridTex.colorSpace = THREE.SRGBColorSpace; gridTex.generateMipmaps = false; gridTex.minFilter = THREE.LinearFilter; gridTex.magFilter = THREE.LinearFilter;  gridTex.anisotropy = 4;
   const stage = new THREE.Mesh(own(new THREE.PlaneGeometry(BENCH.areaW + 0.04, BENCH.areaD + 0.04)), own(new THREE.MeshBasicMaterial({ map: gridTex, transparent: true, depthWrite: false })));
   stage.rotation.x = -Math.PI / 2; stage.position.set(BENCH.cx, PLANE_Y - 0.002, BENCH.cz); stage.renderOrder = 1; stage.name = "stage"; benchG.add(stage);
   function paintGrid(S, label) {
@@ -83,9 +83,9 @@ export function createKit(THREE, own, mergeGeometries) {
   rimTop.position.set(0, POLE_T / 2, 0); rimBot.position.set(0, -POLE_T / 2, 0); upper.add(rimTop, rimBot);
   // the uniform B volume: a faint cyan box (the slider value fills it; sized per rules by setPoles in ev-scene.js)
   const boxU = own(new THREE.BoxGeometry(1, 1, 1));
-  const glass = new THREE.Mesh(boxU, own(new THREE.MeshBasicMaterial({ color: HEX.B, transparent: true, opacity: 0.05, side: THREE.DoubleSide, depthWrite: false })));
+  const glass = new THREE.Mesh(boxU, own(new THREE.MeshBasicMaterial({ color: HEX.B, transparent: true, opacity: 0.025, side: THREE.DoubleSide, depthWrite: false })));
   glass.renderOrder = 2; poles.add(glass);
-  const glassEdges = new THREE.LineSegments(own(new THREE.EdgesGeometry(boxU)), own(new THREE.LineBasicMaterial({ color: HEX.B, transparent: true, opacity: 0.3, depthWrite: false })));
+  const glassEdges = new THREE.LineSegments(own(new THREE.EdgesGeometry(boxU)), own(new THREE.LineBasicMaterial({ color: HEX.B, transparent: true, opacity: 0.2, depthWrite: false })));
   glassEdges.renderOrder = 2; poles.add(glassEdges);
   // ---------- selector: copper plates (+ top, - bottom), slit screen with phosphor strip ----------
   const selector = new THREE.Group(); selector.name = "selector"; root.add(selector);
@@ -105,7 +105,7 @@ export function createKit(THREE, own, mergeGeometries) {
     if (bg) { g.fillStyle = bg; g.beginPath(); g.roundRect(3, 3, tw - 6, c.height - 6, 22); g.fill(); g.strokeStyle = border; g.lineWidth = 4; g.stroke(); }
     g.fillStyle = color; g.textBaseline = "middle"; g.textAlign = "center";
     lines.forEach((l, i) => g.fillText(l, tw / 2, 16 + px * 0.6 + i * px * 1.2));
-    const tex = own(new THREE.CanvasTexture(c)); tex.colorSpace = THREE.SRGBColorSpace;
+    const tex = own(new THREE.CanvasTexture(c)); tex.colorSpace = THREE.SRGBColorSpace; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter; 
     const sp = new THREE.Sprite(own(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true })));
     const lineH = h * (c.height / (px * 1.2 + 32)); sp.scale.set(lineH * tw / c.height, lineH, 1); sp.renderOrder = 30; sp.visible = false; sp.userData.text = text; sp.userData.px = px;
     sprites.push(sp); root.add(sp); return sp;
@@ -116,7 +116,7 @@ export function createKit(THREE, own, mergeGeometries) {
   const tickG = own(new THREE.BoxGeometry(0.004, 0.004, KNOBS.r * 0.9)); tickG.translate(0, 0.03, -KNOBS.r * 0.45);
   const ticks = new THREE.InstancedMesh(tickG, own(new THREE.MeshBasicMaterial({ color: 0xffffff })), 4); ticks.count = 0; root.add(ticks);
   const apronC = document.createElement("canvas"); apronC.width = 1024; apronC.height = 120; const apronX = apronC.getContext("2d");
-  const apronTex = own(new THREE.CanvasTexture(apronC)); apronTex.colorSpace = THREE.SRGBColorSpace; apronTex.anisotropy = 4;
+  const apronTex = own(new THREE.CanvasTexture(apronC)); apronTex.colorSpace = THREE.SRGBColorSpace; apronTex.generateMipmaps = false; apronTex.minFilter = THREE.LinearFilter; apronTex.magFilter = THREE.LinearFilter;  apronTex.anisotropy = 4;
   const apron = new THREE.Mesh(own(new THREE.PlaneGeometry(1.08, 1.08 * 120 / 1024)), own(new THREE.MeshBasicMaterial({ map: apronTex })));
   apron.position.set(BENCH.cx, BENCH.top - 0.064, BENCH.cz + BENCH.d / 2 + 0.002); apron.name = "apron"; root.add(apron);
   return { root, benchG, stage, paintGrid, poles, lower, upper, coilL, coilU, glass, glassEdges, rimTop, rimBot, selector, plateTop, plateBot, screenA, screenB, phosphor, label, sprites, knobs, ticks, apron, apronX, apronTex, M };

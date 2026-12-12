@@ -66,20 +66,27 @@ export function buildHandGeometry(THREE, mergeGeometries, { side = "right", pose
   if (zs < 0) { const ix = palm.index.array; for (let i = 0; i < ix.length; i += 3) { const a = ix[i]; ix[i] = ix[i + 2]; ix[i + 2] = a; } }
   parts.push(palm);
   if (pose === "rhr") {
-    // fingers are 0.0095 to 0.012 m in radius (the ghost hand reads at arm's length); index straight, middle bent
-    seg([-0.004, 0, 0.012 * zs], [0.115, 0, 0.012 * zs], 0.0115);                                     // index, extended along +X (v)
-    seg([-0.004, 0, -0.014 * zs], [0.006, 0.05, -0.014 * zs], 0.0115);                                // middle, knuckle up ...
-    seg([0.006, 0.05, -0.014 * zs], [0.02, 0.098, -0.014 * zs], 0.0105);                              // ... bent on to +Y (B)
-    seg([-0.006, 0, -0.038 * zs], [0.008, 0.03, -0.038 * zs], 0.0095);                                // ring, curled
-    seg([-0.014, 0, -0.058 * zs], [0.0, 0.026, -0.058 * zs], 0.0085);                                 // pinky, curled
-    seg([-0.06, 0, 0.022 * zs], [-0.035, 0, 0.115 * zs], 0.0125);                                     // thumb along +Z (right) or -Z (left)
+    // fingers are 0.0044 to 0.0058 m in radius; at the 1.3x hand scale that is 14 to 15 mm across on screen.
+    // index and middle sit further apart across the palm so the gaps between thumb (F), index (v) and middle (B) read clearly
+    seg([-0.004, 0, 0.02 * zs], [0.115, 0, 0.02 * zs], 0.0058);                                       // index, extended along +X (v)
+    seg([-0.004, 0, -0.022 * zs], [0.006, 0.05, -0.022 * zs], 0.0058);                                // middle, knuckle up ...
+    seg([0.006, 0.05, -0.022 * zs], [0.02, 0.098, -0.022 * zs], 0.0054);                              // ... bent on to +Y (B)
+    seg([-0.006, 0, -0.044 * zs], [0.008, 0.03, -0.044 * zs], 0.005);                                 // ring, curled
+    seg([-0.014, 0, -0.06 * zs], [0.0, 0.026, -0.06 * zs], 0.0044);                                   // pinky, curled
+    seg([-0.06, 0, 0.03 * zs], [-0.03, 0, 0.118 * zs], 0.006);                                        // thumb along +Z (right) or -Z (left)
   } else {
     // fist around a rod along +Z: thumb up the rod, four fingers curl counterclockwise seen from the thumb tip
-    const thumb = new THREE.CapsuleGeometry(0.009, 0.06, 3, 8); thumb.rotateX(Math.PI / 2); thumb.translate(0.03, 0, 0.06); parts.push(thumb);
+    const thumb = new THREE.CapsuleGeometry(0.0058, 0.06, 3, 8); thumb.rotateX(Math.PI / 2); thumb.translate(0.03, 0, 0.06); parts.push(thumb);
     for (let k = 0; k < 4; k++) {
-      const t = new THREE.TorusGeometry(0.03, 0.0085, 6, 14, Math.PI * 1.45); t.translate(0, 0, 0.022 - k * 0.019); parts.push(t);
+      const t = new THREE.TorusGeometry(0.03, 0.0054, 6, 14, Math.PI * 1.45); t.translate(0, 0, 0.022 - k * 0.019); parts.push(t);
     }
-    parts[0] = new THREE.BoxGeometry(0.03, 0.06, 0.08); parts[0].translate(0.045, 0, 0);
+    // rounded palm: an ellipsoid, full at the knuckles and tapering toward the wrist end of the fist (no boxy corners)
+    const fist = new THREE.SphereGeometry(1, 18, 12), fp = fist.attributes.position;
+    for (let i = 0; i < fp.count; i++) {
+      const x = fp.getX(i), k = 1 - 0.22 * Math.max(0, -x);   // shrink the half facing away from the rod
+      fp.setXYZ(i, x * 0.02, fp.getY(i) * 0.034 * k, fp.getZ(i) * 0.046 * k);
+    }
+    fist.computeVertexNormals(); fist.translate(0.044, 0, -0.004); parts[0] = fist;
   }
   const merged = mergeGeometries(parts.map((p) => p.toNonIndexed()), false);
   for (const p of parts) p.dispose();

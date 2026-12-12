@@ -2,6 +2,8 @@
 // The pinch, fist, poke and grab rules are the shared Quest chassis from moving-front-tank/mft-vr.js, not a fork.
 import { STEPS } from "../emfields-physics.js";
 import { MAX_CHARGES, MAX_WIRES } from "./ev-core.js";
+/** Hands have no visible far ray: their target ray must never select, hover or block anything. Controllers keep the far ray. */
+export const farRayOk = (src) => !(src && (src.hand || src.handInput));
 export { Hysteresis, PokeTracker, wantsGrab, PINCH_ON, PINCH_OFF, FIST_ON, FIST_OFF, rayPlaneHit, wrapAngle } from "../../moving-front-tank/mft-vr.js";
 export { inBin, clampToView, clampZ } from "./ev-geom.js";
 
