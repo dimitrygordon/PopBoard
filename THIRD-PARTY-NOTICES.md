@@ -83,3 +83,8 @@ Placeholder stills in `public/spaceships/stills/` and the 1 m box `public/spaces
 - White dwarf cooling sequences of Bédard, Bergeron, Brassard and Fontaine 2020 (ApJ 901, 93), thick hydrogen models seq_020_thick, seq_055_thick and seq_065_thick, from the Montreal White Dwarf Database (https://www.astro.umontreal.ca/~bergeron/CoolingModels/). Used with acknowledgement as the authors ask; only derived values ship.
 
 The late fuel stage times on the core cutaway cards quote Woosley, Heger and Weaver 2002 (Reviews of Modern Physics 74, 1015). The painted-stroke shaders are PopBoard's own (ported from the painted-stroke tech test). The page reuses Night Sky's Inter font and `temperatureToSRGB` colour function.
+
+## Seasons & Eclipses VR (public/seasons/vr)
+
+- `public/seasons/vr/earth-equirect.webp` is rasterized from the **Natural Earth** 1:110m land polygons (ne_110m_land), https://www.naturalearthdata.com/ . Public domain. Restyled into the Brass & Indigo palette (ocean, land, coastline, 30 degree graticule).
+- The orrery, shaders and panels reuse PopBoard's own `seasons-physics.js` and the vendored three.js (MIT, listed above).

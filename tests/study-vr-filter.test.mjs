@@ -18,6 +18,8 @@ const VR_IDS = [
   "gravity-force",
   "gravity-sandbox",
   "gravity-well",
+  "seasons-eclipses",
+  "planet-forge",
   "ripple-tank"
 ];
 
@@ -53,7 +55,7 @@ test("VR capability is an explicit vr flag on each module, not a name match", ()
   assert.equal((html.match(/\bvr:\s*true\b/g) || []).length, VR_IDS.length);
 });
 
-test("only the eight immersive-VR modules are flagged", () => {
+test("only the ten immersive-VR modules are flagged", () => {
   const flagged = [];
   for (const id of allBuiltinIds()) {
     if (/\bvr:\s*true\b/.test(builtinBlock(id))) flagged.push(id);

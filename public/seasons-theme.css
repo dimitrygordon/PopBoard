@@ -53,3 +53,10 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--se-gold); o
   .se-side { overflow: visible; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
+
+/* Headset entry (shown only when immersive VR is supported, or with ?xrsim=1). */
+.se-vr { padding: 0 12px; border-radius: calc(var(--r-10, 10px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; border: 1px solid var(--se-gold); background: var(--se-btn); color: var(--se-text); cursor: pointer; font-size: 13px; font-weight: 600; }
+.se-vr[hidden], .se-vrmsg[hidden] { display: none; }
+.se-vrmsg { margin: 0; font-size: 13px; color: var(--se-gold); }
+/* ?xrsim=1 flat headset preview: the orrery canvas covers the page; the page underneath keeps the same state. */
+.sv-xrsim-canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 20; display: block; background: #05070f; touch-action: none; }
