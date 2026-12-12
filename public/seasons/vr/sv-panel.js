@@ -1,7 +1,7 @@
 // Seasons & Eclipses VR: draws the console, the readout board and the diagram card onto canvases (CanvasTexture sources).
 // Layout and hit testing are pure (sv-panel-layout.js); this file only paints. Brass and indigo cockpit look:
 // airy spacing, short labels, big brass key numbers, 56 px minimum text.
-import * as L from "./sv-panel-layout.js?v=20261212c";
+import * as L from "./sv-panel-layout.js?v=20261212d";
 
 export const COL = {
   fill: "#0b1130", fill2: "#121a44", line: "#2b376e", brass: "#c9a24a", glow: "#ffd36e", text: "#efe3c2", dim: "#c8bfa2",

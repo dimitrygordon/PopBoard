@@ -2,7 +2,7 @@
 // Positions come from sv-geom.js (pure, tested); this file places meshes and paints labels.
 import * as THREE from "../../vendor/three/three.module.min.js";
 import * as P from "../../seasons-physics.js";
-import * as G from "./sv-geom.js?v=20261212c";
+import * as G from "./sv-geom.js?v=20261212d";
 
 export const PAL = {
   indigo: 0x0a0f2a, indigoMid: 0x151d4a, floor: 0x05070f, brass: 0xc9a24a, glow: 0xffd36e, parchment: 0xefe3c2,
@@ -374,7 +374,7 @@ export function buildScene(renderer, { seed = 7, mapUrl } = {}) {
         beams.instanceMatrix.needsUpdate = true;
         m4.makeBasis(C.clone().multiplyScalar(fp.across), A.clone().multiplyScalar(fp.along), Z.clone().multiplyScalar(1)); m4.setPosition(Ob.clone().addScaledVector(Z, 0.0012)); foot.matrix.copy(m4);
       }
-      L.beam.position.copy(V(o.observer)).addScaledVector(V(o.sunDir), 0.14).add(tmp2.set(0, -0.035, 0));
+      L.beam.position.copy(V(o.observer)).addScaledVector(V(o.sunDir), 0.14).add(tmp2.set(0, -0.035, 0)); // under the strands; declutter lifts it above them when the camera sees the ecliptic edge on
     }
     L.obs.userData.setText("You, " + P.fmtLat(st.lat)); L.obs.position.copy(V(o.observer)).addScaledVector(V(o.zenith), 0.03).add(tmp2.set(0, 0.035, 0));
     L.obs.visible = st.mode !== "eclipses" && st.mode !== "nodes";
@@ -410,9 +410,10 @@ export function buildScene(renderer, { seed = 7, mapUrl } = {}) {
     }
     celEq.visible = precG.visible;
     for (const sp of DECL) (sp.userData.base || (sp.userData.base = new THREE.Vector3())).copy(sp.position);
+    (L.beam.userData.alt || (L.beam.userData.alt = new THREE.Vector3())).copy(L.beam.position).y += 0.11;
   }
   // ---------- label declutter (screen space, every frame, from the base positions) ----------
-  const DECL = [L.ring, L.squeeze, L.timeNote, L.umbra, L.tilt, L.obs, L.beam], FIXED = [L.scale];
+  const DECL = [L.umbra, L.ring, L.squeeze, L.timeNote, L.tilt, L.obs, L.beam], FIXED = [L.scale];
   const _vp = new THREE.Matrix4(), _cp = new THREE.Vector3(), _up = new THREE.Vector3(), _q = new THREE.Vector3(), _wp = new THREE.Vector3(), _corner = new THREE.Vector3();
   let _tanX = 1, _tanY = 1;
   function ndcRect(world, w, h, inv) {
@@ -439,22 +440,30 @@ export function buildScene(renderer, { seed = 7, mapUrl } = {}) {
       if (ok) placed.push({ x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2, hw: (Math.max(...xs) - Math.min(...xs)) / 2, hh: (Math.max(...ys) - Math.min(...ys)) / 2, panel: true });
     }
     for (const sp of FIXED) if (sp.visible && !sp.userData.empty) { const r = ndcRect(sp.getWorldPosition(_wp), sp.scale.x, sp.scale.y, inv); if (r) placed.push(r); }
+    // seen nearly edge on, the strands and Earth's orbit ring sit in the plane of the beam label: carry it above them instead of under
+    earthG.getWorldPosition(_cp);
+    const edgeOn = Math.atan2(Math.abs(cam.matrixWorld.elements[13] - _cp.y), Math.hypot(cam.matrixWorld.elements[12] - _cp.x, cam.matrixWorld.elements[14] - _cp.z)) < 0.3;
     for (const sp of DECL) {
       if (!sp.visible || sp.userData.empty || !sp.userData.base) continue;
-      _wp.copy(sp.userData.base); orr.localToWorld(_wp);
-      const r0 = ndcRect(_wp, sp.scale.x, sp.scale.y, inv); if (!r0) { sp.position.copy(sp.userData.base); continue; }
+      const bp = sp === L.beam && edgeOn && sp.userData.alt ? sp.userData.alt : sp.userData.base;
+      _wp.copy(bp); orr.localToWorld(_wp);
+      const r0 = ndcRect(_wp, sp.scale.x, sp.scale.y, inv); if (!r0) { sp.position.copy(bp); continue; }
       let off = 0;
-      for (let k = 0; k < 10; k++) {
-        const r = { ...r0, y: r0.y + off }, hit = placed.find((p) => overlap(r, p, M) && !(p.panel && p.hh > 0.6));
-        if (!hit) break;
-        const upBy = hit.y + hit.hh + M - (r.y - r.hh), downBy = r.y + r.hh + M - (hit.y - hit.hh);
-        off += upBy; // stack upward only: below the globe sit the arm, rods and table top
+      for (let k = 0; k < 16; k++) {
+        // lift past the highest label or panel that still overlaps (taking the first hit alone can stall on a rounding tie)
+        let up = 0;
+        for (const p of placed) if (!(p.panel && p.hh > 0.6) && overlap({ ...r0, y: r0.y + off }, p, M)) up = Math.max(up, p.y + p.hh + M - (r0.y + off - r0.hh));
+        if (up <= 0) break;
+        off += up + 1e-3; // stack upward only: below the globe sit the arm, rods and table top
         if (Math.abs(off) > 0.6) break;
       }
       off = Math.max(-0.6, Math.min(0.6, off));
-      sp.position.copy(sp.userData.base).addScaledVector(_up, off * r0.dist * _tanY);
+      sp.position.copy(bp).addScaledVector(_up, off * r0.dist * _tanY);
       placed.push({ ...r0, y: r0.y + off });
     }
+    const tags = placed.filter((p) => !p.panel); let clash = 0;
+    for (let i = 0; i < tags.length; i++) for (let j = i + 1; j < tags.length; j++) if (overlap(tags[i], tags[j], 0)) clash++;
+    state.labelClashes = clash; // pairs of text labels still overlapping on screen (the browser test wants 0)
     if (leader.visible) { const la = leader.geometry.attributes.position; la.setXYZ(1, L.umbra.position.x, L.umbra.position.y - L.umbra.scale.y / 2, L.umbra.position.z); la.needsUpdate = true; }
   }
   function animate(time, playing) {

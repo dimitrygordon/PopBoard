@@ -12,6 +12,7 @@ def check(ok, msg):
 async def page(b, q, errs):
     ctx = await b.new_context(viewport={"width": 1280, "height": 800})
     pg = await ctx.new_page()
+    await ctx.route('**/api.open-meteo.com/**', lambda r: r.fulfill(status=200, content_type='application/json', body='{}'))  # sandbox weather: keep the run offline-safe
     pg.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
     pg.on("pageerror", lambda e: errs.append(str(e)))
     await pg.goto(BASE + "/study-seasons-eclipses.html" + q, wait_until="networkidle")
@@ -69,6 +70,13 @@ async def main():
             check(mib < 12, "texture memory %s: %.2f MiB" % (q, mib))
             await ctx.close()
         print("     worst texture memory %.2f MiB" % worst)
+        # no two text labels overlap on screen from the default orrery, ecliptic, globe, top and beam cameras
+        for q in ["mode=eclipses&date=223&hour=17.75", "mode=eclipses&date=47&hour=12", "mode=eclipses&date=61&hour=11", "mode=sandbox&date=223&hour=17.75", "mode=sunlight&date=171", "mode=sunlight&date=171&vrcam=ecliptic", "mode=eclipses&date=47&hour=12&vrcam=globe", "mode=seasons&date=171&vrcam=top", "mode=sunlight&date=171&vrcam=beam"]:
+            ctx, pg = await page(b, "?xrsim=1&" + q, errs)
+            await pg.wait_for_timeout(600)
+            n = (await pg.evaluate("window.__seasonsVR.sceneStats()"))["labelClashes"]
+            check(n == 0, "labels overlap-free %s: %d clashes" % (q, n))
+            await ctx.close()
         ctx, pg = await page(b, "?xrsim=1&mode=seasons&vrforceMs=20", errs)
         await pg.wait_for_function("window.__seasonsVR.sceneStats().slow === true", timeout=90000)  # SwiftShader runs about 5 fps; the ladder needs 61 slow frames
         check((await pg.evaluate("window.__seasonsVR.sceneStats()"))["slow"], "slow frames trigger the fallback ladder")

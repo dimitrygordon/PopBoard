@@ -3,11 +3,11 @@
 import * as THREE from "../../vendor/three/three.module.min.js";
 import { OrbitControls } from "../../vendor/three/OrbitControls.js";
 import * as P from "../../seasons-physics.js";
-import * as C from "./sv-core.js?v=20261212c";
-import * as G from "./sv-geom.js?v=20261212c";
-import * as L from "./sv-panel-layout.js?v=20261212c";
-import { drawConsole, drawBoard, drawDiagramCard, measurer, boardMoreRect } from "./sv-panel.js?v=20261212c";
-import { buildScene, ORRERY_Z } from "./sv-scene.js?v=20261212c";
+import * as C from "./sv-core.js?v=20261212d";
+import * as G from "./sv-geom.js?v=20261212d";
+import * as L from "./sv-panel-layout.js?v=20261212d";
+import { drawConsole, drawBoard, drawDiagramCard, measurer, boardMoreRect } from "./sv-panel.js?v=20261212d";
+import { buildScene, ORRERY_Z } from "./sv-scene.js?v=20261212d";
 
 const CON_WORLD_W = 0.9, BOARD_WORLD_W = 1.2, GRAB_R = { earth: 0.09, moon: 0.05, tip: 0.05, ring: 0.035, observer: 0.035 };
 const HOUR_MODES = ["eclipses", "nodes", "sky", "sandbox"];
@@ -455,7 +455,7 @@ window.__seasonsVR = {
   sceneStats() {
     R.S.declutter(R.camera, [R.con, R.board]); R.renderer.render(R.S.scene, R.camera);
     const info = R.renderer.info, inv = textureInventory(), bytes = inv.reduce((a, t) => a + t.bytes, 0);
-    return { drawCalls: info.render.calls, triangles: info.render.triangles, textureMB: +(bytes / 1048576).toFixed(2), textureMiB: +(bytes / 1048576).toFixed(2), textures: inv.length, gpuTextures: info.memory.textures,
+    return { labelClashes: R.S.state.labelClashes || 0, drawCalls: info.render.calls, triangles: info.render.triangles, textureMB: +(bytes / 1048576).toFixed(2), textureMiB: +(bytes / 1048576).toFixed(2), textures: inv.length, gpuTextures: info.memory.textures,
       instances: { stars: 700, beams: 9, studs: 4 }, slow: R.S.state.slow, frames: R.frames || 0, slowFrames };
   }
 };

@@ -11,7 +11,7 @@ import { PALETTE } from "./pf-palette.js?v=20261211c";
 import { STAR_CLASSES } from "./pf-config.js?v=20261211c";
 import { RINGED_KINDS } from "./pf-model.js?v=20261211c";
 import { hex, mix, mul, clamp01, TAU, h2, vn, fbm, dither, LEVELS, wrapA, LAVA, S13, VOID, WHITE, thermal, sphereColorAt, texFor, thermOf } from "./pf-sample.js?v=20261212a";
-import { F3, lockedRamp } from "./pf-render.js?v=20261212c";
+import { F3, lockedRamp } from "./pf-render.js?v=20261212d";
 import { nebulaField } from "./pf-fx.js?v=20261211c";
 
 export const VOX = {

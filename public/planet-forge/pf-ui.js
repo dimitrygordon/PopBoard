@@ -9,7 +9,7 @@ import { parseSettings, createState, setPhys, setStyle, effectiveStyle, toEarthM
   shrinkToBlackHole, scenePalette, setStudent, exportFileName } from "./pf-model.js?v=20261211c";
 import { environment, auOf, SURFACE_OF_LOOK } from "./pf-env.js?v=20261211c";
 import { transitionFor, transitionAge } from "./pf-fx.js?v=20261211c";
-import { createRenderer, integerScale, pickDensity, recolorStar, setPixelFontReady } from "./pf-render.js?v=20261212c";
+import { createRenderer, integerScale, pickDensity, recolorStar, setPixelFontReady } from "./pf-render.js?v=20261212d";
 import { renderBadge, loadArt, classBadgeId, CARD_FRAME, ART_BASE, gifPicture, previewGifId, previewStack, stackElement, envPathways, GIFS } from "./pf-assets.js?v=20261211c";
 import { forwardStudyQuery } from "../board-return.js?v=20261022a";
 
@@ -497,7 +497,7 @@ const vrApi = {
   toCard: () => { $("card").scrollIntoView({ block: "center" }); $("jpgBtn").focus({ preventScroll: true }); }
 };
 let vrCtl = null; // set once pf-vr.js is loaded; a click after that calls requestSession in the same tick, so the user gesture still counts
-const loadVR = () => (vrLoad ||= import("./pf-vr.js?v=20261212c").then((m) => (vrCtl = m.createForgeVR(vrApi))));
+const loadVR = () => (vrLoad ||= import("./pf-vr.js?v=20261212d").then((m) => (vrCtl = m.createForgeVR(vrApi))));
 const vrBtn = $("vrBtn");
 let xrOk = false;
 const goVR = (vr) => { if (xrOk) vr.enterVR().catch((err) => console.warn("Planet Forge VR:", err && err.message)); else vr.startSim(); };

@@ -1,7 +1,7 @@
 // Seasons & Eclipses VR: pure console and board layout. Rectangles in canvas pixels, hit testing, text wrapping.
 // No DOM: text width comes from a measure(text, px, weight) function (ctx.measureText in the browser).
 import * as P from "../../seasons-physics.js";
-import { CONTROLS, chips, FMT } from "./sv-core.js?v=20261212c";
+import { CONTROLS, chips, FMT } from "./sv-core.js?v=20261212d";
 /** Console value text: the desktop format, minus the "solar time" suffix the slider label already says. */
 export const VALUE = { ...FMT, hour: (v) => P.fmtClock(v) };
 
