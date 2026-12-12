@@ -454,7 +454,7 @@ test("the Centrifugal Ship is true scale, credits Mr. Dimitry, and ships day/nig
   assert.match(read("public/spaceships/ss-viewer.js"), /exposure = 1\.15/);
   const html = read("public/study-spaceship.html");
   assert.match(html, /id="speedRow"/);
-  assert.match(html, /spaceships\.css\?v=20261206d/);
+  assert.match(html, /spaceships\.css\?v=20261212a/);
   const meta = JSON.parse(read("docs/spaceships-fleet-meta.json"));
   const row = meta.craft.find((c) => c.id === "centrifugal-ship");
   assert.ok(row);

@@ -180,9 +180,15 @@ function show(i, dir = 0) {
   $("railRight").hidden = !rot;
   $("planeBtn").hidden = !scene.has4d; $("projBtn").hidden = !scene.hasProj;
   syncRail(); buildControls(); turnAnim(dir);
-  history.replaceState(null, "", location.pathname + "?" + new URLSearchParams({ ...Object.fromEntries(params), page: page.id }).toString());
+  history.replaceState(null, "", location.pathname + "?" + new URLSearchParams({ ...Object.fromEntries(new URLSearchParams(location.search)), page: page.id }).toString()); // the live query: keeps a joined Class Session's ?mp=
   sheet?.layout();
   canvas.setAttribute("aria-label", `Page ${index + 1}: ${page.text}`);
+}
+// A page turn by the reader. In a Class Session under Demo Lock, Observer or Freeze the teacher turns the pages.
+const mpLock = { on: false, reason: "" };
+function turnTo(i, dir) {
+  if (mpLock.on) { $("hint").hidden = false; $("hint").textContent = mpLock.reason || "Teacher is turning the pages"; return; }
+  show(i, dir);
 }
 function rebuild() { stage.setPalette(palette()); show(index, 0); }
 function syncRail() {
@@ -196,8 +202,8 @@ $("mode4d").addEventListener("click", () => { dragMode = "4d"; syncRail(); });
 $("planeBtn").addEventListener("click", () => { plane4 = plane4 === "YW" ? "ZW" : "YW"; syncRail(); });
 $("projBtn").addEventListener("click", () => { if (!scene.view) return; scene.view.proj = scene.view.proj === "ortho" ? "perspective" : "ortho"; ctx.userMoved = true; syncRail(); });
 $("resetBtn").addEventListener("click", () => { memory.delete(page.id); scene.dispose(); scene = null; show(index, 0); });
-$("prevBtn").addEventListener("click", () => show(index - 1, -1));
-$("nextBtn").addEventListener("click", () => show(index + 1, 1));
+$("prevBtn").addEventListener("click", () => turnTo(index - 1, -1));
+$("nextBtn").addEventListener("click", () => turnTo(index + 1, 1));
 
 // Page turn: caption springs in from the side it came from (same path in and out). Reduced motion: fade only.
 let turnRaf = 0;
@@ -252,7 +258,7 @@ const endDrag = () => {
   const dx = drag.x - drag.x0, dy = drag.y - drag.y0;
   if (drag.moved < 6) scene.tap?.();
   if (scene.drag === "extrude") scene.release();
-  if (scene.drag === "none" && Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) show(index + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
+  if (scene.drag === "none" && Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) turnTo(index + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
   if (reduced() || performance.now() - drag.t > 80) vel.a = vel.b = 0;
   drag = null; ctx.dragging = false;
 };
@@ -262,13 +268,13 @@ for (const el of [$("caption"), document.querySelector(".nav")]) {
   let s = null;
   el.addEventListener("pointerdown", (e) => { if (e.target.closest("button, input, tr")) return; s = { x: e.clientX, y: e.clientY }; });
   el.addEventListener("pointerup", (e) => { if (!s) return; const dx = e.clientX - s.x, dy = e.clientY - s.y; s = null;
-    if (Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) show(index + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1); });
+    if (Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) turnTo(index + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1); });
 }
 addEventListener("keydown", (e) => {
   if (e.target.matches?.("input")) return;
-  if (e.key === "ArrowRight" || e.key === "PageDown") { e.preventDefault(); show(index + 1, 1); }
-  if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); show(index - 1, -1); }
-  if (e.key === "Home") show(0, -1); if (e.key === "End") show(PAGES.length - 1, 1);
+  if (e.key === "ArrowRight" || e.key === "PageDown") { e.preventDefault(); turnTo(index + 1, 1); }
+  if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); turnTo(index - 1, -1); }
+  if (e.key === "Home") turnTo(0, -1); if (e.key === "End") turnTo(PAGES.length - 1, 1);
 });
 shareBtn.addEventListener("click", async () => {
   const st = (scene.share || scene.save)();
@@ -322,4 +328,14 @@ show(index, 0);
 phoneSync(); _layout();
 addEventListener("resize", _layout);
 requestAnimationFrame(frame);
+// ---------- Class Session (multiplayer): loads only with ?board=, ?teacher=, ?mp= or ?mplocal=1 ----------
+if (["board", "teacher", "mp", "mplocal"].some((k) => params.has(k))) {
+  import("./vr/vr4d-mp.js?v=20261212a").then(({ startFlatMp }) => startFlatMp({
+    pageId: () => page.id, ids: () => PAGES.map((p) => p.id),
+    goTo(id) { const i = PAGES.findIndex((p) => p.id === id); if (i >= 0 && i !== index) show(i, i > index ? 1 : -1); },
+    setLockedUI(on, reason) { mpLock.on = !!on; mpLock.reason = reason || ""; for (const id of ["prevBtn", "nextBtn"]) $(id).classList.toggle("mp-lab-locked", mpLock.on); if (!on) { $("hint").textContent = page.hint || ""; $("hint").hidden = !page.hint; } },
+    hostStyle: {}
+  })).catch((e) => console.warn("Beyond 3D: Class Session unavailable", e));
+}
+
 window.__fd = { pages: PAGES, go: (id) => show(PAGES.findIndex((p) => p.id === id), 0), fps, stage, get scene() { return scene; }, get index() { return index; }, project };

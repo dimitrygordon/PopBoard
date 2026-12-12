@@ -11,6 +11,7 @@ import { PANEL, createUI, normTab, layout, act, hitTest, paint } from "./pf-vrpa
 
 // Stage layout in meters (local-floor, viewer at the origin looking down -z). The stage is moved to the head on entry.
 const EYE = 1.6;
+const MP_HUD_POSE = { pos: [-0.75, 1.2, -0.85], yaw: 0.75, pitch: 0.3 }; // Class Session strip (stage frame): low left, clear of the planet and the console (right)
 const PLANET_POS = new THREE.Vector3(0, 1.45, -1.9);
 // well to the right of the planet and a little nearer, turned gently in toward the viewer: clear of rings, moon tracks and the black hole disk
 const PANEL_POS = new THREE.Vector3(1.1, 1.3, -0.86);
@@ -85,6 +86,9 @@ export function createForgeVR(api) {
   const stats = { total: 0, buildMs: 0, jobMs: 0, fps: 0, frames: 0, t0: performance.now(), kind: "" };
   const NONE = new Set(), wP = new THREE.Vector3(), wH = new THREE.Vector3(), wC = new THREE.Vector3();
   const ray = new THREE.Raycaster(), tmpV = new THREE.Vector3(), tmpQ = new THREE.Quaternion();
+  // Class Session layer (only when pf-ui.js booted a class context): presence, HUD strip, passthrough
+  const mpCtx = ["board", "teacher", "mp", "mplocal", "mplite"].some((k) => q.has(k));
+  let mp = null, mpLoading = false, xrMode = null;
 
   const canvas = document.createElement("canvas");
   canvas.className = "pf-vrcanvas"; canvas.setAttribute("aria-label", "Planet Forge voxel preview. Drag to orbit, click the console.");
@@ -97,7 +101,9 @@ export function createForgeVR(api) {
 
   function setup() {
     if (renderer) return;
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: q.get("xrsim") === "1" });
+    // alpha only in a class context, so Class Passthrough can clear to alpha 0; solo keeps its opaque context byte for byte
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: mpCtx, powerPreference: "high-performance", preserveDrawingBuffer: q.get("xrsim") === "1" });
+    if (mpCtx) renderer.setClearAlpha(1);
     renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.NoToneMapping;
@@ -122,6 +128,19 @@ export function createForgeVR(api) {
     panel.renderOrder = 20; stage.add(panel);
     resetPanel();
     addEventListener("resize", resize);
+    api.mpReady = () => ensureMp();
+  }
+  async function ensureMp() {
+    if (!renderer || mp || mpLoading || !api.mp || !api.mp.rt) return;
+    mpLoading = true;
+    try {
+      const { attachLabXr } = await import("../vr-mp/vr-mp-lab.js");
+      const env = () => [skyG]; // the voxel sky is the virtual backdrop Class Passthrough hides; the planet and its host star stay
+      const mpAnchor = () => { stage.updateMatrixWorld(true); const p = anchor.getWorldPosition(new THREE.Vector3()); return { x: p.x, y: p.y, z: p.z, yaw: stage.rotation.y }; };
+      mp = await attachLabXr(THREE, { boot: api.mp, renderer, scene, camera, anchor: mpAnchor, environment: env, hudPose: MP_HUD_POSE, hudParent: stage, isAr: () => xrMode === "immersive-ar", reducedMotion: () => !api.animating() });
+      api.mpApply = () => mp && mp.applyPolicy(); api.mpAnchor = mpAnchor; api.mpEnvironment = env;
+    } catch (e) { console.warn("Planet Forge: Class Session layer unavailable", e); }
+    mpLoading = false;
   }
 
   function resetPanel() { panel.position.copy(PANEL_POS); panel.lookAt(stage.localToWorld(new THREE.Vector3(0, EYE, 0))); }
@@ -130,7 +149,7 @@ export function createForgeVR(api) {
     if (input) return;
     input = new XRInput(THREE, renderer, scene, {
       onHover: (i) => { if (drag && drag.who === i) { dragTo(freshRay(i)); return; } const h = hitPanel(freshRay(i)); input.setRayLength(i, h ? h.distance : 5); hoverBy[i] = h ? hitTest(items, h.px, h.py) : null; setHover((hoverBy[i] || hoverBy[1 - i] || {}).id || null); },
-      onSelectStart: (i) => { const r = freshRay(i), h = hitPanel(r); if (h) press(h, i); },
+      onSelectStart: (i) => { const r = freshRay(i); if (mp && mp.select(r, ray)) return; const h = hitPanel(r); if (h) press(h, i); }, // the Class Session strip first
       onSelectEnd: (i) => { if (drag && drag.who === i) drag = null; },
       onScrubHours: (hours) => spin(hours * 15.041 * Math.PI / 180),
       onTogglePanel: () => { panel.visible = !panel.visible; }
@@ -255,6 +274,7 @@ export function createForgeVR(api) {
     tick(now);
     runJob();
     maybePaint(now);
+    if (mp) mp.frame(dt, mode === "xr" ? renderer.xr.getCamera() : camera);
     renderer.render(scene, camera);
     stats.frames++;
     if (now - stats.t0 >= 1000) { stats.fps = Math.round(stats.frames * 1000 / (now - stats.t0)); stats.frames = 0; stats.t0 = now; }
@@ -296,11 +316,15 @@ export function createForgeVR(api) {
 
   // ---------- immersive VR (Quest) ----------
   async function enterVR() {
-    // requestSession must be the first await, so the click's user activation still counts
-    const session = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "bounded-floor", "hand-tracking"] });
+    // requestSession must be the first await, so the click's user activation still counts. immersive-ar (passthrough) only inside
+    // a live Class Session on a capable headset, one immersive-vr retry; solo stays immersive-vr
+    const opts = { optionalFeatures: ["local-floor", "bounded-floor", "hand-tracking"] }, b = api.mp;
+    let session = null; xrMode = "immersive-vr";
+    if (b && b.arOk && b.rt && b.rt.st.live) { try { session = await navigator.xr.requestSession("immersive-ar", opts); xrMode = "immersive-ar"; } catch (e) { console.warn("Planet Forge: immersive-ar refused, using immersive-vr", e); } }
+    if (!session) session = await navigator.xr.requestSession("immersive-vr", opts);
     try {
       if (mode === "sim") exitSim();
-      setup(); rig(); resetPanel();
+      setup(); rig(); resetPanel(); await ensureMp();
       renderer.xr.setFoveation(1);
       session.addEventListener("end", ended, { once: true });
       await renderer.xr.setSession(session);
@@ -313,7 +337,7 @@ export function createForgeVR(api) {
 
   // ---------- ?xrsim=1: the same scene, flat ----------
   function startSim() {
-    setup();
+    setup(); ensureMp();
     if (mode) return;
     canvas.classList.add("is-on"); simBar.hidden = false; document.documentElement.classList.add("pf-vr-sim");
     camera.position.copy(SIM_CAM.pos);
@@ -342,7 +366,9 @@ export function createForgeVR(api) {
     return { origin: ray.ray.origin.clone(), dir: ray.ray.direction.clone() };
   }
   function onDown(e) {
-    const r = mouseRay(e), h = hitPanel(r);
+    const r = mouseRay(e);
+    if (mp && mp.select(r, ray)) { e.stopImmediatePropagation(); return; } // the Class Session strip
+    const h = hitPanel(r);
     if (h) { controls.enabled = false; mouse = { panel: true }; press(h, "mouse"); return; }
     if (e.shiftKey || e.button === 2) { controls.enabled = false; mouse = { x: e.clientX, y: e.clientY }; }
   }
@@ -380,7 +406,7 @@ export function createForgeVR(api) {
       camera.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(sph)); controls.update(); lightDirty = true;
     },
     spin(yaw = 0, pitch = 0) { spin(yaw, pitch); },
-    stats() { return { mode, fps: stats.fps, total: stats.total, kind: stats.kind, buildMs: +stats.buildMs.toFixed(2), jobMs: +stats.jobMs.toFixed(2), instances: pools ? pools.body.count() + pools.host.count() + pools.sky.count() : 0, layers: pools ? [...pools.body.meshes].filter(([, m]) => m.mesh.visible).map(([id, m]) => id + ":" + m.mesh.count) : [] }; },
+    stats() { return { mp: mp ? mp.stats() : null, mode, fps: stats.fps, total: stats.total, kind: stats.kind, buildMs: +stats.buildMs.toFixed(2), jobMs: +stats.jobMs.toFixed(2), instances: pools ? pools.body.count() + pools.host.count() + pools.sky.count() : 0, layers: pools ? [...pools.body.meshes].filter(([, m]) => m.mesh.visible).map(([id, m]) => id + ":" + m.mesh.count) : [] }; },
     state() { return api.state(); },
     ui() { return ui; },
     start: () => startSim(),
@@ -389,5 +415,5 @@ export function createForgeVR(api) {
   window.pfVR = hooks;
   if (q.get("vrworld")) hooks.setWorld(/^\d+$/.test(q.get("vrworld")) ? +q.get("vrworld") : q.get("vrworld"));
   if (q.get("vrframe") && /^\d+$/.test(q.get("vrframe"))) frozen = +q.get("vrframe");
-  return { enterVR, startSim, exitSim, hooks };
+  return { enterVR, startSim, exitSim, hooks, refresh: () => { paintDirty = true; lastPaint = 0; } };
 }

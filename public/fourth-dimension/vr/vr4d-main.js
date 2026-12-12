@@ -15,7 +15,8 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const params = new URLSearchParams(location.search);
 
 const canvas = $("scene");
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+// alpha: true so a Class Session can switch passthrough on instantly (clear alpha 0); solo and passthrough OFF clear at alpha 1
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NoToneMapping;
 renderer.setClearColor(0x121823, 1);
@@ -116,6 +117,7 @@ function panelButtons() {
 }
 function onPanel(id) {
   if (!started) return;
+  if (mpLock.on && (id === "next" || id === "prev" || id === "book")) { mpSay(); return; } // Class Session: the teacher turns the pages
   if (id === "next") go(1);
   else if (id === "prev") go(-1);
   else if (id === "recenter") recenter();
@@ -353,8 +355,9 @@ function renderTools() {
   $("settings").hidden = !sheetOpen;
 }
 
-function setHelp(n) {
+function setHelp(n, remote) {
   n = clamp(n, 0, 2);
+  if (!remote && mpLock.on) { mpSay(); renderTools(); return; }
   if (n === help) return;
   if (n === 2) audio.sparkle();
   help = n; model.help = n;
@@ -427,6 +430,7 @@ function firstGrab(ray) {
 let drag = null;
 canvas.style.touchAction = "none";
 canvas.addEventListener("pointerdown", (e) => {
+  if (mpXr && xrSim && e.button <= 0) { const r = pointerRay(e); if (mpXr.select({ origin: r.origin.clone(), dir: r.direction.clone() }, raycaster)) return; }
   if (!started || e.button > 0) return;
   pointerRay(e);
   const panelId = panel.hit(raycaster.ray);
@@ -469,7 +473,7 @@ function endDrag(e) {
 canvas.addEventListener("pointerup", endDrag);
 canvas.addEventListener("pointercancel", endDrag);
 function tap(name) {
-  if (name === "book") go(1);
+  if (name === "book") { if (!mpSay()) go(1); }
   else if (name.startsWith("cell-")) { model.cell = +name.slice(5); audio.pinch(); }
   else if (name.startsWith("tile-")) { model.tile = name.slice(5); audio.lock(); renderTools(); }
   else if (name.startsWith("ticket-")) {
@@ -502,10 +506,11 @@ function showAim(i, hit) {
   if (id !== hoverId[i]) { hoverId[i] = id; drawPanel(); }
 }
 xrInput = new XRInput(THREE, renderer, scene, {
-  onHover(i) { const { hit } = aimFor(i); showAim(i, hit); },
+  onHover(i) { const { ray, hit } = aimFor(i); if (mpXr && ray && mpXr.hoverAt(ray, raycaster)) { showAim(i, null); return; } showAim(i, hit); },
   onSelectStart(i) {
     const st = xrInput.ctrl[i];
     const ray = st && st.c ? freshRay(THREE, st.c) : null;
+    if (ray && mpXr && mpXr.select(ray, raycaster)) return; // Class Session strip first: it sits in front of the scene
     if (ray) vrDown(ray);
   },
   onSelectEnd() { vrGrab = null; vrLast = null; audio.release(); },
@@ -514,9 +519,15 @@ xrInput = new XRInput(THREE, renderer, scene, {
 });
 
 async function enterVR() {
-  const session = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "hand-tracking"] });
-  await renderer.xr.setSession(session);
+  // Class Session: immersive-ar (passthrough) only inside a live session, one immersive-vr retry; solo users request immersive-vr as before
+  const opts = { optionalFeatures: ["local-floor", "hand-tracking"] };
+  const got = mpLab ? await mpLab.requestSession(opts) : { session: await navigator.xr.requestSession("immersive-vr", opts), mode: "immersive-vr" };
+  const session = got.session;
+  xrMode = got.mode;
+  try { await renderer.xr.setSession(session); } catch (err) { session.end().catch(() => {}); throw err; }
+  ensureMpXr();
   session.addEventListener("end", () => {
+    xrMode = null;
     aligned = false; xrFrames = 0; world.root.position.y = 0;
     hoverId[0] = hoverId[1] = null; aimDots.forEach((d) => { d.visible = false; });
   });
@@ -563,8 +574,8 @@ function wristTurn() {
   return delta;
 }
 
-$("prevBtn").addEventListener("click", () => go(-1));
-$("nextBtn").addEventListener("click", () => go(1));
+$("prevBtn").addEventListener("click", () => { if (!mpSay()) go(-1); });
+$("nextBtn").addEventListener("click", () => { if (!mpSay()) go(1); });
 $("muteBtn").addEventListener("click", () => {
   model.muted = !model.muted;
   narrator.setMuted(model.muted);
@@ -579,8 +590,8 @@ if (navigator.xr && navigator.xr.isSessionSupported) {
 }
 window.addEventListener("keydown", (e) => {
   if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
-  if (e.key === "ArrowRight") go(1);
-  else if (e.key === "ArrowLeft") go(-1);
+  if (e.key === "ArrowRight") { if (!mpSay()) go(1); }
+  else if (e.key === "ArrowLeft") { if (!mpSay()) go(-1); }
   else if (e.key === "ArrowUp") pitch = clamp(pitch - 0.08, -1.05, 1.05);
   else if (e.key === "ArrowDown") pitch = clamp(pitch + 0.08, -1.05, 1.05);
 });
@@ -591,7 +602,7 @@ async function begin(vr) {
   $("splash").hidden = true;
   audio.start();
   audio.loadScoreSlot("fourth-dimension/audio/manifest.json");
-  const want = params.get("p");
+  const want = new URLSearchParams(location.search).get("p"); // the live address bar: a Class Session may have moved the page
   if (want) {
     const i = steps.findIndex((s) => s.page && s.page.id === want);
     if (i >= 0) step = i;
@@ -660,7 +671,7 @@ renderer.setAnimationLoop((now) => {
   } else {
     _head.set(0, EYE_Y, 0);
     model.presenting = false;
-    if (model.scene === "tesseract" && !model.tabletop) {
+    if (model.scene === "tesseract" && !model.tabletop && !xrSim) {
       // Screen only: step the camera back so the whole seated shadow fits in frame.
       // The cube itself stays centred on the seat. The headset camera is not moved.
       const dist = 4.05;
@@ -673,13 +684,62 @@ renderer.setAnimationLoop((now) => {
     if (aligned) { aligned = false; xrFrames = 0; world.root.position.y = 0; }
   }
   world.update(model, t, dt, _head);
-  panel.mesh.visible = renderer.xr.isPresenting;
+  panel.mesh.visible = renderer.xr.isPresenting || xrSim;
+  mpFrame(dt);
   if (xrInput && renderer.xr.isPresenting) {
     xrInput.update(dt);
     xrInput.ctrl.forEach((st, i) => { if (!st.source) { aimDots[i].visible = false; if (hoverId[i]) { hoverId[i] = null; drawPanel(); } } });
   }
   renderer.render(scene, camera);
 });
+
+// ---------- Class Session (multiplayer): loads only with ?board=, ?teacher=, ?mp= or ?mplocal=1 ----------
+// ?xrsim=1 (review stills and checks): the headset layout on this screen, seated at the eye with the caption panel.
+const xrSim = params.get("xrsim") === "1";
+if (xrSim) { $("splash").hidden = true; for (const id of ["cap", "dock"]) $(id).style.display = "none"; camera.fov = 90; camera.updateProjectionMatrix(); }
+const mpLock = { on: false, reason: "" };
+let mpLab = null, mpXr = null, mpXrLoading = false, xrMode = null, arGuard = null;
+/** True (and says why) while the Class Session holds the pages: Demo Lock, Observer or Freeze. */
+function mpSay() { if (!mpLock.on) return false; $("capHint").textContent = mpLock.reason || "Teacher is turning the pages"; return true; }
+const mpAnchor = () => ({ x: world.root.position.x, y: world.root.position.y + EYE_Y, z: world.root.position.z, yaw: 0 }); // the seat
+const mpEnvironment = () => [world.roomSwitch];
+async function ensureMpXr() {
+  if (!mpLab || mpXr || mpXrLoading || !mpLab.boot.rt) return;
+  mpXrLoading = true;
+  try {
+    mpXr = await mpLab.attachXr(THREE, {
+      renderer, scene, camera, anchor: mpAnchor, environment: mpEnvironment, peerRing: mpLab.adapter.peerRing, backdropColor: "#121823",
+      // the strip rides above the caption panel's left end with a clear gap over the subtitle card, tilted with it toward the eye
+      hudFollow: () => { panel.mesh.updateWorldMatrix(true, false); const p = new THREE.Vector3(-0.58, 0.4, 0.02).applyMatrix4(panel.mesh.matrixWorld); const e = new THREE.Euler().setFromQuaternion(panel.mesh.getWorldQuaternion(new THREE.Quaternion()), "YXZ"); return { pos: p.toArray(), yaw: e.y + 0.12, pitch: e.x }; },
+      isAr: () => xrMode === "immersive-ar", reducedMotion: () => !!model.reduced,
+      hands: () => [0, 1].map((i) => { const c = xrInput && xrInput.ctrl[i]; return c && c.source && c.c ? c.c.getWorldPosition(new THREE.Vector3()) : null; })
+    });
+  } catch (e) { console.warn("Beyond 3D: Class Session layer unavailable", e); }
+  mpXrLoading = false;
+}
+function mpFrame(dt) {
+  if (!arGuard && xrMode === "immersive-ar" && mpLab) arGuard = mpLab.arGuard(THREE, scene);
+  if (arGuard) arGuard(xrMode === "immersive-ar" && !mpXr); // AR without the presence layer: an opaque room, never a bare camera feed
+  if (!mpXr) return;
+  const on = renderer.xr.isPresenting || xrSim, g = scene.getObjectByName("vr-mp"); if (g) g.visible = on;
+  if (on) mpXr.frame(dt, renderer.xr.isPresenting ? renderer.xr.getCamera() : camera);
+  else if (mpXr.passthrough.on) mpXr.passthrough.setPassthrough(false);
+}
+const curId = () => { const s = steps[step]; return s ? (s.page ? s.page.id : "card:" + s.scene) : ""; };
+if (["board", "teacher", "mp", "mplocal"].some((k) => params.has(k))) {
+  import("./vr4d-mp.js?v=20261212a").then(async ({ startStoryMp }) => {
+    mpLab = await startStoryMp({
+      pageId: curId, help: () => help, ids: () => steps.map((s) => (s.page ? s.page.id : "card:" + s.scene)),
+      setHelp: (n) => setHelp(n, true),
+      goTo(id) { const i = steps.findIndex((s) => (s.page ? s.page.id : "card:" + s.scene) === id); if (i >= 0 && i !== step) { step = i; showStep(true); } },
+      setLockedUI(on, reason) { mpLock.on = !!on; mpLock.reason = reason || ""; for (const id of ["prevBtn", "nextBtn"]) $(id).classList.toggle("mp-lab-locked", mpLock.on); if (on) mpSay(); else showStep(false); },
+      anchor: mpAnchor, environment: mpEnvironment, sceneStats: () => window.__vr4d.sceneStats(), applyPassthrough: () => { if (mpXr) mpXr.applyPolicy(); },
+      hostStyle: { top: "calc(max(8px, env(safe-area-inset-top)) + 52px)" }
+    });
+    if (mpLab) document.querySelector("header.top").style.zIndex = "11"; // the Class Session button stays reachable over the start sheet
+    if (mpLab && (xrSim || renderer.xr.isPresenting)) ensureMpXr();
+  }).catch((e) => console.warn("Beyond 3D: Class Session unavailable", e));
+}
 
 showStep(true);
 renderTools();
@@ -691,4 +751,14 @@ window.__vr4d = {
   },
   corner() { setCorner(); },
   model, steps: () => steps.map((s) => s.page?.id || "card:" + s.scene),
+  look(y, p) { yaw = y; pitch = p; }, // review stills: aim the seated screen camera
+  /** Draw calls and texture memory as the GPU holds them (w x h x 4, a third more with a mip chain), Class Session layer apart. */
+  sceneStats() {
+    if (mpXr) mpXr.frame(1 / 72, camera);
+    renderer.render(scene, camera);
+    const info = renderer.info, seen = new Set(), mpG = scene.getObjectByName("vr-mp"); let bytes = 0;
+    scene.traverse((o) => { if (mpG && (o === mpG || o.parent === mpG)) return; for (const m of [].concat(o.material || [])) for (const t of [m.map, m.uniforms && m.uniforms.map && m.uniforms.map.value]) if (t && t.image && !seen.has(t)) { seen.add(t); const mip = t.generateMipmaps && t.minFilter !== THREE.LinearFilter && t.minFilter !== THREE.NearestFilter; bytes += (t.image.width || 0) * (t.image.height || 0) * 4 * (mip ? 4 / 3 : 1); } });
+    const mp = mpXr ? mpXr.stats() : null;
+    return { drawCalls: info.render.calls, triangles: info.render.triangles, textureMB: +(bytes / 1048576).toFixed(2), mp, totalTextureMiB: +((bytes + (mp ? mp.vramBytes : 0)) / 1048576).toFixed(2) };
+  },
 };

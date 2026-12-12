@@ -258,3 +258,11 @@ test("searchWithoutReturn keeps emulator and unrelated deep links", () => {
   assert.equal(searchWithoutReturn("?board=b1&pbreturn=teacher"), "");
   assert.equal(searchWithoutReturn("?emulators=1"), "?emulators=1");
 });
+
+test("forwardStudyQuery keeps the VR Class Session id (mp) with the board context", () => {
+  const q = forwardStudyQuery("?board=b1&student=s1&mp=abc123&xrsim=1&other=x");
+  assert.equal(q.get("mp"), "abc123");
+  assert.equal(q.get("board"), "b1");
+  assert.equal(q.get("xrsim"), null);
+  assert.equal(q.get("other"), null);
+});

@@ -4,6 +4,8 @@
 import { TextBillboards } from "../ns-labels.js";
 import { altAzToWorld } from "../ns-astro.js";
 
+const PASS_VEIL = 0.22; // ground disc opacity in passthrough
+
 export function groundLayer() {
   let dome, disc, ring, cards, cardDirs;
   return {
@@ -48,9 +50,11 @@ export function groundLayer() {
     },
     update(ctx) {
       const st = ctx.state, f = ctx.frame, u = dome.material.uniforms, pass = !!f.passthrough;
-      // Passthrough AR: hide the sky dome, ground disc, horizon ring and cardinals so the room shows through.
-      dome.visible = disc.visible = ring.visible = cards.mesh.visible = !pass;
-      if (pass) return;
+      // Passthrough AR: hide the sky dome and cardinals so the room shows through; keep the horizon ring and a faint ground
+      // veil (PASS_VEIL), so the horizon still reads and below-horizon figures sit calmer on the real floor.
+      dome.visible = cards.mesh.visible = !pass; disc.visible = ring.visible = true;
+      ring.material.opacity = pass ? Math.min(1, ctx.skin.ground.horizonOpacity * 1.4) : ctx.skin.ground.horizonOpacity;
+      if (pass) { disc.material.opacity = PASS_VEIL; disc.material.depthWrite = false; return; }
       disc.material.opacity = st.ground ? 1 : ctx.skin.ground.seeThroughOpacity;
       disc.material.depthWrite = st.ground;
       cards.update(cardDirs, ctx.frame.fallbackUp);

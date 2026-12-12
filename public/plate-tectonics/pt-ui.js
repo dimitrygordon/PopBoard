@@ -179,10 +179,12 @@ const snap = { s: { x: 1, v: 0 } };
 
 // ---------- input: drag the right plate or the fossil piece ----------
 let drag = null, back = { x: { x: 0, v: 0 }, y: { x: 0, v: 0 } };
+const mpLock = { on: false, reason: "" }; // set by the Class Session adapter (vr/pv-mp.js); never set for solo users
 const local = (e) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
 canvas.addEventListener("pointerdown", (e) => {
   const p = local(e);
   if (vrActive) return;
+  if (mpLock.on && core.mode !== "fossils") { toast(mpLock.reason || "Teacher is demoing"); return; } // Class Session: Demo Lock, Observer or Freeze
   if (core.mode === "fossils") { const u = scene.puzzleToUnits(p.x, p.y); if (u.x > 45 + piece.x - 12) { drag = { kind: "piece", u, x0: piece.x, y0: piece.y }; canvas.setPointerCapture?.(e.pointerId); } return; }
   if (!scene.hitRight(p.x, p.y)) return;
   const g = scene.geo;
@@ -209,6 +211,7 @@ const endDrag = () => {
 };
 canvas.addEventListener("pointerup", endDrag); canvas.addEventListener("pointercancel", endDrag);
 canvas.addEventListener("keydown", (e) => {
+  if (mpLock.on) return;
   const k = { ArrowLeft: [-0.5, 0], ArrowRight: [0.5, 0], ArrowUp: [0, -0.5], ArrowDown: [0, 0.5] }[e.key];
   if (k && core.mode !== "fossils") { e.preventDefault(); st.vx = nudgeRate(st.vx, k[0]); st.vy = nudgeRate(st.vy, k[1]); }
   if (e.key === " " && core.mode !== "fossils") { e.preventDefault(); core.playing = !core.playing; syncTime(); }
@@ -282,6 +285,8 @@ const xrSim = new URLSearchParams(location.search).get("xrsim") === "1";
 const vrApi = {
   core, reduced, toast, tick, buzz, sound, engine, streak, setMode,
   outcome: () => outcome(st), earned: () => engine.earned(),
+  locked: () => mpLock.on, lockReason: () => mpLock.reason || "Teacher is demoing",
+  mp: null, // Class Session boot (set only when a class context is present)
   setActive(on) {
     vrActive = !!on; $("vrBtn").setAttribute("aria-pressed", String(vrActive));
     if (on) return;
@@ -294,7 +299,7 @@ const vrApi = {
 };
 // Two caches, both cleared when they reject, so one failed load never sticks (a retry loads again).
 let vrImport = null, vrLoad = null, opening = false;
-const importVR = () => (vrImport ||= import("./vr/pv-vr.js?v=20261212a").catch((err) => { vrImport = null; throw err; }));
+const importVR = () => (vrImport ||= import("./vr/pv-vr.js?v=20261212f").catch((err) => { vrImport = null; throw err; }));
 const loadVR = () => (vrLoad ||= importVR().then((m) => m.createPlateVR(vrApi)).catch((err) => { vrLoad = null; throw err; }));
 const VR_FAIL = "The headset did not open. The screen version still works.";
 $("vrBtn").addEventListener("click", async () => {
@@ -303,13 +308,35 @@ $("vrBtn").addEventListener("click", async () => {
   try {
     if (!navigator.xr) { (await loadVR()).startSim(); return; }
     // requestSession is the first await, so the click's user activation still counts on Quest
-    const session = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "hand-tracking"] });
+    // immersive-ar (passthrough) only inside a live Class Session on a capable headset, one immersive-vr retry; solo stays immersive-vr
+    const opts = { optionalFeatures: ["local-floor", "hand-tracking"] }, mp = vrApi.mp;
+    let session = null, xrMode = "immersive-vr";
+    if (mp && mp.arOk && mp.rt && mp.rt.st.live) { try { session = await navigator.xr.requestSession("immersive-ar", opts); xrMode = "immersive-ar"; } catch (e) { console.warn("Plate Tectonics: immersive-ar refused, using immersive-vr", e); } }
+    if (!session) session = await navigator.xr.requestSession("immersive-vr", opts);
     let vr = null;
-    try { vr = await loadVR(); await vr.enterVR(session); }
+    try { vr = await loadVR(); await vr.enterVR(session, xrMode); }
     catch (err) { if (!vr) { try { await session.end(); } catch (e) { /* already ended */ } } throw err; }   // enterVR closes its own session; a failed load closes it here
   } catch (err) { console.warn(err); toast(VR_FAIL); }
   finally { opening = false; }
 });
+// ---------- Class Session (multiplayer): loads only with ?board=, ?teacher=, ?mp=, ?mplocal=1 or ?mplite=1 ----------
+if (["board", "teacher", "mp", "mplocal", "mplite"].some((k) => new URLSearchParams(location.search).has(k))) {
+  const bridge = {
+    core, setMode, toast,
+    refresh() { renderMode(); syncTime(); },
+    lock(on, reason) { mpLock.on = !!on; mpLock.reason = reason || ""; if (on && drag && drag.kind === "plate") drag = null; },
+    anchor: () => (vrApi.mpAnchor ? vrApi.mpAnchor() : { x: 0, y: 1.0, z: -0.85, yaw: 0 }),
+    environment: () => (vrApi.mpEnvironment ? vrApi.mpEnvironment() : []),
+    sceneStats: () => (window.__ptVR && window.__ptVR.sceneStats ? window.__ptVR.sceneStats() : null),
+    applyPassthrough: () => { if (vrApi.mpApply) vrApi.mpApply(); }
+  };
+  import("./vr/pv-mp.js?v=20261212f").then(async ({ startPlateMp }) => {
+    const { boot } = await startPlateMp(bridge);
+    if (!boot) return;
+    vrApi.mp = boot;
+    if (vrApi.mpReady) vrApi.mpReady();
+  }).catch((e) => console.warn("Plate Tectonics: Class Session unavailable", e));
+}
 (async () => {
   let ok = false;
   try { ok = !!(navigator.xr && navigator.xr.isSessionSupported) && await navigator.xr.isSessionSupported("immersive-vr"); } catch (e) { ok = false; }

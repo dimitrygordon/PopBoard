@@ -9,15 +9,17 @@ import { featureTag, springStep, QUAKE_TOAST } from "./pv-core.js?v=20261212a";
 import { diorama, foci as genFoci, FOCI_CAP, BLOCK } from "./pv-geom.js?v=20261212a";
 import { PANEL, BOARD, RES, layoutConsole, layoutBoard, hitTest, sliderValue } from "./pv-panel-layout.js?v=20261212a";
 import { paintConsole, paintBoard } from "./pv-panel.js?v=20261212a";
-import { createDiorama, ROOM, canvasTexture } from "./pv-scene.js?v=20261212a";
+import { createDiorama, ROOM, canvasTexture } from "./pv-scene.js?v=20261212b";
 import * as IN from "./pv-input.js?v=20261212a";
 
 const EYE = 1.6;
+const MP_HUD_POSE = { pos: [-0.55, 1.85, -0.55], yaw: 0.78, pitch: 0.2 }; // Class Session strip (room frame): upper left, clear of the specimen, board and console
 const REBUILD_MS = 100;            // specimen geometry rebuilds at most 10 times a second
 const SLOW_MS = 1000 / 60;         // a frame slower than this counts toward the fallback ladder
 const SLOW_FRAMES = 60;
 const CAMS = {
   default: [[0.45, 1.58, 1.1], [0.4, 1.32, -0.85]],
+  class: [[0.45, 1.62, 1.35], [0.4, 1.37, -0.85]], // Class Session stills: a step back and a touch up, room for the classmates and the top readout
   front: [[0, 1.3, 0.55], [0, 1.18, -0.85]],
   under: [[0, 0.9, -0.2], [0, 1.18, -0.85]],
   top: [[0, 2.35, -0.35], [0, 1.38, -0.86]],
@@ -43,6 +45,11 @@ export function createPlateVR(api) {
   const plateBack = { x: { x: 0, v: 0 }, z: { x: 0, v: 0 } };
   const stats = { fps: 0, frames: 0, t0: performance.now(), rebuilds: 0, last: 0, fallback: false };
   const raycaster = new THREE.Raycaster(), tv = new THREE.Vector3(), tv2 = new THREE.Vector3();
+  // Class Session layer (only when pt-ui.js booted a class context): presence, HUD strip, passthrough
+  const mpCtx = ["board", "teacher", "mp", "mplocal", "mplite"].some((k) => q.has(k));
+  let mp = null, mpLoading = false, xrMode = null;
+  const mpLocked = () => !!(api.locked && api.locked());
+  const MP_VIEW_ONLY = /^(tab:view|ruler|foci|lock|about|sound|exit|height:)/; // viewing and comfort never change shared inputs
 
   const canvas = document.createElement("canvas");
   canvas.className = "pv-vrcanvas"; canvas.setAttribute("aria-label", "Plate tectonics diorama preview. Drag to orbit, click the console, hold Shift and drag to grab.");
@@ -55,7 +62,9 @@ export function createPlateVR(api) {
 
   function setup() {
     if (renderer) return;
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: sim });
+    // alpha only in a class context, so Class Passthrough can clear to alpha 0; solo keeps its opaque context byte for byte
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: mpCtx, powerPreference: "high-performance", preserveDrawingBuffer: sim });
+    if (mpCtx) renderer.setClearAlpha(1);
     renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.xr.enabled = true;
@@ -77,6 +86,19 @@ export function createPlateVR(api) {
     const bw = ROOM.board.w; boardMesh = new THREE.Mesh(new THREE.PlaneGeometry(bw, bw * BOARD.H / BOARD.W), new THREE.MeshBasicMaterial({ map: boardTex }));
     boardMesh.position.set(ROOM.board.x, ROOM.board.y, ROOM.board.z); boardMesh.name = "board"; room.add(boardMesh);
     addEventListener("resize", resize);
+    api.mpReady = () => ensureMp();
+  }
+  async function ensureMp() {
+    if (!renderer || mp || mpLoading || !api.mp || !api.mp.rt) return;
+    mpLoading = true;
+    try {
+      const { attachLabXr } = await import("../../vr-mp/vr-mp-lab.js");
+      const env = () => [D.root.getObjectByName("floor"), D.root.getObjectByName("floorGlow")].filter(Boolean);
+      const anchor = () => { room.updateMatrixWorld(true); const p = room.localToWorld(new THREE.Vector3(ROOM.pedestal.x, ROOM.specBase, ROOM.pedestal.z)); return { x: p.x, y: p.y, z: p.z, yaw: room.rotation.y }; };
+      mp = await attachLabXr(THREE, { boot: api.mp, renderer, scene, camera, anchor, environment: env, hudPose: MP_HUD_POSE, hudParent: room, isAr: () => xrMode === "immersive-ar", reducedMotion: api.reduced });
+      api.mpApply = () => mp && mp.applyPolicy(); api.mpAnchor = anchor; api.mpEnvironment = env;
+    } catch (e) { console.warn("Plate Tectonics: Class Session layer unavailable", e); }
+    mpLoading = false;
   }
 
   // The controller rig is built BEFORE renderer.xr.setSession (PopBoard Quest convention), so the first select binds.
@@ -119,6 +141,7 @@ export function createPlateVR(api) {
   function press(id, px) {
     tickHaptic(0.15, 15);
     if (id === "exit") return leave();
+    if (mpLocked() && !MP_VIEW_ONLY.test(id)) { showToast(api.lockReason()); return; } // Class Session: Demo Lock, Observer or Freeze
     if (id.startsWith("tab:")) {
       const t = id.slice(4); ui.tab = t;
       if (t !== "view" && core.mode !== t) { api.setMode(t); }
@@ -172,10 +195,12 @@ export function createPlateVR(api) {
 
   // ---------- select (trigger, pinch, click) ----------
   function select(i, r) {
+    if (mp && mp.select(r, raycaster)) return; // the Class Session strip sits in front of the lab
     const h = hitConsoleRay(r);
     if (h) { const it = hitTest(items, h.px, h.py); if (it) { if (it.kind === "handle") startGrab(i, "console", r, h.distance, "select"); else press(it.id, h.px); } return; }
     const w = hitWorld(r); if (!w) return;
     const o = w.object;
+    if (mpLocked() && o.name !== "featureTag" && !(core.mode === "fossils" && (D.africa.children.includes(o) || o.parent === D.africa))) { showToast(api.lockReason()); return; }
     if (o === D.runBtn) { core.togglePlay(); tickHaptic(0.15, 15); }
     else if (o.name && o.name.startsWith("tray:")) core.setGuess(o.name.slice(5));
     else if (o.name === "featureTag") showToast(BOUNDARY[core.outcomeType || classify(st.vx, st.vy)].blurb);
@@ -338,6 +363,7 @@ export function createPlateVR(api) {
     if (mode === "xr") { if (!placed && xrFrame) placeAtHead(xrFrame); xrInputFrame(); input.update(dt); }
     else if (controls) controls.update();
     update(now, dt);
+    if (mp) mp.frame(dt, mode === "xr" ? renderer.xr.getCamera() : camera);
     renderer.render(scene, camera);
     const ft = performance.now() - now + (dt * 1000 > SLOW_MS * 1.5 ? dt * 1000 : 0);
     if (!fallback && (ft > SLOW_MS || forceMs)) { if (++slow >= SLOW_FRAMES) setFallback(true); } else if (!fallback) slow = Math.max(0, slow - 1);
@@ -374,10 +400,10 @@ export function createPlateVR(api) {
   }
 
   // ---------- immersive VR (Quest) ----------
-  async function enterVR(session) {
+  async function enterVR(session, sessionMode = "immersive-vr") {
     if (mode === "sim") exitSim();
     try {
-      setup(); rig();                                      // rig BEFORE setSession
+      setup(); rig(); xrMode = sessionMode; await ensureMp();                                      // rig BEFORE setSession
       renderer.xr.setFoveation(1);
       session.addEventListener("end", ended, { once: true });
       await renderer.xr.setSession(session);
@@ -429,6 +455,7 @@ export function createPlateVR(api) {
       canvas.addEventListener("wheel", (e) => { if (grabs[2]) { e.preventDefault(); e.stopImmediatePropagation(); grabs[2].dist = Math.max(0.1, grabs[2].dist - e.deltaY * 0.001); } }, { capture: true, passive: false });
     }
     if (!simReady) { applyParams(); simReady = true; }
+    ensureMp();
     setCam(q.get("vrcam"));
     resize(); begin("sim");
     const frames = parseInt(q.get("vrframe") || "0", 10);
@@ -453,6 +480,7 @@ export function createPlateVR(api) {
       if (grabs[2]) { e.stopImmediatePropagation(); canvas.setPointerCapture?.(e.pointerId); }
       return;
     }
+    if (mp && mp.select(r, raycaster)) { e.stopImmediatePropagation(); return; }
     const h = hitConsoleRay(r), w = !h && hitWorld(r);
     if (h || w) { e.stopImmediatePropagation(); select(2, r); if (grabs[2]) canvas.setPointerCapture?.(e.pointerId); }
   }
@@ -460,6 +488,7 @@ export function createPlateVR(api) {
     if (mode !== "sim") return;
     const r = mouseRay(e);
     if (grabs[2]) { moveGrab(2, handPoint(2, r, grabs[2].dist)); return; }
+    if (mp && mp.hoverAt(r, raycaster)) return;
     const h = hitConsoleRay(r); const it = h && hitTest(items, h.px, h.py); setHover(it ? it.id : null);
   }
   function onUp() { if (grabs[2]) release(2); }
@@ -490,7 +519,7 @@ export function createPlateVR(api) {
       if (!renderer) return null;
       const gpu = gpuBytes();
       const info = renderer.info; let tris = 0, calls = 0;
-      return { calls: info.render.calls, realVramMiB: gpu.total / 1048576, texMiB: gpu.tex / 1048576, geoMiB: gpu.geo / 1048576, texCount: gpu.texCount, triangles: info.render.triangles, geometries: info.memory.geometries, textures: info.memory.textures, fps: stats.fps, rebuilds: stats.rebuilds, fallback: stats.fallback, fociCap, foci: D.fociMesh.count, owned: D.ownedCount(), mode, console: stats.console, board: stats.board, tab: ui.tab, hover: ui.hover, consoleVisible: consoleMesh.visible };
+      return { calls: info.render.calls, realVramMiB: gpu.total / 1048576, texMiB: gpu.tex / 1048576, geoMiB: gpu.geo / 1048576, texCount: gpu.texCount, triangles: info.render.triangles, geometries: info.memory.geometries, textures: info.memory.textures, fps: stats.fps, rebuilds: stats.rebuilds, fallback: stats.fallback, fociCap, foci: D.fociMesh.count, owned: D.ownedCount(), mode, console: stats.console, board: stats.board, tab: ui.tab, hover: ui.hover, consoleVisible: consoleMesh.visible, mp: mp ? mp.stats() : null };
     },
     /** A ray at a console item, from 0.5 m in front of it (room coordinates), for the hand and controller tests. */
     consoleRay(id) {

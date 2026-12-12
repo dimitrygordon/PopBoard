@@ -169,7 +169,7 @@ export function constellationsLayer() {
       const linePx = ctx.frame.lineWidthPx || 2, artA = pass ? passthroughArtAlpha(st.artalpha) : (st.artalpha ?? 0.40);
       const lineOp = ctx.skin.lines.opacity;
       lines.mesh.visible = nodePts.visible = st.lines;
-      lines.setWidth(linePx); lines.setOpacity(lineOp); lines.setResolution(vw, vh); lines.setAdditive(pass);
+      lines.setWidth(linePx); lines.setOpacity(lineOp); lines.setResolution(vw, vh); lines.setHalo(pass ? 1.6 : 0); lines.setAdditive(false); // passthrough: normal blend + dark halo (an additive white line vanished on a pale wall)
       nodeMat.uniforms.uViewportH.value = vh;
       if (st.art && !art && !artLoading) buildArt(ctx);
       if (art) { art.visible = st.art; art.material.uniforms.uArtAlpha.value = artA; }
@@ -184,7 +184,7 @@ export function constellationsLayer() {
       if (focusLines) {
         const show = !!(focusId && focusAlpha > 0.01);
         focusLines.mesh.visible = show;
-        focusLines.setWidth(linePx); focusLines.setResolution(vw, vh); focusLines.setAdditive(pass);
+        focusLines.setWidth(linePx); focusLines.setResolution(vw, vh); focusLines.setHalo(pass ? 1.6 : 0); focusLines.setAdditive(false);
         if (show) focusLines.setOpacity(lineOp * (st.lines ? 0.4 + 0.6 * focusAlpha : focusAlpha));
       }
       if (focusArt) {

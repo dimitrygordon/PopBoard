@@ -122,8 +122,11 @@ function pick(px, py) {
   }
   return null;
 }
+const mpLock = { on: false, reason: "" }; // set by the Class Session adapter (vr/ev-mp.js); never set for solo users
+const mpBlocked = () => { if (!mpLock.on) return false; $("canvasHint").textContent = mpLock.reason || "Teacher is demoing"; return true; };
 canvas.addEventListener("pointerdown", (e) => {
   if (vrActive) return;
+  if (mpBlocked()) return; // Class Session: Demo Lock, Observer or Freeze
   const r = canvas.getBoundingClientRect();
   drag = pick(e.clientX - r.left, e.clientY - r.top);
   if (drag) canvas.setPointerCapture(e.pointerId);
@@ -143,7 +146,7 @@ canvas.addEventListener("pointerup", endDrag);
 canvas.addEventListener("pointercancel", endDrag);
 canvas.addEventListener("keydown", (e) => {
   const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
-  if (!d) return;
+  if (!d || mpBlocked()) return;
   const o = st.mode === "magnetic" ? st.probe : st.mode === "sandbox" ? st.box.launch : st.test;
   if (st.mode === "cyclotron" || st.mode === "selector") return;
   e.preventDefault();
@@ -159,7 +162,7 @@ function showPanels() {
   sync();
 }
 function setMode(m) { core.setMode(m); showPanels(); }
-for (const b of $$(".toolbar .tool")) b.addEventListener("click", () => setMode(b.dataset.show));
+for (const b of $$(".toolbar .tool")) b.addEventListener("click", () => { if (!mpBlocked()) setMode(b.dataset.show); });
 
 function writeUrl() {
   const p = new URLSearchParams(location.search);
@@ -308,6 +311,8 @@ const xrSim = new URLSearchParams(location.search).get("xrsim") === "1";
 const VR_FAIL = "The headset did not open. The screen version still works.";
 const vrApi = {
   core, reduced: () => reducedMotion,
+  locked: () => mpLock.on, lockReason: () => mpLock.reason || "Teacher is demoing",
+  mp: null, // Class Session boot (set only when a class context is present)
   setActive(on) {
     vrActive = !!on; $("vrBtn").setAttribute("aria-pressed", String(vrActive));
     if (on) return;
@@ -317,7 +322,7 @@ const vrApi = {
 };
 // Both caches are cleared when they reject, so one failed load never sticks (a retry loads again).
 let vrImport = null, vrLoad = null, opening = false;
-const importVR = () => (vrImport ||= import("./vr/ev-vr.js?v=20261212a").catch((err) => { vrImport = null; throw err; }));
+const importVR = () => (vrImport ||= import("./vr/ev-vr.js?v=20261212b").catch((err) => { vrImport = null; throw err; }));
 const loadVR = () => (vrLoad ||= importVR().then((m) => m.createFieldsVR(vrApi)).catch((err) => { vrLoad = null; throw err; }));
 $("vrBtn").addEventListener("click", async () => {
   if (opening) return;                                   // one open at a time: a second tap never starts a second session
@@ -325,12 +330,34 @@ $("vrBtn").addEventListener("click", async () => {
   try {
     if (!navigator.xr) { (await loadVR()).startSim(); return; }
     // requestSession is the first await, so the click's user activation still counts on Quest
-    const session = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "hand-tracking"] });
-    try { await (await loadVR()).enterVR(session); }
+    // immersive-ar (passthrough) only inside a live Class Session on a capable headset, one immersive-vr retry; solo stays immersive-vr
+    const opts = { optionalFeatures: ["local-floor", "hand-tracking"] }, mp = vrApi.mp;
+    let session = null, xrMode = "immersive-vr";
+    if (mp && mp.arOk && mp.rt && mp.rt.st.live) { try { session = await navigator.xr.requestSession("immersive-ar", opts); xrMode = "immersive-ar"; } catch (e) { console.warn("E&M Fields: immersive-ar refused, using immersive-vr", e); } }
+    if (!session) session = await navigator.xr.requestSession("immersive-vr", opts);
+    try { await (await loadVR()).enterVR(session, xrMode); }
     catch (err) { try { await session.end(); } catch (e) { /* already ended */ } throw err; }   // never leave a headset session open behind a failed start
   } catch (err) { console.warn(err); vrApi.toast(VR_FAIL); }
   finally { opening = false; }
 });
+// ---------- Class Session (multiplayer): loads only with ?board=, ?teacher=, ?mp=, ?mplocal=1 or ?mplite=1 ----------
+if (["board", "teacher", "mp", "mplocal", "mplite"].some((k) => new URLSearchParams(location.search).has(k))) {
+  const bridge = {
+    core, hostParent: canvas.parentElement, toast: (m) => vrApi.toast(m),
+    refresh() { showPanels(); },
+    lock(on, reason) { mpLock.on = !!on; mpLock.reason = reason || ""; if (on) drag = null; },
+    anchor: () => (vrApi.mpAnchor ? vrApi.mpAnchor() : { x: 0, y: 0.96, z: -0.62, yaw: 0 }),
+    environment: () => (vrApi.mpEnvironment ? vrApi.mpEnvironment() : []),
+    sceneStats: () => (window.__emfieldsVR && window.__emfieldsVR.sceneStats ? window.__emfieldsVR.sceneStats() : null),
+    applyPassthrough: () => { if (vrApi.mpApply) vrApi.mpApply(); }
+  };
+  import("./vr/ev-mp.js?v=20261212a").then(async ({ startFieldsMp }) => {
+    const { boot } = await startFieldsMp(bridge);
+    if (!boot) return;
+    vrApi.mp = boot;
+    if (vrApi.mpReady) vrApi.mpReady();
+  }).catch((e) => console.warn("E&M Fields: Class Session unavailable", e));
+}
 (async () => {
   let ok = false;
   try { ok = !!(navigator.xr && navigator.xr.isSessionSupported) && await navigator.xr.isSessionSupported("immersive-vr"); } catch (e) { ok = false; }

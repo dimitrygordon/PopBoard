@@ -5,7 +5,7 @@
 import * as THREE from "../vendor/three/three.module.min.js";   // the same vendored r170 build Night Sky imports
 import { XRInput } from "../night-sky/ns-input.js";
 import { prepareTracks, atEEP, fmtYears, about, MASS_LABEL, MASSES } from "./sl-data.js";
-import { createFlow } from "./sl-flow.js";
+import { createFlow } from "./sl-flow.js?v=20261212a";
 import { drawHR, plotRect, fromXY, VIEWS } from "./sl-hr.js";
 import { Scenes, scaleBar, zoomText, KM } from "./sl-scenes.js";
 import { ONION } from "./sl-strokes.js";
@@ -269,6 +269,7 @@ addEventListener("keydown", (e) => { if (!flow || (e.target && /^(INPUT|TEXTAREA
 
 function act(id) {
   if (!flow) return; const st = flow.st; const [k, a, b] = id.split(":"); const rest = id.slice(id.indexOf(":") + 1);
+  if (mpLock.on && MP_TIMELINE.test(k)) { mpSay(); return; }   // Class Session: the teacher drives the timeline; predictions stay open
   if (k === "readAloud") { const p = document.querySelector("#slCaption p"); if (p && window.speechSynthesis) { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(p.textContent)); } return; }
   if (k === "mass") { flow.pickMass(a); if (!st.predict) return act("start"); }   // the gallery: a preset plays at once, no further clicks
   else if (k === "predict") flow.setPredict(!st.predict);
@@ -298,6 +299,7 @@ function act(id) {
   else if (k === "narration") setNarration(!sound.state.narration);
   else if (k === "music") setMusic(!sound.state.music);
   else if (k === "help") { const h = (st.help + 1) % 2; flow.setHelp(h); }
+  if (MP_TIMELINE.test(k)) mpMark();
   uiDirty = true; hrDirty = true;
 }
 
@@ -361,7 +363,7 @@ let xrSession = null; const vrBtn = $("slVR"), vrNote = $("slVRNote");
 const panel = new XRPanel(THREE); scene.add(panel.mesh);
 async function checkXr() {
   let ok = false; if (navigator.xr && navigator.xr.isSessionSupported) { try { ok = await navigator.xr.isSessionSupported("immersive-vr"); } catch { ok = false; } }
-  if (vrBtn) vrBtn.hidden = !ok; if (vrNote) vrNote.hidden = ok;
+  if (vrBtn) vrBtn.hidden = !ok; if (vrNote) vrNote.hidden = ok || q.get("xrsim") === "1";
 }
 // the stage floats dist metres ahead and sits downDeg below eye level, so the viewer looks down on it (the desktop view is also tilted 16 deg) and a disk reads as a disk, not an edge-on line
 const XR_STAGE = { dist: 2.3, downDeg: 16 };
@@ -374,10 +376,14 @@ let placed = false;
 if (vrBtn) vrBtn.addEventListener("click", async () => {
   if (xrSession) { await xrSession.end(); return; }
   try {
-    const session = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "bounded-floor", "hand-tracking"] });
+    // Class Session: immersive-ar (passthrough) only inside a live session, one immersive-vr retry; solo users request immersive-vr as before
+    const xrOpts = { optionalFeatures: ["local-floor", "bounded-floor", "hand-tracking"] };
+    const got = mpLab ? await mpLab.requestSession(xrOpts) : { session: await navigator.xr.requestSession("immersive-vr", xrOpts), mode: "immersive-vr" };
+    const session = got.session; xrMode = got.mode;
     xrSession = session; panel.reset(); panelGrab = null; stickWas[0] = stickWas[1] = false; pokePrev[0] = pokePrev[1] = null;
-    session.addEventListener("end", () => { xrSession = null; panelGrab = null; placeForXr(false); vrBtn.querySelector(".lbl").textContent = "Enter VR"; resize(); });
-    camera.clearViewOffset(); await renderer.xr.setSession(session); placeForXr(true); vrBtn.querySelector(".lbl").textContent = "In VR";
+    session.addEventListener("end", () => { xrSession = null; xrMode = null; panelGrab = null; placeForXr(false); vrBtn.querySelector(".lbl").textContent = "Enter VR"; resize(); });
+    camera.clearViewOffset(); try { await renderer.xr.setSession(session); } catch (err) { session.end().catch(() => {}); throw err; }
+    placeForXr(true); ensureMpXr(); vrBtn.querySelector(".lbl").textContent = "In VR";
   } catch (err) { xrSession = null; console.warn(err); fail("Could not start VR: " + (err && err.message ? err.message : err)); }
 });
 // headset input: a trigger or pinch on the handle bar grabs (never clicks), a grip squeeze near the handle grabs, anything else
@@ -390,7 +396,9 @@ function panelClick(id, r) {
 }
 const xin = new XRInput(THREE, renderer, scene, {
   onSelectStart: (i, r) => {
-    if (!flow) return; const ev = panelInputAt(panel, r.origin, r.dir, null, "select");
+    if (!flow) return;
+    if (mpXr && r && mpXr.select(r, ray)) return;   // Class Session strip first: it sits low on the right
+    const ev = panelInputAt(panel, r.origin, r.dir, null, "select");
     if (ev.grab) { tryPanelGrab(i, r, "pinch"); return; }
     if (ev.click) { panelClick(ev.click, r); return; } if (ev.id === "panel") return;
     if (flow.st.screen === "hub") xrPickOrb(r);
@@ -398,7 +406,7 @@ const xin = new XRInput(THREE, renderer, scene, {
   onSelectEnd: () => { if (flow) flow.st.peek = false; },
   onScrubHours: () => {},
   onTogglePanel: () => { panel.mesh.visible = !panel.mesh.visible; },
-  onHover: (i, r) => { const id = panel.pick(r.origin, r.dir); if (lanesLive() && (i === 1 || lanes.hover < 0)) lanes.hover = id ? -1 : lanes.pick(r.origin, r.dir); const hv = id && id !== "panel" ? id.replace(/^scrub:.*/, "scrub") : null; if (i === 1 || id) { if (panel.hover !== hv) { panel.hover = hv; uiDirty = true; } } xin.setRayLength(i, id ? 1 : 5); },
+  onHover: (i, r) => { if (mpXr && r && mpXr.hoverAt(r, ray)) { xin.setRayLength(i, 1); return; } const id = panel.pick(r.origin, r.dir); if (lanesLive() && (i === 1 || lanes.hover < 0)) lanes.hover = id ? -1 : lanes.pick(r.origin, r.dir); const hv = id && id !== "panel" ? id.replace(/^scrub:.*/, "scrub") : null; if (i === 1 || id) { if (panel.hover !== hv) { panel.hover = hv; uiDirty = true; } } xin.setRayLength(i, id ? 1 : 5); },
 });
 let panelGrab = null; const pokePrev = [null, null];
 function pokePanel() {
@@ -577,7 +585,11 @@ function hubFrame(cam, ph, xr, tanH, vpH, dtReal, qFace) {
 
 // test hook only (?manual=1&xrsim=1): draw the headset layout from a fixed eye at 1.6 m with a 90 degree view, for review stills
 const xrSim = manual && q.get("xrsim") === "1";
+if (xrSim && !q.get("xr_leftDeg")) PANEL_SPAWN.leftDeg = 34;   // review stills: the journey panel turned 34 deg left keeps its whole width inside the 90 deg sim view
 if (xrSim) { for (const k of ["centreDeg", "U", "sy"]) if (q.get("xr_" + k)) SHELF_XR[k] = +q.get("xr_" + k); for (const k of ["downDeg", "tiltDeg"]) if (q.get("xr_" + k)) PANEL_SPAWN.lectern[k] = +q.get("xr_" + k); if (q.get("xr_stageDown")) XR_STAGE.downDeg = +q.get("xr_stageDown"); if (q.get("xr_leftDeg")) PANEL_SPAWN.leftDeg = +q.get("xr_leftDeg"); }
+// the headset shows the caption, readouts and H-R card on its lectern panel, and the page copies never update while the sim draws
+// the headset view (they stayed on "Loading the stars"): hide them so the still is what a headset shows
+if (xrSim) for (const sel of [".sl-panel", ".sl-hrcard"]) { const el = document.querySelector(sel); if (el) el.style.display = "none"; }
 const SIM_EYE = xrSim && q.get("xr_eye") ? +q.get("xr_eye") : 1.6;   // test hook only: the sim eye height (1.2 m for a seated viewer)
 const SIM_FOV = xrSim && q.get("xr_fov") ? +q.get("xr_fov") : 90;   // test hook only: the sim view angle (a Quest eye sees about 100 deg)
 const SIM_PITCH = xrSim && q.get("xr_pitch") ? +q.get("xr_pitch") : 0;   // test hook only: look down this many degrees (review stills of the lectern)
@@ -606,7 +618,7 @@ function frame(now) {
   // XR placement: the scene floats about 2.3 m ahead at eye height, sized so the scene fills a comfortable view
   if (presenting) {
     const xc = xrSim ? simHead() : renderer.xr.getCamera(); xc.getWorldPosition(tmp);
-    if (!placed) { const d = new THREE.Vector3(0, 0, -1).applyQuaternion(xc.getWorldQuaternion(wq)); const yaw = Math.atan2(-d.x, -d.z); xrPlace.pos.set(tmp.x - Math.sin(yaw) * XR_STAGE.dist, Math.max(1.2, tmp.y) - XR_STAGE.dist * Math.tan(XR_STAGE.downDeg * D2R), tmp.z - Math.cos(yaw) * XR_STAGE.dist); xrPlace.yaw = yaw; placed = true; }
+    if (!placed) { const d = new THREE.Vector3(0, 0, -1).applyQuaternion(xc.getWorldQuaternion(wq)); const yaw = Math.atan2(-d.x, -d.z); xrPlace.pos.set(tmp.x - Math.sin(yaw) * XR_STAGE.dist, Math.max(1.2, tmp.y) - XR_STAGE.dist * Math.tan(XR_STAGE.downDeg * D2R), tmp.z - Math.cos(yaw) * XR_STAGE.dist); xrPlace.yaw = yaw; xrPlace.eyeY = tmp.y; placed = true; }
     xrPanelFrame(xc);
     // the life world is a fixed size in the room (0.9 m per frame unit): the dolly scales the star world, so the room, horizon and panel stay still
     const dist = sc ? sc.camDist : 80; world.scale.setScalar(sc === life ? XR_UNIT_M : 1.9 / dist); world.position.copy(xrPlace.pos); world.rotation.set(0, xrPlace.yaw || 0, 0);
@@ -664,6 +676,7 @@ function frame(now) {
   { const shelf = lanesLive() && !presenting; if (document.body.classList.contains("sl-shelf") !== shelf) { document.body.classList.toggle("sl-shelf", shelf); resize(); } }
   if (!presenting && hrG && (hrDirty || flow.st.phase === "play" || cmpRunning())) { const dpr = sizeHR(); const m = hrModel(v || {}); const k = JSON.stringify([m.dot, m.dots, m.zones && 1, m.trail && m.trail.map((t) => t.pts.length), m.pins, m.view, m.help, hrCanvas.width, hrCanvas.height, m.ghosts.length, m.noDot, m.fork]); if (k !== hrKey || hrDirty) { const hrR = drawHR(hrG, hrCanvas.width, hrCanvas.height, m, dpr * (layout.phone ? 0.82 : 1)); window.__stellarHRLabels = hrR && hrR.labels; hrKey = k; } hrDirty = false; }
   if (presenting && !xrSim) xin.update(dt);
+  mpFrame(dt, cam, presenting);
   const t0 = performance.now(); renderer.render(scene, camera); const cpu = performance.now() - t0;
   const dtf = dt * 1000; stats.frames++; stats.acc += dtf; stats.cpuAcc += cpu; if (dtf > 0 && dtf < 1000) stats.samples.push(dtf);
   if (stats.acc >= 500) { stats.ms = stats.acc / stats.frames; stats.fps = 1000 / stats.ms; stats.cpu = stats.cpuAcc / stats.frames; stats.frames = 0; stats.acc = 0; stats.cpuAcc = 0; }
@@ -706,6 +719,15 @@ const stellarHook = {
   renderAt(tSec, dt = 1 / 60) { manualDt = dt; flowT = tSec; boilT = calm ? boilT : tSec; frame(tSec * 1000); },
   info: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, scene: cur ? cur.kind : "hub", strokes: (cur ? cur.strokes : 0) + bg.strokes, sceneStrokes: cur ? cur.strokes : 0, skyStrokes: bg.strokes, memTextures: renderer.info.memory.textures }),
   frameStats: () => ({ ...stats, samples: stats.samples.length }),
+  /** Draw calls and texture memory as the GPU holds them (w x h x 4, a third more with a mip chain), Class Session layer apart. */
+  sceneStats() {
+    renderer.render(scene, camera);
+    const info = renderer.info, seen = new Set(), mpG = scene.getObjectByName("vr-mp"); let bytes = 0;
+    scene.traverse((o) => { if (mpG && (o === mpG || o.parent === mpG)) return; for (const m of [].concat(o.material || [])) for (const t of [m.map, m.uniforms && m.uniforms.map && m.uniforms.map.value]) if (t && t.image && !seen.has(t)) { seen.add(t); const mip = t.generateMipmaps && t.minFilter !== THREE.LinearFilter && t.minFilter !== THREE.NearestFilter; bytes += (t.image.width || 0) * (t.image.height || 0) * 4 * (mip ? 4 / 3 : 1); } });
+    const mp = mpXr ? mpXr.stats() : null;
+    return { drawCalls: info.render.calls, triangles: info.render.triangles, textureMB: +(bytes / 1048576).toFixed(2), mp, totalTextureMiB: +((bytes + (mp ? mp.vramBytes : 0)) / 1048576).toFixed(2) };
+  },
+  get mpXr() { return mpXr; },
   canvas, renderer, camera, world, get panel() { return panel; },
   /** Screen boxes (CSS px) of every visible 3D label's plate, for the overlap check. */
   labelRects() {
@@ -740,5 +762,69 @@ const stellarHook = {
     return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height, teff: row ? Math.pow(10, row.logT) : null, radiusPx: cur && cur.radius ? cur.radius : null, starPx: rpx, mu, scene: cur ? cur.kind : "hub" };
   },
 };
+// ---------------- Class Session (multiplayer): loads only with ?board=, ?teacher=, ?mp= or ?mplocal=1 ----------------
+let mpLab = null, mpXr = null, mpXrLoading = false, xrMode = null, arGuard = null;
+const mpLock = { on: false, reason: "" };
+const MP_TIMELINE = /^(mass|start|play|restart|speed|finish|scrub|hub|skipForm)$/;   // predictions, pins, help, sound and the card stay the student's
+const mpAnch = { si: 0, t: 0, ep: 0, at: 0 };   // the timeline anchor: stage and fraction at the last timeline action, its epoch and wall clock
+function mpMark() { if (!flow) return; mpAnch.si = flow.st.si; mpAnch.t = Math.round(flow.st.t * 1e4) / 1e4; mpAnch.ep++; mpAnch.at = Date.now(); }
+/** True (and says why) while the Class Session holds the timeline: Demo Lock, Observer or Freeze. */
+function mpSay() { if (!mpLock.on) return false; transient.skip = mpLock.reason || "Teacher is driving"; transient.skipUntil = clock + 3; uiDirty = true; return true; }
+function mpState() {
+  const st = flow.st, on = st.screen === "stage";
+  return { screen: on ? "stage" : "hub", mass: on ? st.mass : "", skip: on && !!st.skipped, si: mpAnch.si, t: mpAnch.t, playing: !!st.playing, speed: st.speed || 1, ep: mpAnch.ep, at: mpAnch.at };
+}
+// the seat: where the viewer stood when the stage was placed, facing it
+function mpAnchor() { const d = XR_STAGE.dist, y = xrPlace.yaw || 0; return { x: xrPlace.pos.x + Math.sin(y) * d, y: xrPlace.eyeY || 1.6, z: xrPlace.pos.z + Math.cos(y) * d, yaw: y }; }
+const mpEnvironment = () => [bg.root];
+async function ensureMpXr() {
+  if (!mpLab || mpXr || mpXrLoading || !mpLab.boot.rt) return;
+  mpXrLoading = true;
+  try {
+    mpXr = await mpLab.attachXr(THREE, {
+      renderer, scene, camera, anchor: mpAnchor, environment: mpEnvironment, peerRing: mpLab.adapter.peerRing, backdropColor: "#050a1e",
+      // the strip sits low, just right of centre under the star (30 deg down, 10 deg right), clear of the panel on the left, the
+      // classmates on the right and the screen edge, tilted up to the eye
+      hudFollow: () => { const a = mpAnchor(), c = Math.cos(a.yaw), sn = Math.sin(a.yaw), lx = 0.15, lz = -0.85; return { pos: [a.x + lx * c + lz * sn, a.y - 0.5, a.z - lx * sn + lz * c], yaw: a.yaw - 0.17, pitch: -0.5 }; },
+      isAr: () => xrMode === "immersive-ar", reducedMotion: () => calm,
+      hands: () => [0, 1].map((i) => { const st = xin.ctrl[i]; return st && st.source ? gripWorld(i) : null; })
+    });
+  } catch (e) { console.warn("Stellar Life: Class Session layer unavailable", e); }
+  mpXrLoading = false;
+}
+function mpFrame(dt, cam, presenting) {
+  if (!arGuard && xrMode === "immersive-ar" && mpLab) arGuard = mpLab.arGuard(THREE, scene);
+  if (arGuard) arGuard(xrMode === "immersive-ar" && !mpXr);   // AR without the presence layer: an opaque room, never a bare camera feed
+  if (!mpXr) return;
+  const g = scene.getObjectByName("vr-mp"); if (g) g.visible = presenting;
+  if (presenting) mpXr.frame(dt, cam);
+  else if (mpXr.passthrough.on) mpXr.passthrough.setPassthrough(false);
+  if (!renderer.xr.isPresenting && !mpXr.passthrough.on && renderer.getClearAlpha() !== 0) renderer.setClearAlpha(0);   // the page: the sl.css wash shows through, as solo
+}
+if (["board", "teacher", "mp", "mplocal"].some((k) => q.has(k))) {
+  (async () => {
+    for (let waited = 0; !flow && waited < 30000; waited += 50) await new Promise((r) => setTimeout(r, 50));   // the star data first: the adapter's first state needs the flow
+    if (!flow) throw new Error("star data did not load within 30 s");
+    const { startSlMp } = await import("./sl-mp.js?v=20261212a");
+    mpLab = await startSlMp({
+      state: mpState, masses: () => Object.keys(tracks || {}), run: () => ({ screen: flow.st.screen, mass: flow.st.mass }),
+      toHub() { flow.toHub(); onStageChange(); },
+      startRun(m, skip) { flow.pickMass(m); flow.start({ skip }); onStageChange(); },
+      jump(si, t, playing, speed, secs) {
+        const st = flow.st; flow.setSpeed(speed);
+        if (si != null) { flow.jump(si, t); st.playing = playing; if (playing && secs > 0 && st.phase === "play") flow.tick(secs); onStageChange(); }
+        else if (st.phase === "play") st.playing = playing;
+        uiDirty = hrDirty = true;
+      },
+      adopt(s) { mpAnch.si = s.si; mpAnch.t = s.t; mpAnch.ep = s.ep; mpAnch.at = s.at; },
+      setLockedUI(on, reason) { mpLock.on = !!on; mpLock.reason = reason || ""; document.body.classList.toggle("sl-mp-locked", mpLock.on); uiDirty = true; },
+      anchor: mpAnchor, environment: mpEnvironment, sceneStats: () => stellarHook.sceneStats(), applyPassthrough: () => { if (mpXr) mpXr.applyPolicy(); },
+      hostStyle: {}
+    });
+    if (mpLab) { const play0 = lanes.play.bind(lanes); lanes.play = (i) => { if (!mpSay()) play0(i); }; }   // a locked student's lane never flies in
+    if (mpLab && xrSim) ensureMpXr();
+  })().catch((e) => console.warn("Stellar Life: Class Session unavailable", e));
+}
+
 /* manual (test) mode: the baked star textures are fetched first, so a headless check never samples a texture that has not arrived; live mode loads them one stage early */
 window.__stellar = stellarHook;

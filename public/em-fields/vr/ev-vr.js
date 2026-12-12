@@ -12,6 +12,7 @@ import { createBenchScene } from "./ev-scene.js";
 import { CAMS, BENCH, PLANE_Y, fromScene, toScene, clampToView, inBin, clampZ, rectOf, scaleFor } from "./ev-geom.js";
 import * as IN from "./ev-input.js";
 
+const MP_HUD_POSE = { pos: [-0.6, 1.84, -0.75], yaw: 0.67, pitch: 0.2 }; // Class Session strip (room frame): upper left, clear of the bench, board and console
 const EYE = 1.6, SLOW_MS = 1000 / 60, SLOW_FRAMES = 60, BOARD_MS = 150;
 // The console hangs from a fixed top edge, so its lowest possible edge stays above 0.95 m (clear of the bench corner)
 const CON = { x: 1.16, top: 1.92, z: -0.34, w: 0.58 }, BRD = { x: 0, y: 1.38, z: -1.32, w: 0.95 };
@@ -33,6 +34,11 @@ export function createFieldsVR(api) {
   const pokers = [new IN.PokeTracker(), new IN.PokeTracker()];
   const stats = { fps: 0, frames: 0, t0: performance.now(), last: 0, fallback: false, console: null, board: null };
   const raycaster = new THREE.Raycaster(), tv = new THREE.Vector3();
+  // Class Session layer (only when emfields-ui.js booted a class context): presence, HUD strip, passthrough
+  const mpCtx = ["board", "teacher", "mp", "mplocal", "mplite"].some((k) => q.has(k));
+  let mp = null, mpLoading = false, xrMode = null;
+  const mpLocked = () => !!(api.locked && api.locked());
+  const MP_VIEW_ONLY = /^(tab:view|exit|card|terrain|page:|tilt:|rules:|rhr|wrong|height:|sound|about)/; // viewing and comfort never change shared inputs
 
   const canvas = document.createElement("canvas");
   canvas.className = "ev-vrcanvas"; canvas.setAttribute("aria-label", "E and M vector bench preview. Drag to orbit, click the console, hold Shift and drag to grab.");
@@ -44,7 +50,9 @@ export function createFieldsVR(api) {
 
   function setup() {
     if (renderer) return;
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: sim });
+    // alpha only in a class context, so Class Passthrough can clear to alpha 0; solo keeps its opaque context byte for byte
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: mpCtx, powerPreference: "high-performance", preserveDrawingBuffer: sim });
+    if (mpCtx) renderer.setClearAlpha(1);
     renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.xr.enabled = true;
@@ -64,6 +72,19 @@ export function createFieldsVR(api) {
     boardMesh = new THREE.Mesh(new THREE.PlaneGeometry(BRD.w, BRD.w * BOARD.H / BOARD.W), new THREE.MeshBasicMaterial({ map: boardTex }));
     boardMesh.position.set(BRD.x, BRD.y, BRD.z); boardMesh.name = "board"; room.add(boardMesh);
     addEventListener("resize", resize);
+    api.mpReady = () => ensureMp();
+  }
+  async function ensureMp() {
+    if (!renderer || mp || mpLoading || !api.mp || !api.mp.rt) return;
+    mpLoading = true;
+    try {
+      const { attachLabXr } = await import("../../vr-mp/vr-mp-lab.js");
+      const env = () => [B.root.getObjectByName("floor")].filter(Boolean);
+      const anchor = () => { room.updateMatrixWorld(true); const p = room.localToWorld(new THREE.Vector3(BENCH.cx, PLANE_Y, BENCH.cz)); return { x: p.x, y: p.y, z: p.z, yaw: room.rotation.y }; };
+      mp = await attachLabXr(THREE, { boot: api.mp, renderer, scene, camera, anchor, environment: env, hudPose: MP_HUD_POSE, hudParent: room, isAr: () => xrMode === "immersive-ar", reducedMotion: api.reduced });
+      api.mpApply = () => mp && mp.applyPolicy(); api.mpAnchor = anchor; api.mpEnvironment = env;
+    } catch (e) { console.warn("E&M Fields: Class Session layer unavailable", e); }
+    mpLoading = false;
   }
 
   // The controller rig is built BEFORE renderer.xr.setSession (PopBoard Quest convention), so the first select binds.
@@ -104,6 +125,7 @@ export function createFieldsVR(api) {
     tickHaptic(0.15, 15);
     const [a, b, c] = id.split(":");
     if (id === "exit") return leave();
+    if (mpLocked() && !MP_VIEW_ONLY.test(id)) { api.toast(api.lockReason()); return; } // Class Session: Demo Lock, Observer or Freeze
     if (a === "tab") { ui.tab = b; if (b !== "view" && st.mode !== b) { core.setMode(b); ui.boardPage = 0; } }
     else if (a === "preset") core.applyPreset(b);
     else if (a === "wpreset") core.applyWirePreset(b);
@@ -212,11 +234,13 @@ export function createFieldsVR(api) {
   // ---------- select (trigger, pinch, click) ----------
   function select(i, r) {
     if (!r) return;
+    if (mp && mp.select(r, raycaster)) return; // the Class Session strip sits in front of the lab
     const h = hitConsoleRay(r);
     if (h) { const it = hitTest(items, h.px, h.py); if (it && !it.disabled) { if (it.kind === "handle") startGrab(i, { kind: "console" }, r, h.distance, "select"); else press(it.id, h.px); } return; }
     const bh = hitBoardRay(r);
     if (bh) { const it = hitTest(boardItems, bh.px, bh.py); if (it && !it.disabled) press(it.id, bh.px); return; }
     const w = B.pick(r.origin, r.dir, { card: st.mode === "potential" });
+    if (mpLocked() && (w || st.mode === "sandbox")) { api.toast(api.lockReason()); return; }
     if (st.mode === "sandbox" && st.box.tool === "erase") { const ref = partRef(w); if (ref && (ref.kind === "charge" || ref.kind === "wire")) { core.eraseAt(ref.kind === "charge" ? ref.o : null, ref.kind === "wire" ? ref.o : null); core.resetBox(); tickHaptic(0.5, 40); } return; }
     if (st.mode === "sandbox" && st.box.tool !== "move" && (!w || w.kind === "card")) {
       const p = B.pickStage(r.origin, r.dir); if (!p) return;
@@ -318,6 +342,7 @@ export function createFieldsVR(api) {
     if (mode === "xr") { if (!placed && xrFrame) placeAtHead(xrFrame); xrInputFrame(); input.update(dt); }
     else if (controls) controls.update();
     update(now, dt);
+    if (mp) mp.frame(dt, mode === "xr" ? renderer.xr.getCamera() : camera);
     renderer.render(scene, camera);
     const ft = performance.now() - now + (dt * 1000 > SLOW_MS * 1.5 ? dt * 1000 : 0);
     if (!fallback && (ft > SLOW_MS || forceMs)) { if (++slow >= SLOW_FRAMES) setFallback(true); } else if (!fallback) slow = Math.max(0, slow - 1);
@@ -354,9 +379,9 @@ export function createFieldsVR(api) {
   }
 
   // ---------- immersive VR (Quest) ----------
-  async function enterVR(session) {
+  async function enterVR(session, sessionMode = "immersive-vr") {
     if (mode === "sim") exitSim();
-    setup(); rig();                                        // rig BEFORE setSession
+    setup(); rig(); xrMode = sessionMode; await ensureMp();                                        // rig BEFORE setSession
     renderer.xr.setFoveation(1);
     session.addEventListener("end", ended, { once: true });
     try { await renderer.xr.setSession(session); }
@@ -407,6 +432,7 @@ export function createFieldsVR(api) {
       canvas.addEventListener("wheel", (e) => { if (grabs[2]) { e.preventDefault(); e.stopImmediatePropagation(); grabs[2].dist = Math.max(0.1, grabs[2].dist - e.deltaY * 0.001); } }, { capture: true, passive: false });
     }
     if (!simReady) { applyParams(); simReady = true; }
+    ensureMp();
     setCam(q.get("vrcam"));
     resize(); begin("sim");
     const frames = Math.min(2000, parseInt(q.get("vrframe") || "0", 10) || 0);
@@ -432,6 +458,7 @@ export function createFieldsVR(api) {
       if (grabs[2]) { e.stopImmediatePropagation(); canvas.setPointerCapture?.(e.pointerId); }
       return;
     }
+    if (mp && mp.select(r, raycaster)) { e.stopImmediatePropagation(); return; }
     const h = hitConsoleRay(r) || hitBoardRay(r), w = !h && (B.pick(r.origin, r.dir) || (st.mode === "sandbox" && st.box.tool !== "move" && B.pickStage(r.origin, r.dir)));
     if (h || w) { e.stopImmediatePropagation(); select(2, r); if (grabs[2]) canvas.setPointerCapture?.(e.pointerId); }
   }
@@ -439,6 +466,7 @@ export function createFieldsVR(api) {
     if (mode !== "sim") return;
     const r = mouseRay(e);
     if (grabs[2]) { const dx = (e.clientX - lastMX) * 0.01; lastMX = e.clientX; moveGrab(2, r.origin.clone().addScaledVector(r.dir, grabs[2].dist), r, dx); return; }
+    if (mp && mp.hoverAt(r, raycaster)) return;
     const h = hitConsoleRay(r), it = h && hitTest(items, h.px, h.py), bh = !h && hitBoardRay(r), bit = bh && hitTest(boardItems, bh.px, bh.py);
     setHover(it ? it.id : null, bit ? bit.id : null);
   }
@@ -465,7 +493,7 @@ export function createFieldsVR(api) {
       const info = renderer.info;
       return { textureBytes: gpu.tex, geometryBytes: gpu.geo, gpuBytes: gpu.total, textureCount: gpu.texCount, calls: info.render.calls, triangles: info.render.triangles, geometries: info.memory.geometries, textures: info.memory.textures, owned: B.ownedCount(), fps: stats.fps, fallback: stats.fallback,
         ribbonVertices: B.stats.ribbonVertices, ribbonPoints: B.stats.ribbonPoints, arrows: B.stats.arrows, retraces: B.stats.retraces, lineStep: B.stats.lineStep, handTris: B.stats.handTris, apronClipped: B.stats.apronClipped || [],
-        mode, station: st.mode, console: stats.console, board: stats.board, tab: ui.tab, page: ui.page, hover: ui.hover, consoleVisible: consoleMesh.visible, view: { ...view } };
+        mode, station: st.mode, console: stats.console, board: stats.board, tab: ui.tab, page: ui.page, hover: ui.hover, consoleVisible: consoleMesh.visible, view: { ...view }, mp: mp ? mp.stats() : null };
     },
     rhr: () => rhrInfo(),
     /** Fire a select along a ray given in room coordinates (arrays). opts.hover: hover only; opts.hold: keep the grab. */

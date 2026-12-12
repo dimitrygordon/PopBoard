@@ -29,7 +29,14 @@ if (xrSim) document.body.classList.add("gs-xrsim", "gs-noui");
 const canvas = $("gsCanvas");
 let renderer;
 // antialias (MSAA) is required for the feather's alpha-to-coverage in both the flat view and the XR layer (three.js copies this flag onto XRWebGLLayer).
-try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: q.has("shot") }); }
+// Class Session (multiplayer) only with ?board=, ?teacher=, ?mp=, ?mplocal=1 or ?mplite=1. alpha only then (Class Passthrough clears to
+// alpha 0); solo keeps its opaque context byte for byte.
+const MP_CTX = ["board", "teacher", "mp", "mplocal", "mplite"].some((k) => q.has(k));
+const mpLock = { on: false, reason: "" }, mpRay = new THREE.Raycaster(), mpEvents = { fire: { left: 0, right: 0 }, resets: 0 }; let mpLayer = null, mpBoot = null, gsXrMode = "immersive-vr";
+const MP_HELD = /^(world|cycle|reset|rig|rigreset|hold2|drop2)$/; // shared inputs and hands-on moves a locked student watches instead
+const mpToast = (msg) => { if (!statusEl) return; const n = (mpToast.n = (mpToast.n || 0) + 1); fail(msg); setTimeout(() => { if (mpToast.n === n) statusEl.hidden = true; }, 2400); }; // the reason copy comes from the session runtime
+const mpBlocked = () => { if (!mpLock.on) return false; mpToast(mpLock.reason || "Teacher is demoing"); return true; };
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: MP_CTX, powerPreference: "high-performance", preserveDrawingBuffer: q.has("shot") }); }
 catch (e) { fail(UI.noGL); }
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.02, 6000);
@@ -39,8 +46,9 @@ if (renderer) { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)
 
 // ---------------- actions (one path for the flat bar, keys, 3D picks and the headset) ----------------
 function syncUrl() { url.left = S.worlds.left; url.right = S.worlds.right; const s = serializeState(url); history.replaceState(null, "", location.pathname + (s ? "?" + s : "") + location.hash); }
-function act(id) {
+function act(id, remote = false) {
   if (!id) return false; const [k, a, b] = id.split(":"); let ok = false;
+  if (!remote && MP_HELD.test(k) && mpBlocked()) return false; // Class Session: Demo Lock, Observer or Freeze
   if (k === "world") { ok = setWorld(S, a, b); if (ok) syncUrl(); }
   else if (k === "cycle") { ok = cycleWorld(S, a, Number(b) || 1); if (ok) syncUrl(); }
   else if (k === "reset") { releaseAllHeld(); ok = resetAll(S); }
@@ -50,13 +58,15 @@ function act(id) {
   else if (k === "hold2") { pair.on = !pair.on; if (!pair.on) dropPair(false); ok = true; }
   else if (k === "drop2") { dropPair(true); ok = true; }
   if (ok && (k === "rig" || k === "reset")) view.pressButton(k === "rig" ? "rig:" + a : "reset");
+  if (ok && !remote && k === "rig" && (a === "left" || a === "right")) mpEvents.fire[a]++; // launches travel as event counters, never as sim output
+  if (ok && !remote && k === "reset") mpEvents.resets++;
   drawBar(); return ok;
 }
 window.__gs = { S, act, view, camera, renderer, frames: 0, held: () => ({ ...heldBy }) };
 
 // ---------------- held objects ----------------
 const heldBy = {};   // objId -> hand key ("mouse", "pair", "xr0", "xr1")
-function doGrab(id, hand) { if (!grab(S, id, hand)) return false; heldBy[id] = hand; return true; }
+function doGrab(id, hand) { if (mpBlocked()) return false; if (!grab(S, id, hand)) return false; heldBy[id] = hand; return true; }
 function doRelease(id, v) { if (heldBy[id] == null) return; delete heldBy[id]; release(S, id, v); }
 function releaseAllHeld() { for (const id of Object.keys(heldBy)) doRelease(id, [0, 0, 0]); }
 const pair = { on: false, ids: [] };
@@ -149,6 +159,7 @@ function flickVelocity() {
 }
 canvas.addEventListener("pointerdown", (e) => {
   if (renderer && renderer.xr.isPresenting) return;
+  if (mpLayer && xrSim) { const r = canvas.getBoundingClientRect(); mpRay.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera); if (mpLayer.select({ origin: mpRay.ray.origin.clone(), dir: mpRay.ray.direction.clone() }, mpRay)) return; } // the Class Session strip (mono preview)
   canvas.setPointerCapture(e.pointerId); const hit = pickAt(e);
   if (hit && hit.act) { if (!hit.locked) act(hit.act); drag = { id: e.pointerId, kind: "none" }; return; }
   if (hit && hit.obj) {
@@ -188,7 +199,11 @@ function applyTurn() { if (!baseRef || typeof XRRigidTransform === "undefined") 
 if (vrBtn) vrBtn.addEventListener("click", async () => {
   if (xrSession) { await xrSession.end(); return; }
   try {
-    const session = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "bounded-floor", "hand-tracking"] });
+    // immersive-ar (passthrough) only inside a live Class Session on a capable headset, one immersive-vr retry; solo stays immersive-vr
+    const opts = { optionalFeatures: ["local-floor", "bounded-floor", "hand-tracking"] };
+    let session = null; gsXrMode = "immersive-vr";
+    if (mpBoot && mpBoot.arOk && mpBoot.rt && mpBoot.rt.st.live) { try { session = await navigator.xr.requestSession("immersive-ar", opts); gsXrMode = "immersive-ar"; } catch (e) { console.warn("Gravity Sandbox: immersive-ar refused, using immersive-vr", e); } }
+    if (!session) session = await navigator.xr.requestSession("immersive-vr", opts);
     xrSession = session; releaseAllHeld();
     session.addEventListener("end", () => { xrSession = null; baseRef = null; turn = 0; releaseAllHeld(); vrBtn.querySelector(".lbl").textContent = UI.enterVR; resize(); });
     await renderer.xr.setSession(session); vrBtn.querySelector(".lbl").textContent = UI.inVR; baseRef = renderer.xr.getReferenceSpace();
@@ -217,7 +232,7 @@ function xrRelease(i) {
   doRelease(id, v); pulse(i, 0.25, 15);
 }
 const xin = renderer ? new XRInput(THREE, renderer, scene, {
-  onSelectStart: (i, r) => xrGrab(i, r),
+  onSelectStart: (i, r) => { if (mpLayer && mpLayer.select(r, mpRay)) return; xrGrab(i, r); }, // the Class Session strip sits in front of the room
   onSelectEnd: (i) => xrRelease(i),
   onScrubHours: () => {},
   onTogglePanel: () => act("pause"),   // B or Y: one-press pause (no panel exists in this lab)
@@ -261,6 +276,7 @@ function frame(now) {
   step(S, dt);
   view.update(dt, presenting ? Object.fromEntries(hands.filter((h) => h.obj).map((h) => [h.obj, true])) : {});
   updateLightMask(scene);
+  if (mpLayer) { const g = scene.getObjectByName("vr-mp"), on = presenting || xrSim; if (g) g.visible = on; if (on) mpLayer.frame(dt, presenting ? renderer.xr.getCamera() : camera); } // classmates only in the headset (or ?xrsim=1)
   if (xrSim && !presenting && !xrMono) renderStereo(); else { renderer.render(scene, camera); }
   window.__gs.frames++;
 }
@@ -279,4 +295,36 @@ function renderStereo() {
 if (statusEl) statusEl.hidden = true;
 drawBar(); checkXr(); resize();
 if (renderer) renderer.setAnimationLoop(frame);
+// ---------- Class Session (multiplayer): loads only with ?board=, ?teacher=, ?mp=, ?mplocal=1 or ?mplite=1 ----------
+if (MP_CTX) {
+  let envCache = null, envAt = 0;
+  // Passthrough hides the scenery around the bench: sky half-domes, and inside each world the big backdrop, walls and
+  // distant terrain (any mesh over ENV_MIN_R m in radius: terrain, walls, deck rails). The bench, the rigs, the objects and small props stay in the room.
+  // A mesh joins the set once, while it is visible (hidden colliders never do), and stays in it, so turning passthrough
+  // off restores exactly the meshes it hid.
+  const ENV_MIN_R = 0.45, envSet = new Set(), wp = new THREE.Vector3(), wq = new THREE.Quaternion(), ws = new THREE.Vector3();
+  const inWorld = (o) => { for (let p = o.parent; p && p !== view.root; p = p.parent) if (/^(left|right):/.test(p.name || "")) return true; return false; };
+  const big = (o) => { const g = o.geometry; if (!g) return false; if (!g.boundingSphere) g.computeBoundingSphere(); o.updateWorldMatrix(true, false); o.matrixWorld.decompose(wp, wq, ws); return g.boundingSphere.radius * Math.max(ws.x, ws.y, ws.z) > ENV_MIN_R; };
+  const env = () => {
+    const now = performance.now(); if (envCache && now - envAt < 1000) return envCache;
+    view.root.traverse((o) => { if (o.isMesh && o.visible && !envSet.has(o) && (/sky/i.test(o.name || "") || (inWorld(o) && big(o)))) envSet.add(o); });
+    envCache = [...envSet].filter((o) => o.parent); envAt = now; return envCache;
+  };
+  const anchor = () => ({ x: 0, y: 0.9, z: 0, yaw: 0 });
+  const bridge = {
+    S, mpEvents, anchor, env,
+    act: (id) => act(id, true), syncUrl, refresh: () => drawBar(),
+    lock(on, reason) { mpLock.on = !!on; mpLock.reason = reason || ""; if (on) releaseAllHeld(); drawBar(); },
+    toast: mpToast, sceneStats: () => (mpLayer ? mpLayer.stats() : null),
+    applyPassthrough: () => { if (mpLayer) mpLayer.applyPolicy(); }
+  };
+  import("./gs-mp.js?v=20261212f").then(async ({ startSandboxMp, MP_HUD_POSE, PEER_RING }) => {
+    const { boot } = await startSandboxMp(bridge, { hdr: $("gsTop"), controls: $("gsBar"), stage: document.body });
+    if (!boot || !renderer) return;
+    mpBoot = boot;
+    const { attachLabXr } = await import("../vr-mp/vr-mp-lab.js");
+    mpLayer = await attachLabXr(THREE, { boot, renderer, scene, camera, anchor, environment: env, hudPose: MP_HUD_POSE, peerRing: PEER_RING, isAr: () => gsXrMode === "immersive-ar" && !!xrSession, reducedMotion: () => calm, backdropColor: "#050a1e" });
+    window.__gs.mp = mpLayer;
+  }).catch((e) => console.warn("Gravity Sandbox: Class Session unavailable", e));
+}
 export { S };

@@ -24,6 +24,8 @@ button:focus-visible, canvas:focus-visible, input:focus-visible { outline: 3px s
 .banner { position: fixed; z-index: 5; left: 50%; transform: translateX(-50%); top: calc(max(8px, env(safe-area-inset-top)) + 54px); margin: 0;
   max-width: min(640px, calc(100% - 24px)); padding: 8px 14px; border-radius: calc(var(--r-12, 12px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; background: var(--mf-chip); border: 1px solid var(--mf-border); font-weight: 650; text-align: center; }
 .banner:empty { display: none; }
+/* wide screens: centred in the open view left of the 330 px control panel, never sliding under it or over the reservoir label */
+@media (min-width: 761px) { .banner { left: calc(50% - 90px); max-width: min(600px, calc(100% - 420px)); } }
 .banner.good { border-color: #2e8b57; }
 .banner.nudge { border-color: #d49b00; background: #fff3c4; }
 .banner.miss { border-color: var(--mf-warm); }

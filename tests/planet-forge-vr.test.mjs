@@ -233,7 +233,8 @@ test("name chips and the on-screen keyboard set the world name through setStyle"
 test("Quest conventions in pf-vr.js and the gated Enter VR button", () => {
   const vr = src("pf-vr.js"), ui = src("pf-ui.js"), html = readFileSync(join(PUB, "study-planet-forge.html"), "utf8");
   const enter = vr.slice(vr.indexOf("async function enterVR"), vr.indexOf("// ---------- ?xrsim=1"));
-  assert.match(enter, /^async function enterVR\(\) \{[\s\S]*?const session = await navigator\.xr\.requestSession\("immersive-vr"/, "requestSession is the first await");
+  assert.match(enter.slice(enter.indexOf("await ")), /^await navigator\.xr\.requestSession\("immersive-(ar|vr)"/, "requestSession is the first await");
+  assert.match(enter, /requestSession\("immersive-vr"/, "solo path stays immersive-vr");
   assert.ok(enter.indexOf("rig()") < enter.indexOf("setSession"), "controller rig before setSession");
   assert.ok(enter.indexOf("setFoveation(1)") > 0 && enter.indexOf("setFoveation(1)") < enter.indexOf("setSession"));
   assert.match(vr, /setAnimationLoop\(frameLoop\)/);
@@ -244,7 +245,7 @@ test("Quest conventions in pf-vr.js and the gated Enter VR button", () => {
   assert.match(ui, /isSessionSupported\("immersive-vr"\)/);
   assert.match(ui, /vrBtn\.hidden = !\(xrOk \|\| xrSim\)/);
   assert.match(html, /<button id="vrBtn"[^>]* hidden/);
-  assert.match(html, /pf-ui\.js\?v=20261212c/);
+  assert.match(html, /pf-ui\.js\?v=20261212g/);
   assert.match(html, /planet-forge\.css\?v=20261212a/);
   // one copy of the shared modules: every import of an unchanged module uses the same version string
   const all = ["pf-ui.js", "pf-vr.js", "pf-voxel.js", "pf-vrpanel.js", "pf-render.js", "pf-sample.js"].map(src).join("\n");
