@@ -239,13 +239,14 @@ test("board: pages carry every readout row and the caption; rows fit the board",
 test("VR files: vendored three only, no em-dashes, no console.log, versioned imports agree", () => {
   const dir = new URL("../public/seasons/vr/", import.meta.url);
   const files = readdirSync(dir).filter((f) => f.endsWith(".js"));
+  const ver = pub("seasons-ui.js").match(/sv-core\.js\?v=(\w+)/)[1]; // the desktop's string is the one every VR import must share
   for (const f of files) {
     const src = readFileSync(new URL(f, dir), "utf8");
     assert.ok(!src.includes("\u2014"), f + " em-dash"); assert.ok(!/console\.log/.test(src), f + " console.log");
     assert.ok(!/cdn\.|jsdelivr|unpkg|threejs\.org/.test(src), f + " no CDN");
-    for (const m of src.matchAll(/from "(\.[^"]*sv-core\.js[^"]*)"/g)) assert.match(m[1], /\?v=20261212a$/, f + " one sv-core instance");
+    for (const m of src.matchAll(/from "(\.[^"]*sv-core\.js[^"]*)"/g)) assert.ok(m[1].endsWith("?v=" + ver), f + " one sv-core instance");
   }
-  assert.match(pub("seasons-ui.js"), /sv-core\.js\?v=20261212a/);
+  assert.ok(pub("seasons-ui.js").includes("sv-vr.js?v=" + ver), "sv-vr import shares the cache string");
   assert.match(pub("seasons/vr/sv-vr.js"), /vendor\/three\/three\.module\.min\.js/);
   const html = pub("study-seasons-eclipses.html");
   assert.match(html, /<button id="vrBtn"[^>]*hidden>Enter VR<\/button>/);
