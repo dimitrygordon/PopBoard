@@ -18,7 +18,7 @@
     document.documentElement.setAttribute("data-theme", t);
   })();
 </script>
-<link rel="stylesheet" href="em-fields/emfields-theme.css">
+<link rel="stylesheet" href="em-fields/emfields-theme.css?v=20261212a">
 <link rel="stylesheet" href="astro-study.css?v=20261021k">
 <script src="astro-study.js?v=20261129a"></script>
 <link rel="stylesheet" href="/shared/corners/corners.css?v=20261124a">
@@ -49,6 +49,7 @@
     <span class="back-label">Back</span>
   </button>
   <p class="title">E&amp;M Field Sandbox</p>
+  <button id="vrBtn" class="vr-btn" type="button" hidden aria-pressed="false">Enter VR</button>
   <button id="themeBtn" class="theme-btn" type="button" aria-pressed="false" aria-label="Dark mode">
     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
     <span id="themeLabel">Dark</span>
@@ -213,6 +214,6 @@
   <button type="button" class="tool" data-show="sandbox" aria-pressed="false">Sandbox</button>
 </nav>
 
-<script type="module" src="em-fields/emfields-ui.js"></script>
+<script type="module" src="em-fields/emfields-ui.js?v=20261212a"></script>
 </body>
 </html>

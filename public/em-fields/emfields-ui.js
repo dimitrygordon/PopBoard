@@ -7,11 +7,10 @@ import {
   drawBLines, drawCompasses, drawTestCharge, drawParticle, drawUniformB, drawScaleBar, drawSelector
 } from "./emfields-render.js";
 import {
-  NC, K, PARTICLES, PARTICLE_IDS, eField, eFieldFrom, potential, bField, bFieldFrom, wireForcePerLength,
-  cyclotronRadius, cyclotronPeriod, cyclotronFrequency, selectorSpeed, kineticEnergyEV, advance, selectorPath,
-  SELECTOR, CHARGE_R, VIEW, VIEW_H, PRESETS, WIRE_PRESETS, clonePreset, MODES, parseQuery, fromSlider, toSlider,
-  fmt, fmtSpeed, fmtLength, angleDeg, sci, EQUIPOTENTIAL_STEP_V, lorentz
+  PARTICLES, PARTICLE_IDS, eField, eFieldFrom, bField, selectorPath, SELECTOR, CHARGE_R, VIEW, VIEW_H, MODES, parseQuery, fmt, fromSlider, toSlider
 } from "./emfields-physics.js";
+// State, presets, limits, sliders, motion and readout text live in vr/ev-core.js, shared with the VR bench.
+import { createCore, readouts, NOTES, HINTS, SEL_SLOWMO, decodeShare } from "./vr/ev-core.js?v=20261212a";
 
 const $ = (id) => document.getElementById(id);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -23,26 +22,11 @@ const q = parseQuery(location.search);
 const img = loadImages(["charge-positive", "charge-negative", "test-charge", "electron", "compass-housing", "compass-needle",
   "compass-needle-north-mask", "wire-segment-copper"], () => { dirty = true; });
 
-const st = {
-  mode: q.mode,
-  charges: clonePreset(PRESETS[PRESETS[q.preset] ? q.preset : "dipole"]),
-  test: { x: 0, y: 0.05, q: 1 * NC },
-  sel: null,
-  wires: clonePreset(WIRE_PRESETS[WIRE_PRESETS[q.preset] ? q.preset : "parallel"]),
-  selWire: null,
-  probe: { x: 0, y: 0.06 },
-  show: { lines: true, vectors: false, parts: true, blines: true, compass: true, equip: false, potLines: false },
-  cyc: { part: q.particle && q.particle !== "electron" ? q.particle : "proton", B: 0.05, v: 3e5, dir: -1, running: !reducedMotion, t: 0 },
-  selr: { part: q.particle && q.particle !== "electron" ? q.particle : "proton", E: 2e4, B: 0.1, v: 1.5e5, t0: 0, path: null },
-  box: {
-    tool: "move", charges: [{ x: -0.08, y: 0.04, q: 2 * NC }, { x: 0.06, y: -0.03, q: -2 * NC }], wires: [{ x: 0.1, y: 0.07, I: 10 }],
-    Eon: false, Edir: 270, E: 1e4, Bon: true, Bdir: -1, B: 0.02, part: q.particle || "proton", v: 2e5, vdir: 0,
-    slowmo: 2e-7, launch: { x: -0.14, y: -0.06 }, p: null, trail: [], running: false, status: ""
-  }
-};
-st.sel = st.charges[0];
-st.selWire = st.wires[0];
-let boxSel = st.box.charges[0], boxSelWire = st.box.wires[0];
+const core = createCore({ query: q, reduced: reducedMotion });
+const st = core.st;
+// A headset session leaves its state in the hash (#ev=...), so the screen version continues where VR stopped.
+{ const shared = decodeShare(location.hash); if (shared) core.applyShare(shared); }
+let vrActive = false;
 let dirty = true;
 
 // ---------- theme ----------
@@ -70,9 +54,7 @@ for (const host of $$("[data-particles]")) {
     const b = document.createElement("button");
     b.type = "button"; b.dataset.part = id; b.textContent = PARTICLES[id].name; b.setAttribute("aria-pressed", "false");
     b.addEventListener("click", () => {
-      if (which === "cyc") { st.cyc.part = id; restartCyc(); }
-      else if (which === "sel") { st.selr.part = id; fireSel(); }
-      else { st.box.part = id; resetBox(); }
+      core.setParticle(which, id);
       sync();
     });
     host.appendChild(b);
@@ -81,139 +63,30 @@ for (const host of $$("[data-particles]")) {
 
 // ---------- scene helpers ----------
 const panel = () => $$(`[data-panel="${st.mode}"]`)[0];
-const sceneCharges = () => (st.mode === "sandbox" ? st.box.charges : st.charges);
-const sceneWires = () => (st.mode === "sandbox" ? st.box.wires : st.wires);
-const selCharge = () => (st.mode === "sandbox" ? boxSel : st.sel);
-const selWire = () => (st.mode === "sandbox" ? boxSelWire : st.selWire);
-function setSelCharge(c) { if (st.mode === "sandbox") boxSel = c; else st.sel = c; }
-function setSelWire(w) { if (st.mode === "sandbox") boxSelWire = w; else st.selWire = w; }
+const selCharge = () => core.selCharge();
 
-function freeSpot(list) {
-  for (const [x, y] of [[0, 0], [0.08, 0.06], [-0.08, 0.06], [0.08, -0.06], [-0.08, -0.06], [0, 0.08], [0, -0.08], [0.13, 0], [-0.13, 0]]) {
-    if (!list.some((o) => Math.hypot(o.x - x, o.y - y) < 0.03)) return { x, y };
-  }
-  return { x: (Math.random() - 0.5) * 0.2, y: (Math.random() - 0.5) * 0.14 };
-}
-
-for (const b of $$("[data-preset]")) b.addEventListener("click", () => { st.charges = clonePreset(PRESETS[b.dataset.preset]); st.sel = st.charges[0]; sync(); });
-for (const b of $$("[data-wpreset]")) b.addEventListener("click", () => { st.wires = clonePreset(WIRE_PRESETS[b.dataset.wpreset]); st.selWire = st.wires[0]; sync(); });
-for (const b of $$("[data-add]")) b.addEventListener("click", () => {
-  const list = sceneCharges(); if (list.length >= 8) return;
-  const c = { ...freeSpot(list), q: Number(b.dataset.add) * 2 * NC }; list.push(c); setSelCharge(c); sync();
-});
-for (const b of $$("[data-flip]")) b.addEventListener("click", () => { const c = selCharge(); if (c) c.q = -c.q; sync(); });
-for (const b of $$("[data-remove]")) b.addEventListener("click", () => {
-  const list = sceneCharges(), c = selCharge(); if (!c) return;
-  list.splice(list.indexOf(c), 1); setSelCharge(list[0] || null); sync();
-});
-for (const b of $$("[data-addwire]")) b.addEventListener("click", () => {
-  const list = sceneWires(); if (list.length >= 6) return;
-  const w = { ...freeSpot(list), I: Number(b.dataset.addwire) * 10 }; list.push(w); setSelWire(w); sync();
-});
-for (const b of $$("[data-flipwire]")) b.addEventListener("click", () => { const w = selWire(); if (w) w.I = -w.I; sync(); });
-for (const b of $$("[data-removewire]")) b.addEventListener("click", () => {
-  const list = sceneWires(), w = selWire(); if (!w) return;
-  list.splice(list.indexOf(w), 1); setSelWire(list[0] || null); sync();
-});
-for (const b of $$("[data-toggle]")) b.addEventListener("click", () => {
-  const k = b.dataset.toggle;
-  if (k === "boxEOn") { st.box.Eon = !st.box.Eon; resetBox(); }
-  else if (k === "boxBOn") { st.box.Bon = !st.box.Bon; resetBox(); }
-  else if (k === "lines" && st.mode === "potential") st.show.potLines = !st.show.potLines;
-  else st.show[k] = !st.show[k];
-  sync();
-});
-for (const b of $$("[data-bdir]")) b.addEventListener("click", () => { st.cyc.dir = Number(b.dataset.bdir); restartCyc(); sync(); });
-for (const b of $$("[data-edir]")) b.addEventListener("click", () => { st.box.Edir = Number(b.dataset.edir); st.box.Eon = true; resetBox(); sync(); });
-for (const b of $$("[data-boxbdir]")) b.addEventListener("click", () => { st.box.Bdir = Number(b.dataset.boxbdir); st.box.Bon = true; resetBox(); sync(); });
-for (const b of $$("[data-vdir]")) b.addEventListener("click", () => { st.box.vdir = Number(b.dataset.vdir); resetBox(); sync(); });
-for (const b of $$("[data-tool]")) b.addEventListener("click", () => { st.box.tool = b.dataset.tool; sync(); });
-for (const b of $$("[data-run]")) b.addEventListener("click", () => {
-  if (st.mode === "cyclotron") st.cyc.running = !st.cyc.running;
-  else if (st.mode === "sandbox") {
-    if (!st.box.p || st.box.status) resetBox();
-    st.box.running = !st.box.running;
-  }
-  sync();
-});
-for (const b of $$("[data-reset]")) b.addEventListener("click", () => {
-  if (st.mode === "cyclotron") restartCyc(); else if (st.mode === "selector") fireSel(); else resetBox();
-  sync();
-});
-for (const b of $$("[data-clear]")) b.addEventListener("click", () => {
-  st.box.charges = []; st.box.wires = []; boxSel = boxSelWire = null; st.box.Eon = false; st.box.Bon = false; resetBox(); sync();
-});
-for (const b of $$("[data-match]")) b.addEventListener("click", () => {
-  const v = selectorSpeed(st.selr.E, st.selr.B);
-  st.selr.v = Math.min(fromSlider("selV", 200), Math.max(fromSlider("selV", 0), v));
-  fireSel(); sync();
-});
+for (const b of $$("[data-preset]")) b.addEventListener("click", () => { core.applyPreset(b.dataset.preset); sync(); });
+for (const b of $$("[data-wpreset]")) b.addEventListener("click", () => { core.applyWirePreset(b.dataset.wpreset); sync(); });
+for (const b of $$("[data-add]")) b.addEventListener("click", () => { if (core.addCharge(b.dataset.add)) sync(); });
+for (const b of $$("[data-flip]")) b.addEventListener("click", () => { core.flipCharge(); sync(); });
+for (const b of $$("[data-remove]")) b.addEventListener("click", () => { if (!core.selCharge()) return; core.removeCharge(); sync(); });
+for (const b of $$("[data-addwire]")) b.addEventListener("click", () => { if (core.addWire(b.dataset.addwire)) sync(); });
+for (const b of $$("[data-flipwire]")) b.addEventListener("click", () => { core.flipWire(); sync(); });
+for (const b of $$("[data-removewire]")) b.addEventListener("click", () => { if (!core.selWire()) return; core.removeWire(); sync(); });
+for (const b of $$("[data-toggle]")) b.addEventListener("click", () => { core.toggle(b.dataset.toggle); sync(); });
+for (const b of $$("[data-bdir]")) b.addEventListener("click", () => { core.setCycDir(b.dataset.bdir); sync(); });
+for (const b of $$("[data-edir]")) b.addEventListener("click", () => { core.setEdir(b.dataset.edir); sync(); });
+for (const b of $$("[data-boxbdir]")) b.addEventListener("click", () => { core.setBoxBdir(b.dataset.boxbdir); sync(); });
+for (const b of $$("[data-vdir]")) b.addEventListener("click", () => { core.setVdir(b.dataset.vdir); sync(); });
+for (const b of $$("[data-tool]")) b.addEventListener("click", () => { core.setTool(b.dataset.tool); sync(); });
+for (const b of $$("[data-run]")) b.addEventListener("click", () => { core.run(); sync(); });
+for (const b of $$("[data-reset]")) b.addEventListener("click", () => { core.reset(); sync(); });
+for (const b of $$("[data-clear]")) b.addEventListener("click", () => { core.clearAll(); sync(); });
+for (const b of $$("[data-match]")) b.addEventListener("click", () => { core.matchSel(); sync(); });
 
 // ---------- sliders (all log, 200 steps) ----------
-const sliderGet = {
-  charge: () => Math.abs(selCharge()?.q || 2 * NC), testCharge: () => st.test.q, current: () => Math.abs(selWire()?.I || 10),
-  cycB: () => st.cyc.B, cycV: () => st.cyc.v, selE: () => st.selr.E, selB: () => st.selr.B, selV: () => st.selr.v,
-  boxE: () => st.box.E, boxB: () => st.box.B, boxV: () => st.box.v, slowmo: () => st.box.slowmo
-};
-const sliderSet = {
-  charge: (v) => { const c = selCharge(); if (c) c.q = Math.sign(c.q) * v; },
-  testCharge: (v) => { st.test.q = v; },
-  current: (v) => { const w = selWire(); if (w) w.I = Math.sign(w.I) * v; },
-  cycB: (v) => { st.cyc.B = v; restartCyc(); }, cycV: (v) => { st.cyc.v = v; restartCyc(); },
-  selE: (v) => { st.selr.E = v; fireSel(); }, selB: (v) => { st.selr.B = v; fireSel(); }, selV: (v) => { st.selr.v = v; fireSel(); },
-  boxE: (v) => { st.box.E = v; st.box.Eon = true; resetBox(); }, boxB: (v) => { st.box.B = v; st.box.Bon = true; resetBox(); },
-  boxV: (v) => { st.box.v = v; resetBox(); }, slowmo: (v) => { st.box.slowmo = v; }
-};
-const sliderFmt = {
-  charge: (v) => fmt(v, "C"), testCharge: (v) => fmt(v, "C"), current: (v) => fmt(v, "A"),
-  cycB: (v) => fmt(v, "T"), cycV: fmtSpeed, selE: (v) => fmt(v, "V/m"), selB: (v) => fmt(v, "T"), selV: fmtSpeed,
-  boxE: (v) => fmt(v, "V/m"), boxB: (v) => fmt(v, "T"), boxV: fmtSpeed,
-  slowmo: (v) => `1 s on screen = ${fmt(v, "s")}`
-};
 for (const el of $$("[data-slider]")) {
-  el.addEventListener("input", () => { sliderSet[el.dataset.slider](fromSlider(el.dataset.slider, Number(el.value))); sync(); });
-}
-
-// ---------- motion ----------
-function restartCyc() { st.cyc.t = 0; st.cyc.trail = []; }
-function cycState() {
-  const P = PARTICLES[st.cyc.part], c = st.cyc;
-  const r = cyclotronRadius(P.m, P.q, c.v, c.B);
-  // start below (B into page) or above (B out of page) the center so the circle sits at the origin
-  const sgn = Math.sign(P.q) * (c.dir < 0 ? 1 : -1);  // +1 means counterclockwise
-  const w = sgn * 2 * Math.PI / cyclotronPeriod(P.m, P.q, c.B);
-  const a = -Math.PI / 2 * sgn + w * c.t;
-  return { P, r, x: r * Math.cos(a), y: r * Math.sin(a), vx: -r * w * Math.sin(a), vy: r * w * Math.cos(a) };
-}
-const CYC_SLOWMO = 1e-6;   // 1 s on screen = 1 microsecond
-const SEL_SLOWMO = 1e-5;   // 1 s on screen = 10 microseconds
-function fireSel() { const s = st.selr; s.path = selectorPath(PARTICLES[s.part], s.v, s.E, s.B); s.t0 = performance.now(); }
-function boxFields() {
-  const b = st.box, rad = b.Edir * Math.PI / 180;
-  const Eu = b.Eon ? { x: b.E * Math.cos(rad), y: b.E * Math.sin(rad) } : { x: 0, y: 0 };
-  const Bz = b.Bon ? b.Bdir * b.B : 0;
-  return (x, y) => { const e = eField(b.charges, x, y); return { Ex: e.x + Eu.x, Ey: e.y + Eu.y, Bz }; };
-}
-function resetBox() {
-  const b = st.box, rad = b.vdir * Math.PI / 180;
-  b.p = { x: b.launch.x, y: b.launch.y, vx: b.v * Math.cos(rad), vy: b.v * Math.sin(rad) };
-  b.trail = [{ x: b.p.x, y: b.p.y }]; b.running = false; b.status = "";
-}
-function stepBox(dtReal) {
-  const b = st.box, P = PARTICLES[b.part];
-  const near = (x, y) => Math.min(Infinity, ...b.charges.map((c) => Math.hypot(x - c.x, y - c.y)));
-  const res = advance(b.p, P, dtReal * b.slowmo, boxFields(), { near, maxSteps: 6000 });
-  b.p = res.p;
-  b.trail.push({ x: b.p.x, y: b.p.y });
-  if (b.trail.length > 4000) b.trail.splice(0, b.trail.length - 4000);
-  if (near(b.p.x, b.p.y) < CHARGE_R) { b.status = "The particle reached a charge."; b.running = false; }
-  else if (Math.abs(b.p.x) > VIEW || Math.abs(b.p.y) > VIEW) { b.status = "The particle left the view."; b.running = false; }
-}
-// Reduced motion: compute the whole run at once and draw it as a still path.
-function precomputeBox() {
-  resetBox();
-  for (let i = 0; i < 600 && !st.box.status; i++) stepBox(1 / 30);
-  st.box.running = false;
+  el.addEventListener("input", () => { core.sliderSet[el.dataset.slider](fromSlider(el.dataset.slider, Number(el.value))); sync(); });
 }
 
 // ---------- pointer ----------
@@ -238,29 +111,19 @@ function pick(px, py) {
     const b = st.box;
     const c = [...b.charges].reverse().find((c) => hit(c, Math.max(26, CHARGE_R * V.s)));
     const w = [...b.wires].reverse().find((w) => hit(w));
-    if (b.tool === "erase") {
-      if (c) { b.charges.splice(b.charges.indexOf(c), 1); if (boxSel === c) boxSel = b.charges[0] || null; }
-      else if (w) { b.wires.splice(b.wires.indexOf(w), 1); if (boxSelWire === w) boxSelWire = b.wires[0] || null; }
-      return null;
-    }
+    if (b.tool === "erase") { core.eraseAt(c, w); return null; }
     if (b.tool === "move") {
       if (hit(b.launch)) return { o: b.launch, launch: true };
-      if (c) { boxSel = c; return { o: c }; }
-      if (w) { boxSelWire = w; return { o: w }; }
+      if (c) { core.boxSel = c; return { o: c }; }
+      if (w) { core.boxSelWire = w; return { o: w }; }
       return null;
     }
-    const x = V.fromX(px), y = V.fromY(py);
-    if (b.tool === "launch") { b.launch.x = x; b.launch.y = y; resetBox(); return { o: b.launch, launch: true }; }
-    if ((b.tool === "plus" || b.tool === "minus") && b.charges.length < 8) {
-      const n = { x, y, q: (b.tool === "plus" ? 1 : -1) * 2 * NC }; b.charges.push(n); boxSel = n; resetBox(); return { o: n };
-    }
-    if ((b.tool === "out" || b.tool === "in") && b.wires.length < 6) {
-      const n = { x, y, I: (b.tool === "out" ? 1 : -1) * 10 }; b.wires.push(n); boxSelWire = n; return { o: n };
-    }
+    return core.placeAt(b.tool, V.fromX(px), V.fromY(py));
   }
   return null;
 }
 canvas.addEventListener("pointerdown", (e) => {
+  if (vrActive) return;
   const r = canvas.getBoundingClientRect();
   drag = pick(e.clientX - r.left, e.clientY - r.top);
   if (drag) canvas.setPointerCapture(e.pointerId);
@@ -272,7 +135,7 @@ canvas.addEventListener("pointermove", (e) => {
   const b = V.bounds, m = 0.01;
   drag.o.x = Math.min(b.x1 - m, Math.max(b.x0 + m, V.fromX(e.clientX - r.left)));
   drag.o.y = Math.min(b.y1 - m, Math.max(b.y0 + m, V.fromY(e.clientY - r.top)));
-  if (st.mode === "sandbox" && !st.box.running) resetBox();
+  if (st.mode === "sandbox" && !st.box.running) core.resetBox();
   sync();
 });
 const endDrag = () => { drag = null; };
@@ -285,101 +148,17 @@ canvas.addEventListener("keydown", (e) => {
   if (st.mode === "cyclotron" || st.mode === "selector") return;
   e.preventDefault();
   o.x += d[0] * 0.005; o.y += d[1] * 0.005;
-  if (st.mode === "sandbox") resetBox();
+  if (st.mode === "sandbox") core.resetBox();
   sync();
 });
 
-// ---------- readouts ----------
-const qLabel = (c) => `${c.q > 0 ? "+" : "\u2212"}${+(Math.abs(c.q) / NC).toPrecision(2)} nC`;
-function readField() {
-  const t = st.test, lines = [];
-  for (const c of st.charges.slice(0, 5)) {
-    const e = eFieldFrom(c, t.x, t.y);
-    lines.push(`E from ${qLabel(c)}: ${fmt(Math.hypot(e.x, e.y), "N/C")} at ${angleDeg(e.x, e.y)}\u00b0`);
-  }
-  if (st.charges.length > 5) lines.push(`(+${st.charges.length - 5} more charges)`);
-  const E = eField(st.charges, t.x, t.y), m = Math.hypot(E.x, E.y);
-  lines.push(`Net E (sum of vectors): ${fmt(m, "N/C")} at ${angleDeg(E.x, E.y)}\u00b0`);
-  lines.push(`F = q\u2080E = ${fmt(t.q * m, "N")} at ${angleDeg(E.x, E.y)}\u00b0`);
-  return lines.join("\n");
-}
-function readPotential() {
-  const t = st.test, V = potential(st.charges, t.x, t.y);
-  return [
-    `V at test charge: ${fmt(V, "V")}`,
-    `U = q\u2080V = ${fmt(t.q * V, "J")}`,
-    `Drawn lines: every ${EQUIPOTENTIAL_STEP_V} V`
-  ].join("\n");
-}
-function readMagnetic() {
-  const p = st.probe, lines = [];
-  for (const w of st.wires) {
-    const b = bFieldFrom(w, p.x, p.y);
-    lines.push(`B from ${+Math.abs(w.I).toPrecision(2)} A ${w.I > 0 ? "out" : "in"}: ${fmt(Math.hypot(b.x, b.y), "T")}`);
-  }
-  const B = bField(st.wires, p.x, p.y);
-  lines.push(`Net B at probe: ${fmt(Math.hypot(B.x, B.y), "T")} at ${angleDeg(B.x, B.y)}\u00b0`);
-  if (st.wires.length === 2) {
-    const [a, b] = st.wires, d = Math.hypot(a.x - b.x, a.y - b.y);
-    const f = wireForcePerLength(a.I, b.I, d);
-    lines.push(`Wires ${fmtLength(d)} apart: ${fmt(f.perMeter, "N")} per meter, ${f.attract ? "attract" : "repel"}`);
-  }
-  return lines.join("\n");
-}
-function readCyc() {
-  const P = PARTICLES[st.cyc.part], c = st.cyc;
-  const T0 = cyclotronPeriod(P.m, P.q, c.B);
-  return [
-    `r = mv/(|q|B) = ${fmtLength(cyclotronRadius(P.m, P.q, c.v, c.B))}`,
-    `T = 2\u03c0m/(|q|B) = ${fmt(T0, "s")}`,
-    `f = 1/T = ${fmt(cyclotronFrequency(P.m, P.q, c.B), "Hz")}`,
-    `Kinetic energy: ${fmt(kineticEnergyEV(P.m, c.v), "eV")} (stays constant)`,
-    `Slow motion: 1 s on screen = ${fmt(CYC_SLOWMO, "s")}`
-  ].join("\n");
-}
-function readSel() {
-  const P = PARTICLES[st.selr.part], s = st.selr, path = s.path;
-  const fe = Math.abs(P.q) * s.E, fb = Math.abs(P.q) * s.v * s.B;
-  return [
-    `Electric force |q|E = ${fmt(fe, "N")}`,
-    `Magnetic force |q|vB = ${fmt(fb, "N")}`,
-    `Balanced speed v = E/B = ${fmtSpeed(selectorSpeed(s.E, s.B))}`,
-    path ? (path.passes ? "Result: passes through the slit" : path.hit ? "Result: hits a plate" : "Result: misses the slit") : "",
-    `Slow motion: 1 s on screen = ${fmt(SEL_SLOWMO, "s")}`
-  ].join("\n");
-}
-function readBox() {
-  const b = st.box, P = PARTICLES[b.part], p = b.p;
-  if (!p) return "";
-  const f = boxFields()(p.x, p.y), v = Math.hypot(p.vx, p.vy);
-  const F = lorentz(P.q, p.vx, p.vy, f.Ex, f.Ey, f.Bz);
-  const out = [
-    `${P.name}: speed ${fmtSpeed(v)}`,
-    `Kinetic energy: ${fmt(kineticEnergyEV(P.m, v), "eV")}`,
-    `Net force: ${fmt(Math.hypot(F.x, F.y), "N")}`
-  ];
-  if (b.Bon) out.push(`Circle radius in uniform B (no E): ${fmtLength(cyclotronRadius(P.m, P.q, v, b.B))}`);
-  if (b.status) out.push(b.status);
-  return out.join("\n");
-}
-const NOTES = {
-  field: "Drag the charges or the test charge. Each charge makes its own field E = kq/r\u00b2, pointing away from + and toward \u2212. The net field is the vector sum (superposition). Dashed arrows: each charge's part; solid arrow: the net field. Field lines start on + charges and end on - charges, or run off to far away. Where they crowd together the field is stronger. Arrow length is not to scale. Longer means stronger, but not in proportion.",
-  potential: "Potential adds as plain numbers, V = \u03a3 kq/r, with no directions. Red lines are positive potential, blue lines negative. The field points from high to low potential and crosses every equipotential at a right angle. Moving a charge along an equipotential takes no work.",
-  magnetic: "Each long straight wire runs into or out of the page. Its field circles the wire (right-hand rule: thumb along the current, fingers curl along B) with B = \u03bc\u2080I/(2\u03c0r). Compass needles line up with the net field; their red end points along B. These compasses feel only the wires; Earth's own field (roughly 25 to 65 \u00b5T) is left out. Parallel currents attract; opposite currents repel. Arrow length is not to scale. Longer means stronger, but not in proportion.",
-  cyclotron: "A magnetic force is always at right angles to the motion, so it bends the path into a circle but never changes the speed. Faster particles make bigger circles, but the time for one lap does not depend on speed. That is the idea behind the cyclotron.",
-  selector: "Between the plates, the electric force pushes one way and the magnetic force the other. They cancel only when v = E/B, so only particles at that speed go straight through the slit. The answer does not depend on the particle's charge or mass.",
-  sandbox: "Free play. Pick a tool and tap the field to place charges or wires, set uniform fields, then Run. Wire fields lie in the page, so for a particle moving in the page they push straight into or out of the page; this flat view follows motion in the page only, so wires do not steer the particle here. Only the uniform B (into or out of the page) bends it."
-};
-
 // ---------- sync ----------
-function setMode(m) {
-  st.mode = m;
-  for (const s of $$("[data-panel]")) s.hidden = s.dataset.panel !== m;
-  for (const b of $$(".toolbar .tool")) b.setAttribute("aria-pressed", String(b.dataset.show === m));
-  if (m === "selector") fireSel();
-  if (m === "sandbox" && !st.box.p) { resetBox(); if (reducedMotion) precomputeBox(); }
+function showPanels() {
+  for (const s of $$("[data-panel]")) s.hidden = s.dataset.panel !== st.mode;
+  for (const b of $$(".toolbar .tool")) b.setAttribute("aria-pressed", String(b.dataset.show === st.mode));
   sync();
 }
+function setMode(m) { core.setMode(m); showPanels(); }
 for (const b of $$(".toolbar .tool")) b.addEventListener("click", () => setMode(b.dataset.show));
 
 function writeUrl() {
@@ -390,14 +169,13 @@ function writeUrl() {
 function sync() {
   const P = panel(); if (!P) return;
   for (const el of $$("[data-slider]", P)) {
-    const k = el.dataset.slider, v = sliderGet[k]();
+    const k = el.dataset.slider, v = core.sliderGet[k]();
     el.value = String(toSlider(k, v));
-    const out = $$(`[data-out="${k}"]`, P)[0]; if (out) out.textContent = sliderFmt[k](v);
-    el.disabled = (k === "charge" && !selCharge()) || (k === "current" && !selWire());
+    const out = $$(`[data-out="${k}"]`, P)[0]; if (out) out.textContent = core.sliderFmt[k](v);
+    el.disabled = core.sliderDisabled(k);
   }
   for (const b of $$("[data-toggle]", P)) {
-    const k = b.dataset.toggle;
-    const on = k === "boxEOn" ? st.box.Eon : k === "boxBOn" ? st.box.Bon : k === "lines" && st.mode === "potential" ? st.show.potLines : st.show[k];
+    const on = core.toggleOn(b.dataset.toggle);
     b.setAttribute("aria-pressed", String(!!on));
   }
   for (const b of $$("[data-tool]", P)) b.setAttribute("aria-pressed", String(b.dataset.tool === st.box.tool));
@@ -408,16 +186,11 @@ function sync() {
   const partOf = { cyclotron: st.cyc.part, selector: st.selr.part, sandbox: st.box.part }[st.mode];
   for (const b of $$("[data-part]", P)) b.setAttribute("aria-pressed", String(b.dataset.part === partOf));
   for (const b of $$("[data-flip], [data-remove]", P)) b.disabled = !selCharge();
-  for (const b of $$("[data-flipwire], [data-removewire]", P)) b.disabled = !selWire();
+  for (const b of $$("[data-flipwire], [data-removewire]", P)) b.disabled = !core.selWire();
   for (const b of $$("[data-run]", P)) b.textContent = st.mode === "cyclotron" ? (st.cyc.running ? "Pause" : "Play") : (st.box.running ? "Pause" : "Run");
-  const read = { field: readField, potential: readPotential, magnetic: readMagnetic, cyclotron: readCyc, selector: readSel, sandbox: readBox }[st.mode];
-  $$("[data-read]", P)[0].textContent = read();
+  $$("[data-read]", P)[0].textContent = readouts(st);
   $$("[data-note]", P)[0].textContent = NOTES[st.mode];
-  $("canvasHint").textContent = {
-    field: "Drag a charge or the test charge (dashed ring).", potential: "Drag a charge or the test charge (dashed ring).",
-    magnetic: "Drag a wire or the probe (dashed ring).", cyclotron: "", selector: "Top plate +, bottom plate \u2212. B points into the page.",
-    sandbox: st.box.tool === "move" ? "Drag charges, wires or the launch point (dashed ring)." : "Tap the field to use the selected tool."
-  }[st.mode];
+  $("canvasHint").textContent = st.mode === "sandbox" ? (st.box.tool === "move" ? HINTS.sandboxMove : HINTS.sandboxTool) : HINTS[st.mode];
   writeUrl();
   dirty = true;
 }
@@ -454,7 +227,7 @@ function draw(now) {
     drawScaleBar(ctx, V, T, 0.05, "5 cm");
   } else if (st.mode === "cyclotron") {
     drawUniformB(ctx, V, T, st.cyc.dir);
-    const c = cycState();
+    const c = core.cycState();
     ctx.strokeStyle = T.path; ctx.globalAlpha = 0.35; ctx.lineWidth = 1.5; ctx.setLineDash([5, 5]);
     ctx.beginPath(); ctx.arc(V.toX(0), V.toY(0), c.r * V.s, 0, 7); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
     drawParticle(ctx, V, T, img, c, null, c.P);
@@ -479,9 +252,9 @@ function draw(now) {
     if (st.show.equip) drawEquipotentials(ctx, V, T, b.charges, false);
     if (st.show.blines) drawBLines(ctx, V, T, b.wires);
     if (st.show.lines) drawFieldLines(ctx, V, T, b.charges);
-    if (st.show.vectors) { const f = boxFields(); drawVectorGrid(ctx, V, T, (x, y) => { const e = f(x, y); return { x: e.Ex, y: e.Ey }; }, T.efield, 300); }
-    drawCharges(ctx, V, T, img, b.charges, boxSel);
-    drawWires(ctx, V, T, b.wires, boxSelWire);
+    if (st.show.vectors) { const f = core.boxFields(); drawVectorGrid(ctx, V, T, (x, y) => { const e = f(x, y); return { x: e.Ex, y: e.Ey }; }, T.efield, 300); }
+    drawCharges(ctx, V, T, img, b.charges, core.boxSel);
+    drawWires(ctx, V, T, b.wires, core.boxSelWire);
     ctx.strokeStyle = T.gold; ctx.lineWidth = 2; ctx.setLineDash([3, 3]);
     ctx.beginPath(); ctx.arc(V.toX(b.launch.x), V.toY(b.launch.y), 22, 0, 7); ctx.stroke(); ctx.setLineDash([]);
     if (b.Eon) {
@@ -503,13 +276,12 @@ function drawArrowSmall(x, y, ux, uy) {
 let last = performance.now(), readTick = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (vrActive) { requestAnimationFrame(frame); return; }   // the VR bench drives the shared core while it is open
   if (!document.hidden && !reducedMotion) {
-    if (st.mode === "cyclotron" && st.cyc.running) { st.cyc.t += dt * CYC_SLOWMO; dirty = true; }
-    if (st.mode === "sandbox" && st.box.running) {
-      stepBox(dt); dirty = true;
-      if (now - readTick > 200 || !st.box.running) { readTick = now; sync(); }
-    }
-  } else if (reducedMotion && st.mode === "sandbox" && st.box.running) { precomputeBox(); sync(); }
+    const boxRunning = st.mode === "sandbox" && st.box.running;
+    if (core.tick(dt)) dirty = true;
+    if (boxRunning && (now - readTick > 200 || !st.box.running)) { readTick = now; sync(); }
+  } else if (reducedMotion && st.mode === "sandbox" && st.box.running) { core.precomputeBox(); sync(); }
   if (dirty) { dirty = false; resize(); draw(now); }
   requestAnimationFrame(frame);
 }
@@ -529,4 +301,40 @@ if (reducedMotion) st.cyc.running = false;
 setMode(MODES.includes(st.mode) ? st.mode : "field");
 requestAnimationFrame(frame);
 // Read-only hook for the browser checks.
-window.__emfields = { state: st };
+window.__emfields = { state: st, core };
+
+// ---------- VR bench (vr/ev-vr.js, loaded on demand: the desktop page pays zero extra bytes) ----------
+const xrSim = new URLSearchParams(location.search).get("xrsim") === "1";
+const VR_FAIL = "The headset did not open. The screen version still works.";
+const vrApi = {
+  core, reduced: () => reducedMotion,
+  setActive(on) {
+    vrActive = !!on; $("vrBtn").setAttribute("aria-pressed", String(vrActive));
+    if (on) return;
+    last = performance.now(); showPanels();   // back on the screen: show the state the bench left behind
+  },
+  toast(msg) { $("canvasHint").textContent = msg; }
+};
+// Both caches are cleared when they reject, so one failed load never sticks (a retry loads again).
+let vrImport = null, vrLoad = null, opening = false;
+const importVR = () => (vrImport ||= import("./vr/ev-vr.js?v=20261212a").catch((err) => { vrImport = null; throw err; }));
+const loadVR = () => (vrLoad ||= importVR().then((m) => m.createFieldsVR(vrApi)).catch((err) => { vrLoad = null; throw err; }));
+$("vrBtn").addEventListener("click", async () => {
+  if (opening) return;                                   // one open at a time: a second tap never starts a second session
+  opening = true;
+  try {
+    if (!navigator.xr) { (await loadVR()).startSim(); return; }
+    // requestSession is the first await, so the click's user activation still counts on Quest
+    const session = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "hand-tracking"] });
+    try { await (await loadVR()).enterVR(session); }
+    catch (err) { try { await session.end(); } catch (e) { /* already ended */ } throw err; }   // never leave a headset session open behind a failed start
+  } catch (err) { console.warn(err); vrApi.toast(VR_FAIL); }
+  finally { opening = false; }
+});
+(async () => {
+  let ok = false;
+  try { ok = !!(navigator.xr && navigator.xr.isSessionSupported) && await navigator.xr.isSessionSupported("immersive-vr"); } catch (e) { ok = false; }
+  $("vrBtn").hidden = !(ok || xrSim);
+  if (ok) importVR().catch(() => {});                    // warm the module cache so the click path after requestSession stays short
+  if (xrSim) loadVR().then((vr) => vr.startSim()).catch((err) => { console.warn(err); vrApi.toast(VR_FAIL); });
+})();

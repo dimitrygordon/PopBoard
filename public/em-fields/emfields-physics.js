@@ -109,7 +109,7 @@ export function advance(p, part, time, fields, opts = {}) {
     cur = borisStep(cur, part.q, part.m, dt, fields);
     left -= dt; steps++;
   }
-  return { p: cur, done: left <= 0, steps };
+  return { p: cur, done: left <= 0, steps, left: Math.max(0, left) };
 }
 
 // ---------- velocity selector ----------
