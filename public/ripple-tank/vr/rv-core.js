@@ -99,7 +99,7 @@ export function antinodalMask(g, st, H, cell, bufs, { ungated = false } = {}) {
  * (gate > 0, the same cells antinodalMask may colour) so smoothing never moves gold onto walls or the beach.
  * Reads mask, writes out; returns out. Pure and allocation free (tmp is reused).
  */
-export const GOLD_SOFT = { lo: 0.1, hi: 0.5, passes: 5 }, NODAL_SOFT = { lo: 0, hi: 0.42, passes: 3 };
+export const GOLD_SOFT = { lo: 0.12, hi: 0.45, passes: 7 }, NODAL_SOFT = { lo: 0, hi: 0.42, passes: 3 };
 export function smoothMask(mask, out, tmp, nx, ny, gate, soft = GOLD_SOFT) {
   const n = nx * ny;
   for (let pass = 0; pass < soft.passes; pass++) {
