@@ -242,3 +242,11 @@ input[type="range"]:disabled { opacity: 0.35; cursor: not-allowed; }
 .pf-stack { position: relative; flex: none; max-width: 100%; }
 .pf-stack .pf-layer { position: absolute; display: block; image-rendering: pixelated; }
 .pf-stack .pf-layer img { display: block; image-rendering: pixelated; }
+
+/* 3D voxel VR: Enter VR button (shown only when immersive-vr is supported, or ?xrsim=1) and the flat preview canvas */
+.pf-vrbtn { color: var(--cyan); border-color: var(--cyan); white-space: nowrap; }
+.pf-vrcanvas { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 60; display: none; background: #050A14; touch-action: none; }
+.pf-vrcanvas.is-on { display: block; }
+.pf-vrbar { position: fixed; top: 8px; left: 8px; z-index: 61; display: flex; gap: 10px; align-items: center; }
+.pf-vrtip { font-family: var(--mono); font-size: 12px; color: var(--label); background: rgba(5, 10, 20, 0.8); padding: 4px 6px; }
+html.pf-vr-sim, html.pf-vr-sim body { overflow: hidden; }
