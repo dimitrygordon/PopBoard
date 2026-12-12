@@ -272,7 +272,9 @@ export function createForgeVR(api) {
   function resize() {
     if (!renderer || mode === "xr") return;
     renderer.setSize(innerWidth, innerHeight, false);
-    camera.aspect = innerWidth / Math.max(1, innerHeight); camera.updateProjectionMatrix();
+    camera.aspect = innerWidth / Math.max(1, innerHeight);
+    if (controls) camera.fov = camera.aspect >= 1.2 ? 50 : Math.min(95, 2 * Math.atan(Math.tan(25 * Math.PI / 180) * 1.2 / camera.aspect) * 180 / Math.PI); // portrait previews keep the console in frame
+    camera.updateProjectionMatrix();
   }
   function begin(m) {
     mode = m; lastS = null; paintDirty = true; lastPaint = 0; job = null;
