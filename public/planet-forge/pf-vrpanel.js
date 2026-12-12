@@ -123,6 +123,14 @@ export function wrap(text, w, font = PANEL.FONT) {
   return out;
 }
 // One line that fits w px: an ellipsis only when it truly overflows.
+// Like fitLine, but keeps a closing bracket: "DESIGNER [ DIMITRY G… ]".
+export function fitClosed(text, w, font = PANEL.FONT) {
+  const t = String(text || "");
+  if (measure(t, font) <= w - 16 || !/ \]$/.test(t)) return fitLine(t, w, font);
+  let body = t.slice(0, -2);
+  while (body.length > 1 && measure(body + "… ]", font) > w - 16) body = body.slice(0, -1);
+  return body.replace(/\s+$/, "") + "… ]";
+}
 export function fitLine(text, w, font = PANEL.FONT) {
   let t = String(text || "");
   if (measure(t, font) <= w - 16) return t;
@@ -372,7 +380,7 @@ function cardView(items, S) {
   items.push(txt("cardName", 16, ROW(0), 992, [`${(S.style.name || "UNNAMED WORLD").toUpperCase()}  [ ${card.stamp} ]`], { color: C.gold }));
   NAME_CHIPS.forEach((n, i) => items.push(btn("chip:" + i, i % 2 ? 520 : 16, ROW(1 + (i >> 1)), 488, n, { t: "name", v: n }, { on: (S.style.name || "").toUpperCase() === n, tip: "Name your world " + n + "." })));
   items.push(btn("kb:name", 16, ROW(3), 992, "TYPE A NAME (KEYBOARD)", { t: "keyboard", field: "name" }));
-  items.push(txt("designer", 16, ROW(4), 620, [fitLine("DESIGNER [ " + ((S.student || "").trim().toUpperCase() || "YOUR NAME") + " ]", 620)]));
+  items.push(txt("designer", 16, ROW(4), 620, [fitClosed("DESIGNER [ " + ((S.student || "").trim().toUpperCase() || "YOUR NAME") + " ]", 620)]));
   items.push(btn("kb:student", 648, ROW(4), 360, "TYPE NAME", { t: "keyboard", field: "student" }, { tip: "Your own name for the World Card." }));
   items.push(txt("cardSum", 16, ROW(5), 992, wrap((card.hidden ? "g hidden until checked" : d.g == null ? "no surface g" : "g " + sciPretty(d.g) + " m/s\u00b2") + "\n" + classLabel(d.cls).toUpperCase(), 992).slice(0, 2), { color: C.label, lineH: 56 }));
   items.push(btn("export", 16, ROW(6), 992, "EXIT VR TO EXPORT", { t: "export" }, { tone: "primary", tip: "Back on the page: EXPORT JPG or COPY AS TEXT. Your world comes with you." }));

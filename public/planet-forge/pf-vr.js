@@ -6,8 +6,8 @@ import { OrbitControls } from "../vendor/three/OrbitControls.js";
 import { XRInput } from "../night-sky/ns-input.js";
 import { REFERENCE_WORLDS } from "./pf-config.js?v=20261211c";
 import { setPhys, setStyle, shrinkToBlackHole } from "./pf-model.js?v=20261211c";
-import { VOX, buildVoxels, buildSky, buildHostStar } from "./pf-voxel.js?v=20261212b";
-import { PANEL, createUI, normTab, layout, act, hitTest, paint } from "./pf-vrpanel.js?v=20261212b";
+import { VOX, buildVoxels, buildSky, buildHostStar } from "./pf-voxel.js?v=20261212c";
+import { PANEL, createUI, normTab, layout, act, hitTest, paint } from "./pf-vrpanel.js?v=20261212c";
 
 // Stage layout in meters (local-floor, viewer at the origin looking down -z). The stage is moved to the head on entry.
 const EYE = 1.6;

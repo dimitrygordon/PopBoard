@@ -244,7 +244,7 @@ test("Quest conventions in pf-vr.js and the gated Enter VR button", () => {
   assert.match(ui, /isSessionSupported\("immersive-vr"\)/);
   assert.match(ui, /vrBtn\.hidden = !\(xrOk \|\| xrSim\)/);
   assert.match(html, /<button id="vrBtn"[^>]* hidden/);
-  assert.match(html, /pf-ui\.js\?v=20261212b/);
+  assert.match(html, /pf-ui\.js\?v=20261212c/);
   assert.match(html, /planet-forge\.css\?v=20261212a/);
   // one copy of the shared modules: every import of an unchanged module uses the same version string
   const all = ["pf-ui.js", "pf-vr.js", "pf-voxel.js", "pf-vrpanel.js", "pf-render.js", "pf-sample.js"].map(src).join("\n");
@@ -276,7 +276,7 @@ test("R2 #1 neutron star is smaller than the Earth-sized white dwarf, in 3D and 
   assert.ok(maxR(ns) >= 3 && maxR(ns) <= 4.2, "neutron star radius " + maxR(ns));
   assert.ok(maxR(ns) < maxR(wd), "neutron star " + maxR(ns) + " < white dwarf " + maxR(wd));
   const rd = src("pf-render.js");
-  assert.match(rd, /"white-dwarf": 5 \* ks, "neutron-star": 3\.5 \* ks/);
+  assert.match(rd, /"white-dwarf": 5 \* ks, "neutron-star": 6 \* ks/);
 });
 
 test("R2 #2 stars and remnants get no host star and a fixed light; planets keep theirs", () => {
@@ -295,7 +295,8 @@ test("R2 #3 white dwarf: no halo, a bright ice-white core, only four minimal spi
   let white = 0; for (let i = 0; i < body.n; i++) if (lum(colAt(body, i)) > 235) white++;
   assert.ok(white / body.n > 0.5, "blazing core");
   for (let i = 0; i < sp.n; i++) assert.ok(lum(colAt(sp, i)) > 170, "spikes never fade to a dark muddy grey");
-  const dirs = new Set(); for (let i = 0; i < sp.n; i++) { const x = sp.pos[i * 3], y = sp.pos[i * 3 + 1], d = Math.hypot(x, y, sp.pos[i * 3 + 2]); dirs.add(Math.round(x / d) + "," + Math.round(y / d)); }
+  const dirs = new Set(); for (let i = 0; i < sp.n; i++) { const x = sp.pos[i * 3], y = sp.pos[i * 3 + 1], d = Math.hypot(x, y, sp.pos[i * 3 + 2]); if (d > 9.5) dirs.add(Math.round(x / d) + "," + Math.round(y / d)); } // past the tight core shimmer
+  for (let i = 0; i < sp.n; i++) { const x = sp.pos[i * 3], y = sp.pos[i * 3 + 1], d = Math.hypot(x, y, sp.pos[i * 3 + 2]); const onAxis = Math.abs(x) < 1.6 || Math.abs(y) < 1.6; if (!onAxis) assert.ok(d <= 8.3, "core shimmer stays within 2 voxels of the core: " + d); }
   assert.ok(sp.n < 400, "minimal spikes");
   assert.ok(dirs.size <= 4, "four points: " + [...dirs]);
 });
@@ -467,4 +468,27 @@ test("console is calm: one class line and one g line, big telemetry numbers, sho
   assert.ok(hero.length <= 5, "five lines at most");
   assert.ok(hero[hero.length - 1][0].split(/\s+/).length <= 7, "takeaway is 7 words or fewer: " + hero[hero.length - 1][0]);
   for (const [, S2] of CASES) for (const pg of Pn.telemetryPages(S2)) for (const [t] of pg) assert.ok(t.length <= 64, "short lines: " + t);
+});
+
+test("R3 P1: 2D neutron star radius is back to main's 6, 3D stays 3.5", () => {
+  assert.match(src("pf-render.js"), /"neutron-star": 6 \* ks/);
+  assert.match(src("pf-voxel.js"), /"neutron-star": 3\.5/);
+});
+
+test("R3 P2: a long designer name keeps its closing bracket on the Card tab", () => {
+  const S = { ...Mo.createState(), student: "Dimitry Gordon the Third of the Very Long Designer Name" };
+  const it = Pn.layout(S, { ...Pn.createUI("card") }).find((x) => x.id === "designer");
+  const line = it.lines[0];
+  assert.match(line, /\u2026 \]$/, line);
+  assert.ok(line.startsWith("DESIGNER [ DIMITRY"), line);
+  const short = Pn.layout({ ...Mo.createState(), student: "Di" }, { ...Pn.createUI("card") }).find((x) => x.id === "designer").lines[0];
+  assert.equal(short, "DESIGNER [ DI ]");
+});
+
+test("R3: nebula is brighter than before but still moody, and the sky stays under its cap", () => {
+  const sky = V.buildSky(3); let neb = 0, sum = 0;
+  for (let i = 0; i < sky.n; i++) if (sky.scl[i] >= 0.4) { neb++; sum += 0.2126 * sky.col[i * 3] + 0.7152 * sky.col[i * 3 + 1] + 0.0722 * sky.col[i * 3 + 2]; }
+  assert.ok(neb > 2000, "nebula voxels " + neb);
+  assert.ok(sum / neb > 40 && sum / neb < 90, "mean nebula lum " + (sum / neb).toFixed(1));
+  assert.ok(sky.n <= V.VOX.caps.sky);
 });

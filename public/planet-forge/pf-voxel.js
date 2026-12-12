@@ -11,7 +11,7 @@ import { PALETTE } from "./pf-palette.js?v=20261211c";
 import { STAR_CLASSES } from "./pf-config.js?v=20261211c";
 import { RINGED_KINDS } from "./pf-model.js?v=20261211c";
 import { hex, mix, mul, clamp01, TAU, h2, vn, fbm, dither, LEVELS, wrapA, LAVA, S13, VOID, WHITE, thermal, sphereColorAt, texFor, thermOf } from "./pf-sample.js?v=20261212a";
-import { F3, lockedRamp } from "./pf-render.js?v=20261212b";
+import { F3, lockedRamp } from "./pf-render.js?v=20261212c";
 import { nebulaField } from "./pf-fx.js?v=20261211c";
 
 export const VOX = {
@@ -230,12 +230,12 @@ function nebulaVoxels() {
   const W = 220, Hh = 96, nf = nebulaField(W, Hh, 7), out = [];
   for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) {
     const k = y * W + x, a = nf.a[k];
-    if (a < 45) continue;
-    const i = (a - 45) / 210, n = h2(x, y);
-    if (i * 0.95 + 0.12 <= (dither(x, y, 0.5) ? 0.3 : 0.6) * 0.5 + n * 0.5) continue; // stippled, no grid
-    const hp = (nf.hue[k] / 255) * (NEB_COLORS.length - 1) * 0.999, hk = Math.floor(hp), col = NEB_COLORS[hk + (hp - hk > n ? 1 : 0)];
+    if (a < 32) continue;
+    const i = (a - 32) / 223, n = h2(x, y);
+    if (i * 1.3 + 0.12 <= (dither(x, y, 0.5) ? 0.3 : 0.6) * 0.5 + n * 0.5) continue; // stippled, no grid
+    const hp = (nf.hue[k] / 255) * (NEB_COLORS.length - 1) * 0.999, hk = Math.floor(hp), c0 = NEB_COLORS[hk + (hp - hk > n ? 1 : 0)], col = c0 === NEB_COLORS[3] ? NEB_COLORS[1] : c0; // teal patches go indigo: the band stays purple
     const az = (x / W) * TAU, el = (0.5 - y / Hh) * Math.PI * 0.85, ce = Math.cos(el);
-    out.push({ dir: [ce * Math.cos(az), Math.sin(el), ce * Math.sin(az)], c: mix(VOID, col, 0.1 + 0.2 * i), s: 0.5 + 0.35 * i });
+    out.push({ dir: [ce * Math.cos(az), Math.sin(el), ce * Math.sin(az)], c: mix(VOID, col, 0.35 + 0.2 * i), s: 0.55 + 0.35 * i });
   }
   return (nebCache = out);
 }
@@ -265,24 +265,26 @@ export function buildHostStar(cls, f, eye = [0.6, -0.4, 0.7], reuse = false) {
   try { return hostStarInner(cls, f, eye); } finally { REUSE = false; }
 }
 function hostStarInner(cls, f, eye) {
-  const tint = hex(STAR_CLASSES[cls].tint), ramp = lockedRamp(cls); // Leo's corona ramp around the locked tint: warm gold and peach for G
+  const tint = hex(STAR_CLASSES[cls].tint), ramp = lockedRamp(cls); // Leo's corona ramp around the locked tint
+  const warm = PALETTE.star_corona_ramps[cls].map(hex); // Leo's own corona stops: warm gold and peach for G (the locked G tint is near-white)
   const disc = (PALETTE.star_radius_feel_px[cls] || 6), k = Math.max(1, disc / 8), dv = disc / k;
   const lay = new Layer("host", k, { frame: "host" });
   for (const [x, y, z] of chunk3(hollowShell(dv))) {
     const d = Math.hypot(x, y, z) || 1, nz = Math.abs((x * eye[0] + y * eye[1] + z * eye[2]) / d), rad = Math.sqrt(Math.max(0, 1 - nz * nz));
     lay.add(x * k, y * k, z * k, rad < 0.55 ? WHITE : rad < 0.85 ? ramp[4] : tint);
   }
-  // corona: stepped dither shimmer in the ramp's warm shades (never mixed toward the void, so it stays gold, not grey)
+  // corona: stepped dither shimmer in Leo's warm upper stops (never mixed toward the void, so it stays gold, not grey)
   sparseShells(lay, [dv * 1.5, dv * 1.85, dv * 2.2], k, (n, d, x, y, z) => {
     if (!outside(n, d, disc, eye, 0.1)) return null;
     const t = (d - disc) / (disc * 1.3), v = (1 - t) * 0.55;
-    return v > 0 && ditherAt(x, y, z, v, f % 8) ? (t < 0.45 ? ramp[3] : t < 0.75 ? ramp[2] : ramp[1]) : null;
+    return v > 0 && ditherAt(x, y, z, v, f % 8) ? (t < 0.4 ? warm[3] : t < 0.8 ? warm[2] : mix(warm[2], warm[1], 0.5)) : null;
   });
   // four diffraction spikes facing the student, crisp and tapering
   const [u, v] = basis(eye), L = disc * 3.4;
   for (const d of [u, v, mul(u, -1), mul(v, -1)]) for (let i = disc * 1.1; i < L; i += 1) {
-    const t = (i - disc) / (L - disc), c = t < 0.3 ? WHITE : t < 0.65 ? ramp[3] : ramp[2];
-    lay.add(d[0] * i, d[1] * i, d[2] * i, c, k * Math.max(0.4, 1 - t * 0.7));
+    const t = (i - disc) / (L - disc), c = t < 0.3 ? WHITE : t < 0.65 ? warm[3] : warm[2];
+    lay.add(d[0] * i, d[1] * i, d[2] * i, c, k * (t < 0.3 ? 1.45 : Math.max(0.4, 1.45 - (t - 0.3) * 1.5))); // chunky base, cubes overlap so the spike is not dotted
+    if (t < 0.3) for (const sg of [1]) { const s2 = d === u || d === mul(u, -1) ? v : u; lay.add(d[0] * i + s2[0] * sg * k, d[1] * i + s2[1] * sg * k, d[2] * i + s2[2] * sg * k, c, k * 0.8); } // 2-voxel wide base
   }
   return lay.cap(VOX.caps.host).done();
 }
@@ -554,9 +556,14 @@ function whiteDwarf(B) {
   // a blazing ice-white core; no halo (a real white dwarf has none), only the camera's own diffraction cross
   solidBall(lay, 0, 0, 0, sr, (x, y, z, d) => (d > sr - 1 ? (Math.abs(dot3(norm([x, y, z]), ctx.eye)) < 0.3 ? ice : WHITE) : null));
   const L = 38 + (f % 4 === 1 ? 6 : f % 4 === 3 ? -3 : 0), sp = new Layer("spikes", 1), [u, v] = basis(ctx.eye);
+  // tight 1-2 voxel pale cyan/white shimmer hugging the core edge (not a halo)
+  sparseShells(sp, [sr + 1.1, sr + 2.1], 1, (n, d, x, y, z) => (ditherAt(x, y, z, d < sr + 1.6 ? 0.2 : 0.08, f % 8) ? (d < sr + 1.6 ? mix(WHITE, ice, 0.35) : mix(WHITE, CYAN, 0.45)) : null));
   for (let i = sr + 1; i < L; i++) {
     const t = (i - sr) / (L - sr), c = t < 0.45 ? WHITE : mix(WHITE, ice, (t - 0.45) / 0.55);
-    for (const d of [u, v, mul(u, -1), mul(v, -1)]) sp.add(d[0] * i, d[1] * i, d[2] * i, c, Math.max(0.4, 1 - t * 0.6));
+    for (const d of [u, v, mul(u, -1), mul(v, -1)]) {
+      sp.add(d[0] * i, d[1] * i, d[2] * i, c, Math.max(0.4, 1 - t * 0.6));
+      if (t < 0.3) { const s2 = d === u || d === mul(u, -1) ? v : u; for (const sg of t < 0.12 ? [1, -1] : [1]) sp.add(d[0] * i + s2[0] * sg, d[1] * i + s2[1] * sg, d[2] * i + s2[2] * sg, c, 0.8); } // tapered base: 3 voxels, then 2
+    }
   }
   layers.push(lay.done(), sp.done());
 }
