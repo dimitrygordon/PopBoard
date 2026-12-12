@@ -9,7 +9,7 @@
 // and vr-mp-adapter.js resolve to the same module instances the session runtime uses (one echo-guard flag).
 import { defineAdapter, watchByPolling, applyRemote } from "./vr-mp-adapter.js";
 
-export const MP_VER = "20261212c"; // the cache-buster PR #240 ships for vr-mp-boot.js, vr-mp-presence.js and vr-mp-xr.js
+export const MP_VER = "20261212d"; // the cache-buster PR #240 ships for vr-mp-boot.js, vr-mp-presence.js and vr-mp-xr.js
 export const CLASS_KEYS = ["board", "teacher", "mp", "mplocal", "mplite"];
 /** True only when the page was opened with a class context. Solo pages never load any Class Session code. */
 export const hasClassContext = (search = globalThis.location ? location.search : "") => { const q = new URLSearchParams(search); return CLASS_KEYS.some((k) => q.has(k)); };

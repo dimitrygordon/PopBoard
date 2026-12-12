@@ -412,6 +412,7 @@ export function createWorld() {
   hG.add(hyper, ghost, ruler6.mesh, finaleCard.mesh, ...flickCards.map((c) => c.mesh), ...tickets.map((c) => c.mesh));
   root.add(hG);
 
+  let roomHidden = false;
   function update(model, t, dt, head) {
     const scene = model.scene;
     const page = model.pageId;
@@ -423,7 +424,7 @@ export function createWorld() {
     tG.visible = scene === "tesseract";
     hG.visible = scene === "hyper" || scene === "finale";
     const calm = scene === "flick" || scene === "flatland" || scene === "tesseract";
-    room.visible = !calm || scene === "flick";
+    room.visible = !roomHidden && (!calm || scene === "flick"); // roomHidden: Class Passthrough shows the real classroom instead
     if (scene === "flick") roomFade(0.08, 0.35);
     else if (scene === "build") roomFade(0.12, 1);
     else roomFade(0.22, 1);
@@ -713,7 +714,9 @@ export function createWorld() {
     hyperRing.visible = r > 0.05;
   }
 
-  return { root, grabs, update, EYE_Y, pad: pad.mesh, ruler: ruler.mesh, ruler6: ruler6.mesh };
+  // Class Passthrough: a stand-in Object3D for the room, so the passthrough toggle's visible = false sticks across update()
+  const roomSwitch = { get visible() { return !roomHidden; }, set visible(v) { roomHidden = !v; room.visible = !!v && room.visible; } };
+  return { root, grabs, update, EYE_Y, pad: pad.mesh, ruler: ruler.mesh, ruler6: ruler6.mesh, room, roomSwitch };
 }
 
 function segmentDistance(head, a, b) {
