@@ -10,6 +10,9 @@ import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch, arrayUnion, arrayRemove, increment, collection, getDocs
 } from "firebase/firestore";
 import { ref, uploadBytes } from "firebase/storage";
+import * as fsMod from "firebase/firestore";
+import { firestoreStore, createTransportOn } from "../public/vr-mp/vr-mp-transport.js";
+import { newSession } from "../public/vr-mp/vr-mp-core.js";
 
 let env;
 const B = "board1";
@@ -311,4 +314,227 @@ test("storage: members may upload images under 5 MB; others may not", async () =
   await assertFails(uploadBytes(ref(st("outsider"), `boards/${B}/posts/3-a.png`), img, { contentType: "image/png" }));
   await assertFails(uploadBytes(ref(st("a1"), `boards/${B}/posts/4-a.html`), img, { contentType: "text/html" }));
   await assertFails(uploadBytes(ref(env.unauthenticatedContext().storage(), `boards/${B}/posts/5.png`), img, { contentType: "image/png" }));
+});
+
+
+// ---------- VR Class Session (multiplayer + breakouts) ----------
+// Spec section 10.3. Seed: T owns board1; alice (a1/sA) and bob (b1/sB) share pod-1; dan (d1/sD) is alone in pod-2.
+// The transport tests drive the real client code (public/vr-mp/vr-mp-transport.js) against these rules.
+
+const VS = `boards/${B}/vrSessions/s1`;
+const at = (ms) => fsMod.Timestamp.fromMillis(ms);
+async function seedVr(over = {}) {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, `boards/${B}/members/b1`), { studentId: "sB", username: "bob" });
+    await setDoc(doc(db, `boards/${B}/members/d1`), { studentId: "sD", username: "dan" });
+    await setDoc(doc(db, VS), { status: "live", phase: "pods", ctl: "demo", copilotStudentId: "", batonMode: "driver", frozen: false, hostUid: "T", allowGuests: false, spotlightPodId: "", spotlightUntil: at(0), passthroughForced: false, ...over });
+    await setDoc(doc(db, VS + "/stage/live"), { s: "{}", schema: 1, seq: 0, epoch: 0, updatedBy: "teacher", updatedAt: at(1), src: "teacher" });
+    await setDoc(doc(db, VS + "/stage/teacher"), { pose: "", ts: at(1) });
+    await setDoc(doc(db, VS + "/pods/pod-1"), { label: "Pod 1", members: ["sA", "sB"], labels: {}, color: "#5FD3C4", baton: "sA", batonAt: at(1), s: '{"f":5}', schema: 1, seq: 0, epoch: 0, forkOf: 0, updatedBy: "teacher", updatedAt: at(1), ev: [], studentPassthroughAllowed: true, formedBy: "pairs" });
+    await setDoc(doc(db, VS + "/pods/pod-2"), { label: "Solo", members: ["sD"], labels: {}, color: "#F28E2B", baton: "sD", batonAt: at(1), s: '{"f":6}', schema: 1, seq: 0, epoch: 0, forkOf: 0, updatedBy: "teacher", updatedAt: at(1), ev: [], studentPassthroughAllowed: true, formedBy: "pairs" });
+    await setDoc(doc(db, VS + "/pods/pod-2/presence/sD"), { pose: "", ts: at(1), device: "2d", react: 0, wantBaton: false, pins: [], label: "Dan" });
+    await setDoc(doc(db, VS + "/assign/sA"), { podId: "pod-1", slot: 0, role: "driver", label: "Alice" });
+    await setDoc(doc(db, VS + "/assign/sB"), { podId: "pod-1", slot: 1, role: "observer", label: "Bob" });
+    await setDoc(doc(db, VS + "/joined/sB"), { ts: at(1), device: "2d", v: 1, ready: true });
+    await setDoc(doc(db, VS + "/pairing/preview"), { clusters: [], unplaced: [], radiusM: 1.8, maxSize: null, ts: at(1) });
+  });
+}
+const setSess = (patch) => env.withSecurityRulesDisabled(async (ctx) => { await updateDoc(doc(ctx.firestore(), VS), patch); });
+const ts = () => fsMod.serverTimestamp();
+const tr = (db, me) => { const stats = { reads: 0, writes: 0, bytesUp: 0, bytesDown: 0, lagMs: 0 }; return createTransportOn(firestoreStore(fsMod, db, stats), { boardId: B, sid: "s1", me }, stats); };
+const TEACHER = { uid: "T", role: "teacher", studentId: null }, ALICE = { uid: "a1", role: "student", studentId: "sA" }, BOB = { uid: "b1", role: "student", studentId: "sB" };
+
+test("vr 1: only an approved owner (or admin) creates a session, as its host", async () => {
+  await seedVr();
+  const sess = { status: "live", phase: "stage", hostUid: "T" };
+  await assertSucceeds(setDoc(doc(user("T"), `boards/${B}/vrSessions/n1`), sess));
+  await assertFails(setDoc(doc(user("T"), `boards/${B}/vrSessions/n2`), { ...sess, hostUid: "someoneElse" }));
+  await assertFails(setDoc(doc(user("P"), `boards/${B}/vrSessions/n3`), { ...sess, hostUid: "P" }));
+  await assertFails(setDoc(doc(anon("a1"), `boards/${B}/vrSessions/n4`), { ...sess, hostUid: "a1" }));
+  await assertFails(setDoc(doc(nobody(), `boards/${B}/vrSessions/n5`), sess));
+});
+test("vr 1b: the transport's Go Live batch (session + stage + board banner) passes for the owner", async () => {
+  const t = tr(user("T"), TEACHER); t.ctx.sid = "live1";
+  await assertSucceeds(t.control.createSession(newSession({ moduleId: "ripple-tank", file: "study-ripple-tank.html", title: "Ripple Tank", hostUid: "T" }), { stateJson: '{"f":5}', title: "Ripple Tank" }));
+  const b = await getDoc(doc(user("T"), `boards/${B}`));
+  if (!b.data().liveVr || b.data().liveVr.sid !== "live1") throw new Error("liveVr banner missing");
+});
+test("vr 2: students cannot change the session doc (phase, ctl, passthroughForced, pairing); the teacher can", async () => {
+  await seedVr();
+  for (const p of [{ phase: "stage" }, { ctl: "open" }, { passthroughForced: true }, { "pairing.on": true }]) await assertFails(updateDoc(doc(anon("a1"), VS), p));
+  await assertSucceeds(updateDoc(doc(user("T"), VS), { passthroughForced: true, phase: "debrief" }));
+});
+test("vr 3: members read the session; outsiders only with allowGuests, and guests never see pods, joined, pairing or assign", async () => {
+  await seedVr();
+  await assertSucceeds(getDoc(doc(anon("a1"), VS)));
+  await assertFails(getDoc(doc(anon("x9"), VS)));
+  await setSess({ allowGuests: true });
+  const g = anon("x9");
+  await assertSucceeds(getDoc(doc(g, VS)));
+  await assertSucceeds(getDoc(doc(g, VS + "/stage/live")));
+  await assertFails(getDoc(doc(g, VS + "/pods/pod-1")));
+  await assertFails(getDoc(doc(g, VS + "/joined/sB")));
+  await assertFails(getDoc(doc(g, VS + "/pairing/preview")));
+  await assertFails(getDoc(doc(g, VS + "/assign/sA")));
+  await assertFails(getDocs(collection(g, VS + "/pods/pod-1/presence")));
+});
+test("vr 4: a student reads only their own assign doc and cannot write it", async () => {
+  await seedVr();
+  await assertSucceeds(getDoc(doc(anon("a1"), VS + "/assign/sA")));
+  await assertFails(getDoc(doc(anon("a1"), VS + "/assign/sB")));
+  await assertFails(setDoc(doc(anon("a1"), VS + "/assign/sA"), { podId: "pod-2", slot: 0, role: "driver" }));
+});
+test("vr 5: joined heartbeats: own id, server time, posXZ optional but a 2-number list within 50 m (2SOC null-safe guard)", async () => {
+  await seedVr();
+  const a = anon("a1"), j = (d) => setDoc(doc(a, VS + "/joined/sA"), { ts: ts(), device: "2d", v: 1, ready: true, ...d });
+  await assertSucceeds(j({}));                                 // no posXZ key at all
+  await assertSucceeds(j({ posXZ: [120, -40], calibrated: true, pt: false }));
+  await assertFails(j({ posXZ: null }));                        // never null
+  await assertFails(j({ posXZ: [1, 2, 3] }));
+  await assertFails(j({ posXZ: [5001, 0] }));
+  await assertFails(j({ posXZ: ["1", 2] }));
+  await assertFails(j({ posXZ: { x: 1, z: 2 } }));
+  await assertFails(j({ extra: 1 }));
+  await assertFails(setDoc(doc(a, VS + "/joined/sA"), { ts: at(5), device: "2d", v: 1, ready: true })); // client clock
+  await assertFails(setDoc(doc(a, VS + "/joined/sB"), { ts: ts(), device: "2d", v: 1, ready: true }));
+  await setSess({ status: "ended" });
+  await assertFails(j({}));
+  await assertSucceeds(deleteDoc(doc(user("T"), VS + "/joined/sB")));
+});
+test("vr 5b: the transport heartbeat never writes posXZ: null", async () => {
+  await seedVr();
+  const t = tr(anon("a1"), ALICE);
+  await assertSucceeds(t.control.heartbeat({ device: "2d", posXZ: undefined, calibrated: false, pt: false }));
+  await assertSucceeds(t.control.heartbeat({ device: "quest", posXZ: [10.4, 20.6], calibrated: true, pt: true }));
+  const d = (await getDoc(doc(user("T"), VS + "/joined/sA"))).data();
+  if (JSON.stringify(d.posXZ) !== "[10,21]") throw new Error("posXZ not cleaned: " + JSON.stringify(d.posXZ));
+});
+test("vr 6: students cannot read other students' joined docs; the teacher lists them all", async () => {
+  await seedVr();
+  await assertFails(getDoc(doc(anon("a1"), VS + "/joined/sB")));
+  await assertSucceeds(getDocs(collection(user("T"), VS + "/joined")));
+});
+test("vr 7: pairing preview: members read, only the teacher writes", async () => {
+  await seedVr();
+  await assertSucceeds(getDoc(doc(anon("a1"), VS + "/pairing/preview")));
+  await assertFails(setDoc(doc(anon("a1"), VS + "/pairing/preview"), { clusters: [] }));
+  await assertSucceeds(setDoc(doc(user("T"), VS + "/pairing/preview"), { clusters: [], unplaced: [] }));
+});
+test("vr 8: pod reads: own pod yes, other pod no, the spotlighted pod only while spotlightUntil is in the future", async () => {
+  await seedVr();
+  await assertSucceeds(getDoc(doc(anon("a1"), VS + "/pods/pod-1")));
+  await assertFails(getDoc(doc(anon("a1"), VS + "/pods/pod-2")));
+  await setSess({ spotlightPodId: "pod-2", spotlightUntil: at(Date.now() + 300e3) });
+  await assertSucceeds(getDoc(doc(anon("a1"), VS + "/pods/pod-2")));
+  await assertFails(getDocs(collection(anon("a1"), VS + "/pods/pod-2/presence")));  // never the other pod's presence
+  await setSess({ spotlightUntil: at(Date.now() - 1000) });
+  await assertFails(getDoc(doc(anon("a1"), VS + "/pods/pod-2")));
+  await setSess({ spotlightPodId: "pod-1", spotlightUntil: at(Date.now() + 300e3) });
+  await assertFails(getDoc(doc(anon("a1"), VS + "/pods/pod-2")));
+  await assertSucceeds(getDoc(doc(user("T"), VS + "/pods/pod-2")));
+});
+test("vr 9: pod state writes: Driver yes; Observer only in free mode; never frozen, outside pods phase, oversize or for others", async () => {
+  await seedVr();
+  const w = (db, sid, extra = {}) => updateDoc(doc(db, VS + "/pods/pod-1"), { s: '{"f":7}', seq: 1, updatedBy: sid, updatedAt: ts(), ...extra });
+  await assertSucceeds(w(anon("a1"), "sA"));
+  await assertFails(w(anon("b1"), "sB"));
+  await assertFails(w(anon("a1"), "sB"));
+  await assertFails(w(anon("a1"), "sA", { s: "x".repeat(6001) }));
+  await assertFails(w(anon("a1"), "sA", { ev: Array.from({ length: 9 }, (_, i) => ({ k: i })) }));
+  for (const p of [{ members: ["sA"] }, { label: "Mine" }, { studentPassthroughAllowed: false }, { formedBy: "custom" }]) await assertFails(w(anon("a1"), "sA", p));
+  await assertFails(w(anon("d1"), "sD"));
+  await setSess({ batonMode: "free" });
+  await assertSucceeds(w(anon("b1"), "sB"));
+  await setSess({ batonMode: "driver", frozen: true });
+  await assertFails(w(anon("a1"), "sA"));
+  await setSess({ frozen: false, phase: "stage" });
+  await assertFails(w(anon("a1"), "sA"));
+  await setSess({ phase: "debrief" });
+  await assertFails(w(anon("a1"), "sA"));
+});
+test("vr 9b: transport putPod and putEvent always carry updatedBy + updatedAt and pass for the Driver", async () => {
+  await seedVr();
+  const t = tr(anon("a1"), ALICE);
+  await assertSucceeds(t.data.putPod("pod-1", '{"f":9}'));
+  await assertSucceeds(t.data.putEvent("pod-1", { k: "reset", epoch: 1 }, []));
+  const d = (await getDoc(doc(user("T"), VS + "/pods/pod-1"))).data();
+  if (d.updatedBy !== "sA" || !d.updatedAt || d.ev.length !== 1) throw new Error("bad pod write " + JSON.stringify(d));
+  await assertFails(tr(anon("b1"), BOB).data.putPod("pod-1", '{"f":2}'));
+});
+test("vr 10: baton handoff: holder to a pod-mate only; teacher override", async () => {
+  await seedVr();
+  await assertFails(tr(anon("b1"), BOB).control.passBaton("pod-1", "sB"));        // not the holder
+  await assertFails(tr(anon("a1"), ALICE).control.passBaton("pod-1", "sD"));      // not a pod-mate
+  await assertSucceeds(tr(anon("a1"), ALICE).control.passBaton("pod-1", "sB"));
+  await assertSucceeds(tr(user("T"), TEACHER).control.setBaton("pod-1", "sA"));
+});
+test("vr 11: presence: own doc in own pod; pins a list of <= 3 (2SOC guard); pose <= 48; posXZ list; pod-mates read", async () => {
+  await seedVr();
+  const p = (db, path, d) => setDoc(doc(db, VS + path), { pose: "AAAA", ts: ts(), device: "2d", react: 0, wantBaton: false, label: "A", ...d });
+  await assertSucceeds(p(anon("a1"), "/pods/pod-1/presence/sA", { pins: [] }));
+  await assertSucceeds(p(anon("a1"), "/pods/pod-1/presence/sA", {}));
+  await assertSucceeds(p(anon("a1"), "/pods/pod-1/presence/sA", { posXZ: [0, 150], calibrated: true, pt: true }));
+  await assertFails(p(anon("a1"), "/pods/pod-1/presence/sA", { pins: [1, 2, 3, 4] }));
+  await assertFails(p(anon("a1"), "/pods/pod-1/presence/sA", { pins: null }));
+  await assertFails(p(anon("a1"), "/pods/pod-1/presence/sA", { pins: { a: 1 } }));
+  await assertFails(p(anon("a1"), "/pods/pod-1/presence/sA", { posXZ: null }));
+  await assertFails(p(anon("a1"), "/pods/pod-1/presence/sA", { pose: "x".repeat(49) }));
+  await assertFails(p(anon("a1"), "/pods/pod-1/presence/sA", { secret: 1 }));
+  await assertFails(p(anon("a1"), "/pods/pod-1/presence/sB", {}));
+  await assertFails(p(anon("a1"), "/pods/pod-2/presence/sA", {}));
+  await assertSucceeds(getDocs(collection(anon("b1"), VS + "/pods/pod-1/presence")));
+  await assertFails(getDocs(collection(anon("d1"), VS + "/pods/pod-1/presence")));
+  await assertSucceeds(getDocs(collection(user("T"), VS + "/pods/pod-1/presence")));
+  await assertSucceeds(setDoc(doc(user("T"), VS + "/pods/pod-1/presence/teacher"), { pose: "", ts: ts(), label: "Teacher" }));
+});
+test("vr 11b: teacher Drop In writes presence/teacher and never touches pods/{p}.baton (2SOC crash-safety)", async () => {
+  await seedVr();
+  const t = tr(user("T"), TEACHER);
+  await assertSucceeds(t.data.putPresence("pod-1", "AAAA", { device: "2d" }));
+  const pod = (await getDoc(doc(user("T"), VS + "/pods/pod-1"))).data();
+  if (pod.baton !== "sA") throw new Error("drop-in changed the baton");
+  await assertSucceeds(tr(anon("a1"), ALICE).data.putPresence("pod-1", "AAAA", { pins: [{ pos: [1, 2, 3], note: 1 }] }));
+});
+test("vr 12: Co-Pilot stage writes: only the named student, Stage, not frozen, exactly s/seq/updatedBy/updatedAt", async () => {
+  await seedVr({ phase: "stage", ctl: "copilot", copilotStudentId: "sA" });
+  const a = tr(anon("a1"), ALICE);
+  await assertSucceeds(a.data.putStage('{"f":4}'));                        // the transport omits src / epoch for students
+  await assertFails(updateDoc(doc(anon("a1"), VS + "/stage/live"), { s: "{}", seq: 2, updatedBy: "sA", updatedAt: ts(), src: "copilot" }));
+  await assertFails(updateDoc(doc(anon("a1"), VS + "/stage/live"), { s: "{}", seq: 2, updatedBy: "sA", updatedAt: ts(), epoch: 9 }));
+  await assertFails(tr(anon("b1"), BOB).data.putStage('{"f":4}'));
+  await setSess({ frozen: true });
+  await assertFails(a.data.putStage('{"f":3}'));
+  await setSess({ frozen: false, ctl: "demo" });
+  await assertFails(a.data.putStage('{"f":3}'));
+  await setSess({ ctl: "copilot", allowGuests: true });
+  await assertFails(updateDoc(doc(anon("x9"), VS + "/stage/live"), { s: "{}", seq: 3, updatedBy: "x9", updatedAt: ts() }));
+  await assertSucceeds(tr(user("T"), TEACHER).data.putStage('{"f":5}', { epoch: 2 }));
+});
+test("vr 13: vrCodes: get-only for signed-in users while unexpired; strict create; creator deletes", async () => {
+  await assertSucceeds(setDoc(doc(user("T"), "vrCodes/AB2C"), { boardId: B, sid: "s1", teacherUid: "T", expiresAt: at(Date.now() + 3600e3) }));
+  await assertFails(setDoc(doc(user("T"), "vrCodes/AB0C"), { boardId: B, sid: "s1", teacherUid: "T", expiresAt: at(Date.now() + 3600e3) }));
+  await assertFails(setDoc(doc(user("T"), "vrCodes/ZZZZ"), { boardId: B, sid: "s1", teacherUid: "T", expiresAt: at(Date.now() + 3600e3), x: 1 }));
+  await assertFails(setDoc(doc(user("P"), "vrCodes/YYYY"), { boardId: B, sid: "s1", teacherUid: "P", expiresAt: at(Date.now() + 3600e3) }));
+  await assertSucceeds(getDoc(doc(anon("x9"), "vrCodes/AB2C")));
+  await assertFails(getDocs(collection(anon("x9"), "vrCodes")));
+  await assertFails(updateDoc(doc(user("T"), "vrCodes/AB2C"), { sid: "s2" }));
+  await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), "vrCodes/OLD2"), { boardId: B, sid: "s0", teacherUid: "T", expiresAt: at(Date.now() - 1000) }); });
+  await assertFails(getDoc(doc(anon("x9"), "vrCodes/OLD2")));
+  await assertFails(deleteDoc(doc(anon("x9"), "vrCodes/AB2C")));
+  await assertSucceeds(deleteDoc(doc(user("T"), "vrCodes/AB2C")));
+});
+test("vr 14: vrGroupings are teacher-only", async () => {
+  await assertSucceeds(setDoc(doc(user("T"), `boards/${B}/vrGroupings/g1`), { label: "Period 3 pairs", kind: "pairs", groups: [] }));
+  await assertFails(getDoc(doc(anon("a1"), `boards/${B}/vrGroupings/g1`)));
+});
+test("vr 15: End Session teardown deletes pairing/preview, pods, presence and the banner; students are then denied", async () => {
+  await seedVr();
+  await assertSucceeds(tr(user("T"), TEACHER).control.endSession({ module: "ripple-tank" }));
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    for (const p of ["/pairing/preview", "/pods/pod-1", "/pods/pod-2/presence/sD", "/assign/sA", "/joined/sB", "/stage/live"]) if ((await getDoc(doc(db, VS + p))).exists()) throw new Error("left behind: " + p);
+    if ((await getDoc(doc(db, VS))).data().status !== "ended") throw new Error("not ended");
+  });
+  await assertFails(setDoc(doc(anon("a1"), VS + "/joined/sA"), { ts: ts(), device: "2d", v: 1, ready: true }));
 });

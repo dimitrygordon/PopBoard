@@ -13,6 +13,7 @@ const CON_WORLD_W = 0.9, BOARD_WORLD_W = 1.2, GRAB_R = { bobber: 0.04, tray: 0.0
 export const VR_GOVERNOR = { slowMs: 11, fastMs: 8, window: 45 }; // judged on JS time per frame (a 72 Hz frame is 13.9 ms)
 export const CON_POSE = { pos: [0.78, 1.27, -0.22], yaw: -1.0, pitch: -0.45 }; // eased toward the tank, still readable from the bench
 export const BOARD_POSE = { pos: [-0.05, 1.47, -1.5] };
+export const MP_HUD_POSE = { pos: [-0.52, 1.3, -0.3], yaw: 0.75, pitch: -0.45 }; // Class Session strip: mirror of the console, left of the bench
 // xrsim cameras [position, target, vertical fov]; "console" and "board" are placed square to their panel at run time
 const CAMS = {
   bench: [[0.16, 1.64, 0.72], [0.34, 1.08, -0.5], 72],
@@ -20,6 +21,7 @@ const CAMS = {
   sheet: [[-0.02, 0.9, -0.3], [-0.08, 0.754, -0.6], 40],
   side: [[0.95, 1.0, 0.14], [-0.12, 1.16, -0.72], 58],
   close: [[0.12, 1.16, -0.3], [0.0, 0.95, -0.62], 60],
+  floor: [[0.16, 1.64, 0.72], [-0.62, 0.4, -0.3], 84], // Class Session stills: looking down at the pair-up rings around your feet
   console: ["panel", 1.0, 58],
   board: ["board", 1.25, 50]
 };
@@ -33,7 +35,9 @@ let R = null; // one renderer, scene and rig, reused across sessions
 
 function build(api) {
   const canvas = document.createElement("canvas"); canvas.className = "rv-xrsim-canvas"; canvas.setAttribute("aria-label", "Ripple tank headset view");
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+  // alpha: true so a Class Session can switch passthrough on instantly (clear alpha 0); solo and passthrough OFF clear at alpha 1
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
+  renderer.setClearAlpha(1);
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping;
   const S = buildScene(renderer, { H: api.sim.H() });
@@ -86,6 +90,7 @@ function pressItem(it, px) {
   const id = it.id;
   if (id === "exit") { exit(); return true; }
   if (id === "grip") return false;
+  if (mpLocked() && !MP_VIEW_ONLY.test(id)) { toast(api.lockReason()); return true; }
   if (id.startsWith("page:")) v.page = id.slice(5);
   else if (id.startsWith("mode:")) api.setMode(id.slice(5));
   else if (id.startsWith("scene:")) { if (api.mode !== "guided") api.setMode("guided"); api.applyScene(id.slice(6)); }
@@ -153,6 +158,7 @@ function rayWater(ray) {
 }
 function waterTool(p, start) {
   const api = R.api, s = st(), tool = api.mode === "guided" ? "splash" : api.tool;
+  if (mpLocked() && tool !== "splash") { if (start) toast(api.lockReason()); return null; }
   if (tool === "splash") { sim().splashAt(p.X, p.Y); return "splash"; }
   if (tool === "source") {
     if (!start) return null;
@@ -164,6 +170,7 @@ function waterTool(p, start) {
 }
 function onSelect(s) {
   const pt = handPoint(s);
+  if (R.mp && !s.handInput && R.mp.select(freshRay(s.i), R.raycaster)) return; // Class Session strip first: it is in front of the lab
   // hands: a pinch only grabs what is within reach; the console is pressed by poking it (pokeStep), never by an unseen far ray
   if (s.handInput) { tryGrab(s.i, pt, "select"); return; }
   const ray = freshRay(s.i), hp = rayPanels(ray);
@@ -206,6 +213,7 @@ function movePanel(g, pt) {
   R.con.rotation.set(CON_POSE.pitch, Math.atan2(eye.x - R.con.position.x, eye.z - R.con.position.z), 0, "YXZ");
 }
 function tryGrab(i, pt, by, forced) {
+  if (mpLocked() && !(forced && forced.k === "panel") && !(R.con.visible && pt.distanceTo(gripWorld()) < 0.1)) { const t = forced || nearestTarget(pt); if (t) toast(R.api.lockReason()); return null; }
   if ((forced && forced.k === "panel") || (!forced && R.con.visible && pt.distanceTo(gripWorld()) < 0.1)) {
     R.grab[i] = { k: "panel", by, off: R.con.position.clone().sub(pt) }; haptic(i, 0.35, 25); return "panel";
   }
@@ -286,7 +294,8 @@ function step(dt, now, sampleMs) {
       if (R.grab[c.i]) moveGrab(c.i, handPoint(c));
       const ray = !c.handInput ? freshRay(c.i) : null;
       showTips(c);
-      if (ray) {
+      if (ray && R.mp && R.mp.hoverAt(ray, R.raycaster)) { const mh = R.mp.presence.hudHit(ray, R.raycaster); c.line.scale.z = mh ? mh.dist : 1; c.dot.visible = !!mh; if (mh) c.dot.position.copy(ray.origin).addScaledVector(ray.dir, mh.dist); }
+      else if (ray) {
         const h = rayPanels(ray), w = h ? null : rayWater(ray);
         if (h && h.item) { if (h.panel === "console") hov = h.item.id; else hovB = "more"; }
         c.line.scale.z = h ? h.dist : w ? w.dist : 3;
@@ -346,6 +355,7 @@ function frame(now) {
   // the governor judges the previous frame's JS time (sim, water mesh, painter), plus any forced test delay
   step(dt, now, (R.jsMs || 0) + R.prm.forceMs);
   if (R.controls && R.controls.enabled) R.controls.update();
+  if (R.mp) R.mp.frame(dt, R.renderer.xr.isPresenting ? R.renderer.xr.getCamera() : R.camera);
   R.renderer.render(R.S.scene, R.camera);
   slowFrames = R.jsMs + R.prm.forceMs > 12 ? slowFrames + 1 : 0;
   // fallback ladder after the governor: water mesh 70 x 50, overlays at half rate
@@ -407,6 +417,7 @@ function attachMouse() {
   cv.addEventListener("pointerup", (e) => {
     if (mg) { mg = null; releaseGrab(9); R.controls.enabled = true; return; }
     md = null;
+    if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6 && R.mp && R.mp.select(rayAt(e), R.raycaster)) { down = null; return; }
     if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6) { const ray = rayAt(e), h = rayPanels(ray); if (h) pressPanel(h); else { const w = rayWater(ray); if (w) waterTool(w, true); } }
     down = null;
   });
@@ -444,11 +455,40 @@ function settle() {
   for (let i = 0; i < n; i++) sm.advance(1 / 72, null);
   sm.st.slow = slow; R.cfgDirty = true;
 }
-export async function start(api, { sim: isSim = false, session = null } = {}) {
+// ---------- Class Session layer (only when rt-ui.js booted a class context) ----------
+const MP_VER = "20261212a";
+const MP_VIEW_ONLY = /^(page:|mode:|tool:|predict:|tank:|ov:anti$|ov:math$|about$|cork$|gentle$|play$|sharpen$|slow$|tdown$|tup$)/; // viewing, comfort and reading never change shared inputs
+const mpLocked = () => !!(R && R.api && R.api.locked && R.api.locked());
+async function ensureMp() {
+  const api = R && R.api; if (!R || R.mp || R.mpLoading || !api || !api.mp || !api.mp.rt) return;
+  R.mpLoading = true;
+  try {
+    const [{ createPresence }, { attachMpXr }] = await Promise.all([import("../../vr-mp/vr-mp-presence.js?v=" + MP_VER), import("../../vr-mp/vr-mp-xr.js?v=" + MP_VER)]);
+    const anchor = () => { const p = R.S.tank.getWorldPosition(new THREE.Vector3()); return { x: p.x, y: p.y, z: p.z, yaw: 0 }; };
+    const presence = createPresence(THREE, { scene: R.S.scene, anchor, reducedMotion: api.reducedMotion, hudPose: MP_HUD_POSE });
+    R.mp = attachMpXr(THREE, { renderer: R.renderer, scene: R.S.scene, camera: R.camera, rt: api.mp.rt, presence, environment: () => [R.S.floor], anchor, reducedMotion: api.reducedMotion, hudPose: MP_HUD_POSE, simCount: api.mp.sim.peers, arSim: api.mp.sim.ar, isAr: () => R.xrMode === "immersive-ar" });
+    api.mpApply = () => R.mp && R.mp.applyPolicy();
+    window.__mpXr = R.mp; // test hook
+    api.mpAnchor = anchor; api.mpEnvironment = () => [R.S.floor];
+    api.mp.setPoseGetter(() => { // head + hands for my presence doc (1 Hz, deadbanded by the runtime)
+      if (!R || !R.mode) return null;
+      const cam = R.renderer.xr.isPresenting ? R.renderer.xr.getCamera() : R.camera, h = cam.getWorldPosition(new THREE.Vector3()), e = new THREE.Euler().setFromQuaternion(cam.getWorldQuaternion(new THREE.Quaternion()), "YXZ");
+      const hand = (i) => { const c = R.ctrls[i]; if (!c || !c.source) return null; const g = handPoint(c); return [g.x - h.x, g.y - h.y, g.z - h.z]; };
+      return { head: h.toArray(), rot: [e.x, e.y, 0], rh: hand(0), lh: hand(1), flags: R.renderer.xr.isPresenting ? 1 : 0 };
+    });
+    if (api.mp.sim.ar && !document.querySelector(".mp-arsim-room")) { // ?arsim=1 stills: a painted room stands in for the camera feed
+      document.body.classList.add("mp-arsim"); const room = document.createElement("div"); room.className = "mp-arsim-room"; room.setAttribute("aria-hidden", "true"); document.body.prepend(room);
+    }
+  } catch (e) { console.warn("Ripple Tank: Class Session layer unavailable", e); }
+  R.mpLoading = false;
+}
+export async function start(api, { sim: isSim = false, session = null, mode = "immersive-vr" } = {}) {
   const prm = C.readParams(location.search);
   if (!R) { R = build(api); R.injWas = {}; R.injPoke = {}; attachMouse(); }
   if (R.mode) return; // already open
-  R.api = api; R.prm = prm;
+  R.api = api; R.prm = prm; R.xrMode = session ? mode : null;
+  api.mpReady = () => ensureMp();
+  await ensureMp();
   // Tesla override 3: every headset entry starts in Gentle mode (slow motion 1/4, so 0.75 to 2.5 Hz, under 3 Hz)
   R.view = { page: "scenes", hover: null, hoverBoard: null, boardPage: 0, paused: true, gentle: true, anti: false, math: false, sharpen: 1, tankTrue: false, cork: false, tableOffset: R.view ? R.view.tableOffset : 0, carry: null, carryBarrier: null, carryRack: null };
   api.setExternal(true); api.say("");
@@ -521,14 +561,16 @@ window.__rtVR = {
     return (hi + 0.05) / (lo + 0.05);
   },
   sceneStats() {
+    if (R.mp) R.mp.frame(1 / 72, R.camera);
     R.renderer.render(R.S.scene, R.camera);
     // texture memory as the GPU holds it: w x h x 4, plus a third for a mip chain when the texture makes one
     const info = R.renderer.info; let texBytes = 0; const seen = new Set(), list = [];
-    R.S.scene.traverse((o) => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) for (const t of [m.map, m.uniforms && m.uniforms.map && m.uniforms.map.value]) if (t && t.image && !seen.has(t)) {
+    const mpGroup = R.S.scene.getObjectByName("vr-mp");
+    R.S.scene.traverse((o) => { if (mpGroup && (o === mpGroup || o.parent === mpGroup)) return; const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) for (const t of [m.map, m.uniforms && m.uniforms.map && m.uniforms.map.value]) if (t && t.image && !seen.has(t)) {
       seen.add(t); const mip = t.generateMipmaps && t.minFilter !== THREE.LinearFilter && t.minFilter !== THREE.NearestFilter;
       texBytes += C.textureBytes([t.image.width || 0, t.image.height || 0, mip]); list.push([t.image.width, t.image.height, mip]);
     } });
-    return { drawCalls: info.render.calls, triangles: info.render.triangles, textureMB: +(texBytes / 1048576).toFixed(2), textures: list, grid: [R.api.sim.g.nx, R.api.sim.g.ny], level: R.api.sim.gov.level, water: R.S.state.seg, slow: R.S.state.slow, frames: R.frames || 0, slowFrames, jsMs: +(R.jsMs || 0).toFixed(2) };
+    return { drawCalls: info.render.calls, triangles: info.render.triangles, textureMB: +(texBytes / 1048576).toFixed(2), textures: list, grid: [R.api.sim.g.nx, R.api.sim.g.ny], level: R.api.sim.gov.level, water: R.S.state.seg, slow: R.S.state.slow, frames: R.frames || 0, slowFrames, jsMs: +(R.jsMs || 0).toFixed(2), mp: R.mp ? R.mp.stats() : null, totalTextureMiB: +((texBytes + (R.mp ? R.mp.stats().vramBytes : 0)) / 1048576).toFixed(2) };
   }
 };
 export { SCENES, TANK_CM };

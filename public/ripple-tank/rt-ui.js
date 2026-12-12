@@ -159,12 +159,14 @@ function predict(id) { guess = guess === id ? null : id; guessBefore = analyze(s
 
 // ---------- input ----------
 let drag = null, lastSplash = null;
+const mpLock = { on: false, reason: "" }; // set by the Class Session adapter (vr/rv-mp.js); never set for solo users
 const simAt = (e) => { const r = canvas.getBoundingClientRect(); return scene.toSim(e.clientX - r.left, e.clientY - r.top); };
 const inTank = (p, pad = 0) => p.X >= -pad && p.Y >= -pad && p.X <= TANK_CM + pad && p.Y <= H() + pad;
 const cellOf = (p) => [Math.round(p.X / sim.cell), Math.round(p.Y / sim.cell)];
 function doSplash(p) { const [i, j] = cellOf(p); splash(sim.g, i, j, 0.9 / sim.cell); buzz(4); }
 canvas.addEventListener("pointerdown", (e) => {
   const p = simAt(e); if (!inTank(p)) return;
+  if (mpLock.on) { toast(mpLock.reason || "Teacher is demoing"); return; } // Class Session: Demo Lock, Observer or Freeze
   const hitR = Math.max(1.2, 18 / scene.view.scale);
   const hit = sim.st.sources.findIndex((s) => Math.hypot(s.x - p.X, s.y - p.Y) < hitR);
   canvas.setPointerCapture?.(e.pointerId);
@@ -193,7 +195,7 @@ const endDrag = () => {
   } else if (d.kind === "block") configChanged();
 };
 canvas.addEventListener("pointerup", endDrag); canvas.addEventListener("pointercancel", endDrag);
-canvas.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); doSplash({ X: TANK_CM * 0.6, Y: H() / 2 }); } });
+canvas.addEventListener("keydown", (e) => { if ((e.key === " " || e.key === "Enter") && !mpLock.on) { e.preventDefault(); doSplash({ X: TANK_CM * 0.6, Y: H() / 2 }); } });
 
 // ---------- layout: stage box and bottom sheet (opens at the half stop on phones) ----------
 let sheet = null;
@@ -261,6 +263,8 @@ const vrApi = {
   predict, resolvePrediction, clearTank, configChanged, readout, report, earned: () => engine.earned(),
   refresh() { renderMode(); },
   setExternal(on) { external = on; last = performance.now(); if (!on) report(); },
+  locked: () => mpLock.on, lockReason: () => mpLock.reason || "Teacher is demoing",
+  mp: null, // Class Session boot (set only when a class context is present)
   say(text) { vrMsg.textContent = text || ""; vrMsg.hidden = !text; },
   writeShare() {
     try {
@@ -278,15 +282,40 @@ async function openVR(simOnly) {
   let session = null;
   try {
     // the session request is the first await, while the click still counts as a user gesture
-    if (!simOnly) session = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "hand-tracking"] });
+    // Class Session: immersive-ar first (passthrough), one immersive-vr retry; solo users request immersive-vr as before
+    let mode = "immersive-vr";
+    if (!simOnly) {
+      const opts = { optionalFeatures: ["local-floor", "hand-tracking"] };
+      if (mpXr.mode === "immersive-ar") { try { session = await navigator.xr.requestSession("immersive-ar", opts); mode = "immersive-ar"; } catch (e) { console.warn("Ripple Tank: immersive-ar refused, using immersive-vr", e); } }
+      if (!session) session = await navigator.xr.requestSession("immersive-vr", opts);
+    }
     vrMod ||= await import("./vr/rv-vr.js?v=20261212c");
-    await vrMod.start(vrApi, { sim: simOnly, session });
+    await vrMod.start(vrApi, { sim: simOnly, session, mode });
   } catch (err) {
     if (session) session.end().catch(() => {});
     console.warn("Ripple Tank VR did not start:", err);
     vrApi.setExternal(false);
     vrApi.say("The headset did not open. The screen version still works.");
   } finally { opening = false; }
+}
+// ---------- Class Session (multiplayer): loads only with ?board=, ?teacher=, ?mp= or ?mplocal=1 ----------
+const mpXr = { mode: "immersive-vr" };
+if (["board", "teacher", "mp", "mplocal"].some((k) => new URLSearchParams(location.search).has(k))) {
+  const bridge = {
+    sim, H, configChanged, refresh: () => renderMode(), inVR: () => external,
+    setLockedUI(on, reason) { mpLock.on = !!on; mpLock.reason = reason || ""; if (on) drag = null; },
+    anchor: () => (vrApi.mpAnchor ? vrApi.mpAnchor() : { x: 0, y: 0.8, z: -0.62 }),
+    environment: () => (vrApi.mpEnvironment ? vrApi.mpEnvironment() : []),
+    sceneStats: () => (window.__rtVR && window.__rtVR.sceneStats ? window.__rtVR.sceneStats() : null),
+    applyPassthrough: () => { if (vrApi.mpApply) vrApi.mpApply(); }
+  };
+  import("./vr/rv-mp.js?v=20261212a").then(async ({ startRippleMp }) => {
+    const { boot } = await startRippleMp(bridge);
+    if (!boot) return;
+    vrApi.mp = boot;
+    try { if (navigator.xr && navigator.xr.isSessionSupported && await navigator.xr.isSessionSupported("immersive-ar")) mpXr.mode = "immersive-ar"; } catch (e) { /* immersive-vr */ }
+    if (vrApi.mpReady) vrApi.mpReady();
+  }).catch((e) => console.warn("Ripple Tank: Class Session unavailable", e));
 }
 if (xrSim) vrBtn.hidden = false;
 else if (navigator.xr && navigator.xr.isSessionSupported) navigator.xr.isSessionSupported("immersive-vr").then((ok) => { vrBtn.hidden = !ok; }).catch(() => {});

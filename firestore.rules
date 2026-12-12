@@ -267,6 +267,126 @@ service cloud.firestore {
         allow read: if canRead(boardId);
         allow write: if canManage(boardId);
       }
+
+      // ---------- VR Class Session (multiplayer + breakouts) ----------
+      // Strict per-pod isolation: students read only their own assign/joined docs, their own pod and its presence,
+      // and (while the session names it) the one spotlighted pod. Only control inputs travel (JSON string <= 6000).
+      function vrSessPath(b, s) { return /databases/$(database)/documents/boards/$(b)/vrSessions/$(s); }
+      function vrSess(b, s) { return get(vrSessPath(b, s)).data; }
+      function vrLive(b, s) { return vrSess(b, s).get('status', '') == 'live'; }
+      function vrGuestOk(b, s) { return signedIn() && vrSess(b, s).get('allowGuests', false) == true; }
+      function vrInPod(b, s, p) {
+        return isMember(b)
+          && get(/databases/$(database)/documents/boards/$(b)/vrSessions/$(s)/pods/$(p)).data.get('members', []).hasAny([myStudentId(b)]);
+      }
+      // posXZ is optional (never null): when present it is a list of exactly two numbers within +-50 m (centimetres)
+      function vrPosOk(d) {
+        return !('posXZ' in d)
+          || (d.posXZ is list && d.posXZ.size() == 2
+              && d.posXZ[0] is number && d.posXZ[1] is number
+              && math.abs(d.posXZ[0]) <= 5000 && math.abs(d.posXZ[1]) <= 5000);
+      }
+      function vrPinsOk(d) { return !('pins' in d) || (d.pins is list && d.pins.size() <= 3); }
+
+      match /vrSessions/{sid} {
+        allow read: if canRead(boardId)
+          || (signedIn() && resource.data.get('allowGuests', false) == true);
+        allow create: if (isApprovedTeacher() || isAdmin()) && canManage(boardId)
+          && request.resource.data.hostUid == uid()
+          && request.resource.data.get('status', '') == 'live';
+        allow update, delete: if canManage(boardId);
+
+        match /stage/{docId} {
+          allow read: if canRead(boardId) || vrGuestOk(boardId, sid);
+          allow create, delete: if canManage(boardId);
+          // Co-Pilot: the one named student, Stage phase, not frozen, and exactly these four fields
+          allow update: if canManage(boardId)
+            || (docId == 'live' && isMember(boardId) && vrLive(boardId, sid)
+                && vrSess(boardId, sid).get('phase', '') == 'stage'
+                && vrSess(boardId, sid).get('frozen', false) == false
+                && vrSess(boardId, sid).get('ctl', '') == 'copilot'
+                && vrSess(boardId, sid).get('copilotStudentId', '') == myStudentId(boardId)
+                && onlyChanged(['s', 'seq', 'updatedBy', 'updatedAt'])
+                && request.resource.data.updatedBy == myStudentId(boardId)
+                && request.resource.data.s is string && request.resource.data.s.size() <= 6000);
+        }
+
+        match /pairing/{docId} {
+          allow read: if canRead(boardId);
+          allow write: if canManage(boardId);
+        }
+
+        match /assign/{studentId} {
+          allow read: if canManage(boardId) || (isMember(boardId) && myStudentId(boardId) == studentId);
+          allow write: if canManage(boardId);
+        }
+
+        match /joined/{studentId} {
+          allow read: if canManage(boardId) || (isMember(boardId) && myStudentId(boardId) == studentId);
+          allow create, update: if isMember(boardId) && myStudentId(boardId) == studentId
+            && vrLive(boardId, sid)
+            && request.resource.data.keys().hasOnly(['ts', 'device', 'v', 'ready', 'posXZ', 'calibrated', 'pt'])
+            && request.resource.data.ts == request.time
+            && vrPosOk(request.resource.data);
+          allow delete: if canManage(boardId) || (isMember(boardId) && myStudentId(boardId) == studentId);
+        }
+
+        match /pods/{podId} {
+          allow read: if canManage(boardId)
+            || (isMember(boardId) && resource.data.get('members', []).hasAny([myStudentId(boardId)]))
+            || (isMember(boardId)
+                && vrSess(boardId, sid).get('spotlightPodId', '') == podId
+                && request.time < vrSess(boardId, sid).get('spotlightUntil', request.time));
+          allow create, delete: if canManage(boardId);
+          allow update: if canManage(boardId)
+            || (isMember(boardId)
+                && resource.data.get('members', []).hasAny([myStudentId(boardId)])
+                && vrLive(boardId, sid)
+                && vrSess(boardId, sid).get('phase', '') == 'pods'
+                && vrSess(boardId, sid).get('frozen', false) == false
+                && request.resource.data.get('updatedBy', '') == myStudentId(boardId)
+                && (
+                  (onlyChanged(['s', 'seq', 'updatedBy', 'updatedAt', 'ev'])
+                    && request.resource.data.s is string && request.resource.data.s.size() <= 6000
+                    && request.resource.data.get('ev', []) is list && request.resource.data.get('ev', []).size() <= 8
+                    && (resource.data.get('baton', '') == myStudentId(boardId)
+                        || vrSess(boardId, sid).get('batonMode', 'driver') == 'free'))
+                  || (onlyChanged(['baton', 'batonAt', 'updatedBy', 'updatedAt'])
+                    && resource.data.get('baton', '') == myStudentId(boardId)
+                    && resource.data.get('members', []).hasAny([request.resource.data.baton]))
+                ));
+
+          match /presence/{studentId} {
+            allow read: if canManage(boardId) || vrInPod(boardId, sid, podId);
+            allow create, update: if (canManage(boardId) && studentId == 'teacher')
+              || (isMember(boardId) && myStudentId(boardId) == studentId
+                  && vrLive(boardId, sid) && vrInPod(boardId, sid, podId)
+                  && request.resource.data.keys().hasOnly(['pose', 'ts', 'device', 'react', 'wantBaton', 'pins', 'label', 'posXZ', 'calibrated', 'pt'])
+                  && request.resource.data.ts == request.time
+                  && request.resource.data.get('pose', '') is string && request.resource.data.get('pose', '').size() <= 48
+                  && vrPinsOk(request.resource.data)
+                  && vrPosOk(request.resource.data));
+            allow delete: if canManage(boardId) || (isMember(boardId) && myStudentId(boardId) == studentId);
+          }
+        }
+      }
+
+      match /vrGroupings/{gid} {
+        allow read, write: if canManage(boardId);
+      }
+    }
+
+    // ---------- VR Class Session join codes (4 chars, get only, never list) ----------
+    match /vrCodes/{code} {
+      allow get: if signedIn() && resource.data.expiresAt > request.time;
+      allow list: if false;
+      allow create: if (isApprovedTeacher() || isAdmin())
+        && code.matches('[A-HJKMNP-Z2-9]{4}')
+        && request.resource.data.keys().hasOnly(['boardId', 'sid', 'teacherUid', 'expiresAt'])
+        && request.resource.data.teacherUid == uid()
+        && canManage(request.resource.data.boardId);
+      allow update: if false;
+      allow delete: if signedIn() && (resource.data.teacherUid == uid() || isAdmin());
     }
 
     // Everything else is closed.

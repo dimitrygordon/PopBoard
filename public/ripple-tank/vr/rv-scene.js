@@ -405,5 +405,5 @@ export function buildScene(renderer, { H = TANK_CM * 0.7 } = {}) {
     state.slow = on;
     if (on) makeWater(FALLBACK_SEG[0], FALLBACK_SEG[1]); else makeWater(SEG_X, SEG_Z);
   }
-  return { scene, app, tank, rack, update, state, worldToSim, simToWorld, worldToRack, targets, setSlow, knob, sheet, water: () => water, H, TW, TD, WATER_LY, pixels: () => px, sheetPalette: () => sheetPal };
+  return { scene, app, tank, rack, floor, update, state, worldToSim, simToWorld, worldToRack, targets, setSlow, knob, sheet, water: () => water, H, TW, TD, WATER_LY, pixels: () => px, sheetPalette: () => sheetPal };
 }

@@ -1,0 +1,135 @@
+// WebXR glue for Class Session: passthrough policy -> renderer, presence feed (pod-mates, teacher, proximity rings),
+// HUD strip / wrist dock presses, classroom calibration capture and virtual locomotion.
+// Quest 3 guard: with passthrough OFF inside immersive-ar, the quad batch draws an opaque far-plane backdrop (alpha 1)
+// and the clear alpha is 1, so translucent glass, water and overlays never punch holes through to the real room.
+import { createPassthrough, requestMpSession, mpXrMode } from "./vr-mp-passthrough.js";
+import { unpackPose, PALETTE } from "./vr-mp-core.js";
+import { drawHud, hudHit } from "./vr-mp-hud.js";
+import { simPeers } from "./vr-mp-sim.js";
+
+export { requestMpSession, mpXrMode };
+
+const SEATS = [-0.75, 0.75, -1.2, 1.2, -0.45, 0.45, -1.6, 1.6];
+export function attachMpXr(THREE, {
+  renderer, scene, camera, rt, presence,
+  environment = () => [],
+  anchor = () => ({ x: 0, y: 0, z: 0 }),
+  backdropColor = "#0d0f12",
+  reducedMotion = () => false,
+  hudPose = null,
+  simCount = 0,
+  arSim = false,
+  isAr = () => false
+} = {}) {
+  const role = rt.st.role === "teacher" ? "teacher" : "student";
+  const pt = createPassthrough(renderer, scene, {
+    environment,
+    getBlendMode: () => (arSim ? "alpha-blend" : (renderer.xr && renderer.xr.getSession && renderer.xr.getSession() && renderer.xr.getSession().environmentBlendMode) || "opaque"),
+    reducedMotion
+  });
+  if (hudPose) { presence.hud.position.set(...hudPose.pos); presence.hud.rotation.set(hudPose.pitch || 0, hudPose.yaw || 0, 0, "YXZ"); }
+  presence.showHud(true);
+  let page = 0, hover = null, lastKey = "", lastDraw = 0, pick = null;
+  const present = () => (rt.st.joined || []).filter((j) => j.data && Date.now() - (j.data.ts || 0) < 60e3).map((j) => j.id).sort();
+  const redraw = (force) => {
+    const s = rt.st, now = performance.now();
+    const key = JSON.stringify([s.live, s.ended, s.sess && [s.sess.phase, s.sess.ctl, s.sess.panic, s.sess.pairing && s.sess.pairing.on, s.sess.passthroughForced], s.mode, s.passthrough, s.needHelp, s.dockPick, s.pod && s.pod.baton, s.teacherInPod, (s.joined || []).length, page, hover]);
+    if (key === lastKey || (!force && now - lastDraw < 100)) return; // <= 10 Hz repaint
+    lastKey = key; lastDraw = now;
+    drawHud(presence.hudCanvas.getContext("2d"), rt, { page, hover }); presence.hudDirty();
+  };
+  const offRt = rt.on(() => redraw(false)); redraw(true);
+
+  function press(act) {
+    if (role === "teacher") {
+      const T = rt.teacher, s = rt.st.sess;
+      if (act === "more") { page = (page + 1) % 3; return; }
+      if (!s) return;
+      const pods = rt.st.pods, nextPod = (cur) => { const i = pods.findIndex((p) => p.id === cur); return pods.length ? pods[(i + 1) % pods.length].id : null; };
+      // page 1 cycle: Demo Lock -> Co-Pilot (the student picked on the Director Console, else the first present) -> Open Lab
+      if (act === "ctl") {
+        const who = pick || s.copilotStudentId || present()[0];
+        const next = s.ctl === "demo" && who ? "copilot" : s.ctl === "demo" || s.ctl === "copilot" ? "open" : "demo";
+        T.setCtl(next, who).catch(() => {});
+      }
+      // Co-Pilot cycle (2SOC catch 5): step through present students here, never by tapping pills on Stage
+      else if (act === "pick") {
+        const ids = present(); if (!ids.length) return;
+        pick = ids[(ids.indexOf(pick || s.copilotStudentId) + 1) % ids.length];
+        rt.st.dockPick = rt.label(pick).split(" ")[0].slice(0, 6);
+        if (s.ctl === "copilot") T.setCtl("copilot", pick).catch(() => {});
+      }
+      else if (act === "snap") T.pushSnapshot().catch(() => {});
+      else if (act === "freeze") T.freeze(!(s.panic && s.panic.on)).catch(() => {});
+      else if (act === "pods") T.sendToPods("pairs").catch(() => {});
+      else if (act === "pull") T.pullBack().catch(() => {});
+      else if (act === "spot") { const id = nextPod(s.spotlightPodId); if (id) T.spotlight(id).catch(() => {}); }
+      else if (act === "peek") { const id = nextPod(rt.st.peek && rt.st.peek.podId); if (id) T.peek(id); }
+      else if (act === "end") T.end().catch(() => {});
+      else if (act === "room") T.passthrough(!s.passthroughForced).catch(() => {});
+      else if (act === "pair") (s.pairing && s.pairing.on ? T.stopPairing() : T.startPairing()).catch(() => {});
+      else if (act === "lock") T.lockProximity().catch(() => {});
+      return;
+    }
+    const S = rt.student;
+    if (act === "room") S.togglePassthrough();
+    else if (act === "help") S.needHelp(!rt.st.needHelp);
+    else if (act === "align") { const cam = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera; const p = new THREE.Vector3(), q = new THREE.Quaternion(); cam.getWorldPosition(p); cam.getWorldQuaternion(q); const e = new THREE.Euler().setFromQuaternion(q, "YXZ"); S.align({ x: p.x, z: p.z }, e.y); }
+  }
+
+  const v = new THREE.Vector3();
+  function feed(t) {
+    const s = rt.st, a = anchor(), peers = [], rings = [], tethers = [];
+    // pod-mates (and the visible teacher) on an arc on the far side of the bench, facing it; never inside the bench
+    const list = (s.presence || []).map((p) => ({ id: p.id, data: p.data }));
+    const sims = simCount ? simPeers(simCount, t) : [];
+    // seats on the far side of the bench, alternating left and right of the readout board, facing the tank
+    const place = (k) => { const ang = SEATS[k % SEATS.length], r = 1.05 + 0.35 * Math.floor(k / SEATS.length); return { x: a.x + Math.sin(ang) * r, z: a.z - Math.cos(ang) * r, yaw: -ang }; };
+    list.forEach((p, k) => {
+      const pose = p.data && p.data.pose ? unpackPose(p.data.pose) : null, sl = place(k);
+      const isT = p.id === "teacher", color = isT ? "#FFB300" : (s.pod && s.pod.color) || PALETTE[(k + 1) % PALETTE.length];
+      const hy = pose && pose.head[1] > 0.5 ? pose.head[1] : 1.45;
+      peers.push({ id: p.id, label: isT ? "Teacher" : (s.pod && s.pod.labels && s.pod.labels[p.id]) || (p.data && p.data.label) || rt.label(p.id), color, role: isT ? "teacher" : s.pod && s.pod.baton === p.id && !s.teacherInPod ? "driver" : "observer", world: [sl.x, hy, sl.z], rot: [0, sl.yaw, 0], rh: pose ? [Math.cos(sl.yaw) * 0.2, -0.32, -Math.sin(sl.yaw) * 0.2] : null, lh: pose ? [-Math.cos(sl.yaw) * 0.2, -0.32, Math.sin(sl.yaw) * 0.2] : null });
+    });
+    sims.forEach((p, k) => { const sl = place(list.length + k); peers.push({ id: p.id, label: p.label, color: p.color, role: p.role, world: [sl.x, 1.45 + p.bob, sl.z], rot: [0, sl.yaw, 0], rh: [Math.cos(sl.yaw) * 0.2, -0.32, -Math.sin(sl.yaw) * 0.2], lh: [-Math.cos(sl.yaw) * 0.2, -0.32, Math.sin(sl.yaw) * 0.2] }); });
+    // proximity rings + tethers around me on the floor (classroom cm -> metres relative to my own position)
+    const pv = s.preview;
+    if (s.live && s.sess && s.sess.pairing && s.sess.pairing.on && pv) {
+      const cam = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera; cam.getWorldPosition(v);
+      const mine = (pv.clusters || []).find((c) => c.members.some((m) => m.id === s.me.studentId));
+      const meP = (mine && mine.members.find((m) => m.id === s.me.studentId)) || (s.pos ? { x: s.pos.x, z: s.pos.z } : { x: 0, z: 150 });
+      const W = (m) => [v.x + (m.x - meP.x) / 100, 0.012, v.z + (m.z - meP.z) / 100];
+      for (const c of pv.clusters || []) {
+        for (const m of c.members) { const w = W(m); rings.push({ x: w[0], y: w[1], z: w[2], color: c.alone ? "#93A0AC" : c.color, radius: 0.35, mine: c === mine, alpha: c === mine ? 0.55 : 0.35 }); }
+        for (const tt of c.tethers || []) { const p1 = c.members.find((m) => m.id === tt.a), p2 = c.members.find((m) => m.id === tt.b); if (p1 && p2) tethers.push({ a: W(p1), b: W(p2), color: c.color, capped: c.capped, near: tt.near }); }
+        // name pills for my cluster-mates (and the nearest others) at ring height
+        for (const m of c.members) if (m.id !== s.me.studentId && (c === mine || rings.length <= 16)) { const w = W(m); peers.push({ id: "ring-" + m.id, label: m.label || rt.label(m.id), color: c.color, pillOnly: true, at: [w[0], 0.32, w[2]] }); }
+      }
+    }
+    presence.setPeers(peers); presence.setRings(rings); presence.setTethers(tethers);
+    // opaque far-plane backdrop whenever passthrough is OFF inside an immersive-ar (alpha-blend) session
+    presence.setBackdrop(!s.passthrough.on && (isAr() || arSim) ? backdropColor : null);
+  }
+
+  return {
+    presence, passthrough: pt,
+    get page() { return page; }, set page(x) { page = x % 3; redraw(true); },
+    applyPolicy() {
+      const want = !!rt.st.passthrough.on;
+      if (want !== pt.on) pt.setPassthrough(want);
+      if (!want && renderer.getClearAlpha && renderer.getClearAlpha() !== 1) renderer.setClearAlpha(1);
+    },
+    frame(dt, cam, t = performance.now() / 1000) { this.applyPolicy(); feed(t); presence.frame(dt, cam || camera); redraw(false); },
+    captures(ray, raycaster) { return presence.captures(ray, raycaster); },
+    /** A select on the HUD: returns the pressed id (or null when the ray is not on the HUD). */
+    select(ray, raycaster) {
+      const hit = presence.hudHit(ray, raycaster); if (!hit) return null;
+      const it = hudHit(role, page, hit.px, hit.py); if (!it) return "hud";
+      press(it.id); redraw(true); return it.id;
+    },
+    hoverAt(ray, raycaster) { const hit = presence.hudHit(ray, raycaster); const it = hit ? hudHit(role, page, hit.px, hit.py) : null; const id = it ? it.id : null; if (id !== hover) { hover = id; redraw(true); } return !!hit; },
+    press,
+    stats() { return { ...presence.stats(), passthrough: pt.on, clearAlpha: renderer.getClearAlpha ? renderer.getClearAlpha() : 1, background: !!scene.background }; },
+    dispose() { offRt(); pt.dispose(); presence.dispose(); }
+  };
+}
