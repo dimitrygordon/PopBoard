@@ -55,7 +55,7 @@ function arrow(ctx, x, y, dx, dy, color, width = 1.5, head = 6) {
   ctx.closePath(); ctx.fill();
 }
 // Arrow length for a field magnitude: log scaled so 1 decade = `per` px.
-function arrowLen(mag, ref, per, max) { return Math.max(0, Math.min(max, per * (Math.log10(mag / ref) + 1))); }
+export function arrowLen(mag, ref, per, max) { return Math.max(0, Math.min(max, per * (Math.log10(mag / ref) + 1))); }
 
 function sprite(ctx, img, x, y, r, artR, rot = 0) {
   if (!img || !img.complete || !img.naturalWidth) return false;
