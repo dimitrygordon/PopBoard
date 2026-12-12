@@ -803,7 +803,8 @@ function mpFrame(dt, cam, presenting) {
 }
 if (["board", "teacher", "mp", "mplocal"].some((k) => q.has(k))) {
   (async () => {
-    while (!flow) await new Promise((r) => setTimeout(r, 50));   // the star data first: the adapter's first state needs the flow
+    for (let waited = 0; !flow && waited < 30000; waited += 50) await new Promise((r) => setTimeout(r, 50));   // the star data first: the adapter's first state needs the flow
+    if (!flow) throw new Error("star data did not load within 30 s");
     const { startSlMp } = await import("./sl-mp.js?v=20261212a");
     mpLab = await startSlMp({
       state: mpState, masses: () => Object.keys(tracks || {}), run: () => ({ screen: flow.st.screen, mass: flow.st.mass }),

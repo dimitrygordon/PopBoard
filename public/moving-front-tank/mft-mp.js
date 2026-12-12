@@ -4,6 +4,7 @@
 // have turned the handle yet (valveUsed) and the label toggle. Every readout, the front, the plume and the graph are computed
 // locally from those inputs by mft-model.js, so the Tesla-checked science stays in one place.
 import { defineAdapter, watchByPolling } from "../vr-mp/vr-mp-adapter.js"; // same URL vr-mp-session.js resolves: one module instance, one echo-guard flag
+import { guardLockedState } from "../vr-mp/vr-mp-lab2.js?v=20261212d"; // Demo Lock state-revert guard (same URL the lab glue is loaded from: one instance)
 import { DT_RANGE, Q_RANGE, MIX_RANGE } from "./mft-model.js?v=20261209a";
 
 export const SPEEDS = [1, 2, 4, 8];
@@ -46,7 +47,7 @@ export function sanitizeMft(s, cur) {
  */
 export function createMftAdapter(bridge) {
   const getState = () => mftState(bridge.st, bridge.run(), bridge.epoch());
-  return defineAdapter({
+  return guardLockedState(defineAdapter({
     id: "moving-front-tank", schema: 1,
     getState,
     applyState(s, { source = "peer" } = {}) {
@@ -58,13 +59,13 @@ export function createMftAdapter(bridge) {
     peerRing: PEER_RING,
     keys: MP_KEYS, privateKeys: PRIVATE_KEYS, summaryKeys: SUMMARY, lockGroups: [], events: ["valve", "newRun"],
     anchor: () => bridge.anchor(), environment: () => bridge.environment(), sceneStats: () => bridge.sceneStats()
-  });
+  }));
 }
 
 /** Called by mft-main.js only when the URL carries a class context (?board=, ?teacher=, ?mp=, ?mplocal=1). */
 export async function startMftMp(bridge) {
   const adapter = createMftAdapter(bridge);
-  const { startLabMp, mountHost } = await import("../vr-mp/vr-mp-lab.js?v=20261212a");
+  const { startLabMp, mountHost } = await import("../vr-mp/vr-mp-lab2.js?v=20261212d");
   const hud = document.getElementById("hud"), banner = document.getElementById("banner");
   const host = mountHost({}, []);
   fitHost(host, hud, banner);

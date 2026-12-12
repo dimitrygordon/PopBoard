@@ -101,7 +101,7 @@ export function bustGeometry(THREE) {
   return g;
 }
 
-export function createPresence(THREE, { scene, anchor = () => ({ x: 0, y: 0, z: 0, yaw: 0 }), reducedMotion = () => false, hudPose = null } = {}) {
+export function createPresence(THREE, { scene, anchor = () => ({ x: 0, y: 0, z: 0, yaw: 0 }), reducedMotion = () => false, hudPose = null, nameplateTop = false } = {}) {
   const group = new THREE.Group(); group.name = "vr-mp"; scene.add(group);
   // ---- 1. avatars ----
   const bust = bustGeometry(THREE);
@@ -184,7 +184,9 @@ export function createPresence(THREE, { scene, anchor = () => ({ x: 0, y: 0, z: 
     // Draw order: with a backdrop the batch goes first among the translucent passes (the fill must sit under the lab's glass and
     // water) and writes depth, so a lab's translucent room drawn later cannot paint over the name pills. Without one it goes
     // last, so the pills always read over translucent walls, grids and boards behind them (Beyond 3D, Moving-Front Tank).
-    quads.renderOrder = backdrop ? -1000 : 1000; qMat.depthWrite = !!backdrop;
+    // Opt-in only (nameplateTop, Batch 2 labs): Ripple Tank and Batch 1 leave it unset and keep the batch at renderOrder -1000
+    // with no depth write, exactly as before.
+    if (nameplateTop) { quads.renderOrder = backdrop ? -1000 : 1000; qMat.depthWrite = !!backdrop; }
     // floor rings (proximity) and tethers
     const ringList = degradeLevel >= 2 ? rings.filter((r) => r.mine) : rings;
     for (const r of ringList) putQ(T.RING, [r.x, r.y ?? 0.005, r.z], [0, 0, 0, r.radius || 0.35], r.color, r.alpha ?? 0.35);

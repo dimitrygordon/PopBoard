@@ -3,6 +3,7 @@
 // Farther, the user's scale pinch and any tilt from a grip turn, the page camera orbit, AR, the help text. Those are each
 // viewer's own view.
 import { defineAdapter, watchByPolling } from "../vr-mp/vr-mp-adapter.js"; // same URL vr-mp-session.js resolves: one module instance, one echo-guard flag
+import { guardLockedState } from "../vr-mp/vr-mp-lab2.js?v=20261212d"; // Demo Lock state-revert guard (same URL the lab glue is loaded from: one instance)
 
 export const TIME_SCALES = [1, 10, 30, 60];
 export const MP_KEYS = ["craft", "ts", "yaw"];
@@ -31,7 +32,7 @@ export function sanitizeSs(s, cur, craftIds) {
 /** bridge: { state() -> {craft, ts, yaw}, craftIds(), apply(next, prev), setLockedUI(on, reason), anchor(), environment(), sceneStats() } */
 export function createSsAdapter(bridge) {
   const getState = () => { const s = bridge.state(); return { craft: s.craft, ts: s.ts, yaw: wrapYaw(s.yaw) }; };
-  return defineAdapter({
+  return guardLockedState(defineAdapter({
     id: "spaceships", schema: 1,
     getState,
     applyState(s) { const cur = getState(); const n = sanitizeSs(s, cur, bridge.craftIds()); if (n.craft !== cur.craft || n.ts !== cur.ts || n.yaw !== cur.yaw) bridge.apply(n, cur); },
@@ -40,11 +41,11 @@ export function createSsAdapter(bridge) {
     peerRing: PEER_RING,
     keys: MP_KEYS, privateKeys: PRIVATE_KEYS, summaryKeys: SUMMARY, lockGroups: [], events: [],
     anchor: () => bridge.anchor(), environment: () => bridge.environment(), sceneStats: () => bridge.sceneStats()
-  });
+  }));
 }
 
 /** Called only when the URL carries a class context (?board=, ?teacher=, ?mp=, ?mplocal=1). */
 export async function startSsMp(bridge) {
-  const { startLabMp, mountHost } = await import("../vr-mp/vr-mp-lab.js?v=20261212a");
+  const { startLabMp, mountHost } = await import("../vr-mp/vr-mp-lab2.js?v=20261212d");
   return startLabMp(createSsAdapter(bridge), { moduleInfo: MODULE_INFO, applyPassthrough: (on) => bridge.applyPassthrough(on), host: mountHost({}, [document.querySelector("header.hud")]), controls: document.getElementById("speedRow"), hdr: document.querySelector("header.hud") });
 }

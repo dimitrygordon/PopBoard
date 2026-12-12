@@ -4,6 +4,7 @@
 // alongside, with no frame by frame stream. Never synced: answers, H-R pins, mass guesses, predict mode, help level,
 // the exit ticket and the card (all student work), Calm lines, narration and music, the camera.
 import { defineAdapter, watchByPolling } from "../vr-mp/vr-mp-adapter.js"; // same URL vr-mp-session.js resolves: one module instance, one echo-guard flag
+import { guardLockedState } from "../vr-mp/vr-mp-lab2.js?v=20261212d"; // Demo Lock state-revert guard (same URL the lab glue is loaded from: one instance)
 
 export const SPEEDS = [0.5, 1, 2, 4];
 export const MP_KEYS = ["screen", "mass", "skip", "si", "t", "playing", "speed", "ep", "at"];
@@ -40,7 +41,7 @@ export function catchUp(s, now = Date.now()) {
  */
 export function createSlAdapter(bridge) {
   const getState = () => bridge.state();
-  return defineAdapter({
+  return guardLockedState(defineAdapter({
     id: "stellar-life", schema: 1,
     getState,
     applyState(raw, { source = "peer" } = {}) {
@@ -49,7 +50,7 @@ export function createSlAdapter(bridge) {
       if (s.screen === "hub") { if (run.screen === "stage") bridge.toHub(); bridge.adopt(s); return; }
       const fresh = run.screen !== "stage" || run.mass !== s.mass || cur.skip !== s.skip;
       if (fresh) bridge.startRun(s.mass, s.skip);
-      if (fresh || s.ep !== cur.ep || source === "fork" || source === "snapshot") bridge.jump(s.si, s.t, s.playing, s.speed, catchUp(s));
+      if (fresh || s.ep !== cur.ep || source === "fork") bridge.jump(s.si, s.t, s.playing, s.speed, catchUp(s));
       else bridge.jump(null, null, s.playing, s.speed, 0);
       bridge.adopt(s);
     },
@@ -58,11 +59,11 @@ export function createSlAdapter(bridge) {
     peerRing: PEER_RING,
     keys: MP_KEYS, privateKeys: PRIVATE_KEYS, summaryKeys: SUMMARY, lockGroups: [], events: [],
     anchor: () => bridge.anchor(), environment: () => bridge.environment(), sceneStats: () => bridge.sceneStats()
-  });
+  }));
 }
 
 /** Called only when the URL carries a class context (?board=, ?teacher=, ?mp=, ?mplocal=1). */
 export async function startSlMp(bridge) {
-  const { startLabMp, mountHost } = await import("../vr-mp/vr-mp-lab.js?v=20261212a");
+  const { startLabMp, mountHost } = await import("../vr-mp/vr-mp-lab2.js?v=20261212d");
   return startLabMp(createSlAdapter(bridge), { moduleInfo: MODULE_INFO, applyPassthrough: (on) => bridge.applyPassthrough(on), host: mountHost(bridge.hostStyle || {}, [document.getElementById("slTop")]), controls: null, hdr: document.getElementById("slTop") });
 }

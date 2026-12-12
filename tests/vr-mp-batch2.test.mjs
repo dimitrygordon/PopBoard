@@ -6,7 +6,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { applyRemote, encodeAdapterState, decodeAndApply } from "../public/vr-mp/vr-mp-adapter.js";
-import { xrModeFor, requestXrSession } from "../public/vr-mp/vr-mp-lab.js";
+import { xrModeFor, requestXrSession } from "../public/vr-mp/vr-mp-lab2.js";
+import { createPresence } from "../public/vr-mp/vr-mp-presence.js";
+import * as THREE from "../public/vendor/three/three.module.min.js";
 import { seatAngle, seatRadius, ringCentre, SEATS } from "../public/vr-mp/vr-mp-xr.js";
 import * as MFT from "../public/moving-front-tank/mft-mp.js";
 import * as FD from "../public/fourth-dimension/vr/vr4d-mp.js";
@@ -265,7 +267,78 @@ test("solo pages load no Class Session code; each lab keeps its solo immersive-v
     assert.match(read(f), /from "(\.\.\/)+vr-mp\/vr-mp-adapter\.js";/, f + " one adapter module instance");
 });
 
+// ---------- Spaceships VR: no select path bypasses Demo Lock ----------
+test("spaceships VR: every select action, reset (a select on empty space) included, goes through press() and its Demo Lock gate", () => {
+  const vr = read("spaceships/ss-vr.js");
+  const sel = vr.slice(vr.indexOf("onSelectStart(i) {"), vr.indexOf("onSelectEnd() {}"));
+  assert.ok(sel.length > 50, "onSelectStart found");
+  assert.doesNotMatch(sel, /resetTransform\(/, "no direct resetTransform() from a select");
+  assert.match(sel, /if \(decision\.action\) \{ press\(decision\.action\);/);
+  assert.match(vr, /function press\(id\) \{\s*if \(mpLocked && \(String\(id\)\.startsWith\("speed-"\) \|\| id === "next" \|\| id === "prev" \|\| id === "reset"\)\)/, "press() gates reset while locked");
+  const calls = [...vr.matchAll(/resetTransform\(\)/g)].length;
+  assert.equal(calls, 2, "resetTransform is defined once and called once, from press()");
+});
+
+// ---------- presence draw order: default untouched, Batch 2 opts in ----------
+test("presence quads: default (Ripple Tank, Batch 1) keeps renderOrder -1000 and no depth write; nameplateTop opts into the Batch 2 order", () => {
+  const mk = (o) => { const p = createPresence(THREE, { scene: new THREE.Scene(), ...o }); return p; };
+  for (const o of [{}, { nameplateTop: false }]) {
+    const p = mk(o);
+    p.frame(1 / 72); assert.equal(p.quads.renderOrder, -1000); assert.equal(p.quads.material.depthWrite, false);
+    p.setBackdrop("#0d0f12"); p.frame(1 / 72); assert.equal(p.quads.renderOrder, -1000, "backdrop: still the default order"); assert.equal(p.quads.material.depthWrite, false, "backdrop: still no depth write");
+    p.setBackdrop(null); p.frame(1 / 72); assert.equal(p.quads.renderOrder, -1000); assert.equal(p.quads.material.depthWrite, false);
+    p.dispose();
+  }
+  const p = mk({ nameplateTop: true });
+  p.frame(1 / 72); assert.equal(p.quads.renderOrder, 1000, "no backdrop: pills last, over translucent walls"); assert.equal(p.quads.material.depthWrite, false);
+  p.setBackdrop("#0d0f12"); p.frame(1 / 72); assert.equal(p.quads.renderOrder, -1000); assert.equal(p.quads.material.depthWrite, true);
+  p.dispose();
+  assert.match(read("vr-mp/vr-mp-lab2.js"), /nameplateTop: true/, "Batch 2 glue opts in");
+});
+
+// ---------- Demo Lock state-revert guard ----------
+test("Demo Lock revert guard: a locked student's slipped-through change snaps back to the shared state and never reaches onControlChange", async () => {
+  const cases = [
+    [mftBridge({ dT: 14 }), (b) => MFT.createMftAdapter(b), (b) => { b.st.dT = 22; }, (b) => b.st.dT, 14, (b) => { b.st.dT = 18; }],
+    [storyBridge(), (b) => FD.createStoryAdapter(b), (b) => { b.page = "s3"; }, (b) => b.page, "s2", (b) => { b.page = "s1"; }, { book: "vr", p: "s2", help: 1 }],
+    [flatBridge(), (b) => FD.createFlatAdapter(b), (b) => { b.page = "square"; }, (b) => b.page, "line", (b) => { b.page = "point"; }, { book: "flat", p: "line", help: 1 }],
+    [ssBridge({ ts: 30 }), (b) => SSM.createSsAdapter(b), (b) => { b.s = { ...b.s, ts: 60 }; }, (b) => b.s.ts, 30, (b) => { b.s = { ...b.s, ts: 10 }; }],
+    [slBridge(), (b) => SLM.createSlAdapter(b), (b) => { b.flow.setSpeed(4); }, (b) => b.flow.st.speed, 2, (b) => { b.flow.setSpeed(0.5); }, { screen: "stage", mass: "1", skip: false, si: 0, t: 0, playing: true, speed: 2, ep: 1, at: 0 }],
+  ];
+  for (const [b, mk, slip, val, want, teacherNext, remote] of cases) {
+    const a = mk(b); let fired = 0; const off = a.onControlChange(() => fired++);
+    if (remote) applyRemote(a, remote, { source: "stage" });
+    if (a.id === "stellar-life" && !remote) { applyRemote(a, { screen: "stage", mass: "1", skip: false, si: 0, t: 0, playing: true, speed: 2, ep: 1, at: 0 }, { source: "stage" }); }
+    a.setLocked(true, "Teacher is demoing"); assert.equal(a.locked, true);
+    await wait(300); assert.equal(fired, 0, a.id + " idle while locked");
+    slip(b); assert.notEqual(val(b), want, a.id + " the slip moved the lab");
+    await wait(350); assert.equal(val(b), want, a.id + " reverted to the shared state"); assert.equal(fired, 0, a.id + " nothing emitted");
+    await wait(300); assert.equal(fired, 0, a.id + " stays quiet");
+    // a teacher change still lands while locked and becomes the new authority
+    off();
+  }
+});
+
+test("Demo Lock revert guard: a remote apply while locked becomes the authority; unlocking lets local changes through again", async () => {
+  const b = ssBridge({ ts: 30 }), a = SSM.createSsAdapter(b); let fired = 0; const off = a.onControlChange(() => fired++);
+  a.setLocked(true, "Teacher is demoing");
+  applyRemote(a, { craft: "centrifugal-ship", ts: 60, yaw: 0 }, { source: "stage" }); await wait(300);
+  assert.equal(b.s.ts, 60); assert.equal(fired, 0);
+  b.s = { ...b.s, ts: 1 }; await wait(350); assert.equal(b.s.ts, 60, "reverted to the latest teacher state, not the one at lock time"); assert.equal(fired, 0);
+  a.setLocked(false, ""); assert.equal(a.locked, false);
+  b.s = { ...b.s, ts: 10 }; await wait(350); assert.equal(b.s.ts, 10, "unlocked: the local change stays"); assert.equal(fired, 1, "unlocked: the local change is reported");
+  off();
+});
+
+test("cache busters: Batch 2 loads vr-mp-lab2.js and vr-mp-boot.js at 20261212d, and the old helper name is gone", () => {
+  for (const f of ["spaceships/ss-mp.js", "stellar-life/sl-mp.js", "moving-front-tank/mft-mp.js", "fourth-dimension/vr/vr4d-mp.js"]) {
+    const s = read(f); assert.doesNotMatch(s, /vr-mp-lab\.js/, f); assert.match(s, /vr-mp-lab2\.js\?v=20261212d/, f);
+  }
+  assert.match(read("vr-mp/vr-mp-lab2.js"), /vr-mp-boot\.js\?v=20261212d/); assert.match(read("vr-mp/vr-mp-lab2.js"), /MP_VER = "20261212d"/);
+  assert.match(read("vr-mp/vr-mp-boot.js"), /VER = "20261212d"/);
+});
+
 test("house style: no em dashes in any Batch 2 file", () => {
-  for (const f of ["vr-mp/vr-mp-lab.js", "vr-mp/vr-mp-xr.js", "vr-mp/vr-mp-director.css", "moving-front-tank/mft-mp.js", "moving-front-tank/mft-main.js", "fourth-dimension/vr/vr4d-mp.js", "fourth-dimension/vr/vr4d-main.js", "fourth-dimension/vr/vr4d-world.js", "fourth-dimension/fd-ui.js", "spaceships/ss-mp.js", "spaceships/ss-vr.js", "spaceships/ss-viewer.js", "stellar-life/sl-mp.js", "stellar-life/sl-main.js", "stellar-life/sl-flow.js"])
+  for (const f of ["vr-mp/vr-mp-lab2.js", "vr-mp/vr-mp-xr.js", "vr-mp/vr-mp-director.css", "moving-front-tank/mft-mp.js", "moving-front-tank/mft-main.js", "fourth-dimension/vr/vr4d-mp.js", "fourth-dimension/vr/vr4d-main.js", "fourth-dimension/vr/vr4d-world.js", "fourth-dimension/fd-ui.js", "spaceships/ss-mp.js", "spaceships/ss-vr.js", "spaceships/ss-viewer.js", "stellar-life/sl-mp.js", "stellar-life/sl-main.js", "stellar-life/sl-flow.js"])
     assert.equal(read(f).includes("\u2014"), false, f);
 });

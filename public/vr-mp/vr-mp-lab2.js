@@ -2,11 +2,44 @@
 // class context has booted, following the Ripple Tank reference: boot, immersive-ar negotiation (live sessions only), the
 // in-headset presence layer, and the opaque AR guard. Solo pages never import this file (each lab imports it only when the
 // URL has ?board=, ?teacher=, ?mp= or ?mplocal=1).
-import { bootClassSession, wantsClassSession } from "./vr-mp-boot.js?v=20261212b";
+import { bootClassSession, wantsClassSession } from "./vr-mp-boot.js?v=20261212d";
+import { applyRemote } from "./vr-mp-adapter.js"; // same URL the adapters and the session runtime resolve: one module instance, one echo-guard flag
 
-export const MP_VER = "20261212b";
+export const MP_VER = "20261212d"; // aligned past Batch 1 (20261212c) so a merge never loads two vr-mp-boot.js instances
 export { wantsClassSession };
 const live = (boot) => !!(boot && boot.rt && boot.rt.st && boot.rt.st.live);
+
+/**
+ * Demo Lock state-revert guard, shared by the four Batch 2 adapters. Wraps a defined adapter: while the device is locked,
+ * the last authoritative shared state is remembered (captured when the lock turns on, refreshed by every remote apply:
+ * stage, fork, pod, spotlight, restore). A local control mutation that slipped past the lab's own input gate is seen by the
+ * poll in onControlChange and put straight back to that state through applyRemote (no echo), and the change callback is
+ * not called, so nothing leaves the device. Unlocked devices behave exactly as before.
+ * same(authority, now) may compare less than the whole state; by default the JSON of both is compared.
+ */
+export function guardLockedState(adapter, { same = (a, b) => JSON.stringify(a) === JSON.stringify(b) } = {}) {
+  let locked = false, authority = null;
+  const applyState = adapter.applyState, setLocked = adapter.setLocked, onControlChange = adapter.onControlChange;
+  adapter.applyState = function (s, meta) { const r = applyState.call(this, s, meta); authority = JSON.stringify(adapter.getState()); return r; };
+  adapter.setLocked = function (on, why) {
+    const next = !!on;
+    if (next && !locked) authority = JSON.stringify(adapter.getState());
+    locked = next;
+    return setLocked.call(this, on, why);
+  };
+  adapter.onControlChange = (cb) => onControlChange((s) => {
+    if (locked && authority !== null) {
+      const now = JSON.stringify(s);
+      if (now !== authority && !same(JSON.parse(authority), JSON.parse(now))) {
+        applyRemote(adapter, JSON.parse(authority), { source: "restore" });
+        return;
+      }
+    }
+    cb(s);
+  });
+  Object.defineProperty(adapter, "locked", { get: () => locked });
+  return adapter;
+}
 
 /** A fixed strip under the lab header for the student HUD and the Join banner (labs without a status column). */
 export function mountHost(style = {}, below = []) {
@@ -88,7 +121,7 @@ export async function attachLabXr(THREE, boot, o) {
   if (!boot || !boot.rt) return null;
   const [{ createPresence }, { attachMpXr }] = await Promise.all([import("./vr-mp-presence.js?v=" + MP_VER), import("./vr-mp-xr.js?v=" + MP_VER)]);
   const anchor = o.anchor || (() => ({ x: 0, y: 1, z: -1, yaw: 0 }));
-  const presence = createPresence(THREE, { scene: o.scene, anchor, reducedMotion: o.reducedMotion, hudPose: o.hudPose });
+  const presence = createPresence(THREE, { scene: o.scene, anchor, reducedMotion: o.reducedMotion, hudPose: o.hudPose, nameplateTop: true }); // Batch 2 opt-in: name pills over translucent walls
   const peerRing = o.peerRing || (boot.adapter && boot.adapter.peerRing) || null;
   const mp = attachMpXr(THREE, { renderer: o.renderer, scene: o.scene, camera: o.camera, rt: boot.rt, presence, environment: o.environment || (() => []), anchor, reducedMotion: o.reducedMotion, hudPose: o.hudPose, peerRing, simCount: boot.sim.peers, arSim: boot.sim.ar, isAr: o.isAr || (() => false), backdropColor: o.backdropColor || "#0d0f12" });
   const frame = mp.frame.bind(mp);

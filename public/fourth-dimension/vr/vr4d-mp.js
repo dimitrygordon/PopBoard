@@ -4,6 +4,7 @@
 // audio and mute, the view (look yaw and pitch, captions, paper theme) and any hands-on twist of the page's model. A page id
 // from the other book is ignored, so a mixed class never jumps to a page that does not exist here.
 import { defineAdapter, watchByPolling } from "../../vr-mp/vr-mp-adapter.js"; // same URL vr-mp-session.js resolves: one module instance, one echo-guard flag
+import { guardLockedState } from "../../vr-mp/vr-mp-lab2.js?v=20261212d"; // Demo Lock state-revert guard (same URL the lab glue is loaded from: one instance)
 
 export const MP_KEYS = ["book", "p", "help"];
 export const PRIVATE_KEYS = ["ticket", "muted", "yaw", "pitch", "paper", "captionScale"];
@@ -28,7 +29,7 @@ export function flatState(book, lastHelp = 1) { return { book: "flat", p: book.p
  */
 export function createStoryAdapter(bridge) {
   const getState = () => storyState(bridge);
-  return defineAdapter({
+  return guardLockedState(defineAdapter({
     id: "fourth-dimension", schema: 1,
     getState,
     applyState(s) {
@@ -41,14 +42,14 @@ export function createStoryAdapter(bridge) {
     peerRing: PEER_RING,
     keys: MP_KEYS, privateKeys: PRIVATE_KEYS, summaryKeys: SUMMARY, lockGroups: [], events: [],
     anchor: () => bridge.anchor(), environment: () => bridge.environment(), sceneStats: () => bridge.sceneStats()
-  });
+  }));
 }
 
 /** Flat book bridge: { pageId(), ids(), goTo(id), setLockedUI(on, reason) }. */
 export function createFlatAdapter(bridge) {
   let help = 1;
   const getState = () => flatState(bridge, help);
-  return defineAdapter({
+  return guardLockedState(defineAdapter({
     id: "fourth-dimension", schema: 1,
     getState,
     applyState(s) {
@@ -59,15 +60,15 @@ export function createFlatAdapter(bridge) {
     setLocked(on, reason) { bridge.setLockedUI(!!on, reason || ""); },
     onControlChange: (cb) => watchByPolling(getState, cb, { ms: 250 }),
     keys: MP_KEYS, privateKeys: PRIVATE_KEYS, summaryKeys: SUMMARY, lockGroups: [], events: []
-  });
+  }));
 }
 
 /** Called only when the URL carries a class context (?board=, ?teacher=, ?mp=, ?mplocal=1). */
 export async function startStoryMp(bridge) {
-  const { startLabMp, mountHost } = await import("../../vr-mp/vr-mp-lab.js?v=20261212a");
+  const { startLabMp, mountHost } = await import("../../vr-mp/vr-mp-lab2.js?v=20261212d");
   return startLabMp(createStoryAdapter(bridge), { moduleInfo: MODULE_VR, applyPassthrough: (on) => bridge.applyPassthrough(on), host: mountHost(bridge.hostStyle || {}, [document.querySelector("header.top")]), controls: null, hdr: document.querySelector("header.top") });
 }
 export async function startFlatMp(bridge) {
-  const { startLabMp, mountHost } = await import("../../vr-mp/vr-mp-lab.js?v=20261212a");
+  const { startLabMp, mountHost } = await import("../../vr-mp/vr-mp-lab2.js?v=20261212d");
   return startLabMp(createFlatAdapter(bridge), { moduleInfo: MODULE_FLAT, host: mountHost({}, [document.querySelector("header.hud"), document.getElementById("caption")]), controls: null, hdr: document.querySelector("header.hud") });
 }

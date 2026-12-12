@@ -774,8 +774,7 @@ function createViewer(canvas) {
         pointingAtPanel = !!hit.panel;
         const decision = resolveSelect(hit);
         if (decision.rotate) return;
-        if (decision.action && decision.action !== "reset") { press(decision.action); drawPanel(); return; }
-        if (decision.action === "reset") { resetTransform(); drawPanel(); }
+        if (decision.action) { press(decision.action); drawPanel(); } // every action, reset (a select on empty space) included, goes through press() and its Demo Lock gate
       },
       onSelectEnd() {},
       onScrubHours() {},

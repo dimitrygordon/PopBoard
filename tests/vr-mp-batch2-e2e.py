@@ -52,24 +52,40 @@ def q(url, extra):
 LABS = [
     {"id": "mft", "file": "study-moving-front-tank.html", "q": "",
      "drive": "(() => { const i = document.getElementById('dT'); i.value = '14'; i.dispatchEvent(new Event('input', { bubbles: true })); })()",
-     "follows": "(() => window.__mft.st.dT === 14)()", "solo_vr": "#vrBtn", "xr": "xrsim=1", "stats": "window.__mft.sceneStats()"},
+     "follows": "(() => window.__mft.st.dT === 14)()", "solo_vr": "#vrBtn", "xr": "xrsim=1", "stats": "window.__mft.sceneStats()",
+     "attempt": "(() => { window.__mft.setDT(22); const i = document.getElementById('dT'); i.value = '26'; i.dispatchEvent(new Event('input', { bubbles: true })); })()",
+     "held": "(() => window.__mft.st.dT === 14)()",
+     "snap": "JSON.stringify([window.__mft.st.mode, window.__mft.st.dT, window.__mft.st.Q, window.__mft.st.mix, window.__mft.st.speed, window.__mft.st.exag])"},
     {"id": "fd", "file": "study-fourth-dimension-vr.html", "q": "",
      "prep": "(() => { document.getElementById('startScreen').click(); })()",
      "drive": "(() => { document.getElementById('nextBtn').click(); })()",
      "follows": "(() => new URLSearchParams(location.search).get('p') === window.__teacherP)()", "share": "new URLSearchParams(location.search).get('p')",
-     "solo_vr": "#startVR", "xr": "xrsim=1", "stats": "window.__vr4d.sceneStats()"},
+     "solo_vr": "#startVR", "xr": "xrsim=1", "stats": "window.__vr4d.sceneStats()",
+     "attempt": "(() => { const ids = window.__vr4d.steps(), cur = new URLSearchParams(location.search).get('p'); const other = ids.find(x => x && x !== cur && !x.startsWith('card:')); window.__vr4d.goTo(other); document.getElementById('nextBtn').click(); })()",
+     "held": "(() => new URLSearchParams(location.search).get('p') === window.__teacherP)()",
+     "snap": "JSON.stringify(new URLSearchParams(location.search).get('p'))"},
     {"id": "fdf", "file": "study-fourth-dimension.html", "q": "",
      "drive": "(() => { document.getElementById('nextBtn').click(); })()",
      "follows": "(() => new URLSearchParams(location.search).get('page') === window.__teacherP)()", "share": "new URLSearchParams(location.search).get('page')",
-     "solo_vr": None, "xr": None},
+     "solo_vr": None, "xr": None,
+     "attempt": "(() => { document.getElementById('nextBtn').click(); dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' })); })()",
+     "held": "(() => new URLSearchParams(location.search).get('page') === window.__teacherP)()",
+     "snap": "JSON.stringify(new URLSearchParams(location.search).get('page'))"},
     {"id": "ss", "file": "study-spaceship.html", "q": "?id=centrifugal-ship",
      "drive": "(() => { document.querySelector('#speedBtns [data-scale=\"30\"]').click(); })()",
      "follows": "(() => (document.querySelector('#speedBtns [aria-pressed=\"true\"]') || {}).dataset?.scale === '30')()",
-     "solo_vr": "#vrBtn", "xr": "xrsim=1&xrview=mono", "stats": "(window.__mpXr ? { mp: window.__mpXr.stats() } : null)"},
+     "solo_vr": "#vrBtn", "xr": "xrsim=1&xrview=mono", "stats": "(window.__mpXr ? { mp: window.__mpXr.stats() } : null)",
+     "attempt": "(() => { document.querySelector('#speedBtns [data-scale=\"60\"]').click(); })()",
+     "held": "(() => (document.querySelector('#speedBtns [aria-pressed=\"true\"]') || {}).dataset?.scale === '30')()",
+     "snap": "JSON.stringify([(document.querySelector('#speedBtns [aria-pressed=\"true\"]') || {}).dataset?.scale, new URLSearchParams(location.search).get('id')])"},
     {"id": "sl", "file": "study-stellar-life.html", "q": "",
      "drive": "(() => { window.__stellar.act('mass:1'); })()",
      "follows": "(() => window.__stellar.flow && window.__stellar.flow.st.screen === 'stage' && window.__stellar.flow.st.mass === '1')()",
-     "solo_vr": "#slVR", "xr": "manual=1&xrsim=1", "stats": "(() => { for (let i = 1; i < 4; i++) window.__stellar.renderAt(i * 0.2); return window.__stellar.sceneStats(); })()"},
+     "solo_vr": "#slVR", "xr": "manual=1&xrsim=1",
+     "attempt": "(() => { window.__stellar.act('speed:4'); window.__stellar.flow.setSpeed(4); window.__stellar.act('mass:3'); })()",
+     "held": "(() => { const s = window.__stellar.flow.st; return s.screen === 'stage' && s.mass === '1' && s.speed !== 4; })()",
+     "snap": "(() => { const f = window.__stellar.flow.st; return JSON.stringify([f.screen, f.mass, f.speed, f.playing]); })()",
+     "stats": "(() => { for (let i = 1; i < 4; i++) window.__stellar.renderAt(i * 0.2); return window.__stellar.sceneStats(); })()"},
 ]
 
 
@@ -87,8 +103,7 @@ CHIP_CONTRAST = """(() => {
 
 async def xr_ready(pg, ms=200000):
     """The headset still is up once the presence layer is attached (slow on a busy box), then let a few frames land."""
-    try: await pg.wait_for_function("!!window.__mpXr", polling=250, timeout=ms)
-    except Exception: pass
+    await pg.wait_for_function("!!window.__mpXr", polling=250, timeout=ms)  # a timeout raises: never swallowed
     await pg.wait_for_timeout(1500)
 
 
@@ -119,6 +134,16 @@ async def lab_flow(ctx, lab):
         ok(lid + " Demo Lock: " + pg.url.split("uid=")[1][:2] + " follows the teacher", await poll(pg, lab["follows"], 9000))
     ok(lid + " Demo Lock: student HUD says Teacher is demoing", "demoing" in (await S[0].inner_text("#mpHost")).lower())
     await shot(S[0], lid + "-b-student-demo-lock.png", 1200)
+    # Lock attempt: while Demo Lock holds, a locked student tries to change a synced control (through the lab's own controls and,
+    # where a debug hook can, past the input gate). The state must stay pinned to the teacher's and the teacher must not move.
+    t_before = await T.evaluate(lab["snap"])
+    for pg in S:
+        uid = pg.url.split("uid=")[1][:2]
+        ok(lid + " lock attempt: " + uid + " is still locked", await st(pg, "s.mode.locked"))
+        await pg.evaluate(lab["attempt"]); await pg.wait_for_timeout(1400)
+        mine = await pg.evaluate(lab["snap"])
+        ok(lid + " lock attempt: " + uid + " stays pinned to the teacher's state", await pg.evaluate(lab["held"]) and mine == t_before, [mine, t_before])
+    ok(lid + " lock attempt: the teacher's state did not move", await T.evaluate(lab["snap"]) == t_before)
     # Push Snapshot
     await T.click("#mpClassBtn"); await T.wait_for_selector("#mpSnap"); await T.click("#mpSnap"); await T.wait_for_timeout(900)
     for pg in S: ok(lid + " Push Snapshot: still in step", await poll(pg, lab["follows"], 6000))
