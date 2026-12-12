@@ -87,7 +87,7 @@ test("share schema clamps and drops junk", async () => {
   assert.deepEqual(sanitizeState({ left: "lava", right: "continental", vx: 99, vy: -99, t: 500, hotspot: "yes" }, M.SHARE_SCHEMA), { right: "continental", vx: 10, vy: -10, t: 60 });
 });
 test("Tesla: ridge caption is live text, mantle is solid rock that flows, not a sea of magma", () => {
-  assert.equal(M.RIDGE_CAPTION, "Magma rises here.");
+  assert.equal(M.RIDGE_CAPTION, "Hot solid rock rises and partly melts here.");
   assert.match(read("study-plate-tectonics.html"), /<p class="tag ridge-caption" id="ridgeCaption"/);
   assert.match(read("plate-tectonics/pt-ui.js"), /\$\("ridgeCaption"\)\.textContent = RIDGE_CAPTION/);
   assert.match(M.MANTLE_LABEL, /solid rock that flows slowly/);
