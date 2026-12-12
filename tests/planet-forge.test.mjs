@@ -544,7 +544,7 @@ test("styling isolation still holds with Section 13: air, star and distance neve
   }
 });
 test("Section 13 visuals are wired: thermal tint, lock split, molten day side, tails, coma, dusty rings, hook slots", () => {
-  const rd = readFileSync(join(PF, "pf-render.js"), "utf8");
+  const rd = readFileSync(join(PF, "pf-render.js"), "utf8") + readFileSync(join(PF, "pf-sample.js"), "utf8"); // the shared sampler holds the per-pixel half
   for (const k of ["THERM", "escapeTail", "comaTail", "dustyRings", "daysideLava", "S13.dusty_ring", "S13.lava", "S13.hot_gas_outflow", "S13.atmosphere_escape", "S13.comet_ion_tail", "env.coma", "env.tail"]) assert.ok(rd.includes(k), k);
   assert.match(rd, /THERM && THERM\.locked \? 0/, "a locked world stops spinning relative to its star");
   for (const id of ["category:fluff", "category:small-body", "category:loose-ice", "category:unstable", "category:too-compressed",
@@ -557,7 +557,7 @@ test("Section 13 visuals are wired: thermal tint, lock split, molten day side, t
   // cache strings bumped on every Planet Forge import
   const files = ["study-planet-forge.html", ...readdirSync(PF).filter((f) => f.endsWith(".js")).map((f) => "planet-forge/" + f)];
   for (const f of files) { const t = read(f); assert.ok(!/\?v=20261211[ab]"/.test(t), f); }
-  assert.match(read("study-planet-forge.html"), /pf-ui\.js\?v=20261211c/);
+  assert.match(read("study-planet-forge.html"), /pf-ui\.js\?v=20261212c/);
 });
 test("Leo's Section 13 pack: sizes, anchors, badges, ring halves and the layered preview order", () => {
   const man = JSON.parse(readFileSync(join(PF, "art/manifest.json"), "utf8"));
