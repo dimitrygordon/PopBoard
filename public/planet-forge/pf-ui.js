@@ -9,7 +9,7 @@ import { parseSettings, createState, setPhys, setStyle, effectiveStyle, toEarthM
   shrinkToBlackHole, scenePalette, setStudent, exportFileName } from "./pf-model.js?v=20261211c";
 import { environment, auOf, SURFACE_OF_LOOK } from "./pf-env.js?v=20261211c";
 import { transitionFor, transitionAge } from "./pf-fx.js?v=20261211c";
-import { createRenderer, integerScale, pickDensity, recolorStar, setPixelFontReady } from "./pf-render.js?v=20261211c";
+import { createRenderer, integerScale, pickDensity, recolorStar, setPixelFontReady } from "./pf-render.js?v=20261212c";
 import { renderBadge, loadArt, classBadgeId, CARD_FRAME, ART_BASE, gifPicture, previewGifId, previewStack, stackElement, envPathways, GIFS } from "./pf-assets.js?v=20261211c";
 import { forwardStudyQuery } from "../board-return.js?v=20261022a";
 
@@ -469,9 +469,45 @@ function scanBar() {
 }
 setInterval(() => {
   const now = performance.now(), dt = now - last; last = now;
-  if (!reduced.matches && !document.hidden) { frame++; draw(); scanBar(); }
+  if (!reduced.matches && !document.hidden && !vrOn) { frame++; draw(); scanBar(); }
   drawBall(dt);
 }, 1000 / SCENE.fps);
+
+// ---------- 3D voxel VR (Quest) and the ?xrsim=1 flat preview (pf-vr.js, loaded on demand) ----------
+// VR drives this same S through apply() and the pf-model.js setters; the 2D scene pauses while VR is up and resumes as it was.
+let vrOn = false, vrLoad = null;
+const xrSim = new URLSearchParams(location.search).get("xrsim") === "1";
+function syncInputs() {
+  setIf($("studentBox"), S.student || "");
+  $("checkOn").checked = S.challenge.check;
+  if (CHALLENGE.targets.some((t) => t.g === S.challenge.target)) $("targetSel").value = String(S.challenge.target);
+  else { $("targetSel").value = "custom"; setIf($("targetBox"), S.challenge.target); }
+  $("customWrap").hidden = $("targetSel").value !== "custom";
+  if (S.hand) setIf($("handBox"), S.hand.value);
+}
+const vrApi = {
+  state: () => S,
+  apply: (next) => { apply(next); syncInputs(); renderCard(); },
+  view: () => view(derive(S.phys)),
+  step: () => { frame++; },
+  frame: () => frame,
+  animating: () => !reduced.matches,
+  art,
+  setActive: (on) => { vrOn = on; if (!on) { render(); syncInputs(); renderCard(); fit(); draw(); } },
+  toCard: () => { $("card").scrollIntoView({ block: "center" }); $("jpgBtn").focus({ preventScroll: true }); }
+};
+let vrCtl = null; // set once pf-vr.js is loaded; a click after that calls requestSession in the same tick, so the user gesture still counts
+const loadVR = () => (vrLoad ||= import("./pf-vr.js?v=20261212c").then((m) => (vrCtl = m.createForgeVR(vrApi))));
+const vrBtn = $("vrBtn");
+let xrOk = false;
+const goVR = (vr) => { if (xrOk) vr.enterVR().catch((err) => console.warn("Planet Forge VR:", err && err.message)); else vr.startSim(); };
+vrBtn.addEventListener("click", () => { if (vrCtl) goVR(vrCtl); else loadVR().then(goVR); });
+(async () => {
+  if (navigator.xr && navigator.xr.isSessionSupported) { try { xrOk = await navigator.xr.isSessionSupported("immersive-vr"); } catch { xrOk = false; } }
+  vrBtn.hidden = !(xrOk || xrSim);
+  if (xrOk) loadVR(); // preloaded, so the click goes straight to requestSession
+  if (xrSim) (await loadVR()).startSim();
+})();
 
 render();
 fit();
