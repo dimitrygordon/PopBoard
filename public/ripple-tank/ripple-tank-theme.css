@@ -82,3 +82,9 @@ button:focus-visible, canvas:focus-visible { outline: 3px solid var(--rt-accent)
 .mode-body a { color: var(--rt-accent); font-weight: 700; }
 @media (max-width: 600px) { .cap { font-size: 0.75rem; line-height: 1.3; } .slider-row { grid-template-columns: 5.5em 1fr auto; } }
 .link-row { margin: 0; font-size: 0.85rem; color: var(--rt-dim); } .link-row a { color: var(--rt-accent); font-weight: 700; }
+
+/* Headset entry (shown only when immersive VR is supported, or with ?xrsim=1). */
+.hud .vr-btn { border-color: var(--rt-accent); font-weight: 700; }
+.status .vrmsg { margin-top: 4px; font-size: 0.85rem; font-weight: 700; color: var(--rt-accent); pointer-events: auto; }
+/* ?xrsim=1 flat headset preview: the tank canvas covers the page; the page underneath keeps the same state. */
+.rv-xrsim-canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 30; display: block; background: #0d0f12; touch-action: none; }

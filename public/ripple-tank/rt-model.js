@@ -1,10 +1,10 @@
 // Ripple Tank model: a cheap 2D wave-equation grid plus the numbers the page shows.
 // Sim coordinates are "landscape": X runs along the tank's long side (waves from a straight
-// dipper travel +X), Y across it. All lengths in cm, times in s. Every value: TODO-TESLA.
+// dipper travel +X), Y across it. All lengths in cm, times in s. Values cleared by Tesla (docs/ripple-tank-science.md).
 export const MODULE_ID = "ripple-tank";
-export const TANK_CM = 40;            // long side of the tank (TODO-TESLA)
-export const WAVE_SPEED = 24;         // cm/s, shallow-water ripples (TODO-TESLA)
-export const F_MIN = 3, F_MAX = 10;   // Hz; lambda 8 cm down to 2.4 cm (TODO-TESLA)
+export const TANK_CM = 40;            // long side of the tank
+export const WAVE_SPEED = 24;         // cm/s, shallow-water ripples
+export const F_MIN = 3, F_MAX = 10;   // Hz; lambda 8 cm down to 2.4 cm
 export const MAX_SOURCES = 4;
 export const SLOW = 4;                // slow motion shows the tank 4x slower
 export const COURANT = 0.5;           // v dt / dx; stable in 2D up to 1/sqrt(2)
@@ -62,7 +62,7 @@ export function analyze(st) {
   return out;
 }
 
-// ---------- challenges (TODO-TESLA) ----------
+// ---------- challenges ----------
 export const FUN = { slitMax: 1, dMin: 2 }; // narrow slit: a <= 1 lambda; double slit: d >= 2 lambda
 export const GOALS = [
   { tier: "bronze", title: "Make exactly 2 dark lines with two dippers", check: (e) => e.type === "tank" && e.settled && e.kind === "two-source" && e.nodal === 2 },

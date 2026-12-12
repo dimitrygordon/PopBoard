@@ -2,11 +2,12 @@
 // Model and grid: rt-model.js. Drawing: rt-scene.js.
 import { forwardStudyQuery } from "../board-return.js?v=20261022a";
 import {
-  MODULE_ID, TANK_CM, WAVE_SPEED, F_MIN, F_MAX, MAX_SOURCES, SLOW, COURANT, LEVELS, SLIT_A, SLIT_D, WALL_X, TANK_CAPTION, MODEL_NOTE, NODAL_NOTE, BLOCK_CM,
-  wavelength, settleTime, sanitizeConfig, wallRects, blockRects, analyze, GOALS, PREDICT, trend, judgePrediction, SCENES,
-  SHARE_SCHEMA, toShare, fromShare, createGrid, step, fillWalls, splash, createGovernor, clamp
+  MODULE_ID, TANK_CM, F_MIN, F_MAX, MAX_SOURCES, SLIT_A, SLIT_D, TANK_CAPTION, MODEL_NOTE, NODAL_NOTE, BLOCK_CM,
+  settleTime, sanitizeConfig, wallRects, blockRects, analyze, GOALS, PREDICT, trend, judgePrediction, SCENES,
+  SHARE_SCHEMA, toShare, fromShare, splash, clamp
 } from "./rt-model.js";
-import { createScene, CAPTION_GAP } from "./rt-scene.js";
+import { createScene, CAPTION_GAP } from "./rt-scene.js?v=20261212a";
+import { createSim, readoutLines } from "./rt-sim.js?v=20261212a";
 import {
   initFun, pressFeedback, smoothTheme, prefers, challengeCard, disclosure, createChallenges, createStreak, createPrediction,
   TIERS, bottomSheet, encodeState, decodeState, sanitizeState, shareLink, celebrate, tick, buzz, sound
@@ -72,46 +73,34 @@ chipSync(); card.streak(0, streak.best);
 function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(() => { t.hidden = true; sheet?.layout(); }, 2600); sheet?.layout(); }
 
 // ---------- state ----------
-let st = sanitizeConfig({ slow: reduced() });
 let mode = "guided", sceneId = "two", tool = "source", guess = null, guessBefore = 0;
-let simT = 0, cfgT = 0, acc = 0;
-const gov = createGovernor();
-let g = null, cell = 0.2, dtStep = 0.004, lastGood = "";
+// Grid, clocks, governor and the frame-loop body live in rt-sim.js (shared with the headset view).
 const H = () => scene.view.H;
-function rebuild(keep = false) {
-  const nx = LEVELS[gov.level], ny = Math.max(16, Math.round(nx * H() / TANK_CM));
-  if (keep && g && g.nx === nx && g.ny === ny) return;
-  g = createGrid(nx, ny); cell = TANK_CM / nx; dtStep = (COURANT * cell) / WAVE_SPEED; walls();
-}
-function walls() { if (g) fillWalls(g, [...wallRects(st, H()), ...blockRects(st)], cell); }
-function configChanged() { cfgT = simT; walls(); readout(); }
+const sim = createSim({ H, st: sanitizeConfig({ slow: reduced() }) });
+let external = false; // true while the headset view (or ?xrsim=1) steps the grid
+function rebuild(keep = false) { sim.rebuild(keep); }
+function walls() { sim.walls(); }
+function configChanged() { sim.configChanged(); readout(); }
 function applyScene(id) {
-  sceneId = id; const s = SCENES.find((x) => x.id === id);
-  st = sanitizeConfig({ ...s.cfg(H()), slow: st.slow }, TANK_CM, H());
-  if (g) { g.u.fill(0); g.prev.fill(0); g.avg.fill(0); }
+  sceneId = id; sim.applyScene(id);
   guess = null; prediction.predict(null); configChanged(); renderMode();
 }
 
 // ---------- readout + challenges ----------
 function readout() {
-  const a = analyze(st);
-  $("lambda").textContent = `\u03bb = ${f1(a.lambda)} cm`;
-  const lines = [`f = ${f1(st.f)} Hz, v = ${WAVE_SPEED} cm/s, \u03bb = v/f`];
-  if (a.kind === "two-source") lines.push(`Dippers ${f1(a.d)} cm apart = ${f1(a.ratio)} \u03bb: ${a.nodal} dark line${a.nodal === 1 ? "" : "s"}`);
-  else if (a.kind === "one-slit") lines.push(`Slit ${f1(st.a)} cm = ${f1(a.ratio)} \u03bb: ${a.ratio <= 1 ? "waves spread out widely" : "waves mostly go straight through"}`);
-  else if (a.kind === "two-slit") lines.push(`Slits ${f1(st.a)} cm wide, ${f1(st.d)} cm apart = ${f1(a.dRatio)} \u03bb`);
-  else lines.push(st.sources.length ? `${st.sources.length} dipper${st.sources.length > 1 ? "s" : ""} in step` : "Tap the water to add a dipper.");
-  $("readout").textContent = lines.join("\n");
-  canvas.setAttribute("aria-label", `Ripple tank. ${$("lambda").textContent}. ${lines.join(". ")}`);
-  return a;
+  const r = readoutLines(sim.st);
+  $("lambda").textContent = r.lambda;
+  $("readout").textContent = r.lines.join("\n");
+  canvas.setAttribute("aria-label", `Ripple tank. ${r.lambda}. ${r.lines.join(". ")}`);
+  return r.analysis;
 }
+
 function report() {
-  const a = analyze(st), settled = simT - cfgT >= settleTime();
-  if (engine.report({ type: "tank", kind: a.kind, settled, nodal: a.nodal, ratio: a.ratio, dRatio: a.dRatio }).length) { chipSync(); celebrate(); }
+  if (engine.report(sim.event()).length) { chipSync(); celebrate(); }
 }
 function resolvePrediction() {
   if (!prediction.pending) return;
-  const a = analyze(st); if (a.kind !== "two-source") return;
+  const a = analyze(sim.st); if (a.kind !== "two-source") return;
   const r = prediction.resolve(trend(guessBefore, a.nodal)); guess = null; card.streak(r.streak.count, r.streak.best);
   toast(r.correct ? "You called it" : `Not quite: now ${a.nodal} dark lines, was ${guessBefore}`); renderMode();
 }
@@ -130,16 +119,16 @@ function slider(id, label, min, max, stepv, get, set, fmt) {
   return el("label", { className: "row slider-row" }, el("span", { className: "dim", textContent: label }), input, out);
 }
 function common() {
-  const rows = [slider("freq", "Frequency", F_MIN, F_MAX, 0.5, () => st.f, (v) => { st.f = v; }, (v) => `${f1(v)} Hz`)];
-  if (st.barrier !== "none") rows.push(slider("slitA", "Slit width", SLIT_A.min, SLIT_A.max, 0.5, () => st.a, (v) => { st.a = v; }, (v) => `${f1(v)} cm`));
-  if (st.barrier === "two") rows.push(slider("slitD", "Slit spacing", SLIT_D.min, SLIT_D.max, 0.5, () => st.d, (v) => { st.d = v; }, (v) => `${f1(v)} cm`));
+  const rows = [slider("freq", "Frequency", F_MIN, F_MAX, 0.5, () => sim.st.f, (v) => { sim.st.f = v; }, (v) => `${f1(v)} Hz`)];
+  if (sim.st.barrier !== "none") rows.push(slider("slitA", "Slit width", SLIT_A.min, SLIT_A.max, 0.5, () => sim.st.a, (v) => { sim.st.a = v; }, (v) => `${f1(v)} cm`));
+  if (sim.st.barrier === "two") rows.push(slider("slitD", "Slit spacing", SLIT_D.min, SLIT_D.max, 0.5, () => sim.st.d, (v) => { sim.st.d = v; }, (v) => `${f1(v)} cm`));
   rows.push(el("div", { className: "row" },
-    pressed(btn("Nodal lines", () => { st.nodal = !st.nodal; renderMode(); }), st.nodal),
-    pressed(btn("Slow motion", () => { st.slow = !st.slow; renderMode(); }), st.slow)));
-  if (st.nodal) rows.push(el("p", { className: "dim nodal-note", textContent: NODAL_NOTE }));
-  if (analyze(st).kind === "two-source") {
+    pressed(btn("Nodal lines", () => { sim.st.nodal = !sim.st.nodal; renderMode(); }), sim.st.nodal),
+    pressed(btn("Slow motion", () => { sim.st.slow = !sim.st.slow; renderMode(); }), sim.st.slow)));
+  if (sim.st.nodal) rows.push(el("p", { className: "dim nodal-note", textContent: NODAL_NOTE }));
+  if (analyze(sim.st).kind === "two-source") {
     const row = el("div", { className: "row fun-predict" }, el("span", { className: "dim", textContent: "Next change: more or fewer dark lines?" }));
-    for (const p of PREDICT) row.appendChild(pressed(btn(p.label, () => { guess = guess === p.id ? null : p.id; guessBefore = analyze(st).nodal; prediction.predict(guess); renderMode(); }), guess === p.id));
+    for (const p of PREDICT) row.appendChild(pressed(btn(p.label, () => predict(p.id)), guess === p.id));
     rows.push(row);
   }
   return rows;
@@ -155,48 +144,51 @@ function renderMode() {
       el("span", { className: "dim", textContent: "Tap adds:" }),
       ...[["source", "Dipper"], ["splash", "Splash"], ["block", "Block"]].map(([id, label]) => pressed(btn(label, () => { tool = id; renderMode(); }), tool === id))),
       el("div", { className: "row" },
-        pressed(btn("Straight dipper", () => { st.line = !st.line; configChanged(); renderMode(); }), st.line),
-        ...[["none", "No wall"], ["one", "One slit"], ["two", "Two slits"]].map(([id, label]) => pressed(btn(label, () => { st.barrier = id; configChanged(); renderMode(); }), st.barrier === id))),
+        pressed(btn("Straight dipper", () => { sim.st.line = !sim.st.line; configChanged(); renderMode(); }), sim.st.line),
+        ...[["none", "No wall"], ["one", "One slit"], ["two", "Two slits"]].map(([id, label]) => pressed(btn(label, () => { sim.st.barrier = id; configChanged(); renderMode(); }), sim.st.barrier === id))),
       ...common());
-    const sh = btn("Share my tank", async () => { const r = await shareLink(encodeState(sanitizeState(toShare(st), SHARE_SCHEMA))); sh.textContent = r.copied ? "Link copied" : "Link in address bar"; setTimeout(() => { sh.textContent = "Share my tank"; }, 1600); });
+    const sh = btn("Share my tank", async () => { const r = await shareLink(encodeState(sanitizeState(toShare(sim.st), SHARE_SCHEMA))); sh.textContent = r.copied ? "Link copied" : "Link in address bar"; setTimeout(() => { sh.textContent = "Share my tank"; }, 1600); });
     body.append(el("div", { className: "row" },
-      btn("Clear tank", () => { st.sources = []; st.blocks = []; st.line = false; st.barrier = "none"; g.u.fill(0); g.prev.fill(0); g.avg.fill(0); configChanged(); renderMode(); }), sh));
+      btn("Clear tank", clearTank), sh));
   }
   readout(); sheet?.layout();
 }
+
+function clearTank() { sim.st.sources = []; sim.st.blocks = []; sim.st.line = false; sim.st.barrier = "none"; sim.g.u.fill(0); sim.g.prev.fill(0); sim.g.avg.fill(0); configChanged(); renderMode(); }
+function predict(id) { guess = guess === id ? null : id; guessBefore = analyze(sim.st).nodal; prediction.predict(guess); renderMode(); }
 
 // ---------- input ----------
 let drag = null, lastSplash = null;
 const simAt = (e) => { const r = canvas.getBoundingClientRect(); return scene.toSim(e.clientX - r.left, e.clientY - r.top); };
 const inTank = (p, pad = 0) => p.X >= -pad && p.Y >= -pad && p.X <= TANK_CM + pad && p.Y <= H() + pad;
-const cellOf = (p) => [Math.round(p.X / cell), Math.round(p.Y / cell)];
-function doSplash(p) { const [i, j] = cellOf(p); splash(g, i, j, 0.9 / cell); buzz(4); }
+const cellOf = (p) => [Math.round(p.X / sim.cell), Math.round(p.Y / sim.cell)];
+function doSplash(p) { const [i, j] = cellOf(p); splash(sim.g, i, j, 0.9 / sim.cell); buzz(4); }
 canvas.addEventListener("pointerdown", (e) => {
   const p = simAt(e); if (!inTank(p)) return;
   const hitR = Math.max(1.2, 18 / scene.view.scale);
-  const hit = st.sources.findIndex((s) => Math.hypot(s.x - p.X, s.y - p.Y) < hitR);
+  const hit = sim.st.sources.findIndex((s) => Math.hypot(s.x - p.X, s.y - p.Y) < hitR);
   canvas.setPointerCapture?.(e.pointerId);
   if (hit >= 0) { drag = { kind: "source", i: hit, moved: false }; tick(500); return; }
   const t = mode === "guided" ? "splash" : tool;
   if (t === "source") {
-    if (st.sources.length >= MAX_SOURCES) { toast(`Up to ${MAX_SOURCES} dippers`); return; }
-    st.sources.push({ x: p.X, y: p.Y }); drag = { kind: "source", i: st.sources.length - 1, moved: true }; configChanged(); renderMode(); tick(700);
+    if (sim.st.sources.length >= MAX_SOURCES) { toast(`Up to ${MAX_SOURCES} dippers`); return; }
+    sim.st.sources.push({ x: p.X, y: p.Y }); drag = { kind: "source", i: sim.st.sources.length - 1, moved: true }; configChanged(); renderMode(); tick(700);
   } else if (t === "splash") { doSplash(p); lastSplash = p; drag = { kind: "splash" }; }
-  else { st.blocks.push({ x: p.X, y: p.Y }); lastSplash = p; drag = { kind: "block" }; configChanged(); }
+  else { sim.st.blocks.push({ x: p.X, y: p.Y }); lastSplash = p; drag = { kind: "block" }; configChanged(); }
 });
 canvas.addEventListener("pointermove", (e) => {
   if (!drag) return; const p = simAt(e);
-  if (drag.kind === "source") { st.sources[drag.i] = { x: p.X, y: p.Y }; drag.moved = true; readout(); }
+  if (drag.kind === "source") { sim.st.sources[drag.i] = { x: p.X, y: p.Y }; drag.moved = true; readout(); }
   else if (inTank(p) && Math.hypot(p.X - lastSplash.X, p.Y - lastSplash.Y) > (drag.kind === "block" ? BLOCK_CM * 0.9 : 1.2)) {
-    lastSplash = p; if (drag.kind === "splash") doSplash(p); else if (st.blocks.length < 200) { st.blocks.push({ x: p.X, y: p.Y }); walls(); }
+    lastSplash = p; if (drag.kind === "splash") doSplash(p); else if (sim.st.blocks.length < 200) { sim.st.blocks.push({ x: p.X, y: p.Y }); walls(); }
   }
 });
 const endDrag = () => {
   if (!drag) return; const d = drag; drag = null;
   if (d.kind === "source") {
-    const s = st.sources[d.i];
-    if (!inTank({ X: s.x, Y: s.y })) { st.sources.splice(d.i, 1); toast("Dipper removed"); renderMode(); }
-    else st.sources[d.i] = { x: clamp(s.x, 0.5, TANK_CM - 0.5), y: clamp(s.y, 0.5, H() - 0.5) };
+    const s = sim.st.sources[d.i];
+    if (!inTank({ X: s.x, Y: s.y })) { sim.st.sources.splice(d.i, 1); toast("Dipper removed"); renderMode(); }
+    else sim.st.sources[d.i] = { x: clamp(s.x, 0.5, TANK_CM - 0.5), y: clamp(s.y, 0.5, H() - 0.5) };
     configChanged(); resolvePrediction();
   } else if (d.kind === "block") configChanged();
 };
@@ -222,7 +214,7 @@ function fit() {
   const oldH = scene.view.H, v = scene.setBox(box, TANK_CM, capH, !wide.matches); // phones and tablets: the tank sits right under the readout, so the sheet can sit higher
   $("tankCap").style.left = Math.round(v.x + v.w / 2) + "px"; $("tankCap").style.top = Math.round(v.y + v.h + CAPTION_GAP) + "px";
   $("tankCap").style.maxWidth = Math.round(Math.max(200, v.w)) + "px";
-  if (Math.abs(oldH - v.H) > 0.05 || !g) { st = sanitizeConfig(st, TANK_CM, v.H); rebuild(); configChanged(); }
+  if (Math.abs(oldH - v.H) > 0.05 || !sim.g) { sim.st = sanitizeConfig(sim.st, TANK_CM, v.H); rebuild(); configChanged(); }
 }
 function layoutUI() { phoneSync(); sheet?.layout(); requestFit(); }
 phone.addEventListener?.("change", layoutUI); wide.addEventListener?.("change", layoutUI);
@@ -233,43 +225,68 @@ if (typeof ResizeObserver === "function") { const ro = new ResizeObserver(() => 
 // Each frame: advance the grid by real time (or a quarter of it in slow motion), capped so a slow
 // Chromebook falls behind gracefully instead of spiralling. The governor drops grid resolution
 // when frames stay slow.
-let last = performance.now(), frames = 0, forceMs = 0, avgRef = 0, gain = 1.6;
+let last = performance.now(), frames = 0, forceMs = 0;
 function frame(now) {
   const ms = now - last, real = Math.min(1 / 20, ms / 1000); last = now; frames++;
-  const change = gov.sample(forceMs || ms);
-  if (change) { rebuild(); toast(change === "down" ? "Smoother waves: using a coarser grid" : "Sharper waves: grid detail back up"); }
-  const simDt = real / (st.slow ? SLOW : 1);
-  acc += simDt; let n = Math.min(8, Math.floor(acc / dtStep)); acc = Math.min(acc - n * dtStep, dtStep);
-  const w = 2 * Math.PI * st.f, li = Math.max(1, Math.round(1.5 / cell));
-  for (let s = 0; s < n; s++) {
-    simT += dtStep; const drive = Math.sin(w * simT);
-    for (const p of st.sources) { const i = clamp(Math.round(p.x / cell), 1, g.nx - 2), j = clamp(Math.round(p.y / cell), 1, g.ny - 2); g.u[j * g.nx + i] = drive; }
-    if (st.line) for (let j = 1; j < g.ny - 1; j++) { const k = j * g.nx + li; if (!g.wall[k]) g.u[k] = 0.35 * drive; }
-    step(g);
+  if (!external) {
+    const change = sim.advance(real, forceMs || ms); // rt-sim.js: governor, stepping, energy average, gain
+    if (change) toast(change === "down" ? "Smoother waves: using a coarser grid" : "Sharper waves: grid detail back up");
+    scene.draw(sim.g, sim.st, { gain: sim.gain, avgRef: sim.avgRef, behind: sim.behind, walls: [...wallRects(sim.st, H()), ...blockRects(sim.st)], drag: drag?.kind === "source" ? drag.i : null });
+    if (frames % 20 === 0) report();
   }
-  // Time-averaged energy per cell (for the nodal lines) and an auto gain for the shading.
-  // With a slit wall, the water past it is scaled on its own, so the weaker diffracted ripples
-  // keep their contrast and the nodal tint is judged against that side's own energy.
-  const { u, avg } = g, N = u.length, split = st.barrier !== "none" ? Math.min(g.nx - 1, Math.ceil((WALL_X + 0.8) / cell)) : g.nx;
-  let s0 = 0, c0 = 0, s1 = 0, c1 = 0;
-  for (let k = 0; k < N; k++) { avg[k] += (u[k] * u[k] - avg[k]) * 0.04; }
-  for (let k = 0; k < N; k += 7) { if (g.wall[k] || g.sponge[k] < 0.97) continue; if (k % g.nx >= split) { s1 += avg[k]; c1++; } else { s0 += avg[k]; c0++; } }
-  const ref = (s, c) => (c ? (s / c) * 2.4 : 0), gn = (s, c) => clamp(0.75 / Math.sqrt(s / Math.max(1, c) + 1e-6), 0.8, 6);
-  avgRef = ref(s0, c0); gain = gn(s0, c0);
-  const behind = split < g.nx && c1 ? { split, gain: gn(s1, c1), avgRef: ref(s1, c1) } : null;
-  scene.draw(g, st, { gain, avgRef, behind, walls: [...wallRects(st, H()), ...blockRects(st)], drag: drag?.kind === "source" ? drag.i : null });
-  if (frames % 20 === 0) report();
   requestAnimationFrame(frame);
 }
 
 // ---------- start ----------
 scene.resize(); phoneSync(); fit();
 const shared = sanitizeState(decodeState(location.hash), SHARE_SCHEMA);
-if (Object.keys(shared).length) { mode = "sandbox"; st = sanitizeConfig(fromShare(shared), TANK_CM, H()); for (const t of document.querySelectorAll(".tabs [role=tab]")) t.setAttribute("aria-selected", String(t.dataset.mode === "sandbox")); configChanged(); renderMode(); }
+if (Object.keys(shared).length) { mode = "sandbox"; sim.st = sanitizeConfig(fromShare(shared), TANK_CM, H()); for (const t of document.querySelectorAll(".tabs [role=tab]")) t.setAttribute("aria-selected", String(t.dataset.mode === "sandbox")); configChanged(); renderMode(); }
 else applyScene("two");
 layoutUI();
 requestAnimationFrame(frame);
 window.__rt = {
-  get st() { return st; }, set st(v) { st = sanitizeConfig(v, TANK_CM, H()); configChanged(); renderMode(); }, applyScene, setMode, get gov() { return gov; }, get grid() { return g; },
-  get view() { return scene.view; }, CAPTION_GAP, forceFrameMs(ms) { forceMs = ms; }, settle() { simT += settleTime() + 0.1; report(); }, get mode() { return mode; }, openAbout
+  get st() { return sim.st; }, set st(v) { sim.st = sanitizeConfig(v, TANK_CM, H()); configChanged(); renderMode(); }, applyScene, setMode, get gov() { return sim.gov; }, get grid() { return sim.g; },
+  get view() { return scene.view; }, CAPTION_GAP, forceFrameMs(ms) { forceMs = ms; }, settle() { sim.simT += settleTime() + 0.1; report(); }, get mode() { return mode; }, openAbout
 };
+
+// ---------- headset: Illuminated Glass Tabletop Tank ----------
+// Three.js and the rv-* files load only on the first Enter VR click (or at once for ?xrsim=1), so the screen page pays nothing.
+// The headset steps this page's own sim object; while it runs, the frame loop above stops stepping (external).
+const vrBtn = $("vrBtn"), vrMsg = $("vrMsg");
+const xrSim = new URLSearchParams(location.search).get("xrsim") === "1";
+const vrApi = {
+  sim, reducedMotion: reduced,
+  get mode() { return mode; }, get sceneId() { return sceneId; }, get tool() { return tool; }, get guess() { return guess; },
+  setMode: (m) => setMode(m), applyScene: (id) => applyScene(id), setTool(t) { tool = t; renderMode(); },
+  predict, resolvePrediction, clearTank, configChanged, readout, report, earned: () => engine.earned(),
+  refresh() { renderMode(); },
+  setExternal(on) { external = on; last = performance.now(); if (!on) report(); },
+  say(text) { vrMsg.textContent = text || ""; vrMsg.hidden = !text; },
+  writeShare() {
+    try {
+      const q = new URLSearchParams(location.search);
+      for (const k of [...q.keys()]) if (k.startsWith("vr") || k === "xrsim") q.delete(k);
+      const qs = q.toString();
+      history.replaceState(null, "", location.pathname + (qs ? "?" + qs : "") + encodeState(sanitizeState(toShare(sim.st), SHARE_SCHEMA)));
+    } catch (e) { /* URL writes are best effort */ }
+  }
+};
+let vrMod = null;
+async function openVR(simOnly) {
+  let session = null;
+  try {
+    // the session request is the first await, while the click still counts as a user gesture
+    if (!simOnly) session = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "hand-tracking"] });
+    vrMod ||= await import("./vr/rv-vr.js?v=20261212a");
+    await vrMod.start(vrApi, { sim: simOnly, session });
+  } catch (err) {
+    if (session) session.end().catch(() => {});
+    console.warn("Ripple Tank VR did not start:", err);
+    vrApi.setExternal(false);
+    vrApi.say("The headset did not open. The screen version still works.");
+  }
+}
+if (xrSim) vrBtn.hidden = false;
+else if (navigator.xr && navigator.xr.isSessionSupported) navigator.xr.isSessionSupported("immersive-vr").then((ok) => { vrBtn.hidden = !ok; }).catch(() => {});
+vrBtn.addEventListener("click", () => openVR(xrSim));
+if (xrSim) openVR(true);
