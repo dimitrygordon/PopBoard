@@ -87,3 +87,10 @@ button:focus-visible, canvas:focus-visible { outline: 3px solid var(--pt-accent)
   .controls.fun-sheet-on { left: 0; right: 0; bottom: 0; transform: none; width: auto; border-radius: calc(var(--r-16, 16px) * var(--sq-fit, 1)) calc(var(--r-16, 16px) * var(--sq-fit, 1)) 0 0; corner-shape: squircle; --sq: 1; padding-bottom: max(12px, env(safe-area-inset-bottom)); align-content: start; overflow: hidden; }
   .controls.fun-sheet-on .fun-handle { display: flex; }
 }
+
+/* VR diorama preview (?xrsim=1): the three.js canvas covers the page; the HUD stays reachable. */
+.pv-vrcanvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 8; display: block; touch-action: none; background: #101317; }
+.pv-vrcanvas[hidden] { display: none !important; }
+.pv-vrbar { position: fixed; z-index: 9; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); display: flex; gap: 8px; }
+html.pv-vr-sim .controls, html.pv-vr-sim .status, html.pv-vr-sim .model-label, html.pv-vr-sim .canvas-box { visibility: hidden; }
+html.pv-vr-sim .hud { display: none; }   /* the preview is the headset view: no desktop header bar */
