@@ -130,7 +130,7 @@ test("no shown value jumps more than 2x between adjacent slider steps", () => {
 });
 
 test("sandbox exposes every slider and has readouts and a caption", () => {
-  const ui = pub("seasons-ui.js");
+  const ui = pub("seasons-ui.js") + pub("seasons/vr/sv-core.js"); // CONTROLS moved to the shared DOM-free core
   assert.match(ui, /sandbox: \["tilt", "date", "hour", "lat", "incl", "year"\]/);
   assert.ok(P.readouts("sandbox", defaults()).length >= 6);
   assert.ok(P.CAPTIONS.sandbox.length > 20);

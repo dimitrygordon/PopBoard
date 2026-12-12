@@ -3,28 +3,18 @@
 import { forwardStudyQuery } from "./board-return.js?v=20261022a";
 import * as P from "./seasons-physics.js";
 import { loadArt, readTokens, drawStage, drawDiagram } from "./seasons-render.js";
+import * as C from "./seasons/vr/sv-core.js?v=20261212a";
 
 const $ = (id) => document.getElementById(id);
 const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
 let reducedMotion = mq.matches;
 mq.addEventListener?.("change", (e) => { reducedMotion = e.matches; if (reducedMotion) setPlaying(false); });
 
-const st = { mode: P.modeFromSearch(location.search), playing: false };
-for (const [k, s] of Object.entries(P.SLIDERS)) st[k] = s.value;
-Object.assign(st, P.paramsFromSearch(location.search));
+const st = C.initialState(location.search);
 
-const CONTROLS = {
-  seasons: ["tilt", "date", "lat"], sunlight: ["tilt", "date", "lat"], daylight: ["tilt", "date", "lat"],
-  eclipses: ["date", "hour"], nodes: ["incl", "date", "hour"], precession: ["year", "tilt"], sky: ["lat", "date", "hour", "tilt"], sandbox: ["tilt", "date", "hour", "lat", "incl", "year"]
-};
-const PLAY_RATE = { seasons: ["date", 8], sunlight: ["date", 8], daylight: ["date", 8], eclipses: ["hour", 3], nodes: ["date", 4], precession: ["year", 1200], sky: ["hour", 1.5], sandbox: ["hour", 24] };
-const SPEEDS = [["1 hour/s", 1], ["1 day/s", 24], ["10 days/s", 240]];
-const fmt = {
-  tilt: (v) => `${P.fmtNum(v, 1)}\u00b0`, date: (v) => P.dateParts(v).label, lat: (v) => P.fmtLat(v),
-  hour: (v) => `${P.fmtClock(v)} solar time`, incl: (v) => `${P.fmtNum(v, 2)}\u00b0`, year: (v) => P.fmtYear(v)
-};
+const { CONTROLS, PLAY_RATE } = C, fmt = C.FMT;
 const userSetDate = new URLSearchParams(location.search).has("date");
-let eclDefaulted = false;
+const ctl = C.createController(st, { userSetDate });
 // ---------- theme: saved choice, else the system setting ----------
 const THEME_KEY = "seasonsTheme";
 const sysDark = window.matchMedia("(prefers-color-scheme: dark)");
@@ -56,7 +46,7 @@ function setMode(m) {
   st.mode = m;
   for (const b of tabs.children) b.setAttribute("aria-selected", String(b.dataset.mode === m));
   // First visit to Eclipses with the default date: start at the Aug 12, 2026 total solar eclipse.
-  if (m === "eclipses" && !eclDefaulted && !userSetDate && st.date === P.SLIDERS.date.value) { eclDefaulted = true; jumpTo(P.nearestSyzygy(P.ECLIPSES_2026[2].t, 0)); return; }
+  ctl.setMode(m);
   buildControls(); invalidate();
 }
 
@@ -74,44 +64,17 @@ function buildControls() {
   }
   const chips = document.createElement("div"); chips.className = "se-chips";
   const chip = (label, fn, pressed) => { const b = document.createElement("button"); b.type = "button"; b.className = "se-chip"; b.textContent = label; if (pressed !== undefined) b.setAttribute("aria-pressed", String(pressed)); b.addEventListener("click", fn); chips.appendChild(b); };
-  const setV = (o) => { Object.assign(st, o); buildControls(); invalidate(); };
-  if (["seasons", "sunlight", "daylight"].includes(st.mode)) {
-    chip("Mar 20", () => setV({ date: P.dayOfYear(2, 20) })); chip("Jun 21", () => setV({ date: P.dayOfYear(5, 21) }));
-    chip("Sep 22", () => setV({ date: P.dayOfYear(8, 22) })); chip("Dec 21", () => setV({ date: P.dayOfYear(11, 21) }));
-    chip("Tilt 0\u00b0", () => setV({ tilt: 0 }), st.tilt === 0); chip("Tilt 23.4\u00b0", () => setV({ tilt: 23.4 }), st.tilt === 23.4); chip("Tilt 90\u00b0", () => setV({ tilt: 90 }), st.tilt === 90);
-  } else if (st.mode === "eclipses") {
-    for (const e of P.ECLIPSES_2026) chip(e.label, () => jumpTo(P.nearestSyzygy(e.t, e.kind === "solar" ? 0 : 180)));
-    chip("Next new Moon", () => jumpTo(nextSyzygy(0))); chip("Next full Moon", () => jumpTo(nextSyzygy(180)));
-  } else if (st.mode === "nodes") {
-    chip("Real tilt 5.15\u00b0", () => setV({ incl: 5.15 }), st.incl === 5.15); chip("No tilt", () => setV({ incl: 0 }), st.incl === 0);
-    chip("Next new Moon", () => jumpTo(nextSyzygy(0))); chip("Next full Moon", () => jumpTo(nextSyzygy(180)));
-  } else if (st.mode === "precession") {
-    chip("Thuban, 2800 BC", () => setV({ year: -2800 })); chip("Today", () => setV({ year: 2000 })); chip("Vega, AD 14000", () => setV({ year: 14000 }));
-  } else if (st.mode === "sandbox") {
-    for (const [l, v] of SPEEDS) chip(l, () => { PLAY_RATE.sandbox[1] = v; buildControls(); }, PLAY_RATE.sandbox[1] === v);
-    chip("Now: Oct 28", () => setV({ date: P.dayOfYear(9, 28) }));
-  } else if (st.mode === "sky") {
-    chip("Equator", () => setV({ lat: 0 })); chip("42\u00b0N", () => setV({ lat: 42 })); chip("Arctic 70\u00b0N", () => setV({ lat: 70 })); chip("34\u00b0S", () => setV({ lat: -34 }));
-    chip("Jun 21", () => setV({ date: P.dayOfYear(5, 21) })); chip("Dec 21", () => setV({ date: P.dayOfYear(11, 21) }));
+  for (const ch of C.chips(st.mode, st)) {
+    if (ch.vr) continue; // VR-only chips (Indiana latitudes) live on the headset console
+    chip(ch.label, () => { ctl.applyChip(ch); buildControls(); if (ch.act.speed === undefined) invalidate(); }, ch.pressed);
   }
   const play = document.createElement("button"); play.type = "button"; play.className = "se-play"; play.id = "playBtn";
   play.addEventListener("click", () => setPlaying(!st.playing)); chips.appendChild(play);
   box.appendChild(chips); syncPlay();
 }
 function syncOut(k) { const o = $(`sl-${k}-out`); if (o) o.textContent = fmt[k](st[k]); }
-function nextSyzygy(target) {
-  const t = st.date + st.hour / 24;
-  let x = P.nearestSyzygy(t, target);
-  if (x <= t + 0.01) x = P.nearestSyzygy(x + P.SYNODIC_DAYS, target);
-  return x;
-}
-function jumpTo(t) {
-  t = P.clamp(t, 0, 364.99);
-  const q = Math.round(t * 96) / 96; // nearest 15 min
-  st.date = Math.floor(q); st.hour = P.clamp(Math.round((q - st.date) * 96) / 4, 0, 23.75);
-  buildControls(); invalidate();
-}
-function setPlaying(p) { st.playing = p; syncPlay(); if (p) loop(); }
+let external = false; // true while the headset view (or ?xrsim=1) runs the clock
+function setPlaying(p) { st.playing = p; syncPlay(); if (p && !external) loop(); }
 function syncPlay() { const b = $("playBtn"); if (b) { b.textContent = st.playing ? "Pause" : "Play"; b.setAttribute("aria-label", st.playing ? "Pause animation" : "Play animation"); } }
 
 // ---------- render ----------
@@ -142,19 +105,15 @@ function invalidate() { dirty = true; if (!raf) raf = requestAnimationFrame(tick
 let last = 0;
 function tick(now) {
   raf = 0;
-  if (st.playing) {
+  if (st.playing && !external) {
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 0; last = now;
-    const [k, rate] = PLAY_RATE[st.mode], s = P.SLIDERS[k];
-    let v = st[k] + rate * dt;
-    if (k === "hour") { while (v >= 24) { v -= 24; st.date = (Math.floor(st.date) + 1) % 365; } syncOut("date"); const di = $("sl-date"); if (di) di.value = st.date; }
-    if (v > s.max) v = k === "hour" ? v : s.min;
-    if (k === "date") v = v % 365;
-    st[k] = v; // continuous while playing
+    const k = ctl.advance(dt);
+    if (k === "hour") { syncOut("date"); const di = $("sl-date"); if (di) di.value = st.date; }
     const inp = $(`sl-${k}`); if (inp) inp.value = st[k]; syncOut(k);
     dirty = true;
   } else last = 0;
   if (dirty) render();
-  if (st.playing) raf = requestAnimationFrame(tick);
+  if (st.playing && !external) raf = requestAnimationFrame(tick);
 }
 function loop() { if (!raf) raf = requestAnimationFrame(tick); }
 
@@ -175,3 +134,38 @@ new ResizeObserver(() => invalidate()).observe(diagram);
 setMode(st.mode);
 // Read-only hook for the Playwright checks.
 window.__seasons = { state: st, physics: P };
+
+// ---------- headset: Brass & Indigo Observatory Orrery ----------
+// Three.js and the sv-* files load only on the first Enter VR click (or at once for ?xrsim=1), so the screen page pays nothing.
+const vrBtn = $("vrBtn"), vrMsg = $("vrMsg");
+const xrSim = new URLSearchParams(location.search).get("xrsim") === "1";
+const vrApi = {
+  st, ctl, physics: P, art, readTokens, drawDiagram,
+  reducedMotion: () => reducedMotion,
+  setMode: (m) => setMode(m),
+  setPlaying: (p) => setPlaying(p),
+  refresh() { buildControls(); invalidate(); },
+  setExternal(on) { external = on; last = 0; if (!on && st.playing) loop(); },
+  say(text) { if (!vrMsg) return; vrMsg.textContent = text || ""; vrMsg.hidden = !text; }
+};
+let vrMod = null;
+async function openVR(sim) {
+  let session = null;
+  try {
+    // the session request is the first await, while the click still counts as a user gesture
+    if (!sim) session = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "hand-tracking"] });
+    vrMod ||= await import("./seasons/vr/sv-vr.js?v=20261212a");
+    await vrMod.start(vrApi, { sim, session });
+  } catch (err) {
+    if (session) session.end().catch(() => {});
+    console.warn("Seasons VR did not start:", err);
+    vrApi.setExternal(false);
+    vrApi.say("The headset did not open. The screen version still works.");
+  }
+}
+if (vrBtn) {
+  if (xrSim) vrBtn.hidden = false;
+  else if (navigator.xr && navigator.xr.isSessionSupported) navigator.xr.isSessionSupported("immersive-vr").then((ok) => { vrBtn.hidden = !ok; }).catch(() => {});
+  vrBtn.addEventListener("click", () => openVR(xrSim));
+}
+if (xrSim) openVR(true);

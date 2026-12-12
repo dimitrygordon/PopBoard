@@ -17,7 +17,8 @@ const VR_IDS = [
   "stellar-life",
   "gravity-force",
   "gravity-sandbox",
-  "gravity-well"
+  "gravity-well",
+  "seasons-eclipses"
 ];
 
 function builtinsRegion() {

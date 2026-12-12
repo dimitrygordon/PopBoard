@@ -1,0 +1,390 @@
+// Seasons & Eclipses VR: session, controller rig, grabs, console and board, ?xrsim=1 preview, test hooks.
+// Drives the desktop page's own state object and controller (sv-core.js), so both views always agree.
+import * as THREE from "../../vendor/three/three.module.min.js";
+import { OrbitControls } from "../../vendor/three/OrbitControls.js";
+import * as P from "../../seasons-physics.js";
+import * as C from "./sv-core.js?v=20261212a";
+import * as G from "./sv-geom.js?v=20261212a";
+import * as L from "./sv-panel-layout.js?v=20261212a";
+import { drawConsole, drawBoard, drawDiagramCard, measurer, boardMoreRect } from "./sv-panel.js?v=20261212a";
+import { buildScene, ORRERY_Z } from "./sv-scene.js?v=20261212a";
+
+const CON_WORLD_W = 0.9, BOARD_WORLD_W = 1.2, GRAB_R = { earth: 0.09, moon: 0.05, tip: 0.05, ring: 0.035, observer: 0.035 };
+const HOUR_MODES = ["eclipses", "nodes", "sky", "sandbox"];
+const CAMS = {
+  orrery: [[0, 1.6, 0], [0, 1.12, -0.9], 70],
+  top: [[0, 2.35, ORRERY_Z + 0.02], [0, 0.97, ORRERY_Z], 60],
+  ecliptic: [[0.0, 0.985, 0.2], [0, 0.97, ORRERY_Z], 55],
+  globe: null, dome: [[0, 1.4, 0.6], [0, 2.6, -1.6], 85], sky: [[0, 1.55, 0.2], [0, 2.1, -2.0], 90],
+  console: [[0.02, 1.5, 0.12], [0.95, 1.2, -0.2], 62], board: [[0, 1.6, 0.3], [-0.62, 1.62, -2.05], 60]
+};
+const PAGE_ALIAS = { modes: "modes", mode: "modes", sliders: "sliders", controls: "sliders", presets: "presets", chips: "presets", graph: "graph", diagram: "graph" };
+
+let R = null; // one renderer, scene and rig, reused across sessions (re-entering twice works)
+
+function readParams(search) {
+  const q = new URLSearchParams(search);
+  const int = (k, d) => { const v = Number(q.get(k)); return q.has(k) && Number.isFinite(v) ? v : d; };
+  return { tab: (q.get("vrtab") || "").toLowerCase(), cam: (q.get("vrcam") || "").toLowerCase(), frame: Math.max(0, Math.min(2000, Math.round(int("vrframe", 0)))),
+    panel: q.get("vrpanel") !== "0", grab: q.get("vrgrab") || "", seed: Math.round(int("vrseed", 7)), forceMs: Math.max(0, Math.min(100, int("vrforceMs", 0))) };
+}
+
+function build(api, prm) {
+  const canvas = document.createElement("canvas"); canvas.className = "sv-xrsim-canvas"; canvas.setAttribute("aria-label", "Orrery headset view");
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping;
+  const S = buildScene(renderer, { seed: prm.seed, mapUrl: new URL("./earth-equirect.webp", import.meta.url).href });
+  const camera = new THREE.PerspectiveCamera(72, 1, 0.01, 30); camera.position.set(0, 1.6, 0.3);
+  S.scene.add(camera);
+  // console and board (CanvasTextures, redrawn on change only)
+  const conCv = document.createElement("canvas"); conCv.width = L.CON_W; conCv.height = L.CON_H;
+  const conTex = new THREE.CanvasTexture(conCv); conTex.colorSpace = THREE.SRGBColorSpace; conTex.anisotropy = 4;
+  const con = new THREE.Mesh(new THREE.PlaneGeometry(CON_WORLD_W, CON_WORLD_W * L.CON_H / L.CON_W), new THREE.MeshBasicMaterial({ map: conTex, transparent: true, toneMapped: false }));
+  con.position.set(0.95, 1.2, -0.2); con.rotation.set(-0.12, -1.36, 0, "YXZ"); S.scene.add(con);
+  const brdCv = document.createElement("canvas"); brdCv.width = L.BOARD_W; brdCv.height = L.BOARD_H;
+  const brdTex = new THREE.CanvasTexture(brdCv); brdTex.colorSpace = THREE.SRGBColorSpace; brdTex.anisotropy = 4;
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(BOARD_WORLD_W, BOARD_WORLD_W * L.BOARD_H / L.BOARD_W), new THREE.MeshBasicMaterial({ map: brdTex, transparent: true, toneMapped: false }));
+  board.position.set(-0.62, 1.62, -2.05); board.rotation.y = Math.atan2(0.62, 2.05); S.scene.add(board);
+  const diagCv = document.createElement("canvas"); diagCv.width = L.CON_W; diagCv.height = L.DIAG_H;
+  // controller rig: built once, before any setSession
+  const ctrls = [0, 1].map((i) => {
+    const c = renderer.xr.getController(i), grip = renderer.xr.getControllerGrip(i), hand = renderer.xr.getHand(i);
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]), new THREE.LineBasicMaterial({ color: 0xffd36e, transparent: true, opacity: 0.7 }));
+    line.scale.z = 3; c.add(line);
+    const s = { i, c, grip, hand, line, source: null, handInput: false, squeezing: false, selecting: false, poke: { armed: false, at: 0 } };
+    c.addEventListener("connected", (e) => { s.source = e.data; s.handInput = !!e.data.hand; line.visible = !s.handInput; });
+    c.addEventListener("disconnected", () => { s.source = null; releaseGrab(s.i); });
+    c.addEventListener("selectstart", () => { s.selecting = true; onSelect(s); });
+    c.addEventListener("selectend", () => { s.selecting = false; if (R.grab[s.i] && R.grab[s.i].by === "select") releaseGrab(s.i); });
+    c.addEventListener("squeezestart", () => { s.squeezing = true; tryGrab(s.i, handPoint(s), "squeeze"); });
+    c.addEventListener("squeezeend", () => { s.squeezing = false; releaseGrab(s.i); });
+    S.scene.add(c, grip, hand);
+    return s;
+  });
+  return { api, canvas, renderer, S, camera, con, conCv, conTex, board, brdCv, brdTex, diagCv, ctrls, controls: null, grab: {}, view: null, raycaster: new THREE.Raycaster(), measure: measurer(conCv.getContext("2d")), diagCache: {} };
+}
+
+// ---------- state helpers ----------
+const st = () => R.api.st;
+function changed(urgent) { R.dirty = true; if (urgent) R.panelDue = 0; }
+function syncDesktop(force) { const now = performance.now(); if (force || now - (R.lastSync || 0) > 400) { R.lastSync = now; R.api.refresh(); } }
+function writeUrl() {
+  try {
+    const q = new URLSearchParams(location.search);
+    for (const k of [...q.keys()]) if (k.startsWith("vr") || k === "xrsim") q.delete(k);
+    const s = st(); q.set("mode", s.mode);
+    for (const k of Object.keys(P.SLIDERS)) q.set(k, String(Math.round(s[k] * 1000) / 1000));
+    history.replaceState(null, "", location.pathname + "?" + q.toString() + location.hash);
+  } catch { /* URL writes are best effort */ }
+}
+
+// ---------- console actions ----------
+function pressItem(it, px) {
+  const s = st(), v = R.view;
+  if (!it) return false;
+  if (it.id === "exit") { exit(); return true; }
+  if (it.id.startsWith("page:")) v.page = it.id.slice(5);
+  else if (it.id.startsWith("mode:")) { R.api.setMode(it.id.slice(5)); v.sliderPage = 0; v.boardPage = 0; }
+  else if (it.kind === "step") { const sl = P.SLIDERS[it.key]; s[it.key] = C.snapSlider(it.key, s[it.key] + it.dir * sl.step); }
+  else if (it.kind === "slider") s[it.key] = L.sliderValueAt(it, px);
+  else if (it.id === "sprev") v.sliderPage = Math.max(0, v.sliderPage - 1);
+  else if (it.id === "snext") v.sliderPage += 1;
+  else if (it.kind === "chip" && it.chip) { if (it.chip.act.exag) v.nodes3x = !v.nodes3x; else R.api.ctl.applyChip(it.chip); }
+  else if (it.id === "play") R.api.setPlaying(!s.playing);
+  else if (it.id === "eye") seatAtEcliptic();
+  else if (it.id === "tdown") v.tableOffset = Math.max(-G.S.TABLE_MAX, +(v.tableOffset - G.S.TABLE_STEP).toFixed(2));
+  else if (it.id === "tup") v.tableOffset = Math.min(G.S.EYE_MAX, +(v.tableOffset + G.S.TABLE_STEP).toFixed(2));
+  else if (it.id === "grip") return false;
+  changed(true); syncDesktop(true);
+  return true;
+}
+function seatAtEcliptic() {
+  const eye = new THREE.Vector3(); R.camera.getWorldPosition(eye);
+  if (R.renderer.xr.isPresenting) R.renderer.xr.getCamera().getWorldPosition(eye);
+  R.view.tableOffset = P.clamp(eye.y - G.S.ECL_Y, -G.S.TABLE_MAX, G.S.EYE_MAX); // read once; no following
+}
+function consoleLayout() { return L.consoleLayout(st(), R.view, { nodes3x: R.view.nodes3x, measure: R.measure }); }
+/** Pure-math hit on a panel mesh from a world point on its plane -> canvas pixels. */
+function panelPixel(mesh, worldPt, W, H, worldW) {
+  const p = mesh.worldToLocal(worldPt.clone()), worldH = worldW * H / W;
+  return { px: (p.x / worldW + 0.5) * W, py: (0.5 - p.y / worldH) * H, z: p.z };
+}
+function rayPanels(ray) {
+  if (!R.con.visible) return null;
+  R.raycaster.set(ray.origin, ray.dir);
+  const hit = R.raycaster.intersectObjects([R.con, R.board], false)[0];
+  if (!hit) return null;
+  if (hit.object === R.con) { const p = panelPixel(R.con, hit.point, L.CON_W, L.CON_H, CON_WORLD_W); return { panel: "console", ...p, item: L.consoleHit(consoleLayout(), p.px, p.py), dist: hit.distance }; }
+  const p = panelPixel(R.board, hit.point, L.BOARD_W, L.BOARD_H, BOARD_WORLD_W), m = boardMoreRect();
+  const onMore = p.px >= m.x && p.px <= m.x + m.w && p.py >= m.y && p.py <= m.y + m.h;
+  return { panel: "board", ...p, item: onMore ? { id: "more" } : null, dist: hit.distance };
+}
+function pressPanel(hit) {
+  if (!hit || !hit.item) return false;
+  if (hit.panel === "board") { R.view.boardPage += 1; changed(true); return true; }
+  return pressItem(hit.item, hit.px);
+}
+function hitConsole(px, py) { const it = L.consoleHit(consoleLayout(), px, py); return it ? (pressItem(it, px), it.id) : null; }
+
+// ---------- grabs (pure math in sv-geom; this is the glue) ----------
+function freshRay(i) {
+  const c = R.ctrls[i].c; c.updateMatrixWorld(true);
+  return { origin: new THREE.Vector3().setFromMatrixPosition(c.matrixWorld), dir: new THREE.Vector3(0, 0, -1).transformDirection(c.matrixWorld) };
+}
+function handPoint(s) {
+  if (s.handInput && s.hand.joints) {
+    const a = s.hand.joints["thumb-tip"], b = s.hand.joints["index-finger-tip"];
+    if (a && b) return a.getWorldPosition(new THREE.Vector3()).add(b.getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5);
+  }
+  s.grip.updateMatrixWorld(true);
+  const g = new THREE.Vector3().setFromMatrixPosition(s.grip.matrixWorld);
+  return g.lengthSq() > 0 ? g : freshRay(s.i).origin;
+}
+function targetPoints() {
+  const S = R.S; S.orr.updateMatrixWorld(true);
+  const w = (o) => o.getWorldPosition(new THREE.Vector3());
+  return { earth: w(S.grabbables.earth), moon: w(S.grabbables.moon), tip: w(S.grabbables.tip), ring: w(S.grabbables.ring), observer: w(S.grabbables.observer) };
+}
+function nearestTarget(pt) {
+  const s = st(), tp = targetPoints(), allowed = { earth: true, moon: R.S.grabbables.moon.visible, tip: true, ring: HOUR_MODES.includes(s.mode), observer: s.mode !== "eclipses" && s.mode !== "nodes" };
+  let best = null;
+  for (const k of ["tip", "observer", "moon", "ring", "earth"]) {
+    if (!allowed[k]) continue;
+    let d = pt.distanceTo(tp[k]);
+    if (k === "ring") d = Math.abs(pt.distanceTo(tp.earth) - G.S.EARTH_R * 1.1);
+    if (d <= GRAB_R[k] && (!best || d < best.d)) best = { k, d };
+  }
+  return best && best.k;
+}
+const toLocal = (pt) => R.S.orr.worldToLocal(pt.clone()).toArray();
+function tryGrab(i, pt, by, forced) {
+  const k = forced || nearestTarget(pt);
+  if (!k) return null;
+  const s = st(), snap = P.snapshot(s), o = G.orrery(s, snap, { nodes3x: R.view.nodes3x }), lp = toLocal(pt);
+  const g = { k, by, wasPlaying: s.playing, last: null };
+  if (k === "earth") g.off = P.norm360(o.earthLon - G.lonFromPoint(lp));
+  else if (k === "moon") g.off = P.norm360(snap.theta - G.phaseFromPoint(lp, o.earth, snap.sun.lon));
+  else if (k === "tip") g.off = s.tilt - G.tiltFromHand(G.sub(lp, o.earth)).tilt;
+  else if (k === "ring") { g.hour0 = s.hour; g.ref = G.sub(lp, o.earth); g.pole = o.pole; }
+  else if (k === "observer") g.off = s.lat - G.latFromPoint(G.sub(lp, o.earth), o.pole);
+  if (s.playing) R.api.setPlaying(false); // grabbing pauses play; release restores it
+  R.grab[i] = g; R.view.moonGrab = k === "moon"; haptic(i, 0.35, 25);
+  return k;
+}
+function moveGrab(i, pt) {
+  const g = R.grab[i]; if (!g) return;
+  const s = st(), lp = toLocal(pt), snap = P.snapshot(s), o = G.orrery(s, snap, { nodes3x: R.view.nodes3x });
+  let detent = false, before = JSON.stringify([s.date, s.hour, s.tilt, s.lat]);
+  if (g.k === "earth") { const r = G.dateFromHand(P.norm360(G.lonFromPoint(lp) + g.off), s); s.date = r.date; detent = r.detent; }
+  else if (g.k === "moon") { R.api.ctl.jumpTo(G.timeFromMoonPhase(G.phaseFromPoint(lp, o.earth, snap.sun.lon) + g.off, s)); }
+  else if (g.k === "tip") { const r = G.tiltFromHand(G.sub(lp, o.earth)); const t = P.clamp(Math.round((r.tilt + (r.detent ? 0 : g.off)) * 10) / 10, 0, 90); s.tilt = r.detent ? r.tilt : t; detent = r.detent; }
+  else if (g.k === "ring") s.hour = G.hourFromTurn(g.hour0, G.angleAbout(G.sub(lp, o.earth), g.pole, g.ref));
+  else if (g.k === "observer") s.lat = P.clamp(G.latFromPoint(G.sub(lp, o.earth), o.pole) + Math.round(g.off), -90, 90);
+  if (JSON.stringify([s.date, s.hour, s.tilt, s.lat]) !== before) { haptic(i, detent ? 0.5 : 0.15, detent ? 40 : 15); changed(false); syncDesktop(false); }
+}
+function releaseGrab(i) {
+  const g = R && R.grab[i]; if (!g) return;
+  delete R.grab[i]; R.view.moonGrab = Object.values(R.grab).some((x) => x.k === "moon");
+  if (g.wasPlaying && !Object.keys(R.grab).length) R.api.setPlaying(true);
+  changed(true); syncDesktop(true);
+}
+function haptic(i, amp, ms) {
+  const s = R.ctrls[i]; R.haptics = (R.haptics || 0) + 1;
+  const h = s && s.source && !s.handInput && s.source.gamepad && s.source.gamepad.hapticActuators && s.source.gamepad.hapticActuators[0];
+  if (h && h.pulse) try { h.pulse(amp, ms); } catch { /* no haptics */ }
+}
+function onSelect(s) {
+  const pt = handPoint(s);
+  if (s.handInput && tryGrab(s.i, pt, "select")) return; // a pinch on an object grabs it
+  pressPanel(rayPanels(freshRay(s.i)));
+}
+
+// ---------- frame ----------
+function redrawPanels(now, force) {
+  const s = st(), v = R.view;
+  const snap = R.snap;
+  const conKey = JSON.stringify([s.mode, s.playing, v.page, v.sliderPage, v.hover, v.nodes3x, v.tableOffset, s.tilt, s.date, s.hour, s.lat, s.incl, s.year, C.PLAY_RATE.sandbox[1]]);
+  const due = force || now >= R.panelDue;
+  if (due && conKey !== R.conKey) {
+    if (v.page === "graph" && (now - (R.diagAt || 0) > 200 || force)) { R.diagAt = now; drawDiagramCard(R.diagCv, R.api, s, snap, R.diagCache); }
+    drawConsole(R.conCv.getContext("2d"), consoleLayout(), v.hover, R.diagCv); R.conTex.needsUpdate = true; R.conKey = conKey; R.conDraws = (R.conDraws || 0) + 1;
+  }
+  const pages = L.boardPages(s, snap, R.measure);
+  if (v.boardPage >= pages.length) v.boardPage = 0;
+  const brdKey = JSON.stringify([s.mode, v.boardPage, v.hoverBoard, pages.length, pages[v.boardPage]]);
+  if (due && brdKey !== R.brdKey) { drawBoard(R.brdCv.getContext("2d"), s, pages, v.boardPage, v.hoverBoard, P.MODE_LABELS[s.mode]); R.brdTex.needsUpdate = true; R.brdKey = brdKey; R.brdDraws = (R.brdDraws || 0) + 1; }
+  if (due) R.panelDue = now + (s.playing ? 333 : 0); // about 3 repaints a second while playing
+}
+function step(dt, now) {
+  const s = st();
+  if (s.playing && !Object.keys(R.grab).length) { R.api.ctl.advance(dt); R.dirty = true; syncDesktop(false); }
+  // hands and controllers: fresh rays every frame, hover, grabs, pokes
+  if (R.renderer.xr.isPresenting) {
+    let hov = null, hovB = null;
+    for (const c of R.ctrls) {
+      if (!c.source) continue;
+      if (R.grab[c.i]) moveGrab(c.i, handPoint(c));
+      if (!c.handInput) { const h = rayPanels(freshRay(c.i)); if (h && h.item) { if (h.panel === "console") hov = h.item.id; else hovB = "more"; } c.line.scale.z = h ? h.dist : 3; }
+      else pokeStep(c, now);
+    }
+    if (hov !== R.view.hover || hovB !== R.view.hoverBoard) { R.view.hover = hov; R.view.hoverBoard = hovB; R.panelDue = 0; }
+  } else if (R.injected) for (const smp of R.injected) {
+    const id = smp.id || 0, pt = new THREE.Vector3(...smp.grab), on = !!(smp.squeeze || smp.pinch);
+    if (on && !R.grab[id] && !R.injWas[id]) tryGrab(id, pt, "inject", smp.target);
+    else if (on && R.grab[id]) moveGrab(id, pt);
+    else if (!on && R.grab[id]) releaseGrab(id);
+    R.injWas[id] = on;
+  }
+  if (R.dirty) { R.snap = P.snapshot(s); R.S.update(s, R.snap, R.view); R.dirty = false; }
+  R.S.animate(now / 1000, s.playing);
+  redrawPanels(now, false);
+}
+function pokeStep(c, now) {
+  const tip = c.hand && c.hand.joints && c.hand.joints["index-finger-tip"]; if (!tip || !R.con.visible) return;
+  const p = panelPixel(R.con, tip.getWorldPosition(new THREE.Vector3()), L.CON_W, L.CON_H, CON_WORLD_W);
+  const inside = p.px >= 0 && p.px <= L.CON_W && p.py >= 0 && p.py <= L.CON_H;
+  if (!inside || p.z > 0.02) { c.poke.armed = inside && p.z > 0.006; return; }
+  if (p.z > 0.006) { c.poke.armed = true; return; }
+  if (c.poke.armed && now - c.poke.at > 350) { c.poke.armed = false; c.poke.at = now; const it = L.consoleHit(consoleLayout(), p.px, p.py); if (it) { haptic(c.i, 0.4, 20); pressItem(it, p.px); } }
+}
+let slowFrames = 0;
+function frame(now) {
+  const dt = Math.min(0.05, (now - (R.last || now)) / 1000); R.last = now; R.frames = (R.frames || 0) + 1;
+  const t0 = performance.now();
+  step(dt, now);
+  if (R.controls && R.controls.enabled) R.controls.update();
+  R.renderer.render(R.S.scene, R.camera);
+  const ms = performance.now() - t0 + R.prm.forceMs;
+  slowFrames = ms > 12 ? slowFrames + 1 : 0;
+  if (slowFrames > 60 && !R.S.state.slow) R.S.setSlow(true);
+}
+
+// ---------- camera presets (xrsim) ----------
+function applyCam(name) {
+  let c = CAMS[name] || CAMS.orrery;
+  if (name === "globe") { R.S.orr.updateMatrixWorld(true); const e = R.S.grabbables.earth.getWorldPosition(new THREE.Vector3()); c = [[e.x + 0.09, e.y + 0.07, e.z + 0.26], [e.x, e.y, e.z], 50]; }
+  R.camera.position.set(...c[0]); R.camera.fov = c[2]; R.camera.updateProjectionMatrix();
+  if (R.controls) { R.controls.target.set(...c[1]); R.controls.update(); } else R.camera.lookAt(...c[1]);
+}
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  R.renderer.setSize(w, h, false); R.camera.aspect = w / h; R.camera.updateProjectionMatrix();
+}
+function applyGrabParam(spec) {
+  const [k, raw] = spec.split(":"), v = Number(raw), s = st();
+  if (!Number.isFinite(v)) return;
+  if (k === "earth") { const d = P.clamp(Math.round(v), 0, 364); const lon = P.norm360(P.sunAt(d + s.hour / 24).lon + 180); s.date = G.dateFromHand(lon, { ...s, date: d }).date; }
+  else if (k === "moon") R.api.ctl.jumpTo(G.timeFromMoonPhase(v, s));
+  else if (k === "tilt") { const r = G.tiltFromHand([Math.sin(v * Math.PI / 180), Math.cos(v * Math.PI / 180), 0]); s.tilt = r.tilt; }
+}
+
+// ---------- sim mouse rig ----------
+function attachMouse() {
+  const cv = R.canvas, ndc = new THREE.Vector2();
+  const rayAt = (e) => { const r = cv.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); R.raycaster.setFromCamera(ndc, R.camera); return { origin: R.raycaster.ray.origin.clone(), dir: R.raycaster.ray.direction.clone() }; };
+  let down = null, mg = null;
+  cv.addEventListener("pointermove", (e) => {
+    const ray = rayAt(e);
+    if (mg) { moveGrab(9, ray.origin.clone().addScaledVector(ray.dir, mg.dist)); return; }
+    const h = rayPanels(ray), hov = h && h.panel === "console" && h.item ? h.item.id : null, hb = h && h.panel === "board" && h.item ? "more" : null;
+    if (hov !== R.view.hover || hb !== R.view.hoverBoard) { R.view.hover = hov; R.view.hoverBoard = hb; R.panelDue = 0; }
+  });
+  cv.addEventListener("pointerdown", (e) => {
+    const ray = rayAt(e);
+    if (e.shiftKey) {
+      R.raycaster.set(ray.origin, ray.dir);
+      const objs = Object.values(R.S.grabbables).filter((o) => o.visible), hit = R.raycaster.intersectObjects(objs, false)[0];
+      if (hit) { const k = Object.keys(R.S.grabbables).find((key) => R.S.grabbables[key] === hit.object); if (tryGrab(9, hit.point, "mouse", k)) { mg = { dist: hit.distance }; R.controls.enabled = false; cv.setPointerCapture(e.pointerId); } }
+      return;
+    }
+    down = { x: e.clientX, y: e.clientY };
+  });
+  cv.addEventListener("pointerup", (e) => {
+    if (mg) { mg = null; releaseGrab(9); R.controls.enabled = true; return; }
+    if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6) pressPanel(rayPanels(rayAt(e)));
+    down = null;
+  });
+  cv.addEventListener("wheel", (e) => { if (mg) { mg.dist = Math.max(0.05, mg.dist - e.deltaY * 0.0005); e.preventDefault(); } }, { passive: false });
+  window.addEventListener("resize", () => { if (R && R.mode === "sim") resize(); });
+}
+
+// ---------- entry and exit ----------
+function exit() {
+  if (!R) return;
+  for (const i of Object.keys(R.grab)) releaseGrab(i);
+  if (R.session) { R.session.end().catch(() => {}); return; } // the end event finishes the job
+  finish();
+}
+function finish() {
+  R.renderer.setAnimationLoop(null);
+  R.canvas.remove(); R.mode = null; R.session = null;
+  writeUrl();
+  R.api.setExternal(false); R.api.refresh();
+  const b = document.getElementById("vrBtn"); if (b) b.focus();
+}
+export async function start(api, { sim = false, session = null } = {}) {
+  const prm = readParams(location.search);
+  if (!R) { R = build(api, prm); R.injWas = {}; attachMouse(); }
+  if (R.mode) return; // already open
+  R.api = api; R.prm = prm;
+  R.view = R.view || { page: "modes", sliderPage: 0, boardPage: 0, tableOffset: 0, nodes3x: true, hover: null, hoverBoard: null, moonGrab: false, resetGhost: true };
+  R.view.resetGhost = true;
+  if (api.reducedMotion()) api.setPlaying(false);
+  api.setExternal(true); api.say("");
+  document.body.appendChild(R.canvas);
+  R.dirty = true; R.conKey = R.brdKey = null; R.panelDue = 0;
+  if (session) {
+    R.mode = "xr"; R.session = session; R.canvas.style.display = "none";
+    const r = R.renderer;
+    r.xr.enabled = true; r.xr.setReferenceSpaceType("local-floor"); r.xr.setFramebufferScaleFactor(1.0);
+    r.xr.setFoveation(1);
+    await r.xr.setSession(session);
+    if (R.controls) R.controls.enabled = false;
+    session.addEventListener("end", () => { r.xr.enabled = false; R.canvas.style.display = ""; finish(); }, { once: true });
+    r.setAnimationLoop(frame);
+    return;
+  }
+  R.mode = "sim"; R.canvas.style.display = "";
+  if (!R.controls) { R.controls = new OrbitControls(R.camera, R.canvas); R.controls.enableDamping = false; }
+  R.controls.enabled = true;
+  resize();
+  // URL presets
+  const tab = prm.tab;
+  if (P.MODES.includes(tab) || P.MODE_ALIASES[tab]) { api.setMode(P.MODES.includes(tab) ? tab : P.MODE_ALIASES[tab]); R.view.page = "sliders"; }
+  else if (PAGE_ALIAS[tab]) R.view.page = PAGE_ALIAS[tab];
+  else if (tab === "caption" || tab === "notes") { R.snap = P.snapshot(api.st); R.view.boardPage = L.boardPages(api.st, R.snap, R.measure).findIndex((p) => p.kind === "notes"); }
+  if (prm.grab) applyGrabParam(prm.grab);
+  R.con.visible = R.board.visible = prm.panel;
+  R.snap = P.snapshot(api.st); R.S.update(api.st, R.snap, R.view); R.dirty = true;
+  applyCam(prm.cam || "orrery");
+  for (let i = 0; i < prm.frame; i++) step(1 / 72, i * 1000 / 72);
+  api.refresh();
+  R.renderer.setAnimationLoop(frame);
+  window.__seasonsVR.ready = true;
+}
+
+// Test hooks (mirror of window.__mft): state, snapshot, rays, injected hands, console presses and the budget numbers.
+window.__seasonsVR = {
+  get st() { return R && R.api.st; },
+  snapshot: () => P.snapshot(R.api.st),
+  geometry: () => R && R.S.state,
+  vrSim(origin, dir, { select = true, squeeze = false } = {}) {
+    const ray = { origin: new THREE.Vector3(...origin), dir: new THREE.Vector3(...dir).normalize() };
+    if (squeeze) { R.raycaster.set(ray.origin, ray.dir); const hit = R.raycaster.intersectObjects(Object.values(R.S.grabbables), false)[0]; return hit ? tryGrab(8, hit.point, "sim") : null; }
+    if (select) { const h = rayPanels(ray); return h && h.item && pressPanel(h) ? h.item.id : null; }
+    return null;
+  },
+  injectHands(samples) { R.injected = samples; if (!samples) { for (const i of Object.keys(R.grab)) releaseGrab(i); R.injWas = {}; } },
+  hitConsole, step: (n = 1) => { for (let i = 0; i < n; i++) step(1 / 72, performance.now()); R.renderer.render(R.S.scene, R.camera); },
+  targets() { const t = targetPoints(); return Object.fromEntries(Object.entries(t).map(([k, v]) => [k, v.toArray()])); },
+  layout: () => consoleLayout(),
+  view: () => R.view, cam: (n) => applyCam(n), exit,
+  panelDraws: () => ({ console: R.conDraws || 0, board: R.brdDraws || 0 }),
+  sceneStats() {
+    R.renderer.render(R.S.scene, R.camera);
+    const info = R.renderer.info; let texBytes = 0;
+    R.S.scene.traverse((o) => { const m = o.material; if (m && m.map && m.map.image) texBytes += (m.map.image.width || 0) * (m.map.image.height || 0) * 4; if (m && m.uniforms && m.uniforms.map && m.uniforms.map.value && m.uniforms.map.value.image) { const im = m.uniforms.map.value.image; texBytes += (im.width || 0) * (im.height || 0) * 4; } });
+    return { drawCalls: info.render.calls, triangles: info.render.triangles, textureMB: +(texBytes / 1048576).toFixed(2), instances: { stars: 700, beams: 25, studs: 4 }, slow: R.S.state.slow, frames: R.frames || 0, slowFrames };
+  }
+};
