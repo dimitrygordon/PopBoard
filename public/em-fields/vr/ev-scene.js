@@ -122,8 +122,8 @@ export function createBenchScene(THREE) {
     kit.rimTop.material = kit.rimBot.material = lay.upper === "N" ? M.rimRed : M.rimBlue;
     const front = cz + POLE_R + 0.05;
     // N and S badges stand in front of the left rim of their poles, clear of a ghost hand placed left of the magnet
-    L.N.position.set(cx - 0.27, (lay.upper === "N" ? kit.upper.position.y : kit.lower.position.y) + 0.07, front - 0.02);
-    L.S.position.set(cx - 0.36, (lay.upper === "S" ? kit.upper.position.y : kit.lower.position.y) - 0.03, front + 0.02);
+    L.N.position.set(cx - 0.30, (lay.upper === "N" ? kit.upper.position.y : kit.lower.position.y) + 0.07, cz - 0.20);
+    L.S.position.set(cx + 0.30, (lay.upper === "S" ? kit.upper.position.y : kit.lower.position.y) - 0.03, cz - 0.20);
     L.magnet.position.set(cx + 0.1, BENCH.top + 0.035, front + 0.06);   // on the bench lip below the poles, out of the orbit's way
   }
   function setSelectorParts(on, st) {
@@ -340,7 +340,7 @@ export function createBenchScene(THREE) {
       L.electron.visible = !!tagElectron; if (tagElectron) L.electron.position.set(s[0] + 0.02, s[1] - 0.27, s[2] + 0.12);   // below and left of the particle, off the B pill
       if (v.wrong) {
         const w = wrongHandFrame(vel, Bv), at = [s[0] + WRONG_OFFSET, s[1], s[2]];
-        if (w.ok) { setHand(handL, w, at, HS); L.wrong.visible = true; L.wrong.position.set(at[0], at[1] + 0.15, at[2]); }
+        if (w.ok) { setHand(handL, w, at, HS); L.wrong.visible = true; L.wrong.position.set(at[0] - 0.46, at[1] + 0.16, at[2]); }
       }
     }
     if (trail) rib.I.set(trail);
