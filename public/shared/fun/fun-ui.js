@@ -128,7 +128,10 @@ export function tick(freq = 880) {
     o.connect(g).connect(actx.destination); o.start(t); o.stop(t + 0.09);
   } catch (e) {}
 }
-export function buzz(ms = 10) { try { navigator.vibrate?.(ms); } catch (e) {} }
+export function buzz(ms = 10) {
+  // browsers block (and log) vibrate before the first tap; skip it until the page has had a user gesture
+  try { if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return; navigator.vibrate?.(ms); } catch (e) {}
+}
 export function celebrate() { tick(); buzz(10); }
 
 // ---------- challenge card UI ----------
