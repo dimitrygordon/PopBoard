@@ -30,7 +30,7 @@ export function createKit(THREE, own, mergeGeometries) {
   root.add(new THREE.HemisphereLight(0x9fb4d8, 0x050608, 0.25));
   root.add(new THREE.AmbientLight(0x8090a8, 0.25));
   // ---------- room ----------
-  const floor = new THREE.Mesh(own(new THREE.CircleGeometry(4, 40)), M.floor); floor.rotation.x = -Math.PI / 2; root.add(floor);
+  const floor = new THREE.Mesh(own(new THREE.CircleGeometry(4, 40)), M.floor); floor.rotation.x = -Math.PI / 2; floor.name = "floor"; root.add(floor); // the virtual backdrop Class Passthrough hides
   // ---------- bench: matte top, body, copper rails, front apron for the knob labels ----------
   const benchG = new THREE.Group(); benchG.name = "bench"; root.add(benchG);
   const top = new THREE.Mesh(own(new THREE.BoxGeometry(BENCH.w, BENCH.thick, BENCH.d)), M.bench);

@@ -291,7 +291,7 @@ async function openVR(simOnly) {
       if (mpXr.mode === "immersive-ar" && mpLive) { try { session = await navigator.xr.requestSession("immersive-ar", opts); mode = "immersive-ar"; } catch (e) { console.warn("Ripple Tank: immersive-ar refused, using immersive-vr", e); } }
       if (!session) session = await navigator.xr.requestSession("immersive-vr", opts);
     }
-    vrMod ||= await import("./vr/rv-vr.js?v=20261212d");
+    vrMod ||= await import("./vr/rv-vr.js?v=20261212e");
     await vrMod.start(vrApi, { sim: simOnly, session, mode });
   } catch (err) {
     if (session) session.end().catch(() => {});
@@ -311,7 +311,7 @@ if (["board", "teacher", "mp", "mplocal"].some((k) => new URLSearchParams(locati
     sceneStats: () => (window.__rtVR && window.__rtVR.sceneStats ? window.__rtVR.sceneStats() : null),
     applyPassthrough: () => { if (vrApi.mpApply) vrApi.mpApply(); }
   };
-  import("./vr/rv-mp.js?v=20261212c").then(async ({ startRippleMp }) => {
+  import("./vr/rv-mp.js?v=20261212e").then(async ({ startRippleMp }) => {
     const { boot } = await startRippleMp(bridge);
     if (!boot) return;
     vrApi.mp = boot;

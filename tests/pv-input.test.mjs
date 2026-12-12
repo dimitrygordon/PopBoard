@@ -123,7 +123,7 @@ test("page wiring: gated #vrBtn, VR code loads only on demand, study card flagge
 test("P1-1: failed XR start ends the session, stops the loop, resets the caches, and a second tap while opening is ignored", () => {
   const ui = pub("plate-tectonics/pt-ui.js"), vr = pub("plate-tectonics/vr/pv-vr.js");
   const click = ui.slice(ui.indexOf('$("vrBtn").addEventListener'), ui.indexOf("(async () => {", ui.indexOf('$("vrBtn").addEventListener')));
-  assert.match(click, /vr = await loadVR\(\); await vr\.enterVR\(session\)/, "enterVR is awaited, so its rejection reaches the catch");
+  assert.match(click, /vr = await loadVR\(\); await vr\.enterVR\(session(, xrMode)?\)/, "enterVR is awaited, so its rejection reaches the catch");
   assert.match(click, /if \(opening\) return;/); assert.match(click, /finally \{ opening = false; \}/);
   assert.match(click, /if \(!vr\) \{ try \{ await session\.end\(\)/, "a failed load closes the session; enterVR closes its own");
   assert.match(click, /toast\(VR_FAIL\)/);

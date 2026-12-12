@@ -47,7 +47,7 @@ export function createRippleAdapter(bridge) {
 /** Called by rt-ui.js only when the URL carries a class context (?board=, ?teacher=, ?mp=, ?mplocal=1). */
 export async function startRippleMp(bridge) {
   const adapter = createRippleAdapter(bridge);
-  const { bootClassSession } = await import("../../vr-mp/vr-mp-boot.js?v=20261212b");
+  const { bootClassSession } = await import("../../vr-mp/vr-mp-boot.js?v=20261212c");
   const boot = await bootClassSession(adapter, { moduleInfo: { moduleId: "ripple-tank", file: "study-ripple-tank.html", title: "Ripple Tank" }, applyPassthrough: (on) => bridge.applyPassthrough(on) });
   return { adapter, boot };
 }

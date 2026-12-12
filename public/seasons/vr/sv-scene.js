@@ -2,7 +2,7 @@
 // Positions come from sv-geom.js (pure, tested); this file places meshes and paints labels.
 import * as THREE from "../../vendor/three/three.module.min.js";
 import * as P from "../../seasons-physics.js";
-import * as G from "./sv-geom.js?v=20261212d";
+import * as G from "./sv-geom.js?v=20261212e";
 
 export const PAL = {
   indigo: 0x0a0f2a, indigoMid: 0x151d4a, floor: 0x05070f, brass: 0xc9a24a, glow: 0xffd36e, parchment: 0xefe3c2,
@@ -150,7 +150,7 @@ export function buildScene(renderer, { seed = 7, mapUrl } = {}) {
     vertexShader: "varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
     fragmentShader: "uniform vec3 cTop; uniform vec3 cMid; uniform vec3 cLow; varying vec3 vP; float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); } void main(){ float y = vP.y; vec3 c = y > 0.0 ? mix(cMid, cTop, pow(y, 0.6)) : mix(cMid, cLow, clamp(-y * 4.0, 0.0, 1.0)); c += (h(gl_FragCoord.xy) - 0.5) / 255.0; gl_FragColor = vec4(c, 1.0);\n#include <colorspace_fragment>\n}"
   }));
-  dome.position.copy(DOME_C); dome.renderOrder = -10; scene.add(dome);
+  dome.position.copy(DOME_C); dome.renderOrder = -10; dome.name = "sv-dome"; scene.add(dome); // dome, stars and floor: the virtual backdrop Class Passthrough hides
   const rnd = seeded(seed), starN = 700, sp = new Float32Array(starN * 3), sc = new Float32Array(starN * 3);
   for (let i = 0; i < starN; i++) {
     const z = 0.04 + rnd() * 0.96, a = rnd() * Math.PI * 2, r = Math.sqrt(1 - z * z), R = DOME_R - 0.08;
@@ -159,11 +159,11 @@ export function buildScene(renderer, { seed = 7, mapUrl } = {}) {
   }
   const starGeo = new THREE.BufferGeometry(); starGeo.setAttribute("position", new THREE.BufferAttribute(sp, 3)); starGeo.setAttribute("color", new THREE.BufferAttribute(sc, 3));
   const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ size: 0.014, vertexColors: true, sizeAttenuation: true, depthWrite: false, toneMapped: false }));
-  scene.add(stars);
+  stars.name = "sv-stars"; scene.add(stars);
   const floor = new THREE.Mesh(new THREE.CircleGeometry(DOME_R, 64), new THREE.MeshBasicMaterial({ color: PAL.floor }));
-  floor.rotation.x = -Math.PI / 2; floor.position.set(DOME_C.x, 0, DOME_C.z); scene.add(floor);
+  floor.rotation.x = -Math.PI / 2; floor.position.set(DOME_C.x, 0, DOME_C.z); floor.name = "floor"; scene.add(floor);
   const floorRing = new THREE.Mesh(new THREE.RingGeometry(0.9, 0.97, 96), new THREE.MeshBasicMaterial({ color: 0x141c4c }));
-  floorRing.rotation.x = -Math.PI / 2; floorRing.position.set(0, 0.002, ORRERY_Z); scene.add(floorRing);
+  floorRing.rotation.x = -Math.PI / 2; floorRing.position.set(0, 0.002, ORRERY_Z); floorRing.name = "floorRing"; scene.add(floorRing);
   const ecLine = circleLine(DOME_R - 0.15, PAL.brass, 0.75); ecLine.position.copy(DOME_C); scene.add(ecLine);
 
   // ---------- apparatus (moves with the table height chips) ----------

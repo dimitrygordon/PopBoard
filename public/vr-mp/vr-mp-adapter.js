@@ -87,6 +87,6 @@ export async function requestMpSession(xr, { sessionActive = false, preferAr = t
 /** Summary chips for the Director Console from adapter.summaryKeys. */
 export function summarize(adapter, state) {
   return (adapter.summaryKeys || []).map(({ k, label, unit }) => {
-    const v = state[k]; return { k, label: label || k, unit: unit || "", text: v == null ? "-" : String(v) + (unit ? " " + unit : "") };
+    const v = String(k).split(".").reduce((o, part) => (o != null && typeof o === "object" ? o[part] : undefined), state); return { k, label: label || k, unit: unit || "", text: v == null ? "-" : String(v) + (unit ? " " + unit : "") };
   });
 }

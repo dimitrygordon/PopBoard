@@ -7,7 +7,10 @@ attribute vec3 aOther;
 attribute float aSide;
 uniform vec2 uResolution;
 uniform float uWidthPx;
+uniform float uHaloPx;
+varying float vSide;
 void main() {
+  vSide = aSide;
   vec4 startW = modelMatrix * vec4(position, 1.0);
   vec4 endW = modelMatrix * vec4(aOther, 1.0);
   startW.xyz = nsRefractWorld(startW.xyz);
@@ -19,14 +22,22 @@ void main() {
   float len = length(dir);
   vec2 n = len > 1e-6 ? vec2(-dir.y, dir.x) / len : vec2(0.0, 1.0);
   gl_Position = startC;
-  gl_Position.xy += n * aSide * uWidthPx / max(uResolution, vec2(1.0)) * 2.0 * gl_Position.w;
+  gl_Position.xy += n * aSide * (uWidthPx + uHaloPx) / max(uResolution, vec2(1.0)) * 2.0 * gl_Position.w;
 }
 `;
 const FRAG = /* glsl */`
 uniform vec3 uColor;
 uniform float uOpacity;
+uniform float uHaloPx;
+uniform vec3 uHaloColor;
+uniform float uWidthPx;
+varying float vSide;
 void main() {
   gl_FragColor = vec4(uColor, uOpacity);
+  if (uHaloPx > 0.0) { // passthrough: a dark rim around the bright core, so a white line reads on a pale wall
+    float px = abs(vSide) * (uWidthPx + uHaloPx), core = 1.0 - smoothstep(uWidthPx - 0.5, uWidthPx + 0.5, px);
+    gl_FragColor = vec4(mix(uHaloColor, uColor, core), uOpacity * mix(0.78, 1.0, core));
+  }
   #include <colorspace_fragment>
 }
 `;
@@ -67,6 +78,8 @@ export function fatLineSegments(THREE, positions, { color, opacity = 1, widthPx 
       uWidthPx: { value: widthPx },
       uColor: { value: new THREE.Color(color) },
       uOpacity: { value: opacity },
+      uHaloPx: { value: 0 },
+      uHaloColor: { value: new THREE.Color(0x05070c) },
     },
     vertexShader: VERT, fragmentShader: FRAG,
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
@@ -79,6 +92,8 @@ export function fatLineSegments(THREE, positions, { color, opacity = 1, widthPx 
     setOpacity(o) { mat.uniforms.uOpacity.value = o; },
     setResolution(w, h) { mat.uniforms.uResolution.value.set(w, h); },
     setAdditive(on) { mat.blending = on ? THREE.AdditiveBlending : THREE.NormalBlending; },
+    /** Dark rim px on each side (0 = none). A haloed line blends normally: an additive dark rim would not show. */
+    setHalo(px) { mat.uniforms.uHaloPx.value = Math.max(0, px || 0); },
     dispose() { g.dispose(); mat.dispose(); },
   };
 }

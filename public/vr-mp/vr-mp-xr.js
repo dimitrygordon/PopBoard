@@ -28,7 +28,7 @@ export function attachMpXr(THREE, {
     getBlendMode: () => (arSim ? "alpha-blend" : (renderer.xr && renderer.xr.getSession && renderer.xr.getSession() && renderer.xr.getSession().environmentBlendMode) || "opaque"),
     reducedMotion
   });
-  if (hudPose) { presence.hud.position.set(...hudPose.pos); presence.hud.rotation.set(hudPose.pitch || 0, hudPose.yaw || 0, 0, "YXZ"); }
+  if (hudPose) { presence.hud.position.set(...hudPose.pos); presence.hud.rotation.set(hudPose.pitch || 0, hudPose.yaw || 0, 0, "YXZ"); presence.hud.scale.setScalar(hudPose.scale || 1); }
   presence.showHud(true);
   let page = 0, hover = null, lastKey = "", lastDraw = 0, pick = null;
   const present = () => (rt.st.joined || []).filter((j) => j.data && Date.now() - (j.data.ts || 0) < 60e3).map((j) => j.id).sort();
@@ -40,6 +40,9 @@ export function attachMpXr(THREE, {
     drawHud(presence.hudCanvas.getContext("2d"), rt, { page, hover }); presence.hudDirty();
   };
   const offRt = rt.on(() => redraw(false)); redraw(true);
+  // the strip draws Oswald on a canvas: a page whose DOM never used it yet (headset previews hide the page HUD) gets the
+  // fallback face on the first paint, so repaint once the face is in
+  if (typeof document !== "undefined" && document.fonts && document.fonts.load) Promise.all([document.fonts.load("600 56px Oswald"), document.fonts.load("700 56px Oswald")]).then(() => { lastKey = ""; redraw(true); }, () => {});
 
   function press(act) {
     if (role === "teacher") {
@@ -84,8 +87,9 @@ export function attachMpXr(THREE, {
     // pod-mates (and the visible teacher) on an arc on the far side of the bench, facing it; never inside the bench
     const list = (s.presence || []).map((p) => ({ id: p.id, data: p.data }));
     const sims = simCount ? simPeers(simCount, t) : [];
-    // seats on the far side of the bench, alternating left and right of the readout board, facing the tank
-    const place = (k) => { const seat = SEATS[k % SEATS.length], ang = seat * ((peerRing && peerRing.angScale) || 1) + ((peerRing && peerRing.shift) || 0) + (seat > 0 ? ((peerRing && peerRing.rightShift) || 0) : 0), r = ((peerRing && peerRing.r) || 1.05) + 0.35 * Math.floor(k / SEATS.length); return { x: a.x + Math.sin(ang) * r, z: a.z - Math.cos(ang) * r, yaw: -ang }; };
+    // seats on the far side of the bench, alternating left and right of the readout board, facing the tank. A lab whose room
+    // turns to face the viewer reports anchor yaw = the room's rotation.y, and the arc turns with it (Ripple Tank: yaw 0).
+    const place = (k) => { const seat = SEATS[k % SEATS.length], ang = seat * ((peerRing && peerRing.angScale) || 1) + ((peerRing && peerRing.shift) || 0) + (seat > 0 ? ((peerRing && peerRing.rightShift) || 0) : 0) - (a.yaw || 0), r = ((peerRing && peerRing.r) || 1.05) + 0.35 * Math.floor(k / SEATS.length); return { x: a.x + Math.sin(ang) * r, z: a.z - Math.cos(ang) * r, yaw: -ang }; };
     list.forEach((p, k) => {
       const pose = p.data && p.data.pose ? unpackPose(p.data.pose) : null, sl = place(k);
       const isT = p.id === TEACHER_KEY, color = isT ? "#FFB300" : (s.pod && s.pod.color) || PALETTE[(k + 1) % PALETTE.length];

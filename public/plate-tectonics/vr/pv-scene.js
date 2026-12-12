@@ -35,9 +35,9 @@ export function createDiorama(THREE, { fociCap = FOCI_CAP } = {}) {
   const sun = new THREE.DirectionalLight(0xfff1d6, 2.0); sun.position.set(0.6, 3, 1.6); root.add(sun);
   const pool = (() => { const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d"); g.scale(0.5, 0.5); const gr = g.createRadialGradient(128, 128, 10, 128, 128, 128); gr.addColorStop(0, "rgba(255,241,214,0.55)"); gr.addColorStop(1, "rgba(255,241,214,0)"); g.fillStyle = gr; g.fillRect(0, 0, 256, 256); return own(canvasTexture(THREE, c)); })();
   const floor = new THREE.Mesh(own(new THREE.CircleGeometry(4, 48)), own(new THREE.MeshLambertMaterial({ color: 0x15181c })));
-  floor.rotation.x = -Math.PI / 2; root.add(floor);
+  floor.rotation.x = -Math.PI / 2; floor.name = "floor"; root.add(floor); // floor + glow: the virtual backdrop Class Passthrough hides
   const glow = new THREE.Mesh(own(new THREE.PlaneGeometry(3.2, 3.2)), own(new THREE.MeshBasicMaterial({ map: pool, transparent: true, depthWrite: false })));
-  glow.rotation.x = -Math.PI / 2; glow.position.set(0, 0.002, ROOM.pedestal.z); root.add(glow);
+  glow.rotation.x = -Math.PI / 2; glow.position.set(0, 0.002, ROOM.pedestal.z); glow.name = "floorGlow"; root.add(glow);
 
   // ---------- slate pedestal (one merged mesh with vertex colors) ----------
   const furniture = new THREE.Group(); furniture.position.set(ROOM.pedestal.x, 0, ROOM.pedestal.z); root.add(furniture);

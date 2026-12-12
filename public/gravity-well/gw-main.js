@@ -28,7 +28,15 @@ if (!url.ui) document.body.classList.add("gw-noui");
 
 const canvas = $("gwCanvas");
 let renderer;
-try { renderer = new THREE.WebGLRenderer({ canvas, antialias: !lowEnd, powerPreference: "high-performance", preserveDrawingBuffer: q.has("shot") }); }
+// Class Session (multiplayer) only with ?board=, ?teacher=, ?mp=, ?mplocal=1 or ?mplite=1. alpha only then (Class Passthrough clears to
+// alpha 0); solo keeps its opaque context byte for byte.
+const MP_CTX = ["board", "teacher", "mp", "mplocal", "mplite"].some((k) => q.has(k));
+const mpLock = { on: false, reason: "" }, mpRay = new THREE.Raycaster(), mpEvents = { resets: 0 }; let mpLayer = null, mpBoot = null, gwXrMode = "immersive-vr";
+const MP_HELD = /^(sun|heavier|lighter|wedges|reset)$/; // shared inputs a locked student watches instead (pause stays free)
+const mpToast = (m) => { if (!statusEl) return; statusEl.hidden = false; statusEl.textContent = m; clearTimeout(mpToast.t); mpToast.t = setTimeout(() => { if (statusEl.textContent === m) statusEl.hidden = true; }, 2400); };
+const mpBlocked = () => { if (!mpLock.on) return false; mpToast(mpLock.reason || "Teacher is demoing"); return true; };
+const mpSpawn = (...a) => (mpBlocked() ? null : P.spawnHeld(...a)); // a locked student does not launch marbles
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: !lowEnd, alpha: MP_CTX, powerPreference: "high-performance", preserveDrawingBuffer: q.has("shot") }); }
 catch (e) { fail(UI.noGL); }
 const scene = new THREE.Scene(); scene.background = new THREE.Color(LOOK.clear);
 const camera = new THREE.PerspectiveCamera(60, 1, 0.02, 200);
@@ -53,13 +61,14 @@ document.addEventListener("visibilitychange", () => chimes.setMuted(document.hid
 
 // ---------------- actions (one path for the flat bar, keys, 3D presses and the headset) ----------------
 function syncUrl() { url.sun = S.sun.id; url.wedges = S.wedgesOn; const s = serializeState(url); history.replaceState(null, "", location.pathname + (s ? "?" + s : "") + location.hash); }
-function act(id) {
+function act(id, remote = false) {
   if (!id) return false; const [k, a] = id.split(":"); let ok = false;
+  if (!remote && MP_HELD.test(k) && mpBlocked()) return false; // Class Session: Demo Lock, Observer or Freeze
   if (k === "sun") { ok = P.setSun(S, a); if (ok) syncUrl(); }
   else if (k === "heavier") ok = P.nudgeSun(S, NUDGE.flatStep);
   else if (k === "lighter") ok = P.nudgeSun(S, -NUDGE.flatStep);
   else if (k === "wedges") { P.setWedges(S, !S.wedgesOn); view.pressButton("wedges"); syncUrl(); ok = true; }
-  else if (k === "reset") { releaseAll(); P.resetAll(S); view.pressButton("reset"); syncUrl(); ok = true; }
+  else if (k === "reset") { releaseAll(); P.resetAll(S); view.pressButton("reset"); syncUrl(); ok = true; if (!remote) mpEvents.resets++; } // a reset travels as an event counter
   else if (k === "pause") { P.setPaused(S, !S.paused); chimes.setMuted(S.paused); ok = true; }
   drawBar(); return ok;
 }
@@ -147,12 +156,13 @@ canvas.addEventListener("pointerdown", (e) => {
   try { canvas.setPointerCapture(e.pointerId); } catch { /* synthetic or already-released pointer */ }
   const hit = pickAt(e); const sp = sheetPoint(e);
   if (hit && hit.button) { act(hit.button === "reset" ? "reset" : "wedges"); drag = { id: e.pointerId, kind: "none" }; return; }
+  if (hit && hit.activeSun && mpBlocked()) { drag = { id: e.pointerId, kind: "none" }; return; } // the sun's mass is shared
   if (hit && hit.standSun) { act("sun:" + hit.standSun); drag = { id: e.pointerId, kind: "none" }; return; }
   if (hit && hit.activeSun) { drag = { id: e.pointerId, kind: "sun", y: e.clientY }; return; }
   if (hit && hit.marble != null && P.catchMarble(S, hit.marble)) { holdMarble(hit.marble, e); return; }
-  if (hit && hit.trayBody && sp) { const m = P.spawnHeld(S, hit.trayBody, sp.x, sp.z); if (m) { holdMarble(m.id, e); return; } }
+  if (hit && hit.trayBody && sp) { const m = mpSpawn(S, hit.trayBody, sp.x, sp.z); if (m) { holdMarble(m.id, e); return; } }
   const onSheet = sp && Math.hypot(sp.x, sp.z) <= SHEET.radius && Math.hypot(sp.x, sp.z) > P.sunRadius(S) * 1.1;
-  if (!hit && onSheet) { const m = P.spawnHeld(S, P.nextBody(S), sp.x, sp.z); if (m) { holdMarble(m.id, e); return; } }
+  if (!hit && onSheet) { const m = mpSpawn(S, P.nextBody(S), sp.x, sp.z); if (m) { holdMarble(m.id, e); return; } }
   drag = { id: e.pointerId, kind: "look", x: e.clientX, y: e.clientY, yaw: look.yaw, pitch: look.pitch };
 });
 let hover = null;
@@ -194,7 +204,11 @@ if (vrBtn) vrBtn.addEventListener("click", async () => {
   unlockAudio();
   if (xrSession) { await xrSession.end(); return; }
   try {
-    const session = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "bounded-floor", "hand-tracking"] });
+    // immersive-ar (passthrough) only inside a live Class Session on a capable headset, one immersive-vr retry; solo stays immersive-vr
+    const opts = { optionalFeatures: ["local-floor", "bounded-floor", "hand-tracking"] };
+    let session = null; gwXrMode = "immersive-vr";
+    if (mpBoot && mpBoot.arOk && mpBoot.rt && mpBoot.rt.st.live) { try { session = await navigator.xr.requestSession("immersive-ar", opts); gwXrMode = "immersive-ar"; } catch (e) { console.warn("Gravity Well: immersive-ar refused, using immersive-vr", e); } }
+    if (!session) session = await navigator.xr.requestSession("immersive-vr", opts);
     xrSession = session; releaseAll();
     session.addEventListener("end", () => { xrSession = null; baseRef = null; turn = 0; releaseAll(); vrBtn.querySelector(".lbl").textContent = UI.enterVR; resize(); });
     await renderer.xr.setSession(session); vrBtn.querySelector(".lbl").textContent = UI.inVR; baseRef = renderer.xr.getReferenceSpace();
@@ -219,7 +233,7 @@ function xrGrab(i, r) {
   if (!best) return;
   if (best.button) { act(best.button === "reset" ? "reset" : "wedges"); pulse(i); return; }
   if (best.marble != null && P.catchMarble(S, best.marble)) { H.kind = "marble"; H.id = best.marble; }
-  else if (best.trayBody) { const s = toSheet(hp); const m = P.spawnHeld(S, best.trayBody, s.x, s.z); if (m) { H.kind = "marble"; H.id = m.id; } }
+  else if (best.trayBody) { const s = toSheet(hp); const m = mpSpawn(S, best.trayBody, s.x, s.z); if (m) { H.kind = "marble"; H.id = m.id; } }
   else if (best.standSun) { H.kind = "standSun"; H.id = best.standSun; }
   else if (best.activeSun) { H.kind = "sun"; H.y0 = hp.y; }
   if (H.kind) { H.hist.length = 0; pulse(i, 0.5, 30); }
@@ -241,7 +255,7 @@ function xrRelease(i) {
   xrDrop(H); pulse(i, 0.25, 15);
 }
 const xin = renderer ? new XRInput(THREE, renderer, scene, {
-  onSelectStart: (i, r) => xrGrab(i, r), onSelectEnd: (i) => xrRelease(i), onScrubHours: () => {},
+  onSelectStart: (i, r) => { if (mpLayer && mpLayer.select(r, mpRay)) return; xrGrab(i, r); }, // the Class Session strip sits in front of the sheet onSelectEnd: (i) => xrRelease(i), onScrubHours: () => {},
   onTogglePanel: () => act("pause"),
   onHover: (i, r) => { const hit = new THREE.Raycaster(r.origin, r.dir, 0, 6).intersectObjects(view.pickables, true)[0]; xin.setRayLength(i, hit ? hit.distance : 1.5); },
 }) : null;
@@ -295,6 +309,7 @@ function frame(now) {
   if (presenting) for (const H of hands) { if (xin && xin.ctrl[H.i] && xin.ctrl[H.i].source) near.push(H.pos); }
   if (Array.isArray(window.__gw.nearPoints)) for (const q of window.__gw.nearPoints) if (q) near.push(q);
   view.update(dt, { held, sunLift: lift, wide: presenting || xrSim, camera: cam, hover, near });
+  if (mpLayer) { const g = scene.getObjectByName("vr-mp"), on = presenting || xrSim; if (g) g.visible = on; if (on) mpLayer.frame(dt, presenting ? renderer.xr.getCamera() : camera); } // classmates only in the headset (or ?xrsim=1)
   if (xrSim && !presenting && !xrMono) {
     stereo.update(camera); const w = layout.w, h = layout.h; renderer.setScissorTest(true);
     renderer.setScissor(0, 0, w / 2, h); renderer.setViewport(0, 0, w / 2, h); renderer.render(scene, stereo.cameraL);
@@ -306,4 +321,24 @@ function frame(now) {
 if (statusEl) statusEl.hidden = true;
 drawBar(); checkXr(); resize();
 if (renderer) renderer.setAnimationLoop(frame);
+// ---------- Class Session (multiplayer): loads only with ?board=, ?teacher=, ?mp=, ?mplocal=1 or ?mplite=1 ----------
+if (MP_CTX) {
+  const env = () => [view.floor].filter(Boolean); // the stone floor disc; the star map background is cleared by the passthrough layer
+  const anchor = () => ({ x: 0, y: SHEET.rimY, z: SHEET.centerZ, yaw: 0 });
+  const bridge = {
+    S, P, mpEvents, anchor, env, NUDGE,
+    act: (id) => act(id, true), syncUrl, refresh: () => drawBar(),
+    lock(on, reason) { mpLock.on = !!on; mpLock.reason = reason || ""; if (on) releaseAll(); drawBar(); },
+    toast: mpToast, sceneStats: () => (mpLayer ? mpLayer.stats() : null),
+    applyPassthrough: () => { if (mpLayer) mpLayer.applyPolicy(); }
+  };
+  import("./gw-mp.js?v=20261212f").then(async ({ startWellMp, MP_HUD_POSE, PEER_RING }) => {
+    const { boot } = await startWellMp(bridge, { hdr: $("gwTop"), controls: $("gwBar"), stage: document.body });
+    if (!boot || !renderer) return;
+    mpBoot = boot;
+    const { attachLabXr } = await import("../vr-mp/vr-mp-lab.js");
+    mpLayer = await attachLabXr(THREE, { boot, renderer, scene, camera, anchor, environment: env, hudPose: MP_HUD_POSE, peerRing: PEER_RING, isAr: () => gwXrMode === "immersive-ar" && !!xrSession, reducedMotion: () => calm });
+    window.__gw.mp = mpLayer;
+  }).catch((e) => console.warn("Gravity Well: Class Session unavailable", e));
+}
 export { S };
