@@ -8,9 +8,10 @@ import { defineAdapter, watchByPolling } from "../vr-mp/vr-mp-adapter.js"; // sa
 export const SPEEDS = [0.5, 1, 2, 4];
 export const MP_KEYS = ["screen", "mass", "skip", "si", "t", "playing", "speed", "ep", "at"];
 export const PRIVATE_KEYS = ["answers", "pins", "massGuess", "predict", "help", "card", "ticket", "calm", "narration", "music"];
-/** The stage floats 2.3 m ahead, the panel spawns 46 deg to the left and the strip sits low on the right: classmates sit
- * past the panel on the left (78 deg and wider) and past the strip on the right (49 deg and wider). */
-export const PEER_RING = { r: 1.5, angScale: 1.8, shift: -0.55, rightShift: 0.6 };
+/** The stage floats 2.3 m ahead and the panel spawns 46 deg to the left, so the open sky is on the right: the first classmates
+ * stand 2 m out at 22 and 42 deg right of the star (above the strip, which sits low under it), later ones further round,
+ * then past the panel on the far left. Radians, positive to the right of the seat. */
+export const PEER_RING = { r: 2.0, seats: [0.384, 0.733, 1.08, -1.75, 1.43, -2.18, 1.78, -2.6] };
 export const SUMMARY = [{ k: "mass", label: "mass", unit: " Suns" }, { k: "si", label: "stage" }, { k: "speed", label: "speed", unit: "x" }];
 export const MODULE_INFO = { moduleId: "stellar-life", file: "study-stellar-life.html", title: "Stellar Life Cycle" };
 /** Catch-up past this many seconds is capped (a stale anchor from a long pause never fast-forwards a whole life). */

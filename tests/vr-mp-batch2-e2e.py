@@ -65,13 +65,25 @@ LABS = [
     {"id": "ss", "file": "study-spaceship.html", "q": "?id=centrifugal-ship",
      "drive": "(() => { document.querySelector('#speedBtns [data-scale=\"30\"]').click(); })()",
      "follows": "(() => (document.querySelector('#speedBtns [aria-pressed=\"true\"]') || {}).dataset?.scale === '30')()",
-     "solo_vr": "#vrBtn", "xr": "xrsim=1", "stats": "(window.__mpXr ? { mp: window.__mpXr.stats() } : null)"},
+     "solo_vr": "#vrBtn", "xr": "xrsim=1&xrview=mono", "stats": "(window.__mpXr ? { mp: window.__mpXr.stats() } : null)"},
     {"id": "sl", "file": "study-stellar-life.html", "q": "",
      "drive": "(() => { window.__stellar.act('mass:1'); })()",
      "follows": "(() => window.__stellar.flow && window.__stellar.flow.st.screen === 'stage' && window.__stellar.flow.st.mass === '1')()",
      "solo_vr": "#slVR", "xr": "manual=1&xrsim=1", "stats": "(() => { for (let i = 1; i < 4; i++) window.__stellar.renderAt(i * 0.2); return window.__stellar.sceneStats(); })()"},
 ]
 
+
+# WCAG contrast of the baton chip's text on its own fill (a translucent fill is composited over the page colour behind the strip)
+CHIP_CONTRAST = """(() => {
+  const c = document.getElementById('mpBaton'); if (!c) return 0;
+  const rgb = (s) => (s.match(/[\\d.]+/g) || []).map(Number);
+  const lum = (v) => { const [r, g, b] = v.slice(0, 3).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const light = document.documentElement.dataset.theme === 'light';
+  const base = light ? [255, 255, 255] : [15, 18, 22];
+  const bg = rgb(getComputedStyle(c).backgroundColor), a = bg.length > 3 ? bg[3] : 1, fill = [0, 1, 2].map((i) => bg[i] * a + base[i] * (1 - a));
+  const L1 = lum(rgb(getComputedStyle(c).color)), L2 = lum(fill);
+  return +((Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05)).toFixed(2);
+})()"""
 
 async def xr_ready(pg, ms=90000):
     """The headset still is up once the presence layer is attached (slow on a busy box), then let a few frames land."""
@@ -114,6 +126,7 @@ async def lab_flow(ctx, lab):
     for pg in S: await pg.evaluate("window.__mp.setSimPassthrough(true)")
     await T.click("#mpClassPt")
     for pg in S: ok(lid + " Passthrough: class forced on", await until(pg, "s.passthrough.on && s.passthrough.locked"))
+    ok(lid + " Passthrough: the reason toast sits on a dark glass pill", await poll(S[0], "(() => { const n = document.getElementById('mpPtNote'); if (!n) return false; const m = getComputedStyle(n).backgroundColor.match(/[\\d.]+/g).map(Number); return (m.length < 4 || m[3] >= 0.8) && m[0] + m[1] + m[2] < 120; })()", 4000))
     if lab.get("xr"):
         A = await ctx.new_page(); hook(A, lid + "-arsim")
         await A.goto(S[1].url + "&" + lab["xr"] + "&arsim=1&mpsim=2"); await xr_ready(A)
@@ -132,12 +145,18 @@ async def lab_flow(ctx, lab):
         await shot(A, lid + "-d-vr-arsim-passthrough-off.png", 300)
         await A.close()
         V = await ctx.new_page(); hook(V, lid + "-vr")
-        await V.goto(S[1].url + "&" + lab["xr"] + "&mpsim=3"); await xr_ready(V)
+        await V.goto(S[1].url + "&" + lab["xr"] + "&mpsim=2"); await xr_ready(V)
+        if lid == "sl": await V.evaluate("(() => { for (let i = 1; i < 4; i++) window.__stellar.renderAt(i * 0.2); })()")
         s = await V.evaluate(lab["stats"])
         mp = (s or {}).get("mp") or {}
         stats[lid] = s
         ok(lid + " Quest MP budget: <= 3 draw calls and <= 0.65 MiB", mp.get("drawCalls", 9) <= 3 and mp.get("vramMiB", 9) <= 0.65, mp)
         print("MP_STATS " + lid + " " + json.dumps(s), flush=True)
+        fr = await V.evaluate("window.__mpXr.framing()")
+        seen = [p for p in fr["peers"] if p["inFrame"]]
+        print("FRAMING " + lid + " " + json.dumps([(p["label"], p["box"], p["inFrame"]) for p in fr["peers"]]), flush=True)
+        ok(lid + " VR: at least 2 classmate busts and their name pills inside the view", len(seen) >= 2, fr["peers"])
+        if lid == "sl": ok(lid + " VR: no stale page panel over the headset view", await V.evaluate("(() => { const p = document.querySelector('.sl-panel'); return !p || getComputedStyle(p).display === 'none' || !/Loading the stars/.test(p.textContent); })()"))
         await shot(V, lid + "-c-vr-avatars.png", 300)
         await V.close()
     for pg in S: await pg.evaluate("window.__mp.setSimPassthrough(false)")
@@ -154,6 +173,7 @@ async def lab_flow(ctx, lab):
     await O.click("#mpHud [data-act=baton]")
     await D.wait_for_selector("#mpAsk", timeout=8000); await D.click("#mpAsk [data-act=pass]")
     ok(lid + " Baton: passed", await until(O, "s.mode.write === 'pod'") and await until(D, "s.mode.locked"))
+    ok(lid + " Baton: the driver chip reads at >= 4.5:1", await O.evaluate(CHIP_CONTRAST) >= 4.5, await O.evaluate(CHIP_CONTRAST))
     await shot(O, lid + "-b-student-driver.png", 800)
     # Spotlight pulls the class into Debrief
     pod = await st(O, "s.pod.id")

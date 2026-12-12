@@ -713,7 +713,7 @@ renderer.setAnimationLoop((now) => {
 // ---------- Class Session (multiplayer): loads only with ?board=, ?teacher=, ?mp= or ?mplocal=1 ----------
 let mpLab = null, mpXr = null, mpXrLoading = false, xrMode = null, arGuard = null;
 /** Console strip: on the table's front edge, left of the lab console, tilted up to the eye like it. */
-const MP_HUD_LOCAL = new THREE.Vector3(0.62, TABLE_Y + 0.09, 0.3);   // over the table front-right corner, right of the console, clear of the reservoir stand
+const MP_HUD_LOCAL = new THREE.Vector3(0.5, TABLE_Y + 0.09, 0.3);   // on the table front, right of the console, inside the right edge and clear of the spill-line ring and the reservoir stand
 function mpAnchor() { world.updateMatrixWorld(true); const tb = app.tankBox(), p = world.localToWorld(new THREE.Vector3(0, tb.cy, 0)); return { x: p.x, y: p.y, z: p.z, yaw: 0 }; }
 const mpEnvironment = () => [app.floor];
 async function ensureMpXr() {
@@ -773,7 +773,7 @@ window.__mft = {
   advance(dt) { tick(dt, performance.now()); syncUi(true); if (controls.enabled) controls.update(); renderer.render(scene, camera); },
   deskValve() { const h = handleScreen(); return { frac: deskFrac(), angleDeg: -VR.angleFromFrac(deskFrac()) * 180 / Math.PI, open: run.open, Q: st.Q, stage: st.stage, dragging: dh.id != null, pivot: h.pivot, knob: h.knob, hint: !hintEl.hidden, cursor: canvas.style.cursor, orbit: controls.enabled }; },
   vrSim(o, d) { world.updateMatrixWorld(true); con.group.updateMatrixWorld(true); return selectWith(rayHit({ origin: new THREE.Vector3(...o), dir: new THREE.Vector3(...d).normalize() })); },
-  vrLayout(eye = [0, 1.45, 0], look = [0.15, 1.0, -0.7]) {
+  vrLayout(eye = [0, 1.45, 0], look = [0.5, 1.1, -0.85]) {   // standing at the front, looking along the tank to its open right end
     placeForHeadset(); controls.enabled = false; camera.clearViewOffset(); camera.fov = 90; camera.updateProjectionMatrix();
     camera.position.set(...eye); camera.lookAt(...look); document.body.classList.add("rec", "nocap"); vrPreview = true;   // the page captions are hidden: only what a headset shows is left
     setVrFurniture(true); drawVrFurniture(); ensureMpXr();

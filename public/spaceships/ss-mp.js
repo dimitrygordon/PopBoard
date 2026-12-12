@@ -7,8 +7,9 @@ import { defineAdapter, watchByPolling } from "../vr-mp/vr-mp-adapter.js"; // sa
 export const TIME_SCALES = [1, 10, 30, 60];
 export const MP_KEYS = ["craft", "ts", "yaw"];
 export const PRIVATE_KEYS = ["real", "distance", "scale", "tilt", "orbit"];
-/** Seated at the viewer: classmates sit on a wide arc beside the seat, clear of the craft ahead and the panel below it. */
-export const PEER_RING = { r: 1.45, angScale: 1.75, shift: 0, rightShift: 0 };
+/** Seated at the viewer: the arc is centred 1.48 m ahead (ahead), so the first two classmates sit about 38 deg left and right of
+ * the seat, about 2.3 m out, outside the craft: inside the view, beside the craft, clear of the panel and the strip below it. */
+export const PEER_RING = { r: 1.5, angScale: 1.75, shift: 0, rightShift: 0, ahead: 1.48 };
 export const SUMMARY = [{ k: "craft", label: "craft" }, { k: "ts", label: "speed", unit: "x" }];
 export const MODULE_INFO = { moduleId: "spaceships", file: "study-spaceship.html", title: "Spaceships" };
 

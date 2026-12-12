@@ -67,6 +67,9 @@ body.ss-viewer .hud > * { pointer-events: auto; }
   background: var(--ss-chip); border-top: 1px solid var(--ss-border); overflow: auto; -webkit-overflow-scrolling: touch; }
 .dock .craft-name { margin: 0 0 2px; font-weight: 600; color: #fff; font-size: 1.05rem; line-height: 1.2; }
 .dock .subtitle { margin: 0 0 8px; color: var(--ss-muted); font-size: 0.85rem; }
+/* Class Session lock note: docked in the card's top-right corner beside the craft name, never inline in the Spin speed row */
+.dock .speed-row > .mp-lock-note { position: absolute; top: 10px; right: 12px; margin: 0; padding: 4px 10px; font-size: 13px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: calc(100% - 9rem); }
+.dock:has(> .speed-row > .mp-lock-note) .craft-name { padding-right: 11.5rem; min-height: 28px; }
 .facts { margin: 0 0 10px; display: grid; gap: 4px; }
 .facts div { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 8px; font-size: 0.9rem; }
 .facts dt { margin: 0; color: var(--ss-muted); }
@@ -92,6 +95,10 @@ body.ss-viewer .hud > * { pointer-events: auto; }
 }
 
 @media (min-width: 700px) {
+  /* the fact labels and their PLACEHOLDER tag share one line, and the card is tall enough for Spin speed and Real size */
+  .dock { max-height: 58vh; }
+  .facts div { grid-template-columns: 11rem minmax(0, 1fr); }
+  #facts .ph-label { white-space: nowrap; }
   .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
   .dock { left: 50%; right: auto; transform: translateX(-50%); width: min(560px, calc(100% - 16px));
     bottom: max(12px, env(safe-area-inset-bottom)); border: 1px solid var(--ss-border); border-radius: calc(var(--r-16, 16px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;

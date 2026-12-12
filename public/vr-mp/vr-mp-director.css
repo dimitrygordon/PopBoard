@@ -21,6 +21,7 @@
 .mp-btn:hover { border-color: var(--mp-cyan); }
 .mp-btn:focus-visible { outline: 2px solid var(--mp-amber); outline-offset: 2px; }
 .mp-btn:disabled { opacity: .55; cursor: not-allowed; }
+.mp-btn.mp-on:disabled { opacity: 1; cursor: default; }
 .mp-btn.mp-on { background: var(--mp-amber); color: #0F1216; border-color: var(--mp-amber); font-weight: 600; }
 .mp-btn.mp-primary { background: var(--mp-cyan); color: #0F1216; border-color: var(--mp-cyan); font-weight: 600; }
 .mp-help.mp-on { background: #FF9DA7; border-color: #FF9DA7; }
@@ -125,6 +126,14 @@ html.mp-frozen #stage { filter: brightness(.6); transition: filter .4s; }
 /* student join banner and the light (Paper) theme */
 .mp-joinbar { margin-top: 8px; }
 html[data-theme="light"] .mp-banner, html[data-theme="light"] .mp-hud .mp-pill, html[data-theme="light"] .mp-lock-note { --mp-panel:#FFFFFF; --mp-panel2:#F4F1EA; --mp-border2:#C9C3B6; --mp-text:#1F2328; --mp-dim:#5B6470; background-color: #FFFFFF; color: #1F2328; }
+/* light theme baton chips: dark ink on a solid fill (the dark-glass chip and its white "You are driving" text vanish on paper) */
+html[data-theme="light"] .mp-hud .mp-chip { background: #FFFFFF; border-color: #C9C3B6; color: #1F2328; }
+html[data-theme="light"] .mp-hud .mp-chip-drive { background: #FFE6A3; border: 2px solid #B26B00; color: #1F2328; font-weight: 600; }
+html[data-theme="light"] .mp-hud .mp-chip-drive .mp-baton { background: #B26B00; }
+html[data-theme="light"] .mp-hud .mp-chip-teacher { background: #FFF4D6; border-color: #B26B00; color: #6B4200; font-weight: 600; }
+html[data-theme="light"] .mp-hud .mp-chip .mp-eye { border-color: #5B6470; }
+/* the passthrough reason ("Teacher turned on Class Passthrough") reads over any camera feed: a dark glass pill with light ink */
+.mp-hud #mpPtNote { background: rgba(15,18,22,.86); color: #F4F1EA; border: 1px solid rgba(233,230,222,.28); padding: 0 12px; min-height: 32px; font-weight: 600; box-shadow: 0 2px 10px rgba(0,0,0,.28); }
 /* ?arsim=1 stills only: a painted classroom (wall, whiteboard, floor) stands in for the passthrough camera feed behind the transparent canvas */
 body.mp-arsim .rv-xrsim-canvas { background: transparent; }
 :root { --mp-room:

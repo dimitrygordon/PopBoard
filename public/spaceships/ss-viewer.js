@@ -324,6 +324,15 @@ async function startXrsim(fleet, craft, glbUrl) {
   canvas.className = "ss-xrsim-canvas";
   canvas.setAttribute("aria-hidden", "true");
   stage.appendChild(canvas);
+  if (params.get("arsim") === "1") { // ?arsim=1 stills: the painted classroom sits under the transparent canvas, as the camera feed would
+    const room = document.createElement("div");
+    room.className = "ss-arsim-room";
+    room.setAttribute("aria-hidden", "true");
+    room.style.cssText = "position:absolute;inset:0;z-index:2;pointer-events:none;background:var(--mp-room, #b9ae9c)";
+    stage.insertBefore(room, canvas);
+    canvas.style.setProperty("background", "none", "important");
+  }
+  const mono = params.get("xrview") === "mono";
   const size = () => {
     const r = stage.getBoundingClientRect();
     canvas.width = Math.max(2, Math.floor(r.width));
@@ -354,7 +363,8 @@ async function startXrsim(fleet, craft, glbUrl) {
       if (typeof preview.tick === "function") preview.tick(dt);
       preview.placePreview();
       preview.mpFrame(dt);
-      preview.renderStereo();
+      if (mono) preview.renderMono();
+      else preview.renderStereo();
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);

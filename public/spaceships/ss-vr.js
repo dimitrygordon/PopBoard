@@ -34,7 +34,7 @@ import { getTimeScale, setTimeScale, onTimeScale, hasSpinControl } from "./ss-ti
 
 const PANEL_W = 1024;
 const PANEL_H = 768;
-const PANEL_M_W = 0.5;
+const PANEL_M_W = 0.58; // 0.5 read small at arm's length; 0.58 keeps every line legible on a Quest 3
 const PANEL_M_H = PANEL_M_W * (PANEL_H / PANEL_W);
 // A three-quarter turn so a station's arrays are not edge-on. Rockets stay unrotated.
 const REST_YAW = 1.15;
@@ -187,7 +187,7 @@ function createViewer(canvas) {
   );
   panelMesh.frustumCulled = false;
   // Just below the view center, close enough that both eyes can read every button. Local -Z is forward.
-  panelMesh.position.set(-0.04, -0.46, -0.95);
+  panelMesh.position.set(-0.04, -0.5, -0.95);
   stage.add(panelMesh);
   // One ray and one dot per hand. A shared pair flickers because both controllers call showAim every frame.
   function makeAim() {
@@ -405,7 +405,7 @@ function createViewer(canvas) {
     g.fillStyle = "#ffffff";
     g.font = "600 48px Jost, system-ui, sans-serif";
     wrapText(g, name, g.font, PANEL_W - 72).slice(0, 2).forEach((line, i) => g.fillText(line, 36, 70 + i * 52));
-    g.fillStyle = "#cccccc";
+    g.fillStyle = "#e4e4e4";
     g.font = "400 28px Jost, system-ui, sans-serif";
     const fact = loading ? "The model is on its way." : shortFact(craft, 140);
     wrapText(g, fact, g.font, PANEL_W - 72).slice(0, 3).forEach((line, i) => g.fillText(line, 36, 186 + i * 36));
@@ -413,12 +413,12 @@ function createViewer(canvas) {
     g.fillStyle = "#4caf50";
     g.font = "600 28px Jost, system-ui, sans-serif";
     g.fillText(loading ? "Loading" : scale.label, 36, 320);
-    g.fillStyle = "#cccccc";
+    g.fillStyle = "#e4e4e4";
     g.font = "400 26px Jost, system-ui, sans-serif";
     const sizeLine = realSizeLine(craft);
     wrapText(g, sizeLine, g.font, PANEL_W - 72).slice(0, 2).forEach((line, i) => g.fillText(line, 36, 362 + i * 32));
     const note = real ? placementNote(kind) : "";
-    g.fillStyle = "#888888";
+    g.fillStyle = "#b4b4b4";
     wrapText(g, note, g.font, PANEL_W - 72).slice(0, 2).forEach((line, i) => g.fillText(line, 36, 436 + i * 30));
     const spinHint = hasSpinControl(craft);
     wrapText(g, VR_HINT, g.font, PANEL_W - 72).slice(0, spinHint ? 1 : 2).forEach((line, i) => g.fillText(line, 36, (spinHint ? 460 : 508) + i * 28));
@@ -432,8 +432,8 @@ function createViewer(canvas) {
       g.strokeStyle = hot ? "#4caf50" : "#333333";
       g.lineWidth = hot ? 6 : 4;
       g.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
-      g.fillStyle = hot ? "#4caf50" : "#cccccc";
-      g.font = "600 24px Jost, system-ui, sans-serif";
+      g.fillStyle = hot ? "#4caf50" : "#ededed";
+      g.font = "600 28px Jost, system-ui, sans-serif";
       const tw = g.measureText(r.label).width;
       g.fillText(r.label, r.x + (r.w - tw) / 2, r.y + r.h * 0.62);
       hits.push(r);
@@ -731,6 +731,26 @@ function createViewer(canvas) {
     renderer.setScissorTest(false);
   }
 
+  /** One full-width eye for review stills (?xrsim=1&xrview=mono): the same placement, read like a single headset eye. */
+  function renderMono() {
+    const w = canvas.width || canvas.clientWidth || 1280;
+    const h = canvas.height || canvas.clientHeight || 720;
+    renderer.setPixelRatio(1);
+    renderer.setSize(w, h, false);
+    applyDepth();
+    const saved = camera.position.clone();
+    const look = new THREE.Vector3();
+    lookAtPoint(look);
+    camera.position.set(0, eyeY, 0);
+    camera.aspect = w / h;
+    camera.fov = 70;
+    camera.lookAt(look);
+    camera.updateProjectionMatrix();
+    renderer.setViewport(0, 0, w, h);
+    renderer.render(scene, camera);
+    camera.position.copy(saved);
+  }
+
   function bindInput() {
     if (input) return;
     input = new XRInput(THREE, renderer, scene, {
@@ -859,8 +879,8 @@ function createViewer(canvas) {
     try {
       mpXr = await mp.attachXr(THREE, {
         renderer, scene, camera, anchor: mpAnchor, environment: () => [floorSwitch], peerRing: mp.adapter.peerRing, backdropColor: "#000000",
-        // the strip rides just above the panel's left end, square to the seat
-        hudFollow: () => { stage.updateMatrixWorld(true); _mpE.setFromQuaternion(stage.getWorldQuaternion(_mpQ), "YXZ"); const p = new THREE.Vector3(panelMesh.position.x - PANEL_M_W / 2 + 0.2, panelMesh.position.y + PANEL_M_H / 2 + 0.11, panelMesh.position.z).applyMatrix4(stage.matrixWorld); return { pos: p.toArray(), yaw: _mpE.y, pitch: 0 }; },
+        // the strip rides above the panel's left end with an 8 cm gap (strip half height 0.079 m), square to the seat
+        hudFollow: () => { stage.updateMatrixWorld(true); _mpE.setFromQuaternion(stage.getWorldQuaternion(_mpQ), "YXZ"); const p = new THREE.Vector3(panelMesh.position.x - PANEL_M_W / 2 + 0.21, panelMesh.position.y + PANEL_M_H / 2 + 0.079 + 0.08, panelMesh.position.z).applyMatrix4(stage.matrixWorld); return { pos: p.toArray(), yaw: _mpE.y, pitch: 0 }; },
         isAr: () => xrMode === "immersive-ar", reducedMotion: () => reducedMotion(),
         hands: () => (input ? input.ctrl.map((st) => (st.source && st.c ? st.c.getWorldPosition(new THREE.Vector3()) : null)) : [null, null])
       });
@@ -884,7 +904,7 @@ function createViewer(canvas) {
   }
 
   return {
-    start, mount, setReal, placePreview, drawPanel, renderStereo, lookAtPoint,
+    start, mount, setReal, placePreview, drawPanel, renderStereo, renderMono, lookAtPoint,
     tick, advanceSpin,
     camera, renderer, scene,
     getYaw, setYaw, showCraft, sceneStats,

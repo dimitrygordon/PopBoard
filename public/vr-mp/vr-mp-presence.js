@@ -181,6 +181,10 @@ export function createPresence(THREE, { scene, anchor = () => ({ x: 0, y: 0, z: 
   function rebuild(camera) {
     nQ = 0; frameNo++;
     if (backdrop) putQ(T.BACKDROP, [0, 0, 0], [0, 0, 0, 0], backdrop, 1);
+    // Draw order: with a backdrop the batch goes first among the translucent passes (the fill must sit under the lab's glass and
+    // water) and writes depth, so a lab's translucent room drawn later cannot paint over the name pills. Without one it goes
+    // last, so the pills always read over translucent walls, grids and boards behind them (Beyond 3D, Moving-Front Tank).
+    quads.renderOrder = backdrop ? -1000 : 1000; qMat.depthWrite = !!backdrop;
     // floor rings (proximity) and tethers
     const ringList = degradeLevel >= 2 ? rings.filter((r) => r.mine) : rings;
     for (const r of ringList) putQ(T.RING, [r.x, r.y ?? 0.005, r.z], [0, 0, 0, r.radius || 0.35], r.color, r.alpha ?? 0.35);

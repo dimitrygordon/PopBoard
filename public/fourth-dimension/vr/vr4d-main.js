@@ -709,8 +709,8 @@ async function ensureMpXr() {
   try {
     mpXr = await mpLab.attachXr(THREE, {
       renderer, scene, camera, anchor: mpAnchor, environment: mpEnvironment, peerRing: mpLab.adapter.peerRing, backdropColor: "#121823",
-      // the strip rides just above the caption panel's left end, tilted with it toward the eye
-      hudFollow: () => { panel.mesh.updateWorldMatrix(true, false); const p = new THREE.Vector3(-0.58, 0.31, 0.02).applyMatrix4(panel.mesh.matrixWorld); const e = new THREE.Euler().setFromQuaternion(panel.mesh.getWorldQuaternion(new THREE.Quaternion()), "YXZ"); return { pos: p.toArray(), yaw: e.y + 0.12, pitch: e.x }; },
+      // the strip rides above the caption panel's left end with a clear gap over the subtitle card, tilted with it toward the eye
+      hudFollow: () => { panel.mesh.updateWorldMatrix(true, false); const p = new THREE.Vector3(-0.58, 0.4, 0.02).applyMatrix4(panel.mesh.matrixWorld); const e = new THREE.Euler().setFromQuaternion(panel.mesh.getWorldQuaternion(new THREE.Quaternion()), "YXZ"); return { pos: p.toArray(), yaw: e.y + 0.12, pitch: e.x }; },
       isAr: () => xrMode === "immersive-ar", reducedMotion: () => !!model.reduced,
       hands: () => [0, 1].map((i) => { const c = xrInput && xrInput.ctrl[i]; return c && c.source && c.c ? c.c.getWorldPosition(new THREE.Vector3()) : null; })
     });

@@ -7,8 +7,9 @@ import { defineAdapter, watchByPolling } from "../../vr-mp/vr-mp-adapter.js"; //
 
 export const MP_KEYS = ["book", "p", "help"];
 export const PRIVATE_KEYS = ["ticket", "muted", "yaw", "pitch", "paper", "captionScale"];
-/** Seated: classmates sit on a wide arc beside and a little behind the seat, clear of the caption panel and every scene. */
-export const PEER_RING = { r: 1.45, angScale: 1.75, shift: 0, rightShift: 0 };
+/** Seated: the arc is centred 1.48 m ahead (ahead), so the first two classmates sit about 33 deg left and right of the seat,
+ * about 2.1 m out at head height: inside the view, above the caption panel and the strip, either side of the scene. */
+export const PEER_RING = { r: 1.2, angScale: 1.75, shift: 0, rightShift: 0, ahead: 1.48 };
 export const SUMMARY = [{ k: "p", label: "page" }, { k: "help", label: "help" }];
 export const MODULE_VR = { moduleId: "fourth-dimension", file: "study-fourth-dimension-vr.html", title: "Beyond 3D" };
 export const MODULE_FLAT = { moduleId: "fourth-dimension", file: "study-fourth-dimension.html", title: "Beyond 3D" };

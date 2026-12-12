@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { applyRemote, encodeAdapterState, decodeAndApply } from "../public/vr-mp/vr-mp-adapter.js";
 import { xrModeFor, requestXrSession } from "../public/vr-mp/vr-mp-lab.js";
-import { seatAngle, seatRadius } from "../public/vr-mp/vr-mp-xr.js";
+import { seatAngle, seatRadius, ringCentre, SEATS } from "../public/vr-mp/vr-mp-xr.js";
 import * as MFT from "../public/moving-front-tank/mft-mp.js";
 import * as FD from "../public/fourth-dimension/vr/vr4d-mp.js";
 import * as SSM from "../public/spaceships/ss-mp.js";
@@ -193,13 +193,37 @@ test("stellar flow boundary: jump(si, t) and a forced start keep the student's o
 // ---------- PEER_RING ----------
 const deg = (r) => r * 180 / Math.PI;
 const ring = (pr, n = 6) => Array.from({ length: n }, (_, k) => deg(seatAngle(k, pr)));
-test("PEER_RING: seated labs keep the first six classmates clear of the content and the boards", () => {
-  for (const [name, pr] of [["fourth-dimension", FD.PEER_RING], ["spaceships", SSM.PEER_RING]])
-    for (const a of ring(pr)) assert.ok(Math.abs(a) >= 40, name + " seat at " + a.toFixed(1) + " deg sits in front");
-  for (const a of ring(SLM.PEER_RING)) assert.ok(a <= -75 || a >= 40, "stellar seat at " + a.toFixed(1) + " deg sits over the panel, star or strip");
+/** Seat k as the viewer at the origin (looking down -z) sees it: yaw in degrees (positive right) and distance in metres, for a
+ * ring anchored at anchor (the lab's anchor(): the seat itself for seated labs, the tank centre for the Moving-Front Tank). */
+function seen(pr, k, anchor = { x: 0, z: 0, yaw: 0 }) {
+  const c = ringCentre(anchor, pr), a = seatAngle(k, pr) - anchor.yaw, r = seatRadius(k, pr);
+  const x = c.x + Math.sin(a) * r, z = c.z - Math.cos(a) * r;
+  return { yaw: deg(Math.atan2(x, -z)), dist: Math.hypot(x, z) };
+}
+test("PEER_RING core: ahead moves the ring centre along the anchor's ahead, seats overrides the alternating order", () => {
+  assert.deepEqual(ringCentre({ x: 1, z: 2, yaw: 0 }, { ahead: 1.5 }), { x: 1, z: 0.5 });
+  const c = ringCentre({ x: 0, z: 0, yaw: Math.PI / 2 }, { ahead: 2 }); assert.ok(Math.abs(c.x + 2) < 1e-9 && Math.abs(c.z) < 1e-9, "yaw turns the ahead");
+  assert.deepEqual(ringCentre({ x: 3, z: 4, yaw: 1 }, null), { x: 3, z: 4 }, "no ahead: the anchor itself (Ripple Tank)");
+  assert.equal(seatAngle(0, { seats: [0.3, 0.6] }), 0.3); assert.equal(seatAngle(3, { seats: [0.3, 0.6] }), 0.6);
+  assert.equal(seatRadius(2, { r: 1, seats: [0.3, 0.6] }), 1.35, "the next ring starts after the lab's own seat list");
+  assert.equal(seatAngle(1, { angScale: 2 }), SEATS[1] * 2, "without seats: the alternating SEATS order, as before");
+});
+test("PEER_RING: seated labs put the first two classmates inside the view, either side of the content", () => {
+  for (const [name, pr] of [["fourth-dimension", FD.PEER_RING], ["spaceships", SSM.PEER_RING]]) {
+    const [s0, s1] = [seen(pr, 0), seen(pr, 1)];
+    assert.ok(s0.yaw <= -25 && s0.yaw >= -40 && s1.yaw >= 25 && s1.yaw <= 40, name + ": first two at " + s0.yaw.toFixed(1) + " and " + s1.yaw.toFixed(1) + " deg");
+    for (let k = 0; k < 6; k++) { const s = seen(pr, k); assert.ok(Math.abs(s.yaw) >= 15 && s.dist >= 1.3, name + " seat " + k + " at " + s.yaw.toFixed(1) + " deg, " + s.dist.toFixed(2) + " m"); }
+  }
+  // Stellar Life: the panel spans about -20 to -75 deg on the left and the star sits dead ahead, so the first two stand on the open right
+  for (const k of [0, 1]) { const s = seen(SLM.PEER_RING, k); assert.ok(s.yaw >= 15 && s.yaw <= 45, "stellar seat " + k + " at " + s.yaw.toFixed(1) + " deg"); }
+  for (let k = 0; k < 8; k++) { const s = seen(SLM.PEER_RING, k); assert.ok(!(s.yaw > -78 && s.yaw < -18) && Math.abs(s.yaw) >= 12 && s.dist >= 1.5, "stellar seat " + k + " at " + s.yaw.toFixed(1) + " deg sits over the panel or the star"); }
   for (const pr of [FD.PEER_RING, SSM.PEER_RING, SLM.PEER_RING, MFT.PEER_RING]) assert.ok(seatRadius(0, pr) >= 1.2 && seatRadius(8, pr) > seatRadius(0, pr));
-  const ang = ring(MFT.PEER_RING, 8);
-  assert.ok(ang.every((a) => Math.abs(a) >= 20), "MFT: no classmate stands on the tank's long axis behind the board");
+});
+test("PEER_RING: Moving-Front Tank classmates gather at the open right end, never behind the caption board or on the tank axis", () => {
+  const tank = { x: 0.4, z: -0.63, yaw: 0 }; // anchor(): the tank centre, seen from the front of the table
+  for (const k of [0, 1]) { const s = seen(MFT.PEER_RING, k, tank); assert.ok(s.yaw >= 60 && s.yaw <= 88, "seat " + k + " at " + s.yaw.toFixed(1) + " deg"); }
+  for (let k = 0; k < 8; k++) { const s = seen(MFT.PEER_RING, k, tank); assert.ok(!(s.yaw > 5 && s.yaw < 58), "seat " + k + " at " + s.yaw.toFixed(1) + " deg stands behind the caption board"); }
+  assert.ok(ring(MFT.PEER_RING, 8).every((a) => Math.abs(a) >= 20), "MFT: no classmate stands on the tank's long axis behind the board");
   assert.equal(MFT.createMftAdapter(mftBridge()).peerRing, MFT.PEER_RING);
 });
 

@@ -10,9 +10,10 @@ export const SPEEDS = [1, 2, 4, 8];
 export const EXAGS = [1, 3, 5];
 export const MP_KEYS = ["mode", "dT", "Q", "mix", "speed", "exag", "open", "epoch"];
 export const PRIVATE_KEYS = ["pred", "judged", "valveUsed", "labels", "stage"]; // student work and personal view: never leave the device
-/** Classmates stand at the table's two ends first (86 deg), then on the viewer's side; the far-side seats (52 deg) stand
- * 1.9 m out, behind the caption board and the reservoir rather than in them. */
-export const PEER_RING = { r: 1.9, angScale: 2.0, shift: 0, rightShift: 0 };
+/** Around the tank centre, radians from its far side (positive to the right): the reservoir stand and the valve fill the left
+ * end and the caption board floats over the far side, so classmates gather at the open right end first (77 and 99 deg, past
+ * the spill line and the bucket), then at the left end beyond the reservoir, then on the near corners. */
+export const PEER_RING = { r: 1.8, seats: [1.34, 1.73, -1.5, 2.1, -2.1, 2.45, -2.45, -1.15] };
 export const SUMMARY = [{ k: "mode", label: "model" }, { k: "dT", label: "dT", unit: "C" }, { k: "Q", label: "Q", unit: "L/s" }];
 export const MODULE_INFO = { moduleId: "moving-front-tank", file: "study-moving-front-tank.html", title: "Moving-Front Tank" };
 
@@ -64,5 +65,29 @@ export function createMftAdapter(bridge) {
 export async function startMftMp(bridge) {
   const adapter = createMftAdapter(bridge);
   const { startLabMp, mountHost } = await import("../vr-mp/vr-mp-lab.js?v=20261212a");
-  return startLabMp(adapter, { moduleInfo: MODULE_INFO, applyPassthrough: (on) => bridge.applyPassthrough(on), host: mountHost({}, [document.getElementById("hud"), document.getElementById("banner")]), controls: document.getElementById("controls"), hdr: document.getElementById("hud") });
+  const hud = document.getElementById("hud"), banner = document.getElementById("banner");
+  const host = mountHost({}, []);
+  fitHost(host, hud, banner);
+  return startLabMp(adapter, { moduleInfo: MODULE_INFO, applyPassthrough: (on) => bridge.applyPassthrough(on), host, controls: document.getElementById("controls"), hdr: hud });
+}
+
+/** The class strip rides in the header bar, between the title and the ? / View / Record buttons, so it never sits over the
+ * reservoir or the prediction banner. When the bar has no room for it (narrow screens, Record mode, or a taller Join banner)
+ * it drops under the header and the banner, as on every other lab. */
+function fitHost(host, hud, banner) {
+  if (!host || !hud) return;
+  const fit = () => {
+    const title = hud.querySelector(".title"), help = document.getElementById("helpBtn");
+    const r = hud.getBoundingClientRect(), t = title && title.getBoundingClientRect(), h = help && help.getBoundingClientRect();
+    const room = t && h && r.height ? h.left - t.right - 28 : 0;
+    if (innerWidth >= 900 && room >= 420) {
+      host.style.top = Math.round(r.top + Math.max(0, (r.height - 32) / 2)) + "px"; host.style.left = Math.round(t.right + 14) + "px"; host.style.maxWidth = Math.round(room) + "px";
+      if (host.offsetHeight <= r.height + 2) return;
+    }
+    let top = 0;
+    for (const b of [hud, banner]) { const q = b && b.getBoundingClientRect(); if (!q || !q.height || q.top > innerHeight / 3 || q.left > Math.min(innerWidth, 400)) continue; top = Math.max(top, q.bottom + 8); }
+    host.style.top = top ? Math.round(top) + "px" : ""; host.style.left = ""; host.style.maxWidth = "";
+  };
+  fit(); addEventListener("resize", fit);
+  if (typeof ResizeObserver === "function") { const ro = new ResizeObserver(fit); for (const b of [hud, banner, host]) if (b) ro.observe(b); }
 }

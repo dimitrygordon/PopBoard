@@ -586,6 +586,9 @@ function hubFrame(cam, ph, xr, tanH, vpH, dtReal, qFace) {
 // test hook only (?manual=1&xrsim=1): draw the headset layout from a fixed eye at 1.6 m with a 90 degree view, for review stills
 const xrSim = manual && q.get("xrsim") === "1";
 if (xrSim) { for (const k of ["centreDeg", "U", "sy"]) if (q.get("xr_" + k)) SHELF_XR[k] = +q.get("xr_" + k); for (const k of ["downDeg", "tiltDeg"]) if (q.get("xr_" + k)) PANEL_SPAWN.lectern[k] = +q.get("xr_" + k); if (q.get("xr_stageDown")) XR_STAGE.downDeg = +q.get("xr_stageDown"); if (q.get("xr_leftDeg")) PANEL_SPAWN.leftDeg = +q.get("xr_leftDeg"); }
+// the headset shows the caption, readouts and H-R card on its lectern panel, and the page copies never update while the sim draws
+// the headset view (they stayed on "Loading the stars"): hide them so the still is what a headset shows
+if (xrSim) for (const sel of [".sl-panel", ".sl-hrcard"]) { const el = document.querySelector(sel); if (el) el.style.display = "none"; }
 const SIM_EYE = xrSim && q.get("xr_eye") ? +q.get("xr_eye") : 1.6;   // test hook only: the sim eye height (1.2 m for a seated viewer)
 const SIM_FOV = xrSim && q.get("xr_fov") ? +q.get("xr_fov") : 90;   // test hook only: the sim view angle (a Quest eye sees about 100 deg)
 const SIM_PITCH = xrSim && q.get("xr_pitch") ? +q.get("xr_pitch") : 0;   // test hook only: look down this many degrees (review stills of the lectern)
@@ -779,8 +782,9 @@ async function ensureMpXr() {
   try {
     mpXr = await mpLab.attachXr(THREE, {
       renderer, scene, camera, anchor: mpAnchor, environment: mpEnvironment, peerRing: mpLab.adapter.peerRing, backdropColor: "#050a1e",
-      // the strip sits low and to the right of the seat, clear of the star ahead and the panel on the left, tilted up to the eye
-      hudFollow: () => { const a = mpAnchor(), c = Math.cos(a.yaw), sn = Math.sin(a.yaw), lx = 0.42, lz = -0.8; return { pos: [a.x + lx * c + lz * sn, a.y - 0.38, a.z - lx * sn + lz * c], yaw: a.yaw - 0.48, pitch: -0.35 }; },
+      // the strip sits low, just right of centre under the star (30 deg down, 10 deg right), clear of the panel on the left, the
+      // classmates on the right and the screen edge, tilted up to the eye
+      hudFollow: () => { const a = mpAnchor(), c = Math.cos(a.yaw), sn = Math.sin(a.yaw), lx = 0.15, lz = -0.85; return { pos: [a.x + lx * c + lz * sn, a.y - 0.5, a.z - lx * sn + lz * c], yaw: a.yaw - 0.17, pitch: -0.5 }; },
       isAr: () => xrMode === "immersive-ar", reducedMotion: () => calm,
       hands: () => [0, 1].map((i) => { const st = xin.ctrl[i]; return st && st.source ? gripWorld(i) : null; })
     });

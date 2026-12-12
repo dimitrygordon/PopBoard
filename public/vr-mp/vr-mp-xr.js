@@ -11,8 +11,14 @@ export { requestMpSession, mpXrMode };
 
 export const SEATS = [-0.75, 0.75, -1.2, 1.2, -0.45, 0.45, -1.6, 1.6];
 /** Peer k's angle on the ring, radians from the anchor's ahead (positive to the right), before the anchor's own yaw. */
-export function seatAngle(k, peerRing) { const seat = SEATS[k % SEATS.length], pr = peerRing || {}; return seat * (pr.angScale || 1) + (pr.shift || 0) + (seat > 0 ? (pr.rightShift || 0) : 0); }
-export function seatRadius(k, peerRing) { return ((peerRing && peerRing.r) || 1.05) + 0.35 * Math.floor(k / SEATS.length); }
+// peerRing.seats (optional): the lab's own seat order in radians, for a lab whose open floor is on one side (Moving-Front Tank,
+// Stellar Life); without it the classmates alternate left and right on SEATS.
+const seatList = (pr) => (pr && Array.isArray(pr.seats) && pr.seats.length ? pr.seats : SEATS);
+export function seatAngle(k, peerRing) { const pr = peerRing || {}, list = seatList(pr), seat = list[k % list.length]; return seat * (pr.angScale || 1) + (pr.shift || 0) + (seat > 0 ? (pr.rightShift || 0) : 0); }
+export function seatRadius(k, peerRing) { return ((peerRing && peerRing.r) || 1.05) + 0.35 * Math.floor(k / seatList(peerRing).length); }
+/** The ring's centre: the anchor, moved peerRing.ahead metres along the anchor's ahead (seated labs centre the arc on the
+ * content in front of the seat, so the classmates sit beside it and inside the view, not out at the viewer's shoulders). */
+export function ringCentre(a, peerRing) { const ah = (peerRing && peerRing.ahead) || 0, y = a.yaw || 0; return { x: a.x - Math.sin(y) * ah, z: a.z - Math.cos(y) * ah }; }
 export function attachMpXr(THREE, {
   renderer, scene, camera, rt, presence,
   environment = () => [],
@@ -22,7 +28,7 @@ export function attachMpXr(THREE, {
   hudPose = null,
   simCount = 0,
   arSim = false,
-  peerRing = null, // { r, angScale, shift, rightShift }: the lab's classmate arc (Ripple Tank: wider, clear of the lamp and the Readout board)
+  peerRing = null, // { r, angScale, shift, rightShift, ahead, seats }: the lab's classmate arc (Ripple Tank: wider, clear of the lamp and the Readout board)
   isAr = () => false
 } = {}) {
   const role = rt.st.role === "teacher" ? "teacher" : "student";
@@ -82,6 +88,7 @@ export function attachMpXr(THREE, {
   }
 
   const v = new THREE.Vector3();
+  let lastPeers = [], lastCam = null;
   function feed(t) {
     const s = rt.st, a = anchor(), peers = [], rings = [], tethers = [];
     // pod-mates (and the visible teacher) on an arc on the far side of the bench, facing it; never inside the bench
@@ -89,7 +96,8 @@ export function attachMpXr(THREE, {
     const sims = simCount ? simPeers(simCount, t) : [];
     // seats on the far side of the bench, alternating left and right of the readout board, facing the tank; anchor.yaw turns
     // the arc with a rig that is placed at the viewer (yaw 0 for fixed benches such as the Ripple Tank)
-    const place = (k) => { const ang = seatAngle(k, peerRing) - (a.yaw || 0), r = seatRadius(k, peerRing); return { x: a.x + Math.sin(ang) * r, z: a.z - Math.cos(ang) * r, yaw: -ang }; };
+    const c0 = ringCentre(a, peerRing);
+    const place = (k) => { const ang = seatAngle(k, peerRing) - (a.yaw || 0), r = seatRadius(k, peerRing); return { x: c0.x + Math.sin(ang) * r, z: c0.z - Math.cos(ang) * r, yaw: -ang }; };
     list.forEach((p, k) => {
       const pose = p.data && p.data.pose ? unpackPose(p.data.pose) : null, sl = place(k);
       const isT = p.id === TEACHER_KEY, color = isT ? "#FFB300" : (s.pod && s.pod.color) || PALETTE[(k + 1) % PALETTE.length];
@@ -111,6 +119,7 @@ export function attachMpXr(THREE, {
         for (const m of c.members) if (m.id !== s.me.studentId && (c === mine || rings.length <= 16)) { const w = W(m); peers.push({ id: "ring-" + m.id, label: m.label || rt.label(m.id), color: c.color, pillOnly: true, at: [w[0], 0.32, w[2]] }); }
       }
     }
+    lastPeers = peers;
     presence.setPeers(peers); presence.setRings(rings); presence.setTethers(tethers);
     // opaque far-plane backdrop whenever passthrough is OFF inside an immersive-ar (alpha-blend) session
     presence.setBackdrop(!s.passthrough.on && (isAr() || arSim) ? backdropColor : null);
@@ -118,13 +127,24 @@ export function attachMpXr(THREE, {
 
   return {
     presence, passthrough: pt,
+    get peerRing() { return peerRing; }, // test hook: the lab's classmate arc
     get page() { return page; }, set page(x) { page = x % 3; redraw(true); },
     applyPolicy() {
       const want = !!rt.st.passthrough.on;
       if (want !== pt.on) pt.setPassthrough(want);
       if (!want && renderer.getClearAlpha && renderer.getClearAlpha() !== 1) renderer.setClearAlpha(1);
     },
-    frame(dt, cam, t = performance.now() / 1000) { this.applyPolicy(); feed(t); presence.frame(dt, cam || camera); redraw(false); },
+    frame(dt, cam, t = performance.now() / 1000) { lastCam = cam || camera; this.applyPolicy(); feed(t); presence.frame(dt, lastCam); redraw(false); },
+    /** Test hook: where each classmate bust and its name pill land in the last frame's view (NDC, -1..1 is on screen). */
+    framing() {
+      const cam = lastCam || camera; cam.updateMatrixWorld(); const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0);
+      const pos = cam.getWorldPosition(new THREE.Vector3()), dir = cam.getWorldDirection(new THREE.Vector3()), r3 = (q) => q.toArray().map((n) => +n.toFixed(3));
+      return { cam: { pos: r3(pos), dir: r3(dir), fov: cam.fov, aspect: +(cam.aspect || 0).toFixed(3) }, anchor: anchor(), peers: lastPeers.filter((p) => p.world).map((p) => {
+        const [x, y, z] = p.world, pts = [[0, -0.3, 0], [0, 0.12, 0], [-0.2, 0.2, 0], [0.2, 0.2, 0], [0, 0.26, 0]].map(([dx, dy]) => new THREE.Vector3(x + right.x * dx, y + dy, z + right.z * dx).project(cam));
+        const xs = pts.map((q) => q.x), ys = pts.map((q) => q.y), box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)].map((n) => +n.toFixed(3));
+        return { id: p.id, label: p.label, world: p.world.map((n) => +n.toFixed(3)), box, inFrame: pts.every((q) => q.z < 1 && Math.abs(q.x) <= 0.97 && Math.abs(q.y) <= 0.97) };
+      }) };
+    },
     captures(ray, raycaster) { return presence.captures(ray, raycaster); },
     /** A select on the HUD: returns the pressed id (or null when the ray is not on the HUD). */
     select(ray, raycaster) {

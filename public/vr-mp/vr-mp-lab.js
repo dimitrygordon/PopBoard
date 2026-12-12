@@ -106,7 +106,7 @@ export async function attachLabXr(THREE, boot, o) {
   if (boot.sim.ar) { // ?arsim=1 stills: a painted room stands in for the camera feed behind the transparent canvas
     document.body.classList.add("mp-arsim");
     const cv = o.renderer.domElement; // the lab canvas paints the room itself (inline, so no lab canvas rule can cover it)
-    if (cv && cv.style) cv.style.setProperty("background", "var(--mp-room)", "important");
+    if (cv && cv.style && !document.querySelector(".ss-arsim-room")) cv.style.setProperty("background", "var(--mp-room)", "important"); // Spaceships paints the room in its own layer under the canvas
   }
   return mp;
 }
