@@ -6,7 +6,7 @@ import {
   TANK_CM, F_MIN, F_MAX, MAX_SOURCES, WALL_X, SLIT_A, SLIT_D, BLOCK_CM, SCENES,
   wavelength, nodalLines, antinodalLines, analyze, clamp, sanitizeConfig
 } from "../rt-model.js";
-import { hex, buildPalette } from "../rt-paint.js?v=20261212a";
+import { hex, buildPalette } from "../rt-paint.js?v=20261212b";
 
 // ---------- scale and layout ----------
 export const K = 1.5;                    // scene cm per sim cm (tank 0.60 x 0.42 m on the bench)
@@ -34,6 +34,8 @@ export function wallBoxes(rects, H, k = K) {
 // ---------- overlays ----------
 export const ANTINODAL_THRESHOLD = 1.6; // display threshold: time-averaged energy above 1.6 x its LOCAL mean
 export const ANTINODAL_WINDOW = 1.5;    // local mean box half-width, in wavelengths
+export const ANTINODAL_MIN_OPEN = 0.7;  // a cell needs 70% open water in its box for a fair local reference (no corner bias)
+export const ANTINODAL_SLIT_GAP = 1.0;  // slits: gold starts 1 wavelength past the wall (slit near field is not a hyperbola)
 /**
  * Tesla override 1: the measured gold overlay exists only for two in-phase dippers or two slits.
  * A single dipper (or 3, 4, a plane wave alone, one slit) gets no gold at all.
@@ -58,27 +60,35 @@ export function boxMean(src, nx, ny, r, tmp, out) {
   return out;
 }
 /** Reusable buffers for antinodalMask (allocated once per grid size). */
-export function overlayBuffers(n) { return { tmp: new Float32Array(n), mean: new Float32Array(n), mask: new Float32Array(n) }; }
+export function overlayBuffers(n) {
+  return { tmp: new Float32Array(n), mean: new Float32Array(n), mask: new Float32Array(n), aw: new Float32Array(n), wt: new Float32Array(n), wmean: new Float32Array(n) };
+}
 /**
  * Gold antinodal strength 0..1 per cell into bufs.mask; returns the count of gold cells.
- * Normalised LOCALLY (avg / box mean over 1.5 lambda), so the radial fall-off of 2D waves cancels;
- * near-field cells within 0.75 lambda of a dipper are skipped; for slits only the water past the wall counts.
+ * Normalised LOCALLY: avg over the box mean of open water only (box sum of avg x weight / box sum of weight, weight 1 where
+ * the cell is not a wall and not damped by the sponge, and for slits only past the wall), over 1.5 lambda. So the radial
+ * fall-off of 2D waves cancels and the quiet beach border never drags the reference down (no false gold along the edges).
+ * Near-field cells within 0.75 lambda of a dipper are skipped, as are cells whose box is under 70% open water;
+ * for slits only the water from 1 lambda past the wall counts.
  */
 export function antinodalMask(g, st, H, cell, bufs, { ungated = false } = {}) {
   const { nx, ny, avg, wall, sponge } = g, mask = bufs.mask;
   mask.fill(0);
   if (!ungated && !antinodalGate(st)) return 0;
   const lam = wavelength(st.f), r = Math.max(2, Math.round((ANTINODAL_WINDOW * lam) / cell));
-  boxMean(avg, nx, ny, r, bufs.tmp, bufs.mean);
-  const slits = st.barrier === "two", x0 = slits ? Math.ceil((WALL_X + 0.8 + 0.5 * lam) / cell) : 0, near = (0.75 * lam) / cell;
-  let peak = 0; for (let k = 0; k < avg.length; k += 5) if (!wall[k] && sponge[k] > 0.97 && avg[k] > peak) peak = avg[k];
+  const slits = st.barrier === "two", x0 = slits ? Math.ceil((WALL_X + 0.8 + ANTINODAL_SLIT_GAP * lam) / cell) : 0, near = (0.75 * lam) / cell;
+  const xw = slits ? Math.ceil((WALL_X + 0.8) / cell) : 0, { aw, wt } = bufs;
+  for (let k = 0; k < avg.length; k++) { const w = !wall[k] && sponge[k] > 0.97 && (k % nx) >= xw ? 1 : 0; wt[k] = w; aw[k] = avg[k] * w; }
+  boxMean(aw, nx, ny, r, bufs.tmp, bufs.mean);
+  boxMean(wt, nx, ny, r, bufs.tmp, bufs.wmean);
+  let peak = 0; for (let k = 0; k < avg.length; k += 5) if (wt[k] && avg[k] > peak) peak = avg[k];
   const floor = peak * 1e-3;
   let count = 0;
   for (let j = 1; j < ny - 1; j++) for (let i = Math.max(1, x0); i < nx - 1; i++) {
     const k = j * nx + i;
-    if (wall[k] || sponge[k] <= 0.97 || avg[k] < floor) continue;
+    if (!wt[k] || avg[k] < floor || bufs.wmean[k] < ANTINODAL_MIN_OPEN) continue;
     if (!slits) { let skip = false; for (const p of st.sources) if (Math.hypot(p.x / cell - i, p.y / cell - j) < near) { skip = true; break; } if (skip) continue; }
-    const q = avg[k] / (bufs.mean[k] + 1e-12);
+    const q = (avg[k] * bufs.wmean[k]) / (bufs.mean[k] + 1e-12);
     if (q > ANTINODAL_THRESHOLD) { mask[k] = Math.min(1, (q - ANTINODAL_THRESHOLD) / 0.4) * Math.min(1, (sponge[k] - 0.97) / 0.03); count++; }
   }
   return count;
@@ -170,13 +180,29 @@ export const BEACH_NOTE = "Sloped edges absorb waves (schematic). Walls and bloc
 export const SHEET_NOTE = "Lamp light on the sheet: bright bands are crests, dark bands are troughs (simplified projection).";
 export const MATH_NOTE = "Gold: path difference m\u00a0\u03bb. Coral: (m\u00a0+\u00a01/2)\u00a0\u03bb.";
 export const ANTI_NOTE = "Gold lines: the water moves most. Shown for two dippers or two slits only.";
+export const REAL_SPEED_NOTE = "Real speed: the pattern changes 3 to 10 times a second.";
 export const TAKEAWAY = { "two-source": "Two dippers: count the still lines", "one-slit": "Narrow slit: waves fan out", "two-slit": "Two slits: bright and dark fans", free: "Frequency sets the wavelength" };
+
+// ---------- texture memory budget (Quest) ----------
+// Every texture the headset scene makes, [width, height, mipmapped]. Canvas cards are seen at or above 1:1 so they skip
+// mipmaps (LinearFilter); the two grid textures are the largest grid (200 x 140). Mipmaps add a third.
+export const TEX = {
+  console: [1024, 1024, false], board: [1024, 640, false], card: [1024, 192, false], plaque: [384, 192, false], pool: [128, 128, false],
+  sheet: [200, 140, false], film: [200, 140, false]
+};
+export const VRAM_BUDGET_MB = 8;
+export const textureBytes = ([w, h, mip]) => w * h * 4 * (mip ? 4 / 3 : 1);
+export const textureMB = (list = Object.values(TEX)) => list.reduce((s, t) => s + textureBytes(t), 0) / 1048576;
+
+// ---------- leaving the headset ----------
+/** Desktop Slow after a session: the value saved on entry, unless the student changed Slow or Gentle in the headset. */
+export const restoreSlow = (savedSlow, touched, current) => (touched ? current : savedSlow);
 
 // ---------- URL presets for ?xrsim=1 ----------
 const num = (q, k) => { if (!q.has(k)) return undefined; const v = Number(q.get(k)); return Number.isFinite(v) ? v : undefined; };
 export const TABS = ["scenes", "tools", "dials", "view"];
 export const TAB_ALIAS = { scenes: "scenes", scene: "scenes", guided: "scenes", tools: "tools", sandbox: "tools", tool: "tools", dials: "dials", sliders: "dials", controls: "dials", view: "view", overlays: "view", display: "view" };
-export const CAMS = ["bench", "top", "sheet", "side", "close", "console"];
+export const CAMS = ["bench", "top", "sheet", "side", "close", "console", "board"];
 /** Parse the headset preview URL (all optional, all clamped, unknown values ignored). */
 export function readParams(search) {
   const q = new URLSearchParams(search), out = { cfg: {}, view: {} };
@@ -190,13 +216,14 @@ export function readParams(search) {
     const pts = (q.get("src") || "").split(";").map((s) => s.split(",").map(Number)).filter((p) => p.length === 2 && p.every(Number.isFinite)).slice(0, MAX_SOURCES);
     out.cfg.sources = pts.map(([x, y]) => ({ x, y }));
   }
-  const ov = (q.get("overlay") || "").toLowerCase();
-  if (ov === "nodal") Object.assign(out.view, { nodal: true, anti: false, math: false });
-  else if (ov === "antinodal") Object.assign(out.view, { nodal: false, anti: true, math: false });
-  else if (ov === "both") Object.assign(out.view, { nodal: true, anti: true, math: false });
-  else if (ov === "math") Object.assign(out.view, { math: true });
-  else if (ov === "all") Object.assign(out.view, { nodal: true, anti: true, math: true });
-  else if (ov === "off") Object.assign(out.view, { nodal: false, anti: false, math: false });
+  // overlay=nodal | antinodal | both | all (nodal + antinodal) | off, plus "math" alone or in a list (overlay=all,math)
+  const ovs = (q.get("overlay") || "").toLowerCase().split(/[,+ ]/).filter(Boolean);
+  if (ovs.length) {
+    const has = (k) => ovs.includes(k), both = has("both") || has("all");
+    if (has("off")) Object.assign(out.view, { nodal: false, anti: false, math: false });
+    else if (has("nodal") || has("antinodal") || both) Object.assign(out.view, { nodal: has("nodal") || both, anti: has("antinodal") || both, math: false });
+    if (has("math")) out.view.math = true;
+  }
   const tab = (q.get("vrtab") || "").toLowerCase(); if (TAB_ALIAS[tab]) out.view.page = TAB_ALIAS[tab];
   else if (tab === "about" || tab === "board") out.view.boardPage = tab;
   const cam = (q.get("vrcam") || "").toLowerCase(); out.cam = CAMS.includes(cam) ? cam : "bench";

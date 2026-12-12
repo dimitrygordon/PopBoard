@@ -1,11 +1,11 @@
 // Ripple Tank VR console and readout board layout (pure, node-testable). Airy cockpit HUD: 1024 px canvases,
 // 56 px minimum text, 112 to 128 px hit targets, 24 px gaps, short labels, measured wrapping that never
 // splits a number from its unit or drops a closing bracket. Painting is in rv-panel.js.
-import { F_MIN, F_MAX, SLIT_A, SLIT_D, NODAL_NOTE, MODEL_NOTE, GOALS, analyze } from "../rt-model.js";
-import { readoutLines, f1 } from "../rt-sim.js?v=20261212a";
-import * as C from "./rv-core.js?v=20261212a";
+import { F_MIN, F_MAX, SLIT_A, SLIT_D, NODAL_NOTE, GOALS, analyze } from "../rt-model.js";
+import { readoutLines, f1 } from "../rt-sim.js?v=20261212b";
+import * as C from "./rv-core.js?v=20261212b";
 
-export const CON_W = 1024, CON_H = 1024, BOARD_W = 1024, BOARD_H = 768;
+export const CON_W = 1024, CON_H = 1024, BOARD_W = 1024, BOARD_H = 640;
 export const PAD = 56, GAP = 24, MIN_HIT = 112, HIT = 128, MIN_TEXT = 56, RADIUS = 28;
 export const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 export const PAGES = [["scenes", "Scenes"], ["tools", "Tools"], ["dials", "Dials"], ["view", "View"]];
@@ -19,6 +19,7 @@ export const approxMeasure = (t, px) => [...t].length * px * 0.58;
 export function glue(text) {
   return String(text)
     .replace(/(\d)\s+(cm|Hz|mm|\u03bb|cm\/s)(?=$|[\s:,.)])/g, "$1\u00a0$2")
+    .replace(/(\d)\s+(dark|bright|still)\s+(lines?)\b/g, "$1\u00a0$2\u00a0$3")
     .replace(/\s*=\s*/g, "\u00a0=\u00a0")
     .replace(/\[([^\]]*)\]/g, (m) => m.replace(/ /g, "\u00a0"));
 }
@@ -56,8 +57,10 @@ export function consoleLayout(st, ui, view, opts = {}) {
   it({ id: "title", kind: "title", rect: R(PAD + 152, y, inner - 152 - 296, MIN_HIT), label: "Ripple Tank" });
   it({ id: "exit", kind: "button", rect: R(W - PAD - 272, y, 272, MIN_HIT), label: "Exit VR" });
   y += MIN_HIT + 16;
-  const tw = (inner - 3 * 16) / 4;
-  PAGES.forEach(([id, label], i) => it({ id: "page:" + id, kind: "tab", rect: R(PAD + i * (tw + 16), y, tw, MIN_HIT), label, on: view.page === id }));
+  // tab widths follow the measured labels, with the spare width shared out, so "Scenes" gets room to breathe
+  const tws = PAGES.map(([, label]) => measure(label, MIN_TEXT) + 48), spare = Math.max(0, inner - 3 * 16 - tws.reduce((a, b) => a + b, 0)) / 4;
+  let tx = PAD;
+  PAGES.forEach(([id, label], i) => { const w = tws[i] + spare; it({ id: "page:" + id, kind: "tab", rect: R(tx, y, w, MIN_HIT), label, on: view.page === id }); tx += w + 16; });
   y += MIN_HIT + GAP;
   const top = y, row = (n) => top + n * (MIN_HIT + GAP);
   const cols = (n, r, list) => { const cw = (inner - (n - 1) * GAP) / n; list.forEach((o, i) => it({ ...o, rect: R(PAD + i * (cw + GAP), row(r), cw, MIN_HIT) })); };
@@ -86,18 +89,26 @@ export function consoleLayout(st, ui, view, opts = {}) {
       it({ id: "slider:" + k, kind: "slider", rect: R(PAD + MIN_HIT + 16, y0 + 72, inner - 2 * (MIN_HIT + 16), MIN_HIT), key: k, frac: (st[k] - D.min) / (D.max - D.min), label: "" });
       it({ id: "plus:" + k, kind: "step", rect: R(W - PAD - MIN_HIT, y0 + 72, MIN_HIT, MIN_HIT), label: "+", key: k, dir: 1, disabled: st[k] >= D.max });
     });
+    // the space under the dials: the live wavelength, and a hint for the slit dials when there is no wall
+    const keys = dialKeys(st), y1 = top + keys.length * ROW + 8, fy0 = CON_H - 24 - MIN_HIT - GAP;
+    if (fy0 - y1 >= MIN_HIT) it({ id: "lambda", kind: "info", rect: R(PAD, y1, inner, MIN_HIT), label: "\u03bb = " + f1(a.lambda) + " cm", sub: "v = 24 cm/s" });
+    if (keys.length === 1 && fy0 - (y1 + MIN_HIT + GAP) >= MIN_HIT) it({ id: "dialHint", kind: "note", rect: R(PAD, y1 + MIN_HIT + GAP, inner, MIN_HIT), label: "Add a wall for slit dials" });
   } else if (view.page === "view") {
+    // toggles: an "on" toggle is dark with a thick brass border and a check, so the coral and gold dots stay readable
     const list = [
       { id: "ov:nodal", label: "Nodal", on: st.nodal, swatch: C.CORAL },
       { id: "ov:anti", label: "Antinodal", on: !!view.anti, swatch: C.GOLD },
       { id: "ov:math", label: "Show math", on: !!view.math },
-      { id: "slow", label: "Slow", on: st.slow },
-      { id: "gentle", label: "Gentle", on: !!view.gentle },
       { id: "sharpen", label: "Sharpen " + (view.sharpen === 0 ? "off" : view.sharpen === 1 ? "1" : "0.5"), on: view.sharpen > 0 },
-      { id: "tank", label: view.tankTrue ? "Tank 1.0x" : "Tank 1.5x", on: !view.tankTrue },
-      { id: "cork", label: "Cork", on: !!view.cork }
+      { id: "slow", label: "Slow", on: st.slow },
+      { id: "gentle", label: "Gentle", on: !!view.gentle }
     ];
-    for (let r = 0; r < 4; r++) cols(2, r, list.slice(r * 2, r * 2 + 2).map((o) => ({ ...o, kind: "chip" })));
+    for (let r = 0; r < 3; r++) cols(2, r, list.slice(r * 2, r * 2 + 2).map((o) => ({ ...o, kind: "chip", toggle: true })));
+    const cw = (inner - GAP) / 2, sw = (cw - 8) / 2, y3 = row(3);
+    it({ id: "cork", kind: "chip", toggle: true, rect: R(PAD, y3, cw, MIN_HIT), label: "Cork", on: !!view.cork });
+    // tank size: one segmented control, two halves
+    it({ id: "tank:1.5", kind: "chip", seg: "first", rect: R(PAD + cw + GAP, y3, sw, MIN_HIT), label: "1.5x", on: !view.tankTrue });
+    it({ id: "tank:1.0", kind: "chip", seg: "last", rect: R(PAD + cw + GAP + sw + 8, y3, sw, MIN_HIT), label: "1.0x", on: !!view.tankTrue });
   }
   const fy = CON_H - 24 - MIN_HIT;
   it({ id: "play", kind: "button", rect: R(PAD, fy, 240, MIN_HIT), label: view.paused ? "Start" : "Pause", on: !view.paused });
@@ -127,6 +138,8 @@ export function sliderValueAt(it, px) {
 
 // ---------- readout board ----------
 export const BOARD_LINES = 7;
+export const BOARD_TITLE_Y = 16, BOARD_TOP = BOARD_TITLE_Y + MIN_HIT + 20, BOARD_BOTTOM = BOARD_H - 16;
+export const rowHeight = (r) => (r.size >= 90 ? 112 : 62);
 /**
  * Board pages: [{ title, rows: [{ text, size, tone }] }]. Page 0 is the live readout (big lambda, the desktop
  * readout lines, takeaway, medals), then Overlays, Model and Comfort pages. Lines are pre-wrapped by width.
@@ -140,7 +153,8 @@ export function boardPages(st, ui, view, opts = {}) {
   if (opts.toast) main.push(...lines(opts.toast, MIN_TEXT, "alert"));
   else if (view.paused) main.push(...lines("Paused. Press Start on the console.", MIN_TEXT, "alert"));
   else main.push(...lines(C.TAKEAWAY[a.kind], MIN_TEXT, "dim"));
-  pages.push({ title: "Readout", rows: main, medals: true });
+  main.push({ text: "Challenges", size: MIN_TEXT, tone: "medals" });
+  pushPaged(pages, "Readout", main);
   const ov = [];
   if (st.nodal) ov.push(...lines(NODAL_NOTE, MIN_TEXT, "coral"));
   if (view.anti) ov.push(...lines(C.antinodalGate(st) ? C.ANTI_NOTE : "Gold needs two dippers or two slits.", MIN_TEXT, "gold"));
@@ -150,13 +164,15 @@ export function boardPages(st, ui, view, opts = {}) {
   }
   if (!ov.length) ov.push(...lines("Overlays are off. Turn them on in View.", MIN_TEXT, "dim"));
   pushPaged(pages, "Overlays", ov);
-  pushPaged(pages, "Model", [...lines(C.CORK_PLACARD), ...lines(C.HEIGHT_NOTE, MIN_TEXT, "dim"), ...lines(MODEL_NOTE, MIN_TEXT, "dim")]);
-  pushPaged(pages, "Comfort", [...lines(C.SHEET_NOTE), ...lines(C.BEACH_NOTE, MIN_TEXT, "dim"), ...lines(C.SAFETY_NOTE, MIN_TEXT, "dim")]);
+  pushPaged(pages, "Model", [...lines(C.CORK_PLACARD), ...lines(C.HEIGHT_NOTE, MIN_TEXT, "dim")]);
+  pushPaged(pages, "Comfort", [...lines(C.SHEET_NOTE), ...lines(C.SAFETY_NOTE, MIN_TEXT, "dim")]);
   return pages;
 }
+/** Split rows into pages by height (the 96 px wavelength row is taller); a title gets "1/2" only when it spills. */
 function pushPaged(pages, title, rows) {
-  const n = Math.max(1, Math.ceil(rows.length / BOARD_LINES));
-  for (let i = 0; i < n; i++) pages.push({ title: n > 1 ? title + " " + (i + 1) + "/" + n : title, rows: rows.slice(i * BOARD_LINES, (i + 1) * BOARD_LINES) });
+  const chunks = [[]]; let h = 0;
+  for (const r of rows) { if (h + rowHeight(r) > BOARD_BOTTOM - BOARD_TOP && chunks[chunks.length - 1].length) { chunks.push([]); h = 0; } chunks[chunks.length - 1].push(r); h += rowHeight(r); }
+  chunks.forEach((c, i) => pages.push({ title: chunks.length > 1 ? title + " " + (i + 1) + "/" + chunks.length : title, rows: c }));
 }
-export const boardMoreRect = () => R(BOARD_W - PAD - 220, 24, 220, MIN_HIT);
+export const boardMoreRect = () => R(BOARD_W - PAD - 220, BOARD_TITLE_Y, 220, MIN_HIT);
 export const medalTiers = () => GOALS.map((g) => g.tier);

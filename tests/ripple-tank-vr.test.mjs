@@ -186,7 +186,8 @@ test("two dippers: theory counts equal nodalLines / antinodalLines and the simul
 // ---------- Tesla override 3: photosensitivity and Gentle mode ----------
 test("Tesla 3: sheet contrast caps measured on the rendered sheet colours (3:1 default, 2:1 Gentle)", () => {
   const n = C.lutContrast(C.sheetPalette(false)), g = C.lutContrast(C.sheetPalette(true));
-  assert.ok(n <= C.CAP.normal && n >= 2.5, "default " + n); assert.ok(g <= C.CAP.gentle && g >= 1.6, "gentle " + g);
+  assert.ok(n < C.CAP.normal && n >= 2.5, "default " + n); assert.ok(g < C.CAP.gentle && g >= 1.6, "gentle " + g);
+  assert.equal(C.CAP.normal, 3); assert.equal(C.CAP.gentle, 2);
   assert.ok(C.lutContrast(palettes("dark")) > 9, "the desktop dark palette is about 9.4:1, so VR never reuses it on the sheet");
   assert.match(C.SAFETY_NOTE, /design choices, not a medical safety certification/);
   assert.match(read("ripple-tank/vr/rv-scene.js"), /clamp\(s, lo, hi\)/, "sharpening is clamped to the local range so it cannot raise contrast");
@@ -233,6 +234,14 @@ test("Quest budget numbers: water mesh, grid start level, VR governor, texture s
   assert.equal(M.LEVELS[1], 150); assert.ok(200 * 140 * 4 <= 112000 + 1, "sheet upload at most 112 KB");
   assert.match(scene, /frustumCulled = false/); assert.match(vr, /setFoveation\(1\)/); assert.match(vr, /setAnimationLoop\(frame\)/); assert.match(vr, /updateMatrixWorld\(true\)/);
   assert.ok(vr.indexOf("const ctrls = [0, 1]") < vr.indexOf("setSession(session)"), "controller rig before setSession");
+  assert.ok(C.textureMB() < C.VRAM_BUDGET_MB, "all headset textures, mip chains counted: " + C.textureMB().toFixed(2) + " MB");
+  assert.equal(C.VRAM_BUDGET_MB, 8); assert.deepEqual(C.TEX.board, [1024, 640, false]); assert.equal(L.BOARD_H, 640);
+  for (const t of Object.values(C.TEX)) assert.equal(t[2], false, "cards are seen at or above 1:1: no mip chain");
+  // every canvas texture goes through the no-mip helpers, sized from C.TEX
+  assert.equal((scene.match(/new THREE\.CanvasTexture\(/g) || []).length, 1); assert.match(scene, /t\.generateMipmaps = false; t\.minFilter = THREE\.LinearFilter/);
+  assert.equal((scene.match(/canvasTex\(C\.TEX\.\w+\)/g) || []).length, 3);
+  assert.match(vr, /noMip\(new THREE\.CanvasTexture\(conCv\)\)/); assert.match(vr, /noMip\(new THREE\.CanvasTexture\(brdCv\)\)/);
+  assert.match(vr, /t\.generateMipmaps && t\.minFilter !== THREE\.LinearFilter/, "sceneStats counts mip chains");
   assert.match(vr, /catch \(err\) \{ \/\/ never strand the page/);
 });
 
@@ -313,10 +322,11 @@ test("wrapping is by measured width and never splits a number from its unit, lam
     assert.equal(lines.join(" ").replace(/\u00a0/g, " "), "Dippers 6.0 cm apart = 2.0 \u03bb: 4 dark lines [ two sources ] at 8 Hz", "nothing dropped");
   }
 });
-test("board: every page fits the 1024 x 768 board, readout page leads with the big lambda and the desktop lines", () => {
+test("board: every page fits the 1024 x 640 board, readout page leads with the big lambda and the desktop lines", () => {
   for (const cfg of STS) for (const v of [{}, { anti: true, math: true }, { paused: true }]) {
     const st = M.sanitizeConfig(cfg, 40, H), pages = L.boardPages(st, {}, v, { toast: cfg.f === 10 ? "Smoother waves: using a coarser grid" : null });
-    for (const p of pages) { const h = p.rows.reduce((s, r) => s + (r.size >= 90 ? 116 : 66), 0); assert.ok(24 + L.MIN_HIT + 28 + h <= L.BOARD_H - 16, p.title + " height " + h); for (const r of p.rows) assert.ok(r.size >= L.MIN_TEXT); }
+    for (const p of pages) { const h = p.rows.reduce((s, r) => s + L.rowHeight(r), 0); assert.ok(L.BOARD_TOP + h <= L.BOARD_H - 16, p.title + " height " + h); for (const r of p.rows) assert.ok(r.size >= L.MIN_TEXT); }
+    assert.ok(pages.some((p) => p.rows.some((r) => r.tone === "medals")), "the three challenges are labelled on the readout");
     assert.equal(pages[0].rows[0].text.replace(/\u00a0/g, " "), readoutLines(st).lambda);
     const flat = pages[0].rows.map((r) => r.text).join(" ").replace(/\u00a0/g, " ");
     for (const l of readoutLines(st).lines) assert.ok(flat.includes(l), l);
@@ -326,16 +336,97 @@ test("?xrsim=1 presets parse, clamp and alias", () => {
   const p = C.readParams("?xrsim=1&scene=double&f=99&a=0.2&barrier=two&overlay=all&vrtab=sliders&vrcam=sheet&vrframe=99999&vrsettle=1&src=1,2;3,4;x,1&gentle=0&sharpen=0.8&tank=1&cork=1");
   assert.equal(p.scene, "double"); assert.equal(p.cfg.f, 99); assert.equal(C.presetConfig(M.sanitizeConfig({}, 40, H), p.cfg, H).f, M.F_MAX);
   assert.deepEqual(p.cfg.sources, [{ x: 1, y: 2 }, { x: 3, y: 4 }]); assert.equal(p.view.page, "dials"); assert.equal(p.cam, "sheet"); assert.equal(p.frame, 3000);
-  assert.ok(p.view.nodal && p.view.anti && p.view.math && p.view.cork && p.view.tankTrue && !p.view.gentle); assert.equal(p.view.sharpen, 1); assert.ok(p.settle);
+  assert.ok(p.view.nodal && p.view.anti && !p.view.math && p.view.cork && p.view.tankTrue && !p.view.gentle, "overlay=all is nodal + antinodal only"); assert.equal(p.view.sharpen, 1); assert.ok(p.settle);
+  const m = C.readParams("?overlay=all,math&vrcam=board"); assert.ok(m.view.nodal && m.view.anti && m.view.math); assert.equal(m.cam, "board");
+  const m2 = C.readParams("?overlay=math"); assert.deepEqual(m2.view, { math: true });
   const q = C.readParams("?vrcam=nope&vrtab=nope&scene=nope"); assert.equal(q.cam, "bench"); assert.equal(q.scene, undefined); assert.equal(q.view.page, undefined);
 });
 test("page wiring: gated Enter VR button, lazy import, requestSession first, cache strings bumped, VR flag in study.html", () => {
   const html = read("study-ripple-tank.html"), ui = read("ripple-tank/rt-ui.js");
   assert.match(html, /<button id="vrBtn" type="button" class="vr-btn" hidden>Enter VR<\/button>/);
-  assert.match(html, /rt-ui\.js\?v=20261212a/); assert.match(html, /ripple-tank-theme\.css\?v=20261212a/);
-  assert.match(ui, /isSessionSupported\("immersive-vr"\)/); assert.match(ui, /import\("\.\/vr\/rv-vr\.js\?v=20261212a"\)/);
+  assert.match(html, /rt-ui\.js\?v=20261212b/); assert.match(html, /ripple-tank-theme\.css\?v=20261212b/);
+  assert.match(ui, /isSessionSupported\("immersive-vr"\)/); assert.match(ui, /import\("\.\/vr\/rv-vr\.js\?v=20261212b"\)/);
   const open = ui.slice(ui.indexOf("async function openVR"));
   assert.ok(open.indexOf("requestSession") < open.indexOf("await import"), "requestSession is the first await");
   assert.doesNotMatch(ui.slice(0, ui.indexOf("// ---------- headset")), /three\.module/);
   assert.match(read("study.html").split('id: "ripple-tank"')[1].split("}")[0], /vr: true/);
+});
+
+// ---------- Round 2 ----------
+test("Tesla F1: gold off the theory hyperbolas (more than 0.25 lambda away) stays under 3% at 150 cells; no edge bars", () => {
+  for (const cfg of [{ f: 8, sources: [{ x: 8, y: 11 }, { x: 8, y: 17 }] }, { f: 6, sources: [{ x: 10, y: 10 }, { x: 10, y: 18 }] }, { f: 10, sources: [{ x: 8, y: 11 }, { x: 8, y: 17 }] }, { f: 5, line: true, barrier: "two", a: 3, d: 10 }, { f: 6, line: true, barrier: "two", a: 2, d: 8 }]) {
+    const s = settled(cfg, { level: 1 }), b = C.overlayBuffers(s.g.u.length), n = C.antinodalMask(s.g, s.st, H, s.cell, b), th = C.theoryCurves(s.st, H);
+    assert.equal(s.g.nx, 150);
+    let off = 0, tot = 0, border = 0;
+    for (let k = 0; k < b.mask.length; k++) if (b.mask[k] > 0) {
+      tot++; const i = k % s.g.nx, X = i * s.cell, Y = Math.floor(k / s.g.nx) * s.cell, D = C.pathDiff(th.foci, X, Y) / th.lambda;
+      if (Math.abs(D - Math.round(D)) > 0.25) off++;
+      if (s.g.sponge[k] < 0.99) border += b.mask[k]; // strength on the beach transition (mask fades to 0 at sponge 0.97)
+    }
+    assert.ok(n > 300, JSON.stringify(cfg) + " gold " + n);
+    assert.ok(off / tot < 0.03, JSON.stringify(cfg) + ": off-hyperbola " + (100 * off / tot).toFixed(1) + "%");
+    assert.ok(border / tot < 0.02, JSON.stringify(cfg) + ": gold on the damped border " + border.toFixed(1));
+  }
+});
+test("Tesla F1: the local mean ignores walls and sponge (weighted box mean), so a uniform field gives q = 1 right up to the beach", () => {
+  const g = M.createGrid(150, 105), st = M.sanitizeConfig({ f: 8, sources: [{ x: 8, y: 11 }, { x: 8, y: 17 }] }, 40, H), b = C.overlayBuffers(g.u.length);
+  for (let k = 0; k < g.avg.length; k++) g.avg[k] = g.sponge[k] > 0.97 ? 1 : 0.01; // quiet border, as the sponge makes it
+  assert.equal(C.antinodalMask(g, st, H, 40 / 150, b), 0, "an even open field has no gold, even next to the quiet border");
+  for (let k = 0; k < g.avg.length; k++) if (b.wt[k]) assert.ok(Math.abs(b.mean[k] / b.wmean[k] - 1) < 1e-5);
+});
+test("Tesla polish: real-speed note when Slow goes off, cork jumps the board to the Model page, caps note in the docs", () => {
+  assert.equal(C.REAL_SPEED_NOTE, "Real speed: the pattern changes 3 to 10 times a second.");
+  const vr = read("ripple-tank/vr/rv-vr.js");
+  assert.match(vr, /if \(!s\.slow\) \{ v\.gentle = false; toast\(C\.REAL_SPEED_NOTE\); \}/);
+  assert.match(vr, /if \(v\.cork\) v\.boardPage = Math\.max\(0, boardPages\(\)\.findIndex\(\(p\) => p\.title\.startsWith\("Model"\)\)\)/);
+  const pages = L.boardPages(M.sanitizeConfig({}, 40, H), {}, {}); const mi = pages.findIndex((p) => p.title.startsWith("Model"));
+  assert.ok(mi > 0 && pages[mi].rows.map((r) => r.text).join(" ").replace(/\u00a0/g, " ").startsWith("The cork mostly bobs"), "placard leads the Model page");
+  assert.match(readFileSync(new URL("../docs/ripple-tank-vr-science.md", import.meta.url), "utf8"), /caps apply to the sheet palette/);
+});
+test("leaving the headset restores the desktop Slow setting unless the student changed Slow or Gentle in VR", () => {
+  assert.equal(C.restoreSlow(false, false, true), false, "VR forced slow on; desktop goes back to normal speed");
+  assert.equal(C.restoreSlow(true, false, true), true);
+  assert.equal(C.restoreSlow(false, true, true), true, "student chose Slow in VR: keep it");
+  assert.equal(C.restoreSlow(true, true, false), false, "student turned Slow off in VR: keep it");
+  const vr = read("ripple-tank/vr/rv-vr.js");
+  assert.match(vr, /R\.saved = \{ gov: sm\.gov, slow: sm\.st\.slow \}; R\.slowTouched = false;/);
+  assert.match(vr, /sm\.st\.slow = C\.restoreSlow\(R\.saved\.slow, R\.slowTouched, sm\.st\.slow\)/);
+  assert.equal((vr.match(/R\.slowTouched = true/g) || []).length, 2, "Slow and Gentle presses mark it");
+});
+test("hands: visible fingertips and reticle drawn on top; a pinch only grabs within reach, the console is poked", () => {
+  const vr = read("ripple-tank/vr/rv-vr.js");
+  assert.match(vr, /tipMat = new THREE\.MeshBasicMaterial\(\{[^}]*depthTest: false/); assert.match(vr, /dotMat = new THREE\.MeshBasicMaterial\(\{[^}]*depthTest: false/);
+  assert.match(vr, /\["index-finger-tip", "thumb-tip"\]/);
+  assert.match(vr, /if \(s\.handInput\) \{ tryGrab\(s\.i, pt, "select"\); return; \}/, "no far press from a missed pinch");
+  assert.match(vr, /const hp = pokeStep\(c, now\); if \(hp\) hov = hp;/, "fingertip hover lights the console item");
+  const ui = read("ripple-tank/rt-ui.js"); assert.match(ui, /if \(opening\) return;/); assert.match(ui, /finally \{ opening = false; \}/);
+  assert.match(read("shared/fun/fun-ui.js"), /navigator\.userActivation && !navigator\.userActivation\.hasBeenActive\) return;/);
+});
+test("console View tab: toggles with a check, tank size as a two-part segmented control; Dials shows the live wavelength", () => {
+  const view = L.consoleLayout(M.sanitizeConfig({ nodal: true }, 40, H), UIS[0], { page: "view", anti: true, tankTrue: false, sharpen: 1 });
+  const t15 = view.items.find((i) => i.id === "tank:1.5"), t10 = view.items.find((i) => i.id === "tank:1.0");
+  assert.ok(t15.on && !t10.on && t15.seg === "first" && t10.seg === "last" && t15.rect.y === t10.rect.y);
+  assert.ok(["ov:nodal", "ov:anti", "ov:math", "slow", "gentle", "sharpen", "cork"].every((id) => view.items.find((i) => i.id === id).toggle));
+  const tabs = view.items.filter((i) => i.kind === "tab"); assert.ok(tabs[0].rect.w > tabs[3].rect.w, "Scenes gets the widest tab");
+  const dials = L.consoleLayout(M.sanitizeConfig({ f: 8 }, 40, H), UIS[0], { page: "dials" });
+  const lam = dials.items.find((i) => i.id === "lambda"); assert.equal(lam.label.replace(/\u00a0/g, " "), "\u03bb = 3.0 cm"); assert.equal(lam.sub, "v = 24 cm/s");
+  assert.ok(dials.items.find((i) => i.id === "dialHint"));
+  const d3 = L.consoleLayout(M.sanitizeConfig({ f: 8, line: true, barrier: "two" }, 40, H), UIS[0], { page: "dials" });
+  assert.ok(!d3.items.find((i) => i.id === "dialHint"));
+  const press = read("ripple-tank/vr/rv-vr.js"); assert.match(press, /id\.startsWith\("tank:"\)\) v\.tankTrue = id === "tank:1\.0"/);
+});
+test("wrapping keeps a count with its noun: never '4' / 'dark lines'", () => {
+  for (const w of [300, 420, 560, 700, 912]) for (const n of ["0 dark lines", "1 dark line", "4 dark lines"]) {
+    const lines = L.wrap("Dippers 6.0 cm apart = 2.0 \u03bb: " + n, w, 56);
+    assert.ok(lines.some((l) => l.endsWith(n.replace(/ /g, "\u00a0"))), w + ": " + lines.join(" | "));
+  }
+});
+test("scene: no bright rail across the water, sheet wider than the tank, legs outside the glass, plaques at 56 px or more", () => {
+  const scene = read("ripple-tank/vr/rv-scene.js");
+  assert.doesNotMatch(scene, /slotRail/); assert.match(scene, /darkBrass = std\(0x8a6d2b/);
+  assert.match(scene, /SHEET_W = 0\.84, SHEET_D = 0\.6/); assert.match(scene, /paper: \{ value: new THREE\.Color\(0xf6f4ee\) \}/); assert.match(scene, /sharpen: \{ value: 1 \}/);
+  assert.match(scene, /a \* \(fW \/ 2 - FR \/ 2\)/, "stand legs sit on the frame outside the glass");
+  assert.match(scene, /hw = 0\.00075 \/ S; \/\/ 1\.5 mm/); assert.match(scene, /filmMat\.opacity = ribbons\.visible \? 0\.36 : 0\.9/); assert.match(scene, /blurRGB\(fpx, fsm, ftmp/);
+  for (const m of scene.matchAll(/size: (\d+)/g)) assert.ok(Number(m[1]) >= 56, "bench text " + m[1] + " px");
+  assert.match(read("ripple-tank/vr/rv-vr.js"), /sharpen: 1,/);
 });

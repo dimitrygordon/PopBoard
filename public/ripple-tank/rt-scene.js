@@ -2,7 +2,7 @@
 // resolution, scaled up with smoothing, then thin ink outlines for the tank, walls and dippers.
 // One muted accent: on crests normally, on the nodal lines when that view is on.
 // The per-cell painter lives in rt-paint.js (shared with the headset sheet).
-import { palettes, paintField as paintPixels } from "./rt-paint.js?v=20261212a";
+import { palettes, paintField as paintPixels } from "./rt-paint.js?v=20261212b";
 export const CAPTION_GAP = 12;
 export const ASPECT = 0.7; // tank short side / long side
 

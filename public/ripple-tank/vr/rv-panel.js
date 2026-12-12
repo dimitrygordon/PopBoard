@@ -1,7 +1,7 @@
 // Ripple Tank VR: paints the console and the readout board onto canvases (CanvasTexture sources).
 // Layout, wrapping and hit testing are pure (rv-panel-layout.js); this file only paints.
 // Look: dark console #1d2126 with brass accents, airy rows, big brass key numbers, 56 px minimum text.
-import * as L from "./rv-panel-layout.js?v=20261212a";
+import * as L from "./rv-panel-layout.js?v=20261212b";
 
 export const COL = {
   fill: "#1d2126", fill2: "#2a3038", chip: "#242a31", line: "#3d4650", brass: "#c9a24a", glow: "#ffd98a", text: "#f3ead6", dim: "#cfc6b0",
@@ -42,6 +42,26 @@ export function drawConsole(ctx, lay, hoverId) {
       ctx.lineWidth = 6; ctx.strokeStyle = COL.dark; ctx.stroke();
     } else if (it.kind === "note") {
       text(ctx, lines, r, COL.dim, L.MIN_TEXT, it.align || "center", 600);
+    } else if (it.kind === "info") { // live value strip (Dials): big brass wavelength, speed beside it
+      ctx.strokeStyle = COL.line; ctx.lineWidth = 3; rr(ctx, r); ctx.stroke();
+      ctx.textBaseline = "middle"; ctx.textAlign = "left"; ctx.font = font(64, 800); ctx.fillStyle = COL.glow; ctx.fillText(it.label, r.x + 32, r.y + r.h / 2);
+      if (it.sub) { ctx.textAlign = "right"; ctx.font = font(L.MIN_TEXT, 600); ctx.fillStyle = COL.dim; ctx.fillText(it.sub, r.x + r.w - 32, r.y + r.h / 2); }
+    } else if (it.toggle) { // on: dark fill, thick brass border and a check; off: plain chip
+      const on = !!it.on;
+      ctx.fillStyle = hot ? COL.fill2 : on ? COL.dark : COL.chip; rr(ctx, r); ctx.fill();
+      ctx.lineWidth = on ? 10 : hot ? 6 : 3; ctx.strokeStyle = on ? COL.brass : hot ? COL.glow : COL.line; ctx.stroke();
+      let x0 = r.x;
+      if (it.swatch) { ctx.beginPath(); ctx.arc(r.x + 44, r.y + r.h / 2, 18, 0, 7); ctx.fillStyle = it.swatch; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = COL.dark; ctx.stroke(); x0 += 44; }
+      if (on) { // check mark at the right edge
+        const cx = r.x + r.w - 44, cy = r.y + r.h / 2;
+        ctx.beginPath(); ctx.moveTo(cx - 16, cy); ctx.lineTo(cx - 4, cy + 13); ctx.lineTo(cx + 18, cy - 14); ctx.lineWidth = 8; ctx.lineCap = "round"; ctx.strokeStyle = COL.glow; ctx.stroke(); ctx.lineCap = "butt";
+      }
+      text(ctx, lines, { x: x0, y: r.y, w: r.w - (x0 - r.x) - (on ? 40 : 0), h: r.h }, on ? COL.glow : COL.text);
+    } else if (it.seg) { // segmented control half: square inner corners, brass fill when chosen
+      const on = !!it.on, rad = it.seg === "first" ? [L.RADIUS, 6, 6, L.RADIUS] : [6, L.RADIUS, L.RADIUS, 6];
+      ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, rad); ctx.fillStyle = on ? COL.brass : hot ? COL.fill2 : COL.chip; ctx.fill();
+      ctx.lineWidth = hot ? 6 : 3; ctx.strokeStyle = hot || on ? COL.glow : COL.line; ctx.stroke();
+      text(ctx, lines, r, on ? COL.dark : COL.text);
     } else {
       const on = !!it.on, dis = !!it.disabled;
       ctx.fillStyle = on ? COL.brass : hot ? COL.fill2 : COL.chip; rr(ctx, r); ctx.fill();
@@ -58,23 +78,30 @@ export function drawBoard(ctx, pages, pageIdx, hoverId, earned) {
   const W = L.BOARD_W, H = L.BOARD_H, p = pages[Math.min(pageIdx, pages.length - 1)];
   ctx.clearRect(0, 0, W, H);
   ctx.fillStyle = COL.fill; rr(ctx, { x: 4, y: 4, w: W - 8, h: H - 8 }, 40); ctx.fill(); ctx.strokeStyle = COL.brass; ctx.lineWidth = 6; ctx.stroke();
-  text(ctx, [p.title], { x: L.PAD - 16, y: 24, w: 440, h: L.MIN_HIT }, COL.glow, 64, "left", 800);
+  const ty = L.BOARD_TITLE_Y;
+  text(ctx, [p.title], { x: L.PAD - 16, y: ty, w: 520, h: L.MIN_HIT }, COL.glow, 64, "left", 800);
   const more = L.boardMoreRect();
   ctx.fillStyle = hoverId === "more" ? COL.fill2 : COL.chip; rr(ctx, more); ctx.fill(); ctx.lineWidth = hoverId === "more" ? 6 : 3; ctx.strokeStyle = hoverId === "more" ? COL.glow : COL.line; ctx.stroke();
   text(ctx, ["More"], more, COL.text);
   ctx.font = font(L.MIN_TEXT, 600); ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.fillStyle = COL.dim;
-  ctx.fillText((pageIdx + 1) + "/" + pages.length, more.x - 24, 24 + L.MIN_HIT / 2);
-  if (p.medals) { // bronze, silver, gold: filled when earned (the desktop challenge keys)
-    const tiers = L.medalTiers(), cx0 = 400;
-    tiers.forEach((t, i) => { ctx.beginPath(); ctx.arc(cx0 + i * 64, 24 + L.MIN_HIT / 2, 22, 0, 7); const on = earned && earned.includes(t); ctx.fillStyle = on ? COL[t] : COL.chip; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = on ? COL.glow : COL.line; ctx.stroke(); });
-  }
-  let y = 24 + L.MIN_HIT + 28;
-  ctx.strokeStyle = COL.line; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(L.PAD, y - 14); ctx.lineTo(W - L.PAD, y - 14); ctx.stroke();
+  ctx.fillText((pageIdx + 1) + "/" + pages.length, more.x - 24, ty + L.MIN_HIT / 2);
+  let y = L.BOARD_TOP;
+  ctx.strokeStyle = COL.line; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(L.PAD, y - 10); ctx.lineTo(W - L.PAD, y - 10); ctx.stroke();
   ctx.textAlign = "left";
   const tone = { big: COL.glow, value: COL.text, dim: COL.dim, alert: COL.coral, coral: COL.coral, gold: COL.gold, text: COL.text };
   for (const row of p.rows) {
-    const lh = row.size >= 90 ? 116 : 66;
-    ctx.font = font(row.size, row.size >= 90 ? 800 : row.tone === "value" ? 700 : 600); ctx.fillStyle = tone[row.tone] || COL.text;
+    const lh = L.rowHeight(row);
+    if (row.tone === "medals") { // the three desktop challenges, labelled, filled when earned
+      ctx.font = font(L.MIN_TEXT, 600); ctx.textBaseline = "middle"; let x = L.PAD;
+      for (const t of L.medalTiers()) {
+        const on = earned && earned.includes(t);
+        ctx.beginPath(); ctx.arc(x + 22, y + lh / 2, 22, 0, 7); ctx.fillStyle = on ? COL[t] : COL.chip; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = on ? COL.glow : COL[t]; ctx.stroke();
+        const label = t[0].toUpperCase() + t.slice(1); ctx.fillStyle = on ? COL.text : COL.dim; ctx.textAlign = "left"; ctx.fillText(label, x + 56, y + lh / 2);
+        x += 56 + ctx.measureText(label).width + 40;
+      }
+      y += lh; continue;
+    }
+    ctx.font = font(row.size, row.size >= 90 ? 800 : row.tone === "value" ? 700 : 600); ctx.fillStyle = tone[row.tone] || COL.text; ctx.textBaseline = "middle";
     ctx.fillText(row.text, L.PAD, y + lh / 2); y += lh;
   }
 }

@@ -6,8 +6,8 @@ import {
   settleTime, sanitizeConfig, wallRects, blockRects, analyze, GOALS, PREDICT, trend, judgePrediction, SCENES,
   SHARE_SCHEMA, toShare, fromShare, splash, clamp
 } from "./rt-model.js";
-import { createScene, CAPTION_GAP } from "./rt-scene.js?v=20261212a";
-import { createSim, readoutLines } from "./rt-sim.js?v=20261212a";
+import { createScene, CAPTION_GAP } from "./rt-scene.js?v=20261212b";
+import { createSim, readoutLines } from "./rt-sim.js?v=20261212b";
 import {
   initFun, pressFeedback, smoothTheme, prefers, challengeCard, disclosure, createChallenges, createStreak, createPrediction,
   TIERS, bottomSheet, encodeState, decodeState, sanitizeState, shareLink, celebrate, tick, buzz, sound
@@ -271,20 +271,22 @@ const vrApi = {
     } catch (e) { /* URL writes are best effort */ }
   }
 };
-let vrMod = null;
+let vrMod = null, opening = false;
 async function openVR(simOnly) {
+  if (opening) return; // a double tap must not ask for two sessions
+  opening = true;
   let session = null;
   try {
     // the session request is the first await, while the click still counts as a user gesture
     if (!simOnly) session = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "hand-tracking"] });
-    vrMod ||= await import("./vr/rv-vr.js?v=20261212a");
+    vrMod ||= await import("./vr/rv-vr.js?v=20261212b");
     await vrMod.start(vrApi, { sim: simOnly, session });
   } catch (err) {
     if (session) session.end().catch(() => {});
     console.warn("Ripple Tank VR did not start:", err);
     vrApi.setExternal(false);
     vrApi.say("The headset did not open. The screen version still works.");
-  }
+  } finally { opening = false; }
 }
 if (xrSim) vrBtn.hidden = false;
 else if (navigator.xr && navigator.xr.isSessionSupported) navigator.xr.isSessionSupported("immersive-vr").then((ok) => { vrBtn.hidden = !ok; }).catch(() => {});

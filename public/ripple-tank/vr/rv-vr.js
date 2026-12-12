@@ -3,24 +3,30 @@
 import * as THREE from "../../vendor/three/three.module.min.js";
 import { OrbitControls } from "../../vendor/three/OrbitControls.js";
 import { TANK_CM, settleTime, createGovernor, SCENES } from "../rt-model.js";
-import { readoutLines } from "../rt-sim.js?v=20261212a";
-import * as C from "./rv-core.js?v=20261212a";
-import * as L from "./rv-panel-layout.js?v=20261212a";
-import { drawConsole, drawBoard, measurer } from "./rv-panel.js?v=20261212a";
-import { buildScene } from "./rv-scene.js?v=20261212a";
+import { readoutLines } from "../rt-sim.js?v=20261212b";
+import * as C from "./rv-core.js?v=20261212b";
+import * as L from "./rv-panel-layout.js?v=20261212b";
+import { drawConsole, drawBoard, measurer } from "./rv-panel.js?v=20261212b";
+import { buildScene } from "./rv-scene.js?v=20261212b";
 
 const CON_WORLD_W = 0.9, BOARD_WORLD_W = 1.2, GRAB_R = { bobber: 0.04, tray: 0.07, knob: 0.06, frame: 0.09, slot: 0.07 };
 export const VR_GOVERNOR = { slowMs: 11, fastMs: 8, window: 45 }; // judged on JS time per frame (a 72 Hz frame is 13.9 ms)
-export const CON_POSE = { pos: [0.78, 1.27, -0.22], yaw: -1.3, pitch: -0.45 };
+export const CON_POSE = { pos: [0.78, 1.27, -0.22], yaw: -1.0, pitch: -0.45 }; // eased toward the tank, still readable from the bench
 export const BOARD_POSE = { pos: [-0.05, 1.47, -1.5] };
+// xrsim cameras [position, target, vertical fov]; "console" and "board" are placed square to their panel at run time
 const CAMS = {
   bench: [[0.16, 1.64, 0.72], [0.34, 1.08, -0.5], 72],
   top: [[0, 1.72, -0.52], [0, 0.95, -0.62], 50],
-  sheet: [[0.03, 0.885, -0.27], [0, 0.8, -0.72], 76],
+  sheet: [[0.03, 0.9, -0.2], [0, 0.6, -0.62], 70],
   side: [[0.82, 1.22, -0.18], [-0.05, 0.93, -0.66], 62],
   close: [[0.12, 1.16, -0.3], [0.0, 0.95, -0.62], 60],
-  console: [[0.12, 1.52, 0.12], [0.78, 1.27, -0.22], 58],
-  board: [[0, 1.55, 0.1], [-0.05, 1.47, -1.5], 58]
+  console: ["panel", 1.0, 58],
+  board: ["board", 1.25, 50]
+};
+// portrait (phone) framings: the tank fills the width; the lamp head stays out of the top view
+const PCAMS = {
+  bench: [[0.0, 1.5, 0.35], [0.0, 0.93, -0.62], 84],
+  top: [[0, 1.75, -0.5], [0, 0.95, -0.63], 92]
 };
 
 let R = null; // one renderer, scene and rig, reused across sessions
@@ -32,23 +38,30 @@ function build(api) {
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping;
   const S = buildScene(renderer, { H: api.sim.H() });
   const camera = new THREE.PerspectiveCamera(72, 1, 0.01, 30); camera.position.set(0, 1.6, 0.2); S.scene.add(camera);
+  // panel canvases are seen at or above 1:1 from the bench, so no mipmaps: their memory is exactly C.TEX
+  const noMip = (t) => { t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return t; };
   const conCv = document.createElement("canvas"); conCv.width = L.CON_W; conCv.height = L.CON_H;
-  const conTex = new THREE.CanvasTexture(conCv); conTex.colorSpace = THREE.SRGBColorSpace; conTex.anisotropy = 4;
+  const conTex = noMip(new THREE.CanvasTexture(conCv));
   const con = new THREE.Mesh(new THREE.PlaneGeometry(CON_WORLD_W, CON_WORLD_W * L.CON_H / L.CON_W), new THREE.MeshBasicMaterial({ map: conTex, transparent: true, toneMapped: false }));
   con.position.set(...CON_POSE.pos); con.rotation.set(CON_POSE.pitch, CON_POSE.yaw, 0, "YXZ"); S.scene.add(con);
   const brdCv = document.createElement("canvas"); brdCv.width = L.BOARD_W; brdCv.height = L.BOARD_H;
-  const brdTex = new THREE.CanvasTexture(brdCv); brdTex.colorSpace = THREE.SRGBColorSpace; brdTex.anisotropy = 4;
+  const brdTex = noMip(new THREE.CanvasTexture(brdCv));
   const board = new THREE.Mesh(new THREE.PlaneGeometry(BOARD_WORLD_W, BOARD_WORLD_W * L.BOARD_H / L.BOARD_W), new THREE.MeshBasicMaterial({ map: brdTex, transparent: true, toneMapped: false }));
   board.position.set(...BOARD_POSE.pos); S.scene.add(board);
   // controller rig: built once, before any setSession; rays draw on top so the console never hides them
   const rayMat = new THREE.LineBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0.75, depthTest: false });
+  // fingertip spheres (index and thumb) and an aim reticle: drawn on top of everything, so hands are never lost behind glass or panels
+  const tipMat = new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0.95, depthTest: false });
+  const dotMat = new THREE.MeshBasicMaterial({ color: 0xffc21a, transparent: true, opacity: 0.95, depthTest: false });
+  const tipGeo = new THREE.SphereGeometry(0.0065, 12, 8), dotGeo = new THREE.SphereGeometry(0.008, 12, 8);
+  const overlayMesh = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.renderOrder = 1000; m.visible = false; S.scene.add(m); return m; };
   const ctrls = [0, 1].map((i) => {
     const c = renderer.xr.getController(i), grip = renderer.xr.getControllerGrip(i), hand = renderer.xr.getHand(i);
     const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]), rayMat);
     line.scale.z = 3; line.renderOrder = 999; c.add(line);
-    const s = { i, c, grip, hand, line, source: null, handInput: false, selecting: false, poke: { armed: false, at: 0 }, water: C.createPoke(), paint: null };
+    const s = { i, c, grip, hand, line, tips: [overlayMesh(tipGeo, tipMat), overlayMesh(tipGeo, tipMat)], dot: overlayMesh(dotGeo, dotMat), source: null, handInput: false, selecting: false, poke: { armed: false, at: 0 }, water: C.createPoke(), paint: null };
     c.addEventListener("connected", (e) => { s.source = e.data; s.handInput = !!e.data.hand; line.visible = !s.handInput; });
-    c.addEventListener("disconnected", () => { s.source = null; releaseGrab(s.i); });
+    c.addEventListener("disconnected", () => { s.source = null; s.tips.forEach((m) => { m.visible = false; }); s.dot.visible = false; releaseGrab(s.i); });
     c.addEventListener("selectstart", () => { s.selecting = true; onSelect(s); });
     c.addEventListener("selectend", () => { s.selecting = false; s.paint = null; if (R.grab[s.i] && R.grab[s.i].by === "select") releaseGrab(s.i); });
     c.addEventListener("squeezestart", () => tryGrab(s.i, handPoint(s), "squeeze"));
@@ -86,11 +99,11 @@ function pressItem(it, px) {
   else if (id === "ov:nodal") s.nodal = !s.nodal;
   else if (id === "ov:anti") v.anti = !v.anti;
   else if (id === "ov:math") v.math = !v.math;
-  else if (id === "slow") { s.slow = !s.slow; if (!s.slow) v.gentle = false; }
-  else if (id === "gentle") { v.gentle = !v.gentle; if (v.gentle) s.slow = true; }
+  else if (id === "slow") { s.slow = !s.slow; R.slowTouched = true; if (!s.slow) { v.gentle = false; toast(C.REAL_SPEED_NOTE); } }
+  else if (id === "gentle") { v.gentle = !v.gentle; R.slowTouched = true; if (v.gentle) s.slow = true; }
   else if (id === "sharpen") v.sharpen = v.sharpen === 0 ? 0.5 : v.sharpen === 0.5 ? 1 : 0;
-  else if (id === "tank") v.tankTrue = !v.tankTrue;
-  else if (id === "cork") v.cork = !v.cork;
+  else if (id.startsWith("tank:")) v.tankTrue = id === "tank:1.0";
+  else if (id === "cork") { v.cork = !v.cork; if (v.cork) v.boardPage = Math.max(0, boardPages().findIndex((p) => p.title.startsWith("Model"))); } // show the cork placard at once
   else if (id === "play") v.paused = !v.paused;
   else if (id === "about") { const pages = boardPages(); const i = pages.findIndex((p) => p.title.startsWith("Model")); v.boardPage = v.boardPage === i ? 0 : i; }
   else if (id === "tdown") v.tableOffset = Math.max(-C.TABLE_MAX, +(v.tableOffset - C.TABLE_STEP).toFixed(2));
@@ -151,7 +164,8 @@ function waterTool(p, start) {
 }
 function onSelect(s) {
   const pt = handPoint(s);
-  if (s.handInput && tryGrab(s.i, pt, "select")) return; // a pinch on an object grabs it
+  // hands: a pinch only grabs what is within reach; the console is pressed by poking it (pokeStep), never by an unseen far ray
+  if (s.handInput) { tryGrab(s.i, pt, "select"); return; }
   const ray = freshRay(s.i), hp = rayPanels(ray);
   if (hp && hp.item && hp.item.id === "grip") { const p = ray.origin.clone().addScaledVector(ray.dir, hp.dist); R.grab[s.i] = { k: "panel", by: "select", ray: hp.dist, off: R.con.position.clone().sub(p) }; return; }
   if (hp) { pressPanel(hp); return; }
@@ -271,8 +285,14 @@ function step(dt, now, sampleMs) {
       if (!c.source) continue;
       if (R.grab[c.i]) moveGrab(c.i, handPoint(c));
       const ray = !c.handInput ? freshRay(c.i) : null;
-      if (ray) { const h = rayPanels(ray); if (h && h.item) { if (h.panel === "console") hov = h.item.id; else hovB = "more"; } c.line.scale.z = h ? h.dist : 3; if (c.selecting && c.paint) { const w = rayWater(ray); if (w) waterToolDrag(c, w); } }
-      else pokeStep(c, now);
+      showTips(c);
+      if (ray) {
+        const h = rayPanels(ray), w = h ? null : rayWater(ray);
+        if (h && h.item) { if (h.panel === "console") hov = h.item.id; else hovB = "more"; }
+        c.line.scale.z = h ? h.dist : w ? w.dist : 3;
+        c.dot.visible = !!(h || w); if (c.dot.visible) c.dot.position.copy(ray.origin).addScaledVector(ray.dir, h ? h.dist : w.dist);
+        if (c.selecting && c.paint && w) waterToolDrag(c, w);
+      } else { c.dot.visible = false; const hp = pokeStep(c, now); if (hp) hov = hp; }
       waterPoke(c, now);
     }
     if (hov !== R.view.hover || hovB !== R.view.hoverBoard) { R.view.hover = hov; R.view.hoverBoard = hovB; R.panelDue = 0; }
@@ -304,13 +324,21 @@ function waterPoke(c, now) {
   const sp = c.water.update(p.h, p, now);
   if (sp) { sim().splashAt(sp.X, sp.Y); haptic(c.i, 0.4, 25); R.splashes = (R.splashes || 0) + 1; }
 }
+/** Index fingertip on the console: hover within 6 cm in front, press on touch (armed again after lifting). Returns the hovered id. */
 function pokeStep(c, now) {
-  const tip = c.hand && c.hand.joints && c.hand.joints["index-finger-tip"]; if (!tip || !R.con.visible) return;
+  const tip = c.hand && c.hand.joints && c.hand.joints["index-finger-tip"]; if (!tip || !R.con.visible) return null;
   const p = panelPixel(R.con, tip.getWorldPosition(new THREE.Vector3()), L.CON_W, L.CON_H, CON_WORLD_W);
   const inside = p.px >= 0 && p.px <= L.CON_W && p.py >= 0 && p.py <= L.CON_H;
-  if (!inside || p.z > 0.02) { c.poke.armed = inside && p.z > 0.006; return; }
-  if (p.z > 0.006) { c.poke.armed = true; return; }
-  if (c.poke.armed && now - c.poke.at > 350) { c.poke.armed = false; c.poke.at = now; const it = L.consoleHit(consoleLayout(), p.px, p.py); if (it) { haptic(c.i, 0.4, 20); pressItem(it, p.px); } }
+  const it = inside && p.z > -0.02 && p.z < 0.06 ? L.consoleHit(consoleLayout(), p.px, p.py) : null;
+  if (!inside || p.z > 0.02) { c.poke.armed = inside && p.z > 0.006; return it ? it.id : null; }
+  if (p.z > 0.006) { c.poke.armed = true; return it ? it.id : null; }
+  if (c.poke.armed && now - c.poke.at > 350) { c.poke.armed = false; c.poke.at = now; if (it) { haptic(c.i, 0.4, 20); pressItem(it, p.px); } }
+  return it ? it.id : null;
+}
+/** Fingertip spheres follow the index and thumb tips of a tracked hand (hidden for controllers). */
+function showTips(c) {
+  const j = c.handInput && c.hand && c.hand.joints;
+  ["index-finger-tip", "thumb-tip"].forEach((name, k) => { const jt = j && j[name], m = c.tips[k]; m.visible = !!jt; if (jt) jt.getWorldPosition(m.position); });
 }
 let slowFrames = 0;
 function frame(now) {
@@ -327,10 +355,16 @@ function frame(now) {
 
 // ---------- camera presets (xrsim) ----------
 function applyCam(name) {
-  const c = CAMS[name] || CAMS.bench;
-  R.camera.position.set(...c[0]); R.camera.fov = c[2]; R.baseFov = c[2]; R.camName = name; fitFov();
-  const a = R.camera.aspect || 1;
-  if (a < 1) { // portrait: step back along the view line too, so the console stays in frame
+  const a = R.camera.aspect || 1, portrait = a < 1 && PCAMS[name];
+  let c = portrait || CAMS[name] || CAMS.bench;
+  if (c[0] === "panel" || c[0] === "board") { // square to the panel, far enough that all of it is in frame
+    const m = c[0] === "panel" ? R.con : R.board; m.updateMatrixWorld(true);
+    const n = new THREE.Vector3(0, 0, 1).applyQuaternion(m.quaternion), ctr = m.position.clone();
+    c = [ctr.clone().addScaledVector(n, c[1]).toArray(), ctr.toArray(), c[2]];
+  }
+  R.camera.position.set(...c[0]); R.camera.fov = c[2]; R.baseFov = c[2]; R.camName = name;
+  if (portrait) R.camera.updateProjectionMatrix(); else fitFov();
+  if (a < 1 && !portrait) { // other portrait views: step back along the view line too, so the console stays in frame
     const t = new THREE.Vector3(...c[1]), d = R.camera.position.clone().sub(t);
     R.camera.position.copy(t).add(d.multiplyScalar(Math.min(1.6, 1 + 0.35 * (1 / a - 1))));
   }
@@ -382,7 +416,7 @@ function attachMouse() {
 function enterSim(api) {
   // VR starts the grid one level coarser and judges JS time per frame (VR_GOVERNOR); the desktop governor comes back on exit
   const sm = api.sim;
-  R.saved = { gov: sm.gov, slow: sm.st.slow };
+  R.saved = { gov: sm.gov, slow: sm.st.slow }; R.slowTouched = false;
   sm.gov = createGovernor(VR_GOVERNOR); sm.gov.level = Math.max(1, R.saved.gov.level);
   sm.rebuild(); sm.clearWater(); sm.configChanged();
 }
@@ -396,7 +430,8 @@ function finish() {
   R.renderer.setAnimationLoop(null);
   R.canvas.remove(); R.mode = null; R.session = null;
   const sm = sim();
-  if (R.saved) { sm.gov = R.saved.gov; sm.rebuild(); sm.clearWater(); sm.configChanged(); R.saved = null; }
+  if (R.saved) { sm.gov = R.saved.gov; sm.st.slow = C.restoreSlow(R.saved.slow, R.slowTouched, sm.st.slow); sm.rebuild(); sm.clearWater(); sm.configChanged(); R.saved = null; }
+  for (const c of R.ctrls) { c.tips.forEach((m) => { m.visible = false; }); c.dot.visible = false; }
   R.api.writeShare(); // a headset session can be continued on a laptop
   R.api.setExternal(false); R.api.refresh();
   const b = document.getElementById("vrBtn"); if (b) b.focus();
@@ -413,7 +448,7 @@ export async function start(api, { sim: isSim = false, session = null } = {}) {
   if (R.mode) return; // already open
   R.api = api; R.prm = prm;
   // Tesla override 3: every headset entry starts in Gentle mode (slow motion 1/4, so 0.75 to 2.5 Hz, under 3 Hz)
-  R.view = { page: "scenes", hover: null, hoverBoard: null, boardPage: 0, paused: true, gentle: true, anti: false, math: false, sharpen: 0.5, tankTrue: false, cork: false, tableOffset: R.view ? R.view.tableOffset : 0, carry: null, carryBarrier: null, carryRack: null };
+  R.view = { page: "scenes", hover: null, hoverBoard: null, boardPage: 0, paused: true, gentle: true, anti: false, math: false, sharpen: 1, tankTrue: false, cork: false, tableOffset: R.view ? R.view.tableOffset : 0, carry: null, carryBarrier: null, carryRack: null };
   api.setExternal(true); api.say("");
   enterSim(api);
   api.sim.st.slow = true;
@@ -485,9 +520,13 @@ window.__rtVR = {
   },
   sceneStats() {
     R.renderer.render(R.S.scene, R.camera);
-    const info = R.renderer.info; let texBytes = 0; const seen = new Set();
-    R.S.scene.traverse((o) => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) for (const t of [m.map, m.uniforms && m.uniforms.map && m.uniforms.map.value]) if (t && t.image && !seen.has(t)) { seen.add(t); texBytes += (t.image.width || 0) * (t.image.height || 0) * 4; } });
-    return { drawCalls: info.render.calls, triangles: info.render.triangles, textureMB: +(texBytes / 1048576).toFixed(2), grid: [R.api.sim.g.nx, R.api.sim.g.ny], level: R.api.sim.gov.level, water: R.S.state.seg, slow: R.S.state.slow, frames: R.frames || 0, slowFrames, jsMs: +(R.jsMs || 0).toFixed(2) };
+    // texture memory as the GPU holds it: w x h x 4, plus a third for a mip chain when the texture makes one
+    const info = R.renderer.info; let texBytes = 0; const seen = new Set(), list = [];
+    R.S.scene.traverse((o) => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) for (const t of [m.map, m.uniforms && m.uniforms.map && m.uniforms.map.value]) if (t && t.image && !seen.has(t)) {
+      seen.add(t); const mip = t.generateMipmaps && t.minFilter !== THREE.LinearFilter && t.minFilter !== THREE.NearestFilter;
+      texBytes += C.textureBytes([t.image.width || 0, t.image.height || 0, mip]); list.push([t.image.width, t.image.height, mip]);
+    } });
+    return { drawCalls: info.render.calls, triangles: info.render.triangles, textureMB: +(texBytes / 1048576).toFixed(2), textures: list, grid: [R.api.sim.g.nx, R.api.sim.g.ny], level: R.api.sim.gov.level, water: R.S.state.seg, slow: R.S.state.slow, frames: R.frames || 0, slowFrames, jsMs: +(R.jsMs || 0).toFixed(2) };
   }
 };
 export { SCENES, TANK_CM };
