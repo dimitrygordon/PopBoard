@@ -315,7 +315,7 @@ export function buildScene(renderer, { seed = 7, mapUrl } = {}) {
     const showMoon = ["eclipses", "nodes", "sandbox", "sky"].includes(st.mode);
     for (const x of [moon, ringG, ...nodeMeshes]) x.visible = showMoon;
     L.ring.visible = showMoon && st.mode !== "sky";
-    L.ring.userData.setText(G.moonTiltLabel(st.incl, o.ex)); L.ring.position.copy(E).add(tmp2.set(0, -0.088, 0));
+    L.ring.userData.setText(G.moonTiltLabel(st.incl, o.ex)); L.ring.position.copy(E).add(tmp2.set(0, 0.085, 0)); // above the globe: below it the orrery arm and table hide it
     // cones and the true shadow footprint
     const coneMode = st.mode === "eclipses" || st.mode === "sandbox";
     const newish = snap.theta < 35 || snap.theta > 325, fullish = Math.abs(snap.theta - 180) < 35;
@@ -339,7 +339,7 @@ export function buildScene(renderer, { seed = 7, mapUrl } = {}) {
       setCone(lUmb, lc.origin, lc.dir, [[0, lc.r0], [lc.L, lc.umbraAtMoon], [L2, lc.umbraAtMoon - (lc.r0 - lc.umbraAtMoon) * 0.25]]);
       setCone(lPen, lc.origin, lc.dir, [[0, lc.r0], [lc.L, lc.penumbraAtMoon], [L2, lc.penumbraAtMoon + (lc.penumbraAtMoon - lc.r0) * 0.25]]);
     }
-    L.squeeze.visible = showS || showL; L.squeeze.position.copy(E).add(tmp2.set(0, -0.13, 0)); // under the Moon tilt label, next to the cones
+    L.squeeze.visible = showS || showL; L.squeeze.position.copy(E).add(tmp2.set(0, 0.085, 0)); // stacked above the globe by declutter
     const spot = showS ? G.shadowSpot(sc, o) : null, ul = spot ? G.umbraLabel(sc) : "";
     marker.visible = leader.visible = L.umbra.visible = !!ul;
     if (ul) {
@@ -378,7 +378,7 @@ export function buildScene(renderer, { seed = 7, mapUrl } = {}) {
     }
     L.obs.userData.setText("You, " + P.fmtLat(st.lat)); L.obs.position.copy(V(o.observer)).addScaledVector(V(o.zenith), 0.03).add(tmp2.set(0, 0.035, 0));
     L.obs.visible = st.mode !== "eclipses" && st.mode !== "nodes";
-    L.timeNote.visible = !!view.moonGrab; L.timeNote.position.copy(E).add(tmp2.set(0, -0.09, 0));
+    L.timeNote.visible = !!view.moonGrab; L.timeNote.position.copy(E).add(tmp2.set(0, 0.085, 0));
     // sky view
     skyG.visible = st.mode === "sky";
     if (skyG.visible) {
@@ -412,7 +412,7 @@ export function buildScene(renderer, { seed = 7, mapUrl } = {}) {
     for (const sp of DECL) (sp.userData.base || (sp.userData.base = new THREE.Vector3())).copy(sp.position);
   }
   // ---------- label declutter (screen space, every frame, from the base positions) ----------
-  const DECL = [L.umbra, L.ring, L.squeeze, L.tilt, L.obs, L.beam, L.timeNote], FIXED = [L.scale];
+  const DECL = [L.ring, L.squeeze, L.timeNote, L.umbra, L.tilt, L.obs, L.beam], FIXED = [L.scale];
   const _vp = new THREE.Matrix4(), _cp = new THREE.Vector3(), _up = new THREE.Vector3(), _q = new THREE.Vector3(), _wp = new THREE.Vector3(), _corner = new THREE.Vector3();
   let _tanX = 1, _tanY = 1;
   function ndcRect(world, w, h, inv) {
@@ -448,7 +448,7 @@ export function buildScene(renderer, { seed = 7, mapUrl } = {}) {
         const r = { ...r0, y: r0.y + off }, hit = placed.find((p) => overlap(r, p, M) && !(p.panel && p.hh > 0.6));
         if (!hit) break;
         const upBy = hit.y + hit.hh + M - (r.y - r.hh), downBy = r.y + r.hh + M - (hit.y - hit.hh);
-        off += upBy <= downBy ? upBy : -downBy;
+        off += upBy; // stack upward only: below the globe sit the arm, rods and table top
         if (Math.abs(off) > 0.6) break;
       }
       off = Math.max(-0.6, Math.min(0.6, off));

@@ -302,7 +302,7 @@ function applyCam(name) {
     const d = s.sub(e).setY(0).normalize(), side = new THREE.Vector3(-d.z, 0, d.x);
     c = [[e.x + d.x * 0.3 + side.x * 0.16, e.y + 0.16, e.z + d.z * 0.3 + side.z * 0.16], [e.x + d.x * 0.08, e.y + 0.01, e.z + d.z * 0.08], 55];
   }
-  if (name === "globe") { R.S.orr.updateMatrixWorld(true); const e = R.S.grabbables.earth.getWorldPosition(new THREE.Vector3()); c = [[e.x + 0.12, e.y + 0.17, e.z + 0.38], [e.x, e.y + 0.01, e.z], 55]; }
+  if (name === "globe") { R.S.orr.updateMatrixWorld(true); const e = R.S.grabbables.earth.getWorldPosition(new THREE.Vector3()); c = [[e.x + 0.12, e.y + 0.2, e.z + 0.42], [e.x, e.y + 0.05, e.z], 55]; }
   R.camera.position.set(...c[0]); R.camera.fov = c[2]; R.camera.updateProjectionMatrix();
   if (R.controls) { R.controls.target.set(...c[1]); R.controls.update(); } else R.camera.lookAt(...c[1]);
 }
