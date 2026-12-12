@@ -156,7 +156,7 @@ const vrApi = {
 let vrMod = null;
 /** On a headset browser, fetch and parse three.js and the sv-* modules early (modulepreload does not run them), so Enter VR opens fast. */
 function prefetchVR() {
-  const V = "?v=20261212e", files = ["vendor/three/three.module.min.js", "vendor/three/OrbitControls.js"].concat(["sv-vr", "sv-geom", "sv-panel-layout", "sv-panel", "sv-scene"].map((f) => "seasons/vr/" + f + ".js" + V));
+  const V = "?v=20261212e", files = ["vendor/three/three.module.min.js", "vendor/three/OrbitControls.js", "seasons/vr/sv-vr.js?v=20261212f"].concat(["sv-geom", "sv-panel-layout", "sv-panel", "sv-scene"].map((f) => "seasons/vr/" + f + ".js" + V)); // sv-vr shares the import string below
   for (const href of files) { const l = document.createElement("link"); l.rel = "modulepreload"; l.href = href; document.head.appendChild(l); }
 }
 async function openVR(sim) {

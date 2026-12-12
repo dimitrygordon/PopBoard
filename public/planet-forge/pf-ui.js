@@ -523,7 +523,7 @@ if (["board", "teacher", "mp", "mplocal", "mplite"].some((k) => new URLSearchPar
     sceneStats: () => (window.pfVR && window.pfVR.stats ? window.pfVR.stats() : null),
     applyPassthrough: () => { if (vrApi.mpApply) vrApi.mpApply(); }
   };
-  import("./pf-mp.js?v=20261212f").then(async ({ startForgeMp }) => {
+  import("./pf-mp.js?v=20261212g").then(async ({ startForgeMp }) => {
     const { boot } = await startForgeMp(bridge, { hdr: document.querySelector("header.pf-top"), stage: $("viewport") });
     if (!boot) return;
     vrApi.mp = boot;

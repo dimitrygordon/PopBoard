@@ -1,5 +1,5 @@
 // Night Sky page: boots the scene, the HTML panel (desktop and phone), the tap card, Enter VR, copy link, theme.
-import { boot } from "./ns-main.js?v=20261212f";
+import { boot } from "./ns-main.js?v=20261212g";
 import { panelModel, renderDom } from "./ns-ui.js?v=20261211a";
 import { attachDesktop } from "./ns-input.js";
 import { offerLookAround } from "./ns-orient.js";
@@ -124,7 +124,7 @@ let lastRender = 0;
 
   // ---------- Class Session (multiplayer): loads only with ?board=, ?teacher=, ?mp=, ?mplocal=1 or ?mplite=1 ----------
   if (MP_CTX) {
-    import("./ns-mp.js?v=20261212f").then(async ({ startNightSkyMp }) => {
+    import("./ns-mp.js?v=20261212g").then(async ({ startNightSkyMp }) => {
       const { boot } = await startNightSkyMp(app, { stage: $("stage"), hdr: document.querySelector(".ns-header"), controls: $("panel"), refresh: render });
       mpBoot = boot || null;
     }).catch((e) => console.warn("Night Sky: Class Session unavailable", e));

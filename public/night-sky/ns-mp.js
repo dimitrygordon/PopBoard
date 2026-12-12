@@ -4,7 +4,7 @@
 // derived output (sky matrices, sun position, picks). The sky dome, ground and cardinals are the virtual backdrop Class
 // Passthrough hides (layers/ground.js already hides them whenever frame.passthrough is on).
 import { createLabAdapter, startLabMp, overlayHost, num, bool, pick } from "../vr-mp/vr-mp-lab.js";
-import { PLACES } from "./ns-state.js?v=20261211a";
+import { PLACES, MIN_MS, MAX_MS, MAX_SPEED } from "./ns-state.js?v=20261211a";
 
 export const PLACE_KEYS = ["loc", "lat", "lon", "tz", "tzGiven", "latLonGiven"];
 export const TIME_KEYS = ["clock", "timeSpec"];
@@ -13,10 +13,11 @@ export const MP_KEYS = [...PLACE_KEYS, ...TIME_KEYS, ...SKY_KEYS];
 export const PRIVATE_KEYS = ["look", "ui", "debug", "lab", "extra", "lock", "vignette", "seeRoom", "lastSpeed", "clampNote"];
 /** Classmates stand around the viewer, on the horizon, front left and front right (the sky has no bench). */
 export const PEER_RING = { r: 2.4, angScale: 0.52, shift: 0, rightShift: 0, pill: { scale: 1.9 } }; // first pair at +-22 deg, between S and SE / SW, so pills never sit on a cardinal letter
-export const SUMMARY = [{ k: "loc", label: "place" }, { k: "speed", label: "speed", unit: "x" }];
+export const SUMMARY = [{ k: "loc", label: "place" }, { k: "clock.speed", label: "speed", unit: "x" }];
 export const MP_HUD_POSE = { pos: [0, 1.27, -0.85], yaw: 0, pitch: 0.45 }; // low and centred over the empty ground, under the classmates and the horizon
 const GRIDS = ["altaz", "eq", "ecl"];
 const SKIES = ["night", "real"];
+const WALL_MIN = Date.UTC(1970, 0, 1), WALL_MAX = Date.UTC(2100, 11, 31, 23, 59, 59);
 const TIMESPECS = ["now", "local", "utc"];
 
 export function nightSkyState(st) {
@@ -33,7 +34,8 @@ export function sanitizeNightSky(s, cur) {
   if (typeof s.tz === "string" && s.tz.length < 64) { try { new Intl.DateTimeFormat("en-US", { timeZone: s.tz }); p.tz = s.tz; } catch { /* keep */ } }
   p.tzGiven = bool(s.tzGiven); p.latLonGiven = bool(s.latLonGiven);
   const c = s.clock || {};
-  if ([c.t0, c.w0, c.speed].every(Number.isFinite)) p.clock = { t0: c.t0, w0: c.w0, speed: num(c.speed, -1e7, 1e7, cur.clock.speed) };
+  // t0 is a sim time (clamped to the lab range 1900..2050 like clampMs); w0 is a wall-clock anchor, accepted within 1970..2100
+  if ([c.t0, c.w0, c.speed].every((x) => typeof x === "number" && Number.isFinite(x))) p.clock = { t0: num(c.t0, MIN_MS, MAX_MS, cur.clock.t0), w0: num(c.w0, WALL_MIN, WALL_MAX, cur.clock.w0), speed: num(c.speed, -MAX_SPEED, MAX_SPEED, cur.clock.speed) };
   if (s.timeSpec && TIMESPECS.includes(s.timeSpec.kind)) p.timeSpec = { kind: s.timeSpec.kind, ...(typeof s.timeSpec.iso === "string" ? { iso: s.timeSpec.iso.slice(0, 32) } : {}), ...(typeof s.timeSpec.date === "string" ? { date: s.timeSpec.date.slice(0, 10) } : {}), ...(typeof s.timeSpec.time === "string" ? { time: s.timeSpec.time.slice(0, 5) } : {}) };
   for (const k of ["lines", "art", "names", "starnames", "planets", "milkyway", "ground"]) if (typeof s[k] === "boolean") p[k] = s[k];
   p.artalpha = num(s.artalpha, 0, 1, cur.artalpha); p.trails = num(s.trails, 0, 24, cur.trails); p.mag = num(s.mag, -2, 8, cur.mag);

@@ -156,7 +156,7 @@ test("passthrough: alpha only in a class context, immersive-ar gated on live, an
       const before = code.slice(Math.max(0, m.index - 400), m.index);
       assert.ok(/st\.live/.test(before) || id === "night-sky", id + ": immersive-ar request not gated on a live session");
     }
-    if (id === "night-sky") assert.match(code, /MP_CTX\) return startSession\(mp && mp\.arOk && mp\.rt && mp\.rt\.st\.live/, "night-sky: class policy replaces See my room only in a class context");
+    if (id === "night-sky") assert.match(code, /const wantAr = !!\(mp && mp\.arOk && mp\.rt && mp\.rt\.st\.live && arSupported\);/, "night-sky: class policy replaces See my room only in a class context");
   }
   const mpSrc = ["vr-mp/vr-mp-lab.js", "vr-mp/vr-mp-xr.js"].map(src).join("\n");
   assert.match(mpSrc, /environment/); assert.match(mpSrc, /isAr/); assert.match(src("vr-mp/vr-mp-xr.js"), /opaque far-plane backdrop/);
@@ -170,4 +170,67 @@ test("solo night-sky keeps See my room: the original AR path is untouched outsid
 test("no em dashes in any Batch 1 file", () => {
   const files = [...Object.values(LABS).flatMap(([, f, w]) => [f, ...w]), "vr-mp/vr-mp-lab.js", "vr-mp/vr-mp-xr.js"];
   for (const f of files) assert.ok(!src(f).includes("\u2014"), f);
+});
+
+// ---------- 2TUR code review fixes ----------
+test("night-sky: a live Class Session falls back from immersive-ar to immersive-vr when AR is refused (spec 8.2.1)", () => {
+  const t = src("night-sky/ns-main.js");
+  const fn = t.slice(t.indexOf("async function startXR(mp)"), t.indexOf("async function setSeeRoom"));
+  assert.match(fn, /if \(wantAr\) \{[\s\S]*try \{ return await startSession\("immersive-ar"\); \}/);
+  assert.match(fn, /catch \(err\) \{ console\.warn\("Night Sky: immersive-ar refused, using immersive-vr", err\); if \(xrSupported\) return startSession\("immersive-vr"\); throw err; \}/);
+  assert.match(fn, /return startSession\(preferredXrMode\(seeRoom, xrSupported, arSupported\)\);/, "solo path untouched");
+  assert.match(t, /async function enterAR\(\) \{ return startSession\("immersive-ar"\); \}/, "solo See my room untouched");
+});
+
+import { targetResult, worldCard } from "../public/planet-forge/pf-model.js?v=20261211c";
+import { summarize } from "../public/vr-mp/vr-mp-adapter.js";
+import { MIN_MS, MAX_MS, MAX_SPEED } from "../public/night-sky/ns-state.js";
+test("planet-forge: hostile challenge and style payloads never crash applyForge, targetResult or worldCard", () => {
+  const S = { ...pfCreate(), mode: "target" };
+  const hostile = [
+    { challenge: { goals: "oops", constraints: 5, target: "x" }, style: { look: "<script>", star: 99, atm: {}, distance: NaN } },
+    { challenge: { goals: [{}, 1], constraints: [null, "nope", "rocky", "rocky"], target: -3, band: Infinity, check: "yes" }, style: { rings: "evil", moons: "many", name: {}, surface: "red", glow: 7 } },
+    { challenge: null, style: null }, { challenge: [1], style: "x" }, {},
+    { challenge: { target: 1e300, band: 4, goals: null, constraints: [], check: false }, style: { distance: 9, star: "constructor", look: "__proto__" } }
+  ];
+  for (const h of hostile) {
+    let out; assert.doesNotThrow(() => { out = PF.applyForge(S, h); }, JSON.stringify(h));
+    const ch = out.challenge;
+    assert.ok(Number.isFinite(ch.target) && ch.target > 0 && ch.target <= 1e6, "target finite, positive, bounded");
+    assert.ok(Number.isFinite(ch.band) && ch.band >= 0 && ch.band <= 1, "band 0..1");
+    assert.ok(Array.isArray(ch.constraints) && ch.constraints.every((x) => typeof x === "string") && ch.constraints.length <= 8);
+    assert.ok(ch.goals === null || (Array.isArray(ch.goals) && ch.goals.every((g) => typeof g === "string")));
+    assert.equal(typeof ch.check, "boolean");
+    assert.ok(["rocky", "gaseous", "icy", "oceanic", "volcanic", "mixed"].includes(out.style.look), "look allowlist");
+    assert.ok(["O", "B", "A", "F", "G", "K", "M"].includes(out.style.star), "star allowlist");
+    assert.ok(["None", "Thin", "Earth-like", "Thick"].includes(out.style.atm), "atm allowlist");
+    assert.ok(Number.isFinite(out.style.distance) && out.style.distance >= 0 && out.style.distance <= 1);
+    assert.doesNotThrow(() => targetResult(out)); assert.doesNotThrow(() => worldCard(out));
+  }
+  const bad = PF.applyForge(S, hostile[0]);
+  assert.deepEqual(bad.challenge, S.challenge, "invalid challenge fields keep the current values");
+  assert.deepEqual(bad.style, S.style, "invalid style fields keep the current values");
+  const good = PF.applyForge(S, { challenge: { target: 9.8, band: 0.05, constraints: ["rocky"], goals: ["white-dwarf", "neutron-star"], check: false }, style: { look: "icy", star: "M", atm: "Thin", distance: 0.2, rings: "none", moons: 9, name: "Kepler" } });
+  assert.deepEqual(good.challenge, { ...S.challenge, target: 9.8, band: 0.05, constraints: ["rocky"], goals: ["white-dwarf", "neutron-star"], check: false }, "valid challenge applied");
+  assert.equal(good.style.look, "icy"); assert.equal(good.style.star, "M"); assert.equal(good.style.atm, "Thin"); assert.equal(good.style.distance, 0.2);
+  assert.equal(good.style.rings, "none"); assert.equal(good.style.moons, 5); assert.equal(good.style.name, "Kepler");
+});
+
+test("night-sky: summary reports clock speed, and clock t0 / w0 are bounded", () => {
+  const st = { loc: null, clock: { t0: Date.UTC(2026, 0, 1), w0: Date.UTC(2026, 0, 1), speed: 600 } };
+  const chips = summarize({ summaryKeys: NS.SUMMARY }, NS.nightSkyState({ ...st, timeSpec: { kind: "now" }, grid: [] }));
+  assert.equal(chips.find((c) => c.label === "speed").text, "600 x");
+  const cur = { lat: 0, lon: 0, clock: { t0: Date.UTC(2026, 5, 1), w0: Date.UTC(2026, 5, 1), speed: 1 }, artalpha: 1, trails: 0, mag: 5 };
+  const p = NS.sanitizeNightSky({ clock: { t0: 1e300, w0: -1e300, speed: 1e9 } }, cur).clock;
+  assert.equal(p.t0, MAX_MS); assert.equal(p.w0, Date.UTC(1970, 0, 1)); assert.equal(p.speed, MAX_SPEED);
+  const q = NS.sanitizeNightSky({ clock: { t0: -1e300, w0: 1e300, speed: -1e9 } }, cur).clock;
+  assert.equal(q.t0, MIN_MS); assert.equal(q.w0, Date.UTC(2100, 11, 31, 23, 59, 59)); assert.equal(q.speed, -MAX_SPEED);
+  assert.deepEqual(NS.sanitizeNightSky({ clock: { t0: st.clock.t0, w0: st.clock.w0, speed: 600 } }, cur).clock, { t0: st.clock.t0, w0: st.clock.w0, speed: 600 }, "normal clock passes through");
+});
+
+test("seasons: the VR preload of sv-vr.js uses the same cache string as the import", () => {
+  const ui = src("seasons-ui.js");
+  const imp = ui.match(/import\("\.\/seasons\/vr\/sv-vr\.js\?v=(\w+)"\)/)[1];
+  assert.ok(ui.includes('"seasons/vr/sv-vr.js?v=' + imp + '"'), "preload matches import " + imp);
+  assert.ok(!/\["sv-vr", /.test(ui), "sv-vr no longer preloaded with the e string");
 });

@@ -310,7 +310,14 @@ export async function boot({ canvas, onState = () => {}, onStatus = () => {}, on
   async function enterAR() { return startSession("immersive-ar"); }
   async function startXR(mp) {
     // in a class context the teacher's passthrough policy replaces See my room: immersive-ar only while the session is live
-    if (MP_CTX) return startSession(mp && mp.arOk && mp.rt && mp.rt.st.live && arSupported ? "immersive-ar" : (xrSupported ? "immersive-vr" : "immersive-ar"));
+    if (MP_CTX) {
+      const wantAr = !!(mp && mp.arOk && mp.rt && mp.rt.st.live && arSupported);
+      if (wantAr) { // spec 8.2.1: a headset that refuses immersive-ar in a live Class Session falls back to immersive-vr once
+        try { return await startSession("immersive-ar"); }
+        catch (err) { console.warn("Night Sky: immersive-ar refused, using immersive-vr", err); if (xrSupported) return startSession("immersive-vr"); throw err; }
+      }
+      return startSession(xrSupported ? "immersive-vr" : "immersive-ar");
+    }
     return startSession(preferredXrMode(seeRoom, xrSupported, arSupported));
   }
   async function setSeeRoom(on) {
