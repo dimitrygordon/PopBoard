@@ -3,11 +3,11 @@
 import * as THREE from "../../vendor/three/three.module.min.js";
 import { OrbitControls } from "../../vendor/three/OrbitControls.js";
 import * as P from "../../seasons-physics.js";
-import * as C from "./sv-core.js?v=20261212b";
-import * as G from "./sv-geom.js?v=20261212b";
-import * as L from "./sv-panel-layout.js?v=20261212b";
-import { drawConsole, drawBoard, drawDiagramCard, measurer, boardMoreRect } from "./sv-panel.js?v=20261212b";
-import { buildScene, ORRERY_Z } from "./sv-scene.js?v=20261212b";
+import * as C from "./sv-core.js?v=20261212c";
+import * as G from "./sv-geom.js?v=20261212c";
+import * as L from "./sv-panel-layout.js?v=20261212c";
+import { drawConsole, drawBoard, drawDiagramCard, measurer, boardMoreRect } from "./sv-panel.js?v=20261212c";
+import { buildScene, ORRERY_Z } from "./sv-scene.js?v=20261212c";
 
 const CON_WORLD_W = 0.9, BOARD_WORLD_W = 1.2, GRAB_R = { earth: 0.09, moon: 0.05, tip: 0.05, ring: 0.035, observer: 0.035 };
 const HOUR_MODES = ["eclipses", "nodes", "sky", "sandbox"];
@@ -16,7 +16,7 @@ const CAMS = {
   top: [[0, 2.35, ORRERY_Z + 0.02], [0, 0.97, ORRERY_Z], 60],
   ecliptic: [[0.0, 0.985, 0.2], [0, 0.97, ORRERY_Z], 55],
   globe: null, dome: [[0, 1.4, 0.6], [0, 2.6, -1.6], 85], sky: [[0, 1.55, 0.2], [0, 2.1, -2.0], 90],
-  console: [[0.02, 1.5, 0.12], [0.95, 1.2, -0.2], 62], board: [[0, 1.6, 0.3], [-0.62, 1.62, -2.05], 60]
+  console: [[0.02, 1.5, 0.12], [0.95, 1.2, -0.2], 62], board: [[0, 1.6, 0.3], [-1.05, 1.72, -1.9], 60]
 };
 const PAGE_ALIAS = { modes: "modes", mode: "modes", sliders: "sliders", controls: "sliders", presets: "presets", chips: "presets", graph: "graph", diagram: "graph" };
 
@@ -39,22 +39,32 @@ function build(api, prm) {
   S.scene.add(camera);
   // console and board (CanvasTextures, redrawn on change only)
   const conCv = document.createElement("canvas"); conCv.width = L.CON_W; conCv.height = L.CON_H;
-  const conTex = new THREE.CanvasTexture(conCv); conTex.colorSpace = THREE.SRGBColorSpace; conTex.anisotropy = 4;
+  // panels are seen near 1:1 (console magnified, board under 1.3x minified), so no mipmaps: a third less texture memory
+  const conTex = new THREE.CanvasTexture(conCv); conTex.colorSpace = THREE.SRGBColorSpace; conTex.generateMipmaps = false; conTex.minFilter = THREE.LinearFilter;
   const con = new THREE.Mesh(new THREE.PlaneGeometry(CON_WORLD_W, CON_WORLD_W * L.CON_H / L.CON_W), new THREE.MeshBasicMaterial({ map: conTex, transparent: true, toneMapped: false }));
   con.position.set(0.95, 1.2, -0.2); con.rotation.set(-0.12, -1.36, 0, "YXZ"); S.scene.add(con);
   const brdCv = document.createElement("canvas"); brdCv.width = L.BOARD_W; brdCv.height = L.BOARD_H;
-  const brdTex = new THREE.CanvasTexture(brdCv); brdTex.colorSpace = THREE.SRGBColorSpace; brdTex.anisotropy = 4;
+  const brdTex = new THREE.CanvasTexture(brdCv); brdTex.colorSpace = THREE.SRGBColorSpace; brdTex.generateMipmaps = false; brdTex.minFilter = THREE.LinearFilter;
   const board = new THREE.Mesh(new THREE.PlaneGeometry(BOARD_WORLD_W, BOARD_WORLD_W * L.BOARD_H / L.BOARD_W), new THREE.MeshBasicMaterial({ map: brdTex, transparent: true, toneMapped: false }));
-  board.position.set(-0.62, 1.62, -2.05); board.rotation.y = Math.atan2(0.62, 2.05); S.scene.add(board);
-  const diagCv = document.createElement("canvas"); diagCv.width = L.CON_W; diagCv.height = L.DIAG_H;
-  // controller rig: built once, before any setSession
+  board.position.set(-1.05, 1.72, -1.9); board.rotation.y = Math.atan2(1.05, 1.9); S.scene.add(board); // left of north, above the compass N
+  const diagCv = document.createElement("canvas"); diagCv.width = L.DIAG_W; diagCv.height = L.DIAG_H;
+  // controller rig: built once, before any setSession. Controllers get a brass handset model on the grip; tracked hands get
+  // joint spheres and a glowing index tip. Both keep the target ray (for hands it is the system pinch ray) with hover.
+  const brassM = new THREE.MeshStandardMaterial({ color: 0xc9a24a, metalness: 0.8, roughness: 0.35 }), glowM = new THREE.MeshBasicMaterial({ color: 0xffd36e, toneMapped: false });
+  const jointGeo = new THREE.SphereGeometry(0.0065, 10, 8), tipGeo = new THREE.SphereGeometry(0.0095, 12, 10);
   const ctrls = [0, 1].map((i) => {
     const c = renderer.xr.getController(i), grip = renderer.xr.getControllerGrip(i), hand = renderer.xr.getHand(i);
     const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]), new THREE.LineBasicMaterial({ color: 0xffd36e, transparent: true, opacity: 0.7 }));
-    line.scale.z = 3; c.add(line);
-    const s = { i, c, grip, hand, line, source: null, handInput: false, squeezing: false, selecting: false, poke: { armed: false, at: 0 } };
-    c.addEventListener("connected", (e) => { s.source = e.data; s.handInput = !!e.data.hand; line.visible = !s.handInput; });
-    c.addEventListener("disconnected", () => { s.source = null; releaseGrab(s.i); });
+    line.scale.z = 3; line.visible = false; c.add(line);
+    const model = new THREE.Group(); model.visible = false; grip.add(model);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.019, 0.1, 16), brassM); body.rotation.x = Math.PI / 2 - 0.5; body.position.set(0, -0.012, 0.03); model.add(body);
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.0035, 8, 32), brassM); halo.position.set(0, 0.006, -0.03); halo.rotation.x = 0.4; model.add(halo);
+    const btn = new THREE.Mesh(new THREE.SphereGeometry(0.0055, 10, 8), glowM); btn.position.set(0, 0.012, -0.004); model.add(btn);
+    const joints = new THREE.InstancedMesh(jointGeo, new THREE.MeshStandardMaterial({ color: 0xefe3c2, roughness: 0.6, metalness: 0 }), 25); joints.count = 0; joints.frustumCulled = false; joints.visible = false; S.scene.add(joints);
+    const tip = new THREE.Mesh(tipGeo, glowM); tip.visible = false; S.scene.add(tip);
+    const s = { i, c, grip, hand, line, model, joints, tip, source: null, handInput: false, squeezing: false, selecting: false, poke: { armed: false, at: 0 } };
+    c.addEventListener("connected", (e) => { s.source = e.data; s.handInput = !!e.data.hand; line.visible = true; model.visible = !s.handInput; joints.visible = tip.visible = s.handInput; });
+    c.addEventListener("disconnected", () => { s.source = null; line.visible = model.visible = joints.visible = tip.visible = false; releaseGrab(s.i); });
     c.addEventListener("selectstart", () => { s.selecting = true; onSelect(s); });
     c.addEventListener("selectend", () => { s.selecting = false; if (R.grab[s.i] && R.grab[s.i].by === "select") releaseGrab(s.i); });
     c.addEventListener("squeezestart", () => { s.squeezing = true; tryGrab(s.i, handPoint(s), "squeeze"); });
@@ -68,7 +78,11 @@ function build(api, prm) {
 // ---------- state helpers ----------
 const st = () => R.api.st;
 function changed(urgent) { R.dirty = true; if (urgent) R.panelDue = 0; }
-function syncDesktop(force) { const now = performance.now(); if (force || now - (R.lastSync || 0) > 400) { R.lastSync = now; R.api.refresh(); } }
+/** Rebuilds the desktop controls behind the headset. Deferred while presenting in XR (nobody sees them); finish() catches up. */
+function syncDesktop(force) {
+  if (R.mode === "xr") { R.desktopStale = true; return; }
+  const now = performance.now(); if (force || now - (R.lastSync || 0) > 400) { R.lastSync = now; R.api.refresh(); }
+}
 function writeUrl() {
   try {
     const q = new URLSearchParams(location.search);
@@ -85,11 +99,13 @@ function pressItem(it, px) {
   if (!it) return false;
   if (it.id === "exit") { exit(); return true; }
   if (it.id.startsWith("page:")) v.page = it.id.slice(5);
-  else if (it.id.startsWith("mode:")) { R.api.setMode(it.id.slice(5)); v.sliderPage = 0; v.boardPage = 0; }
+  else if (it.id.startsWith("mode:")) { R.api.setMode(it.id.slice(5)); v.sliderPage = 0; v.presetPage = 0; v.boardPage = 0; }
   else if (it.kind === "step") { const sl = P.SLIDERS[it.key]; s[it.key] = C.snapSlider(it.key, s[it.key] + it.dir * sl.step); }
   else if (it.kind === "slider") s[it.key] = L.sliderValueAt(it, px);
   else if (it.id === "sprev") v.sliderPage = Math.max(0, v.sliderPage - 1);
   else if (it.id === "snext") v.sliderPage += 1;
+  else if (it.id === "pprev") v.presetPage = Math.max(0, (v.presetPage || 0) - 1);
+  else if (it.id === "pnext") v.presetPage = (v.presetPage || 0) + 1;
   else if (it.kind === "chip" && it.chip) { if (it.chip.act.exag) v.nodes3x = !v.nodes3x; else R.api.ctl.applyChip(it.chip); }
   else if (it.id === "play") R.api.setPlaying(!s.playing);
   else if (it.id === "eye") seatAtEcliptic();
@@ -129,7 +145,7 @@ function hitConsole(px, py) { const it = L.consoleHit(consoleLayout(), px, py); 
 
 // ---------- grabs (pure math in sv-geom; this is the glue) ----------
 function freshRay(i) {
-  const c = R.ctrls[i].c; c.updateMatrixWorld(true);
+  const c = R.ctrls[i].c; c.updateMatrixWorld(true); R.con.updateMatrixWorld(); R.board.updateMatrixWorld();
   return { origin: new THREE.Vector3().setFromMatrixPosition(c.matrixWorld), dir: new THREE.Vector3(0, 0, -1).transformDirection(c.matrixWorld) };
 }
 function handPoint(s) {
@@ -204,17 +220,21 @@ function onSelect(s) {
 function redrawPanels(now, force) {
   const s = st(), v = R.view;
   const snap = R.snap;
-  const conKey = JSON.stringify([s.mode, s.playing, v.page, v.sliderPage, v.hover, v.nodes3x, v.tableOffset, s.tilt, s.date, s.hour, s.lat, s.incl, s.year, C.PLAY_RATE.sandbox[1]]);
   const due = force || now >= R.panelDue;
-  if (due && conKey !== R.conKey) {
+  if (!due) return;
+  const shown = v.page === "sliders" ? C.CONTROLS[s.mode].slice((v.sliderPage || 0) * L.SLIDERS_PER_PAGE, ((v.sliderPage || 0) + 1) * L.SLIDERS_PER_PAGE).map((k) => s[k])
+    : v.page === "presets" ? [v.presetPage, v.nodes3x, C.chips(s.mode, s).map((c) => !!c.pressed)]
+    : v.page === "graph" ? [s.tilt, s.date, s.hour, s.lat, s.incl, s.year] : [];
+  const conKey = JSON.stringify([s.mode, s.playing, v.page, v.sliderPage, v.hover, shown]);
+  if (conKey !== R.conKey) {
     if (v.page === "graph" && (now - (R.diagAt || 0) > 200 || force)) { R.diagAt = now; drawDiagramCard(R.diagCv, R.api, s, snap, R.diagCache); }
     drawConsole(R.conCv.getContext("2d"), consoleLayout(), v.hover, R.diagCv); R.conTex.needsUpdate = true; R.conKey = conKey; R.conDraws = (R.conDraws || 0) + 1;
   }
   const pages = L.boardPages(s, snap, R.measure);
   if (v.boardPage >= pages.length) v.boardPage = 0;
   const brdKey = JSON.stringify([s.mode, v.boardPage, v.hoverBoard, pages.length, pages[v.boardPage]]);
-  if (due && brdKey !== R.brdKey) { drawBoard(R.brdCv.getContext("2d"), s, pages, v.boardPage, v.hoverBoard, P.MODE_LABELS[s.mode]); R.brdTex.needsUpdate = true; R.brdKey = brdKey; R.brdDraws = (R.brdDraws || 0) + 1; }
-  if (due) R.panelDue = now + (s.playing ? 333 : 0); // about 3 repaints a second while playing
+  if (brdKey !== R.brdKey) { drawBoard(R.brdCv.getContext("2d"), s, pages, v.boardPage, v.hoverBoard, P.MODE_LABELS[s.mode]); R.brdTex.needsUpdate = true; R.brdKey = brdKey; R.brdDraws = (R.brdDraws || 0) + 1; }
+  R.panelDue = now + (Object.keys(R.grab).length ? 100 : s.playing ? 333 : 0); // about 10 repaints a second while grabbing, 3 while playing
 }
 function step(dt, now) {
   const s = st();
@@ -225,8 +245,10 @@ function step(dt, now) {
     for (const c of R.ctrls) {
       if (!c.source) continue;
       if (R.grab[c.i]) moveGrab(c.i, handPoint(c));
-      if (!c.handInput) { const h = rayPanels(freshRay(c.i)); if (h && h.item) { if (h.panel === "console") hov = h.item.id; else hovB = "more"; } c.line.scale.z = h ? h.dist : 3; }
-      else pokeStep(c, now);
+      const h = rayPanels(freshRay(c.i)); // controller ray or the hand's pinch ray: both hover
+      if (h && h.item) { if (h.panel === "console") hov = h.item.id; else hovB = "more"; }
+      c.line.scale.z = h ? h.dist : 3; c.line.material.opacity = h && h.item ? 1 : 0.6;
+      if (c.handInput) { pokeStep(c, now); drawHand(c); }
     }
     if (hov !== R.view.hover || hovB !== R.view.hoverBoard) { R.view.hover = hov; R.view.hoverBoard = hovB; R.panelDue = 0; }
   } else if (R.injected) for (const smp of R.injected) {
@@ -239,6 +261,16 @@ function step(dt, now) {
   if (R.dirty) { R.snap = P.snapshot(s); R.S.update(s, R.snap, R.view); R.dirty = false; }
   R.S.animate(now / 1000, s.playing);
   redrawPanels(now, false);
+}
+const _hm = new THREE.Matrix4(), _hq = new THREE.Quaternion(), _hs = new THREE.Vector3(1, 1, 1), _hp = new THREE.Vector3();
+/** Tracked hand: a sphere per visible joint, and a glowing index tip (where pokes land). */
+function drawHand(c) {
+  const js = c.hand && c.hand.joints ? Object.values(c.hand.joints) : [];
+  c.joints.count = 0;
+  for (const j of js) { if (!j.visible || c.joints.count >= 25) continue; _hm.compose(j.getWorldPosition(_hp), _hq, _hs); c.joints.setMatrixAt(c.joints.count++, _hm); }
+  c.joints.instanceMatrix.needsUpdate = true;
+  const tip = c.hand && c.hand.joints && c.hand.joints["index-finger-tip"];
+  c.tip.visible = !!(tip && tip.visible); if (c.tip.visible) tip.getWorldPosition(c.tip.position);
 }
 function pokeStep(c, now) {
   const tip = c.hand && c.hand.joints && c.hand.joints["index-finger-tip"]; if (!tip || !R.con.visible) return;
@@ -254,6 +286,8 @@ function frame(now) {
   const t0 = performance.now();
   step(dt, now);
   if (R.controls && R.controls.enabled) R.controls.update();
+  const xc = R.renderer.xr.isPresenting ? R.renderer.xr.getCamera() : null;
+  R.S.declutter(xc && xc.cameras && xc.cameras[0] ? xc.cameras[0] : R.camera, [R.con, R.board]);
   R.renderer.render(R.S.scene, R.camera);
   const ms = performance.now() - t0 + R.prm.forceMs;
   slowFrames = ms > 12 ? slowFrames + 1 : 0;
@@ -263,6 +297,11 @@ function frame(now) {
 // ---------- camera presets (xrsim) ----------
 function applyCam(name) {
   let c = CAMS[name] || CAMS.orrery;
+  if (name === "beam") { // screenshot view: from the Sun's side, so the sunlit footprint faces the lens
+    R.S.orr.updateMatrixWorld(true); const e = R.S.grabbables.earth.getWorldPosition(new THREE.Vector3()), s = R.S.objects.sun.getWorldPosition(new THREE.Vector3());
+    const d = s.sub(e).setY(0).normalize(), side = new THREE.Vector3(-d.z, 0, d.x);
+    c = [[e.x + d.x * 0.3 + side.x * 0.16, e.y + 0.16, e.z + d.z * 0.3 + side.z * 0.16], [e.x + d.x * 0.08, e.y + 0.01, e.z + d.z * 0.08], 55];
+  }
   if (name === "globe") { R.S.orr.updateMatrixWorld(true); const e = R.S.grabbables.earth.getWorldPosition(new THREE.Vector3()); c = [[e.x + 0.12, e.y + 0.17, e.z + 0.38], [e.x, e.y + 0.01, e.z], 55]; }
   R.camera.position.set(...c[0]); R.camera.fov = c[2]; R.camera.updateProjectionMatrix();
   if (R.controls) { R.controls.target.set(...c[1]); R.controls.update(); } else R.camera.lookAt(...c[1]);
@@ -319,7 +358,7 @@ function exit() {
 function finish() {
   R.renderer.setAnimationLoop(null);
   R.canvas.remove(); R.mode = null; R.session = null;
-  writeUrl();
+  writeUrl(); R.desktopStale = false;
   R.api.setExternal(false); R.api.refresh();
   const b = document.getElementById("vrBtn"); if (b) b.focus();
 }
@@ -328,7 +367,7 @@ export async function start(api, { sim = false, session = null } = {}) {
   if (!R) { R = build(api, prm); R.injWas = {}; attachMouse(); }
   if (R.mode) return; // already open
   R.api = api; R.prm = prm;
-  R.view = R.view || { page: "modes", sliderPage: 0, boardPage: 0, tableOffset: 0, nodes3x: true, hover: null, hoverBoard: null, moonGrab: false, resetGhost: true };
+  R.view = R.view || { page: "modes", sliderPage: 0, presetPage: 0, boardPage: 0, tableOffset: 0, nodes3x: true, hover: null, hoverBoard: null, moonGrab: false, resetGhost: true };
   R.view.resetGhost = true;
   if (api.reducedMotion()) api.setPlaying(false);
   api.setExternal(true); api.say("");
@@ -339,9 +378,16 @@ export async function start(api, { sim = false, session = null } = {}) {
     const r = R.renderer;
     r.xr.enabled = true; r.xr.setReferenceSpaceType("local-floor"); r.xr.setFramebufferScaleFactor(1.0);
     r.xr.setFoveation(1);
-    await r.xr.setSession(session);
+    const onEnd = () => { r.xr.enabled = false; R.canvas.style.display = ""; if (R.mode) finish(); };
+    session.addEventListener("end", onEnd, { once: true }); // bound before the await, so an early end still cleans up
+    try { await r.xr.setSession(session); }
+    catch (err) {
+      session.removeEventListener("end", onEnd);
+      r.xr.enabled = false; R.mode = null; R.session = null; R.canvas.remove(); R.canvas.style.display = "";
+      api.setExternal(false);
+      throw err; // seasons-ui ends the session and tells the student; the next Enter VR starts clean
+    }
     if (R.controls) R.controls.enabled = false;
-    session.addEventListener("end", () => { r.xr.enabled = false; R.canvas.style.display = ""; finish(); }, { once: true });
     r.setAnimationLoop(frame);
     return;
   }
@@ -364,6 +410,30 @@ export async function start(api, { sim = false, session = null } = {}) {
   window.__seasonsVR.ready = true;
 }
 
+/** Every texture the scene can put on the GPU (hidden objects included), with real bytes: RGBA8 canvases and images, the
+ *  HalfFloat PMREM environment target, and a third more for mipmapped textures. Shared textures are counted once. */
+function textureInventory() {
+  const seen = new Map();
+  const add = (t, name) => {
+    if (!t || seen.has(t.uuid)) return;
+    if (t.isRenderTargetTexture || (R.S.scene.environment === t)) {
+      const im = t.image || {}, w = im.width || 0, h = im.height || 0, bpp = t.type === THREE.HalfFloatType ? 8 : t.type === THREE.FloatType ? 16 : 4;
+      seen.set(t.uuid, { name, w, h, mips: !!t.generateMipmaps, bytes: w * h * bpp * (t.generateMipmaps ? 4 / 3 : 1) }); return;
+    }
+    if (t.userData && t.userData.label && !t.userData.resident) return; // hidden label: its GPU copy was freed
+    const im = t.image; if (!im) return;
+    const faces = Array.isArray(im) ? im : [im], w = faces[0].width || 0, h = faces[0].height || 0;
+    const mips = t.generateMipmaps !== false && t.minFilter !== THREE.LinearFilter && t.minFilter !== THREE.NearestFilter;
+    seen.set(t.uuid, { name, w, h, mips, bytes: w * h * 4 * faces.length * (mips ? 4 / 3 : 1) });
+  };
+  add(R.S.scene.environment, "environment (PMREM)");
+  R.S.scene.traverse((o) => {
+    const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+    for (const m of ms) { add(m.map, o.type + (o.name ? " " + o.name : "")); if (m.uniforms) for (const [k, u] of Object.entries(m.uniforms)) if (u && u.value && u.value.isTexture) add(u.value, "uniform " + k); }
+  });
+  return [...seen.values()];
+}
+
 // Test hooks (mirror of window.__mft): state, snapshot, rays, injected hands, console presses and the budget numbers.
 window.__seasonsVR = {
   get st() { return R && R.api.st; },
@@ -381,10 +451,11 @@ window.__seasonsVR = {
   layout: () => consoleLayout(),
   view: () => R.view, cam: (n) => applyCam(n), exit,
   panelDraws: () => ({ console: R.conDraws || 0, board: R.brdDraws || 0 }),
+  textures: () => textureInventory(),
   sceneStats() {
-    R.renderer.render(R.S.scene, R.camera);
-    const info = R.renderer.info; let texBytes = 0;
-    R.S.scene.traverse((o) => { const m = o.material; if (m && m.map && m.map.image) texBytes += (m.map.image.width || 0) * (m.map.image.height || 0) * 4; if (m && m.uniforms && m.uniforms.map && m.uniforms.map.value && m.uniforms.map.value.image) { const im = m.uniforms.map.value.image; texBytes += (im.width || 0) * (im.height || 0) * 4; } });
-    return { drawCalls: info.render.calls, triangles: info.render.triangles, textureMB: +(texBytes / 1048576).toFixed(2), instances: { stars: 700, beams: 25, studs: 4 }, slow: R.S.state.slow, frames: R.frames || 0, slowFrames };
+    R.S.declutter(R.camera, [R.con, R.board]); R.renderer.render(R.S.scene, R.camera);
+    const info = R.renderer.info, inv = textureInventory(), bytes = inv.reduce((a, t) => a + t.bytes, 0);
+    return { drawCalls: info.render.calls, triangles: info.render.triangles, textureMB: +(bytes / 1048576).toFixed(2), textureMiB: +(bytes / 1048576).toFixed(2), textures: inv.length, gpuTextures: info.memory.textures,
+      instances: { stars: 700, beams: 9, studs: 4 }, slow: R.S.state.slow, frames: R.frames || 0, slowFrames };
   }
 };

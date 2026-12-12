@@ -9,7 +9,7 @@ import * as P from "../../seasons-physics.js";
 export const S = {
   TABLE_Y: 0.85, ECL_Y: 0.97, TABLE_R: 0.8, ORBIT_R: 0.45, SUN_R: 0.06, EARTH_R: 0.05,
   MOON_R: 0.05 * P.REAL.moonRadius / P.REAL.earthRadius, MOON_ORBIT: 0.16, PIN_LEN: 0.16,
-  BEAM_W: 0.012, BEAM_LEN: 0.3, TABLE_STEP: 0.1, TABLE_MAX: 0.3, EYE_MAX: 0.75
+  BEAM_W: 0.024, BEAM_LEN: 0.3, TABLE_STEP: 0.1, TABLE_MAX: 0.3, EYE_MAX: 0.75
 };
 /** Scene meters per kilometer, on the Earth and Moon scale (sizes and widths true; distances squeezed). */
 export const KM = S.EARTH_R / P.REAL.earthRadius;
@@ -115,9 +115,7 @@ export function lunarCones(snap, o) {
   const axis = o.lightDir;
   const moonRelKm = eclToScene(sub([g.moonPos.x, g.moonPos.y, g.moonPos.z], [g.earthPos.x, g.earthPos.y, g.earthPos.z]));
   const lateralKm = sub(moonRelKm, mul(axis, dot(moonRelKm, axis)));
-  const drawnRel = sub(o.moon, o.earth);
-  const drawnLat = sub(drawnRel, mul(axis, dot(drawnRel, axis)));
-  const target = add(sub(o.moon, mul(drawnLat, 1)), mul(lateralKm, KM));  // shadow line passes the drawn Moon at the true impact distance
+  const target = sub(o.moon, mul(lateralKm, KM));  // the shadow axis passes the drawn Moon at the true impact distance, on the far side from the Moon's offset
   const L = len(sub(target, o.earth)) || S.MOON_ORBIT;
   return {
     origin: o.earth, dir: unit(sub(target, o.earth)), L, r0: S.EARTH_R,

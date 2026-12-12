@@ -2,7 +2,7 @@
 // Positions come from sv-geom.js (pure, tested); this file places meshes and paints labels.
 import * as THREE from "../../vendor/three/three.module.min.js";
 import * as P from "../../seasons-physics.js";
-import * as G from "./sv-geom.js?v=20261212b";
+import * as G from "./sv-geom.js?v=20261212c";
 
 export const PAL = {
   indigo: 0x0a0f2a, indigoMid: 0x151d4a, floor: 0x05070f, brass: 0xc9a24a, glow: 0xffd36e, parchment: 0xefe3c2,
@@ -11,31 +11,57 @@ export const PAL = {
 export const ORRERY_Z = -0.85;
 export const DOME_R = 3.2, DOME_C = new THREE.Vector3(0, G.S.ECL_Y, -0.4);
 const SEG = 40;
+/** Shown on the table while a shadow cone is drawn (Tesla round 2). */
+export const SQUEEZE_NOTE = "Distances squeezed, so the shadow looks tilted. In real life it points along the sunlight.";
 
 function seeded(seed) { let s = (seed >>> 0) || 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); }
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 
-/** Text sprite on a canvas. setText repaints only when the text changes. */
-export function makeLabel(text, { h = 0.03, px = 56, maxW = 1400, color = "#efe3c2", border = "#c9a24a", depthTest = false, bg = "rgba(10,15,42,0.82)" } = {}) {
+/** Balanced greedy wrap: as many lines as a greedy wrap at maxW needs, but each as even as possible (no orphan word). */
+export function balancedLines(words, maxW, width) {
+  const greedy = (w) => { const out = []; let line = ""; for (const wd of words) { const t = line ? line + " " + wd : wd; if (line && width(t) > w) { out.push(line); line = wd; } else line = t; } if (line) out.push(line); return out; };
+  const first = greedy(maxW);
+  if (first.length < 2) return first;
+  let lo = Math.max(...words.map(width)), hi = maxW;
+  for (let k = 0; k < 14; k++) { const mid = (lo + hi) / 2; if (greedy(mid).length <= first.length) hi = mid; else lo = mid; }
+  return greedy(hi);
+}
+/** Text sprite on a canvas: opaque indigo pill, brass border, 56 px or larger text. setText repaints only when the text changes.
+ *  Depth tested (renderOrder 5), so the console, the board and nearer geometry hide it instead of it painting over them. */
+/** Every label sprite made so far: hidden ones give their GPU texture back (re-uploaded on the next show). */
+const ALL_LABELS = [];
+/** Frees the GPU copy of every label texture whose sprite (or a parent) is hidden; marks shown ones resident. */
+export function labelResidency() {
+  for (const ref of ALL_LABELS) {
+    let o = ref.sp, on = true; while (o) { if (!o.visible) { on = false; break; } o = o.parent; }
+    const t = ref.sp.material.map;
+    if (!on && t.userData.resident) { t.dispose(); t.userData.resident = false; } else if (on) t.userData.resident = true;
+  }
+}
+export function makeLabel(text, { h = 0.03, px = 56, maxW = 1400, color = "#efe3c2", border = "#c9a24a", bg = "#0a0f2a" } = {}) {
+  px = Math.max(56, px);
+  const sp_ref = {};
   const cv = document.createElement("canvas"), ctx = cv.getContext("2d");
-  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-  const mat = new THREE.SpriteMaterial({ map: tex, depthTest, depthWrite: false, transparent: true, toneMapped: false });
-  const sp = new THREE.Sprite(mat); sp.renderOrder = depthTest ? 5 : 40; sp.center.set(0.5, 0.5);
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter;
+  tex.userData.label = true; tex.userData.resident = false; ALL_LABELS.push(sp_ref);
+  const mat = new THREE.SpriteMaterial({ map: tex, depthTest: true, depthWrite: false, transparent: true, toneMapped: false });
+  const sp = sp_ref.sp = new THREE.Sprite(mat); sp.renderOrder = 5; sp.center.set(0.5, 0.5);
   let cur = null;
   sp.userData.setText = (t) => {
+    t = String(t == null ? "" : t).trim();
     if (t === cur) return; cur = t;
+    if (!t) { cv.width = cv.height = 2; ctx.clearRect(0, 0, 2, 2); tex.dispose(); tex.image = cv; tex.needsUpdate = true; sp.scale.set(1e-4, 1e-4, 1); sp.userData.empty = true; return; }
+    sp.userData.empty = false;
     const font = "700 " + px + "px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
     ctx.font = font;
-    const words = String(t).split(" "), lines = []; let line = "";
-    for (const w of words) { const tt = line ? line + " " + w : w; if (line && ctx.measureText(tt).width > maxW) { lines.push(line); line = w; } else line = tt; }
-    if (line) lines.push(line);
-    const lw = Math.max(...lines.map((l) => ctx.measureText(l).width)), lh = px * 1.2;
+    const lines = balancedLines(t.split(/\s+/), maxW, (x) => ctx.measureText(x).width);
+    const lw = Math.max(1, ...lines.map((l) => ctx.measureText(l).width)), lh = px * 1.2;
     cv.width = Math.ceil(lw + px * 1.2); cv.height = Math.ceil(lines.length * lh + px * 0.7);
     ctx.font = font; ctx.textBaseline = "middle"; ctx.textAlign = "center";
     if (bg) { ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect(3, 3, cv.width - 6, cv.height - 6, px * 0.4); ctx.fill(); if (border) { ctx.strokeStyle = border; ctx.lineWidth = 4; ctx.stroke(); } }
     ctx.fillStyle = color; lines.forEach((l, i) => ctx.fillText(l, cv.width / 2, px * 0.35 + lh * (i + 0.5)));
     tex.dispose(); tex.image = cv; tex.needsUpdate = true;
-    const lineH = h; sp.scale.set(lineH * cv.width / (lh), lineH * cv.height / lh, 1);
+    sp.scale.set(h * cv.width / lh, h * cv.height / lh, 1);
   };
   sp.userData.setText(text);
   return sp;
@@ -109,13 +135,8 @@ export function buildScene(renderer, { seed = 7, mapUrl } = {}) {
   scene.background = new THREE.Color(PAL.floor);
   // tiny gradient environment for the brass, built once
   const pm = new THREE.PMREMGenerator(renderer);
-  const envScene = new THREE.Scene();
-  const envGeo = new THREE.SphereGeometry(5, 16, 8), envCol = [];
-  const ep = envGeo.attributes.position;
-  for (let i = 0; i < ep.count; i++) { const y = ep.getY(i) / 5; const c = new THREE.Color(PAL.indigoMid).lerp(new THREE.Color(0xfff0d0), Math.max(0, y) * 0.7); envCol.push(c.r, c.g, c.b); }
-  envGeo.setAttribute("color", new THREE.Float32BufferAttribute(envCol, 3));
-  envScene.add(new THREE.Mesh(envGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
-  const envRT = pm.fromScene(envScene, 0.04); scene.environment = envRT.texture; pm.dispose(); envGeo.dispose();
+  const envCube = gradientCube(32);
+  const envRT = pm.fromCubemap(envCube); scene.environment = envRT.texture; pm.dispose(); envCube.dispose();
 
   const brass = new THREE.MeshStandardMaterial({ color: PAL.brass, metalness: 0.9, roughness: 0.35 });
   const brassGlow = new THREE.MeshStandardMaterial({ color: PAL.brass, emissive: PAL.glow, emissiveIntensity: 0.75, metalness: 0.6, roughness: 0.3 });
@@ -161,7 +182,7 @@ export function buildScene(renderer, { seed = 7, mapUrl } = {}) {
   const pointer = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.004, 0.44), brass); pointer.position.y = G.S.TABLE_Y - G.S.ECL_Y + 0.004; orr.add(pointer);
   const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.012, G.S.ECL_Y - G.S.TABLE_Y, 16), brass); pillar.position.y = -(G.S.ECL_Y - G.S.TABLE_Y) / 2; orr.add(pillar);
   const sun = new THREE.Mesh(new THREE.SphereGeometry(G.S.SUN_R, 40, 28), new THREE.MeshBasicMaterial({ color: PAL.sun, toneMapped: false })); orr.add(sun);
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: radialTex("rgba(255,233,168,0.55)", "rgba(255,200,120,0)"), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false }));
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: radialTex("rgba(255,233,168,0.5)", "rgba(255,200,120,0)", 0.18), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false }));
   halo.scale.set(0.34, 0.34, 1); orr.add(halo);
   const orbit = new THREE.Mesh(new THREE.TorusGeometry(G.S.ORBIT_R, 0.0016, 6, 180), brass); orbit.rotation.x = Math.PI / 2; orr.add(orbit);
   const eclDisc = new THREE.Mesh(new THREE.CircleGeometry(0.62, 96), new THREE.MeshBasicMaterial({ color: PAL.brass, transparent: true, opacity: 0.07, depthWrite: false, side: THREE.DoubleSide }));
@@ -210,45 +231,48 @@ export function buildScene(renderer, { seed = 7, mapUrl } = {}) {
   const sPen = makeCone(3, PAL.penumbra, 0.28, 3), sUmb = makeCone(3, PAL.umbra, 0.55, 4), sAnt = makeCone(3, PAL.umbra, 0.45, 4);
   const lPen = makeCone(3, PAL.penumbra, 0.22, 3), lUmb = makeCone(3, PAL.umbra, 0.5, 4);
   for (const m of [sPen, sUmb, sAnt, lPen, lUmb]) orr.add(m);
-  const marker = new THREE.Mesh(new THREE.TorusGeometry(0.008, 0.0011, 8, 48), new THREE.MeshBasicMaterial({ color: PAL.coral, toneMapped: false, depthTest: false })); marker.renderOrder = 30; orr.add(marker);
+  const marker = new THREE.Mesh(new THREE.TorusGeometry(0.008, 0.0011, 8, 48), new THREE.MeshBasicMaterial({ color: PAL.coral, toneMapped: false })); marker.renderOrder = 6; orr.add(marker);
   const leaderGeo = new THREE.BufferGeometry(); leaderGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(6), 3));
-  const leader = new THREE.Line(leaderGeo, new THREE.LineBasicMaterial({ color: PAL.coral, depthTest: false, toneMapped: false })); leader.renderOrder = 30; leader.frustumCulled = false; orr.add(leader);
-  const beams = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.0006, 0.0006, 1, 5, 1, true), new THREE.MeshBasicMaterial({ color: PAL.sun, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), 25);
+  const leader = new THREE.Line(leaderGeo, new THREE.LineBasicMaterial({ color: PAL.coral, toneMapped: false })); leader.renderOrder = 6; leader.frustumCulled = false; orr.add(leader);
+  // sunlight: a 3 x 3 bundle of soft strands (fewer and gentler than a solid ribbon) and a bright footprint where it lands
+  const beams = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.0011, 0.0011, 1, 8, 1, true), new THREE.MeshBasicMaterial({ color: PAL.sun, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), 9);
   beams.frustumCulled = false; orr.add(beams);
-  const foot = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 64), new THREE.MeshBasicMaterial({ color: PAL.glow, side: THREE.DoubleSide, toneMapped: false }));
+  const foot = new THREE.Mesh(new THREE.RingGeometry(0.72, 1, 64), new THREE.MeshBasicMaterial({ color: 0xffe9a8, side: THREE.DoubleSide, toneMapped: false }));
   foot.matrixAutoUpdate = false; orr.add(foot);
+  const footFill = new THREE.Mesh(new THREE.CircleGeometry(0.72, 48), new THREE.MeshBasicMaterial({ color: PAL.glow, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+  foot.add(footFill);
 
   // ---------- labels ----------
   const L = {
-    obs: makeLabel("You", { h: 0.018, px: 44 }), tilt: makeLabel("", { h: 0.016, px: 44 }), ring: makeLabel("", { h: 0.016, px: 44, maxW: 1300 }),
-    beam: makeLabel("", { h: 0.016, px: 44, maxW: 900 }), umbra: makeLabel("", { h: 0.015, px: 44, maxW: 900, border: "#ff6b57" }),
-    scale: makeLabel("Sizes and distances not to scale", { h: 0.022, px: 44, depthTest: true }), squeeze: makeLabel("Distances squeezed", { h: 0.022, px: 44, depthTest: true }),
-    timeNote: makeLabel("Time moves when you move the Moon", { h: 0.016, px: 44 })
+    obs: makeLabel("You", { h: 0.02 }), tilt: makeLabel("", { h: 0.019 }), ring: makeLabel("", { h: 0.019, maxW: 1300 }),
+    beam: makeLabel("", { h: 0.019, maxW: 1100 }), umbra: makeLabel("", { h: 0.018, maxW: 1100, border: "#ff6b57" }),
+    scale: makeLabel("Sizes and distances not to scale", { h: 0.024 }), squeeze: makeLabel(SQUEEZE_NOTE, { h: 0.016, maxW: 1500, border: "#8a7cc2" }),
+    timeNote: makeLabel("Time moves when you move the Moon", { h: 0.019 })
   };
-  for (const k of ["obs", "tilt", "beam", "umbra", "timeNote"]) earthG.parent.add(L[k]);
+  for (const k of ["obs", "tilt", "beam", "umbra", "timeNote", "squeeze"]) earthG.parent.add(L[k]);
   orr.add(L.ring);
-  L.scale.position.set(0, G.S.TABLE_Y + 0.05, 0.62); L.squeeze.position.set(0, G.S.TABLE_Y + 0.09, 0.62); app.add(L.scale, L.squeeze);
+  L.scale.position.set(0, G.S.TABLE_Y + 0.05, 0.62); app.add(L.scale);
 
   // ---------- dome overlays: sky view and precession ----------
   const skyG = new THREE.Group(); skyG.position.copy(DOME_C); scene.add(skyG);
   const horizon = circleLine(DOME_R - 0.2, PAL.brass, 0.9); skyG.add(horizon);
-  const compassL = ["N", "E", "S", "W"].map((t, i) => { const s = makeLabel(t, { h: 0.13, px: 96, depthTest: true }); const d = G.skyDir(3, i * 90); s.position.set(d[0] * 2.9, d[1] * 2.9 + 0.09, d[2] * 2.9); skyG.add(s); return s; });
+  const compassL = ["N", "E", "S", "W"].map((t, i) => { const s = makeLabel(t, { h: 0.13, px: 96 }); const d = G.skyDir(3, i * 90); s.position.set(d[0] * 2.9, d[1] * 2.9 + 0.09, d[2] * 2.9); skyG.add(s); return s; });
   const skySun = new THREE.Sprite(new THREE.SpriteMaterial({ map: radialTex("rgba(255,240,190,1)", "rgba(255,200,120,0)"), depthWrite: false, transparent: true, toneMapped: false })); skySun.scale.set(0.34, 0.34, 1); skyG.add(skySun);
   const skyMoon = new THREE.Sprite(new THREE.SpriteMaterial({ map: radialTex("rgba(239,227,194,1)", "rgba(239,227,194,0)", 0.55), depthWrite: false, transparent: true, toneMapped: false })); skyMoon.scale.set(0.2, 0.2, 1); skyG.add(skyMoon);
   const pathGeo = new THREE.BufferGeometry(); pathGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(97 * 3), 3));
   const sunPathLine = new THREE.Line(pathGeo, new THREE.LineBasicMaterial({ color: PAL.glow, transparent: true, opacity: 0.85, toneMapped: false })); sunPathLine.frustumCulled = false; skyG.add(sunPathLine);
   const poleMark = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.008, 8, 32), new THREE.MeshBasicMaterial({ color: PAL.glow, toneMapped: false })); skyG.add(poleMark);
-  const poleLabel = makeLabel(G.POLE_LABEL, { h: 0.075, px: 44, maxW: 1000, depthTest: true }); skyG.add(poleLabel);
+  const poleLabel = makeLabel(G.POLE_LABEL, { h: 0.075, maxW: 1250 }); skyG.add(poleLabel);
   const precG = new THREE.Group(); precG.position.copy(DOME_C); scene.add(precG);
   const pcGeo = new THREE.BufferGeometry(); pcGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(97 * 3), 3));
   const poleCircle = new THREE.LineLoop(pcGeo, new THREE.LineBasicMaterial({ color: PAL.brass, toneMapped: false })); poleCircle.frustumCulled = false; precG.add(poleCircle);
   const eqGeo = new THREE.BufferGeometry(); eqGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(97 * 3), 3));
   const celEq = new THREE.LineLoop(eqGeo, new THREE.LineBasicMaterial({ color: 0x9cc0ff, transparent: true, opacity: 0.7, toneMapped: false })); celEq.frustumCulled = false; precG.add(celEq);
   const poleNow = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.008, 8, 32), new THREE.MeshBasicMaterial({ color: PAL.coral, toneMapped: false })); precG.add(poleNow);
-  const starLabels = P.POLE_STARS.map((s) => { const d = G.eclipticDomeDir(s.lon, s.lat), lab = makeLabel(s.name, { h: 0.1, px: 48, depthTest: true }); lab.position.set(d[0] * 2.85, d[1] * 2.85, d[2] * 2.85); precG.add(lab); return lab; });
+  const starLabels = P.POLE_STARS.map((s) => { const d = G.eclipticDomeDir(s.lon, s.lat), lab = makeLabel(s.name, { h: 0.1 }); lab.position.set(d[0] * 2.85, d[1] * 2.85, d[2] * 2.85); precG.add(lab); return lab; });
   const pStarGeo = new THREE.BufferGeometry(); pStarGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P.POLE_STARS.flatMap((s) => G.eclipticDomeDir(s.lon, s.lat).map((x) => x * 2.95))), 3));
   precG.add(new THREE.Points(pStarGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.07, sizeAttenuation: true, toneMapped: false })));
-  const nearLabel = makeLabel("", { h: 0.1, px: 48, depthTest: true }); precG.add(nearLabel);
+  const nearLabel = makeLabel("", { h: 0.1 }); precG.add(nearLabel);
 
   let ghostSet = false, lastPathKey = "", lastPrecKey = "";
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), yAxis = new THREE.Vector3(0, 1, 0), zAxis = new THREE.Vector3(0, 0, 1), tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
@@ -271,7 +295,7 @@ export function buildScene(renderer, { seed = 7, mapUrl } = {}) {
     const ga = gauge.geometry.attributes.position, pv = V(o.pole), r = 0.072;
     for (let i = 0; i <= 32; i++) { tmp.copy(yAxis).lerp(pv, i / 32); if (tmp.lengthSq() < 1e-8) tmp.copy(yAxis); tmp.normalize().multiplyScalar(r); ga.setXYZ(i, tmp.x, tmp.y, tmp.z); }
     ga.needsUpdate = true;
-    L.tilt.userData.setText(G.tiltLabel(st.tilt)); L.tilt.visible = !["eclipses", "nodes", "sky"].includes(st.mode); L.tilt.position.copy(E).add(tmp2.set(0.0, 0.125, 0));
+    L.tilt.userData.setText(G.tiltLabel(st.tilt)); L.tilt.visible = !["eclipses", "nodes", "sky"].includes(st.mode); L.tilt.position.copy(E).addScaledVector(tmp2.set(E.x, 0, E.z).normalize(), 0.06).add(tmp2.set(0, 0.11, 0));
     // arm and pointer
     const lonR = Math.atan2(o.earth[0], o.earth[2]);
     pointer.rotation.y = lonR; pointer.position.x = Math.sin(lonR) * 0.22; pointer.position.z = Math.cos(lonR) * 0.22;
@@ -315,15 +339,15 @@ export function buildScene(renderer, { seed = 7, mapUrl } = {}) {
       setCone(lUmb, lc.origin, lc.dir, [[0, lc.r0], [lc.L, lc.umbraAtMoon], [L2, lc.umbraAtMoon - (lc.r0 - lc.umbraAtMoon) * 0.25]]);
       setCone(lPen, lc.origin, lc.dir, [[0, lc.r0], [lc.L, lc.penumbraAtMoon], [L2, lc.penumbraAtMoon + (lc.penumbraAtMoon - lc.r0) * 0.25]]);
     }
-    L.squeeze.visible = showS || showL;
+    L.squeeze.visible = showS || showL; L.squeeze.position.copy(E).add(tmp2.set(0, -0.13, 0)); // under the Moon tilt label, next to the cones
     const spot = showS ? G.shadowSpot(sc, o) : null, ul = spot ? G.umbraLabel(sc) : "";
     marker.visible = leader.visible = L.umbra.visible = !!ul;
     if (ul) {
       marker.position.copy(V(spot.point)).addScaledVector(V(spot.normal), 0.0012); q.setFromUnitVectors(zAxis, V(spot.normal)); marker.quaternion.copy(q);
       L.umbra.userData.setText(ul);
-      const lp = tmp.copy(V(spot.point)).addScaledVector(V(spot.normal), 0.035).add(tmp2.set(0, 0.03, 0));
+      const lp = tmp.copy(E).add(tmp2.set(0, 0.105 + L.umbra.scale.y / 2, 0));
       L.umbra.position.copy(lp);
-      const la = leader.geometry.attributes.position; la.setXYZ(0, marker.position.x, marker.position.y, marker.position.z); la.setXYZ(1, lp.x, lp.y - 0.012, lp.z); la.needsUpdate = true;
+      const la = leader.geometry.attributes.position; la.setXYZ(0, marker.position.x, marker.position.y, marker.position.z); la.setXYZ(1, lp.x, lp.y - L.umbra.scale.y / 2, lp.z); la.needsUpdate = true;
     }
     // beams and footprint (Seasons, Sunlight angle, Daylight)
     const beamMode = ["seasons", "sunlight", "daylight"].includes(st.mode);
@@ -336,11 +360,11 @@ export function buildScene(renderer, { seed = 7, mapUrl } = {}) {
         const row = P.readouts("sunlight", st, snap)[2];
         L.beam.userData.setText("1 m\u00b2 of sunlight covers " + (fp.capped && /more than/.test(row.text) ? "more than 28 m\u00b2" : row.text));
         const Z = V(o.zenith), A = V(fp.alongDir), C = V(fp.acrossDir), Ob = V(o.observer);
-        // strands: 5 x 5 square perpendicular to the sunlight, each ending where it meets the globe
+        // strands: 3 x 3 square perpendicular to the sunlight, each ending where it meets the globe
         const sdv = V(o.sunDir), u = tmp.copy(C), w = new THREE.Vector3().crossVectors(sdv, u).normalize();
         let k = 0;
-        for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) {
-          const a = (i - 2) / 4 * G.S.BEAM_W, b = (j - 2) / 4 * G.S.BEAM_W;
+        for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+          const a = (i - 1) / 2 * G.S.BEAM_W * 0.9, b = (j - 1) / 2 * G.S.BEAM_W * 0.9;
           const c0 = new THREE.Vector3().copy(Ob).addScaledVector(u, a).addScaledVector(w, b).addScaledVector(sdv, 0.2);
           const rel = c0.clone().sub(E), bb = rel.dot(sdv), cc = rel.lengthSq() - G.S.EARTH_R * G.S.EARTH_R, disc = bb * bb - cc;
           const hit = disc > 0 ? c0.clone().addScaledVector(sdv, -bb - Math.sqrt(disc)) : c0.clone().addScaledVector(sdv, -0.2);
@@ -348,7 +372,7 @@ export function buildScene(renderer, { seed = 7, mapUrl } = {}) {
           q.setFromUnitVectors(yAxis, sdv); beamS.set(1, G.S.BEAM_LEN, 1); beamM.compose(mid, q, beamS); beams.setMatrixAt(k++, beamM);
         }
         beams.instanceMatrix.needsUpdate = true;
-        m4.makeBasis(C.clone().multiplyScalar(fp.across), A.clone().multiplyScalar(fp.along), Z.clone().multiplyScalar(1)); m4.setPosition(Ob.clone().addScaledVector(Z, 0.0009)); foot.matrix.copy(m4);
+        m4.makeBasis(C.clone().multiplyScalar(fp.across), A.clone().multiplyScalar(fp.along), Z.clone().multiplyScalar(1)); m4.setPosition(Ob.clone().addScaledVector(Z, 0.0012)); foot.matrix.copy(m4);
       }
       L.beam.position.copy(V(o.observer)).addScaledVector(V(o.sunDir), 0.14).add(tmp2.set(0, -0.035, 0));
     }
@@ -385,18 +409,81 @@ export function buildScene(renderer, { seed = 7, mapUrl } = {}) {
       }
     }
     celEq.visible = precG.visible;
+    for (const sp of DECL) (sp.userData.base || (sp.userData.base = new THREE.Vector3())).copy(sp.position);
+  }
+  // ---------- label declutter (screen space, every frame, from the base positions) ----------
+  const DECL = [L.umbra, L.ring, L.squeeze, L.tilt, L.obs, L.beam, L.timeNote], FIXED = [L.scale];
+  const _vp = new THREE.Matrix4(), _cp = new THREE.Vector3(), _up = new THREE.Vector3(), _q = new THREE.Vector3(), _wp = new THREE.Vector3(), _corner = new THREE.Vector3();
+  let _tanX = 1, _tanY = 1;
+  function ndcRect(world, w, h, inv) {
+    _q.copy(world).applyMatrix4(inv); const dist = -_q.z; if (dist <= 0.02) return null;
+    _q.copy(world).applyMatrix4(_vp);
+    return { x: _q.x, y: _q.y, hw: w / 2 / (dist * _tanX), hh: h / 2 / (dist * _tanY), dist };
+  }
+  const overlap = (a, b, m) => Math.abs(a.x - b.x) < a.hw + b.hw + m && Math.abs(a.y - b.y) < a.hh + b.hh + m;
+  /** Lifts or lowers labels along the camera's up direction until no two overlap on screen, and keeps them off the given panels. */
+  function declutter(cam, panels = []) {
+    labelResidency();
+    cam.updateMatrixWorld(); const inv = cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
+    _vp.multiplyMatrices(cam.projectionMatrix, inv); _tanX = 1 / cam.projectionMatrix.elements[0]; _tanY = 1 / cam.projectionMatrix.elements[5];
+    _up.set(0, 1, 0).transformDirection(cam.matrixWorld); orr.updateMatrixWorld();
+    const placed = [], M = 0.012;
+    for (const p of panels) {
+      if (!p.visible) continue;
+      const g = p.geometry.parameters, xs = [], ys = []; let ok = true;
+      for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        _corner.set(sx * g.width / 2, sy * g.height / 2, 0); p.localToWorld(_corner);
+        _q.copy(_corner).applyMatrix4(inv); if (-_q.z <= 0.02) { ok = false; break; }
+        _q.copy(_corner).applyMatrix4(_vp); xs.push(_q.x); ys.push(_q.y);
+      }
+      if (ok) placed.push({ x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2, hw: (Math.max(...xs) - Math.min(...xs)) / 2, hh: (Math.max(...ys) - Math.min(...ys)) / 2, panel: true });
+    }
+    for (const sp of FIXED) if (sp.visible && !sp.userData.empty) { const r = ndcRect(sp.getWorldPosition(_wp), sp.scale.x, sp.scale.y, inv); if (r) placed.push(r); }
+    for (const sp of DECL) {
+      if (!sp.visible || sp.userData.empty || !sp.userData.base) continue;
+      _wp.copy(sp.userData.base); orr.localToWorld(_wp);
+      const r0 = ndcRect(_wp, sp.scale.x, sp.scale.y, inv); if (!r0) { sp.position.copy(sp.userData.base); continue; }
+      let off = 0;
+      for (let k = 0; k < 10; k++) {
+        const r = { ...r0, y: r0.y + off }, hit = placed.find((p) => overlap(r, p, M) && !(p.panel && p.hh > 0.6));
+        if (!hit) break;
+        const upBy = hit.y + hit.hh + M - (r.y - r.hh), downBy = r.y + r.hh + M - (hit.y - hit.hh);
+        off += upBy <= downBy ? upBy : -downBy;
+        if (Math.abs(off) > 0.6) break;
+      }
+      off = Math.max(-0.6, Math.min(0.6, off));
+      sp.position.copy(sp.userData.base).addScaledVector(_up, off * r0.dist * _tanY);
+      placed.push({ ...r0, y: r0.y + off });
+    }
+    if (leader.visible) { const la = leader.geometry.attributes.position; la.setXYZ(1, L.umbra.position.x, L.umbra.position.y - L.umbra.scale.y / 2, L.umbra.position.z); la.needsUpdate = true; }
   }
   function animate(time, playing) {
     const pulse = state.nodePulse ? 0.55 + 0.45 * Math.sin(time * Math.PI * 2 * 0.6) : 0.35;
     nodeMat.emissiveIntensity = pulse;
-    if (!state.slow) beams.material.opacity = 0.5 + 0.1 * Math.sin(time * 2.2);
+    if (!state.slow) beams.material.opacity = 0.28 + 0.04 * Math.sin(time * 2.2);
   }
   /** Fallback ladder for slow frames: fewer stars, coarser globe, no strand shimmer. */
   function setSlow(on) { state.slow = on; starGeo.setDrawRange(0, on ? 400 : starN); globe.geometry = on ? globeLo : globeHi; }
   const grabbables = { earth: globe, moon, tip: pinTip, ring: eqRing, observer: obsHead };
-  return { scene, app, orr, earthG, update, animate, setSlow, state, grabbables, sunLight, objects: { sun, globe, moon, ring, beams, foot, marker, sPen, sUmb, sAnt, lPen, lUmb, skyG, precG, dome, stars, ghost, pin, L, poleLabel } };
+  return { scene, app, orr, earthG, update, animate, setSlow, declutter, state, grabbables, sunLight, objects: { sun, globe, moon, ring, beams, foot, marker, sPen, sUmb, sAnt, lPen, lUmb, skyG, precG, dome, stars, ghost, pin, L, poleLabel } };
 }
 
+/** Tiny gradient cubemap for the brass reflections: indigo below, warm light above. Faces +x, -x, +y, -y, +z, -z. */
+function gradientCube(n) {
+  const lo = new THREE.Color(PAL.indigoMid), hi = new THREE.Color(0xfff0d0), col = new THREE.Color();
+  const face = (fy) => {
+    const cv = document.createElement("canvas"); cv.width = cv.height = n; const c = cv.getContext("2d"), img = c.createImageData(n, n);
+    for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) {
+      const a = (u + 0.5) / n * 2 - 1, b = (v + 0.5) / n * 2 - 1, y = fy(a, b) / Math.hypot(1, a, b);
+      col.copy(lo).lerp(hi, Math.max(0, y) * 0.7); const k = (v * n + u) * 4;
+      img.data[k] = col.r * 255; img.data[k + 1] = col.g * 255; img.data[k + 2] = col.b * 255; img.data[k + 3] = 255;
+    }
+    c.putImageData(img, 0, 0); return cv;
+  };
+  const side = (a, b) => -b, top = () => 1, bottom = () => -1;
+  const t = new THREE.CubeTexture([face(side), face(side), face(top), face(bottom), face(side), face(side)]);
+  t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t;
+}
 function circleLine(r, color, opacity = 1) {
   const pts = []; for (let i = 0; i <= 192; i++) { const a = i / 192 * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r)); }
   const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity, toneMapped: false }));
@@ -404,8 +491,10 @@ function circleLine(r, color, opacity = 1) {
 }
 function radialTex(inner, outer, stop = 0.25) {
   const cv = document.createElement("canvas"); cv.width = cv.height = 128; const c = cv.getContext("2d");
-  const g = c.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, inner); g.addColorStop(stop, inner); g.addColorStop(1, outer);
-  c.fillStyle = g; c.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+  // fades to fully transparent at radius 60 of 64, so no edge or corner of the square sprite ever shows
+  const g = c.createRadialGradient(64, 64, 0, 64, 64, 60); g.addColorStop(0, inner); g.addColorStop(stop, inner); g.addColorStop(stop + (1 - stop) * 0.45, outer.replace(/,\s*0\)$/, ",0.18)")); g.addColorStop(1, outer);
+  c.clearRect(0, 0, 128, 128); c.fillStyle = g; c.beginPath(); c.arc(64, 64, 60, 0, Math.PI * 2); c.fill();
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 /** Flat ring on the table with polar UVs (u = ecliptic longitude / 360, v = radius), so a thin strip texture can carry the engraving. */
 function polarRing(r0, r1, seg) {
@@ -430,6 +519,15 @@ function rimTexture() {
   for (let d = 0; d < 365; d += 5) { const lx = x(P.sunAt(d + 0.5).lon + 180), big = P.dateParts(d).label.endsWith(" 1"); c.fillRect(lx - 1, y(0.45), 2, (big ? 1 : 0.55) * (y(0.5) - y(0.45))); }
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   c.font = "700 34px system-ui, sans-serif"; c.fillStyle = "#e3c77a"; c.textAlign = "center"; c.textBaseline = "middle";
-  MONTHS.forEach((m, i) => { const lx = x(P.sunAt(P.dayOfYear(i, 15)).lon + 180); c.save(); c.translate(lx, (y(0.52) + H) / 2); c.scale(1, -1); c.fillText(m, 0, 0); c.restore(); });
+  // Month names stand upright for someone at the front of the table (and in the top view): each glyph's right maps to world +x
+  // and its down to world +z, whatever the month's place on the ring. Strip axes: canvas x runs along increasing longitude
+  // (scene tangent [cos lon, -sin lon]); canvas y runs inward (scene -[sin lon, cos lon]).
+  c.font = "700 28px system-ui, sans-serif";
+  const yc = (y(0.52) + H) / 2, rMid = 0.63 - yc / H * 0.19, kx = W / (2 * Math.PI * rMid) / (H / 0.19);
+  MONTHS.forEach((m, i) => {
+    const lon = P.norm360(P.sunAt(P.dayOfYear(i, 15)).lon + 180), L0 = lon * Math.PI / 180, cs = Math.cos(L0), sn = Math.sin(L0);
+    c.setTransform(cs * kx, -sn, -sn * kx, -cs, x(lon), yc); c.fillText(m, 0, 0);
+  });
+  c.setTransform(1, 0, 0, 1, 0, 0);
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }

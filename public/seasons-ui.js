@@ -3,7 +3,7 @@
 import { forwardStudyQuery } from "./board-return.js?v=20261022a";
 import * as P from "./seasons-physics.js";
 import { loadArt, readTokens, drawStage, drawDiagram } from "./seasons-render.js";
-import * as C from "./seasons/vr/sv-core.js?v=20261212b";
+import * as C from "./seasons/vr/sv-core.js?v=20261212c";
 
 const $ = (id) => document.getElementById(id);
 const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -149,12 +149,17 @@ const vrApi = {
   say(text) { if (!vrMsg) return; vrMsg.textContent = text || ""; vrMsg.hidden = !text; }
 };
 let vrMod = null;
+/** On a headset browser, fetch and parse three.js and the sv-* modules early (modulepreload does not run them), so Enter VR opens fast. */
+function prefetchVR() {
+  const V = "?v=20261212c", files = ["vendor/three/three.module.min.js", "vendor/three/OrbitControls.js"].concat(["sv-vr", "sv-geom", "sv-panel-layout", "sv-panel", "sv-scene"].map((f) => "seasons/vr/" + f + ".js" + V));
+  for (const href of files) { const l = document.createElement("link"); l.rel = "modulepreload"; l.href = href; document.head.appendChild(l); }
+}
 async function openVR(sim) {
   let session = null;
   try {
     // the session request is the first await, while the click still counts as a user gesture
     if (!sim) session = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "hand-tracking"] });
-    vrMod ||= await import("./seasons/vr/sv-vr.js?v=20261212b");
+    vrMod ||= await import("./seasons/vr/sv-vr.js?v=20261212c");
     await vrMod.start(vrApi, { sim, session });
   } catch (err) {
     if (session) session.end().catch(() => {});
@@ -165,7 +170,7 @@ async function openVR(sim) {
 }
 if (vrBtn) {
   if (xrSim) vrBtn.hidden = false;
-  else if (navigator.xr && navigator.xr.isSessionSupported) navigator.xr.isSessionSupported("immersive-vr").then((ok) => { vrBtn.hidden = !ok; }).catch(() => {});
+  else if (navigator.xr && navigator.xr.isSessionSupported) navigator.xr.isSessionSupported("immersive-vr").then((ok) => { vrBtn.hidden = !ok; if (ok) prefetchVR(); }).catch(() => {});
   vrBtn.addEventListener("click", () => openVR(xrSim));
 }
 if (xrSim) openVR(true);

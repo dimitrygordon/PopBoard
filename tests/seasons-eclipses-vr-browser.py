@@ -59,6 +59,16 @@ async def main():
         stats = await pg.evaluate("window.__seasonsVR.sceneStats()")
         check(stats["drawCalls"] <= 70 and stats["triangles"] <= 60000, "budget: " + json.dumps(stats))
         await ctx.close()
+        # real GPU texture memory (RGBA8 plus mip chains, the HalfFloat env target, only resident label textures) stays under 12 MiB
+        worst = 0
+        for q in ["mode=seasons", "mode=sunlight", "mode=daylight", "mode=eclipses", "mode=eclipses&date=47&hour=12", "mode=eclipses&date=61&hour=11", "mode=nodes", "mode=precession", "mode=sky", "mode=sandbox"]:
+            ctx, pg = await page(b, "?xrsim=1&" + q, errs)
+            await pg.wait_for_timeout(600)
+            mib = (await pg.evaluate("window.__seasonsVR.sceneStats()"))["textureMiB"]
+            worst = max(worst, mib)
+            check(mib < 12, "texture memory %s: %.2f MiB" % (q, mib))
+            await ctx.close()
+        print("     worst texture memory %.2f MiB" % worst)
         ctx, pg = await page(b, "?xrsim=1&mode=seasons&vrforceMs=20", errs)
         await pg.wait_for_function("window.__seasonsVR.sceneStats().slow === true", timeout=90000)  # SwiftShader runs about 5 fps; the ladder needs 61 slow frames
         check((await pg.evaluate("window.__seasonsVR.sceneStats()"))["slow"], "slow frames trigger the fallback ladder")

@@ -117,6 +117,17 @@ test("Tesla 2: lunar cones use true kilometer widths at Earth and at the Moon", 
     assert.equal(c.type, P.ECLIPSES_2026.find((e) => e.id === id).expect);
   }
 });
+test("Tesla round 2: the lunar shadow axis passes the Moon on the true side (Moon offset from the cone axis has the true sign)", () => {
+  for (const id of ["mar3", "aug28"]) {
+    const t = atEclipse(id), c = G.lunarCones(t.snap, t.o);
+    const axis = t.o.lightDir, km = c.km.moonRel, trueLat = G.sub(km, G.mul(axis, G.dot(km, axis)));
+    const rel = G.sub(t.o.moon, c.origin), along = G.dot(rel, c.dir), drawnOff = G.sub(rel, G.mul(c.dir, along));
+    const cos = G.dot(G.unit(drawnOff), G.unit(trueLat));
+    assert.ok(cos > 0.98, id + " Moon on the true side of the shadow axis, cos " + cos);
+    near(G.len(drawnOff), G.len(trueLat) * G.KM, G.len(trueLat) * G.KM * 0.05 + 1e-6, id + " offset is the true impact distance");
+    assert.ok(G.len(trueLat) < t.snap.ecl.lunar.umbraRadiusAtMoonKm + P.REAL.moonRadius, id + " Moon touches the umbra");
+  }
+});
 test("Tesla 4: enlarged marker labels say umbra for total and antumbra for annular", () => {
   const t = atEclipse("aug12"), a = atEclipse("feb17");
   assert.equal(G.umbraLabel(G.solarCones(t.snap, t.o)), "Umbra about 105 km wide (drawn enlarged).");
@@ -177,12 +188,12 @@ test("E1 detents and wrap; T3 detents; H4 clamp; L5 latitude", () => {
 });
 
 // ---------- console and board ----------
-const views = () => { const out = []; for (const m of P.MODES) for (const page of ["modes", "sliders", "presets", "graph"]) for (let sp = 0; sp < 2; sp++) out.push([m, { page, sliderPage: sp }]); return out; };
+const views = () => { const out = []; for (const m of P.MODES) for (const page of ["modes", "sliders", "presets", "graph"]) for (let sp = 0; sp < 2; sp++) out.push([m, { page, sliderPage: sp, presetPage: sp }]); return out; };
 test("console: every slider and chip of every mode is reachable; targets at least 112 px", () => {
   for (const m of P.MODES) {
     const st = base({ mode: m }), keys = new Set(), chips = new Set();
     for (let sp = 0; sp < 3; sp++) for (const it of L.consoleLayout(st, { page: "sliders", sliderPage: sp }).items) if (it.kind === "slider") keys.add(it.key);
-    for (const it of L.consoleLayout(st, { page: "presets" }).items) if (it.chip) chips.add(it.chip.label);
+    for (let pp = 0; pp < 3; pp++) for (const it of L.consoleLayout(st, { page: "presets", presetPage: pp }).items) if (it.chip) chips.add(it.chip.label);
     assert.deepEqual([...keys].sort(), [...C.CONTROLS[m]].sort(), m + " sliders");
     for (const c of C.chips(m, st)) assert.ok(chips.has(c.label), m + " chip " + c.label);
   }
@@ -207,6 +218,39 @@ test("console: items stay inside the canvas, never overlap, and labels fit at 56
   }
   assert.ok(L.MIN_TEXT >= 56 && L.MIN_HIT >= 112);
 });
+// pessimistic metrics: every glyph as wide as a bold capital (0.66 em), so a real system font only does better
+const wide = (t, px) => [...String(t)].length * 0.66 * px;
+test("console presets: desktop chip order kept, rows clean, and the last row ends above the footer", () => {
+  for (const m of P.MODES) for (const measure of [L.approxMeasure, wide]) {
+    const st = base({ mode: m }), list = C.chips(m, st), seen = [];
+    for (let pp = 0; pp < 4; pp++) {
+      const lay = L.consoleLayout(st, { page: "presets", presetPage: pp }, { measure }), chips = lay.items.filter((i) => i.chip);
+      const foot = Math.min(...lay.items.filter((i) => ["play", "eye", "tdown", "tup", "tlabel"].includes(i.id)).map((i) => i.rect.y));
+      for (const it of lay.items) if (it.kind !== "title" && it.id !== "grip" && it.rect.y < foot) assert.ok(it.rect.y + it.rect.h <= foot - 20, m + " " + it.id + " clears the footer");
+      assert.equal(foot, L.FOOT_Y); assert.ok(L.FOOT_Y >= 1016);
+      // reading order (top to bottom, left to right) is the desktop order
+      chips.sort((a, b) => a.rect.y - b.rect.y || a.rect.x - b.rect.x).forEach((c) => { if (!seen.includes(c.chip.label)) seen.push(c.chip.label); });
+      // a row is either one full-width chip or two half chips whose labels fit at 56 px
+      for (const c of chips) {
+        const mates = chips.filter((d) => d.rect.y === c.rect.y);
+        if (mates.length === 1) assert.equal(c.rect.w, L.CON_W - 2 * L.PAD, m + " lone chip spans the row");
+        else { assert.equal(mates.length, 2); assert.ok(measure(c.label, 56) <= c.rect.w - 24, m + " half chip fits: " + c.label); }
+      }
+    }
+    assert.deepEqual(seen, list.map((c) => c.label).concat(m === "nodes" ? ["Tilt drawn 3x"] : []), m + " order (VR-only exaggeration chip last)");
+  }
+  const ecl = L.consoleLayout(base({ mode: "eclipses" }), { page: "presets" }).items.filter((i) => i.chip).map((i) => i.chip.label);
+  assert.deepEqual(ecl, ["Feb 17 annular solar", "Mar 3 total lunar", "Aug 12 total solar", "Aug 28 partial lunar", "Next new Moon", "Next full Moon"], "Eclipses fit one page, in order");
+});
+test("console graph: the card sits inside the brass border with PAD on every side and ends above the footer", () => {
+  for (const m of P.MODES) {
+    const d = L.consoleLayout(base({ mode: m }), { page: "graph" }).items.find((i) => i.id === "diagram").rect;
+    assert.ok(d.x >= L.PAD && d.x + d.w <= L.CON_W - L.PAD && d.y + d.h <= L.FOOT_Y - 20, m + " " + JSON.stringify(d));
+    assert.equal(d.w, L.DIAG_W); assert.equal(d.h, L.DIAG_H);
+  }
+  const panel = readFileSync(new URL("../public/seasons/vr/sv-panel.js", import.meta.url), "utf8");
+  assert.ok(!panel.includes("#151923") && !panel.includes("#1c2130"), "no charcoal card background");
+});
 test("console: consoleHit finds the item under a pixel and ignores labels", () => {
   const lay = L.consoleLayout(base({ mode: "seasons" }), { page: "sliders", sliderPage: 0 });
   for (const it of lay.items) {
@@ -229,9 +273,38 @@ test("board: pages carry every readout row and the caption; rows fit the board",
     const rows = pages.filter((p) => p.kind === "rows").flatMap((p) => p.rows), want = P.readouts(m, st, snap);
     assert.equal(rows.length, want.length, m);
     rows.forEach((r, i) => { assert.equal(r.label.join(" "), want[i].label); assert.equal(r.value.join(" "), want[i].text); });
-    for (const p of pages) if (p.kind === "rows") assert.ok(p.rows.reduce((h, r) => h + L.rowHeight(r), 0) <= L.BOARD_H - 260, m);
+    for (const p of pages) if (p.kind === "rows") assert.ok(p.rows.length === 1 || p.rows.reduce((h, r) => h + L.rowHeight(r), 0) <= L.BOARD_ROWS_H, m);
+    for (const p of pages) if (p.kind === "notes") assert.ok(L.BOARD_TAKE_Y + p.lines.length * 66 <= L.BOARD_H - 16, m + " notes fit");
     assert.equal(pages.filter((p) => p.kind === "notes").flatMap((p) => p.lines).join(" "), P.CAPTIONS[m].split(/\s+/).join(" "));
     for (const t of Object.values(L.TAKEAWAY)) { assert.ok(t.split(" ").length <= 7, t); assert.ok(L.approxMeasure(t, 56) <= L.BOARD_W - 2 * L.PAD, t); }
+  }
+});
+
+test("texture budget: board 768 x 576, panels without mipmaps, small environment cubemap", () => {
+  assert.equal(L.BOARD_W, 768); assert.equal(L.BOARD_H, 576);
+  const vr = pub("seasons/vr/sv-vr.js"), scene = pub("seasons/vr/sv-scene.js");
+  assert.match(vr, /conTex\.generateMipmaps = false; conTex\.minFilter = THREE\.LinearFilter/);
+  assert.match(vr, /brdTex\.generateMipmaps = false; brdTex\.minFilter = THREE\.LinearFilter/);
+  assert.match(scene, /pm\.fromCubemap\(envCube\)/); assert.match(scene, /gradientCube\(32\)/); assert.ok(!/fromScene/.test(scene));
+  // console + board RGBA8, no mips, plus the 32 px PMREM target (HalfFloat, 336 x 128) stay well under 12 MiB before labels and maps
+  const fixed = (L.CON_W * L.CON_H + L.BOARD_W * L.BOARD_H) * 4 + 336 * 128 * 8;
+  assert.ok(fixed / 1048576 < 6.6, "fixed panel and env bytes " + (fixed / 1048576).toFixed(2));
+});
+test("scene text: labels at 56 px or more, opaque, depth tested; balanced wrap leaves no orphan word; Tesla note while cones show", async () => {
+  const scene = pub("seasons/vr/sv-scene.js");
+  for (const m of scene.matchAll(/px: (\d+)/g)) assert.ok(Number(m[1]) >= 56, "label px " + m[1]);
+  assert.match(scene, /px = Math\.max\(56, px\)/); assert.ok(!/depthTest: false/.test(scene), "no label paints through panels");
+  assert.match(scene, /bg = "#0a0f2a"/); assert.ok(!/c\.scale\(1, -1\)/.test(scene), "month names not flipped");
+  const { balancedLines, SQUEEZE_NOTE } = await import("../public/seasons/vr/sv-scene.js");
+  assert.equal(SQUEEZE_NOTE, "Distances squeezed, so the shadow looks tilted. In real life it points along the sunlight.");
+  const w = (t) => L.approxMeasure(t, 56);
+  for (const text of ["Umbra about 105 km wide (drawn enlarged).", G.umbraLabel({ type: "annular", antumbra: true, umbraKm: 149 }), "1 m\u00b2 of sunlight covers 1.06 m\u00b2 of ground", G.POLE_LABEL]) {
+    for (const maxW of [700, 900, 1100]) {
+      const lines = balancedLines(text.split(" "), maxW, w);
+      assert.equal(lines.join(" "), text);
+      if (lines.length > 1) assert.ok(lines[lines.length - 1].split(" ").length >= 2, "orphan: " + JSON.stringify(lines));
+      for (const ln of lines) assert.ok(w(ln) <= maxW || !ln.includes(" "), ln);
+    }
   }
 });
 
