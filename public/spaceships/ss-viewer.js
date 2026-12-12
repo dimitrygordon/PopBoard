@@ -35,6 +35,10 @@ let presented = 0;
 // Load three.js only when this browser can open a headset, so the page viewer stays on one copy.
 let vrReady = null;
 let vrApi = null;
+let vrGlb = "";
+// Class Session (multiplayer): loads only with ?board=, ?teacher=, ?mp= or ?mplocal=1. mpYaw carries the model's turn while
+// no headset view is open, so a 2D teacher still hands a VR student the last turn the class saw.
+let mpLab = null, mpYaw = 0, mpLocked = false, xrPreview = null;
 function loadVr() {
   if (!vrReady) vrReady = import("./ss-vr.js");
   return vrReady;
@@ -121,11 +125,53 @@ onTimeScale((n) => {
   if (current) paintSpeed(current);
 });
 
+/** The open headset view: the live session, or the ?xrsim=1 preview. */
+function vrView() {
+  if (xrPreview) return xrPreview;
+  const v = vrApi && vrApi.liveViewer && vrApi.liveViewer();
+  return v && v.presenting ? v : null;
+}
+/** Another craft from the Class Session: the page repaints, an open headset view loads it, then takes the class's turn. */
+async function mpShowCraft(next, yaw) {
+  current = next;
+  rememberUrl(next);
+  paintCraft(next);
+  const viewer = $("viewer");
+  viewer.alt = "3D model of " + next.name;
+  viewer.setAttribute("poster", assetUrl(next.still) || assetUrl(fleet.placeholderStill));
+  const v = vrView();
+  const loads = [presentModel(next).then((g) => { if (current === next) vrGlb = g; })];
+  if (v) loads.push(v.showCraft(next));
+  await Promise.all(loads);
+  if (v && current === next) v.setYaw(yaw);
+}
+function startMp() {
+  if (!["board", "teacher", "mp", "mplocal"].some((k) => params.has(k))) return;
+  import("./ss-mp.js?v=20261212a").then(async ({ startSsMp }) => {
+    mpLab = await startSsMp({
+      state: () => { const v = vrView(); if (v) mpYaw = v.getYaw(); return { craft: (current || craft).id, ts: getTimeScale(), yaw: mpYaw }; },
+      craftIds: () => fleet.craft.map((c) => c.id),
+      apply(n, cur) {
+        if (n.ts !== cur.ts) setTimeScale(n.ts);
+        mpYaw = n.yaw;
+        if (n.craft !== cur.craft) { const next = findCraft(fleet, n.craft); if (next) { mpShowCraft(next, n.yaw).catch(() => {}); return; } }
+        const v = vrView(); if (v) v.setYaw(n.yaw);
+      },
+      setLockedUI(on) { mpLocked = !!on; const v = vrView() || (vrApi && vrApi.liveViewer && vrApi.liveViewer()); if (v) v.setMpLocked(mpLocked); },
+      anchor: () => null, environment: () => [],
+      sceneStats: () => { const v = vrView(); return v ? v.sceneStats() : null; },
+      applyPassthrough: () => { const v = vrView(); if (v && v.mpXr) v.mpXr.applyPolicy(); }
+    });
+    if (mpLab && xrPreview) xrPreview.useMp(mpLab);
+  }).catch((e) => console.warn("Spaceships: Class Session unavailable", e));
+}
+
 if (!craft) {
   $("missing").hidden = false;
   $("hudTitle").textContent = "Spaceships";
   document.title = "Spaceship not found // PopBoard";
 } else {
+  startMp();
   await showCraft(fleet, craft);
 }
 
@@ -298,6 +344,8 @@ async function startXrsim(fleet, craft, glbUrl) {
       timeScale: getTimeScale(),
       advance: Number.isFinite(advance) ? advance : 4,
     });
+    xrPreview = preview;
+    if (mpLab) preview.useMp(mpLab);
     let last = performance.now();
     const loop = (now) => {
       const dt = Math.min(0.05, (now - last) / 1000);
@@ -305,6 +353,7 @@ async function startXrsim(fleet, craft, glbUrl) {
       size();
       if (typeof preview.tick === "function") preview.tick(dt);
       preview.placePreview();
+      preview.mpFrame(dt);
       preview.renderStereo();
       requestAnimationFrame(loop);
     };
@@ -320,7 +369,7 @@ async function startXrsim(fleet, craft, glbUrl) {
 function wireDock(fleet, firstGlb) {
   if (wired) return;
   wired = true;
-  let vrGlb = firstGlb || "";
+  vrGlb = firstGlb || "";
   const dock = $("dock");
   const sizeDock = () => {
     document.body.style.setProperty("--ss-dock", dock.offsetHeight + "px");
@@ -375,6 +424,8 @@ function wireDock(fleet, firstGlb) {
           fleet,
           craft: current,
           glbUrl: vrGlb,
+          mp: mpLab,
+          mpLocked,
           onCraft: async (next) => {
             current = next;
             rememberUrl(next);

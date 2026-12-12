@@ -6,7 +6,7 @@ import * as THREE from "../vendor/three/three.module.min.js";
 import { GLTFLoader } from "../vendor/three/GLTFLoader.js";
 import { MeshoptDecoder } from "../vendor/three/meshopt_decoder.mjs";
 import { XRInput } from "../night-sky/ns-input.js";
-import { assetUrl, assetExists, neighborCraft } from "./ss-data.js";
+import { assetUrl, assetExists, neighborCraft, reducedMotion } from "./ss-data.js";
 import {
   CLOSE_MIN_M,
   VR_HINT,
@@ -114,7 +114,7 @@ function createViewer(canvas) {
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: true,
-    alpha: false,
+    alpha: true, // a Class Session can switch passthrough on instantly (clear alpha 0); solo and passthrough OFF clear at alpha 1
     powerPreference: "high-performance",
     logarithmicDepthBuffer: true,
   });
@@ -173,6 +173,8 @@ function createViewer(canvas) {
   floor.position.y = 0;
   floor.visible = false;
   scene.add(floor);
+  // Class Session state (inert without a session): the lab handle, its XR layer, the passthrough floor switch, Demo Lock
+  let mp = null, mpXr = null, mpLoading = false, xrMode = null, arGuard = null, mpLocked = false, floorHidden = false;
 
   const panelCanvas = document.createElement("canvas");
   panelCanvas.width = PANEL_W;
@@ -350,7 +352,7 @@ function createViewer(canvas) {
   function applyObjectPosition() {
     anchor.position.set(pose.side, pose.centerY - eyeY, -distNow);
     const showFloor = real && kind === "ground";
-    floor.visible = showFloor;
+    floor.visible = showFloor && !floorHidden; // floorHidden: Class Passthrough shows the real room instead
     if (showFloor) {
       const radius = Math.max(40, distGoal * 3, span);
       floor.scale.setScalar(radius);
@@ -588,6 +590,7 @@ function createViewer(canvas) {
   }
 
   function press(id) {
+    if (mpLocked && (String(id).startsWith("speed-") || id === "next" || id === "prev" || id === "reset")) { dirty = true; return; } // Class Session: the teacher drives
     if (id && String(id).startsWith("speed-")) {
       const n = Number(String(id).slice(6));
       if (Number.isFinite(n) && n > 0) setTimeScale(n);
@@ -653,7 +656,7 @@ function createViewer(canvas) {
       grabQ[i].copy(q);
       _dq.set(turn.x, turn.y, turn.z, turn.w);
       const ang = 2 * Math.acos(Math.min(1, Math.abs(_dq.w)));
-      if (ang < 0.004) return;
+      if (ang < 0.004 || mpLocked) return;
       pivot.quaternion.premultiply(_dq);
     });
   }
@@ -684,7 +687,7 @@ function createViewer(canvas) {
     }
     const stick = readStick();
     const d = stickDelta(stick.x, stick.y, dt);
-    if (d.yaw) {
+    if (d.yaw && !mpLocked) {
       _q.setFromAxisAngle(_up, d.yaw);
       pivot.quaternion.premultiply(_q);
     }
@@ -698,6 +701,7 @@ function createViewer(canvas) {
     if (distNow !== before) applyObjectPosition();
     tick(dt);
     if (dirty) drawPanel();
+    mpFrame(dt, renderer.xr.getCamera());
     renderer.render(scene, camera);
   }
 
@@ -732,6 +736,7 @@ function createViewer(canvas) {
     input = new XRInput(THREE, renderer, scene, {
       onHover(i) {
         const ray = freshRay(i);
+        if (mpXr && ray && mpXr.hoverAt(ray, _raycaster)) { showAim(i, null, null); pointingAtPanel = true; return; } // on the Class Session strip
         const hit = hitAt(ray);
         showAim(i, ray, hit);
         if (hit.panel) pointingAtPanel = true;
@@ -743,6 +748,7 @@ function createViewer(canvas) {
       },
       onSelectStart(i) {
         const ray = freshRay(i);
+        if (mpXr && ray && mpXr.select(ray, _raycaster)) return; // Class Session strip first: it sits beside the panel
         const hit = hitAt(ray);
         showAim(i, ray, hit);
         pointingAtPanel = !!hit.panel;
@@ -767,10 +773,12 @@ function createViewer(canvas) {
   }
 
   async function run() {
-    // First await must be requestSession so the click's user activation is still valid.
-    const next = await navigator.xr.requestSession("immersive-vr", {
-      optionalFeatures: ["local-floor", "bounded-floor", "hand-tracking"],
-    });
+    // First await must be requestSession so the click's user activation is still valid (mp.requestSession awaits it first too).
+    // Class Session: immersive-ar (passthrough) only inside a live session, one immersive-vr retry; solo stays immersive-vr.
+    const xrOpts = { optionalFeatures: ["local-floor", "bounded-floor", "hand-tracking"] };
+    const got = mp ? await mp.requestSession(xrOpts) : { session: await navigator.xr.requestSession("immersive-vr", xrOpts), mode: "immersive-vr" };
+    const next = got.session;
+    xrMode = got.mode;
     session = next;
     let endResolve;
     const ended = new Promise((resolve) => { endResolve = resolve; });
@@ -780,6 +788,8 @@ function createViewer(canvas) {
       placed = false;
       placeFrames = 0;
       session = null;
+      xrMode = null;
+      if (mpXr && mpXr.passthrough.on) mpXr.passthrough.setPassthrough(false);
       endResolve();
     });
     try {
@@ -790,6 +800,7 @@ function createViewer(canvas) {
     }
     canvas.classList.add("is-on");
     bindInput();
+    ensureMp();
     placed = false;
     placeFrames = 0;
     last = 0;
@@ -816,6 +827,8 @@ function createViewer(canvas) {
     if (running) return running;
     fleet = opts.fleet;
     onCraft = opts.onCraft || null;
+    if (opts.mp) mp = opts.mp;
+    if (opts.mpLocked != null) mpLocked = !!opts.mpLocked;
     craft = opts.craft;
     glbUrl = opts.glbUrl || "";
     real = true;
@@ -823,16 +836,75 @@ function createViewer(canvas) {
     return running;
   }
 
+  // ---------- Class Session hooks (inert without a session) ----------
+  const _mpE = new THREE.Euler(), _mpQ = new THREE.Quaternion();
+  const restYaw = () => (real && kind === "ground" ? 0 : REST_YAW);
+  const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  /** The model's turn about the vertical, radians from its rest pose. */
+  function getYaw() { _mpE.setFromQuaternion(pivot.quaternion, "YXZ"); return wrapA(_mpE.y - restYaw()); }
+  function setYaw(y) { if (Math.abs(wrapA(getYaw() - y)) < 0.006) return; pivot.quaternion.setFromAxisAngle(_up, restYaw() + y); dirty = true; }
+  /** Shows another craft (a Class Session sync): loads it here only, the page repaints itself. */
+  async function showCraft(next) {
+    if (!next || (craft && craft.id === next.id) || !fleet) return;
+    loading = true; dirty = true;
+    try { await mount(next, await resolveGlb(fleet, next, "")); } catch { /* the panel still works */ }
+    loading = false; dirty = true; drawPanel();
+  }
+  const floorSwitch = { get visible() { return !floorHidden; }, set visible(v) { floorHidden = !v; applyObjectPosition(); } };
+  // the seat: the stage sits on the eyes, local -Z ahead
+  function mpAnchor() { _mpE.setFromQuaternion(stage.quaternion, "YXZ"); return { x: stage.position.x, y: stage.position.y, z: stage.position.z, yaw: _mpE.y }; }
+  async function ensureMp() {
+    if (!mp || mpXr || mpLoading || !mp.boot.rt) return;
+    mpLoading = true;
+    try {
+      mpXr = await mp.attachXr(THREE, {
+        renderer, scene, camera, anchor: mpAnchor, environment: () => [floorSwitch], peerRing: mp.adapter.peerRing, backdropColor: "#000000",
+        // the strip rides just above the panel's left end, square to the seat
+        hudFollow: () => { stage.updateMatrixWorld(true); _mpE.setFromQuaternion(stage.getWorldQuaternion(_mpQ), "YXZ"); const p = new THREE.Vector3(panelMesh.position.x - PANEL_M_W / 2 + 0.2, panelMesh.position.y + PANEL_M_H / 2 + 0.11, panelMesh.position.z).applyMatrix4(stage.matrixWorld); return { pos: p.toArray(), yaw: _mpE.y, pitch: 0 }; },
+        isAr: () => xrMode === "immersive-ar", reducedMotion: () => reducedMotion(),
+        hands: () => (input ? input.ctrl.map((st) => (st.source && st.c ? st.c.getWorldPosition(new THREE.Vector3()) : null)) : [null, null])
+      });
+    } catch (e) { console.warn("Spaceships: Class Session layer unavailable", e); }
+    mpLoading = false;
+  }
+  function mpFrame(dt, cam) {
+    if (mp && !mpXr && !mpLoading && mp.boot.rt) ensureMp(); // the join can land after useMp: attach once the runtime exists
+    if (!arGuard && xrMode === "immersive-ar" && mp) arGuard = mp.arGuard(THREE, scene);
+    if (arGuard) arGuard(xrMode === "immersive-ar" && !mpXr); // AR without the presence layer: an opaque room, never a bare camera feed
+    if (mpXr) mpXr.frame(dt, cam);
+  }
+  /** Draw calls and texture memory as the GPU holds them (w x h x 4, a third more with a mip chain), Class Session layer apart. */
+  function sceneStats() {
+    if (mpXr) mpXr.frame(1 / 72, camera);
+    renderer.render(scene, camera);
+    const info = renderer.info, seen = new Set(), mpG = scene.getObjectByName("vr-mp"); let bytes = 0;
+    scene.traverse((o) => { if (mpG && (o === mpG || o.parent === mpG)) return; for (const m of [].concat(o.material || [])) for (const t of [m.map, m.emissiveMap, m.normalMap, m.roughnessMap, m.metalnessMap]) if (t && t.image && !seen.has(t)) { seen.add(t); const mip = t.generateMipmaps && t.minFilter !== THREE.LinearFilter && t.minFilter !== THREE.NearestFilter; bytes += (t.image.width || 0) * (t.image.height || 0) * 4 * (mip ? 4 / 3 : 1); } });
+    const mpS = mpXr ? mpXr.stats() : null;
+    return { drawCalls: info.render.calls, triangles: info.render.triangles, textureMB: +(bytes / 1048576).toFixed(2), mp: mpS, totalTextureMiB: +((bytes + (mpS ? mpS.vramBytes : 0)) / 1048576).toFixed(2) };
+  }
+
   return {
     start, mount, setReal, placePreview, drawPanel, renderStereo, lookAtPoint,
     tick, advanceSpin,
-    camera, renderer,
+    camera, renderer, scene,
+    getYaw, setYaw, showCraft, sceneStats,
+    setFleet(f) { fleet = f; },
+    /** Class Session: the lab handle (startLabMp), attached once; frame(dt) for the screen preview. */
+    useMp(lab) { mp = lab; return ensureMp(); },
+    mpFrame(dt) { mpFrame(dt, camera); },
+    setMpLocked(on) { mpLocked = !!on; dirty = true; },
+    get mpXr() { return mpXr; },
+    get presenting() { return !!session; },
+    get craftId() { return craft ? craft.id : null; },
     get pose() { return pose; },
     get real() { return real; },
   };
 }
 
 let live = null;
+
+/** The headset viewer once VR has started on this page (null before). */
+export function liveViewer() { return live; }
 
 export async function startSpaceshipVR(opts) {
   const canvas = ensureCanvas();
@@ -844,6 +916,7 @@ export async function startSpaceshipVR(opts) {
 // Opens at real size unless classroom is requested.
 export async function renderSpaceshipPreview(canvas, opts) {
   const viewer = createViewer(canvas);
+  viewer.setFleet(opts.fleet);
   try { await document.fonts.load("600 48px Jost"); } catch { /* system font */ }
   const url = await resolveGlb(opts.fleet, opts.craft, opts.glbUrl);
   await viewer.mount(opts.craft, url);

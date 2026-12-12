@@ -32,10 +32,11 @@ export function createFlow(S, tracks, opts = {}) {
    * 15 and 40 Suns still play F4 (the massive-star difference: still wrapped in its cloud) as a 20 s fast version. */
   api.canSkip = () => st.runs.length > 0;
   api.hubReady = () => !!st.mass && (!st.predict || (st.answers["H-End"] != null && st.pins.length === 3));
-  api.start = () => {
-    if (!api.hubReady()) return false;   // skipping never jumps past the HUB prediction
+  /** force (Class Session only): { skip } starts the run the teacher started, past the hub prediction; answers are kept. */
+  api.start = (force) => {
+    if (!force && !api.hubReady()) return false;   // skipping never jumps past the HUB prediction
     let list = stagesFor(S, st.mass); const massive = st.mass === "15" || st.mass === "40";
-    st.skipped = api.canSkip() && st.skipFormation;
+    st.skipped = force ? !!force.skip : api.canSkip() && st.skipFormation;
     if (st.skipped) list = list.filter((x) => !/^F/.test(x.id) || (x.id === "F4" && massive)).map((x) => (x.id === "F4" ? { ...x, dur: 20, act: [{ code: "O" }], fast: true } : x));
     st.stages = list; st.ranges = []; let prev = null;
     for (const x of list) { const r = stageRange(tracks[st.mass], x, prev); st.ranges.push(r); if (r) prev = r; }
@@ -89,6 +90,13 @@ export function createFlow(S, tracks, opts = {}) {
     return { skipped: from.age != null && to.age != null && i !== flowSi(from) ? to.age - from.age : 0 };
   };
   const flowSi = (v) => st.stages.indexOf(v.stage);
+  /** Class Session state boundary: stage si at fraction t (a teacher's anchor). A stage whose prediction waits stays at its start. */
+  api.jump = (si, t) => {
+    if (st.screen !== "stage") return false; const keep = st.playing;
+    if (si !== st.si) api.enter(si); st.playing = keep;
+    if (st.phase === "predict") { st.t = 0; return true; }
+    api.setT(t); return true;
+  };
   api.setSpeed = (k) => { if ([0.5, 1, 2, 4].includes(k)) st.speed = k; };
   api.restart = () => { if (st.screen !== "stage") return; api.enter(0); st.playing = true; };
   /** The stage fraction where the white dwarf reaches stage.holdAge (years since the star formed), or null. */

@@ -354,5 +354,5 @@ export function createApparatus() {
   function setValveHot(on) { const c = on ? 0x7a5a00 : 0x000000; handleMat.emissive.setHex(c); knob.material.emissive.setHex(c); }
   function setValveHint(on) { haloOn = on; halo.visible = on; }
   layout();
-  return { root, fluid, labels: labelGroup, exagLabel, setMode, setExag, update, setPrediction, setHover, toTank, tankPoint, valvePoints, tankBox, setValveHot, setValveHint, BUCKET_L, RES, VALVE, get exag() { return exag; } };
+  return { root, fluid, floor, labels: labelGroup, exagLabel, setMode, setExag, update, setPrediction, setHover, toTank, tankPoint, valvePoints, tankBox, setValveHot, setValveHint, BUCKET_L, RES, VALVE, get exag() { return exag; } };
 }

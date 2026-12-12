@@ -5,8 +5,8 @@ import { OrbitControls } from "../vendor/three/OrbitControls.js";
 import { XRInput } from "../night-sky/ns-input.js";
 import { forwardStudyQuery } from "../board-return.js?v=20261022a";
 import { TANK, DT_RANGE, Q_RANGE, MIX_RANGE, RESERVOIR_L, createRun, stepRun, judgePrediction, warmWedgeInfo, densities, isPiling } from "./mft-model.js?v=20261209a";
-import { createApparatus, FLOOR_Y, TABLE_Y, VALVE } from "./mft-scene.js?v=20261209a";
-import { createConsole, createBoard, createPrompt } from "./mft-panel.js?v=20261209a";
+import { createApparatus, FLOOR_Y, TABLE_Y, VALVE } from "./mft-scene.js?v=20261212a";
+import { createConsole, createBoard, createPrompt } from "./mft-panel.js?v=20261212a";
 import * as VR from "./mft-vr.js?v=20261209a";
 
 const $ = (id) => document.getElementById(id);
@@ -37,7 +37,9 @@ let run = createRun(st);
 
 // ---------- three ----------
 const canvas = $("scene");
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+// alpha: true so a Class Session can switch passthrough on instantly (clear alpha 0); solo and passthrough OFF clear at alpha 1
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setClearAlpha(1);
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NoToneMapping;
@@ -263,7 +265,13 @@ function drawGraph() {
   g.stroke();
 }
 
-function newRun({ keepPrediction } = {}) {
+// Class Session: a user Reset, Replay or model change starts a new run epoch (everyone restarts from a full tank); a remote
+// apply or entering the headset restarts quietly. mpLock is set by the adapter (mft-mp.js) and never for solo users.
+let mpEpoch = 0;
+const mpLock = { on: false, reason: "" };
+function mpBlocked() { if (!mpLock.on) return false; ui.banner.textContent = mpLock.reason || "Teacher is demoing"; ui.banner.className = "banner nudge"; return true; }
+function newRun({ keepPrediction, quiet } = {}) {
+  if (!quiet) mpEpoch++;
   run = createRun(st);
   vrCloseValve(); endHandleDrag(); st.nudgeUntil = 0;
   st.judged = null;
@@ -293,14 +301,16 @@ function cycleSpeed() { st.speed = SPEEDS[(SPEEDS.indexOf(st.speed) + 1) % SPEED
 function setLabels(on) { st.labels = on; app.labels.visible = on; syncUi(true); }
 function cycleExag() { st.exag = EXAGS[(EXAGS.indexOf(st.exag) + 1) % EXAGS.length]; app.setExag(st.exag); layoutBoard(); if (!renderer.xr.isPresenting && !vrPreview) applyView(view); syncUi(true); }
 
-document.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
-ui.dT.addEventListener("input", () => setDT(+ui.dT.value));
-ui.flow.addEventListener("input", () => setQ(+ui.flow.value));
-ui.valve.addEventListener("click", toggleValve);
-ui.replay.addEventListener("click", replay);
-ui.reset.addEventListener("click", () => newRun());
-ui.speed.addEventListener("click", cycleSpeed);
-ui.exag.addEventListener("click", cycleExag);
+// every shared input is gated by the Class Session lock (Demo Lock, Observer, Freeze); the prediction tap never is
+const gated = (f) => (...a) => { if (!mpBlocked()) f(...a); };
+document.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", gated(() => setMode(b.dataset.mode))));
+ui.dT.addEventListener("input", () => { if (mpBlocked()) { ui.dT.value = st.dT; return; } setDT(+ui.dT.value); });
+ui.flow.addEventListener("input", () => { if (mpBlocked()) { ui.flow.value = st.Q; return; } setQ(+ui.flow.value); });
+ui.valve.addEventListener("click", gated(toggleValve));
+ui.replay.addEventListener("click", gated(replay));
+ui.reset.addEventListener("click", gated(() => newRun()));
+ui.speed.addEventListener("click", gated(cycleSpeed));
+ui.exag.addEventListener("click", gated(cycleExag));
 $("viewBtn").addEventListener("click", () => applyView(VIEW_ORDER[(VIEW_ORDER.indexOf(view) + 1) % VIEW_ORDER.length]));
 function setRec(on) {
   document.body.classList.toggle("rec", on);
@@ -325,12 +335,12 @@ addEventListener("keydown", (e) => {
   if (e.key === "Escape") { if (!$("about").hidden) $("about").hidden = true; else if (document.body.classList.contains("rec")) setRec(false); return; }
   if (e.target && e.target.closest && e.target.closest("button") && (e.key === " " || e.key === "Enter")) return;
   const k = e.key.toLowerCase();
-  if (k === " ") { e.preventDefault(); toggleValve(); }
-  else if (k === "r") replay();
+  if (k === " ") { e.preventDefault(); if (!mpBlocked()) toggleValve(); }
+  else if (k === "r") { if (!mpBlocked()) replay(); }
   else if (k === "h") setRec(!document.body.classList.contains("rec"));
   else if (k === "v") applyView(VIEW_ORDER[(VIEW_ORDER.indexOf(view) + 1) % VIEW_ORDER.length]);
   else if (k === "l") setLabels(!st.labels);
-  else if (k === "e") cycleExag();
+  else if (k === "e") { if (!mpBlocked()) cycleExag(); }
   else if (k === "c") document.body.classList.toggle("nocap");
 });
 
@@ -349,6 +359,7 @@ canvas.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clie
 canvas.addEventListener("pointerup", (e) => {
   if (!down) return;
   const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6; down = null;
+  if (!moved && mpXr && vrActive()) { const r = canvas.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); raycaster.setFromCamera(ndc, camera); if (mpXr.select({ origin: raycaster.ray.origin.clone(), dir: raycaster.ray.direction.clone() }, raycaster)) return; } // ?xrsim=1 review: click the strip
   if (!moved) setPrediction(tankHitFromScreen(e.clientX, e.clientY));
 });
 canvas.addEventListener("pointermove", (e) => {
@@ -407,6 +418,7 @@ function endHandleDrag() {
 canvas.addEventListener("pointerdown", (e) => {
   if (dh.id != null || (e.pointerType === "mouse" && e.button !== 0) || !overHandle(e)) return;
   e.stopImmediatePropagation(); e.preventDefault();    // the camera does not orbit and no prediction is placed
+  if (mpBlocked()) return;
   if (VR.valveLocked(st.stage, run.empty)) {
     st.nudgeUntil = performance.now() + 2600; syncUi(true);
     const sheet = $("controls"); if (innerWidth <= 760 && sheet.scrollTo) sheet.scrollTo({ top: 0 });
@@ -475,6 +487,7 @@ function applyHover() { if (con.setHover(vr.rayHover[0] || vr.rayHover[1] || vr.
 const xrInput = new XRInput(THREE, renderer, scene, {
   onHover(i) {
     if (!renderer.xr.isPresenting) return;
+    if (mpXr && mpXr.hoverAt(freshRay(i), raycaster)) { aimDots[i].visible = false; xrInput.setRayLength(i, 1); return; } // on the Class Session strip
     const hit = xrHit(i);
     aimDots[i].visible = !!hit; if (hit) aimDots[i].position.copy(hit.point);
     xrInput.setRayLength(i, hit ? Math.max(0.05, hit.distance) : 3);
@@ -485,6 +498,7 @@ const xrInput = new XRInput(THREE, renderer, scene, {
   },
   onSelectStart(i) {
     if (vr.holder === i || vr.near[i]) return;   // a pinch at the valve is a grab, not a prediction
+    if (mpXr && renderer.xr.isPresenting && mpXr.select(freshRay(i), raycaster)) return; // Class Session strip first: it sits in front of the desk
     selectWith(xrHit(i));
   },
   onSelectEnd() {},
@@ -505,6 +519,7 @@ function selectWith(hit) {
 }
 function pressConsole(id) {
   if (!id) return;
+  if (mpLock.on) { mpBlocked(); con.flash(id); drawVrFurniture(); return; }
   switch (id) {
     case "cold": case "warm": setMode(id); break;
     case "exag": cycleExag(); break;
@@ -595,7 +610,8 @@ function vrStep(samples, now) {
         vrSetValve(VR.fracFromAngle(a));
       }
     } else if (vr.holder == null && rising && near) {
-      if (st.stage === "predict" || run.empty) { haptic(id, 0.5, 60); vr.flashUntil = now + 2200; }   // locked until a prediction is placed
+      if (mpLock.on) { haptic(id, 0.5, 60); mpBlocked(); }
+      else if (st.stage === "predict" || run.empty) { haptic(id, 0.5, 60); vr.flashUntil = now + 2200; }   // locked until a prediction is placed
       else {
         vr.holder = id; vr.twist.grab(VR.angleAround(gp.x, gp.y, pivot.x, pivot.y), vr.angle);
         haptic(id, 0.35, 25);
@@ -636,14 +652,19 @@ function placeForHeadset() {
   setVrFurniture(true); drawVrFurniture();
 }
 async function enterVR() {
-  const session = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "hand-tracking"] });
+  // Class Session: immersive-ar (passthrough) only inside a live session, one immersive-vr retry; solo users request immersive-vr as before
+  const opts = { optionalFeatures: ["local-floor", "hand-tracking"] };
+  const got = mpLab ? await mpLab.requestSession(opts) : { session: await navigator.xr.requestSession("immersive-vr", opts), mode: "immersive-vr" };
+  const session = got.session;
+  xrMode = got.mode;
   renderer.xr.setFoveation(1);
-  await renderer.xr.setSession(session);
+  try { await renderer.xr.setSession(session); } catch (err) { session.end().catch(() => {}); throw err; }
   controls.enabled = false;
   camera.clearViewOffset();
-  if (st.stage === "running" || st.stage === "done") newRun({ keepPrediction: true }); else vrCloseValve();   // the handle and the flow must agree
-  placeForHeadset();
+  if (st.stage === "running" || st.stage === "done") newRun({ keepPrediction: true, quiet: !!mpLab }); else vrCloseValve();   // the handle and the flow must agree
+  placeForHeadset(); ensureMpXr();
   session.addEventListener("end", () => {
+    xrMode = null;
     world.position.set(0, 0, 0); setVrFurniture(false); controls.enabled = true; vr.holder = null;
     aimDots.forEach((d) => { d.visible = false; }); app.setHover(null); resize();
   });
@@ -685,8 +706,62 @@ renderer.setAnimationLoop((now) => {
   if (now - lastUi > 200) { lastUi = now; syncUi(false); }
   if (!renderer.xr.isPresenting && controls.enabled) controls.update();
   else xrInput.update(dt);
+  mpFrame(dt);
   renderer.render(scene, camera);
 });
+
+// ---------- Class Session (multiplayer): loads only with ?board=, ?teacher=, ?mp= or ?mplocal=1 ----------
+let mpLab = null, mpXr = null, mpXrLoading = false, xrMode = null, arGuard = null;
+/** Console strip: on the table's front edge, left of the lab console, tilted up to the eye like it. */
+const MP_HUD_LOCAL = new THREE.Vector3(0.62, TABLE_Y + 0.09, 0.3);   // over the table front-right corner, right of the console, clear of the reservoir stand
+function mpAnchor() { world.updateMatrixWorld(true); const tb = app.tankBox(), p = world.localToWorld(new THREE.Vector3(0, tb.cy, 0)); return { x: p.x, y: p.y, z: p.z, yaw: 0 }; }
+const mpEnvironment = () => [app.floor];
+async function ensureMpXr() {
+  if (!mpLab || mpXr || mpXrLoading || !mpLab.boot.rt) return;
+  mpXrLoading = true;
+  try {
+    mpXr = await mpLab.attachXr(THREE, {
+      renderer, scene, camera, anchor: mpAnchor, environment: mpEnvironment, peerRing: mpLab.adapter.peerRing,
+      hudFollow: () => { world.updateMatrixWorld(true); const p = world.localToWorld(MP_HUD_LOCAL.clone()); return { pos: p.toArray(), yaw: -0.36, pitch: -0.5 }; },
+      isAr: () => xrMode === "immersive-ar", reducedMotion: () => matchMedia("(prefers-reduced-motion: reduce)").matches,
+      hands: () => [0, 1].map((i) => { const s = xrInput.ctrl[i]; return s && s.source && s.grip ? s.grip.getWorldPosition(new THREE.Vector3()) : null; })
+    });
+  } catch (e) { console.warn("Moving-Front Tank: Class Session layer unavailable", e); }
+  mpXrLoading = false;
+}
+function mpFrame(dt) {
+  const on = vrActive();
+  if (!arGuard && xrMode === "immersive-ar" && mpLab) arGuard = mpLab.arGuard(THREE, scene);
+  if (arGuard) arGuard(xrMode === "immersive-ar" && !mpXr); // AR without the presence layer: an opaque room, never a bare camera feed
+  if (!mpXr) return;
+  const g = scene.getObjectByName("vr-mp"); if (g) g.visible = on;
+  if (on) mpXr.frame(dt, renderer.xr.isPresenting ? renderer.xr.getCamera() : camera);
+  else if (mpXr.passthrough.on) mpXr.passthrough.setPassthrough(false); // back on the screen: the page room is always opaque
+}
+/** Apply clamped remote inputs (mft-mp.js). Never fires a user action, so nothing echoes back. */
+function mpApplyInputs(n, { newRun: restart }) {
+  if (n.mode !== st.mode) { st.mode = n.mode; app.setMode(n.mode); }
+  st.dT = n.dT; ui.dT.value = st.dT; st.Q = n.Q; ui.flow.value = st.Q; st.mix = n.mix; st.speed = n.speed;
+  if (n.exag !== st.exag) { st.exag = n.exag; app.setExag(st.exag); layoutBoard(); if (!renderer.xr.isPresenting && !vrPreview) applyView(view); }
+  if (restart) { mpEpoch = n.epoch; newRun({ keepPrediction: true, quiet: true }); }
+  run.dT = st.dT; run.Q = st.Q; run.m = st.mix;
+  if (n.open !== run.open && !run.empty) {
+    run.open = n.open;
+    if (run.open && (st.stage === "ready" || st.stage === "predict")) st.stage = "running"; // the class watches the teacher's run; a missing prediction is just not judged
+    vr.frac = VR.flowToFrac(st.Q, run.open); vr.angle = VR.angleFromFrac(vr.frac);
+  }
+  syncUi(true);
+}
+if (["board", "teacher", "mp", "mplocal"].some((k) => params.has(k))) {
+  import("./mft-mp.js?v=20261212a").then(async ({ startMftMp }) => {
+    mpLab = await startMftMp({
+      st, run: () => run, epoch: () => mpEpoch, applyInputs: mpApplyInputs,
+      setLockedUI(on, reason) { mpLock.on = !!on; mpLock.reason = reason || ""; if (on) { endHandleDrag(); if (vr.holder != null) vrCloseValve(); } syncUi(true); },
+      anchor: mpAnchor, environment: mpEnvironment, sceneStats: () => window.__mft.sceneStats(), applyPassthrough: () => { if (mpXr) mpXr.applyPolicy(); }
+    });
+    if (mpLab && vrActive()) ensureMpXr();
+  }).catch((e) => console.warn("Moving-Front Tank: Class Session unavailable", e));
+}
 
 // Test hooks. vrSim(origin, dir) runs a controller select along a world-space ray, the same path a trigger or
 // pinch takes in the headset; vrLayout(eye) shows the headset layout on screen from an eye point.
@@ -701,7 +776,7 @@ window.__mft = {
   vrLayout(eye = [0, 1.45, 0], look = [0.15, 1.0, -0.7]) {
     placeForHeadset(); controls.enabled = false; camera.clearViewOffset(); camera.fov = 90; camera.updateProjectionMatrix();
     camera.position.set(...eye); camera.lookAt(...look); document.body.classList.add("rec", "nocap"); vrPreview = true;   // the page captions are hidden: only what a headset shows is left
-    setVrFurniture(true); drawVrFurniture();
+    setVrFurniture(true); drawVrFurniture(); ensureMpXr();
     vr.debug.forEach((m) => scene.remove(m)); vr.debug = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.014, 14, 10), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, opacity: 0.9 })); m.renderOrder = 70; m.visible = false; scene.add(m); return m; });
   },
   /** Feed hand or controller samples ([{ id, grab:[x,y,z], tip:[x,y,z], squeeze, pinch, fist, pinchDist, curl }], world coordinates) to the
@@ -717,4 +792,15 @@ window.__mft = {
     return { knob: tip.toArray(), pivot: pivot.toArray(), btn: Object.fromEntries(VR.CONSOLE_BUTTONS.map((b) => [b.id, btn(b.id)])), faceNormal, tank: app.fluid.getWorldPosition(new THREE.Vector3()).toArray() };
   },
   vrPressNow(id) { pressConsole(id); },
+  /** Draw calls and texture memory as the GPU holds them (w x h x 4, a third more with a mip chain), Class Session layer apart. */
+  sceneStats() {
+    if (mpXr && vrActive()) mpXr.frame(1 / 72, camera);
+    renderer.render(scene, camera);
+    const info = renderer.info, seen = new Set(), mpG = scene.getObjectByName("vr-mp"); let bytes = 0;
+    scene.traverse((o) => { if (mpG && (o === mpG || o.parent === mpG)) return; for (const m of [].concat(o.material || [])) for (const t of [m.map, m.uniforms && m.uniforms.map && m.uniforms.map.value]) if (t && t.image && !seen.has(t)) { seen.add(t); const mip = t.generateMipmaps && t.minFilter !== THREE.LinearFilter && t.minFilter !== THREE.NearestFilter; bytes += (t.image.width || 0) * (t.image.height || 0) * 4 * (mip ? 4 / 3 : 1); } });
+    const mp = mpXr ? mpXr.stats() : null;
+    return { drawCalls: info.render.calls, triangles: info.render.triangles, textureMB: +(bytes / 1048576).toFixed(2), mp, totalTextureMiB: +((bytes + (mp ? mp.vramBytes : 0)) / 1048576).toFixed(2) };
+  },
 };
+// ?xrsim=1: the headset layout on screen (review stills and Class Session checks), the same view vrLayout() gives
+if (params.get("xrsim") === "1") window.__mft.vrLayout();

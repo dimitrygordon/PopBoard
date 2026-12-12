@@ -127,14 +127,19 @@ html.mp-frozen #stage { filter: brightness(.6); transition: filter .4s; }
 html[data-theme="light"] .mp-banner, html[data-theme="light"] .mp-hud .mp-pill, html[data-theme="light"] .mp-lock-note { --mp-panel:#FFFFFF; --mp-panel2:#F4F1EA; --mp-border2:#C9C3B6; --mp-text:#1F2328; --mp-dim:#5B6470; background-color: #FFFFFF; color: #1F2328; }
 /* ?arsim=1 stills only: a painted classroom (wall, whiteboard, floor) stands in for the passthrough camera feed behind the transparent canvas */
 body.mp-arsim .rv-xrsim-canvas { background: transparent; }
-.mp-arsim-room { position: fixed; inset: 0; z-index: 29; pointer-events: none;
-  background:
+:root { --mp-room:
     linear-gradient(#f4f4f0, #e6e6e0) 50% 14% / 46% 22% no-repeat,
     linear-gradient(#7a6f62, #7a6f62) 50% 13% / 48% 25% no-repeat,
     repeating-linear-gradient(90deg, rgba(0,0,0,.05) 0 2px, transparent 2px 120px) 0 0 / 100% 58% no-repeat,
-    linear-gradient(#cfc6b6, #b9ae9c 58%, #8d7f6c 58%, #6f6354);
-}
+    linear-gradient(#cfc6b6, #b9ae9c 58%, #8d7f6c 58%, #6f6354); }
+.mp-arsim-room { position: fixed; inset: 0; z-index: 29; pointer-events: none; background: var(--mp-room); }
 
 /* in-lab placement: the lab's status column ignores the pointer, the class strip must not */
 .status .mp-hud, .status .mp-joinbar { pointer-events: auto; max-width: min(760px, calc(100vw - 440px)); }
 @media (max-width: 899px) { .status .mp-hud, .status .mp-joinbar { max-width: calc(100vw - 32px); } }
+
+/* Batch 2 labs without a status column: a fixed strip under the lab header carries the student HUD and the Join banner */
+.mp-host { position: fixed; z-index: 40; top: calc(max(8px, env(safe-area-inset-top)) + 56px); left: 16px; max-width: calc(100vw - 32px); pointer-events: none; display: flex; flex-direction: column; gap: 6px; }
+.mp-host .mp-hud, .mp-host .mp-joinbar { pointer-events: auto; max-width: min(760px, calc(100vw - 32px)); }
+.mp-host .mp-hud { margin: 0; }
+.mp-lab-locked { opacity: .55; pointer-events: none; filter: saturate(.6); }
