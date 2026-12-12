@@ -3,7 +3,7 @@
 // see docs/plate-tectonics-science.md.
 
 export const MODULE_ID = "plate-tectonics";
-export const RIDGE_CAPTION = "Magma rises here.";
+export const RIDGE_CAPTION = "Hot solid rock rises and partly melts here.";
 export const MANTLE_INFO = "The mantle is solid rock that flows slowly, not a sea of magma. Melting happens only in small zones, like under ridges and above sinking plates.";
 export const MANTLE_LABEL = "Mantle: solid rock that flows slowly, a few centimeters a year.";
 export const SCALE_LABEL = "Not to scale: heights are stretched so you can see them.";
