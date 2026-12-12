@@ -250,7 +250,7 @@ test("VR files: vendored three only, no em-dashes, no console.log, versioned imp
   assert.match(pub("seasons/vr/sv-vr.js"), /vendor\/three\/three\.module\.min\.js/);
   const html = pub("study-seasons-eclipses.html");
   assert.match(html, /<button id="vrBtn"[^>]*hidden>Enter VR<\/button>/);
-  assert.match(html, /seasons-ui\.js\?v=20261212a/);
+  assert.ok(html.includes("seasons-ui.js?v=" + ver), "page bumps seasons-ui.js");
   const ui = pub("seasons-ui.js");
   assert.ok(ui.indexOf("requestSession") < ui.indexOf('import("./seasons/vr/sv-vr.js'), "session request comes before the dynamic import");
   const vr = pub("seasons/vr/sv-vr.js");
