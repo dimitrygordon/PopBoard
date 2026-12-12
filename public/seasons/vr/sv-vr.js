@@ -263,7 +263,7 @@ function frame(now) {
 // ---------- camera presets (xrsim) ----------
 function applyCam(name) {
   let c = CAMS[name] || CAMS.orrery;
-  if (name === "globe") { R.S.orr.updateMatrixWorld(true); const e = R.S.grabbables.earth.getWorldPosition(new THREE.Vector3()); c = [[e.x + 0.09, e.y + 0.07, e.z + 0.26], [e.x, e.y, e.z], 50]; }
+  if (name === "globe") { R.S.orr.updateMatrixWorld(true); const e = R.S.grabbables.earth.getWorldPosition(new THREE.Vector3()); c = [[e.x + 0.12, e.y + 0.17, e.z + 0.38], [e.x, e.y + 0.01, e.z], 55]; }
   R.camera.position.set(...c[0]); R.camera.fov = c[2]; R.camera.updateProjectionMatrix();
   if (R.controls) { R.controls.target.set(...c[1]); R.controls.update(); } else R.camera.lookAt(...c[1]);
 }
