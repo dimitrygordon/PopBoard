@@ -17,15 +17,15 @@ const REBUILD_MS = 100;            // specimen geometry rebuilds at most 10 time
 const SLOW_MS = 1000 / 60;         // a frame slower than this counts toward the fallback ladder
 const SLOW_FRAMES = 60;
 const CAMS = {
-  default: [[0.15, 1.62, 0.55], [0.12, 1.22, -0.85]],
+  default: [[0.1, 1.72, 1.15], [0.05, 1.5, -1.0]],
   front: [[0, 1.3, 0.55], [0, 1.18, -0.85]],
   under: [[0, 0.9, -0.2], [0, 1.18, -0.85]],
   top: [[0, 2.35, -0.35], [0, 1.38, -0.86]],
   quarter: [[0.95, 1.72, 0.2], [0, 1.2, -0.85]],
   "close-trench": [[-0.1, 1.33, -0.25], [-0.1, 1.25, -0.85]],
-  puzzle: [[-1.1, 1.55, 0.25], [-1.25, 0.82, -0.55]],
-  console: [[0.4, 1.42, 0.72], [0.92, 1.17, -0.2]],
-  board: [[0, 1.97, -0.3], [0, 2.14, -1.8]]
+  puzzle: [[-1.35, 1.5, 0.3], [-1.45, 0.82, -0.5]],
+  console: [[0.5, 1.42, 0.72], [1.02, 1.17, -0.2]],
+  board: [[0, 2.05, -0.3], [0, 2.22, -1.8]]
 };
 
 // api (from pt-ui.js): core, reduced(), toast(msg), tick(f), buzz(ms), sound, engine, setMode(m), outcome(), earned(), setActive(on)
@@ -160,7 +160,8 @@ export function createPlateVR(api) {
     g.fillStyle = "#f6efe2"; g.textBaseline = "middle"; g.fillText(msg, 32, 54);
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
     toastSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true })); toastSprite.renderOrder = 40;
-    toastSprite.scale.set(0.05 * w / 104, 0.05, 1); toastSprite.position.set(0, ROOM.seaY - 0.3, ROOM.pedestal.z + 0.34); room.add(toastSprite);
+    toastSprite.scale.set(0.09 * w / 104, 0.09, 1); room.add(toastSprite);
+    toastSprite.position.set(ROOM.board.x - ROOM.board.w / 2 - 0.36, ROOM.board.y - 0.12, ROOM.board.z + 0.05);   // beside the board, never over the specimen
     toastUntil = performance.now() + 2400;
   }
 
@@ -308,8 +309,8 @@ export function createPlateVR(api) {
     D.africa.position.set(IN.unitsToMeters(core.piece.x), 0, IN.unitsToMeters(core.piece.y));
     // time lever knob and medals mirror the state
     D.knob.position.x = (IN.timeToLever(st.t) - 0.5) * IN.LEVER.len;
-    const earned = api.earned(); ["bronze", "silver", "gold"].forEach((t, i) => { D.medals[i].material.emissive?.setHex(earned.includes(t) ? 0x3a2c10 : 0x000000); D.medals[i].material.opacity = 1; D.medals[i].scale.setScalar(earned.includes(t) ? 1.15 : 0.85); });
-    D.trayItems.forEach((m) => { m.position.y = m.name === "tray:" + core.guess ? 0.03 : 0.02; });
+    D.setMedals(api.earned());
+    D.trayItems.forEach((m) => { m.position.y = m.userData.y0 + (m.name === "tray:" + core.guess ? 0.012 : 0); });
     // specimen view: inspect rotation springs back upright after 5 s unless locked; quake shake moves the specimen only
     const holding = grabs.some((g) => g && g.kind === "inspect");
     if (!holding && !view.lock && now - lastInspect > IN.SPRING_BACK_MS) { inspectState.yaw *= Math.pow(0.02, dt); inspectState.tilt *= Math.pow(0.02, dt); }

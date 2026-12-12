@@ -73,24 +73,25 @@ export function paintBoard(g, items) {
       if (lines.length > (it.maxLines || 1)) report.clipped.push(it.id);
       lines.slice(0, it.maxLines || 1).forEach((l, i) => g.fillText(l, r.x, r.y + i * (it.size || 48) * 1.25));
     } else if (it.kind === "gauge") {
-      g.fillStyle = INK.dim; g.font = FONT(44, 700); g.textAlign = "left"; g.textBaseline = "middle"; g.fillText(it.label, r.x, r.y + r.h / 2);
-      const gx = r.x + 150, gw = r.w - 150 - 260;
+      g.fillStyle = INK.dim; g.font = FONT(52, 700); g.textAlign = "left"; g.textBaseline = "middle"; g.fillText(it.label, r.x, r.y + r.h / 2);
+      const gx = r.x + 160, gw = r.w - 160 - 290;
       g.fillStyle = INK.line; rr(g, gx, r.y + 14, gw, r.h - 28, 14); g.fill();
       g.fillStyle = "#ff6b57"; rr(g, gx, r.y + 14, Math.max(0.001, gw * Math.min(1, it.value)), r.h - 28, 14); g.fill();
       g.fillStyle = INK.ink; g.textAlign = "right"; g.fillText(it.count + (it.count === 1 ? " quake" : " quakes"), r.x + r.w, r.y + r.h / 2);
     } else if (it.kind === "legend") {
-      g.fillStyle = INK.ink; g.font = FONT(48, 800); g.textAlign = "left"; g.textBaseline = "top"; g.fillText(it.title, r.x, r.y);
-      const by = r.y + 70, bh = 36, grad = g.createLinearGradient(r.x, 0, r.x + r.w, 0);
+      g.fillStyle = INK.ink; g.font = FONT(56, 800); g.textAlign = "left"; g.textBaseline = "top"; g.fillText(it.title, r.x, r.y);
+      const by = r.y + 76, bh = 40, grad = g.createLinearGradient(r.x, 0, r.x + r.w, 0);
       for (const [k, c] of DEPTH_STOPS) grad.addColorStop(k / 700, c);
       g.fillStyle = grad; rr(g, r.x, by, r.w, bh, 10); g.fill();
       g.font = FONT(36, 600); g.fillStyle = INK.dim; g.textBaseline = "top";
       it.classes.forEach((c, i) => {
         const tx = r.x + r.w * c.km0 / 700; if (i) { g.fillStyle = INK.ink; g.fillRect(tx - 1, by - 6, 3, bh + 12); }
-        const cx = r.x + i * r.w / 3, mid = (c.km0 + c.km1) / 2;
+        const cx = r.x + r.w * [0, 0.3, 0.66][i], mid = (c.km0 + c.km1) / 2;   // the middle column is widest for "Intermediate"
         g.fillStyle = DEPTH_STOPS.reduce((best, s) => (Math.abs(s[0] - mid) < Math.abs(best[0] - mid) ? s : best))[1];
-        g.beginPath(); g.arc(cx + 14, by + bh + 34, 12, 0, Math.PI * 2); g.fill();
-        g.textAlign = "left"; g.fillStyle = INK.ink; g.font = FONT(36, 700); g.fillText(c.name, cx + 36, by + bh + 14);
-        g.fillStyle = INK.dim; g.font = FONT(32, 600); g.fillText(c.km0 + " to " + c.km1 + " km", cx + 36, by + bh + 56);
+        g.beginPath(); g.arc(cx + 14, by + bh + 42, 13, 0, Math.PI * 2); g.fill();
+        g.textAlign = "left"; g.fillStyle = INK.ink; g.font = FONT(40, 800); g.fillText(c.name, cx + 32, by + bh + 16);
+        if (g.measureText(c.name).width > r.w * [0.3, 0.36, 0.34][i] - 56) report.clipped.push("legend:" + c.id);
+        g.fillStyle = INK.dim; g.font = FONT(38, 600); const rt = c.km0 + " to " + c.km1 + " km"; g.fillText(rt, cx + 32, by + bh + 74); if (cx + 32 + g.measureText(rt).width > r.x + r.w) report.clipped.push("legendRange:" + c.id);
       });
     }
   }

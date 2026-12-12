@@ -68,7 +68,7 @@ test("override 5: solid asthenosphere and a solid-rock hotspot plume with melt o
   const src = readFileSync(new URL("../public/plate-tectonics/vr/pv-scene.js", import.meta.url), "utf8");
   const op = Number(src.match(/COLORS\.asthenosphere, transparent: true, opacity: ([0-9.]+)/)[1]);
   assert.ok(op >= 0.85, "mantle reads as solid rock, not 35 percent smoke: " + op);
-  assert.match(src, /MANTLE_LABEL/);
+  assert.match(src, /ASTHENO_LABEL/);
   const d = G.diorama(S("oceanic", "oceanic", 3, 0, 20, true));
   assert.ok(d.plume && d.plume.solid && d.plume.r <= 0.015, "narrow solid column");
   const melts = d.melt.filter((m) => Math.abs(m.x - d.plume.x) < 1e-9);
@@ -78,7 +78,7 @@ test("override 5: solid asthenosphere and a solid-rock hotspot plume with melt o
 });
 
 test("override 6: mantle ribbons are open paths at one constant slow speed, never tied to the plate drag", () => {
-  for (const st of [S("oceanic", "continental", -5, 0, 40), S("oceanic", "oceanic", 4, 0, 20, true), S("continental", "continental", -5, 0, 40), S("oceanic", "oceanic", 0, 0, 0)]) {
+  for (const st of [S("oceanic", "continental", -5, 0, 40), S("oceanic", "oceanic", 4, 0, 20, true), S("continental", "continental", -5, 0, 40), S("continental", "continental", 3, 0, 10)]) {
     const d = G.diorama(st);
     assert.ok(d.ribbons.length >= 3 && d.ribbons.length <= 6);
     for (const p of d.ribbons) { const a = p[0], b = p.at(-1); assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) > 0.1, "open path, not a conveyor loop"); }
@@ -90,6 +90,58 @@ test("override 6: mantle ribbons are open paths at one constant slow speed, neve
   assert.match(tick, /ribbonPhase \+= dt \* RIBBON_SPEED/); assert.doesNotMatch(tick, /\bvx\b|\bst\./);
   assert.ok(G.RIBBON_SPEED > 0 && G.RIBBON_SPEED <= 0.01);
   assert.equal(G.SLAB_PULL_TEXT, "Heavy sinking plates pull themselves down. This pull is the main force moving plates.");
+});
+
+// F1: rising, spreading flow only under ridges and rifts; collisions converge and sink; transforms and still plates have none.
+test("Tesla F1: ribbon flow direction matches the boundary", () => {
+  const rises = (p) => p[0][1] < p.at(-1)[1];
+  for (const st of [S("oceanic", "oceanic", 3, 0, 12), S("continental", "continental", 2, 0, 10)]) {
+    const d = G.diorama(st); assert.ok(["ridge", "rift"].includes(d.o.feature));
+    for (const p of d.ribbons) { assert.ok(rises(p), "rises under the axis"); assert.ok(Math.abs(p.at(-1)[0]) > Math.abs(p[0][0]), "spreads away from the axis"); }
+  }
+  const m = G.diorama(S("continental", "continental", -5, 0, 40)); assert.equal(m.o.feature, "mountains");
+  for (const p of m.ribbons) { assert.ok(!rises(p), "sinks under the collision"); assert.ok(Math.abs(p.at(-1)[0]) < Math.abs(p[0][0]), "converges"); }
+  assert.deepEqual(G.diorama(S("oceanic", "oceanic", 0, 5, 12)).ribbons, [], "transform: no ribbons");
+  assert.deepEqual(G.diorama(S("oceanic", "oceanic", 0, 0, 0)).ribbons, [], "still plates: no ribbons");
+  for (const [l, r] of [["oceanic", "continental"], ["continental", "oceanic"], ["oceanic", "oceanic"]]) {
+    const d = G.diorama(S(l, r, -6, 0, 40)), up = d.ribbons.filter(rises);
+    assert.ok(up.length <= 1);
+    for (const p of up) { const dx = p.at(-1)[0] - p[0][0]; assert.ok(Math.abs(dx) < 0.03, "upwelling rises and stops short, no leg across toward the slab"); assert.ok(d.slab.dir * (d.slab.xt - p.at(-1)[0]) > 0.2, "stays far from the slab"); }
+  }
+});
+
+// F2: no chained conveyor loops and no counter-flowing pairs, in every boundary type.
+test("Tesla F2: ribbons never chain into a loop and never counter-flow", () => {
+  const states = [];
+  for (const [l, r] of [["oceanic", "continental"], ["continental", "oceanic"], ["oceanic", "oceanic"], ["continental", "continental"]])
+    for (const [vx, vy] of [[-8, 0], [-3, 0], [3, 0], [8, 0], [0, 5], [0, 0]]) for (const t of [5, 20, 60]) for (const h of [false, true]) states.push(S(l, r, vx, vy, t, h));
+  for (const st of states) {
+    const P = G.diorama(st).ribbons, key = JSON.stringify(st);
+    // chained loop: one path's end meets another path's start (or its own start)
+    for (const a of P) for (const b of P) { const e = a.at(-1), s0 = b[0]; assert.ok(Math.hypot(e[0] - s0[0], e[1] - s0[1]) > 0.08 || Math.abs(e[2] - s0[2]) > 0.05, "chained loop " + key); }
+    // counter-flow: two horizontal-ish segments in the same slice whose x ranges overlap but run opposite ways
+    const segs = P.flatMap((p, k) => p.slice(1).map((b, i) => ({ k, a: p[i], b }))).filter((q) => Math.abs(q.b[0] - q.a[0]) > Math.abs(q.b[1] - q.a[1]));
+    for (const u of segs) for (const v of segs) {
+      if (u.k === v.k || Math.abs(u.a[2] - v.a[2]) > 0.05) continue;
+      const lo = Math.max(Math.min(u.a[0], u.b[0]), Math.min(v.a[0], v.b[0])), hi = Math.min(Math.max(u.a[0], u.b[0]), Math.max(v.a[0], v.b[0]));
+      if (hi - lo > 0.01) assert.ok(Math.sign(u.b[0] - u.a[0]) === Math.sign(v.b[0] - v.a[0]), "counter-flow " + key);
+    }
+  }
+});
+
+test("Tesla F3, F4, F5: scale plaque, layer labels with a boundary line, ridge caption", () => {
+  assert.equal(G.VR_SCALE_TEXT, "Depths are true scale: 1 m is 2,000 km. Heights above sea level are stretched 10 times (crust bands drawn thicker to read clearly).");
+  assert.equal(G.LITHO_LABEL, "Lithosphere: crust plus rigid upper mantle");
+  assert.equal(G.ASTHENO_LABEL, "Asthenosphere: hot solid rock that flows slowly");
+  assert.equal(M.RIDGE_CAPTION, "Hot solid rock rises and partly melts here.");
+  const scene = readFileSync(new URL("../public/plate-tectonics/vr/pv-scene.js", import.meta.url), "utf8");
+  assert.match(scene, /plaque\(\[VR_SCALE_TEXT\]/); assert.match(scene, /LITHO_LABEL/); assert.match(scene, /ASTHENO_LABEL/); assert.match(scene, /lithoLine/);
+  for (const st of [S("oceanic", "continental", -5, 0, 40), S("oceanic", "oceanic", 3, 0, 12), S("continental", "continental", -5, 0, 40)]) for (const b of G.diorama(st).blocks) {
+    assert.equal(b.base.length > 2, true);
+    const last = b.bands.at(-1); assert.equal(last.color, G.COLORS.lithMantle);
+  }
+  const hexL = (h) => [1, 3, 5].reduce((s, i) => s + parseInt(h.slice(i, i + 2), 16), 0);
+  assert.ok(hexL(G.COLORS.lithMantle) - hexL(G.COLORS.asthenosphere) > 150, "lithospheric mantle and asthenosphere read apart");
 });
 
 test("override 7: exact wording, foci inside the cold sinking slab, legend titled Earthquake depth", () => {

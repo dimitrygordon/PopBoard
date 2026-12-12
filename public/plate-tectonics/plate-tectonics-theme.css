@@ -93,4 +93,4 @@ button:focus-visible, canvas:focus-visible { outline: 3px solid var(--pt-accent)
 .pv-vrcanvas[hidden] { display: none !important; }
 .pv-vrbar { position: fixed; z-index: 9; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); display: flex; gap: 8px; }
 html.pv-vr-sim .controls, html.pv-vr-sim .status, html.pv-vr-sim .model-label, html.pv-vr-sim .canvas-box { visibility: hidden; }
-html.pv-vr-sim .hud { z-index: 9; }
+html.pv-vr-sim .hud { display: none; }   /* the preview is the headset view: no desktop header bar */

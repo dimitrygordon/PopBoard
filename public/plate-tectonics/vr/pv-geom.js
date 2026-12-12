@@ -29,7 +29,7 @@ export const PLUME_X = (feature) => (feature === "ridge" ? 0 : -0.3);
 
 export const COLORS = {
   continental: ["#e8d3a3", "#d9a441", "#b5523b", "#6f7a3a", "#c98b6b"], oceanic: ["#c8b78a", "#3a4a5e"],
-  lithMantle: "#6b4630", asthenosphere: "#5a301c", slab: "#7b8088", water: "#2c7fa8", ribbonHot: "#e59a3a", ribbonCool: "#c4452a",
+  lithMantle: "#a0714c", asthenosphere: "#4a2416", slab: "#7b8088", water: "#1a6fd0", waterTop: "#8fd0ff", ribbonHot: "#ffb04a", ribbonCool: "#e0482a",
   melt: "#f0a030", plume: "#a8452a", rock: "#8d7b68", snow: "#f2f0ea", fault: "#fff1d6", quake: "#ff6b57"
 };
 
@@ -43,6 +43,11 @@ export const DEPTH_CLASSES = [
 export const FLATTEN_TEXT = "Some sinking plates flatten out near 660 km deep. Others sink deeper.";
 export const MEGATHRUST_TEXT = "Megathrust: about 10 to 50 km deep";
 export const FOCI_TEXT = "Most earthquakes here happen inside the cold sinking plate.";
+// plinth scale plaque and the layer labels (Tesla F3, F4)
+export const VR_SCALE_TEXT = "Depths are true scale: 1 m is 2,000 km. Heights above sea level are stretched 10 times (crust bands drawn thicker to read clearly).";
+export const LITHO_LABEL = "Lithosphere: crust plus rigid upper mantle";
+export const ASTHENO_LABEL = "Asthenosphere: hot solid rock that flows slowly";
+export const CRUST_DRAWN = 2;                     // crust bands are drawn 2x thick so they read; lithosphere base and depths stay true
 export const SLAB_PULL_TEXT = "Heavy sinking plates pull themselves down. This pull is the main force moving plates.";
 export const DEPTH_STOPS = [[0, "#3fbf5f"], [70, "#b8d43a"], [150, "#f2a12e"], [300, "#e0562b"], [700, "#b0123a"]];
 export const depthClass = (km) => (km < 70 ? "shallow" : km < 300 ? "intermediate" : "deep");
@@ -81,7 +86,8 @@ function layered(id, xs, bounds, colors) {
     const top = xs.map((x, i) => [x, ys[i][b]]), bot = xs.map((x, i) => [x, ys[i][b + 1]]).reverse();
     bands.push({ id: id + ":" + b, color: colors[b], poly: top.concat(bot) });
   }
-  return { id, x0: xs[0], x1: xs[xs.length - 1], bands, top: (x) => interp(xs, ys.map((r) => r[0]), x) };
+  const last = bounds.length - 1;
+  return { id, x0: xs[0], x1: xs[xs.length - 1], bands, base: xs.map((x, i) => [x, ys[i][last]]), top: (x) => interp(xs, ys.map((r) => r[0]), x) };
 }
 function interp(xs, ys, x) {
   if (x <= xs[0]) return ys[0];
@@ -90,10 +96,10 @@ function interp(xs, ys, x) {
 }
 // crust + lithosphere stacks. top(x) is the surface; extra deepens the crust (mountain root); base(x) can lift the lithosphere base.
 function oceanicStack(id, xs, top, base = () => km2y(LITHO_KM.oceanic)) {
-  return layered(id, xs, [top, (x) => top(x) - 0.0008, (x) => top(x) - 0.0055, base], [...COLORS.oceanic, COLORS.lithMantle]);
+  return layered(id, xs, [top, (x) => top(x) - 0.0008 * CRUST_DRAWN, (x) => top(x) - 0.0055 * CRUST_DRAWN, base], [...COLORS.oceanic, COLORS.lithMantle]);
 }
 function continentalStack(id, xs, top, root = () => 0, base = () => km2y(LITHO_KM.continental)) {
-  const crustBot = (x) => km2y(35) - root(x);
+  const crustBot = (x) => km2y(35 * CRUST_DRAWN) - root(x);
   const f = (k) => (x) => top(x) + (crustBot(x) - top(x)) * k / 5;
   return layered(id, xs, [top, f(1), f(2), f(3), f(4), crustBot, base], [...COLORS.continental, COLORS.lithMantle]);
 }
@@ -222,29 +228,33 @@ export function diorama(st, opts = {}) {
   return out;
 }
 
-/** Mantle flow ribbons (Tesla override 6): OPEN paths, never closed conveyor loops, at a constant slow speed. */
+/** Mantle flow ribbons (Tesla override 6, F1, F2): OPEN paths at one constant slow speed. No closed or chained conveyor
+ *  loops, no counter-flowing pairs. Rising and spreading only under ridges and rifts; sinking with the slab at subduction;
+ *  converging and sinking under collisions; none for transforms or still plates. */
 export const RIBBON_SPEED = 0.0075;   // m/s along the path in the diorama, constant, never tied to the plate drag
 export function ribbonPaths(o, d = {}) {
-  const yTop = km2y(170), yBot = BLOCK.bottom + 0.04, H = BLOCK.half - 0.05, paths = [];
+  const yTop = km2y(170), yBot = BLOCK.bottom + 0.04, yMid = (yTop + yBot) / 2, paths = [];
   const z = [-0.18, 0, 0.18];
   if (o.feature === "subduction" && d.slab) {
-    const { dir, xt } = d.slab;
+    const { dir, xt } = d.slab, H = BLOCK.half - 0.05;
     // beside the slab, flowing down with it
     for (const [k, zz] of [[0.035, z[0]], [0.07, z[2]]]) {
       const pts = []; for (let i = 0; i <= 8; i++) { const p = slabPoint(80 + i * 140, xt, dir); pts.push([p.x - dir * k * 0.5 - Math.sin(SLAB_DIP) * dir * k, Math.max(yBot, p.y - Math.cos(SLAB_DIP) * k), zz]); }
       paths.push(pts.filter((p) => Math.abs(p[0]) <= H));
     }
-    // slow upwelling far from the slab, spreading under the plates (open arcs)
-    const xf = -dir * 0.42;
-    paths.push([[xf, yBot, z[1]], [xf, (yTop + yBot) / 2, z[1]], [xf + dir * 0.05, yTop - 0.01, z[1]], [xf + dir * 0.22, yTop, z[1]]]);
-    paths.push([[xf - dir * 0.06, yBot, z[2]], [xf - dir * 0.08, yTop, z[2]], [-dir * H, yTop, z[2]]]);
-  } else {
-    const cx = o.feature === "ridge" || o.feature === "rift" ? 0 : -0.05;
-    for (const [s, zz] of [[1, z[0]], [-1, z[2]]]) {
-      paths.push([[cx + s * 0.02, yBot, zz], [cx + s * 0.03, (yTop + yBot) / 2, zz], [cx + s * 0.08, yTop, zz], [cx + s * 0.35, yTop - 0.01, zz], [cx + s * 0.5, yTop - 0.05, zz]]);
+    // slow upwelling far from the slab: it rises and stops short (no leg across toward the slab, so no conveyor cell)
+    const xf = -dir * 0.44;
+    paths.push([[xf, yBot, z[1]], [xf, yMid, z[1]], [xf + dir * 0.01, yTop - 0.03, z[1]]]);
+  } else if (o.feature === "ridge" || o.feature === "rift") {
+    // hot solid rock rises under the axis and spreads away on both sides
+    for (const zz of [z[0], z[2]]) for (const s of [1, -1]) {
+      paths.push([[s * 0.02, yBot, zz], [s * 0.03, yMid, zz], [s * 0.08, yTop, zz], [s * 0.3, yTop - 0.01, zz], [s * 0.5, yTop - 0.04, zz]]);
     }
-    paths.push([[-H, yTop - 0.06, z[1]], [-0.25, yTop - 0.02, z[1]], [0.25, yTop - 0.02, z[1]]]);
-    paths.push([[H, yBot + 0.03, z[1]], [0.35, yBot + 0.01, z[1]], [0.1, yBot + 0.02, z[1]]]);
+  } else if (o.feature === "mountains") {
+    // two plates converge and the thickened root sinks slowly
+    for (const zz of [z[0], z[2]]) for (const s of [1, -1]) {
+      paths.push([[s * 0.5, yTop - 0.02, zz], [s * 0.25, yTop - 0.01, zz], [s * 0.06, yTop - 0.03, zz], [s * 0.03, yMid, zz], [s * 0.02, yBot + 0.04, zz]]);
+    }
   }
   return paths.filter((p) => p.length >= 2);
 }

@@ -47,6 +47,8 @@ XRSIM = [
     ("board-transform", "scene=sanandreas&vy=5&t=12&vrcam=board"),
     ("puzzle", "mode=fossils&vrcam=puzzle"),
     ("fallback", "left=oceanic&right=continental&vx=-5&t=40&vrcam=quarter&vrforceMs=25"),
+    ("toast", "scene=iceland&vx=3&t=12&hotspot=1&vrcam=default"),
+    ("trench-close-t40", "left=oceanic&right=continental&vx=-5&t=40&vrcam=close-trench"),
 ]
 
 def attach(page, bag):
@@ -89,12 +91,14 @@ try:
             page.goto(BASE + "?xrsim=1&" + qs, wait_until="networkidle")
             page.wait_for_function("() => window.__ptVR && window.__ptVR.sceneStats() && window.__ptVR.sceneStats().calls > 0", timeout=20000)
             if "fallback" in name: page.wait_for_function("() => window.__ptVR.sceneStats().fallback", timeout=30000)
+            if name == "toast": page.evaluate("() => { window.__ptVR.core.emit({ type: 'earn', goals: [] }); window.__ptVR.renderNow(); }")
             page.wait_for_timeout(900)
-            s = page.evaluate("() => { const h = window.__ptVR; h.renderNow(); return { stats: h.sceneStats(), o: h.outcome(), btn: !document.getElementById('vrBtn').hidden, foci: h.foci().length, maxKm: Math.max(0, ...h.foci().map(f => f.km)) } }")
+            s = page.evaluate("() => { const h = window.__ptVR; h.renderNow(); return { stats: h.sceneStats(), o: h.outcome(), btn: !document.getElementById('vrBtn').hidden, hud: getComputedStyle(document.querySelector('.hud')).display, foci: h.foci().length, maxKm: Math.max(0, ...h.foci().map(f => f.km)) } }")
             page.screenshot(path=os.path.join(OUT, "xrsim-%s.png" % name))
             st = s["stats"]
             if bag: fail("%s errors: %s" % (name, bag))
             if not s["btn"]: fail(name + ": #vrBtn hidden in xrsim")
+            if s["hud"] != "none": fail(name + ": desktop header still shown in xrsim")
             if st["calls"] > 80: fail("%s: %d draw calls" % (name, st["calls"]))
             if st["triangles"] > 90000: fail("%s: %d triangles" % (name, st["triangles"]))
             for k in ("console", "board"):
