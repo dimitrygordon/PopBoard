@@ -244,7 +244,7 @@ test("Quest conventions in pf-vr.js and the gated Enter VR button", () => {
   assert.match(ui, /isSessionSupported\("immersive-vr"\)/);
   assert.match(ui, /vrBtn\.hidden = !\(xrOk \|\| xrSim\)/);
   assert.match(html, /<button id="vrBtn"[^>]* hidden/);
-  assert.match(html, /pf-ui\.js\?v=20261212d/);
+  assert.match(html, /pf-ui\.js\?v=20261212c/);
   assert.match(html, /planet-forge\.css\?v=20261212a/);
   // one copy of the shared modules: every import of an unchanged module uses the same version string
   const all = ["pf-ui.js", "pf-vr.js", "pf-voxel.js", "pf-vrpanel.js", "pf-render.js", "pf-sample.js"].map(src).join("\n");
