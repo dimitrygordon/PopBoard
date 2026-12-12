@@ -20,7 +20,14 @@ const lab = createLab(parseState(location.search));
 lab.calm = q.get("calm") === "1" || (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
 const canvas = $("gfCanvas");
 let renderer;
-try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: q.has("shot") }); }
+// Class Session (multiplayer) only with ?board=, ?teacher=, ?mp=, ?mplocal=1 or ?mplite=1. alpha only then (Class Passthrough clears to
+// alpha 0); solo keeps its opaque context byte for byte. ?xrsim=1 in a class context previews classmates on the page.
+const MP_CTX = ["board", "teacher", "mp", "mplocal", "mplite"].some((k) => q.has(k)), MP_PREVIEW = MP_CTX && q.get("xrsim") === "1";
+const mpLock = { on: false, reason: "" }, mpRay = new THREE.Raycaster(); let mpLayer = null, mpBoot = null;
+const mpToast = (m) => { if (!statusEl) return; statusEl.hidden = false; statusEl.textContent = m; clearTimeout(mpToast.t); mpToast.t = setTimeout(() => { if (statusEl.textContent === m) statusEl.hidden = true; }, 2400); };
+let mpKeys = null; // the adapter's synced keys, set when it boots
+const mpSnap = () => (mpKeys ? JSON.stringify(mpKeys.map((k) => lab.url[k])) : "");
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: MP_CTX, powerPreference: "high-performance", preserveDrawingBuffer: q.has("shot") }); }
 catch (e) { fail("This device could not start 3D graphics (WebGL). The panel still works."); }
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(46, 1, 0.02, 200);
@@ -32,6 +39,10 @@ if (renderer) { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)
 function syncUrl() { const s = serializeState(lab.url) + (lab.view ? (serializeState(lab.url) ? "&" : "") + "view=" + lab.view : ""); history.replaceState(null, "", location.pathname + (s ? "?" + s : "")); }
 function doAct(id) {
   if (!id) return; const before = lab.url.scene + lab.view;
+  // Class Session lock: an action that would change a shared input is undone at once (predictions, help, views stay free)
+  const keep = mpLock.on ? { snap: mpSnap(), url: { ...lab.url }, view: lab.view } : null;
+  if (keep && act(lab, id, canSetHelp) && mpSnap() !== keep.snap) { Object.assign(lab.url, keep.url); lab.view = keep.view; mpToast(mpLock.reason || "Teacher is demoing"); renderPanelDom(); return; }
+  if (keep) { syncUrl(); renderPanelDom(); return; }
   if (act(lab, id, canSetHelp)) { if (lab.url.scene + lab.view !== before) { viewOff.yaw = 0; viewOff.pitch = 0; } syncUrl(); renderPanelDom(); }
 }
 window.__gf = { lab, act: doAct, model: () => sceneModel(lab), ctr: () => controlsFor(lab), frames: 0, models: null, view, camera };
@@ -78,6 +89,7 @@ function renderPanelDom(force = false) {
     <div class="gf-eqwrap${lab.eqHidden || M.view ? " hidden" : ""}"><p class="gf-cardtitle">${lab.url.help >= 1 ? "Equation" : "Help level"}</p>${M.eqNote && lab.url.help >= 2 ? `<p class="gf-foot">${esc(M.eqNote)}</p>` : ""}<div id="gfEq"></div></div>${notes}`;
   renderPanel($("gfEq"), { ...M.eq, help: lab.url.help, lock: lab.url.lock, previous: lab.prevEq && lab.prevEq.scene === M.scene ? lab.prevEq : undefined });
   lab.prevEq = { ...M.eq, scene: M.scene };
+  if (mpLock.on) { const n = document.createElement("p"); n.className = "mp-lock-note"; n.setAttribute("role", "status"); n.textContent = mpLock.reason || "Teacher is demoing"; panelEl.prepend(n); } // Class Session: predictions stay open, shared inputs are held
 }
 /** S6: the live equation tiles and the Pin it graph (Leo's round 8 frame). */
 function eqHtml(M) {
@@ -136,7 +148,9 @@ function ndc(e) { const r = canvas.getBoundingClientRect(); return new THREE.Vec
 canvas.style.touchAction = "none";
 canvas.addEventListener("pointerdown", (e) => {
   canvas.setPointerCapture(e.pointerId); ray.setFromCamera(ndc(e), camera);
-  const hit = ray.intersectObjects(view.pickables(lab.url.scene), false)[0];
+  if (MP_PREVIEW && mpLayer && mpLayer.select({ origin: ray.ray.origin.clone(), dir: ray.ray.direction.clone() }, mpRay)) return; // the Class Session strip in the preview
+  let hit = ray.intersectObjects(view.pickables(lab.url.scene), false)[0];
+  if (hit && mpLock.on && lab.url.scene === "pull") { mpToast(mpLock.reason || "Teacher is demoing"); hit = null; } // the Moon distance is shared
   drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, what: hit ? (lab.url.scene === "pull" ? "moon" : lab.url.scene === "weigh" ? "pad" : "start") : "look", pad: hit && hit.object.userData.world, yaw: viewOff.yaw, pitch: viewOff.pitch };
 });
 canvas.addEventListener("pointermove", (e) => {
@@ -194,7 +208,11 @@ window.__gf.rig = () => ({ ...rig });
 if (vrBtn) vrBtn.addEventListener("click", async () => {
   if (xrSession) { await xrSession.end(); return; }
   try {
-    const session = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "bounded-floor", "hand-tracking"] });
+    // immersive-ar (passthrough) only inside a live Class Session on a capable headset, one immersive-vr retry; solo stays immersive-vr
+    const opts = { optionalFeatures: ["local-floor", "bounded-floor", "hand-tracking"] };
+    let session = null; gfXrMode = "immersive-vr";
+    if (mpBoot && mpBoot.arOk && mpBoot.rt && mpBoot.rt.st.live) { try { session = await navigator.xr.requestSession("immersive-ar", opts); gfXrMode = "immersive-ar"; } catch (e) { console.warn("Gravity Force: immersive-ar refused, using immersive-vr", e); } }
+    if (!session) session = await navigator.xr.requestSession("immersive-vr", opts);
     xrSession = session; placed = false; xrPoseFrames = 0; lastSceneKey = ""; panel.userMoved = false; panelGrab = null; pokePrev[0] = pokePrev[1] = null;
     session.addEventListener("end", () => { xrSession = null; baseRef = null; rig = { x: 0, z: 0 }; rigKey = "0,0"; panel.mesh.visible = false; vrBtn.querySelector(".lbl").textContent = "Enter VR"; resize(); });
     camera.clearViewOffset(); await renderer.xr.setSession(session); vrBtn.querySelector(".lbl").textContent = "In VR";
@@ -205,15 +223,17 @@ const xdrag = [null, null]; let paused = false;
 function tick(src) { const srcs = src ? [src] : (xrSession ? [...xrSession.inputSources] : []); for (const s of srcs) { const h = s && s.gamepad && s.gamepad.hapticActuators && s.gamepad.hapticActuators[0]; if (h && h.pulse) h.pulse(0.4, 25); } }
 const xin = renderer ? new XRInput(THREE, renderer, scene, {
   onSelectStart: (i, r) => {
+    if (mpLayer && mpLayer.select(r, mpRay)) return; // the Class Session strip sits in front of the lab
     const ev = panelInputAt(panel, r.origin, r.dir, null, "select");
     if (ev.grab) { tryPanelGrab(i, r, "pinch"); return; }
     if (ev.click) { doAct(ev.click); return; } if (ev.id === "panel") return;
     const hit = new THREE.Raycaster(r.origin, r.dir).intersectObjects(view.pickables(lab.url.scene), false)[0];
+    if (hit && mpLock.on && lab.url.scene === "pull") { mpToast(mpLock.reason || "Teacher is demoing"); return; }
     if (hit) xdrag[i] = lab.url.scene === "pull" ? "moon" : "start";
     else if (lab.url.scene === "well" && lab.view !== "sort") xdrag[i] = "start";
   },
   onSelectEnd: (i) => { if (xdrag[i] === "start") doAct("flick"); if (xdrag[i] === "moon") syncUrl(); xdrag[i] = null; },
-  onScrubHours: (dh) => { if (panelGrab || paused || lab.url.scene !== "pull") return; lab.url.dist = clampDist(lab.url.dist + dh * 2); renderPanelDom(); },
+  onScrubHours: (dh) => { if (panelGrab || paused || lab.url.scene !== "pull" || mpLock.on) return; lab.url.dist = clampDist(lab.url.dist + dh * 2); renderPanelDom(); },
   onTogglePanel: () => { panel.mesh.visible = !panel.mesh.visible; },
   onHover: (i, r) => {
     const id = panel.pick(r.origin, r.dir); if (i === 1 || id) panel.hover = id && id !== "panel" ? id : null;
@@ -309,10 +329,33 @@ function frame(now) {
   else { const pr2 = !layout.phone ? panelEl.getBoundingClientRect() : null; cam = { pos: camera.position, quat: camera.quaternion, fov: camera.fov, hCss: layout.h, wCss: layout.w, visibleW: pr2 && pr2.width ? pr2.left : layout.w, phone: layout.phone, camera }; view.U.uRes.value.set(layout.w, layout.h); }
   const M = sceneModel(lab); view.update(M, lab, dt, cam);
   if (!presenting && lab.url.scene === "well" && !lab.view && lab.marbles.some((m) => !m.done)) renderPanelDom();
+  if (mpLayer) { const g = scene.getObjectByName("vr-mp"), on = presenting || MP_PREVIEW; if (g) g.visible = on; if (on) mpLayer.frame(dt, presenting ? renderer.xr.getCamera() : camera); } // classmates only in the headset (or the class preview)
   renderer.render(scene, camera); window.__gf.frames++;
 }
 if (statusEl) statusEl.hidden = true;
 renderPanelDom(true); checkXr(); resize();
 if (renderer) renderer.setAnimationLoop(frame);
+// ---------- Class Session (multiplayer): loads only with ?board=, ?teacher=, ?mp=, ?mplocal=1 or ?mplite=1 ----------
+let gfXrMode = "immersive-vr";
+if (MP_CTX) {
+  const env = () => ["gf-dome", "gf-stars", "floor", "floorRing"].map((n) => view.root.getObjectByName(n)).filter(Boolean);
+  const anchor = () => ({ x: 0, y: 1.0, z: -1.2, yaw: 0 });
+  const bridge = {
+    lab, env, anchor,
+    refresh() { syncUrl(); renderPanelDom(); },
+    lock(on, reason) { mpLock.on = !!on; mpLock.reason = reason || ""; if (on) { drag = null; xdrag[0] = xdrag[1] = null; } renderPanelDom(); },
+    toast: mpToast, sceneStats: () => (mpLayer ? { ...mpLayer.stats(), calls: renderer ? renderer.info.render.calls : 0 } : null),
+    applyPassthrough: () => { if (mpLayer) mpLayer.applyPolicy(); }
+  };
+  import("./gf-mp.js?v=20261212b").then(async ({ startGravityForceMp, MP_KEYS, MP_HUD_POSE, PEER_RING }) => {
+    mpKeys = MP_KEYS;
+    const { boot } = await startGravityForceMp(bridge, { hdr: $("gfTop"), controls: $("gfPanel"), stage: canvas.parentElement });
+    if (!boot || !renderer) return;
+    mpBoot = boot;
+    const { attachLabXr } = await import("../vr-mp/vr-mp-lab.js");
+    mpLayer = await attachLabXr(THREE, { boot, renderer, scene, camera, anchor, environment: env, hudPose: MP_HUD_POSE, peerRing: PEER_RING, isAr: () => gfXrMode === "immersive-ar" && !!xrSession, reducedMotion: () => lab.calm, backdropColor: "#050a1e" });
+    window.__gf.mp = mpLayer;
+  }).catch((e) => console.warn("Gravity Force: Class Session unavailable", e));
+}
 if (lab.url.ui === false) document.body.classList.add("gf-noui");
 export { lab, SORT_CARDS };

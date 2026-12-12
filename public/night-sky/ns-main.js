@@ -34,7 +34,14 @@ export async function boot({ canvas, onState = () => {}, onStatus = () => {}, on
   const conName = new Map(catalog.constellations.constellations.map((c) => [c.id, c]));
   const conIndex = buildConstellationIndex(catalog.constellations.constellations, (i) => catalog.stars.starVec(i));
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+  // Class Session (multiplayer) only with ?board=, ?teacher=, ?mp=, ?mplocal=1 or ?mplite=1. alpha only then, so Class Passthrough
+  // can clear to alpha 0; solo keeps its opaque context byte for byte. ?xrsim=1 in a class context previews classmates on the page.
+  const qp = new URLSearchParams(query), MP_CTX = ["board", "teacher", "mp", "mplocal", "mplite"].some((k) => qp.has(k)), MP_PREVIEW = MP_CTX && qp.get("xrsim") === "1";
+  const mpLock = { on: false, reason: "" }, mpRay = new THREE.Raycaster(); let mpLayer = null;
+  const MP_PERSONAL = new Set(["look", "debug", "ui", "vignette"]); // view and comfort keys a locked student keeps
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: MP_CTX, powerPreference: "high-performance" });
+  if (MP_CTX) renderer.setClearAlpha(1);
+  if (MP_PREVIEW) Object.assign(canvas.style, { position: "fixed", inset: "0", width: "100vw", height: "100vh", zIndex: "30" }); // class preview: the headset view, full window
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType("local-floor"); renderer.xr.setFramebufferScaleFactor(1.0);
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x000000); // the sky colour is the dome in layers/ground.js
@@ -220,6 +227,7 @@ export async function boot({ canvas, onState = () => {}, onStatus = () => {}, on
       xrInput.setRayLength(i, ph ? ph.dist : 5);
     },
     onSelectStart(i, ray) {
+      if (mpLayer && mpLayer.select(ray, mpRay)) return; // the Class Session strip sits in front of the sky
       const ch = card.hit(ray);
       if (ch === "close") { setSelection(null); return; }
       const ph = panel.intersect(ray);
@@ -300,7 +308,11 @@ export async function boot({ canvas, onState = () => {}, onStatus = () => {}, on
   }
   async function enterVR() { return startSession("immersive-vr"); }
   async function enterAR() { return startSession("immersive-ar"); }
-  async function startXR() { return startSession(preferredXrMode(seeRoom, xrSupported, arSupported)); }
+  async function startXR(mp) {
+    // in a class context the teacher's passthrough policy replaces See my room: immersive-ar only while the session is live
+    if (MP_CTX) return startSession(mp && mp.arOk && mp.rt && mp.rt.st.live && arSupported ? "immersive-ar" : (xrSupported ? "immersive-vr" : "immersive-ar"));
+    return startSession(preferredXrMode(seeRoom, xrSupported, arSupported));
+  }
   async function setSeeRoom(on) {
     seeRoom = !!on && arSupported;
     if (xrSession) {
@@ -321,6 +333,12 @@ export async function boot({ canvas, onState = () => {}, onStatus = () => {}, on
       panel.lockHint = "Off while See my room is on";
       panel.lockHintUntil = ((typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now()) + 1800;
       panelDirty = true;
+      return state;
+    }
+    if (mpLock.on && action && !MP_PERSONAL.has(action.key) && action.type !== "seeRoom") { // Class Session: Demo Lock, Observer or Freeze
+      panel.lockHint = mpLock.reason || "Teacher is demoing";
+      panel.lockHintUntil = ((typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now()) + 1800;
+      panelDirty = true; onStatus(panel.lockHint);
       return state;
     }
     const before = state;
@@ -388,7 +406,8 @@ export async function boot({ canvas, onState = () => {}, onStatus = () => {}, on
     frame.fallbackUp = [fwd.x, 0, fwd.z];
     const session = (xrFrame && xrFrame.session) || (renderer.xr.getSession && renderer.xr.getSession()) || xrSession;
     const blend = (session && session.environmentBlendMode) || "opaque";
-    frame.passthrough = (xr && isPassthroughBlend(blend)) || previewPassthrough;
+    if (mpLayer) { const g = scene.getObjectByName("vr-mp"), on = xr || MP_PREVIEW; if (g) g.visible = on; if (on) mpLayer.frame(dt, cam); } // classmates only in the headset (or the class preview)
+    frame.passthrough = (xr && isPassthroughBlend(blend)) || previewPassthrough || !!(mpLayer && (xr || MP_PREVIEW) && mpLayer.stats().passthrough);
     frame.lineWidthPx = lineWidthPx({ xr, passthrough: frame.passthrough });
     frame.starMinPx = starMinPx({ xr, passthrough: frame.passthrough });
     if (xr) {
@@ -464,6 +483,30 @@ export async function boot({ canvas, onState = () => {}, onStatus = () => {}, on
       if (on) { const c = new THREE.Color(color || 0xf3ead8); scene.background = c; renderer.setClearColor(c, 1); }
     },
     get state() { return state; }, dispatch, enterVR, enterAR, startXR, setSeeRoom,
+    /** Class Session bridge (ns-mp.js): apply a sanitized patch of shared inputs (never through the lock gate), lock, presence. */
+    mp: {
+      ctx: MP_CTX,
+      apply(patch) { state = { ...state, ...patch }; panelDirty = true; clearTimeout(urlTimer); urlTimer = setTimeout(syncUrl, 400); onState(state); },
+      lock(on, reason) { mpLock.on = !!on; mpLock.reason = reason || ""; panelDirty = true; },
+      get locked() { return mpLock.on; }, get reason() { return mpLock.reason; },
+      async attach(boot, attachLabXr, opts) {
+        if (mpLayer || !boot || !boot.rt) return mpLayer;
+        // the strip and the classmate arc turn with the page camera in the preview; in the headset they stay put (yaw 0)
+        const room = new THREE.Group(); room.name = "vr-mp-room"; scene.add(room);
+        const anchor = () => { room.rotation.y = renderer.xr.isPresenting ? 0 : camera.rotation.y; return { x: 0, y: 1.0, z: 0, yaw: room.rotation.y }; };
+        if (MP_PREVIEW) { view.pitch = 0.12; }
+        mpLayer = await attachLabXr(THREE, { boot, renderer, scene, camera, anchor, hudParent: room, environment: () => [], isAr: () => !!(xrSession && xrSession.mode === "immersive-ar"), ...opts });
+        return mpLayer;
+      },
+      get layer() { return mpLayer; },
+      /** Page click in the class preview: true when it pressed the strip. */
+      selectAt(clientX, clientY) {
+        if (!mpLayer || !MP_PREVIEW) return false;
+        const r = canvas.getBoundingClientRect(); camera.updateMatrixWorld(true);
+        mpRay.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), camera);
+        return !!mpLayer.select({ origin: mpRay.ray.origin.clone(), dir: mpRay.ray.direction.clone() }, mpRay);
+      }
+    },
     get xrSupported() { return xrSupported; }, get arSupported() { return arSupported; }, get seeRoom() { return seeRoom; },
     lockHint: () => panel.lockHint,
     get frame() { return frame; }, view, artStatus: () => getLayer("constellations").status.art, applyLook: () => { applyLook(); },

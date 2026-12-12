@@ -3,11 +3,11 @@
 import * as THREE from "../../vendor/three/three.module.min.js";
 import { OrbitControls } from "../../vendor/three/OrbitControls.js";
 import * as P from "../../seasons-physics.js";
-import * as C from "./sv-core.js?v=20261212d";
-import * as G from "./sv-geom.js?v=20261212d";
-import * as L from "./sv-panel-layout.js?v=20261212d";
-import { drawConsole, drawBoard, drawDiagramCard, measurer, boardMoreRect } from "./sv-panel.js?v=20261212d";
-import { buildScene, ORRERY_Z } from "./sv-scene.js?v=20261212d";
+import * as C from "./sv-core.js?v=20261212e";
+import * as G from "./sv-geom.js?v=20261212e";
+import * as L from "./sv-panel-layout.js?v=20261212e";
+import { drawConsole, drawBoard, drawDiagramCard, measurer, boardMoreRect } from "./sv-panel.js?v=20261212e";
+import { buildScene, ORRERY_Z } from "./sv-scene.js?v=20261212e";
 
 const CON_WORLD_W = 0.9, BOARD_WORLD_W = 1.2, GRAB_R = { earth: 0.09, moon: 0.05, tip: 0.05, ring: 0.035, observer: 0.035 };
 const HOUR_MODES = ["eclipses", "nodes", "sky", "sandbox"];
@@ -29,9 +29,29 @@ function readParams(search) {
     panel: q.get("vrpanel") !== "0", grab: q.get("vrgrab") || "", seed: Math.round(int("vrseed", 7)), forceMs: Math.max(0, Math.min(100, int("vrforceMs", 0))) };
 }
 
+// Class Session layer (only when seasons-ui.js booted a class context): presence, HUD strip, passthrough
+const MP_CTX = ["board", "teacher", "mp", "mplocal", "mplite"].some((k) => new URLSearchParams(location.search).has(k));
+const MP_HUD_POSE = { pos: [-0.58, 1.2, -0.36], yaw: 1.0, pitch: 0.3 }; // low over the left rim of the orrery, outside the Earth orbit, below the wall board and the classmates
+const MP_VIEW_ONLY = /^(exit|sprev|snext|pprev|pnext|eye|tdown|tup|grip|page:.*)$/; // view, paging and table height never change shared inputs
+const mpLocked = () => !!(R && R.api.locked && R.api.locked());
+function mpBlocked() { if (!mpLocked()) return false; R.api.toast(R.api.lockReason()); return true; }
+async function ensureMp() {
+  if (!R || R.mp || R.mpLoading || !R.api.mp || !R.api.mp.rt) return;
+  R.mpLoading = true;
+  try {
+    const { attachLabXr } = await import("../../vr-mp/vr-mp-lab.js");
+    const env = () => ["sv-dome", "sv-stars", "floor", "floorRing"].map((n) => R.S.scene.getObjectByName(n)).filter(Boolean);
+    const anchor = () => { const p = R.S.app.getWorldPosition(new THREE.Vector3()); return { x: p.x, y: p.y + 0.97, z: p.z, yaw: 0 }; };
+    R.mp = await attachLabXr(THREE, { boot: R.api.mp, renderer: R.renderer, scene: R.S.scene, camera: R.camera, anchor, environment: env, hudPose: MP_HUD_POSE, isAr: () => R.xrMode === "immersive-ar", reducedMotion: () => R.api.reducedMotion() });
+    R.api.mpApply = () => R.mp && R.mp.applyPolicy(); R.api.mpAnchor = anchor; R.api.mpEnvironment = env;
+  } catch (e) { console.warn("Seasons: Class Session layer unavailable", e); }
+  R.mpLoading = false;
+}
 function build(api, prm) {
   const canvas = document.createElement("canvas"); canvas.className = "sv-xrsim-canvas"; canvas.setAttribute("aria-label", "Orrery headset view");
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+  // alpha only in a class context, so Class Passthrough can clear to alpha 0; solo keeps its opaque context byte for byte
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: MP_CTX, powerPreference: "high-performance" });
+  if (MP_CTX) renderer.setClearAlpha(1);
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping;
   const S = buildScene(renderer, { seed: prm.seed, mapUrl: new URL("./earth-equirect.webp", import.meta.url).href });
@@ -98,6 +118,7 @@ function pressItem(it, px) {
   const s = st(), v = R.view;
   if (!it) return false;
   if (it.id === "exit") { exit(); return true; }
+  if (!MP_VIEW_ONLY.test(it.id) && !(it.kind === "chip" && it.chip && it.chip.act.exag) && mpBlocked()) return true; // Class Session: Demo Lock, Observer or Freeze
   if (it.id.startsWith("page:")) v.page = it.id.slice(5);
   else if (it.id.startsWith("mode:")) { R.api.setMode(it.id.slice(5)); v.sliderPage = 0; v.presetPage = 0; v.boardPage = 0; }
   else if (it.kind === "step") { const sl = P.SLIDERS[it.key]; s[it.key] = C.snapSlider(it.key, s[it.key] + it.dir * sl.step); }
@@ -177,6 +198,7 @@ const toLocal = (pt) => R.S.orr.worldToLocal(pt.clone()).toArray();
 function tryGrab(i, pt, by, forced) {
   const k = forced || nearestTarget(pt);
   if (!k) return null;
+  if (mpBlocked()) return null; // grabbing Earth or the Moon moves shared inputs
   const s = st(), snap = P.snapshot(s), o = G.orrery(s, snap, { nodes3x: R.view.nodes3x }), lp = toLocal(pt);
   const g = { k, by, wasPlaying: s.playing, last: null };
   if (k === "earth") g.off = P.norm360(o.earthLon - G.lonFromPoint(lp));
@@ -211,6 +233,7 @@ function haptic(i, amp, ms) {
   if (h && h.pulse) try { h.pulse(amp, ms); } catch { /* no haptics */ }
 }
 function onSelect(s) {
+  if (R.mp && R.mp.select(freshRay(s.i), R.raycaster)) return; // the Class Session strip sits in front of the lab
   const pt = handPoint(s);
   if (s.handInput && tryGrab(s.i, pt, "select")) return; // a pinch on an object grabs it
   pressPanel(rayPanels(freshRay(s.i)));
@@ -288,6 +311,7 @@ function frame(now) {
   if (R.controls && R.controls.enabled) R.controls.update();
   const xc = R.renderer.xr.isPresenting ? R.renderer.xr.getCamera() : null;
   R.S.declutter(xc && xc.cameras && xc.cameras[0] ? xc.cameras[0] : R.camera, [R.con, R.board]);
+  if (R.mp) R.mp.frame(dt, xc || R.camera);
   R.renderer.render(R.S.scene, R.camera);
   const ms = performance.now() - t0 + R.prm.forceMs;
   slowFrames = ms > 12 ? slowFrames + 1 : 0;
@@ -326,6 +350,7 @@ function attachMouse() {
   cv.addEventListener("pointermove", (e) => {
     const ray = rayAt(e);
     if (mg) { moveGrab(9, ray.origin.clone().addScaledVector(ray.dir, mg.dist)); return; }
+    if (R.mp && R.mp.hoverAt(ray, R.raycaster)) return;
     const h = rayPanels(ray), hov = h && h.panel === "console" && h.item ? h.item.id : null, hb = h && h.panel === "board" && h.item ? "more" : null;
     if (hov !== R.view.hover || hb !== R.view.hoverBoard) { R.view.hover = hov; R.view.hoverBoard = hb; R.panelDue = 0; }
   });
@@ -341,7 +366,7 @@ function attachMouse() {
   });
   cv.addEventListener("pointerup", (e) => {
     if (mg) { mg = null; releaseGrab(9); R.controls.enabled = true; return; }
-    if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6) pressPanel(rayPanels(rayAt(e)));
+    if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6) { const ray = rayAt(e); if (!(R.mp && R.mp.select(ray, R.raycaster))) pressPanel(rayPanels(ray)); }
     down = null;
   });
   cv.addEventListener("wheel", (e) => { if (mg) { mg.dist = Math.max(0.05, mg.dist - e.deltaY * 0.0005); e.preventDefault(); } }, { passive: false });
@@ -362,11 +387,12 @@ function finish() {
   R.api.setExternal(false); R.api.refresh();
   const b = document.getElementById("vrBtn"); if (b) b.focus();
 }
-export async function start(api, { sim = false, session = null } = {}) {
+export async function start(api, { sim = false, session = null, xrMode = "immersive-vr" } = {}) {
   const prm = readParams(location.search);
   if (!R) { R = build(api, prm); R.injWas = {}; attachMouse(); }
   if (R.mode) return; // already open
-  R.api = api; R.prm = prm;
+  R.api = api; R.prm = prm; R.xrMode = session ? xrMode : null;
+  api.mpReady = () => ensureMp(); api.vrRefresh = () => { if (R && R.mode) changed(true); };
   R.view = R.view || { page: "modes", sliderPage: 0, presetPage: 0, boardPage: 0, tableOffset: 0, nodes3x: true, hover: null, hoverBoard: null, moonGrab: false, resetGhost: true };
   R.view.resetGhost = true;
   if (api.reducedMotion()) api.setPlaying(false);
@@ -378,6 +404,7 @@ export async function start(api, { sim = false, session = null } = {}) {
     const r = R.renderer;
     r.xr.enabled = true; r.xr.setReferenceSpaceType("local-floor"); r.xr.setFramebufferScaleFactor(1.0);
     r.xr.setFoveation(1);
+    await ensureMp();
     const onEnd = () => { r.xr.enabled = false; R.canvas.style.display = ""; if (R.mode) finish(); };
     session.addEventListener("end", onEnd, { once: true }); // bound before the await, so an early end still cleans up
     try { await r.xr.setSession(session); }
@@ -392,6 +419,7 @@ export async function start(api, { sim = false, session = null } = {}) {
     return;
   }
   R.mode = "sim"; R.canvas.style.display = "";
+  ensureMp();
   if (!R.controls) { R.controls = new OrbitControls(R.camera, R.canvas); R.controls.enableDamping = false; }
   R.controls.enabled = true;
   resize();
@@ -456,6 +484,6 @@ window.__seasonsVR = {
     R.S.declutter(R.camera, [R.con, R.board]); R.renderer.render(R.S.scene, R.camera);
     const info = R.renderer.info, inv = textureInventory(), bytes = inv.reduce((a, t) => a + t.bytes, 0);
     return { labelClashes: R.S.state.labelClashes || 0, drawCalls: info.render.calls, triangles: info.render.triangles, textureMB: +(bytes / 1048576).toFixed(2), textureMiB: +(bytes / 1048576).toFixed(2), textures: inv.length, gpuTextures: info.memory.textures,
-      instances: { stars: 700, beams: 9, studs: 4 }, slow: R.S.state.slow, frames: R.frames || 0, slowFrames };
+      instances: { stars: 700, beams: 9, studs: 4 }, slow: R.S.state.slow, frames: R.frames || 0, slowFrames, mp: R.mp ? R.mp.stats() : null };
   }
 };

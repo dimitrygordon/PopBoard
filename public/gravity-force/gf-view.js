@@ -93,13 +93,13 @@ export class LabView {
     const dome = new T.Mesh(new T.SphereGeometry(60, 32, 16), new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, uniforms: {},
       vertexShader: "varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
       fragmentShader: "varying vec3 vP; void main(){ float h = clamp(vP.y*0.5+0.5,0.0,1.0); vec3 a = vec3(0.016,0.031,0.102); vec3 b = vec3(0.047,0.078,0.227); vec3 c = vec3(0.18,0.118,0.36); vec3 col = mix(c, mix(b, a, smoothstep(0.55,1.0,h)), smoothstep(0.25,0.6,h)); gl_FragColor = vec4(col,1.0); }" }));
-    dome.renderOrder = -10; this.root.add(dome);
+    dome.renderOrder = -10; dome.name = "gf-dome"; this.root.add(dome); // dome, stars, floor and ring: the backdrop Class Passthrough hides
     const rnd = mulberry(7); const pos = [];
     for (let i = 0; i < 1400; i++) { const u = rnd() * 2 - 1, th = rnd() * Math.PI * 2, s = Math.sqrt(1 - u * u); if (u < -0.15) continue; pos.push(50 * s * Math.cos(th), 50 * u, 50 * s * Math.sin(th)); }
     const sg = new T.BufferGeometry(); sg.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
-    this.root.add(new T.Points(sg, new T.PointsMaterial({ color: 0xE6E9F8, size: 0.09, sizeAttenuation: true, transparent: true, opacity: 0.8, depthWrite: false })));
-    const ring = new T.Mesh(new T.RingGeometry(1.55, 1.6, 96), new T.MeshBasicMaterial({ color: 0x7FB2FF, transparent: true, opacity: 0.35, side: T.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.002; this.root.add(ring);
-    const floor = new T.Mesh(new T.CircleGeometry(1.55, 64), new T.MeshBasicMaterial({ color: 0x0C143A, transparent: true, opacity: 0.55 })); floor.rotation.x = -Math.PI / 2; floor.position.y = 0.001; this.floor = floor; this.root.add(floor);
+    const stars = new T.Points(sg, new T.PointsMaterial({ color: 0xE6E9F8, size: 0.09, sizeAttenuation: true, transparent: true, opacity: 0.8, depthWrite: false })); stars.name = "gf-stars"; this.root.add(stars);
+    const ring = new T.Mesh(new T.RingGeometry(1.55, 1.6, 96), new T.MeshBasicMaterial({ color: 0x7FB2FF, transparent: true, opacity: 0.35, side: T.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.002; ring.name = "floorRing"; this.root.add(ring);
+    const floor = new T.Mesh(new T.CircleGeometry(1.55, 64), new T.MeshBasicMaterial({ color: 0x0C143A, transparent: true, opacity: 0.55 })); floor.rotation.x = -Math.PI / 2; floor.position.y = 0.001; floor.name = "floor"; this.floor = floor; this.root.add(floor);
     this.root.add(new T.HemisphereLight(0xE8ECFF, 0x2E1E5C, 1.6)); const key = new T.DirectionalLight(0xFFF1DC, 1.6); key.position.set(-1.5, 3, 1.5); this.root.add(key);
   }
   bench(g, w, d, y, z) {

@@ -3,7 +3,7 @@
 import { forwardStudyQuery } from "./board-return.js?v=20261022a";
 import * as P from "./seasons-physics.js";
 import { loadArt, readTokens, drawStage, drawDiagram } from "./seasons-render.js";
-import * as C from "./seasons/vr/sv-core.js?v=20261212d";
+import * as C from "./seasons/vr/sv-core.js?v=20261212e";
 
 const $ = (id) => document.getElementById(id);
 const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -36,10 +36,11 @@ let quality = 1, dirty = true, raf = 0;
 
 // ---------- tabs ----------
 const tabs = $("tabs");
+const mpLock = { on: false, reason: "" }; // set by the Class Session adapter (seasons/vr/sv-mp.js); never set for solo users
 for (const m of P.MODES) {
   const b = document.createElement("button");
   b.type = "button"; b.role = "tab"; b.dataset.mode = m; b.textContent = P.MODE_LABELS[m];
-  b.addEventListener("click", () => setMode(m));
+  b.addEventListener("click", () => { if (mpLock.on) { vrApi.toast(mpLock.reason || "Teacher is demoing"); return; } setMode(m); }); // Class Session lock gate
   tabs.appendChild(b);
 }
 function setMode(m) {
@@ -71,6 +72,7 @@ function buildControls() {
   const play = document.createElement("button"); play.type = "button"; play.className = "se-play"; play.id = "playBtn";
   play.addEventListener("click", () => setPlaying(!st.playing)); chips.appendChild(play);
   box.appendChild(chips); syncPlay();
+  if (mpLock.on) { const n = document.createElement("p"); n.className = "mp-lock-note"; n.setAttribute("role", "status"); n.textContent = mpLock.reason || "Teacher is demoing"; box.prepend(n); } // a rebuild keeps the Class Session lock note
 }
 function syncOut(k) { const o = $(`sl-${k}-out`); if (o) o.textContent = fmt[k](st[k]); }
 let external = false; // true while the headset view (or ?xrsim=1) runs the clock
@@ -146,21 +148,28 @@ const vrApi = {
   setPlaying: (p) => setPlaying(p),
   refresh() { buildControls(); invalidate(); },
   setExternal(on) { external = on; last = 0; if (!on && st.playing) loop(); },
-  say(text) { if (!vrMsg) return; vrMsg.textContent = text || ""; vrMsg.hidden = !text; }
+  say(text) { if (!vrMsg) return; vrMsg.textContent = text || ""; vrMsg.hidden = !text; },
+  toast(text) { vrApi.say(text); clearTimeout(vrApi.toastT); vrApi.toastT = setTimeout(() => vrApi.say(""), 2400); },
+  locked: () => mpLock.on, lockReason: () => mpLock.reason || "Teacher is demoing",
+  mp: null // Class Session boot (set only when a class context is present)
 };
 let vrMod = null;
 /** On a headset browser, fetch and parse three.js and the sv-* modules early (modulepreload does not run them), so Enter VR opens fast. */
 function prefetchVR() {
-  const V = "?v=20261212d", files = ["vendor/three/three.module.min.js", "vendor/three/OrbitControls.js"].concat(["sv-vr", "sv-geom", "sv-panel-layout", "sv-panel", "sv-scene"].map((f) => "seasons/vr/" + f + ".js" + V));
+  const V = "?v=20261212e", files = ["vendor/three/three.module.min.js", "vendor/three/OrbitControls.js"].concat(["sv-vr", "sv-geom", "sv-panel-layout", "sv-panel", "sv-scene"].map((f) => "seasons/vr/" + f + ".js" + V));
   for (const href of files) { const l = document.createElement("link"); l.rel = "modulepreload"; l.href = href; document.head.appendChild(l); }
 }
 async function openVR(sim) {
   let session = null;
   try {
     // the session request is the first await, while the click still counts as a user gesture
-    if (!sim) session = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "hand-tracking"] });
-    vrMod ||= await import("./seasons/vr/sv-vr.js?v=20261212d");
-    await vrMod.start(vrApi, { sim, session });
+    // immersive-ar (passthrough) only inside a live Class Session on a capable headset, one immersive-vr retry; solo stays immersive-vr
+    const opts = { optionalFeatures: ["local-floor", "hand-tracking"] }, mp = vrApi.mp;
+    let xrMode = "immersive-vr";
+    if (!sim && mp && mp.arOk && mp.rt && mp.rt.st.live) { try { session = await navigator.xr.requestSession("immersive-ar", opts); xrMode = "immersive-ar"; } catch (e) { console.warn("Seasons: immersive-ar refused, using immersive-vr", e); } }
+    if (!sim && !session) session = await navigator.xr.requestSession("immersive-vr", opts);
+    vrMod ||= await import("./seasons/vr/sv-vr.js?v=20261212e");
+    await vrMod.start(vrApi, { sim, session, xrMode });
   } catch (err) {
     if (session) session.end().catch(() => {});
     console.warn("Seasons VR did not start:", err);
@@ -172,5 +181,25 @@ if (vrBtn) {
   if (xrSim) vrBtn.hidden = false;
   else if (navigator.xr && navigator.xr.isSessionSupported) navigator.xr.isSessionSupported("immersive-vr").then((ok) => { vrBtn.hidden = !ok; if (ok) prefetchVR(); }).catch(() => {});
   vrBtn.addEventListener("click", () => openVR(xrSim));
+}
+// ---------- Class Session (multiplayer): loads only with ?board=, ?teacher=, ?mp=, ?mplocal=1 or ?mplite=1 ----------
+if (["board", "teacher", "mp", "mplocal", "mplite"].some((k) => new URLSearchParams(location.search).has(k))) {
+  const bridge = {
+    st, hostParent: stage.parentElement, hdr: document.querySelector("header.se-top"), controls: $("controls"),
+    setMode: (m) => setMode(m), setPlaying: (p) => setPlaying(p),
+    refresh() { vrApi.refresh(); if (vrApi.vrRefresh) vrApi.vrRefresh(); },
+    lock(on, reason) { mpLock.on = !!on; mpLock.reason = reason || ""; },
+    toast: (m) => vrApi.toast(m),
+    anchor: () => (vrApi.mpAnchor ? vrApi.mpAnchor() : { x: 0, y: 0.97, z: -0.85, yaw: 0 }),
+    environment: () => (vrApi.mpEnvironment ? vrApi.mpEnvironment() : []),
+    sceneStats: () => (window.__seasonsVR && window.__seasonsVR.sceneStats ? window.__seasonsVR.sceneStats() : null),
+    applyPassthrough: () => { if (vrApi.mpApply) vrApi.mpApply(); }
+  };
+  import("./seasons/vr/sv-mp.js?v=20261212e").then(async ({ startSeasonsMp }) => {
+    const { boot } = await startSeasonsMp(bridge);
+    if (!boot) return;
+    vrApi.mp = boot;
+    if (vrApi.mpReady) vrApi.mpReady();
+  }).catch((e) => console.warn("Seasons: Class Session unavailable", e));
 }
 if (xrSim) openVR(true);

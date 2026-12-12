@@ -1,5 +1,5 @@
 // Night Sky page: boots the scene, the HTML panel (desktop and phone), the tap card, Enter VR, copy link, theme.
-import { boot } from "./ns-main.js?v=20261211a";
+import { boot } from "./ns-main.js?v=20261212a";
 import { panelModel, renderDom } from "./ns-ui.js?v=20261211a";
 import { attachDesktop } from "./ns-input.js";
 import { offerLookAround } from "./ns-orient.js";
@@ -7,7 +7,8 @@ import { forwardStudyQuery } from "../board-return.js?v=20261022a";
 
 const $ = (id) => document.getElementById(id);
 const THEME_KEY = "popboard.night-sky.theme";
-let tab = "time", app = null;
+const MP_CTX = ["board", "teacher", "mp", "mplocal", "mplite"].some((k) => new URLSearchParams(location.search).has(k));
+let tab = "time", app = null, mpBoot = null; // mpBoot: Class Session boot (only with a class context in the URL)
 
 function setTheme(t) {
   document.documentElement.setAttribute("data-theme", t);
@@ -34,6 +35,7 @@ $("copyBtn").addEventListener("click", async () => {
 function render() {
   if (!app) return;
   renderDom($("panel"), panelModel(app.state, { simMs: app.frame.simMs, artStatus: app.artStatus ? app.artStatus() : "", vr: false, arSupported: app.arSupported, seeRoom: app.seeRoom }), tab, (a) => app.dispatch(a), (t) => { tab = t; render(); });
+  if (app.mp && app.mp.locked && !$("panel").querySelector(".mp-lock-note")) { const n = document.createElement("p"); n.className = "mp-lock-note"; n.setAttribute("role", "status"); n.textContent = app.mp.reason || "Teacher is demoing"; $("panel").prepend(n); } // a re-render keeps the Class Session lock note
 }
 
 const card = $("card");
@@ -75,7 +77,7 @@ let lastRender = 0;
         $("vrNote").hidden = canEnter;
         const ar = (presenting && mode === "immersive-ar") || (!presenting && seeRoom && arSupported);
         $("vrLabel").textContent = presenting ? (mode === "immersive-ar" ? "In AR" : "In VR") : (ar ? "Enter AR" : "Enter VR");
-        $("arBtn").hidden = !arSupported;
+        $("arBtn").hidden = !arSupported || MP_CTX;
         $("arBtn").classList.toggle("is-on", !!seeRoom);
         $("arBtn").setAttribute("aria-pressed", seeRoom ? "true" : "false");
       },
@@ -93,7 +95,7 @@ let lastRender = 0;
   window.__nsSelectAt = (x, y) => applySelection(app.pickAt(x, y));
   attachDesktop({
     canvas: $("sky"), getView: () => app.getView(), setView: (v) => { app.setView(v); placeCard(); },
-    onTap: (x, y) => applySelection(app.pickAt(x, y)),
+    onTap: (x, y) => { if (app.mp.selectAt(x, y)) return; applySelection(app.pickAt(x, y)); },
     onKey: (e) => {
       const H = 3600e3, D = 86400e3;
       if (e.key === " ") { e.preventDefault(); app.dispatch({ type: "togglePlay" }); }
@@ -106,7 +108,7 @@ let lastRender = 0;
     },
   });
   $("vrBtn").addEventListener("click", async () => {
-    try { await app.startXR(); } catch (err) {
+    try { await app.startXR(mpBoot); } catch (err) {
       $("vrNote").hidden = false;
       const ar = app.seeRoom && app.arSupported;
       $("vrNote").textContent = (ar ? "Could not start AR: " : "Could not start VR: ") + (err && err.message ? err.message : err);
@@ -118,7 +120,15 @@ let lastRender = 0;
       $("vrNote").textContent = "Could not switch mode: " + (err && err.message ? err.message : err);
     }
   });
-  $("arBtn").hidden = !app.arSupported;
+  $("arBtn").hidden = !app.arSupported || MP_CTX; // in a class session the teacher's passthrough policy replaces See my room
+
+  // ---------- Class Session (multiplayer): loads only with ?board=, ?teacher=, ?mp=, ?mplocal=1 or ?mplite=1 ----------
+  if (MP_CTX) {
+    import("./ns-mp.js?v=20261212a").then(async ({ startNightSkyMp }) => {
+      const { boot } = await startNightSkyMp(app, { stage: $("stage"), hdr: document.querySelector(".ns-header"), controls: $("panel"), refresh: render });
+      mpBoot = boot || null;
+    }).catch((e) => console.warn("Night Sky: Class Session unavailable", e));
+  }
 
   const lookOk = offerLookAround({
     hasDeviceOrientation: typeof DeviceOrientationEvent !== "undefined",

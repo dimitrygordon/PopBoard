@@ -156,7 +156,15 @@ $("aboutOk").addEventListener("click", () => { $("about").hidden = true; $("help
 addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("about").hidden) { $("about").hidden = true; $("helpBtn").focus(); } });
 
 // ---------- render ----------
-function apply(next) { S = next; render(); }
+// Class Session lock: a change to a shared input (physics, style, units, mode, challenge) is refused while the teacher holds the
+// lab; the student's own name, hand calculation and goals reached stay free. Remote applies go through mpApply, never here.
+const mpLock = { on: false, reason: "" };
+const mpShared = (s) => JSON.stringify([s.phys, s.style, s.units, s.mode, s.challenge]);
+const mpToast = (m) => { const n = $("sceneNote"); if (!n) return; n.hidden = false; n.textContent = m; clearTimeout(mpToast.t); mpToast.t = setTimeout(() => { if (n.textContent === m) n.hidden = true; }, 2400); };
+function apply(next) {
+  if (mpLock.on && next !== S && mpShared(next) !== mpShared(S)) { mpToast(mpLock.reason || "Teacher is demoing"); render(); syncInputs(); return; }
+  S = next; render();
+}
 
 function view(d) {
   const scene = resolveScene(d.cls, S.style);
@@ -497,11 +505,31 @@ const vrApi = {
   toCard: () => { $("card").scrollIntoView({ block: "center" }); $("jpgBtn").focus({ preventScroll: true }); }
 };
 let vrCtl = null; // set once pf-vr.js is loaded; a click after that calls requestSession in the same tick, so the user gesture still counts
-const loadVR = () => (vrLoad ||= import("./pf-vr.js?v=20261212c").then((m) => (vrCtl = m.createForgeVR(vrApi))));
+const loadVR = () => (vrLoad ||= import("./pf-vr.js?v=20261212d").then((m) => (vrCtl = m.createForgeVR(vrApi))));
 const vrBtn = $("vrBtn");
 let xrOk = false;
 const goVR = (vr) => { if (xrOk) vr.enterVR().catch((err) => console.warn("Planet Forge VR:", err && err.message)); else vr.startSim(); };
 vrBtn.addEventListener("click", () => { if (vrCtl) goVR(vrCtl); else loadVR().then(goVR); });
+// ---------- Class Session (multiplayer): loads only with ?board=, ?teacher=, ?mp=, ?mplocal=1 or ?mplite=1 ----------
+if (["board", "teacher", "mp", "mplocal", "mplite"].some((k) => new URLSearchParams(location.search).has(k))) {
+  vrApi.locked = () => mpLock.on; vrApi.lockReason = () => mpLock.reason || "Teacher is demoing"; vrApi.mp = null;
+  const bridge = {
+    state: () => S,
+    apply(next) { S = next; render(); syncInputs(); renderCard(); if (vrCtl && vrCtl.refresh) vrCtl.refresh(); },
+    lock(on, reason) { mpLock.on = !!on; mpLock.reason = reason || ""; },
+    toast: mpToast,
+    anchor: () => (vrApi.mpAnchor ? vrApi.mpAnchor() : { x: 0, y: 1.45, z: -1.9, yaw: 0 }),
+    environment: () => (vrApi.mpEnvironment ? vrApi.mpEnvironment() : []),
+    sceneStats: () => (window.pfVR && window.pfVR.stats ? window.pfVR.stats() : null),
+    applyPassthrough: () => { if (vrApi.mpApply) vrApi.mpApply(); }
+  };
+  import("./pf-mp.js?v=20261212a").then(async ({ startForgeMp }) => {
+    const { boot } = await startForgeMp(bridge, { hdr: document.querySelector("header.pf-top"), stage: $("viewport") });
+    if (!boot) return;
+    vrApi.mp = boot;
+    if (vrApi.mpReady) vrApi.mpReady();
+  }).catch((e) => console.warn("Planet Forge: Class Session unavailable", e));
+}
 (async () => {
   if (navigator.xr && navigator.xr.isSessionSupported) { try { xrOk = await navigator.xr.isSessionSupported("immersive-vr"); } catch { xrOk = false; } }
   vrBtn.hidden = !(xrOk || xrSim);
