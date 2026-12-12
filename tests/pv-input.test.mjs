@@ -78,7 +78,7 @@ test("wrapLines never exceeds the width and keeps every word", () => {
 test("readout board: one status line, depth legend titled Earthquake depth, fault gauge only on transforms", () => {
   const st = { left: "oceanic", right: "oceanic", vx: 0, vy: 5, t: 12, hotspot: false }, o = M.outcome(st);
   const items = P.layoutBoard({ o, st, fault: { stress: 0.4, quakes: 11 } });
-  assert.equal(items.find((i) => i.id === "status").text, C.statusText(st, o, { stress: 0.4, quakes: 11 }));
+  assert.equal(items.find((i) => i.id === "status").text, C.statusText(st, o, { stress: 0.4, quakes: 11 }).replace(" cm/yr", "\u00a0cm/yr"), "non-breaking space keeps 5.0 cm/yr together");
   assert.equal(items.find((i) => i.kind === "legend").title, LEGEND_TITLE);
   assert.ok(items.some((i) => i.kind === "gauge"));
   const st2 = { ...st, vx: -5, vy: 0 }; assert.ok(!P.layoutBoard({ o: M.outcome(st2), st: st2, fault: { stress: 0, quakes: 0 } }).some((i) => i.kind === "gauge"));

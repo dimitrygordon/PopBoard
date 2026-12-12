@@ -12,7 +12,7 @@ export const ROOM = {
   get seaY() { return this.specBase - BLOCK.bottom; },          // sea level 0.38 m above the specimen base (700 km fits)
   puzzle: { x: -1.45, z: -0.5, y: 0.8 },
   board: { x: 0, y: 2.22, z: -1.8, w: 1.3 },
-  console: { x: 1.02, y: 1.17, z: -0.2, w: 0.55 }
+  console: { x: 1.0, y: 1.28, z: -0.2, w: 0.55 }
 };
 const FONT = (px, w = 700) => w + " " + px + "px system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
 
@@ -94,7 +94,7 @@ export function createDiorama(THREE, { fociCap = FOCI_CAP } = {}) {
   }
   function sprite(lines, heightPerLine = 0.034, opts) {
     const t = textCanvas(Array.isArray(lines) ? lines : [lines], opts), tex = own(new THREE.CanvasTexture(t.c)); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-    const s = new THREE.Sprite(own(new THREE.SpriteMaterial({ map: tex, depthTest: true, depthWrite: false, transparent: true })));
+    const s = new THREE.Sprite(own(new THREE.SpriteMaterial({ map: tex, depthTest: !(opts && opts.onTop), depthWrite: false, transparent: true })));
     const hm = heightPerLine * (t.lines.length + 0.9); s.scale.set(hm * t.w / t.h, hm, 1); s.renderOrder = 30; s.userData.text = t.lines.join(" ");
     return s;
   }
@@ -143,7 +143,7 @@ export function createDiorama(THREE, { fociCap = FOCI_CAP } = {}) {
   const knob = new THREE.Mesh(own(new THREE.CylinderGeometry(0.018, 0.018, 0.05, 12)), lambert("#e2c17a")); knob.position.y = 0.025; knob.name = "leverKnob"; lever.add(knob);
   const runBtn = new THREE.Mesh(own(new THREE.CylinderGeometry(0.035, 0.035, 0.02, 20)), lambert("#b9954a")); runBtn.position.set(0.34, pY + 0.012, 0.38); runBtn.name = "runBtn"; furniture.add(runBtn);
   // prediction tray: four cards on a stepped riser behind the scale plaque, each row higher, all tilted toward the viewer
-  const tray = new THREE.Group(); tray.position.set(0.69, pY + 0.004, -0.06); furniture.add(tray);
+  const tray = new THREE.Group(); tray.position.set(0.72, pY + 0.004, 0.0); furniture.add(tray);
   const risers = [];
   const trayItems = PREDICT.map((p, i) => {
     const row = 3 - i, z = -0.12 + i * 0.075, y0 = 0.026 + row * 0.022;
@@ -209,12 +209,20 @@ export function createDiorama(THREE, { fociCap = FOCI_CAP } = {}) {
   fociMesh.count = 0; fociMesh.renderOrder = 4; fociMesh.frustumCulled = false; fociMesh.name = "foci"; inspect.add(fociMesh);
   const ribbonGeo = own(new THREE.ConeGeometry(0.011, 0.028, 4)); ribbonGeo.rotateZ(-Math.PI / 2);
   const ribbonMat = own(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false }));
-  const glowMat = own(new THREE.MeshBasicMaterial({ color: COLORS.ribbonHot, transparent: true, opacity: 0.38, depthWrite: false, blending: THREE.AdditiveBlending }));
+  const glowMat = own(new THREE.MeshBasicMaterial({ color: COLORS.ribbonCool, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending }));
   const CHEV = 24, ribbonMeshes = [0, 1, 2, 3, 4, 5].map(() => { const m = new THREE.InstancedMesh(ribbonGeo, ribbonMat, CHEV); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CHEV * 3), 3); m.count = 0; m.renderOrder = 3; m.frustumCulled = false; inspect.add(m); return m; });
   let ribbonPathsNow = [], ribbonPhase = 0, ribbonLimit = 6;
   const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3(), xAxis = new THREE.Vector3(1, 0, 0), tmpD = new THREE.Vector3(), tmpC = new THREE.Color();
 
   const extrude = (poly, z0 = -bd / 2, depth = bd) => { const sh = new THREE.Shape(poly.map(([x, y]) => new THREE.Vector2(x, y))); const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false, curveSegments: 1 }); g.translate(0, 0, z0); return own(g); };
+  let megathrustOk = true;
+  // past about 35 degrees off the front, the megathrust note would collide with the earthquake note, so it steps aside
+  let labelsOk = true;   // the layer labels sit on the front face, so a near top-down view hides them instead of letting them overlap the plinth
+  function setViewAngle(deg, elevDeg = 0) {
+    const ok = Math.abs(deg) < 35, lok = elevDeg < 50;
+    if (ok !== megathrustOk) { megathrustOk = ok; const m = featG.getObjectByName("placard:megathrust"); if (m) m.visible = ok; }
+    if (lok !== labelsOk) { labelsOk = lok; for (const n of ["label:litho", "label:astheno"]) { const m = featG.getObjectByName(n); if (m) m.visible = lok; } }
+  }
   const tags = { ridge: null, feature: null, placards: [] };
   let lastDesc = null;
 
@@ -229,6 +237,11 @@ export function createDiorama(THREE, { fociCap = FOCI_CAP } = {}) {
       // plain cold rock: matte gray, no emissive, a little translucent so the foci inside it read
       const m = new THREE.Mesh(extrude(desc.slab.poly, -bd / 2 + 0.0005, bd - 0.001), lambert(COLORS.slab, { transparent: true, opacity: 0.82, depthWrite: false }));
       m.renderOrder = 2; m.name = "slab"; slabG.add(m);
+      // close the wedge between the slab tip and the overriding plate's edge with plate rock (no dark gap at the joint)
+      if (!desc.slab.flat) {
+        const pl = desc.slab.poly, n = pl.length / 2, a = pl[n - 1], b = pl[n], yc = -0.034, ax = a[0] + (b[0] - a[0]) * (a[1] - yc) / (a[1] - b[1]);
+        const w = new THREE.Mesh(extrude([[ax, yc], [a[0], yc], [a[0], b[1]], b], -bd / 2 + 0.0005, bd + 0.0004), lambert(COLORS.lithMantle)); w.name = "slabTipFill"; slabG.add(w);
+      }
     }
     if (desc.megathrust) {
       const pts = desc.megathrust.pts, g = new THREE.BufferGeometry(), arr = [];
@@ -261,11 +274,11 @@ export function createDiorama(THREE, { fociCap = FOCI_CAP } = {}) {
     for (const f of desc.features) {
       if (f.kind === "volcano") {
         // a faceted cone with an open crater near the front of the specimen
-        const h = (f.top - f.base) * 1.15, rb = h * 1.5, rc = h * 0.32;
+        const h = (f.top - f.base) * 1.15 * 1.3, rb = h * 1.5, rc = h * 0.34;
         const prof = [[0.0005, h * 0.72], [rc * 0.7, h * 0.74], [rc, h], [rc * 1.25, h * 0.97], [rb * 0.55, h * 0.45], [rb, 0]].map(([r, y]) => new THREE.Vector2(r, y)).reverse();
-        const cone = new THREE.Mesh(own(new THREE.LatheGeometry(prof, 9)), lambert(COLORS.rock, { side: THREE.DoubleSide })); cone.position.set(f.x, f.base, 0.19); cone.name = "volcano"; featG.add(cone);
-        const lava = new THREE.Mesh(own(new THREE.CircleGeometry(rc * 0.75, 9)), own(new THREE.MeshBasicMaterial({ color: COLORS.melt }))); lava.rotation.x = -Math.PI / 2; lava.position.set(f.x, f.base + h * 0.735, 0.19); featG.add(lava);
-        const cone2 = new THREE.Mesh(cone.geometry, cone.material); cone2.position.set(f.x + 0.01, f.base, -0.1); cone2.scale.setScalar(0.75); featG.add(cone2);
+        const cone = new THREE.Mesh(own(new THREE.LatheGeometry(prof, 9)), lambert(COLORS.rock, { side: THREE.DoubleSide })); cone.position.set(f.x, f.base, 0.23); cone.name = "volcano"; featG.add(cone);
+        const lava = new THREE.Mesh(own(new THREE.CircleGeometry(rc * 0.85, 9)), own(new THREE.MeshBasicMaterial({ color: "#ff7a1f" }))); lava.rotation.x = -Math.PI / 2; lava.position.set(f.x, f.base + h * 0.735, 0.23); featG.add(lava);
+        const cone2 = new THREE.Mesh(cone.geometry, cone.material); cone2.position.set(f.x + 0.01, f.base, -0.08); cone2.scale.setScalar(0.65); featG.add(cone2);
       } else if (f.kind === "island") {
         const h = f.top - SEA_FLOOR_Y, cone = new THREE.Mesh(own(new THREE.CylinderGeometry(0.004, h * 2, h, 7)), lambert(COLORS.rock)); cone.position.set(0, SEA_FLOOR_Y + h / 2, 0.05); featG.add(cone);
       } else if (f.kind === "mountains") {
@@ -300,19 +313,19 @@ export function createDiorama(THREE, { fociCap = FOCI_CAP } = {}) {
     // labels: the ridge caption is live text (Tesla rule), plus one feature tag and the science placards
     const a = desc.anchors;
     if (desc.o.feature === "ridge" && a.ridge) { const s = sprite([RIDGE_CAPTION], 0.03); s.position.set(a.ridge.x, a.ridge.y + 0.075, bd / 2); s.name = "ridgeCaption"; featG.add(s); }
-    if (opts.tag && a[opts.tag.anchor]) { const s = sprite([opts.tag.text], 0.03); const p = a[opts.tag.anchor]; s.position.set(p.x, p.y + 0.05, bd / 2 + 0.02); s.name = "featureTag"; s.userData.tag = opts.tag.text; featG.add(s); }
+    if (opts.tag && a[opts.tag.anchor]) { const s = sprite([opts.tag.text], 0.03); const p = a[opts.tag.anchor]; s.position.set(p.x, p.y + 0.08, bd / 2 + 0.02); s.name = "featureTag"; s.userData.tag = opts.tag.text; featG.add(s); }
     if (desc.slab && desc.slab.lengthKm > 0) {
       const { dir, xt } = desc.slab, side = dir;
       for (const pc of desc.placards) {
         let pos = null, h = 0.022;
         // every placard sits inside the block face, clear of the ruler, the plinth plaques and each other
-        if (pc.id === "foci") pos = [xt + side * 0.5, -0.115];
+        if (pc.id === "foci") pos = [xt + side * 0.52, -0.17];
         else if (pc.id === "pull") pos = [-side * 0.33, -0.27];
         else if (pc.id === "flatten") pos = [side * 0.1, -0.3];
         if (!pos) continue;
-        const s = sprite([pc.text], h, { px: 56, maxW: 820 }); s.position.set(pos[0], pos[1], bd / 2 + 0.03); s.name = "placard:" + pc.id; featG.add(s);
+        const s = sprite([pc.text], h, { px: 56, maxW: 820, onTop: true }); s.position.set(pos[0], pos[1], bd / 2 + 0.05); s.name = "placard:" + pc.id; featG.add(s);
       }
-      if (desc.megathrust) { const s = sprite([MEGATHRUST_TEXT], 0.017, { px: 56, maxW: 1200 }); s.position.set(xt + side * 0.27, -0.052, bd / 2 + 0.03); s.name = "placard:megathrust"; featG.add(s); }
+      if (desc.megathrust) { const s = sprite([MEGATHRUST_TEXT], 0.017, { px: 56, maxW: 1200, onTop: true }); s.position.set(xt + side * 0.2, -0.07, bd / 2 + 0.05); s.name = "placard:megathrust"; featG.add(s); s.visible = megathrustOk; }
     }
     // layer labels on the side away from any slab (Tesla F4)
     {
@@ -320,9 +333,12 @@ export function createDiorama(THREE, { fociCap = FOCI_CAP } = {}) {
       const b = desc.blocks.find((q) => x >= q.x0 && x <= q.x1) || desc.blocks[0];
       const at = (pts) => { for (let i = 1; i < pts.length; i++) if (x <= pts[i][0]) { const f = (x - pts[i - 1][0]) / (pts[i][0] - pts[i - 1][0] || 1); return pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * f; } return pts[pts.length - 1][1]; };
       const base = at(b.base), top = b.top(x);
-      const lo = { px: 56, maxW: 1400, bg: "rgba(29,34,40,0.82)" };
-      const l1 = sprite([LITHO_LABEL], 0.015, lo); l1.position.set(x, Math.min(top - 0.012, (top + base) / 2), bd / 2 + 0.06); l1.name = "label:litho"; featG.add(l1);
-      const l2 = sprite([ASTHENO_LABEL], 0.015, lo); l2.position.set(x, base - 0.05, bd / 2 + 0.06); l2.name = "label:astheno"; featG.add(l2);
+      // two wrapped lines at 0.028 m per line, kept clear of the depth ruler (x > -0.57) and the right handle (x < 0.57)
+      const lo = { px: 56, maxW: 720, bg: "rgba(29,34,40,0.9)", onTop: true };
+      const l1 = sprite([LITHO_LABEL], 0.028, lo), l2 = sprite([ASTHENO_LABEL], 0.028, lo);
+      for (const l of [l1, l2]) l.position.x = Math.max(-0.57 + l.scale.x / 2, Math.min(0.57 - l.scale.x / 2, x));
+      l1.position.y = base + 0.006 + l1.scale.y / 2; l2.position.y = base - 0.006 - l2.scale.y / 2;
+      l1.position.z = l2.position.z = bd / 2 + 0.06; l1.name = "label:litho"; l2.name = "label:astheno"; l1.visible = l2.visible = labelsOk; featG.add(l1, l2);
     }
     // glowing translucent ribbons along each open flow path, under the moving chevrons
     desc.ribbons.slice(0, ribbonLimit).forEach((p, k) => {
@@ -365,7 +381,7 @@ export function createDiorama(THREE, { fociCap = FOCI_CAP } = {}) {
   function dispose() { freeObject(root); for (const x of owned) x.dispose?.(); owned.clear(); matCache.clear(); }
   return {
     root, specimen, inspect, rightG, fixedG, featG, handle, knob, lever, runBtn, trayItems, medals, africa, puzzle, legend, rulerG, fociMesh, mantle,
-    build, setFoci, tickRibbons, setLevel, setMedals, dispose, get desc() { return lastDesc; },
+    build, setFoci, tickRibbons, setLevel, setMedals, setViewAngle, dispose, get desc() { return lastDesc; },
     ownedCount: () => owned.size
   };
 }

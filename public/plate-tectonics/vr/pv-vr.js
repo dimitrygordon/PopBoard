@@ -17,14 +17,14 @@ const REBUILD_MS = 100;            // specimen geometry rebuilds at most 10 time
 const SLOW_MS = 1000 / 60;         // a frame slower than this counts toward the fallback ladder
 const SLOW_FRAMES = 60;
 const CAMS = {
-  default: [[0.1, 1.72, 1.15], [0.05, 1.5, -1.0]],
+  default: [[0.45, 1.58, 1.1], [0.4, 1.32, -0.85]],
   front: [[0, 1.3, 0.55], [0, 1.18, -0.85]],
   under: [[0, 0.9, -0.2], [0, 1.18, -0.85]],
   top: [[0, 2.35, -0.35], [0, 1.38, -0.86]],
   quarter: [[0.95, 1.72, 0.2], [0, 1.2, -0.85]],
   "close-trench": [[-0.1, 1.33, -0.25], [-0.1, 1.25, -0.85]],
   puzzle: [[-1.35, 1.5, 0.3], [-1.45, 0.82, -0.5]],
-  console: [[0.5, 1.42, 0.72], [1.02, 1.17, -0.2]],
+  console: [[0.5, 1.45, 0.72], [1.0, 1.28, -0.2]],
   board: [[0, 2.05, -0.3], [0, 2.22, -1.8]]
 };
 
@@ -318,6 +318,7 @@ export function createPlateVR(api) {
     const sh = shakeT > 0 && !api.reduced() ? Math.max(0, 1 - (now - shakeT) / 400) : 0;
     D.specimen.position.x = ROOM.pedestal.x + (sh ? Math.sin(now * 0.09) * 0.002 * sh : 0);
     D.tickRibbons(dt, api.reduced());
+    { camera.getWorldPosition(tv); D.specimen.getWorldPosition(tv2); D.setViewAngle(Math.atan2(tv.x - tv2.x, tv.z - tv2.z) * 180 / Math.PI, Math.atan2(tv.y - tv2.y, Math.hypot(tv.x - tv2.x, tv.z - tv2.z)) * 180 / Math.PI); }
     if (toastSprite && now > toastUntil) { room.remove(toastSprite); toastSprite.material.map.dispose(); toastSprite.material.dispose(); toastSprite = null; }
     // console and board repaint only when they changed
     const bt = JSON.stringify([o.type, o.feature, Math.round(st.vx * 2), Math.round(st.vy * 2), st.t.toFixed(1), Math.round(o.openKm), o.mountainKm.toFixed(1), core.fault.quakes, Math.round(core.fault.stress * 20), st.left, st.right]);

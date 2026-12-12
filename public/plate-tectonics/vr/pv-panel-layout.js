@@ -13,7 +13,7 @@ export const PREDICT_SHORT = { ridge: "Ridge", subduction: "Trench", mountains: 
 
 /** Greedy word wrap with a measure function (ctx.measureText(s).width in the browser). Long single words are split. */
 export function wrapLines(measure, text, maxW) {
-  const words = String(text).split(/\s+/).filter(Boolean), lines = [];
+  const words = String(text).split(/[ \t\r\n]+/).filter(Boolean), lines = [];
   let cur = "";
   for (let w of words) {
     while (measure(w) > maxW && w.length > 1) { let k = w.length - 1; while (k > 1 && measure(w.slice(0, k)) > maxW) k--; if (cur) { lines.push(cur); cur = ""; } lines.push(w.slice(0, k)); w = w.slice(k); }
@@ -82,7 +82,7 @@ export function layoutConsole(v) {
 export function layoutBoard(v) {
   const { W, PAD } = BOARD, items = [], o = v.o;
   items.push({ kind: "title", id: "boundary", text: boundaryTitle(o.type), rect: box(PAD, PAD, W - 2 * PAD, 72) });
-  items.push({ kind: "text", id: "status", text: statusText(v.st, o, v.fault), rect: box(PAD, PAD + 88, W - 2 * PAD, 136), dim: true, maxLines: 2, size: 52 });
+  items.push({ kind: "text", id: "status", text: statusText(v.st, o, v.fault).replace(/(\d) cm\/yr/g, "$1\u00a0cm/yr"), rect: box(PAD, PAD + 88, W - 2 * PAD, 136), dim: true, maxLines: 2, size: 52 });
   items.push({ kind: "text", id: "crust", text: (v.st.left === "oceanic" ? "Ocean" : "Land") + "  |  " + (v.st.right === "oceanic" ? "Ocean" : "Land") + "   " + v.st.t.toFixed(1) + " Myr", rect: box(PAD, PAD + 236, W - 2 * PAD, 64), size: 52 });
   if (o.type === "transform") items.push({ kind: "gauge", id: "stress", label: "Fault", value: v.fault.stress, count: v.fault.quakes, rect: box(PAD, PAD + 320, W - 2 * PAD, 60) });
   items.push({ kind: "legend", id: "legend", title: LEGEND_TITLE, classes: DEPTH_CLASSES, rect: box(PAD, BOARD.H - PAD - 232, W - 2 * PAD, 232) });   // 60 px clear of the fault gauge

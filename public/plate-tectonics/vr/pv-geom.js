@@ -29,7 +29,7 @@ export const PLUME_X = (feature) => (feature === "ridge" ? 0 : -0.3);
 
 export const COLORS = {
   continental: ["#e8d3a3", "#d9a441", "#b5523b", "#6f7a3a", "#c98b6b"], oceanic: ["#c8b78a", "#3a4a5e"],
-  lithMantle: "#a0714c", asthenosphere: "#4a2416", slab: "#7b8088", water: "#1a6fd0", waterTop: "#8fd0ff", ribbonHot: "#ffb04a", ribbonCool: "#e0482a",
+  lithMantle: "#a0714c", asthenosphere: "#4a2416", slab: "#7b8088", water: "#1a6fd0", waterTop: "#8fd0ff", ribbonHot: "#e8802c", ribbonCool: "#b8321e",
   melt: "#f0a030", plume: "#a8452a", rock: "#8d7b68", snow: "#f2f0ea", fault: "#fff1d6", quake: "#ff6b57"
 };
 
