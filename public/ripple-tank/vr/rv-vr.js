@@ -3,11 +3,11 @@
 import * as THREE from "../../vendor/three/three.module.min.js";
 import { OrbitControls } from "../../vendor/three/OrbitControls.js";
 import { TANK_CM, settleTime, createGovernor, SCENES } from "../rt-model.js";
-import { readoutLines } from "../rt-sim.js?v=20261212b";
-import * as C from "./rv-core.js?v=20261212b";
-import * as L from "./rv-panel-layout.js?v=20261212b";
-import { drawConsole, drawBoard, measurer } from "./rv-panel.js?v=20261212b";
-import { buildScene } from "./rv-scene.js?v=20261212b";
+import { readoutLines } from "../rt-sim.js?v=20261212c";
+import * as C from "./rv-core.js?v=20261212c";
+import * as L from "./rv-panel-layout.js?v=20261212c";
+import { drawConsole, drawBoard, measurer } from "./rv-panel.js?v=20261212c";
+import { buildScene } from "./rv-scene.js?v=20261212c";
 
 const CON_WORLD_W = 0.9, BOARD_WORLD_W = 1.2, GRAB_R = { bobber: 0.04, tray: 0.07, knob: 0.06, frame: 0.09, slot: 0.07 };
 export const VR_GOVERNOR = { slowMs: 11, fastMs: 8, window: 45 }; // judged on JS time per frame (a 72 Hz frame is 13.9 ms)
@@ -17,15 +17,15 @@ export const BOARD_POSE = { pos: [-0.05, 1.47, -1.5] };
 const CAMS = {
   bench: [[0.16, 1.64, 0.72], [0.34, 1.08, -0.5], 72],
   top: [[0, 1.72, -0.52], [0, 0.95, -0.62], 50],
-  sheet: [[0.03, 0.9, -0.33], [0, 0.62, -0.74], 70],
-  side: [[0.82, 1.22, -0.18], [-0.05, 0.93, -0.66], 62],
+  sheet: [[-0.02, 0.9, -0.3], [-0.08, 0.754, -0.6], 40],
+  side: [[0.95, 1.0, 0.14], [-0.12, 1.16, -0.72], 58],
   close: [[0.12, 1.16, -0.3], [0.0, 0.95, -0.62], 60],
   console: ["panel", 1.0, 58],
   board: ["board", 1.25, 50]
 };
-// portrait (phone) framings: the tank fills the width; the lamp head stays out of the top view
+// portrait (phone) framings: the tank fills the width; the lamp head stays out of the top view; the bench frame hides the console
 const PCAMS = {
-  bench: [[0.0, 1.5, 0.35], [0.0, 0.93, -0.62], 84],
+  bench: [[-0.11, 1.55, 0.66], [-0.14, 0.96, -0.62], 88],
   top: [[0, 1.75, -0.5], [0, 0.95, -0.63], 92]
 };
 
@@ -363,6 +363,8 @@ function applyCam(name) {
     c = [ctr.clone().addScaledVector(n, c[1]).toArray(), ctr.toArray(), c[2]];
   }
   R.camera.position.set(...c[0]); R.camera.fov = c[2]; R.baseFov = c[2]; R.camName = name;
+  // the phone bench frame is the tank plus the readout board; the console would only peek in at the edge, so it steps out of that one frame
+  if (R.prm) R.con.visible = R.prm.panel && !(portrait && name === "bench");
   if (portrait) R.camera.updateProjectionMatrix(); else fitFov();
   if (a < 1 && !portrait) { // other portrait views: step back along the view line too, so the console stays in frame
     const t = new THREE.Vector3(...c[1]), d = R.camera.position.clone().sub(t);

@@ -6,8 +6,8 @@ import {
   settleTime, sanitizeConfig, wallRects, blockRects, analyze, GOALS, PREDICT, trend, judgePrediction, SCENES,
   SHARE_SCHEMA, toShare, fromShare, splash, clamp
 } from "./rt-model.js";
-import { createScene, CAPTION_GAP } from "./rt-scene.js?v=20261212b";
-import { createSim, readoutLines } from "./rt-sim.js?v=20261212b";
+import { createScene, CAPTION_GAP } from "./rt-scene.js?v=20261212c";
+import { createSim, readoutLines } from "./rt-sim.js?v=20261212c";
 import {
   initFun, pressFeedback, smoothTheme, prefers, challengeCard, disclosure, createChallenges, createStreak, createPrediction,
   TIERS, bottomSheet, encodeState, decodeState, sanitizeState, shareLink, celebrate, tick, buzz, sound
@@ -279,7 +279,7 @@ async function openVR(simOnly) {
   try {
     // the session request is the first await, while the click still counts as a user gesture
     if (!simOnly) session = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "hand-tracking"] });
-    vrMod ||= await import("./vr/rv-vr.js?v=20261212b");
+    vrMod ||= await import("./vr/rv-vr.js?v=20261212c");
     await vrMod.start(vrApi, { sim: simOnly, session });
   } catch (err) {
     if (session) session.end().catch(() => {});

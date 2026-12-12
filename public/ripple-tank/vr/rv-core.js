@@ -4,9 +4,9 @@
 // It never steps the water: the grid, its stepper, gain and nodal rule stay in rt-model / rt-sim / rt-paint.
 import {
   TANK_CM, F_MIN, F_MAX, MAX_SOURCES, WALL_X, SLIT_A, SLIT_D, BLOCK_CM, SCENES,
-  wavelength, nodalLines, antinodalLines, analyze, clamp, sanitizeConfig
+  wavelength, nodalLines, antinodalLines, analyze, clamp, sanitizeConfig, NODAL_THRESHOLD
 } from "../rt-model.js";
-import { hex, buildPalette } from "../rt-paint.js?v=20261212b";
+import { hex, buildPalette } from "../rt-paint.js?v=20261212c";
 
 // ---------- scale and layout ----------
 export const K = 1.5;                    // scene cm per sim cm (tank 0.60 x 0.42 m on the bench)
@@ -61,7 +61,7 @@ export function boxMean(src, nx, ny, r, tmp, out) {
 }
 /** Reusable buffers for antinodalMask (allocated once per grid size). */
 export function overlayBuffers(n) {
-  return { tmp: new Float32Array(n), mean: new Float32Array(n), mask: new Float32Array(n), aw: new Float32Array(n), wt: new Float32Array(n), wmean: new Float32Array(n) };
+  return { tmp: new Float32Array(n), mean: new Float32Array(n), mask: new Float32Array(n), aw: new Float32Array(n), wt: new Float32Array(n), wmean: new Float32Array(n), sm: new Float32Array(n), smt: new Float32Array(n), nn: new Float32Array(n), ns: new Float32Array(n), og: new Float32Array(n) };
 }
 /**
  * Gold antinodal strength 0..1 per cell into bufs.mask; returns the count of gold cells.
@@ -92,6 +92,40 @@ export function antinodalMask(g, st, H, cell, bufs, { ungated = false } = {}) {
     if (q > ANTINODAL_THRESHOLD) { mask[k] = Math.min(1, (q - ANTINODAL_THRESHOLD) / 0.4) * Math.min(1, (sponge[k] - 0.97) / 0.03); count++; }
   }
   return count;
+}
+
+/**
+ * Silky gold: two box passes over the antinodal strength, then a smoothstep envelope, gated to open water
+ * (gate > 0, the same cells antinodalMask may colour) so smoothing never moves gold onto walls or the beach.
+ * Reads mask, writes out; returns out. Pure and allocation free (tmp is reused).
+ */
+export const GOLD_SOFT = { lo: 0.1, hi: 0.5, passes: 5 }, NODAL_SOFT = { lo: 0, hi: 0.42, passes: 3 };
+export function smoothMask(mask, out, tmp, nx, ny, gate, soft = GOLD_SOFT) {
+  const n = nx * ny;
+  for (let pass = 0; pass < soft.passes; pass++) {
+    const a = pass ? out : mask;
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; tmp[k] = (a[i > 0 ? k - 1 : k] + a[k] + a[i < nx - 1 ? k + 1 : k]) / 3; }
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; out[k] = (tmp[j > 0 ? k - nx : k] + tmp[k] + tmp[j < ny - 1 ? k + nx : k]) / 3; }
+  }
+  for (let k = 0; k < n; k++) { const t = (out[k] - soft.lo) / (soft.hi - soft.lo), s = t >= 1 ? 1 : t <= 0 ? 0 : t * t * (3 - 2 * t); out[k] = gate[k] > 0 ? s : 0; }
+  return out;
+}
+
+/**
+ * Coral nodal strength 0..1 per cell into bufs.ns: the desktop nodal rule (time-averaged energy under NODAL_THRESHOLD of the
+ * reference, open water only, fading into the sponge edge, the water past a slit wall judged on its own), then the same
+ * silky filter as the gold. Writes zeros when nodal is off. Returns bufs.ns.
+ */
+export function overlayStrength(g, avgRef, behind, nodal, bufs) {
+  const { nx, ny, avg, wall, sponge } = g, { nn, og, ns, smt } = bufs;
+  const inv0 = avgRef > 0 ? 1 / avgRef : 0, split = behind ? behind.split : nx, inv1 = behind && behind.avgRef > 0 ? 1 / behind.avgRef : inv0;
+  for (let k = 0; k < nn.length; k++) {
+    const open = !wall[k] && sponge[k] > 0.97; og[k] = open ? 1 : 0;
+    if (!nodal || !open) { nn[k] = 0; continue; }
+    const q = 1 - (avg[k] * ((k % nx) >= split ? inv1 : inv0)) / NODAL_THRESHOLD;
+    nn[k] = q > 0 ? q * q * Math.min(1, (sponge[k] - 0.97) / 0.03) : 0;
+  }
+  return smoothMask(nn, ns, smt, nx, ny, og, NODAL_SOFT);
 }
 
 // ---------- theory hyperbolas (Show the math) ----------
@@ -151,11 +185,19 @@ export const CAP = { normal: 3, gentle: 2 };   // crest to trough luminance rati
 export const SAFETY_NOTE = "Contrast caps and Gentle mode are design choices, not a medical safety certification.";
 // Warm lamp-lit sheet: crest = bright, trough = dark (the desktop convention, simplified projection).
 export const SHEET = {
-  normal: { lo: "#9c917d", mid: "#cbbfa6", hi: "#fff6e3", accent: "#fff1d2", ink: "#7a7266", paper: "#f6f4ee", node: "#ff6b57", nodeMax: 0.6 },
-  gentle: { lo: "#b9ad97", mid: "#d8ccb4", hi: "#fbf0dc", accent: "#f8ecd2", ink: "#8a8274", paper: "#f6f4ee", node: "#ff6b57", nodeMax: 0.5 }
+  normal: { lo: "#8c929a", mid: "#c4b392", hi: "#fff6e3", accent: "#fff1d2", ink: "#7a7266", paper: "#f6f4ee", node: "#ff6b57", nodeMax: 0.6 },
+  gentle: { lo: "#aab0b6", mid: "#d6c9ae", hi: "#fbf0dc", accent: "#f8ecd2", ink: "#8a8274", paper: "#f6f4ee", node: "#ff6b57", nodeMax: 0.5 }
 };
 export const GOLD = "#ffc21a", CORAL = "#ff6b57";
-export function sheetPalette(gentle) { return buildPalette(gentle ? SHEET.gentle : SHEET.normal); }
+/** Crest curve: tanh S-curve on the 256-step pattern value. The extremes (+1 and -1) map to themselves, so the crest-to-trough
+ * ratio, and with it the contrast cap, is unchanged; only the mid-tones move, giving white crest plateaus and sharper edges. */
+export const CREST_K = 1.7;
+export const crestCurve = (v, k = CREST_K) => Math.tanh(k * v) / Math.tanh(k);
+export function sheetPalette(gentle) {
+  const pal = buildPalette(gentle ? SHEET.gentle : SHEET.normal), wave = new Uint32Array(256), plain = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) { const j = Math.max(0, Math.min(255, Math.round((crestCurve(i / 127.5 - 1) + 1) * 127.5))); wave[i] = pal.wave[j]; plain[i] = pal.plain[j]; }
+  return { ...pal, wave, plain };
+}
 /** Max crest-to-trough luminance ratio over the 256-entry moving-pattern LUTs (wave and plain) of a palette. */
 export function lutContrast(pal) {
   let lo = Infinity, hi = -Infinity;

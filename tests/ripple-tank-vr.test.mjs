@@ -344,8 +344,8 @@ test("?xrsim=1 presets parse, clamp and alias", () => {
 test("page wiring: gated Enter VR button, lazy import, requestSession first, cache strings bumped, VR flag in study.html", () => {
   const html = read("study-ripple-tank.html"), ui = read("ripple-tank/rt-ui.js");
   assert.match(html, /<button id="vrBtn" type="button" class="vr-btn" hidden>Enter VR<\/button>/);
-  assert.match(html, /rt-ui\.js\?v=20261212b/); assert.match(html, /ripple-tank-theme\.css\?v=20261212b/);
-  assert.match(ui, /isSessionSupported\("immersive-vr"\)/); assert.match(ui, /import\("\.\/vr\/rv-vr\.js\?v=20261212b"\)/);
+  assert.match(html, /rt-ui\.js\?v=20261212c/); assert.match(html, /ripple-tank-theme\.css\?v=20261212c/);
+  assert.match(ui, /isSessionSupported\("immersive-vr"\)/); assert.match(ui, /import\("\.\/vr\/rv-vr\.js\?v=20261212c"\)/);
   const open = ui.slice(ui.indexOf("async function openVR"));
   assert.ok(open.indexOf("requestSession") < open.indexOf("await import"), "requestSession is the first await");
   assert.doesNotMatch(ui.slice(0, ui.indexOf("// ---------- headset")), /three\.module/);
@@ -426,7 +426,66 @@ test("scene: no bright rail across the water, sheet wider than the tank, legs ou
   assert.doesNotMatch(scene, /slotRail/); assert.match(scene, /darkBrass = std\(0x8a6d2b/);
   assert.match(scene, /SHEET_W = 0\.84, SHEET_D = 0\.6/); assert.match(scene, /paper: \{ value: new THREE\.Color\(0xf6f4ee\) \}/); assert.match(scene, /sharpen: \{ value: 1 \}/);
   assert.match(scene, /a \* \(fW \/ 2 - FR \/ 2\)/, "stand legs sit on the frame outside the glass");
-  assert.match(scene, /hw = 0\.00075 \/ S; \/\/ 1\.5 mm/); assert.match(scene, /filmMat\.opacity = ribbons\.visible \? 0\.36 : 0\.9/); assert.match(scene, /blurRGB\(fpx, fsm, ftmp/);
+  assert.match(scene, /hw = 0\.00075 \/ S; \/\/ 1\.5 mm/); assert.match(scene, /filmMat\.opacity = ribbons\.visible \? 0\.36 : 0\.9/); assert.match(scene, /C\.overlayStrength\(g, sim\.avgRef, sim\.behind, st\.nodal, bufs\)/);
   for (const m of scene.matchAll(/size: (\d+)/g)) assert.ok(Number(m[1]) >= 56, "bench text " + m[1] + " px");
   assert.match(read("ripple-tank/vr/rv-vr.js"), /sharpen: 1,/);
+});
+
+// ---------- Round 3: silky overlays, crisp sheet, framings ----------
+test("Round 3: crest curve keeps the extremes, so the contrast caps hold, while the mid-tones get steeper", () => {
+  assert.ok(Math.abs(C.crestCurve(1) - 1) < 1e-12 && Math.abs(C.crestCurve(-1) + 1) < 1e-12 && C.crestCurve(0) === 0);
+  for (let v = 0.05; v < 1; v += 0.05) assert.ok(C.crestCurve(v) > v, "steeper at " + v);
+  for (let v = -0.95; v < 1; v += 0.1) assert.ok(C.crestCurve(v + 0.05) > C.crestCurve(v), "monotone");
+  const n = C.lutContrast(C.sheetPalette(false)), g = C.lutContrast(C.sheetPalette(true));
+  assert.ok(n < 3 && n > 2.8, "normal " + n); assert.ok(g < 2 && g > 1.85, "gentle " + g);
+  const white = (c) => [c & 255, (c >> 8) & 255, (c >> 16) & 255];
+  for (const gentle of [false, true]) { const p = C.sheetPalette(gentle), top = C.luminance(white(p.plain[255])), mid = C.luminance(white(p.plain[128])); assert.ok(top > 0.85 && mid < top, "white crest plateau"); }
+  assert.ok(C.SHEET.normal.lo.match(/^#8c929a$/) && C.luminance(white(C.sheetPalette(false).plain[0])) < 0.3, "cool-gray troughs");
+});
+test("Round 3: smoothMask is bounded, gated to open water, spreads at most passes cells and has no cell-sized steps", () => {
+  const nx = 40, ny = 30, n = nx * ny, m = new Float32Array(n), o = new Float32Array(n), tmp = new Float32Array(n), gate = new Float32Array(n).fill(1);
+  for (let j = 12; j < 18; j++) for (let i = 18; i < 22; i++) m[j * nx + i] = 1;
+  for (let j = 0; j < ny; j++) gate[j * nx + 10] = 0; // a wall column
+  C.smoothMask(m, o, tmp, nx, ny, gate);
+  let max = 0, outside = 0, wall = 0;
+  for (let k = 0; k < n; k++) { if (o[k] > max) max = o[k]; const i = k % nx, j = Math.floor(k / nx); if (o[k] > 0 && (i < 18 - C.GOLD_SOFT.passes - 1 || i > 21 + C.GOLD_SOFT.passes + 1 || j < 12 - C.GOLD_SOFT.passes - 1 || j > 17 + C.GOLD_SOFT.passes + 1)) outside++; if (gate[k] === 0 && o[k] !== 0) wall++; }
+  assert.ok(max <= 1 && max > 0.9); assert.equal(outside, 0); assert.equal(wall, 0);
+  let jump = 0; for (let j = 14; j < 16; j++) for (let i = 1; i < nx; i++) jump = Math.max(jump, Math.abs(o[j * nx + i] - o[j * nx + i - 1]));
+  assert.ok(jump < 0.6, "(raw mask steps by 1.0) largest step between neighbouring cells " + jump);
+  const spiky = new Float32Array(n); spiky[15 * nx + 20] = 1; C.smoothMask(spiky, o, tmp, nx, ny, gate);
+  assert.ok(Math.max(...o) < 0.5, "a lone cell does not become a bright blob");
+});
+test("Round 3: smoothed gold stays on the theory hyperbolas (off-hyperbola under 3%) and never leaves open water", () => {
+  for (const cfg of [{ f: 8, sources: [{ x: 8, y: 11 }, { x: 8, y: 17 }] }, { f: 5, line: true, barrier: "two", a: 3, d: 10 }]) {
+    const s = settled(cfg, { level: 1 }), b = C.overlayBuffers(s.g.u.length), th = C.theoryCurves(s.st, H);
+    assert.ok(C.antinodalMask(s.g, s.st, H, s.cell, b) > 300); C.smoothMask(b.mask, b.sm, b.smt, s.g.nx, s.g.ny, b.wt, C.GOLD_SOFT);
+    let off = 0, tot = 0;
+    for (let k = 0; k < b.sm.length; k++) if (b.sm[k] > 0.5) {
+      tot++; assert.ok(b.wt[k] > 0 && s.g.sponge[k] > 0.97 && !s.g.wall[k]);
+      const D = C.pathDiff(th.foci, (k % s.g.nx) * s.cell, Math.floor(k / s.g.nx) * s.cell) / th.lambda; if (Math.abs(D - Math.round(D)) > 0.25) off++;
+    }
+    assert.ok(tot > 100 && off / tot < 0.03, JSON.stringify(cfg) + ": smoothed off-hyperbola " + (100 * off / tot).toFixed(1) + "%");
+  }
+});
+test("Round 3: overlayStrength is the desktop nodal rule, open water only, zero when nodal is off", () => {
+  const s = settled({ f: 8, nodal: true, sources: [{ x: 8, y: 11 }, { x: 8, y: 17 }] }, { level: 1 }), b = C.overlayBuffers(s.g.u.length), g = s.g;
+  const on = C.overlayStrength(g, s.avgRef, s.behind, true, b); let lit = 0;
+  for (let k = 0; k < on.length; k++) { assert.ok(on[k] >= 0 && on[k] <= 1); if (on[k] > 0.05) { lit++; assert.ok(g.sponge[k] > 0.97 && !g.wall[k]); } }
+  assert.ok(lit > 80, "nodal cells " + lit);
+  const off = C.overlayStrength(g, s.avgRef, s.behind, false, b); assert.equal(off.reduce((a, v) => a + v, 0), 0);
+});
+test("Round 3: scene reads strengths through one shared overlay texture; sheet keeps the paper border and the clamped sharpen", () => {
+  const scene = read("ripple-tank/vr/rv-scene.js");
+  assert.match(scene, /sampleCR\(map, t\)/); assert.match(scene, /tintMap/); assert.match(scene, /filmTex\.colorSpace = THREE\.NoColorSpace/);
+  assert.doesNotMatch(scene, /blurRGB|FILM_PAL|tintGold\(px/); assert.match(scene, /SHEET_W = 0\.84, SHEET_D = 0\.6/);
+  assert.match(scene, /clamp\(s, lo, hi\)/); assert.match(scene, /opacity = ribbons\.visible \? 0\.36 : 0\.9/);
+  assert.equal(C.TEX.film.join(), "200,140,false"); assert.ok(C.textureMB() < C.VRAM_BUDGET_MB, "VRAM " + C.textureMB());
+  const p = C.readParams("?overlay=all"); assert.equal(p.view.nodal, true); assert.equal(p.view.anti, true); assert.equal(p.view.math, false);
+});
+test("Round 3: camera framings (side shows the whole readout, sheet fills with pattern, phone bench has clean margins and no console)", () => {
+  const vr = read("ripple-tank/vr/rv-vr.js");
+  assert.match(vr, /side: \[\[0\.95, 1\.0, 0\.14\], \[-0\.12, 1\.16, -0\.72\], 58\]/);
+  assert.match(vr, /sheet: \[\[-0\.02, 0\.9, -0\.3\], \[-0\.08, 0\.754, -0\.6\], 40\]/);
+  assert.match(vr, /bench: \[\[-0\.11, 1\.55, 0\.66\], \[-0\.14, 0\.96, -0\.62\], 88\]/);
+  assert.match(vr, /R\.con\.visible = R\.prm\.panel && !\(portrait && name === "bench"\)/);
 });

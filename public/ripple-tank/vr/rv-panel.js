@@ -1,7 +1,7 @@
 // Ripple Tank VR: paints the console and the readout board onto canvases (CanvasTexture sources).
 // Layout, wrapping and hit testing are pure (rv-panel-layout.js); this file only paints.
 // Look: dark console #1d2126 with brass accents, airy rows, big brass key numbers, 56 px minimum text.
-import * as L from "./rv-panel-layout.js?v=20261212b";
+import * as L from "./rv-panel-layout.js?v=20261212c";
 
 export const COL = {
   fill: "#1d2126", fill2: "#2a3038", chip: "#242a31", line: "#3d4650", brass: "#c9a24a", glow: "#ffd98a", text: "#f3ead6", dim: "#cfc6b0",

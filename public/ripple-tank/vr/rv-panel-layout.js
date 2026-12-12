@@ -2,8 +2,8 @@
 // 56 px minimum text, 112 to 128 px hit targets, 24 px gaps, short labels, measured wrapping that never
 // splits a number from its unit or drops a closing bracket. Painting is in rv-panel.js.
 import { F_MIN, F_MAX, SLIT_A, SLIT_D, NODAL_NOTE, GOALS, analyze } from "../rt-model.js";
-import { readoutLines, f1 } from "../rt-sim.js?v=20261212b";
-import * as C from "./rv-core.js?v=20261212b";
+import { readoutLines, f1 } from "../rt-sim.js?v=20261212c";
+import * as C from "./rv-core.js?v=20261212c";
 
 export const CON_W = 1024, CON_H = 1024, BOARD_W = 1024, BOARD_H = 640;
 export const PAD = 56, GAP = 24, MIN_HIT = 112, HIT = 128, MIN_TEXT = 56, RADIUS = 28;

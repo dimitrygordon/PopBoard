@@ -4,9 +4,9 @@
 // Everything is read from the shared simulation (rt-sim.js); nothing here steps the water.
 import * as THREE from "../../vendor/three/three.module.min.js";
 import { TANK_CM, WALL_X, BLOCK_CM, MAX_SOURCES, wallRects, analyze, wavelength } from "../rt-model.js";
-import { paintField, buildPalette } from "../rt-paint.js?v=20261212b";
-import * as C from "./rv-core.js?v=20261212b";
-import { drawPlaque } from "./rv-panel.js?v=20261212b";
+import { paintField, buildPalette } from "../rt-paint.js?v=20261212c";
+import * as C from "./rv-core.js?v=20261212c";
+import { drawPlaque } from "./rv-panel.js?v=20261212c";
 
 export const SEG_X = 100, SEG_Z = 70;          // water vertices (about 13,700 triangles)
 export const FALLBACK_SEG = [70, 50];          // fallback ladder step 2
@@ -14,28 +14,25 @@ const S = C.K / 100;                            // metres per sim cm at the defa
 const TW = TANK_CM * S;                         // 0.60 m
 const WATER_LY = C.LEG_H + C.BASE_T + C.WATER_DEPTH; // water level above the bench top
 const PAL = { wood: 0xa8794a, metal: 0x2a2d33, acrylic: 0xeaf6ff, water: 0x28a6b8, crest: 0xbff3f7, sheet: 0xf6f4ee, lamp: 0xfff0d0, brass: 0xc9a24a, plastic: 0xf2f2ee, beach: 0x8fb7b0 };
-// The film over the water reuses paintField with a black base and a coral node colour, so the coral is the
-// desktop nodal rule itself; additive blending makes the black vanish.
-const FILM_PAL = buildPalette({ lo: "#000000", mid: "#000000", hi: "#000000", accent: "#000000", ink: "#000000", paper: "#000000", node: C.CORAL, nodeMax: 1 });
+// The overlay texture holds two smooth strengths (R coral nodal, G gold antinodal) computed from the desktop nodal rule by
+// C.overlayStrength and C.smoothMask; the film over the water adds them as light, the sheet mixes them into the paper colours.
 
 /** Canvas card texture without mipmaps (cards are seen at or above 1:1), so its memory is exactly w x h x 4 (C.TEX). */
 export function canvasTex([w, h]) {
   const cv = document.createElement("canvas"); cv.width = w; cv.height = h; const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter; return { cv, t };
 }
-/** Two passes of a 3-tap box blur on packed RGBA (alpha kept opaque): softens the cell-sized steps of the overlay film. */
-function blurRGB(src, dst, tmp, nx, ny) {
-  const pass = (a, b, dx, dy) => {
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-      const k = j * nx + i, k0 = (dx ? j * nx + Math.max(0, i - 1) : Math.max(0, j - 1) * nx + i), k1 = (dx ? j * nx + Math.min(nx - 1, i + 1) : Math.min(ny - 1, j + 1) * nx + i);
-      const c = a[k], p = a[k0], q = a[k1];
-      const r = ((c & 255) + (p & 255) + (q & 255)) / 3, g = (((c >> 8) & 255) + ((p >> 8) & 255) + ((q >> 8) & 255)) / 3, bl = (((c >> 16) & 255) + ((p >> 16) & 255) + ((q >> 16) & 255)) / 3;
-      b[k] = ((255 << 24) | (bl << 16) | (g << 8) | r) >>> 0;
-    }
-  };
-  pass(src, tmp, 1, 0); pass(tmp, dst, 0, 1); pass(dst, tmp, 1, 0); pass(tmp, dst, 0, 1);
-  return dst;
-}
+// Catmull-Rom bicubic read of a grid texture in 9 bilinear taps: silky edges from a 150 x 105 grid (a plain bilinear read shows cell steps)
+const CR_GLSL = [
+  "vec4 sampleCR(sampler2D tex, vec2 uv) {",
+  "  vec2 sz = vec2(textureSize(tex, 0)); vec2 pos = uv * sz; vec2 c = floor(pos - 0.5) + 0.5; vec2 f = pos - c;",
+  "  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)); vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f); vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f)); vec2 w3 = f * f * (-0.5 + 0.5 * f);",
+  "  vec2 w12 = w1 + w2; vec2 t0 = (c - 1.0) / sz, t12 = (c + w2 / w12) / sz, t3 = (c + 2.0) / sz;",
+  "  return texture2D(tex, vec2(t0.x, t0.y)) * w0.x * w0.y + texture2D(tex, vec2(t12.x, t0.y)) * w12.x * w0.y + texture2D(tex, vec2(t3.x, t0.y)) * w3.x * w0.y",
+  "    + texture2D(tex, vec2(t0.x, t12.y)) * w0.x * w12.y + texture2D(tex, vec2(t12.x, t12.y)) * w12.x * w12.y + texture2D(tex, vec2(t3.x, t12.y)) * w3.x * w12.y",
+  "    + texture2D(tex, vec2(t0.x, t3.y)) * w0.x * w3.y + texture2D(tex, vec2(t12.x, t3.y)) * w12.x * w3.y + texture2D(tex, vec2(t3.x, t3.y)) * w3.x * w3.y;",
+  "}"
+].join("\n");
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0, ...o });
 
 export function buildScene(renderer, { H = TANK_CM * 0.7 } = {}) {
@@ -79,22 +76,27 @@ export function buildScene(renderer, { H = TANK_CM * 0.7 } = {}) {
   // the sheet is wider than the tank (0.84 x 0.60 m, set 2 cm toward the viewer) so the lit paper frames the pattern;
   // texture coordinates come from the tank-local position, so the pattern stays exactly under the water
   const SHEET_W = 0.84, SHEET_D = 0.6, SHEET_Z = 0.02;
-  const sheetU = { map: { value: null }, texel: { value: new THREE.Vector2(1 / 150, 1 / 105) }, sharpen: { value: 1 }, tankSize: { value: new THREE.Vector2(TW, TD) }, paper: { value: new THREE.Color(0xf6f4ee) } };
+  const sheetU = { map: { value: null }, texel: { value: new THREE.Vector2(1 / 150, 1 / 105) }, sharpen: { value: 1 }, tankSize: { value: new THREE.Vector2(TW, TD) }, paper: { value: new THREE.Color(0xf6f4ee) },
+    tintMap: { value: null }, tintOn: { value: 0 }, nodeAmt: { value: 0.6 }, goldAmt: { value: 0.4 }, cCoral: { value: new THREE.Color(C.CORAL) }, cGold: { value: new THREE.Color(C.GOLD) } };
   const sheetMat = new THREE.ShaderMaterial({
     uniforms: sheetU, toneMapped: false,
     vertexShader: "varying vec2 vUv; varying vec2 vTank; void main(){ vUv = uv; vTank = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
     fragmentShader: [
-      "uniform sampler2D map; uniform vec2 texel; uniform float sharpen; uniform vec2 tankSize; uniform vec3 paper; varying vec2 vUv; varying vec2 vTank;",
+      "uniform sampler2D map; uniform sampler2D tintMap; uniform vec3 cCoral; uniform vec3 cGold; uniform float tintOn; uniform float nodeAmt; uniform float goldAmt;",
+      "uniform vec2 texel; uniform float sharpen; uniform vec2 tankSize; uniform vec3 paper; varying vec2 vUv; varying vec2 vTank;",
+      CR_GLSL,
       "void main(){",
       "  vec2 t = vTank / tankSize + 0.5;", // row 0 = far edge (sim Y = 0), as the desktop
       "  if (t.x < 0.0 || t.x > 1.0 || t.y < 0.0 || t.y > 1.0) { float e = max(abs(vUv.x - 0.5), abs(vUv.y - 0.5)) * 2.0; gl_FragColor = vec4(paper * (1.0 - 0.14 * e * e), 1.0); }",
       "  else {",
-      "    vec3 c = texture2D(map, t).rgb;",
+      "    vec3 c = max(sampleCR(map, t).rgb, 0.0);",
       "    vec3 a = texture2D(map, t + vec2(texel.x, 0.0)).rgb, b = texture2D(map, t - vec2(texel.x, 0.0)).rgb, d = texture2D(map, t + vec2(0.0, texel.y)).rgb, e = texture2D(map, t - vec2(0.0, texel.y)).rgb;",
       // unsharp mask, clamped to the local min and max so it never exceeds the palette's contrast cap
       "    vec3 s = c + sharpen * (c - 0.25 * (a + b + d + e));",
       "    vec3 lo = min(min(min(a, b), min(d, e)), c), hi = max(max(max(a, b), max(d, e)), c);",
-      "    gl_FragColor = vec4(clamp(s, lo, hi), 1.0);",
+      "    vec3 o = clamp(s, lo, hi);",
+      "    if (tintOn > 0.5) { vec4 tn = clamp(texture2D(tintMap, t), 0.0, 1.0); o = mix(o, cCoral, tn.r * nodeAmt); o = mix(o, cGold, tn.g * goldAmt); }",
+      "    gl_FragColor = vec4(o, 1.0);",
       "  }",
       "  #include <colorspace_fragment>",
       "}"
@@ -164,6 +166,11 @@ export function buildScene(renderer, { H = TANK_CM * 0.7 } = {}) {
 
   // ---------- overlays: film above the water and theory ribbons ----------
   const filmMat = new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, opacity: 0.9 });
+  const filmU = { filmCoral: { value: new THREE.Color(C.CORAL) }, filmGold: { value: new THREE.Color(C.GOLD) } };
+  filmMat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, filmU);
+    sh.fragmentShader = sh.fragmentShader.replace("void main() {", "uniform vec3 filmCoral; uniform vec3 filmGold;\nvoid main() {").replace("#include <map_fragment>", "vec4 ov = clamp(texture2D(map, vMapUv), 0.0, 1.0); diffuseColor.rgb *= filmCoral * ov.r + filmGold * (0.8 * ov.g);");
+  };
   const film = new THREE.Mesh(new THREE.PlaneGeometry(TW, TD).rotateX(-Math.PI / 2), filmMat); film.position.y = WATER_LY + 0.007; film.renderOrder = 4; film.visible = false; tank.add(film);
   { const uv = film.geometry.attributes.uv; for (let i = 1; i < uv.array.length; i += 2) uv.array[i] = 1 - uv.array[i]; uv.needsUpdate = true; } // texture row 0 = far edge, as on the sheet
   const RIB_MAX = 24 * 96 * 6;
@@ -262,15 +269,15 @@ export function buildScene(renderer, { H = TANK_CM * 0.7 } = {}) {
   drawPlaque(card.cv.getContext("2d"), C.TEX.card[0], C.TEX.card[1], [{ text: "Heights exaggerated.", size: 56, weight: 700, color: "#f3ead6" }, { text: "Sloped edges absorb waves.", size: 56, weight: 700, color: "#f3ead6" }]); card.t.needsUpdate = true;
 
   // ---------- textures painted from the grid ----------
-  let sheetTex = null, filmTex = null, px = null, fpx = null, fsm = null, ftmp = null, bufs = null, sheetPal = C.sheetPalette(false), gentle = null;
+  let sheetTex = null, filmTex = null, px = null, fsm = null, bufs = null, sheetPal = C.sheetPalette(false), sheetPalPlain = { ...sheetPal, nodeMax: 0 }, gentle = null;
   function ensureGrid(g) {
     const key = g.nx + "x" + g.ny;
     if (key === state.gridKey) return;
     state.gridKey = key;
     if (sheetTex) sheetTex.dispose(); if (filmTex) filmTex.dispose();
     const mk = () => { const buf = new Uint32Array(g.nx * g.ny), t = new THREE.DataTexture(new Uint8Array(buf.buffer), g.nx, g.ny, THREE.RGBAFormat, THREE.UnsignedByteType); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; return [buf, t]; };
-    [px, sheetTex] = mk(); [fsm, filmTex] = mk(); fpx = new Uint32Array(g.nx * g.ny); ftmp = new Uint32Array(g.nx * g.ny);
-    sheetU.map.value = sheetTex; sheetU.texel.value.set(1 / g.nx, 1 / g.ny);
+    [px, sheetTex] = mk(); [fsm, filmTex] = mk(); filmTex.colorSpace = THREE.NoColorSpace; // strengths, not colours
+    sheetU.map.value = sheetTex; sheetU.tintMap.value = filmTex; sheetU.texel.value.set(1 / g.nx, 1 / g.ny);
     filmMat.map = filmTex; filmTex.flipY = false; filmMat.needsUpdate = true;
     bufs = C.overlayBuffers(g.nx * g.ny); map = null; makeBeach(g.nx);
   }
@@ -306,7 +313,7 @@ export function buildScene(renderer, { H = TANK_CM * 0.7 } = {}) {
   function update(sim, view, painted) {
     const st = sim.st, g = sim.g;
     ensureGrid(g);
-    if (gentle !== !!view.gentle) { gentle = !!view.gentle; sheetPal = C.sheetPalette(gentle); painted = true; }
+    if (gentle !== !!view.gentle) { gentle = !!view.gentle; sheetPal = C.sheetPalette(gentle); sheetPalPlain = { ...sheetPal, nodeMax: 0 }; sheetU.nodeAmt.value = sheetPal.nodeMax; painted = true; }
     sheetU.sharpen.value = view.sharpen;
     config(st, view);
     const k = view.tankTrue ? 1 / C.K : 1; tank.scale.setScalar(k);
@@ -315,21 +322,18 @@ export function buildScene(renderer, { H = TANK_CM * 0.7 } = {}) {
     if (painted) {
       state.frame++;
       const overlayDue = state.frame % (state.slow ? 2 * state.overlayEvery : state.overlayEvery) === 0;
-      if (view.anti && gate && (overlayDue || !state.goldFresh)) { state.goldCells = C.antinodalMask(g, st, H, sim.cell, bufs); state.goldFresh = true; }
-      else if (!view.anti || !gate) { if (state.goldCells) { bufs.mask.fill(0); state.goldCells = 0; } state.goldFresh = false; }
-      paintField(px, g, sheetPal, sim.gain, st.nodal, sim.avgRef, sim.behind);
-      if (state.goldCells) C.tintGold(px, bufs.mask, 0.38);
+      if (view.anti && gate && (overlayDue || !state.goldFresh)) { state.goldCells = C.antinodalMask(g, st, H, sim.cell, bufs); C.smoothMask(bufs.mask, bufs.sm, bufs.smt, g.nx, g.ny, bufs.wt, C.GOLD_SOFT); state.goldFresh = true; }
+      else if (!view.anti || !gate) { if (state.goldCells) { bufs.mask.fill(0); bufs.sm.fill(0); state.goldCells = 0; } state.goldFresh = false; }
+      paintField(px, g, sheetPalPlain, sim.gain, st.nodal, sim.avgRef, sim.behind); // no tint in the paint: coral and gold are mixed in the shader
       sheetTex.needsUpdate = true; state.uploads++;
       if (wantFilm && overlayDue) {
-        paintField(fpx, g, FILM_PAL, sim.gain, true, sim.avgRef, sim.behind);
-        if (!st.nodal) fpx.fill(0xff000000);
-        if (state.goldCells) C.tintGold(fpx, bufs.mask, 0.42);
-        blurRGB(fpx, fsm, ftmp, g.nx, g.ny); // smooth the cell steps; the texture reads fsm
+        const ns = C.overlayStrength(g, sim.avgRef, sim.behind, st.nodal, bufs), gs = bufs.sm;
+        for (let k = 0; k < fsm.length; k++) fsm[k] = ((255 << 24) | ((gs[k] * 255 + 0.5) << 8) | (ns[k] * 255 + 0.5)) >>> 0;
         filmTex.needsUpdate = true;
       }
       updateWater(sim);
     }
-    film.visible = wantFilm;
+    film.visible = wantFilm; sheetU.tintOn.value = wantFilm ? 1 : 0;
     ribbons.visible = !!view.math && !!state.theory && state.theory.curves > 0;
     filmMat.opacity = ribbons.visible ? 0.36 : 0.9; // the theory lines lead when Show math is on; the measured film steps back
     // bobbers: in the tank they bob with the drive value; spare ones wait in the tray
