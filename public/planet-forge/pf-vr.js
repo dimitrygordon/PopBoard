@@ -1,0 +1,361 @@
+// Planet Forge VR: the same world as the 2D scene, built from true voxels (pf-voxel.js), with a Quest console (pf-vrpanel.js).
+// Shared state: every change goes through pf-ui.js (api.apply) and the pf-model.js setters, so VR and desktop never diverge and
+// leaving VR keeps everything. ?xrsim=1 runs the same scene flat in the page (mouse orbit, click the console) for previews and tests.
+import * as THREE from "../vendor/three/three.module.min.js";
+import { OrbitControls } from "../vendor/three/OrbitControls.js";
+import { XRInput } from "../night-sky/ns-input.js";
+import { REFERENCE_WORLDS } from "./pf-config.js?v=20261211c";
+import { setPhys, setStyle } from "./pf-model.js?v=20261211c";
+import { VOX, buildVoxels, buildSky, buildHostStar } from "./pf-voxel.js?v=20261212a";
+import { PANEL, createUI, layout, act, hitTest, paint } from "./pf-vrpanel.js?v=20261212a";
+
+// Stage layout in meters (local-floor, viewer at the origin looking down -z). The stage is moved to the head on entry.
+const EYE = 1.6;
+const PLANET_POS = new THREE.Vector3(0, 1.45, -1.9);
+const PANEL_POS = new THREE.Vector3(0.5, 1.32, -0.62);
+const HOST_OFF = new THREE.Vector3(-0.55, 0.38, 0.3); // up and to the left of the planet, as in 2D; scaled by star distance
+const PANEL_W = 0.56, PANEL_H = PANEL_W * PANEL.H / PANEL.W;
+const STEP_MS = 100; // SCENE.fps = 10: the voxel world steps like the 2D scene
+const SLICE_MS = 4; // planet shell colors are filled in slices of at most this much time per frame
+const SIM_CAM = { pos: new THREE.Vector3(0.1, 1.6, 0.75), target: new THREE.Vector3(0.1, 1.45, -1.5) };
+
+// sRGB byte -> linear float, so the palette survives the sRGB output encode exactly (unlit, no tone mapping)
+const LIN = new Float32Array(256).map((_, i) => { const c = i / 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); });
+
+// One InstancedMesh per voxel layer, reused frame to frame. Layers with a key keep their matrices until the key changes.
+function makePool(parent, geo, mats) {
+  const meshes = new Map();
+  function get(id, n, overlay) {
+    let m = meshes.get(id);
+    if (m && (m.cap < n || m.overlay !== overlay)) { parent.remove(m.mesh); m.mesh.dispose(); meshes.delete(id); m = null; }
+    if (!m) {
+      const cap = Math.max(256, 2 ** Math.ceil(Math.log2(Math.max(1, n))));
+      const mesh = new THREE.InstancedMesh(geo, overlay ? mats.overlay : mats.solid, cap);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
+      mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+      mesh.frustumCulled = false; mesh.name = id;
+      if (overlay) mesh.renderOrder = 10;
+      parent.add(mesh);
+      m = { mesh, cap, key: null, overlay };
+      meshes.set(id, m);
+    }
+    return m;
+  }
+  function matrices(m, L) {
+    const a = m.mesh.instanceMatrix.array, { pos, scl, n } = L;
+    for (let i = 0; i < n; i++) {
+      const e = i * 16, s = scl[i];
+      a[e] = s; a[e + 1] = 0; a[e + 2] = 0; a[e + 3] = 0;
+      a[e + 4] = 0; a[e + 5] = s; a[e + 6] = 0; a[e + 7] = 0;
+      a[e + 8] = 0; a[e + 9] = 0; a[e + 10] = s; a[e + 11] = 0;
+      a[e + 12] = pos[i * 3]; a[e + 13] = pos[i * 3 + 1]; a[e + 14] = pos[i * 3 + 2]; a[e + 15] = 1;
+    }
+    m.mesh.instanceMatrix.needsUpdate = true;
+  }
+  function colors(m, L) {
+    const a = m.mesh.instanceColor.array, c = L.col;
+    for (let i = 0, n = L.n * 3; i < n; i++) a[i] = LIN[c[i]];
+    m.mesh.instanceColor.needsUpdate = true;
+  }
+  return {
+    meshes,
+    upload(L) {
+      const m = get(L.id, L.n, !!L.overlay);
+      if (L.key == null || L.key !== m.key) { matrices(m, L); m.key = L.key == null ? null : L.key; }
+      colors(m, L);
+      m.mesh.count = L.n; m.mesh.visible = L.n > 0;
+      if (L.quat) m.mesh.quaternion.set(L.quat[0], L.quat[1], L.quat[2], L.quat[3]); else m.mesh.quaternion.identity();
+    },
+    keep(ids) { for (const [id, m] of meshes) if (!ids.has(id)) { m.mesh.count = 0; m.mesh.visible = false; } },
+    count() { let n = 0; for (const m of meshes.values()) if (m.mesh.visible) n += m.mesh.count; return n; }
+  };
+}
+
+// api (from pf-ui.js): state(), apply(next), view(), step(), frame(), animating(), art, setActive(on), toCard()
+export function createForgeVR(api) {
+  const q = new URLSearchParams(location.search);
+  let renderer = null, scene, camera, stage, anchor, body, hostG, skyG, panel, tex, pg, input = null, controls = null;
+  let pools = null, mode = null, placed = false, drag = null, frozen = null, lightDirty = true, pendingCard = false;
+  let ui = createUI(q.get("vrtab") || "physics"), items = [], hoverBy = [null, null], mouseHover = null;
+  let lastS = null, lastArt = -1, lastStep = 0, lastPaint = 0, paintDirty = true, paintedS = null, job = null;
+  const stats = { total: 0, buildMs: 0, jobMs: 0, fps: 0, frames: 0, t0: performance.now(), kind: "" };
+  const ray = new THREE.Raycaster(), tmpV = new THREE.Vector3(), tmpQ = new THREE.Quaternion();
+
+  const canvas = document.createElement("canvas");
+  canvas.className = "pf-vrcanvas"; canvas.setAttribute("aria-label", "Planet Forge voxel preview. Drag to orbit, click the console.");
+  const simBar = document.createElement("div"); simBar.className = "pf-vrbar"; simBar.hidden = true;
+  const simExit = document.createElement("button"); simExit.type = "button"; simExit.className = "pf-btn"; simExit.textContent = "EXIT PREVIEW";
+  const simTip = document.createElement("span"); simTip.className = "pf-vrtip"; simTip.textContent = "Drag: orbit. Shift or right drag: turn the planet. Click the console.";
+  simBar.append(simExit, simTip);
+  document.body.append(canvas, simBar);
+  simExit.addEventListener("click", () => exitSim());
+
+  function setup() {
+    if (renderer) return;
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: q.get("xrsim") === "1" });
+    renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.xr.enabled = true;
+    renderer.xr.setReferenceSpaceType("local-floor");
+    scene = new THREE.Scene(); scene.background = new THREE.Color(0x050a14);
+    camera = new THREE.PerspectiveCamera(50, 1, 0.02, 100);
+    camera.position.copy(SIM_CAM.pos);
+    stage = new THREE.Group(); scene.add(stage);
+    anchor = new THREE.Group(); anchor.position.copy(PLANET_POS); stage.add(anchor);
+    body = new THREE.Group(); body.scale.setScalar(VOX.size); anchor.add(body);
+    hostG = new THREE.Group(); hostG.scale.setScalar(VOX.size); stage.add(hostG);
+    skyG = new THREE.Group(); skyG.position.set(0, EYE, 0); stage.add(skyG);
+    const geo = new THREE.BoxGeometry(1, 1, 1);
+    const mats = { solid: new THREE.MeshBasicMaterial({ color: 0xffffff }), overlay: new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, depthWrite: false }) };
+    pools = { body: makePool(body, geo, mats), host: makePool(hostG, geo, mats), sky: makePool(skyG, geo, mats) };
+    // the console: one canvas texture, repainted about 3 times a second (PANEL.REPAINT_MS) or right after a press
+    const pc = document.createElement("canvas"); pc.width = PANEL.W; pc.height = PANEL.H; pg = pc.getContext("2d");
+    tex = new THREE.CanvasTexture(pc); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    panel = new THREE.Mesh(new THREE.PlaneGeometry(PANEL_W, PANEL_H), new THREE.MeshBasicMaterial({ map: tex, depthTest: false, depthWrite: false })); // the console is never hidden by voxels
+    panel.position.copy(PANEL_POS); panel.renderOrder = 20; stage.add(panel);
+    panel.lookAt(0, EYE, 0);
+    addEventListener("resize", resize);
+  }
+
+  // The controller rig is built before setSession (PopBoard Quest convention), so the first select is never missed.
+  function rig() {
+    if (input) return;
+    input = new XRInput(THREE, renderer, scene, {
+      onHover: (i) => { if (drag && drag.who === i) { dragTo(freshRay(i)); return; } const h = hitPanel(freshRay(i)); input.setRayLength(i, h ? h.distance : 5); hoverBy[i] = h ? hitTest(items, h.px, h.py) : null; setHover((hoverBy[i] || hoverBy[1 - i] || {}).id || null); },
+      onSelectStart: (i) => { const r = freshRay(i), h = hitPanel(r); if (h) press(h, i); },
+      onSelectEnd: (i) => { if (drag && drag.who === i) drag = null; },
+      onScrubHours: (hours) => spin(hours * 15.041 * Math.PI / 180),
+      onTogglePanel: () => { panel.visible = !panel.visible; }
+    });
+  }
+  // fresh matrices before every ray, or the ray lags one frame behind the hand (and misses small targets)
+  function freshRay(i) {
+    const st = input.ctrl[i]; st.c.updateMatrixWorld(true); panel.updateWorldMatrix(true, false);
+    return input.rayOf(i);
+  }
+  function hitPanel(r) {
+    if (!panel.visible) return null;
+    ray.set(r.origin, r.dir);
+    const h = ray.intersectObject(panel, false)[0];
+    if (!h || !h.uv) return null;
+    return { distance: h.distance, px: h.uv.x * PANEL.W, py: (1 - h.uv.y) * PANEL.H };
+  }
+  function setHover(id) { if (ui.hover !== id) { ui = { ...ui, hover: id }; paintDirty = true; } }
+  function press(h, who) {
+    const it = hitTest(items, h.px, h.py);
+    if (!it) return;
+    if (it.kind === "handle") { drag = { who, dist: h.distance }; return; }
+    doAct(it);
+  }
+  function doAct(it) {
+    const S = api.state(), r = act(S, ui, it);
+    ui = r.ui;
+    if (r.S !== S) api.apply(r.S);
+    paintDirty = true; lastPaint = 0;
+    if (r.exit) leave(r.exit === "export");
+  }
+  function dragTo(r) {
+    const p = tmpV.copy(r.dir).multiplyScalar(drag.dist).add(r.origin);
+    stage.worldToLocal(p); panel.position.copy(p);
+    camera.getWorldPosition(tmpV); panel.lookAt(tmpV);
+  }
+  // turn the planet (grip sweep, thumbstick, or shift-drag in the preview); the light stays with the host star
+  function spin(rad, pitch = 0) {
+    if (rad) body.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0).applyQuaternion(stage.quaternion), rad);
+    if (pitch) body.rotateOnWorldAxis(new THREE.Vector3(1, 0, 0).applyQuaternion(stage.quaternion), pitch);
+    lightDirty = true;
+  }
+
+  // ---------- the voxel world ----------
+  function localDir(from, to) {
+    const d = to.clone().sub(from).normalize();
+    body.getWorldQuaternion(tmpQ).invert();
+    return d.applyQuaternion(tmpQ).toArray();
+  }
+  function hostPlace(view) {
+    const k = 0.85 + 0.3 * (view.style.distance == null ? 0.5 : view.style.distance);
+    hostG.position.copy(PLANET_POS).addScaledVector(HOST_OFF, k);
+  }
+  function rebuild(sync) {
+    const t0 = performance.now(), view = api.view(), f = frozen != null ? frozen : api.frame();
+    hostPlace(view);
+    stage.updateMatrixWorld(true);
+    const pw = anchor.getWorldPosition(new THREE.Vector3()), hw = hostG.getWorldPosition(new THREE.Vector3()), cw = camera.getWorldPosition(new THREE.Vector3());
+    const L = localDir(pw, hw), eye = localDir(pw, cw);
+    const b = buildVoxels(view, f, { L, eye, textures: api.art.textures, deferShell: true });
+    const ids = new Set();
+    for (const lay of b.layers) {
+      ids.add(lay.id);
+      if (lay.job) { if (sync || !job) { job = { lay, i: 0 }; if (sync) runJob(Infinity); } continue; }
+      pools.body.upload(lay);
+    }
+    pools.body.keep(ids);
+    const host = buildHostStar(view.style.star, f, localDirStage(hw, cw));
+    pools.host.upload(host);
+    pools.sky.upload(buildSky(f));
+    stats.total = b.total + host.n + pools.sky.count(); stats.kind = b.kind; stats.buildMs = performance.now() - t0;
+    lightDirty = false;
+  }
+  function localDirStage(from, to) { const d = to.clone().sub(from).normalize(); stage.getWorldQuaternion(tmpQ).invert(); return d.applyQuaternion(tmpQ).toArray(); }
+  function runJob(budget = SLICE_MS) {
+    if (!job) return;
+    const t0 = performance.now(), { lay } = job, n = lay.job.n;
+    while (job.i < n && performance.now() - t0 < budget) { const e = Math.min(n, job.i + 512); lay.job.run(job.i, e); job.i = e; }
+    stats.jobMs = performance.now() - t0;
+    if (job.i >= n) { pools.body.upload(lay); job = null; }
+  }
+  function tick(now) {
+    const S = api.state(), nArt = Object.keys(api.art.textures || {}).length;
+    const changed = S !== lastS || nArt !== lastArt;
+    const due = now - lastStep >= STEP_MS;
+    if (due) { lastStep = now; if (frozen == null && api.animating()) api.step(); }
+    if (changed || due || lightDirty) rebuild(changed);
+    lastS = S; lastArt = nArt;
+  }
+  function maybePaint(now) {
+    if (api.state() !== paintedS) paintDirty = true;
+    if (!paintDirty || now - lastPaint < PANEL.REPAINT_MS) return;
+    items = layout(api.state(), ui);
+    paint(pg, items, ui.hover);
+    tex.needsUpdate = true;
+    paintDirty = false; lastPaint = now; paintedS = api.state();
+  }
+  function frameLoop(t, xrFrame) {
+    const now = performance.now();
+    const dt = Math.min(0.1, (now - (stats.last || now)) / 1000); stats.last = now;
+    if (mode === "xr") {
+      if (!placed && xrFrame) placeAtHead(xrFrame);
+      input.update(dt);
+    } else if (controls) controls.update();
+    tick(now);
+    runJob();
+    maybePaint(now);
+    renderer.render(scene, camera);
+    stats.frames++;
+    if (now - stats.t0 >= 1000) { stats.fps = Math.round(stats.frames * 1000 / (now - stats.t0)); stats.frames = 0; stats.t0 = now; }
+  }
+  // first presenting frame: put the stage at the head, facing where the viewer looks
+  function placeAtHead(xrFrame) {
+    const pose = xrFrame.getViewerPose(renderer.xr.getReferenceSpace());
+    if (!pose) return;
+    const p = pose.transform.position, o = pose.transform.orientation;
+    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(new THREE.Quaternion(o.x, o.y, o.z, o.w));
+    stage.position.set(p.x, p.y - EYE, p.z);
+    stage.rotation.set(0, Math.atan2(-fwd.x, -fwd.z), 0);
+    placed = true; lightDirty = true;
+  }
+  function resize() {
+    if (!renderer || mode === "xr") return;
+    renderer.setSize(innerWidth, innerHeight, false);
+    camera.aspect = innerWidth / Math.max(1, innerHeight); camera.updateProjectionMatrix();
+  }
+  function begin(m) {
+    mode = m; lastS = null; paintDirty = true; lastPaint = 0; job = null;
+    api.setActive(true);
+    renderer.setAnimationLoop(frameLoop);
+  }
+  function leave(toCard) {
+    pendingCard = !!toCard;
+    if (mode === "xr") { const s = renderer.xr.getSession(); if (s) s.end(); return; }
+    if (mode === "sim") exitSim();
+  }
+  function ended() {
+    renderer.setAnimationLoop(null);
+    mode = null; drag = null;
+    stage.position.set(0, 0, 0); stage.rotation.set(0, 0, 0); placed = false;
+    api.setActive(false);
+    if (pendingCard) { pendingCard = false; api.toCard(); }
+  }
+
+  // ---------- immersive VR (Quest) ----------
+  async function enterVR() {
+    // requestSession must be the first await, so the click's user activation still counts
+    const session = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "bounded-floor", "hand-tracking"] });
+    if (mode === "sim") exitSim();
+    setup(); rig();
+    renderer.xr.setFoveation(1);
+    session.addEventListener("end", ended, { once: true });
+    await renderer.xr.setSession(session);
+    begin("xr");
+  }
+
+  // ---------- ?xrsim=1: the same scene, flat ----------
+  function startSim() {
+    setup();
+    if (mode) return;
+    canvas.classList.add("is-on"); simBar.hidden = false; document.documentElement.classList.add("pf-vr-sim");
+    camera.position.copy(SIM_CAM.pos);
+    if (!controls) {
+      canvas.addEventListener("pointerdown", onDown, { capture: true }); // before OrbitControls sees it
+      canvas.addEventListener("pointermove", onMove);
+      addEventListener("pointerup", onUp);
+      canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+      controls = new OrbitControls(camera, canvas);
+      controls.enablePan = false; controls.minDistance = 0.4; controls.maxDistance = 4; controls.enableDamping = false;
+    }
+    controls.target.copy(SIM_CAM.target); controls.update();
+    panel.position.copy(PANEL_POS); panel.lookAt(camera.position); // in the preview the console faces the preview camera
+    resize();
+    begin("sim");
+  }
+  function exitSim() {
+    if (mode !== "sim") return;
+    canvas.classList.remove("is-on"); simBar.hidden = true; document.documentElement.classList.remove("pf-vr-sim");
+    ended();
+  }
+  let mouse = null;
+  function mouseRay(e) {
+    const r = canvas.getBoundingClientRect();
+    ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+    return { origin: ray.ray.origin.clone(), dir: ray.ray.direction.clone() };
+  }
+  function onDown(e) {
+    const r = mouseRay(e), h = hitPanel(r);
+    if (h) { controls.enabled = false; mouse = { panel: true }; press(h, "mouse"); return; }
+    if (e.shiftKey || e.button === 2) { controls.enabled = false; mouse = { x: e.clientX, y: e.clientY }; }
+  }
+  function onMove(e) {
+    const r = mouseRay(e);
+    if (drag && drag.who === "mouse") { dragTo(r); return; }
+    if (mouse && mouse.x != null) { spin((e.clientX - mouse.x) * 0.01, (e.clientY - mouse.y) * 0.01); mouse.x = e.clientX; mouse.y = e.clientY; return; }
+    const h = hitPanel(r); mouseHover = h ? hitTest(items, h.px, h.py) : null;
+    setHover(mouseHover ? mouseHover.id : null);
+    canvas.style.cursor = mouseHover ? "pointer" : "";
+  }
+  function onUp() { mouse = null; if (drag && drag.who === "mouse") drag = null; if (controls) controls.enabled = true; }
+
+  // ---------- hooks for previews and tests (window.pfVR) ----------
+  const hooks = {
+    setWorld(w) {
+      const ref = typeof w === "number" ? REFERENCE_WORLDS[w] : REFERENCE_WORLDS.find((x) => x.id === w || x.name.toLowerCase().startsWith(String(w).toLowerCase()));
+      if (ref) api.apply(setPhys(api.state(), { M: ref.M, R: ref.R }));
+      return !!ref;
+    },
+    setPhys(p) { api.apply(setPhys(api.state(), p)); },
+    setStyle(p) { api.apply(setStyle(api.state(), p)); },
+    setTab(tab, extra = {}) { ui = { ...ui, tab, sub: null, kp: null, kb: null, ...extra }; paintDirty = true; lastPaint = 0; },
+    press(id) { const it = layout(api.state(), ui).find((x) => x.id === id); if (it) doAct(it); return !!it; },
+    hover(id) { setHover(id); },
+    items() { return layout(api.state(), ui).filter((x) => x.kind === "btn").map((x) => x.id); },
+    freeze(f) { frozen = f == null ? null : f === "now" ? api.frame() : f; lightDirty = true; },
+    frame() { return api.frame(); },
+    orbit(az = 0, el = 0, dist = null) {
+      if (!controls) return;
+      const off = camera.position.clone().sub(controls.target), sph = new THREE.Spherical().setFromVector3(off);
+      sph.theta += az; sph.phi = Math.min(Math.PI - 0.1, Math.max(0.1, sph.phi - el)); if (dist) sph.radius = dist;
+      camera.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(sph)); controls.update(); lightDirty = true;
+    },
+    spin(yaw = 0, pitch = 0) { spin(yaw, pitch); },
+    stats() { return { mode, fps: stats.fps, total: stats.total, kind: stats.kind, buildMs: +stats.buildMs.toFixed(2), jobMs: +stats.jobMs.toFixed(2), instances: pools ? pools.body.count() + pools.host.count() + pools.sky.count() : 0, layers: pools ? [...pools.body.meshes].filter(([, m]) => m.mesh.visible).map(([id, m]) => id + ":" + m.mesh.count) : [] }; },
+    state() { return api.state(); },
+    ui() { return ui; },
+    start: () => startSim(),
+    exit: () => leave(false)
+  };
+  window.pfVR = hooks;
+  if (q.get("vrworld")) hooks.setWorld(/^\d+$/.test(q.get("vrworld")) ? +q.get("vrworld") : q.get("vrworld"));
+  if (q.get("vrframe") && /^\d+$/.test(q.get("vrframe"))) frozen = +q.get("vrframe");
+  return { enterVR, startSim, exitSim, hooks };
+}

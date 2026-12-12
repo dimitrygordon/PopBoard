@@ -6,28 +6,10 @@
 import { SCENE, STAR_CLASSES, ENV } from "./pf-config.js?v=20261211c";
 import { PALETTE } from "./pf-palette.js?v=20261211c";
 import { FX, rng, hashStr, starfield, driftOf, twinkle, nebulaField, shootingStar } from "./pf-fx.js?v=20261211c";
-import { tint as thermTint } from "./pf-env.js?v=20261211c";
 import { RINGED_KINDS } from "./pf-model.js?v=20261211c";
+import { hex, mix, mul, clamp01, lum, TAU, h2, vn, fbm, thr, dither, LEVELS, wrapA, LAVA, thermal as thermalAt, texFor as texForAt, sphereColor, thermOf } from "./pf-sample.js?v=20261212a";
 
-const B8 = PALETTE.bayer_8x8;
-const thr = (x, y, s = 0) => (B8[y & 7][(x + s) & 7] + 0.5) / 64;
-export const dither = (x, y, v, s = 0) => v > thr(x, y, s);
-
-export function hex(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
-const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
-const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
-const lum = (c) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
-const TAU = Math.PI * 2;
-
-// value noise on an integer lattice (hash based, no tables)
-function h2(x, y) { let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
-function vn(x, y) {
-  const xi = Math.floor(x), yi = Math.floor(y), tx = x - xi, ty = y - yi, sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
-  const a = h2(xi, yi), b = h2(xi + 1, yi), c = h2(xi, yi + 1), d = h2(xi + 1, yi + 1);
-  return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
-}
-const fbm = (x, y) => 0.6 * vn(x, y) + 0.3 * vn(x * 2.1 + 5, y * 2.1 + 3) + 0.1 * vn(x * 4.3, y * 4.3 + 9);
+export { dither, hex } from "./pf-sample.js?v=20261212a";
 
 const UI = PALETTE.ui;
 const VOID = hex(UI.void), OUTLINE = hex(UI.outline), WHITE = [255, 255, 255], GOLD = hex(UI.gold), CYAN = hex(UI.cyan);
@@ -62,7 +44,7 @@ export function recolorStar(px, cls) {
 }
 
 
-const F3 = {
+export const F3 = {
   A: "010101111101101", B: "110101110101110", C: "011100100100011", D: "110101101101110", E: "111100110100111", F: "111100110100100",
   G: "011100101101011", H: "101101111101101", I: "111010010010111", J: "001001001101010", K: "101101110101101", L: "100100100100111",
   M: "101111111101101", N: "110101101101101", O: "010101101101010", P: "110101110100100", Q: "010101101110011", R: "110101110101101",
@@ -206,107 +188,22 @@ export function createRenderer(canvas, art = { sprites: {}, textures: {} }, P = 
   }
 
   // ---------- planet bodies ----------
-  const LEVELS = [0.22, 0.42, 0.64, 0.84, 1.0];
-  let EMIS = false; // a texture function sets this for glowing pixels (lava, hot cracks)
-  const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-  const modp = (n, m) => ((n % m) + m) % m;
-
   // Section 13 thermal look for the body being drawn (set per frame in draw()): { tint, day, night, lava, locked } or null.
-  // tint/day/night = [rgb, alpha] from the 8-stop ramp; day/night split the disk at the terminator when tidally locked.
+  // The per-pixel shading itself lives in pf-sample.js, shared with the 3D voxel builder.
   let THERM = null;
   const S13 = PALETTE.section13_ramps; // Leo's Section 13 ramps (art/palette.json)
-  const LAVA = [S13.lava_crust[1], ...S13.lava.slice(1)].map(hex);
-  function thermal(x, y, col, nx, ny, nz, L, f, lon, lat) {
-    const T = THERM;
-    if (!T) return col;
-    const sun = nx * L[0] + ny * L[1] + nz * L[2];
-    let tt = T.tint;
-    if (T.day) tt = dither(x, y, clamp01((sun + 0.1) / 0.2)) ? T.day : T.night; // stepped, dithered terminator
-    if (tt && tt[1] > 0) col = mix(col, tt[0], tt[1]);
-    if (T.lava && sun > 0.45) { // molten patch around the substellar point, day side only
-      const n = vn(lon * 5 + 11, lat * 7) * 0.6 + vn(lon * 11, lat * 13 + 4) * 0.4, edge = 0.62 - (sun - 0.45) * 0.9;
-      if (n > edge) col = LAVA[Math.min(3, 1 + ((((x >> 1) + (y >> 1) + (f >> 1)) & 3) === 0 ? 2 : n > edge + 0.12 ? 1 : 0))];
-      else if (n > edge - 0.05 && dither(x, y, 0.5, f & 3)) col = LAVA[0];
-    }
-    return col;
-  }
+  const thermal = (x, y, col, nx, ny, nz, L, f, lon, lat) => thermalAt(THERM, x, y, col, nx, ny, nz, L, f, lon, lat);
   function sphere(cx, cy, r, star, f, texFn) {
     const [lx, ly] = lightOf(star, cx, cy), L = [lx * 0.8, ly * 0.8, 0.6], tint = star.tint;
     const rot = THERM && THERM.locked ? 0 : f * FX.rotation * TAU / 64; // a locked world keeps one face to its star
     disk(cx, cy, r, (x, y, dx, dy, d) => {
       const nx = dx / r, ny = dy / r, nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
-      const lat = Math.asin(Math.max(-1, Math.min(1, ny))), lon = Math.atan2(nx, nz) + rot;
-      EMIS = false;
-      const base = texFn(lon, lat, nx, ny, nz);
-      const lam = clamp01(nx * L[0] + ny * L[1] + nz * L[2]), lv = lam * (LEVELS.length - 1);
-      let k = Math.floor(lv); if (k < LEVELS.length - 1 && dither(x, y, lv - k)) k++;
-      let col = EMIS ? base : mix(VOID, base, LEVELS[k]);
-      if (!EMIS && k === LEVELS.length - 1) col = mix(col, tint, 0.12);
-      col = thermal(x, y, col, nx, ny, nz, L, f, lon - rot, lat);
+      let col = sphereColor(x, y, nx, ny, nz, rot, L, tint, f, texFn, THERM);
       if (d > r - 1.3 * P && nx * lx + ny * ly > 0.3) col = tint; // rim light in the host star's tint
       put(x, y, col);
     });
   }
-
-  // texture functions: (lon, lat) on the rotating sphere -> color. f is the frame, sd a per-world seed.
-  const leoTex = (tex, R5, acc, sd, look) => (lon, lat) => {
-    if (!tex) return R5[2];
-    const tx = modp(Math.floor((lon / TAU) * tex.w * 1.5) + (sd % tex.w), tex.w), ty = modp(Math.floor((lat / Math.PI + 0.5) * tex.h * 1.2), tex.h), ti = ty * tex.w + tx, k = tex.idx[ti];
-    if (k <= 4) return R5[k];
-    const c = [tex.rgb[ti * 4], tex.rgb[ti * 4 + 1], tex.rgb[ti * 4 + 2]];
-    if (look === "volcanic") EMIS = true;
-    return acc ? acc[Math.max(0, Math.min(4, Math.round((lum(c) / 255) * 4)))] : c;
-  };
-  const gasTex = (R5, storm, sd, f, hazy) => (lon, lat) => {
-    const lonS = lon + f * 0.018 * Math.cos(lat * 2.6);
-    const w = 0.35 * Math.sin(lonS * 3 + lat * 7 + sd) + 0.2 * Math.sin(lonS * 5 - lat * 11 + 1.3);
-    const t = Math.sin(lat * (hazy ? 7 : 11) + w * 2) * (1 - hazy * 0.55) + (vn(lonS * 6 + sd, lat * 16) - 0.5) * (0.7 - hazy * 0.35);
-    const idx = Math.max(0, Math.min(4, Math.floor((t * 0.5 + 0.5) * 4.999)));
-    if (!hazy) {
-      const a = wrapA(lonS - 0.4), e = (a / 0.55) ** 2 + ((lat + 0.38) / 0.2) ** 2;
-      if (e < 1) return e < 0.28 ? storm[2] : e < 0.7 ? storm[1] : storm[0];
-    } else {
-      if (vn(lonS * 3 + sd, lat * 20) > 0.8) return R5[4];                   // thin storm wisps
-      const a = wrapA(lonS + 1.2), e = (a / 0.4) ** 2 + ((lat - 0.3) / 0.13) ** 2;
-      if (e < 1) return e < 0.5 ? R5[0] : R5[1];                              // a dark spot
-    }
-    return R5[idx];
-  };
-  const icyTex = (R5, crack, sd) => (lon, lat) => {
-    const n = fbm(lon * 3 + sd, lat * 5), idx = n > 0.62 ? 4 : n > 0.5 ? 3 : n > 0.38 ? 2 : 1;
-    if (Math.abs(vn(lon * 4 + sd, lat * 8) - 0.5) < 0.022 || Math.abs(vn(lon * 9 + 7, lat * 14 + 3) - 0.5) < 0.016) return crack;
-    return R5[idx];
-  };
-  const ironTex = (R5, acc, sd, look) => (lon, lat) => {
-    const gx = lon * 3.2, gy = lat * 3.2, cx0 = Math.floor(gx), cy0 = Math.floor(gy);
-    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
-      const ci = cx0 + i, cj = cy0 + j;
-      if (h2(ci + sd, cj) > 0.55) continue;
-      const ox = ci + 0.2 + 0.6 * h2(ci, cj + 9), oy = cj + 0.2 + 0.6 * h2(ci + 5, cj), rad = 0.18 + 0.28 * h2(ci + 2, cj + 3), d = Math.hypot(gx - ox, gy - oy);
-      if (d < rad) { const t = d / rad; return t > 0.75 ? R5[4] : t < 0.5 ? R5[0] : R5[1]; }
-    }
-    const n = fbm(lon * 3 + sd, lat * 5);
-    if (look === "volcanic" && Math.abs(vn(lon * 5 + sd, lat * 8) - 0.5) < 0.03) { EMIS = true; return hex("#FF7A2A"); }
-    if (look === "icy" && (Math.abs(lat) > 1.1 || n > 0.72)) return R5[4];
-    if (acc && vn(lon * 2.2 + sd + 10, lat * 3.5) > 0.66) return acc[n > 0.55 ? 3 : n > 0.4 ? 2 : 1];
-    if (Math.sin(lat * 45 + n * 6) > 0.93) return R5[4];
-    return R5[n > 0.6 ? 3 : n > 0.4 ? 2 : 1];
-  };
-
-  function texFor(kind, style, pal, sd, f) {
-    const R5 = pal.ramp.map(hex), acc = pal.accents ? pal.accents.map(hex) : null, look = style.look;
-    const storm = (pal.storm || [pal.ramp[0], pal.ramp[2], pal.ramp[4]]).map(hex);
-    const crack = pal.crack ? hex(pal.crack) : R5[1];
-    const tex = art.textures && art.textures[look];
-    switch (kind) {
-      case "gas-giant": return gasTex(R5, storm, sd, f, 0);
-      case "ice-giant": return look === "gaseous" ? gasTex(R5, storm, sd, f, 0.45) : gasTex(R5, storm, sd, f, 1);
-      case "mini-neptune": return look === "oceanic" ? leoTex(tex, R5, acc, sd, look) : look === "icy" ? icyTex(R5, crack, sd) : gasTex(R5, storm, sd, f, 0.7);
-      case "icy-world": return look === "icy" ? icyTex(R5, crack, sd) : leoTex(tex, R5, acc, sd, look);
-      case "iron-rich": return ironTex(R5, acc, sd, look);
-      default: return leoTex(tex, R5, acc, sd, look);
-    }
-  }
+  const texFor = (kind, style, pal, sd, f) => texForAt(kind, style, pal, sd, f, art.textures);
 
   // Planet-like body with optional rings and moons: back half of the tracks and rings, then the body, then the front half.
   function planetBody(kind, cx, cy, r, style, pal, star, f, view, core = null) {
@@ -631,13 +528,7 @@ export function createRenderer(canvas, art = { sprites: {}, textures: {} }, P = 
     if (tr) hide = transition(tr.kind, tr.age, cx, cy, hex(view.ownTint));
     // Section 13 cues for planets (pf-env.js): thermal tint, day/night split, molten day side, tails, coma
     const env = view.env || null;
-    const rgbA = (t) => (t ? [hex(t[0]), t[1]] : null);
-    THERM = null;
-    if (env && (env.kind === "SOLID" || env.kind === "ENVELOPE") && env.tint) {
-      const dn = env.cue ? [env.cue.Tday, env.cue.Tnight] : env.dayNight;
-      THERM = { tint: rgbA(env.tint), locked: !!env.locked, day: dn ? rgbA(thermTint(dn[0])) : null, night: dn ? rgbA(thermTint(dn[1])) : null,
-        lava: !!(env.cue && env.cue.daysideLava && env.surface !== "Lava") };
-    } else if (env && env.locked && env.kind === "ENVELOPE") THERM = { tint: null, locked: true }; // brown dwarf: no tint, still locked
+    THERM = thermOf(env); // Section 13 thermal look (pf-sample.js)
     const bodyR = kind === "brown-dwarf" ? 30 * ks : r;
     if (!hide && env) {
       if (env.kind === "SOLID" && env.tail > 0) escapeTail(cx, cy, bodyR, env.tail, S13.atmosphere_escape.slice(1).map(hex), star, f, sd, false);
