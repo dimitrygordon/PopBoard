@@ -68,6 +68,7 @@ Current state: origin/main 1603d7ec (2026-11-06 3:59 AM ET); live at https://pop
 - Graphics are editable SVG where possible. Black and white line art. Text only, no narration.
 - No invented standards. Use only the 26 verified codes.
 - Euclid signs off math and Socrates signs off pedagogy before merge.
+- **Radians (11.8) are core.** Dimitry ruled on Dec 14, 2026 that 11.8 radians are core content, not optional enrichment. Earlier labels ("Radians (Enrichment)", "optional preview of Algebra II") are withdrawn. Radians stay hidden before 11.8: no radian wording, radian inputs or s = r theta formulas on any student screen, review card, quiz or test before 11.8 (checklib gates `radian` at 11.8). From 11.8 on, items that require radians are valid core required forms, including 11.9 review cards 14 to 16, 11.10 A9, A10, B7, B9, B10 and 12.17 A6, A10, B10.
 
 ## 5. Open questions and blockers
 - Units 1 to 3 and 5 to 12 still wait on Euclid fill files.
