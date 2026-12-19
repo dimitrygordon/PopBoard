@@ -189,6 +189,7 @@ canvas.cross-section-canvas{width:100%;height:180px;display:block;border-radius:
   <div class="bar-left">
     <button id="studyBackBtn" class="study-back-btn" type="button" data-study-back aria-label="Back to Study library"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span class="back-label">Back</span></button>
     <button id="propertiesBtn">Properties</button>
+    <button id="vrEnterBtn" type="button" aria-label="Enter VR">Enter VR</button>
   </div>
   <button id="pauseBtn" class="bar-center">Pause</button>
   <button id="clearBtn">Clear</button>
@@ -2075,6 +2076,7 @@ document.addEventListener("click", function(e){
   addEventListener("resize", place); place();
 })();
 </script>
+<script type="module" src="hrdiagram/vr/hr-vr.js"></script>
 <script type="module" src="astro-course/story-return.js"></script>
 </body>
 </html>

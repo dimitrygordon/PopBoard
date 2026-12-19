@@ -1,0 +1,1023 @@
+// Module #37: Powers of Ten Quest 3S WebXR experience & ?xrsim=1 desktop preview.
+// Vendored Three.js r170 + public/shared/vr-kit/. Discrete fade-blink swaps (zero continuous zoom).
+// 512 px downscaled plate textures, Okabe-Ito colorblind-safe palette, zero em dashes.
+
+import * as THREE from "../../vendor/three/three.module.min.js";
+import {
+  createVRSession,
+  isWebXRSupported,
+  VRInput,
+  createVRPanel,
+  createVRComfort,
+  isReducedMotion,
+} from "../../shared/vr-kit/index.js";
+import {
+  PLATES,
+  POWERS,
+  Z_MIN,
+  Z_MAX,
+  PLATE_SIDE_M,
+  NESTED_SIDE_M,
+  PLATE_TEX_SIZE,
+  DIORAMA_HEIGHTS,
+  P10_VIEWPOINTS,
+  SCALE_NOTE,
+  SELF_CHECK_OPTIONS,
+  CONFUSING_PROMPT,
+  PREDICTIONS,
+  formatPower,
+  plainSize,
+  byId,
+  plateStopFor,
+  plateForPower,
+  nestedFrameLabel,
+  isAstronomicalPower,
+  formatSizeHuntPrompt,
+  neighborPlateStop,
+  formatSandboxComparison,
+  createPowersOfTenVRState,
+  requestPowerTransition,
+  tickPowersOfTenVR,
+  submitPredictionGuess,
+  nextPredictionQuestion,
+  pickNewHuntCard,
+  getP10ConsoleButtons,
+} from "./p10v-model.js";
+
+const FONT_STACK = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+
+function isSimFlag() {
+  return new URLSearchParams(window.location.search).get("xrsim") === "1";
+}
+
+function isCalmFlag() {
+  return new URLSearchParams(window.location.search).get("calm") === "1" || isReducedMotion(window);
+}
+
+function createOverlay() {
+  const overlay = document.createElement("div");
+  overlay.id = "p10VrOverlay";
+  overlay.setAttribute("role", "dialog");
+  overlay.setAttribute("aria-label", "Powers of Ten VR View");
+  Object.assign(overlay.style, {
+    position: "fixed",
+    inset: "0",
+    zIndex: "9999",
+    background: "#060A14",
+    display: "none",
+    flexDirection: "column",
+    overflow: "hidden",
+  });
+
+  const bar = document.createElement("div");
+  Object.assign(bar.style, {
+    position: "absolute",
+    top: "12px",
+    left: "12px",
+    right: "12px",
+    zIndex: "10",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "12px",
+    pointerEvents: "none",
+  });
+
+  const badge = document.createElement("div");
+  badge.textContent = "Powers of Ten VR (Quest 3S | Discrete 10x Steps | 44 Stops)";
+  Object.assign(badge.style, {
+    background: "rgba(17,24,39,0.92)",
+    color: "#F3EAD6",
+    border: "1px solid #56B4E9",
+    borderRadius: "8px",
+    padding: "8px 12px",
+    font: "600 13px/1.3 " + FONT_STACK,
+    pointerEvents: "auto",
+  });
+
+  const exitBtn = document.createElement("button");
+  exitBtn.type = "button";
+  exitBtn.id = "p10VrExitBtn";
+  exitBtn.textContent = "Exit VR Preview";
+  Object.assign(exitBtn.style, {
+    background: "#1D2432",
+    color: "#F3EAD6",
+    border: "2px solid #E6B84C",
+    borderRadius: "8px",
+    padding: "8px 14px",
+    font: "700 13px/1.2 " + FONT_STACK,
+    cursor: "pointer",
+    pointerEvents: "auto",
+  });
+
+  bar.appendChild(badge);
+  bar.appendChild(exitBtn);
+  overlay.appendChild(bar);
+  document.body.appendChild(overlay);
+  return { overlay, exitBtn };
+}
+
+function createPlateTextureCache(onLoaded) {
+  const cache = new Map();
+  const fallbackCanvas = document.createElement("canvas");
+  fallbackCanvas.width = PLATE_TEX_SIZE;
+  fallbackCanvas.height = PLATE_TEX_SIZE;
+  const fctx = fallbackCanvas.getContext("2d");
+  fctx.fillStyle = "#111827";
+  fctx.fillRect(0, 0, PLATE_TEX_SIZE, PLATE_TEX_SIZE);
+  fctx.strokeStyle = "#56B4E9";
+  fctx.lineWidth = 6;
+  fctx.strokeRect(14, 14, PLATE_TEX_SIZE - 28, PLATE_TEX_SIZE - 28);
+  fctx.fillStyle = "#F3EAD6";
+  fctx.font = "700 36px " + FONT_STACK;
+  fctx.textAlign = "center";
+  fctx.textBaseline = "middle";
+  fctx.fillText("Loading plate...", PLATE_TEX_SIZE / 2, PLATE_TEX_SIZE / 2);
+
+  const fallbackTex = new THREE.CanvasTexture(fallbackCanvas);
+  fallbackTex.colorSpace = THREE.SRGBColorSpace;
+
+  function getTexture(plate) {
+    if (cache.has(plate.id)) return cache.get(plate.id);
+    cache.set(plate.id, fallbackTex);
+
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      const c = document.createElement("canvas");
+      c.width = PLATE_TEX_SIZE;
+      c.height = PLATE_TEX_SIZE;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#0B1120";
+      ctx.fillRect(0, 0, PLATE_TEX_SIZE, PLATE_TEX_SIZE);
+      ctx.drawImage(img, 0, 0, PLATE_TEX_SIZE, PLATE_TEX_SIZE);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.generateMipmaps = true;
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.needsUpdate = true;
+      cache.set(plate.id, tex);
+      if (typeof onLoaded === "function") onLoaded(plate.id, tex);
+    };
+    img.src = new URL("../plates/" + plate.file, import.meta.url).href;
+    return fallbackTex;
+  }
+
+  return { getTexture, cache };
+}
+
+function drawRoundedRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function drawButton(ctx, b, hovered) {
+  drawRoundedRect(ctx, b.x, b.y, b.w, b.h, 14);
+  ctx.fillStyle = b.active ? "#E6B84C" : hovered ? "#243447" : "#1D2432";
+  ctx.fill();
+  ctx.lineWidth = hovered ? 5 : 3;
+  ctx.strokeStyle = hovered ? "#56B4E9" : b.active ? "#F3EAD6" : "#94A3B8";
+  ctx.stroke();
+
+  ctx.fillStyle = b.active ? "#0B1130" : "#F3EAD6";
+  ctx.font = "700 56px " + FONT_STACK;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const prefix = hovered ? "> " : "";
+  ctx.fillText(prefix + b.label, b.x + b.w / 2, b.y + b.h / 2 + 2, b.w - 22);
+}
+
+export async function initPowersOfTenVR() {
+  const enterBtn = document.getElementById("vrEnterBtn");
+  const simMode = isSimFlag();
+  const support = await isWebXRSupported(navigator, "immersive-vr");
+
+  if (enterBtn) {
+    enterBtn.hidden = false;
+    enterBtn.style.display = "inline-flex";
+  }
+
+  let mounted = false;
+  let running = false;
+  let rafId = 0;
+
+  const { overlay, exitBtn } = createOverlay();
+
+  let renderer, scene, camera, rig, dioramaGroup;
+  let plateMat, fadeMat, nestedGroup, nestedLabelTex, nestedLabelCanvas;
+  let captionTex, captionCanvas, starfield, railMarker, stampMesh, tickMesh;
+  let consolePanel, boardPanel, vrInput, comfort, sessionCtrl;
+  let state, texCache;
+  let hoveredConsoleId = null;
+  let hoveredBoardId = null;
+  let consoleDirty = true;
+  let boardDirty = true;
+  let lastHudDrawMs = 0;
+  let lastTickMs = performance.now();
+
+  const BOARD_BUTTONS = [
+    { id: "self:got-it", label: "Got It", x: 32, y: 382, w: 300, h: 112 },
+    { id: "self:getting-there", label: "Getting There", x: 356, y: 382, w: 312, h: 112 },
+    { id: "self:got-stuck", label: "Got Stuck", x: 692, y: 382, w: 300, h: 112 },
+  ];
+
+  function getStorage() {
+    try {
+      return window.localStorage;
+    } catch {
+      return null;
+    }
+  }
+
+  function applyViewpoint(index) {
+    state.viewpointIndex = ((index % P10_VIEWPOINTS.length) + P10_VIEWPOINTS.length) % P10_VIEWPOINTS.length;
+    const vp = P10_VIEWPOINTS[state.viewpointIndex];
+    const hOffset = state.heightMode === "standing" ? 0.30 : 0.0;
+    camera.position.set(vp.pos[0], vp.pos[1] + hOffset, vp.pos[2]);
+    camera.lookAt(vp.lookAt[0], vp.lookAt[1] + hOffset, vp.lookAt[2]);
+  }
+
+  function applyHeightMode() {
+    const tableY = DIORAMA_HEIGHTS[state.heightMode];
+    dioramaGroup.position.y = tableY;
+    const hOffset = state.heightMode === "standing" ? 0.30 : 0.0;
+    consolePanel.mesh.position.set(0.82, 1.28 + hOffset, -0.78);
+    boardPanel.mesh.position.set(-0.14, 1.66 + hOffset, -1.65);
+    applyViewpoint(state.viewpointIndex);
+  }
+
+  function updateCaptionStrip() {
+    const { plate } = plateForPower(state.power);
+    const ctx = captionCanvas.getContext("2d");
+    ctx.fillStyle = "#111827";
+    ctx.fillRect(0, 0, captionCanvas.width, captionCanvas.height);
+    ctx.strokeStyle = "#56B4E9";
+    ctx.lineWidth = 6;
+    ctx.strokeRect(4, 4, captionCanvas.width - 8, captionCanvas.height - 8);
+
+    ctx.fillStyle = "#F3EAD6";
+    ctx.font = "700 44px " + FONT_STACK;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(plate.name + "  |  About " + plainSize(plate.size), 24, 42, captionCanvas.width - 48);
+
+    ctx.fillStyle = "#B8B2A6";
+    ctx.font = "500 36px " + FONT_STACK;
+    ctx.fillText(plate.caption, 24, 96, captionCanvas.width - 48);
+    captionTex.needsUpdate = true;
+  }
+
+  function updateNestedLabel() {
+    const ctx = nestedLabelCanvas.getContext("2d");
+    ctx.fillStyle = "#111827";
+    ctx.fillRect(0, 0, nestedLabelCanvas.width, nestedLabelCanvas.height);
+    ctx.strokeStyle = "#E6B84C";
+    ctx.lineWidth = 6;
+    ctx.strokeRect(3, 3, nestedLabelCanvas.width - 6, nestedLabelCanvas.height - 6);
+    ctx.fillStyle = "#E6B84C";
+    ctx.font = "700 48px " + FONT_STACK;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(nestedFrameLabel(state.power), nestedLabelCanvas.width / 2, nestedLabelCanvas.height / 2, nestedLabelCanvas.width - 16);
+    nestedLabelTex.needsUpdate = true;
+  }
+
+  function updateRailAndPlate() {
+    const { plate } = plateForPower(state.power);
+    const tex = texCache.getTexture(plate);
+    if (plateMat.map !== tex) {
+      plateMat.map = tex;
+      plateMat.needsUpdate = true;
+    }
+
+    nestedGroup.visible = state.showNestedFrame;
+    starfield.visible = isAstronomicalPower(state.power);
+
+    // Rail marker X position across 1.10 m rail (-0.55 .. +0.55)
+    const frac = (state.power - Z_MIN) / (Z_MAX - Z_MIN);
+    railMarker.position.x = -0.55 + frac * 1.10;
+
+    // Update instanced stamp marks
+    const dummy = new THREE.Object3D();
+    const stampedSet = new Set(state.stamps);
+    for (let i = 0; i < POWERS.length; i++) {
+      const n = POWERS[i];
+      const f = i / (POWERS.length - 1);
+      const x = -0.55 + f * 1.10;
+      const stamped = stampedSet.has(n);
+      dummy.position.set(x, 0.018, -0.40);
+      dummy.scale.set(stamped ? 1 : 0.001, stamped ? 1 : 0.001, stamped ? 1 : 0.001);
+      dummy.updateMatrix();
+      stampMesh.setMatrixAt(i, dummy.matrix);
+    }
+    stampMesh.instanceMatrix.needsUpdate = true;
+
+    updateCaptionStrip();
+    updateNestedLabel();
+    consoleDirty = true;
+    boardDirty = true;
+  }
+
+  function drawConsoleHUD() {
+    const ctx = consolePanel.canvas.getContext("2d");
+    const W = consolePanel.canvas.width;
+    const H = consolePanel.canvas.height;
+
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = "rgba(17, 24, 39, 0.96)";
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = "#56B4E9";
+    ctx.lineWidth = 6;
+    ctx.strokeRect(4, 4, W - 8, H - 8);
+
+    // Big power readout in Row 2 center (between Smaller - and Bigger +)
+    drawRoundedRect(ctx, 336, 158, 352, 114, 14);
+    ctx.fillStyle = "#0B1120";
+    ctx.fill();
+    ctx.strokeStyle = "#E6B84C";
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    ctx.fillStyle = "#F3EAD6";
+    ctx.font = "700 88px " + FONT_STACK;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(formatPower(state.power), 512, 217, 332);
+
+    // Mode body text (y = 414..486)
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    if (state.mode === "zoom") {
+      ctx.fillStyle = "#F3EAD6";
+      ctx.font = "600 44px " + FONT_STACK;
+      ctx.fillText("Each whole power of ten is a stop.", 36, 452, W - 72);
+    } else if (state.mode === "hunt") {
+      const targetName = state.hunt.target ? state.hunt.target.name : "";
+      ctx.fillStyle = "#E6B84C";
+      ctx.font = "700 52px " + FONT_STACK;
+      ctx.fillText("Find: " + targetName, 36, 446, 620);
+      ctx.fillStyle = state.hunt.foundThisCard ? "#009E73" : "#F3EAD6";
+      ctx.font = "600 44px " + FONT_STACK;
+      // Mandatory Fix M1 verbatim prompt
+      ctx.fillText(formatSizeHuntPrompt(state.hunt.finds), 36, 554, 620);
+    } else if (state.mode === "predict") {
+      const pred = PREDICTIONS[state.predict.index];
+      ctx.fillStyle = "#F3EAD6";
+      ctx.font = "600 42px " + FONT_STACK;
+      ctx.fillText(pred.q, 36, 442, W - 72);
+
+      if (state.predict.guess !== null) {
+        const msg = state.predict.correct
+          ? "Yes: " + pred.answer + " powers of ten."
+          : "It was " + pred.answer + ". You said " + state.predict.guess + ".";
+        const status = state.predict.running
+          ? "Powers so far: " + state.predict.powersSoFar
+          : msg;
+        ctx.fillStyle = state.predict.correct ? "#56B4E9" : "#E69F00";
+        ctx.font = "700 44px " + FONT_STACK;
+        ctx.fillText(status, 36, 646, W - 72);
+      }
+    } else if (state.mode === "sandbox") {
+      const pA = byId(state.sandbox.aId);
+      const pB = byId(state.sandbox.bId);
+      ctx.fillStyle = "#56B4E9";
+      ctx.font = "600 42px " + FONT_STACK;
+      ctx.fillText(formatSandboxComparison(pA, pB), 36, 690, W - 72);
+    }
+
+    // Draw buttons
+    const buttons = getP10ConsoleButtons(state);
+    for (const b of buttons) {
+      drawButton(ctx, b, b.id === hoveredConsoleId);
+    }
+
+    // Row 5 status bar (Stamps count)
+    if (state.mode !== "sandbox") {
+      ctx.fillStyle = "#B8B2A6";
+      ctx.font = "600 44px " + FONT_STACK;
+      ctx.textAlign = "left";
+      ctx.fillText(
+        "Stamps: " + state.stampCount + " of " + POWERS.length + " powers visited",
+        36,
+        718,
+        W - 72
+      );
+    } else {
+      const pA = byId(state.sandbox.aId);
+      const pB = byId(state.sandbox.bId);
+      ctx.fillStyle = "#B8B2A6";
+      ctx.font = "600 40px " + FONT_STACK;
+      ctx.textAlign = "left";
+      ctx.fillText("A: " + pA.name + "  |  B: " + pB.name, 36, 738, W - 72);
+    }
+
+    consolePanel.texture.needsUpdate = true;
+    consoleDirty = false;
+  }
+
+  function drawBoardHUD() {
+    const ctx = boardPanel.canvas.getContext("2d");
+    const W = boardPanel.canvas.width;
+    const H = boardPanel.canvas.height;
+    const { plate } = plateForPower(state.power);
+
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = "rgba(17, 24, 39, 0.96)";
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = "#E6B84C";
+    ctx.lineWidth = 6;
+    ctx.strokeRect(4, 4, W - 8, H - 8);
+
+    // Header
+    ctx.fillStyle = "#F3EAD6";
+    ctx.font = "700 72px " + FONT_STACK;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.fillText(plate.name + " (" + formatPower(state.power) + ")", 32, 22, 660);
+
+    // Right badge: step ratio
+    drawRoundedRect(ctx, 704, 20, 288, 86, 12);
+    ctx.fillStyle = "#1D2432";
+    ctx.fill();
+    ctx.strokeStyle = "#56B4E9";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fillStyle = "#56B4E9";
+    ctx.font = "700 44px " + FONT_STACK;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("1 step = x10", 848, 63, 268);
+
+    // Middle lines: view height, plate size & caption, honesty note
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    const viewMeters = Math.pow(10, state.power);
+    ctx.fillStyle = "#E6B84C";
+    ctx.font = "600 46px " + FONT_STACK;
+    ctx.fillText(
+      "View: about " + plainSize(viewMeters) + " tall  |  Nested: " + nestedFrameLabel(state.power),
+      32,
+      116,
+      W - 64
+    );
+
+    ctx.fillStyle = "#F3EAD6";
+    ctx.font = "600 44px " + FONT_STACK;
+    ctx.fillText(
+      "Object: about " + plainSize(plate.size) + "  |  " + plate.caption,
+      32,
+      176,
+      W - 64
+    );
+
+    ctx.fillStyle = "#B8B2A6";
+    ctx.font = "500 40px " + FONT_STACK;
+    const noteLine = state.transition.jumpNote
+      ? state.transition.jumpNote + "  |  " + SCALE_NOTE
+      : SCALE_NOTE;
+    ctx.fillText(noteLine, 32, 236, W - 64);
+
+    // Lab prompt / What's confusing?
+    ctx.fillStyle = "#56B4E9";
+    ctx.font = "600 42px " + FONT_STACK;
+    ctx.fillText("Exit check: " + CONFUSING_PROMPT, 32, 310, W - 64);
+
+    // Self-check buttons (Got It / Getting There / Got Stuck)
+    for (const b of BOARD_BUTTONS) {
+      drawButton(
+        ctx,
+        { ...b, active: state.selfCheck === b.id },
+        b.id === hoveredBoardId
+      );
+    }
+
+    boardPanel.texture.needsUpdate = true;
+    boardDirty = false;
+  }
+
+  function handleAction(id) {
+    const now = performance.now();
+    const store = getStorage();
+
+    if (id.startsWith("mode:")) {
+      state.mode = id.slice(5);
+      consoleDirty = true;
+      boardDirty = true;
+      return;
+    }
+    if (id === "step:up") {
+      requestPowerTransition(state, state.power + 1, now, store);
+      return;
+    }
+    if (id === "step:down") {
+      requestPowerTransition(state, state.power - 1, now, store);
+      return;
+    }
+    if (id === "obj:up") {
+      requestPowerTransition(state, neighborPlateStop(state.power, 1), now, store);
+      return;
+    }
+    if (id === "obj:down") {
+      requestPowerTransition(state, neighborPlateStop(state.power, -1), now, store);
+      return;
+    }
+    if (id === "toggle:nested") {
+      state.showNestedFrame = !state.showNestedFrame;
+      nestedGroup.visible = state.showNestedFrame;
+      consoleDirty = true;
+      return;
+    }
+    if (id === "view:next") {
+      applyViewpoint(state.viewpointIndex + 1);
+      consoleDirty = true;
+      return;
+    }
+    if (id === "height:toggle") {
+      state.heightMode = state.heightMode === "seated" ? "standing" : "seated";
+      applyHeightMode();
+      consoleDirty = true;
+      return;
+    }
+    if (id === "hunt:new") {
+      pickNewHuntCard(state);
+      consoleDirty = true;
+      return;
+    }
+    if (id.startsWith("predict:choice:")) {
+      const val = Number(id.slice("predict:choice:".length));
+      submitPredictionGuess(state, val, now, store);
+      updateRailAndPlate();
+      return;
+    }
+    if (id === "predict:next") {
+      nextPredictionQuestion(state);
+      consoleDirty = true;
+      return;
+    }
+    if (id === "sandbox:prevA" || id === "sandbox:nextA") {
+      const idx = PLATES.findIndex((p) => p.id === state.sandbox.aId);
+      const next = (idx + (id === "sandbox:nextA" ? 1 : -1) + PLATES.length) % PLATES.length;
+      state.sandbox.aId = PLATES[next].id;
+      consoleDirty = true;
+      return;
+    }
+    if (id === "sandbox:prevB" || id === "sandbox:nextB") {
+      const idx = PLATES.findIndex((p) => p.id === state.sandbox.bId);
+      const next = (idx + (id === "sandbox:nextB" ? 1 : -1) + PLATES.length) % PLATES.length;
+      state.sandbox.bId = PLATES[next].id;
+      consoleDirty = true;
+      return;
+    }
+    if (id === "sandbox:goA") {
+      requestPowerTransition(state, plateStopFor(byId(state.sandbox.aId)), now, store);
+      return;
+    }
+    if (id === "sandbox:goB") {
+      requestPowerTransition(state, plateStopFor(byId(state.sandbox.bId)), now, store);
+      return;
+    }
+    if (id.startsWith("self:")) {
+      state.selfCheck = id;
+      boardDirty = true;
+    }
+  }
+
+  function buildScene() {
+    if (mounted) return;
+    mounted = true;
+
+    state = createPowersOfTenVRState({
+      calm: isCalmFlag(),
+      hash: window.location.hash,
+      storage: getStorage(),
+    });
+
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x060a14);
+
+    camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.05, 80);
+    rig = new THREE.Group();
+    rig.add(camera);
+    scene.add(rig);
+
+    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.shadowMap.enabled = false;
+    renderer.domElement.style.width = "100%";
+    renderer.domElement.style.height = "100%";
+    overlay.appendChild(renderer.domElement);
+
+    // Lighting (at most 1 ambient + 1 directional per Quest 3S budget)
+    scene.add(new THREE.AmbientLight(0xdbeafe, 0.72));
+    const dirLight = new THREE.DirectionalLight(0xfff7ed, 0.95);
+    dirLight.position.set(1.2, 2.8, 1.4);
+    scene.add(dirLight);
+
+    // Starfield (visible on Earth and beyond)
+    const starCount = 900;
+    const starPos = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount; i++) {
+      const th = (i * 2.399963) % (Math.PI * 2);
+      const ph = Math.acos(1 - 2 * ((i + 0.5) / starCount));
+      const r = 18 + (i % 7) * 1.5;
+      starPos[i * 3] = r * Math.sin(ph) * Math.cos(th);
+      starPos[i * 3 + 1] = Math.abs(r * Math.cos(ph)) + 1.0;
+      starPos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
+    starfield = new THREE.Points(
+      starGeo,
+      new THREE.PointsMaterial({ color: 0xf3ead6, size: 0.08, sizeAttenuation: true })
+    );
+    scene.add(starfield);
+
+    // Stationary tabletop diorama group
+    dioramaGroup = new THREE.Group();
+    dioramaGroup.position.set(0, DIORAMA_HEIGHTS.seated, 0);
+    scene.add(dioramaGroup);
+
+    // Lab table (1.30 x 0.72 m)
+    const tableMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(1.30, 0.04, 0.72),
+      new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.9, metalness: 0.05 })
+    );
+    tableMesh.position.set(0, -0.02, -0.68);
+    dioramaGroup.add(tableMesh);
+
+    // Scale Plate Assembly (0.40 x 0.40 m, tilted 20 deg up toward student)
+    const plateAssembly = new THREE.Group();
+    plateAssembly.position.set(0, 0.10, -0.74);
+    plateAssembly.rotation.x = -Math.PI / 2 + (20 * Math.PI) / 180;
+    dioramaGroup.add(plateAssembly);
+
+    // Thin matte plate backing frame
+    const frameMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(PLATE_SIDE_M + 0.024, PLATE_SIDE_M + 0.024, 0.012),
+      new THREE.MeshStandardMaterial({ color: 0x1d2432, roughness: 0.85 })
+    );
+    frameMesh.position.z = -0.008;
+    plateAssembly.add(frameMesh);
+
+    texCache = createPlateTextureCache((plateId, tex) => {
+      const cur = plateForPower(state.power).plate;
+      if (cur.id === plateId) {
+        plateMat.map = tex;
+        plateMat.needsUpdate = true;
+      }
+    });
+
+    plateMat = new THREE.MeshBasicMaterial({ map: texCache.getTexture(plateForPower(state.power).plate) });
+    const plateMesh = new THREE.Mesh(new THREE.PlaneGeometry(PLATE_SIDE_M, PLATE_SIDE_M), plateMat);
+    plateAssembly.add(plateMesh);
+
+    // Discrete fade-blink overlay quad over plate only
+    fadeMat = new THREE.MeshBasicMaterial({
+      color: 0x060a14,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    const fadeMesh = new THREE.Mesh(new THREE.PlaneGeometry(PLATE_SIDE_M + 0.004, PLATE_SIDE_M + 0.004), fadeMat);
+    fadeMesh.position.z = 0.004;
+    plateAssembly.add(fadeMesh);
+
+    // Nested 10x Frame (exact 0.040 x 0.040 m in lower-left corner + 10 tenth ticks)
+    nestedGroup = new THREE.Group();
+    nestedGroup.position.z = 0.006;
+    plateAssembly.add(nestedGroup);
+
+    const goldMat = new THREE.MeshBasicMaterial({ color: 0xe6b84c });
+    const barT = 0.0035;
+    const nx = -PLATE_SIDE_M / 2 + NESTED_SIDE_M / 2 + 0.008;
+    const ny = -PLATE_SIDE_M / 2 + NESTED_SIDE_M / 2 + 0.008;
+    const edges = [
+      [NESTED_SIDE_M, barT, nx, ny - NESTED_SIDE_M / 2],
+      [NESTED_SIDE_M, barT, nx, ny + NESTED_SIDE_M / 2],
+      [barT, NESTED_SIDE_M, nx - NESTED_SIDE_M / 2, ny],
+      [barT, NESTED_SIDE_M, nx + NESTED_SIDE_M / 2, ny],
+    ];
+    for (const [ew, eh, ex, ey] of edges) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(ew, eh), goldMat);
+      m.position.set(ex, ey, 0);
+      nestedGroup.add(m);
+    }
+
+    // Ten tenth-ticks along bottom edge of plate (InstancedMesh)
+    const tenthTicks = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.003, 0.014), goldMat, 11);
+    const td = new THREE.Object3D();
+    for (let i = 0; i <= 10; i++) {
+      td.position.set(-PLATE_SIDE_M / 2 + (i / 10) * PLATE_SIDE_M, -PLATE_SIDE_M / 2 + 0.007, 0);
+      td.updateMatrix();
+      tenthTicks.setMatrixAt(i, td.matrix);
+    }
+    tenthTicks.instanceMatrix.needsUpdate = true;
+    nestedGroup.add(tenthTicks);
+
+    // Nested frame label strip
+    nestedLabelCanvas = document.createElement("canvas");
+    nestedLabelCanvas.width = 256;
+    nestedLabelCanvas.height = 80;
+    nestedLabelTex = new THREE.CanvasTexture(nestedLabelCanvas);
+    nestedLabelTex.colorSpace = THREE.SRGBColorSpace;
+    const nestedLabelMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.11, 0.034),
+      new THREE.MeshBasicMaterial({ map: nestedLabelTex })
+    );
+    nestedLabelMesh.position.set(nx + 0.085, ny, 0.001);
+    nestedGroup.add(nestedLabelMesh);
+
+    // Caption strip on table in front of plate
+    captionCanvas = document.createElement("canvas");
+    captionCanvas.width = 1024;
+    captionCanvas.height = 136;
+    captionTex = new THREE.CanvasTexture(captionCanvas);
+    captionTex.colorSpace = THREE.SRGBColorSpace;
+    const captionMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.56, 0.074),
+      new THREE.MeshBasicMaterial({ map: captionTex })
+    );
+    captionMesh.position.set(0, 0.012, -0.50);
+    captionMesh.rotation.x = -Math.PI / 2 + 0.3;
+    dioramaGroup.add(captionMesh);
+
+    // Log Rail (1.10 m, 44 ticks -16..27)
+    const railBase = new THREE.Mesh(
+      new THREE.BoxGeometry(1.14, 0.012, 0.045),
+      new THREE.MeshStandardMaterial({ color: 0x1d2432, roughness: 0.8 })
+    );
+    railBase.position.set(0, 0.006, -0.40);
+    dioramaGroup.add(railBase);
+
+    tickMesh = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.005, 0.016, 0.022),
+      new THREE.MeshBasicMaterial({ color: 0x56b4e9 }),
+      POWERS.length
+    );
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < POWERS.length; i++) {
+      const f = i / (POWERS.length - 1);
+      const major = POWERS[i] % 5 === 0 || POWERS[i] === 0;
+      dummy.position.set(-0.55 + f * 1.10, 0.014, -0.40);
+      dummy.scale.set(major ? 1.6 : 1.0, major ? 1.5 : 1.0, major ? 1.3 : 1.0);
+      dummy.updateMatrix();
+      tickMesh.setMatrixAt(i, dummy.matrix);
+    }
+    tickMesh.instanceMatrix.needsUpdate = true;
+    dioramaGroup.add(tickMesh);
+
+    stampMesh = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.009, 0.006, 0.009),
+      new THREE.MeshBasicMaterial({ color: 0x009e73 }),
+      POWERS.length
+    );
+    dioramaGroup.add(stampMesh);
+
+    // Brass Gold current-power marker
+    railMarker = new THREE.Mesh(
+      new THREE.ConeGeometry(0.014, 0.032, 3),
+      new THREE.MeshBasicMaterial({ color: 0xe6b84c })
+    );
+    railMarker.position.set(0, 0.036, -0.40);
+    railMarker.rotation.x = Math.PI;
+    dioramaGroup.add(railMarker);
+
+    // Console Panel (1024 x 768) & Telemetry Board (1024 x 512) via vr-kit createVRPanel
+    consolePanel = createVRPanel({
+      THREE,
+      width: 1024,
+      height: 768,
+      worldWidth: 0.78,
+      worldHeight: 0.585,
+    });
+    consolePanel.mesh.position.set(0.82, 1.28, -0.78);
+    consolePanel.mesh.rotation.x = (-10 * Math.PI) / 180;
+    consolePanel.mesh.rotation.y = (-26 * Math.PI) / 180;
+    scene.add(consolePanel.mesh);
+
+    boardPanel = createVRPanel({
+      THREE,
+      width: 1024,
+      height: 512,
+      worldWidth: 1.38,
+      worldHeight: 0.69,
+    });
+    boardPanel.mesh.position.set(-0.14, 1.66, -1.65);
+    scene.add(boardPanel.mesh);
+
+    // Comfort (30-deg snap turn only) & VRInput built strictly before setSession
+    comfort = createVRComfort({ rig, snapTurnDeg: 30 });
+    const xrRaycaster = new THREE.Raycaster();
+    const xrMat = new THREE.Matrix4();
+
+    function pickPanelFromController(controller) {
+      if (!controller) return null;
+      xrMat.identity().extractRotation(controller.matrixWorld);
+      xrRaycaster.ray.origin.setFromMatrixPosition(controller.matrixWorld);
+      xrRaycaster.ray.direction.set(0, 0, -1).applyMatrix4(xrMat);
+      const hits = xrRaycaster.intersectObjects([consolePanel.mesh, boardPanel.mesh], false);
+      return hits.length > 0 ? hits[0] : null;
+    }
+
+    sessionCtrl = createVRSession({
+      renderer,
+      onBuildRig: () => {
+        if (!vrInput) {
+          vrInput = new VRInput(THREE, renderer, rig, {
+            onSelectStart: (ev) => {
+              const hit = pickPanelFromController(ev && ev.controller);
+              if (!hit || !hit.uv) return;
+              if (hit.object === consolePanel.mesh) {
+                const px = hit.uv.x * 1024;
+                const py = (1 - hit.uv.y) * 768;
+                for (const b of getP10ConsoleButtons(state)) {
+                  if (px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) {
+                    handleAction(b.id);
+                    break;
+                  }
+                }
+              } else if (hit.object === boardPanel.mesh) {
+                const px = hit.uv.x * 1024;
+                const py = (1 - hit.uv.y) * 512;
+                for (const b of BOARD_BUTTONS) {
+                  if (px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) {
+                    handleAction(b.id);
+                    break;
+                  }
+                }
+              }
+            },
+            onThumbstick: (ev) => {
+              if (ev && ev.handedness === "right") {
+                comfort.processThumbstick(ev.x || 0, performance.now());
+              }
+            },
+          });
+        }
+      },
+      onSessionStart: () => {
+        overlay.style.display = "flex";
+        running = true;
+        renderer.setAnimationLoop(renderFrame);
+      },
+      onSessionEnd: () => {
+        renderer.setAnimationLoop(null);
+        running = false;
+        overlay.style.display = "none";
+      },
+    });
+
+    // Desktop click raycasting for ?xrsim=1 preview
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    renderer.domElement.addEventListener("pointerdown", (ev) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects([consolePanel.mesh, boardPanel.mesh], false);
+      if (hits.length > 0 && hits[0].uv) {
+        const hit = hits[0];
+        if (hit.object === consolePanel.mesh) {
+          const px = hit.uv.x * 1024;
+          const py = (1 - hit.uv.y) * 768;
+          for (const b of getP10ConsoleButtons(state)) {
+            if (px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) {
+              handleAction(b.id);
+              break;
+            }
+          }
+        } else if (hit.object === boardPanel.mesh) {
+          const px = hit.uv.x * 1024;
+          const py = (1 - hit.uv.y) * 512;
+          for (const b of BOARD_BUTTONS) {
+            if (px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) {
+              handleAction(b.id);
+              break;
+            }
+          }
+        }
+      }
+    });
+
+    window.addEventListener("resize", () => {
+      if (!renderer || renderer.xr.isPresenting) return;
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    applyViewpoint(0);
+    updateRailAndPlate();
+    drawConsoleHUD();
+    drawBoardHUD();
+
+    // Test hook
+    window.__powersOfTenVR = {
+      getState: () => ({
+        mode: state.mode,
+        power: state.power,
+        plateId: plateForPower(state.power).plate.id,
+        stampCount: state.stampCount,
+        calm: state.calm,
+        showNestedFrame: state.showNestedFrame,
+        huntPrompt: formatSizeHuntPrompt(state.hunt.finds),
+        transitionPhase: state.transition.phase,
+        overlayAlpha: state.transition.overlayAlpha,
+      }),
+      getBudget: () => ({
+        calls: renderer.info.render.calls,
+        triangles: renderer.info.render.triangles,
+      }),
+      getRigPose: () => ({
+        x: rig.position.x,
+        y: rig.position.y,
+        z: rig.position.z,
+        rotY: rig.rotation.y,
+      }),
+      pressButton: (id) => handleAction(id),
+      jumpTo: (n) => {
+        requestPowerTransition(state, n, performance.now(), getStorage());
+      },
+      setMode: (m) => handleAction("mode:" + m),
+    };
+  }
+
+  function renderFrame() {
+    const now = performance.now();
+    const dtMs = Math.min(50, Math.max(0, now - lastTickMs));
+    lastTickMs = now;
+
+    const prevPower = state.power;
+    tickPowersOfTenVR(state, dtMs, now, getStorage());
+    fadeMat.opacity = state.transition.overlayAlpha;
+    if (state.power !== prevPower) {
+      updateRailAndPlate();
+    }
+
+    if (renderer.xr.isPresenting && vrInput) {
+      vrInput.update(dtMs / 1000);
+    }
+
+    if ((consoleDirty || boardDirty) && now - lastHudDrawMs >= 100) {
+      if (consoleDirty) drawConsoleHUD();
+      if (boardDirty) drawBoardHUD();
+      lastHudDrawMs = now;
+    }
+
+    renderer.render(scene, camera);
+  }
+
+  function startPreview() {
+    buildScene();
+    overlay.style.display = "flex";
+    running = true;
+    lastTickMs = performance.now();
+    const loop = () => {
+      if (!running) return;
+      renderFrame();
+      rafId = requestAnimationFrame(loop);
+    };
+    rafId = requestAnimationFrame(loop);
+  }
+
+  function stopPreview() {
+    running = false;
+    if (rafId) cancelAnimationFrame(rafId);
+    overlay.style.display = "none";
+  }
+
+  exitBtn.addEventListener("click", stopPreview);
+
+  if (enterBtn) {
+    enterBtn.addEventListener("click", async () => {
+      buildScene();
+      if (support.supported) {
+        await sessionCtrl.enterVR();
+      } else {
+        startPreview();
+      }
+    });
+  }
+
+  if (simMode) {
+    startPreview();
+  }
+
+  return { startPreview, stopPreview };
+}
+
+initPowersOfTenVR();
