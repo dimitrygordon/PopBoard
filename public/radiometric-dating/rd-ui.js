@@ -16,7 +16,6 @@ import {
   formatRatio,
   formatPercent,
   formulaSteps,
-  compareStudentGuess,
 } from "./rd-physics.js";
 
 const $ = (id) => document.getElementById(id);
@@ -220,7 +219,7 @@ function drawCurves(counts) {
   ctx.clearRect(0, 0, cssW, cssH);
   ctx.fillStyle = document.documentElement.getAttribute("data-theme") === "light" ? "#efe6d6" : "#0a1220";
   ctx.fillRect(0, 0, cssW, cssH);
-  const pad = { l: 36, r: 12, t: 18, b: 40 };
+  const pad = { l: 36, r: 28, t: 18, b: 40 };
   const plotW = cssW - pad.l - pad.r;
   const plotH = cssH - pad.t - pad.b;
   const pts = decayCurve(state.clockId, 6, 90);
@@ -262,7 +261,14 @@ function drawCurves(counts) {
   for (let xTick = 0; xTick <= 6; xTick++) {
     ctx.fillText(String(xTick), xOf(xTick) - 3, pad.t + plotH + 14);
     if (xTick % 2 === 0) {
-      ctx.fillText(xTick === 0 ? "0 yr" : yearLabel(xTick), Math.max(pad.l, xOf(xTick) - 18), pad.t + plotH + 26);
+      const text = xTick === 0 ? "0 yr" : yearLabel(xTick);
+      if (xTick === 6) {
+        ctx.textAlign = "right";
+        ctx.fillText(text, Math.min(cssW - 4, xOf(xTick)), pad.t + plotH + 26);
+        ctx.textAlign = "left";
+      } else {
+        ctx.fillText(text, Math.min(cssW - 44, Math.max(pad.l, xOf(xTick) - 18)), pad.t + plotH + 26);
+      }
     }
   }
 
@@ -430,7 +436,6 @@ function calcAge() {
   }
   const guess = $("ageGuess").value.trim();
   const steps = formulaSteps(state.specClockId, state.measurement, guess);
-  if (guess) steps.push(compareStudentGuess(state.measurement, guess));
   $("formulaSteps").innerHTML = steps.map((s) => "<li>" + s + "</li>").join("");
 }
 

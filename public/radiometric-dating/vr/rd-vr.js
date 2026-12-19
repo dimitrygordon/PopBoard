@@ -32,6 +32,10 @@ const HUD_W = 1440;
 const HUD_H = 1100;
 const BOARD_W = 1440;
 const BOARD_H = 1440;
+const TRACE_SAMPLE = 0.15;
+const SPECIMEN_SPACING = 0.24;
+const SPECIMEN_LABEL_W = 0.15;
+const SPECIMEN_ROW_X0 = -0.46;
 
 let bootPromise = null;
 
@@ -116,7 +120,7 @@ async function boot() {
     scanT: 0,
     dated: {},
     ready: false,
-    trace: [{ halfLives: 0, remaining: 1 }],
+    trace: [{ t: 0, p: 1 }],
   };
 
   const canvas = document.createElement("canvas");
@@ -226,8 +230,8 @@ async function boot() {
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     const mesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.22, 0.055),
-      new THREE.MeshBasicMaterial({ map: tex, transparent: true })
+      new THREE.PlaneGeometry(SPECIMEN_LABEL_W, SPECIMEN_LABEL_W * (128 / 512)),
+      new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide })
     );
     return mesh;
   }
@@ -239,8 +243,10 @@ async function boot() {
     );
     mesh.userData.specimenId = spec.id;
     const label = makeSpecimenLabel(spec.shortName);
+    label.position.set(0, 0.16, 0.05);
     mesh.userData.label = label;
-    root.add(mesh, label);
+    mesh.add(label);
+    root.add(mesh);
     return mesh;
   });
 
@@ -320,7 +326,10 @@ async function boot() {
   let boardAccum = 0;
   let fadeT = 0;
   let boardPaints = 0;
+  let sessionHeightChecked = false;
+  let traceNext = TRACE_SAMPLE;
   const raycaster = new THREE.Raycaster();
+  const labelCamPos = new THREE.Vector3();
 
   function markAllDirty() {
     hudDirty = true;
@@ -352,16 +361,13 @@ async function boot() {
       if (state.inBay === mesh.userData.specimenId) {
         mesh.position.set(0.42, y + 0.16, -0.62);
       } else {
-        mesh.position.set(-0.55 + i * 0.18, y + 0.10, -0.48);
-      }
-      if (mesh.userData.label) {
-        mesh.userData.label.position.set(mesh.position.x, mesh.position.y + 0.09 + (i % 2) * 0.05, mesh.position.z + 0.02);
+        mesh.position.set(SPECIMEN_ROW_X0 + i * SPECIMEN_SPACING, y + 0.10, -0.48);
       }
     });
     const trap = state.measurement && state.measurement.trap;
     trapRim.visible = !!trap && !!state.inBay;
     if (trapRim.visible) trapRim.position.set(0.42, y + 0.16, -0.62);
-    hud.mesh.position.set(-0.92, y + 0.34, -0.62);
+    hud.mesh.position.set(-1.04, y + 0.34, -0.62);
     hud.mesh.rotation.set(-0.08, 0.48, 0);
     board.mesh.position.set(0.94, y + 0.56, -0.62);
     board.mesh.rotation.set(-0.08, -0.48, 0);
@@ -437,18 +443,18 @@ async function boot() {
       { id: "clock-C14", label: "C-14", x: 48, y: 200, w: 416, h: 112 },
       { id: "clock-K40", label: "K-40", x: 496, y: 200, w: 416, h: 112 },
       { id: "clock-U238", label: "U-238", x: 944, y: 200, w: 416, h: 112 },
-      { id: "play", label: state.playing ? "Pause" : "Play", x: 48, y: 336, w: 416, h: 112 },
-      { id: "reset", label: "Reset", x: 496, y: 336, w: 416, h: 112 },
-      { id: "height", label: state.standing ? "Sit" : "Stand", x: 944, y: 336, w: 416, h: 112 },
-      { id: "measure", label: "Measure Bay", x: 48, y: 472, w: 640, h: 112 },
-      { id: "clear", label: "Clear Bay", x: 720, y: 472, w: 640, h: 112 },
-      { id: "half", label: "+1 Half-Life", x: 48, y: 616, w: 416, h: 112 },
-      { id: "recenter", label: "Recenter", x: 496, y: 616, w: 416, h: 112 },
-      { id: "view-bench", label: "Bench", x: 944, y: 616, w: 416, h: 112 },
-      { id: "view-crystal", label: "Crystal", x: 48, y: 760, w: 416, h: 112 },
-      { id: "view-wall", label: "Wall", x: 496, y: 760, w: 416, h: 112 },
-      { id: "turn-left", label: "-30 deg", x: 944, y: 760, w: 416, h: 112 },
-      { id: "turn-right", label: "+30 deg", x: 48, y: 904, w: 416, h: 112 },
+      { id: "play", label: state.playing ? "Pause" : "Play", x: 48, y: 344, w: 416, h: 112 },
+      { id: "reset", label: "Reset", x: 496, y: 344, w: 416, h: 112 },
+      { id: "height", label: state.standing ? "Sit" : "Stand", x: 944, y: 344, w: 416, h: 112 },
+      { id: "measure", label: "Measure Bay", x: 48, y: 488, w: 640, h: 112 },
+      { id: "clear", label: "Clear Bay", x: 720, y: 488, w: 640, h: 112 },
+      { id: "half", label: "+1 Half-Life", x: 48, y: 632, w: 416, h: 112 },
+      { id: "recenter", label: "Recenter", x: 496, y: 632, w: 416, h: 112 },
+      { id: "view-bench", label: "Bench", x: 944, y: 632, w: 416, h: 112 },
+      { id: "view-crystal", label: "Crystal", x: 48, y: 776, w: 416, h: 112 },
+      { id: "view-wall", label: "Wall", x: 496, y: 776, w: 416, h: 112 },
+      { id: "turn-left", label: "-30 deg", x: 944, y: 776, w: 416, h: 112 },
+      { id: "turn-right", label: "+30 deg", x: 48, y: 920, w: 416, h: 112 },
     ];
     hud.buttons = buttons;
     for (const b of buttons) {
@@ -539,8 +545,8 @@ async function boot() {
     ctx.strokeStyle = "#56B4E9";
     ctx.beginPath();
     state.trace.forEach((pt, i) => {
-      const x = 48 + (Math.min(6, pt.halfLives) / 6) * 520;
-      const y = curveTop + 110 - pt.remaining * 90;
+      const x = 48 + (Math.min(6, pt.t) / 6) * 520;
+      const y = curveTop + 110 - pt.p * 90;
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     });
@@ -589,16 +595,59 @@ async function boot() {
     nameplate.tex.needsUpdate = true;
   }
 
+  function resetTrace() {
+    state.trace = [{ t: 0, p: 1 }];
+    traceNext = TRACE_SAMPLE;
+  }
+
+  function recordTrace(force) {
+    const t = state.halfLives;
+    const p = latticeCounts(state.lattice).remaining;
+    const last = state.trace[state.trace.length - 1];
+    if (force) {
+      if (!last || Math.abs(last.t - t) > 1e-6) state.trace.push({ t, p });
+      while (traceNext <= t + 1e-9) traceNext += TRACE_SAMPLE;
+      return;
+    }
+    if (t + 1e-9 >= traceNext) {
+      if (!last || Math.abs(last.t - t) > 1e-6) state.trace.push({ t, p });
+      while (traceNext <= t + 1e-9) traceNext += TRACE_SAMPLE;
+    }
+  }
+
+  function billboardLabels() {
+    const cam = renderer.xr.isPresenting && renderer.xr.getCamera ? renderer.xr.getCamera() : camera;
+    cam.getWorldPosition(labelCamPos);
+    specimens.forEach((mesh) => {
+      const label = mesh.userData.label;
+      if (label) label.lookAt(labelCamPos);
+    });
+  }
+
+  function maybeApplySessionHeight() {
+    if (sessionHeightChecked || !renderer.xr.isPresenting) return;
+    const cam = renderer.xr.getCamera ? renderer.xr.getCamera() : camera;
+    const camY = cam && cam.position ? cam.position.y : 0;
+    if (!(camY > 0.3)) return;
+    sessionHeightChecked = true;
+    state.standing = !(camY < 1.35);
+    state.benchY = state.standing ? VR_BENCH.standingM : VR_BENCH.seatedM;
+    placeWorld();
+    markAllDirty();
+  }
+
   function applyControl(id) {
     if (id.startsWith("clock-")) {
       state.clockId = id.slice(6);
       state.lattice = createLattice(XR_BUDGET.latticeCount, state.clockId, 21);
       state.halfLives = 0;
+      resetTrace();
       refreshMeasurement();
     } else if (id === "play") state.playing = !state.playing;
     else if (id === "reset") {
       state.lattice = createLattice(XR_BUDGET.latticeCount, state.clockId, 22);
       state.halfLives = 0;
+      resetTrace();
     } else if (id === "height") {
       state.standing = !state.standing;
       state.benchY = state.standing ? VR_BENCH.standingM : VR_BENCH.seatedM;
@@ -613,7 +662,7 @@ async function boot() {
       const half = CLOCKS[state.clockId].halfLifeYr;
       stepLattice(state.lattice, half, performance.now());
       state.halfLives = state.lattice.elapsedYr / half;
-      state.trace.push({ halfLives: state.halfLives, remaining: latticeCounts(state.lattice).remaining });
+      recordTrace(true);
     } else if (id === "recenter") {
       comfort.reset();
       setViewpoint("bench");
@@ -771,6 +820,7 @@ async function boot() {
             const half = CLOCKS[state.clockId].halfLifeYr;
             stepLattice(state.lattice, Math.sign(axes.y) * half * 0.08, performance.now());
             state.halfLives = state.lattice.elapsedYr / half;
+            recordTrace(false);
             boardDirty = true;
           }
         },
@@ -782,10 +832,7 @@ async function boot() {
     },
     onSessionStart: () => {
       canvas.style.display = "block";
-      const cam = renderer.xr.getCamera ? renderer.xr.getCamera() : camera;
-      const headsetY = cam && cam.position ? cam.position.y : 1.2;
-      state.standing = !(headsetY < 1.35);
-      state.benchY = state.standing ? VR_BENCH.standingM : VR_BENCH.seatedM;
+      sessionHeightChecked = false;
       placeWorld();
       markAllDirty();
     },
@@ -807,20 +854,22 @@ async function boot() {
       state.scanT -= dt;
       scanPlane.material.opacity = Math.max(0, state.scanT / 0.8) * 0.7;
     } else scanPlane.material.opacity = 0;
+    maybeApplySessionHeight();
     if (state.playing) {
       const half = CLOCKS[state.clockId].halfLifeYr;
       stepLattice(state.lattice, dt * half * 0.18, performance.now());
       state.halfLives = state.lattice.elapsedYr / half;
       if (state.halfLives > 6) {
         state.lattice = createLattice(XR_BUDGET.latticeCount, state.clockId, 30);
-        state.trace = [{ halfLives: 0, remaining: 1 }];
+        state.halfLives = 0;
+        resetTrace();
       } else {
-        state.trace.push({ halfLives: state.halfLives, remaining: latticeCounts(state.lattice).remaining });
-        if (state.trace.length > 80) state.trace.shift();
+        recordTrace(false);
       }
       boardAccum += dt;
     }
     updateCrystal();
+    billboardLabels();
     if (vrInput) vrInput.update(dt);
     pollRecenterButtons();
     if (sim) {
@@ -894,6 +943,7 @@ async function boot() {
       const half = CLOCKS[state.clockId].halfLifeYr;
       stepLattice(state.lattice, half, performance.now());
       state.halfLives = state.lattice.elapsedYr / half;
+      recordTrace(true);
       boardDirty = true;
     },
     loadSpecimen,

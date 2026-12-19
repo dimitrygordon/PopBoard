@@ -260,6 +260,24 @@ test("formulaSteps and trap ratios refuse a fake age", () => {
   assert.equal(young.ratioDisplay, "n/a");
 });
 
+test("student estimate comparison is appended once", () => {
+  const m = measureSpecimen("mammoth", "C14");
+  const steps = formulaSteps("C14", m, "11.46 ka");
+  const hits = steps.filter((s) => /Spot-on|Close:|Your estimate|Enter a numeric|No valid age applies/.test(s));
+  assert.equal(hits.length, 1);
+  const ui = readFileSync(join(root, "public/radiometric-dating/rd-ui.js"), "utf8");
+  assert.doesNotMatch(ui, /steps\.push\(compareStudentGuess/);
+  assert.match(ui, /formulaSteps\(state\.specClockId, state\.measurement, guess\)/);
+});
+
+test("sandbox x = 6 year label is clamped so 34.38 ka stays on canvas", () => {
+  const ui = readFileSync(join(root, "public/radiometric-dating/rd-ui.js"), "utf8");
+  assert.match(ui, /pad = \{ l: 36, r: 28, t: 18, b: 40 \}/);
+  assert.match(ui, /xTick === 6/);
+  assert.match(ui, /Math\.min\(cssW - 4, xOf\(xTick\)\)/);
+  assert.match(ui, /ctx\.textAlign = "right"/);
+});
+
 test("Jack Hills precision and six spec specimens", () => {
   const z = SPECIMENS.find((s) => s.id === "jack_hills_zircon");
   assert.equal(z.ageYr, 4.374e9);

@@ -42,12 +42,22 @@ test("HUD titles are 72px and buttons are at least 112px with 32px gutters", () 
   assert.match(vr, /x: 48, y: 200, w: 416, h: 112/);
   assert.match(vr, /x: 496, y: 200, w: 416, h: 112/);
   assert.match(vr, /x: 944, y: 200, w: 416, h: 112/);
-  assert.match(vr, /y: 336, w: 416, h: 112/);
-  assert.match(vr, /x: 48, y: 472, w: 640, h: 112/);
-  assert.match(vr, /x: 720, y: 472, w: 640, h: 112/);
+  assert.match(vr, /y: 344, w: 416, h: 112/);
+  assert.match(vr, /x: 48, y: 488, w: 640, h: 112/);
+  assert.match(vr, /x: 720, y: 488, w: 640, h: 112/);
+  assert.match(vr, /y: 632, w: 416, h: 112/);
+  assert.match(vr, /y: 776, w: 416, h: 112/);
+  assert.match(vr, /y: 920, w: 416, h: 112/);
   assert.equal(496 - (48 + 416), 32);
   assert.equal(944 - (496 + 416), 32);
   assert.equal(720 - (48 + 640), 32);
+  assert.equal(344 - (200 + 112), 32);
+  assert.equal(488 - (344 + 112), 32);
+  assert.equal(632 - (488 + 112), 32);
+  assert.equal(776 - (632 + 112), 32);
+  assert.equal(920 - (776 + 112), 32);
+  assert.doesNotMatch(vr, /y: 336, w: 416, h: 112/);
+  assert.doesNotMatch(vr, /y: 472, w: 640, h: 112/);
 });
 
 test("VR budget, snap turn, viewpoints, shape pools, and xrsim contract", () => {
@@ -77,6 +87,54 @@ test("VR budget, snap turn, viewpoints, shape pools, and xrsim contract", () => 
   assert.match(vr, /hapticActuators/);
   assert.match(vr, /pulse\(0\.35, 60\)/);
   assert.match(vr, /calm/);
-  assert.match(vr, /headsetY < 1\.35/);
+  assert.match(vr, /camY < 1\.35/);
   assert.match(vr, /y \+ 0\.56/);
+});
+
+test("auto seated/standing height waits for the first tracked pose with y > 0.3", () => {
+  assert.match(vr, /sessionHeightChecked = false/);
+  assert.match(vr, /function maybeApplySessionHeight/);
+  assert.match(vr, /renderer\.xr\.isPresenting/);
+  assert.match(vr, /camY > 0\.3/);
+  assert.match(vr, /camY < 1\.35/);
+  assert.match(vr, /VR_BENCH\.seatedM/);
+  assert.match(vr, /VR_BENCH\.standingM/);
+  const start = vr.slice(vr.indexOf("onSessionStart:"), vr.indexOf("onSessionEnd:"));
+  assert.doesNotMatch(start, /getCamera/);
+  assert.doesNotMatch(start, /position\.y/);
+  assert.match(vr, /maybeApplySessionHeight\(\)/);
+});
+
+test("VR telemetry keeps t = 0, samples without shift, and records half-life steps", () => {
+  assert.match(vr, /trace: \[\{ t: 0, p: 1 \}\]/);
+  assert.match(vr, /state\.trace = \[\{ t: 0, p: 1 \}\]/);
+  assert.match(vr, /TRACE_SAMPLE = 0\.15/);
+  assert.doesNotMatch(vr, /state\.trace\.shift\(\)/);
+  assert.match(vr, /function resetTrace/);
+  assert.match(vr, /function recordTrace/);
+  const clockBlock = vr.slice(vr.indexOf('if (id.startsWith("clock-"))'), vr.indexOf('else if (id === "play")'));
+  assert.match(clockBlock, /resetTrace\(\)/);
+  const resetBlock = vr.slice(vr.indexOf('else if (id === "reset")'), vr.indexOf('else if (id === "height")'));
+  assert.match(resetBlock, /resetTrace\(\)/);
+  const wrapStart = vr.indexOf("if (state.halfLives > 6)");
+  const wrapBlock = vr.slice(wrapStart, wrapStart + 280);
+  assert.match(wrapBlock, /resetTrace\(\)/);
+  assert.match(vr, /recordTrace\(false\)/);
+  const halfBtn = vr.slice(vr.indexOf('else if (id === "half")'), vr.indexOf('else if (id === "recenter")'));
+  assert.match(halfBtn, /recordTrace\(true\)/);
+  const stepFn = vr.slice(vr.indexOf("stepHalfLife:"), vr.indexOf("loadSpecimen,"));
+  assert.match(stepFn, /recordTrace\(true\)/);
+});
+
+test("VR specimen labels are narrow children that billboard, and the HUD clears Mammoth Bone", () => {
+  assert.match(vr, /SPECIMEN_LABEL_W = 0\.15/);
+  assert.match(vr, /SPECIMEN_SPACING = 0\.24/);
+  assert.match(vr, /mesh\.add\(label\)/);
+  assert.match(vr, /label\.lookAt\(labelCamPos\)/);
+  assert.match(vr, /getWorldPosition\(labelCamPos\)/);
+  assert.match(vr, /SPECIMEN_ROW_X0 = -0\.46/);
+  assert.match(vr, /hud\.mesh\.position\.set\(-1\.04/);
+  assert.doesNotMatch(vr, /hud\.mesh\.position\.set\(-0\.92/);
+  assert.doesNotMatch(vr, /hud\.mesh\.position\.set\(-0\.98/);
+  assert.doesNotMatch(vr, /PlaneGeometry\(0\.22, 0\.055\)/);
 });
