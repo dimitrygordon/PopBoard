@@ -82,6 +82,7 @@ button:focus-visible, input:focus-visible, canvas:focus-visible, [tabindex]:focu
   background: var(--ns-panel);
 }
 .ns-stat span { font-size: 12px; letter-spacing: 1.4px; text-transform: uppercase; color: var(--ns-text-muted); white-space: nowrap; }
+.ns-label-short { display: none; }
 .ns-stat strong { font-family: var(--ns-mono); font-size: 18px; font-weight: 500; color: var(--ns-text); }
 
 .ns-presets { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -350,10 +351,12 @@ button:focus-visible, input:focus-visible, canvas:focus-visible, [tabindex]:focu
   .ns-stat span {
     letter-spacing: 0.4px;
     font-size: 13px;
-    line-height: 1.05;
-    white-space: normal;
-    max-width: 3.6em;
+    line-height: 1;
+    white-space: nowrap;
+    max-width: none;
   }
+  .ns-label-full { display: none; }
+  .ns-label-short { display: inline; }
   .ns-stat strong { font-size: 15px; flex: 0 0 auto; }
   .ns-sheet {
     position: fixed;

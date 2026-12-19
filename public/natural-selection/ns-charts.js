@@ -55,21 +55,14 @@ export function drawPopulation(canvas, history) {
   ctx.clearRect(0, 0, w, h);
   ctx.fillStyle = "rgba(8,7,26,0.35)";
   ctx.fillRect(0, 0, w, h);
-  const pad = { l: 42, r: 12, t: 12, b: 28 };
+  const pad = { l: 42, r: 12, t: 12, b: 46 };
   const maxDay = Math.max(2, history.length ? history[history.length - 1].day : 2);
   const peak = Math.max(20, ...history.map((d) => Math.max(d.population, d.food)), 100);
   const y1 = Math.ceil(peak * 1.15);
   axes(ctx, w, h, pad);
   const ticks = [0, y1 / 2, y1];
   gridY(ctx, w, h, pad, 0, y1, ticks);
-
-  ctx.fillStyle = "#B9B3D6";
-  ctx.font = "12px Inter, system-ui, sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillText("Day", w / 2, h - 8);
-  [1, Math.round(maxDay / 2), maxDay].forEach((d) => {
-    ctx.fillText(String(d), xOf(d, maxDay, pad, w), h - pad.b + 14);
-  });
+  drawDayAxis(ctx, w, h, pad, maxDay);
 
   if (!history.length) return;
 
@@ -131,6 +124,18 @@ export function drawPopulation(canvas, history) {
   ctx.setLineDash([]);
 }
 
+function drawDayAxis(ctx, w, h, pad, maxDay) {
+  ctx.fillStyle = "#B9B3D6";
+  ctx.font = "12px Inter, system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const tickY = h - pad.b + 14;
+  [1, Math.round(maxDay / 2), maxDay].forEach((d) => {
+    ctx.fillText(String(d), xOf(d, maxDay, pad, w), tickY);
+  });
+  ctx.fillText("Day", w / 2, tickY + 14);
+}
+
 function marker(ctx, x, y, kind, color) {
   ctx.fillStyle = color;
   ctx.strokeStyle = "#0B0A22";
@@ -153,7 +158,7 @@ export function drawTraits(canvas, history) {
   ctx.clearRect(0, 0, w, h);
   ctx.fillStyle = "rgba(8,7,26,0.35)";
   ctx.fillRect(0, 0, w, h);
-  const pad = { l: 42, r: 12, t: 12, b: 28 };
+  const pad = { l: 42, r: 12, t: 12, b: 46 };
   const maxDay = Math.max(2, history.length ? history[history.length - 1].day : 2);
   let y0 = 0.4;
   let y1 = 2.0;
@@ -165,10 +170,7 @@ export function drawTraits(canvas, history) {
   y1 += 0.15;
   axes(ctx, w, h, pad);
   gridY(ctx, w, h, pad, y0, y1, [y0, (y0 + y1) / 2, y1].map((v) => Math.round(v * 10) / 10));
-  ctx.fillStyle = "#B9B3D6";
-  ctx.font = "12px Inter, system-ui, sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillText("Day", w / 2, h - 8);
+  drawDayAxis(ctx, w, h, pad, maxDay);
 
   const series = [
     { key: "speed", color: "#3FC6EA", dash: [], kind: "circle" },
@@ -233,7 +235,7 @@ export function drawScatter(canvas, blobs, view) {
   ctx.fillRect(0, 0, w, h);
   const cx = w * 0.52;
   const cy = h * 0.58;
-  const scale = Math.min(w, h) * 0.34 * view.zoom;
+  const scale = Math.min(w, h) * 0.408 * view.zoom;
 
   const project = (speed, size, sense) => {
     const p = rot({ x: speed, y: sense, z: size }, view.yaw, view.pitch);
@@ -289,7 +291,7 @@ export function drawScatter(canvas, blobs, view) {
     ctx.moveTo(d.p.x, d.p.y);
     ctx.lineTo(d.floor.x, d.floor.y);
     ctx.stroke();
-    const rad = 3.2 + d.b.size * 2.4;
+    const rad = 2.4 + d.b.size * 1.7;
     ctx.beginPath();
     ctx.fillStyle = speedColor(speedT(d.b.speed));
     ctx.arc(d.p.x, d.p.y, rad, 0, Math.PI * 2);

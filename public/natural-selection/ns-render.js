@@ -123,7 +123,8 @@ function drawBlob(ctx, blob, layout, opts) {
     ctx.setLineDash([]);
   }
 
-  if (blob.speed >= 0.55) {
+  const moving = blob.state !== "home" && !blob.home && (blob.stepMove || 0) > 0.0008;
+  if (moving && blob.speed >= 0.55) {
     const n = blob.speed > 0.8 ? 3 : 2;
     const hx = Math.cos(blob.heading || 0);
     const hy = Math.sin(blob.heading || 0);

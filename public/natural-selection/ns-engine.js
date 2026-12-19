@@ -165,7 +165,8 @@ function makeBlob(id, gen, traits, rng) {
     leftHome: false,
     state: "foraging",
     heading: rng() * Math.PI * 2,
-    targetId: null
+    targetId: null,
+    stepMove: 0
   };
 }
 
@@ -256,6 +257,7 @@ export function startDay(world) {
     const cy = 0.5 - b.y;
     b.heading = Math.atan2(cy, cx) + (world.rng() - 0.5) * 0.8;
     b.targetId = null;
+    b.stepMove = 0;
     b.vx = Math.cos(b.heading);
     b.vy = Math.sin(b.heading);
   }
@@ -408,6 +410,8 @@ function tryEat(world, blob) {
 
 function integrate(blob) {
   const step = blob.speed * STEP_DIST;
+  const ox = blob.x;
+  const oy = blob.y;
   blob.x += blob.vx * step;
   blob.y += blob.vy * step;
   blob.x = Math.min(0.995, Math.max(0.005, blob.x));
@@ -420,6 +424,7 @@ function integrate(blob) {
     blob.x += blob.vx * step;
     blob.y += blob.vy * step;
   }
+  blob.stepMove = Math.hypot(blob.x - ox, blob.y - oy);
   blob.energy -= energyCost(blob.size, blob.speed, blob.sense);
   if (!isHome(blob.x, blob.y)) blob.leftHome = true;
   const readyHome = blob.leftHome && isHome(blob.x, blob.y) && blob.food >= 1 && (
@@ -428,6 +433,7 @@ function integrate(blob) {
   if (readyHome) {
     blob.home = true;
     blob.state = "home";
+    blob.stepMove = 0;
   }
   if (blob.energy <= 0 && !blob.home) {
     blob.alive = false;
