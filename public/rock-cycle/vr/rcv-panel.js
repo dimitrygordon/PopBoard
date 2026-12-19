@@ -218,7 +218,7 @@ function hatchField(ctx, x, y, w, h, kind) {
   ctx.restore();
 }
 
-const PT_PAD = { left: 460, right: 168, top: 110, bottom: 140 };
+const PT_PAD = { left: 460, right: 168, top: 176, bottom: 140 };
 
 function fieldAtPixel(state, x, y, w, h, pad) {
   const p = diagramInverse(x, y, w, h, pad);
@@ -241,6 +241,44 @@ function ownFieldShare(state, rect, field, w, h, pad) {
     }
   }
   return total ? hit / total : 0;
+}
+
+function labelLines(field) {
+  if (field === FIELD.NOT_TYPICAL) return ["NOT", "TYPICAL"];
+  if (field === FIELD.PARTIAL) return ["PARTIAL", "MELT"];
+  return [FIELD_LABELS[field] || field];
+}
+
+function plateSize(lines, measure) {
+  let tw = 0;
+  for (const line of lines) tw = Math.max(tw, measure(line));
+  return { w: tw + 10, h: lines.length > 1 ? 84 : 46, tw };
+}
+
+function searchInterior(state, info, size, measure, marker, plot, placed, field, w, h, pad) {
+  let cx = info.sumX / info.count;
+  let cy = info.sumY / info.count;
+  let target = { x: cx, y: cy };
+  let bestDist = Infinity;
+  for (const s of info.samples) {
+    const dist = Math.hypot(s.x - cx, s.y - cy);
+    if (dist < bestDist && fieldAtPixel(state, s.x, s.y, w, h, pad) === field) {
+      bestDist = dist;
+      target = { x: s.x, y: s.y };
+    }
+  }
+  let best = null;
+  for (let y = info.minY; y <= info.maxY; y += 16) {
+    for (let x = info.minX; x <= info.maxX; x += 18) {
+      const rect = { x: x - size.w / 2, y: y - size.h / 2, w: size.w, h: size.h };
+      if (rect.x < plot.left + 4 || rect.y < plot.top + 4 || rect.x + rect.w > plot.right - 4 || rect.y + rect.h > plot.bottom - 4) continue;
+      if (marker.x >= rect.x - 8 && marker.x <= rect.x + rect.w + 8 && marker.y >= rect.y - 8 && marker.y <= rect.y + rect.h + 8) continue;
+      if (placed.some((p) => rectsOverlap(rect, p))) continue;
+      const share = ownFieldShare(state, rect, field, w, h, pad);
+      if (!best || share > best.share) best = { rect, share };
+    }
+  }
+  return { best, target };
 }
 
 export function placeFieldLabels(state, measure, w = BOARD_W, h = BOARD_H, pad = PT_PAD) {
@@ -268,63 +306,47 @@ export function placeFieldLabels(state, measure, w = BOARD_W, h = BOARD_H, pad =
   const labels = [];
   for (const field of order) {
     const info = fields[field];
-    const text = FIELD_LABELS[field] || field;
-    const tw = measure(text);
-    const plateW = tw + 12;
-    const plateH = 46;
-    let cx = info.sumX / info.count;
-    let cy = info.sumY / info.count;
-    let target = { x: cx, y: cy };
-    let bestDist = Infinity;
-    for (const s of info.samples) {
-      const dist = Math.hypot(s.x - cx, s.y - cy);
-      if (dist < bestDist && fieldAtPixel(state, s.x, s.y, w, h, pad) === field) {
-        bestDist = dist;
-        target = { x: s.x, y: s.y };
+    const lineOptions = [labelLines(field)];
+    if (lineOptions[0].length > 1) lineOptions.push([FIELD_LABELS[field] || field]);
+    let chosen = null;
+    let target = null;
+    for (const lines of lineOptions) {
+      const size = plateSize(lines, measure);
+      const found = searchInterior(state, fields[field], size, measure, marker, plot, placed, field, w, h, pad);
+      if (!target) target = found.target;
+      if (found.best && found.best.share >= 0.75 && (!chosen || found.best.share > chosen.best.share)) {
+        chosen = { lines, size, best: found.best, target: found.target };
       }
     }
-    const candidates = [];
-    for (let y = info.minY; y <= info.maxY; y += 18) {
-      for (let x = info.minX; x <= info.maxX; x += 22) candidates.push({ x, y });
-    }
-    candidates.push({ x: target.x, y: target.y });
-    let best = null;
-    for (const c of candidates) {
-      const rect = { x: c.x - plateW / 2, y: c.y - plateH / 2, w: plateW, h: plateH };
-      if (rect.x < plot.left + 4 || rect.y < plot.top + 4 || rect.x + rect.w > plot.right - 4 || rect.y + rect.h > plot.bottom - 4) continue;
-      if (marker.x >= rect.x - 8 && marker.x <= rect.x + rect.w + 8 && marker.y >= rect.y - 8 && marker.y <= rect.y + rect.h + 8) continue;
-      if (placed.some((p) => rectsOverlap(rect, p))) continue;
-      const share = ownFieldShare(state, rect, field, w, h, pad);
-      if (!best || share > best.share) best = { rect, share, cx: c.x, cy: c.y };
-    }
-    const thin = field === FIELD.SURFACE || field === FIELD.DIAGENESIS || !best || best.share < 0.7;
-    if (!thin && best) {
-      placed.push(best.rect);
-      labels.push({ field, text, plate: best.rect, share: best.share, leader: false, target });
+    if (chosen) {
+      placed.push(chosen.best.rect);
+      labels.push({ field, text: chosen.lines.join(" "), lines: chosen.lines, plate: chosen.best.rect, share: chosen.best.share, leader: false, target: chosen.target });
       continue;
     }
+    const leaderLines = [FIELD_LABELS[field] || field];
+    const size = plateSize(leaderLines, measure);
     const spots = [];
-    for (let y = plot.bottom + 28; y <= h - 28; y += 50) {
-      for (let x = plot.left + plateW / 2; x <= plot.right - plateW / 2; x += 28) spots.push({ x, y });
-    }
-    for (let y = plot.top + plateH / 2; y <= plot.bottom - plateH / 2; y += 24) {
-      for (let x = plot.left + plateW / 2; x <= plot.right - plateW / 2; x += 24) spots.push({ x, y });
+    for (let y = 28; y <= plot.top - size.h / 2 - 2; y += 48) {
+      for (let x = 400 + size.w / 2; x <= w - 12 - size.w / 2; x += 16) spots.push({ x, y });
     }
     let leader = null;
     for (const c of spots) {
-      const rect = { x: c.x - plateW / 2, y: c.y - plateH / 2, w: plateW, h: plateH };
-      if (rect.x < 8 || rect.y < 8 || rect.x + rect.w > w - 8 || rect.y + rect.h > h - 8) continue;
+      const rect = { x: c.x - size.w / 2, y: c.y - size.h / 2, w: size.w, h: size.h };
+      if (rect.x < 396 || rect.y < 4 || rect.x + rect.w > w - 8 || rect.y + rect.h > plot.top - 2) continue;
       if (placed.some((p) => rectsOverlap(rect, p))) continue;
-      if (marker.x >= rect.x - 8 && marker.x <= rect.x + rect.w + 8 && marker.y >= rect.y - 8 && marker.y <= rect.y + rect.h + 8) continue;
       leader = { rect, cx: c.x, cy: c.y };
-      if (rect.y >= plot.bottom) break;
+      break;
     }
-    if (!leader && best) leader = { rect: best.rect, cx: best.cx, cy: best.cy };
+    if (!leader) {
+      const rect = { x: 400, y: 8 + labels.filter((item) => item.leader).length * 50, w: size.w, h: size.h };
+      if (rect.y + rect.h <= plot.top - 2 && !placed.some((p) => rectsOverlap(rect, p))) leader = { rect };
+    }
     if (!leader) continue;
     placed.push(leader.rect);
     labels.push({
       field,
-      text,
+      text: leaderLines.join(" "),
+      lines: leaderLines,
       plate: leader.rect,
       share: ownFieldShare(state, leader.rect, field, w, h, pad),
       leader: true,
@@ -383,7 +405,7 @@ export function paintPTBoard(ctx, state) {
   }
   ctx.restore();
 
-  const pad = { left: 460, right: 168, top: 110, bottom: 140 };
+  const pad = PT_PAD;
   const labels = placeFieldLabels(state, (s) => Math.max(ctx.measureText(s).width, s.length * 28), w, h, pad);
   for (let z = 0; z < DEPTH_MAX_KM; z += 2) {
     for (let t = T_MIN_C; t < T_MAX_C; t += 40) {
@@ -437,7 +459,8 @@ export function paintPTBoard(ctx, state) {
     ctx.fillStyle = "rgba(11,16,32,0.82)";
     ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
     ctx.fillStyle = "#F8FAFC";
-    ctx.fillText(item.text, rect.x + 6, rect.y + 34);
+    const lines = item.lines || [item.text];
+    lines.forEach((line, i) => ctx.fillText(line, rect.x + 5, rect.y + 34 + i * 38));
   });
   ctx.font = "600 28px system-ui, sans-serif";
   ctx.fillStyle = "#F8FAFC";

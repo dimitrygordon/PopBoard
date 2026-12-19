@@ -211,13 +211,16 @@ test("Round 5 VR: own-field label share or leader target for all 9 fields", asyn
     for (const field of fields) {
       const item = labels.find((row) => row.field === field);
       assert.ok(item, "missing " + field);
-      const target = PT.diagramInverse(item.target.x, item.target.y, 1200, 1100, { left: 460, right: 168, top: 110, bottom: 140 });
+      const target = PT.diagramInverse(item.target.x, item.target.y, 1200, 1100, { left: 460, right: 168, top: 176, bottom: 140 });
       if (item.leader) {
         assert.equal(PT.lookupField({ tempC: target.tempC, depthKm: target.depthKm, composition: state.composition, water: state.water }), field);
       } else {
-        assert.ok(item.share >= 0.7, field + " share " + item.share);
+        assert.ok(item.share >= 0.75, field + " share " + item.share);
       }
       assert.ok(item.plate.x >= 0 && item.plate.y >= 0 && item.plate.x + item.plate.w <= 1200 && item.plate.y + item.plate.h <= 1100, field + " plate on canvas");
+      const plotBottom = PT.diagramPoint(PT.T_MIN_C, PT.DEPTH_MAX_KM, 1200, 1100, { left: 460, right: 168, top: 176, bottom: 140 }).y;
+      const legendY = plotBottom + 62;
+      assert.ok(item.plate.y + item.plate.h < legendY - 12, field + " plate overlaps legend");
     }
     for (let i = 0; i < labels.length; i++) {
       for (let j = i + 1; j < labels.length; j++) {
