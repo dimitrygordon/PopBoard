@@ -1,0 +1,152 @@
+// Gases and Thermodynamics VR: pure HUD layout and Quest 3S floors.
+
+export const MODULE_ID = "gas-thermo";
+export const SNAP_TURN_DEG = 30;
+export const ALLOW_SMOOTH_YAW = false;
+export const MIN_FONT_PX = 56;
+export const MIN_HIT_PX = 112;
+export const MIN_GUTTER_PX = 16;
+export const CAPTION_FONT_PX = 44;
+export const TITLE_FONT_PX = 72;
+export const DRAW_CALL_BUDGET = 80;
+export const TRIANGLE_BUDGET = 50000;
+export const CON_W = 1024;
+export const CON_H = 768;
+export const BOARD_W = 1024;
+export const BOARD_H = 768;
+export const EQ_DRAWER_DEFAULT_OPEN = false;
+
+export const DISCLAIMER_IDEAL = "IDEAL GAS MODEL: Point particles (wall collisions only), slowed for viewing; 1 sphere ~ 1.2e21 molecules.";
+export const DISCLAIMER_MACRO = "MACRO-PARTICLE SCALING: At 500 dots/mol, each visible 3D sphere stands for ~1.2 x 10^21 real molecules; sphere diameters are enlarged for visibility and motion is slowed down.";
+export const DISCLAIMER_ASSUME = "IDEAL GAS ASSUMPTIONS: Point molecules with elastic wall collisions, no intermolecular attraction, and no liquefaction (real gases condense well above 0 K).";
+export const DISCLAIMER_QUASI = "QUASI-STATIC PISTON & SAMPLE NOISE: Direct piston drag computes quasi-static equilibrium states; wall-collision pressure from 40 to 160 spheres fluctuates around nRT/V.";
+export const QUASI_STATIC_CAPTION = "Quasi-static equilibrium";
+export const DIATOMIC_CAPTION = "Diatomic (f = 5): 3 translational + 2 rotational DOF; <KE_trans> = (3/2) k_B T";
+export const HE_VRMS_LABEL = "1367 m/s";
+
+export const PALETTE = Object.freeze({
+  void: "#060A14",
+  hud: "#111827",
+  raised: "#1D2432",
+  text: "#F3EAD6",
+  muted: "#B8B2A6",
+  gold: "#E6B84C",
+  cyan: "#56B4E9",
+  deep: "#2B6CB0",
+  amber: "#E69F00",
+  ice: "#7CE8E0",
+  slate: "#94A3B8",
+  orchid: "#CC79A7",
+});
+
+export const VIEWPOINTS = Object.freeze([
+  { id: "bench", label: "Lab bench front", position: [0, 0, 0], yawDeg: 0 },
+  { id: "chamber", label: "Chamber close-up", position: [0, 0, -0.45], yawDeg: 0 },
+  { id: "board", label: "MB and PV board", position: [-0.48, 0, -0.30], yawDeg: 24 },
+]);
+
+function rect(id, x, y, w, h, extra = {}) {
+  return { id, x, y, w, h, width: w, height: h, ...extra };
+}
+
+export function consoleLayout() {
+  const buttons = [
+    rect("gas-he", 20, 112, 184, 112, { label: "He (4)", fontPx: 56, kind: "button" }),
+    rect("gas-ne", 220, 112, 184, 112, { label: "Ne (20)", fontPx: 56, kind: "button" }),
+    rect("gas-n2", 420, 112, 184, 112, { label: "N2 (28)", fontPx: 56, kind: "button" }),
+    rect("gas-o2", 620, 112, 184, 112, { label: "O2 (32)", fontPx: 56, kind: "button" }),
+    rect("gas-ar", 820, 112, 184, 112, { label: "Ar (40)", fontPx: 56, kind: "button" }),
+    rect("mode-iso", 24, 240, 232, 112, { label: "Isothermal", fontPx: 56, kind: "button" }),
+    rect("mode-adia", 272, 240, 232, 112, { label: "Adiabatic", fontPx: 56, kind: "button" }),
+    rect("mode-lock", 520, 240, 232, 112, { label: "Lock V", fontPx: 56, kind: "button" }),
+    rect("mode-free", 768, 240, 232, 112, { label: "Free Sandbox", fontPx: 56, kind: "button" }),
+    rect("bath-none", 24, 368, 232, 112, { label: "Insulated", fontPx: 56, kind: "button" }),
+    rect("bath-ice", 272, 368, 232, 112, { label: "Ice 273K", fontPx: 56, kind: "button" }),
+    rect("bath-plate", 520, 368, 232, 112, { label: "Plate 450K", fontPx: 56, kind: "button" }),
+    rect("bath-burner", 768, 368, 232, 112, { label: "Burner 600K", fontPx: 56, kind: "button" }),
+    rect("slider", 24, 496, 728, 112, { label: "T / n slider", fontPx: 56, kind: "slider" }),
+    rect("slider-toggle", 768, 496, 232, 112, { label: "T or n", fontPx: 56, kind: "button" }),
+    rect("weight-add", 24, 624, 184, 112, { label: "Add Weight", fontPx: 56, kind: "button" }),
+    rect("weight-remove", 224, 624, 184, 112, { label: "Remove Wt", fontPx: 56, kind: "button" }),
+    rect("high-n", 424, 624, 184, 112, { label: "High-N", fontPx: 56, kind: "button" }),
+    rect("viewpoint", 624, 624, 184, 112, { label: "View (1-3)", fontPx: 56, kind: "button" }),
+    rect("equations", 824, 624, 176, 112, { label: "Equations", fontPx: 56, kind: "button" }),
+  ];
+  return {
+    width: CON_W,
+    height: CON_H,
+    titleFontPx: TITLE_FONT_PX,
+    bodyFontPx: MIN_FONT_PX,
+    captionFontPx: CAPTION_FONT_PX,
+    title: rect("title", 24, 20, 976, 80, { fontPx: TITLE_FONT_PX, kind: "title" }),
+    buttons,
+    eqDrawerOpen: EQ_DRAWER_DEFAULT_OPEN,
+  };
+}
+
+export function boardLayout() {
+  const buttons = [
+    rect("plot-mb", 24, 624, 472, 112, { label: "Maxwell-Boltzmann", fontPx: 56, kind: "button" }),
+    rect("plot-pv", 528, 624, 472, 112, { label: "PV Diagram", fontPx: 56, kind: "button" }),
+  ];
+  return {
+    width: BOARD_W,
+    height: BOARD_H,
+    titleFontPx: TITLE_FONT_PX,
+    bodyFontPx: MIN_FONT_PX,
+    captionFontPx: CAPTION_FONT_PX,
+    title: rect("board-title", 24, 16, 976, 80, { fontPx: TITLE_FONT_PX, kind: "title" }),
+    buttons,
+    captions: [
+      rect("ideal", 24, 560, 976, 48, { fontPx: CAPTION_FONT_PX, kind: "caption", text: DISCLAIMER_IDEAL }),
+    ],
+  };
+}
+
+export function hitTest(layout, x, y) {
+  for (const b of layout.buttons) {
+    if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return b;
+  }
+  return null;
+}
+
+export function rectsOverlap(a, b) {
+  return !(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y);
+}
+
+export function layoutIssues(layout) {
+  const issues = [];
+  if (layout.titleFontPx < TITLE_FONT_PX) issues.push("title font");
+  if (layout.bodyFontPx < MIN_FONT_PX) issues.push("body font");
+  const hits = layout.buttons || [];
+  for (const b of hits) {
+    if (b.w < MIN_HIT_PX || b.h < MIN_HIT_PX) issues.push(b.id + " hit");
+    if ((b.fontPx || MIN_FONT_PX) < MIN_FONT_PX) issues.push(b.id + " font");
+    if (b.x < 0 || b.y < 0 || b.x + b.w > layout.width || b.y + b.h > layout.height) issues.push(b.id + " bounds");
+  }
+  for (let i = 0; i < hits.length; i++) {
+    for (let j = i + 1; j < hits.length; j++) {
+      if (rectsOverlap(hits[i], hits[j])) issues.push(hits[i].id + " overlaps " + hits[j].id);
+      const sameRow = Math.abs(hits[i].y - hits[j].y) < 8;
+      const sameCol = Math.abs(hits[i].x - hits[j].x) < 8;
+      if (sameRow) {
+        const left = hits[i].x < hits[j].x ? hits[i] : hits[j];
+        const right = left === hits[i] ? hits[j] : hits[i];
+        const gap = right.x - (left.x + left.w);
+        if (gap >= 0 && gap < MIN_GUTTER_PX) issues.push(left.id + " gutter " + right.id);
+      }
+      if (sameCol) {
+        const top = hits[i].y < hits[j].y ? hits[i] : hits[j];
+        const bot = top === hits[i] ? hits[j] : hits[i];
+        const gap = bot.y - (top.y + top.h);
+        if (gap >= 0 && gap < MIN_GUTTER_PX) issues.push(top.id + " gutter " + bot.id);
+      }
+    }
+  }
+  return issues;
+}
+
+export function originHeight(headY) {
+  const y = (Number(headY) || 1.2) - 0.15;
+  return Math.max(0.85, Math.min(1.45, y));
+}

@@ -68,7 +68,7 @@ footer{color:var(--text-dimmer);font-size:11px;text-align:center;padding:0 16px 
 <div class="bar"><div class="bar-left">
 <button id="studyBackBtn" class="study-back-btn" type="button" data-study-back aria-label="Back to Study library"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span class="back-label">Back</span></button>
 <button id="controlsJumpBtn" type="button">Controls</button></div>
-<div class="bar-left"><button id="pauseBtn" type="button">Pause</button><button id="resetBtn" type="button">Reset</button></div></div>
+<div class="bar-left"><button id="pauseBtn" type="button">Pause</button><button id="resetBtn" type="button">Reset</button><button id="vrBtn" type="button" hidden>Enter VR</button></div></div>
 <div class="title"><h1>Lunar Tides and Tidal Cycles Sandbox</h1><p>Move the Moon, rotate Earth through two tidal bulges, and connect the geometry to a shoreline: spring &amp; neap tides, the 12 h 25 min rhythm, the ~50-minute daily drift, and why the nearby Moon beats the massive Sun at raising tides. <strong>Idealized equilibrium-tide model — not a real tide forecast.</strong></p></div>
 <div style="padding:0 14px"><div id="statusBanner" role="status" aria-live="polite"><div class="status-type" id="statusType">—</div><div class="status-reason" id="statusReason">—</div></div></div>
 <main>
@@ -254,6 +254,7 @@ window.TidesSandbox={ SYNODIC_DAYS:SYNODIC_DAYS, LUNAR_DAY_HOURS:LUNAR_DAY_HOURS
 function $(id){ return document.getElementById(id); }
 var reduceMotion=window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 var state={ mode:"sandbox", playing:!reduceMotion, tHours:20/360*SYNODIC_DAYS*24+5, speedHrsPerSec:6, sunScreenDeg:180, moonDistF:1, sunDistF:1, inclDeg:5.14, showSun:true, showLabels:true, showVec:false, latDeg:42, coast:"semi", winDays:4, gvMoonF:1, gvSunF:1, score:{ok:0,total:0} };
+window.TidesSandbox.state = state;
 function opts(){ return { moonDistF:state.moonDistF, sunDistF:state.sunDistF, inclDeg:state.inclDeg, latDeg:state.latDeg, coast:state.coast, useSun:state.showSun }; }
 function fmt(x,n){ if(!isFinite(x)) return "—"; return Number(x.toFixed(n==null?2:n)).toLocaleString("en-US"); }
 function fitCanvas(cv){ if(!cv) return null; var dpr=Math.min(2,window.devicePixelRatio||1); var w=cv.clientWidth,h=cv.clientHeight; if(!w||!h) return null; if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){ cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr); } var ctx=cv.getContext("2d"); ctx.setTransform(dpr,0,0,dpr,0,0); return {ctx:ctx,w:w,h:h}; }
@@ -554,4 +555,27 @@ window.addEventListener("resize",function(){ render(0); });
 document.addEventListener("click", function(e){ var b = e.target.closest && e.target.closest("[data-study-back]"); if (!b) return; e.preventDefault(); location.href = "study.html" + location.search; });
 </script>
 <script type="module" src="astro-course/story-return.js"></script>
+<script type="module">
+const vrBtn = document.getElementById("vrBtn");
+const xrSim = new URLSearchParams(location.search).get("xrsim") === "1";
+async function xrSupported() {
+  try {
+    return !!(navigator.xr && await navigator.xr.isSessionSupported("immersive-vr"));
+  } catch (e) {
+    return false;
+  }
+}
+const supported = await xrSupported();
+if (vrBtn && (supported || xrSim)) {
+  vrBtn.hidden = false;
+  vrBtn.addEventListener("click", async () => {
+    try {
+      const mod = await import("./tides/vr/tv-vr.js");
+      await mod.start({ sim: xrSim && !supported });
+    } catch (err) {
+      console.warn("Tides VR did not start:", err);
+    }
+  });
+}
+</script>
 </body></html>

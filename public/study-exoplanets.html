@@ -48,6 +48,7 @@
   <div class="hud-right">
     <button id="fieldBtn" type="button" aria-label="Back to the star field" title="Star field"><svg aria-hidden="true"><use href="exoplanets/assets/icons/sprite.svg#ex-target-field"/></svg></button>
     <button id="noiseBtn" type="button" aria-pressed="false" aria-label="Show noise-free model" title="Noise"><svg aria-hidden="true"><use href="exoplanets/assets/icons/sprite.svg#ex-noise"/></svg></button>
+    <button id="enterVrBtn" type="button" hidden>Enter VR</button>
   </div>
 </div>
 
@@ -112,5 +113,27 @@
 
 <script type="module" src="exoplanets-ui.js"></script>
 <script type="module" src="astro-course/story-return.js"></script>
+<script type="module">
+const btn = document.getElementById("enterVrBtn");
+const q = new URLSearchParams(location.search);
+const sim = q.get("xrsim") === "1";
+async function xrOk() {
+  if (sim) return true;
+  try { return !!(navigator.xr && await navigator.xr.isSessionSupported("immersive-vr")); }
+  catch { return false; }
+}
+if (btn && await xrOk()) {
+  btn.hidden = false;
+  btn.addEventListener("click", async () => {
+    const mod = await import("./exoplanets/vr/exo-vr.js");
+    const vr = await mod.startExoplanetsVR();
+    if (!sim) await vr.session.enterVR();
+  });
+}
+if (sim) {
+  const mod = await import("./exoplanets/vr/exo-vr.js");
+  await mod.startExoplanetsVR();
+}
+</script>
 </body>
 </html>

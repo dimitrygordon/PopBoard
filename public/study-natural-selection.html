@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="shared/layout/layout.css">
+<script type="module" src="shared/layout/layout.js"></script>
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0B0A22">
+<title>Natural Selection Simulator // PopBoard</title>
+<link rel="icon" type="image/png" href="popboard-logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="natural-selection/assets/tokens.css">
+<link rel="stylesheet" href="natural-selection/ns-theme.css">
+<link rel="stylesheet" href="astro-study.css?v=20261021k">
+<script src="astro-study.js?v=20261129a"></script>
+<link rel="stylesheet" href="/shared/corners/corners.css?v=20261124a">
+<script defer src="/shared/corners/corners.js?v=20261124a"></script>
+<!-- og:start -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="PopBoard">
+<meta property="og:title" content="Natural Selection Simulator">
+<meta property="og:description" content="A sandbox of blobs, food, and evolving traits. Watch speed, size, and sense change as blobs forage, return home, and replicate.">
+<meta property="og:url" content="https://popboard.us/study-natural-selection">
+<meta property="og:image" content="https://popboard.us/og/study-natural-selection.jpg?v=20261219">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Natural Selection Simulator on PopBoard: blobs foraging on a gold-rimmed arena">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Natural Selection Simulator">
+<meta name="twitter:description" content="A sandbox of blobs, food, and evolving traits. Watch speed, size, and sense change as blobs forage, return home, and replicate.">
+<meta name="twitter:image" content="https://popboard.us/og/study-natural-selection.jpg?v=20261219">
+<!-- og:end -->
+</head>
+<body>
+<h1 class="sr-only">Natural Selection Simulator</h1>
+<p class="sr-only">Interactive sandbox of blobs that forage for food, spend energy on speed, size, and sense, and evolve by natural selection.</p>
+
+<div class="ns-app">
+  <header class="ns-header">
+    <button id="studyBackBtn" class="study-back-btn" type="button" data-study-back aria-label="Back to Study library">
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+      <span class="back-label">Back</span>
+    </button>
+    <div class="ns-title-wrap">
+      <p class="ns-title" id="pageTitle">Natural Selection Simulator</p>
+      <p class="ns-sub" id="pageSub">A sandbox of blobs, food, and evolving traits</p>
+    </div>
+    <div class="ns-stats" aria-live="polite">
+      <div class="ns-stat"><span>Day</span><strong id="statDay">0</strong></div>
+      <div class="ns-stat"><span>Blobs</span><strong id="statBlobs">60</strong></div>
+      <div class="ns-stat"><span><span class="ns-label-full">Food / day</span><span class="ns-label-short">Food</span></span><strong id="statFood">100</strong></div>
+    </div>
+  </header>
+
+  <div class="ns-presets ns-desktop-presets" role="group" aria-label="Video presets">
+    <span class="ns-hint">Video presets</span>
+    <button type="button" class="ns-chip" data-preset="1" aria-pressed="true"><b>1</b>Baseline</button>
+    <button type="button" class="ns-chip" data-preset="2" aria-pressed="false"><b>2</b>Speed Only</button>
+    <button type="button" class="ns-chip" data-preset="3" aria-pressed="false"><b>3</b>All 3 Traits</button>
+    <button type="button" class="ns-chip" data-preset="4" aria-pressed="false"><b>4</b>Sudden Food Drop</button>
+    <button type="button" class="ns-chip" data-preset="5" aria-pressed="false"><b>5</b>Gradual Food Shift</button>
+  </div>
+
+  <div class="ns-main">
+    <section class="ns-panel ns-arena-panel" aria-label="Arena">
+      <div class="ns-arena-head">
+        <div>
+          <h2>Arena</h2>
+          <p class="ns-hint ns-hint-desktop">Preset 1: Speed + Size + Sense mutations</p>
+        </div>
+        <div class="ns-daylight">
+          <span>Daylight</span>
+          <div class="ns-daylight-track" aria-hidden="true"><div class="ns-daylight-fill" id="daylightFill"></div></div>
+          <span class="ns-hint-desktop">Morning to dusk</span>
+        </div>
+      </div>
+      <canvas id="arenaCanvas" tabindex="0" aria-label="Foraging arena. Click a blob to inspect it."></canvas>
+      <button type="button" class="ns-inspector-row" id="inspectorRow" hidden>
+        <span class="ns-avatar" id="rowAvatar"></span>
+        <span id="rowText">Blob</span>
+      </button>
+      <aside class="ns-inspector" id="inspector" hidden>
+        <div class="ns-insp-head">
+          <span class="ns-avatar" id="inspAvatar"></span>
+          <strong id="inspName">Blob</strong>
+          <span id="inspGen" class="ns-meta"></span>
+          <button type="button" class="ns-close" id="inspClose" aria-label="Close inspector">x</button>
+        </div>
+        <div class="ns-row ns-trait-row"><span class="ns-mark speed"></span><span class="ns-trait-label">Speed</span><div class="ns-bar"><i id="barSpeed" style="background:#3FC6EA"></i></div><output id="valSpeed">1.00</output></div>
+        <div class="ns-row ns-trait-row"><span class="ns-mark size"></span><span class="ns-trait-label">Size</span><div class="ns-bar"><i id="barSize" style="background:#F2B33D"></i></div><output id="valSize">1.00</output></div>
+        <div class="ns-row ns-trait-row"><span class="ns-mark sense"></span><span class="ns-trait-label">Sense</span><div class="ns-bar"><i id="barSense" style="background:#C3B5FF"></i></div><output id="valSense">1.00</output></div>
+        <div class="ns-divider"></div>
+        <div class="ns-stat-row">
+          <span class="ns-stat-label">Energy left</span>
+          <span class="ns-stat-value ns-energy-value"><span class="ns-bar"><i id="barEnergy" style="background:#FFF1D0"></i></span><output id="valEnergy">100%</output></span>
+        </div>
+        <div class="ns-stat-row">
+          <span class="ns-stat-label">Burn rate (s^3 * v^2 + r)</span>
+          <output class="ns-stat-value"><span id="valBurn">2.00</span> / step</output>
+        </div>
+        <div class="ns-stat-row">
+          <span class="ns-stat-label">Food carried</span>
+          <output class="ns-stat-value" id="valFood">0 / 2</output>
+        </div>
+        <div class="ns-stat-row">
+          <span class="ns-stat-label">State</span>
+          <span class="ns-state ns-stat-value" id="valState">Foraging</span>
+        </div>
+      </aside>
+      <div class="ns-legend" aria-hidden="true">
+        <span><i></i>Speed: body color + streaks</span>
+        <span>Size: body scale + shadow</span>
+        <span>Sense: antennae + dashed ring</span>
+        <span>Food carried: 0, 1, or 2 pips</span>
+        <span>Food pellet: ivory diamond</span>
+      </div>
+    </section>
+
+    <aside class="ns-panel ns-controls ns-desktop-controls" aria-label="Sandbox controls">
+      <div class="ns-controls-head">
+        <h2>Sandbox Controls</h2>
+        <span class="ns-hint" id="presetLoaded">Preset 1 loaded</span>
+      </div>
+      <div class="ns-transport ns-desktop-transport">
+        <button type="button" class="ns-btn primary" id="playBtn">Pause</button>
+        <button type="button" class="ns-btn" id="stepBtn">Step Day</button>
+        <button type="button" class="ns-icon-btn" id="resetBtn" aria-label="Reset">Reset</button>
+        <div class="ns-speeds" role="group" aria-label="Simulation speed">
+          <button type="button" class="ns-seg" data-speed="1" aria-pressed="true">1x</button>
+          <button type="button" class="ns-seg" data-speed="2" aria-pressed="false">2x</button>
+          <button type="button" class="ns-seg" data-speed="5" aria-pressed="false">5x</button>
+          <button type="button" class="ns-seg" data-speed="10" aria-pressed="false">10x</button>
+          <button type="button" class="ns-seg" data-speed="fast" aria-pressed="false">Fast</button>
+        </div>
+      </div>
+      <h3>Environment and population</h3>
+      <div class="ns-slider"><label for="foodSlider">Food per day</label><output id="foodOut">100</output><input id="foodSlider" type="range" min="0" max="200" value="100"></div>
+      <div class="ns-slider"><label for="gradualSlider">Gradual food change</label><output id="gradualOut">0 / 2 d</output><input id="gradualSlider" type="range" min="-5" max="5" value="0"></div>
+      <div class="ns-slider"><label for="popSlider">Initial population</label><output id="popOut">60</output><input id="popSlider" type="range" min="10" max="120" value="60"></div>
+      <div class="ns-slider"><label for="mutSlider">Mutation rate / step</label><output id="mutOut">0.08</output><input id="mutSlider" type="range" min="0" max="0.4" step="0.01" value="0.08"></div>
+      <h3>Mutations and view</h3>
+      <div class="ns-toggles">
+        <button type="button" class="ns-toggle" id="togSpeed" aria-pressed="false"><span>Speed mutation</span><span class="ns-switch" aria-hidden="true"></span></button>
+        <button type="button" class="ns-toggle" id="togSize" aria-pressed="false"><span>Size mutation</span><span class="ns-switch" aria-hidden="true"></span></button>
+        <button type="button" class="ns-toggle" id="togSense" aria-pressed="false"><span>Sense mutation</span><span class="ns-switch" aria-hidden="true"></span></button>
+        <button type="button" class="ns-toggle" id="togRings" aria-pressed="false"><span>Sense rings</span><span class="ns-switch" aria-hidden="true"></span></button>
+      </div>
+      <h3>How a day ends</h3>
+      <div class="ns-end-rules">
+        <p><span class="ns-badge z">0</span><span>No food, or out of energy before home: <strong>dies</strong></span></p>
+        <p><span class="ns-badge o">1</span><span>1 food and back at the Home Edge: <strong>survives</strong></span></p>
+        <p><span class="ns-badge t">2</span><span>2 food and back at the Home Edge: <strong>survives + 1 offspring</strong></span></p>
+      </div>
+    </aside>
+  </div>
+
+  <div class="ns-mobile-transport ns-mobile-only">
+    <button type="button" class="ns-icon-btn primary" id="playBtnM" aria-label="Pause">Pause</button>
+    <button type="button" class="ns-icon-btn" id="stepBtnM" aria-label="Step Day">Step Day</button>
+    <button type="button" class="ns-icon-btn" id="resetBtnM" aria-label="Reset">Reset</button>
+    <div class="ns-speeds" role="group" aria-label="Simulation speed">
+      <button type="button" class="ns-seg" data-speed="1" aria-pressed="true">1x</button>
+      <button type="button" class="ns-seg" data-speed="2" aria-pressed="false">2x</button>
+      <button type="button" class="ns-seg" data-speed="5" aria-pressed="false">5x</button>
+      <button type="button" class="ns-seg" data-speed="10" aria-pressed="false">10x</button>
+      <button type="button" class="ns-seg" data-speed="fast" aria-pressed="false">Fast</button>
+    </div>
+  </div>
+
+  <div class="ns-mobile-presets ns-mobile-only" role="group" aria-label="Video presets">
+    <button type="button" class="ns-chip" data-preset="1" aria-pressed="true">1</button>
+    <button type="button" class="ns-chip" data-preset="2" aria-pressed="false">2</button>
+    <button type="button" class="ns-chip" data-preset="3" aria-pressed="false">3</button>
+    <button type="button" class="ns-chip" data-preset="4" aria-pressed="false">4</button>
+    <button type="button" class="ns-chip" data-preset="5" aria-pressed="false">5</button>
+    <div class="ns-preset-card"><small id="presetCardKicker">Preset 1 of 5</small><strong id="presetCardName">Baseline</strong></div>
+  </div>
+
+  <div class="ns-tabs ns-mobile-only" role="tablist" aria-label="Sandbox panels">
+    <button type="button" class="ns-tab" role="tab" id="tabControls" aria-selected="true" aria-controls="panelControls">Controls</button>
+    <button type="button" class="ns-tab" role="tab" id="tabCharts" aria-selected="false" aria-controls="panelCharts">Charts</button>
+    <button type="button" class="ns-tab" role="tab" id="tab3d" aria-selected="false" aria-controls="panel3d">3D Traits</button>
+  </div>
+
+  <div class="ns-charts" id="chartsRow">
+    <section class="ns-panel ns-chart" id="panelPop">
+      <div class="ns-chart-head"><h2>Population over Days</h2></div>
+      <div class="ns-legend-row"><span><i class="ns-mark circle"></i>Living blobs</span><span><i class="ns-mark diamond"></i>Food available</span></div>
+      <canvas id="popChart" role="img" aria-label="Population over days"></canvas>
+      <p class="sr-only" id="popSummary"></p>
+    </section>
+    <section class="ns-panel ns-chart" id="panelTraits">
+      <div class="ns-chart-head"><h2>Trait Averages over Days</h2><span class="ns-hint">Bands: middle 50%</span></div>
+      <div class="ns-legend-row"><span><i class="ns-mark speed"></i>Speed</span><span><i class="ns-mark size"></i>Size</span><span><i class="ns-mark sense"></i>Sense</span></div>
+      <canvas id="traitChart" role="img" aria-label="Trait averages over days"></canvas>
+      <p class="sr-only" id="traitSummary"></p>
+    </section>
+    <section class="ns-panel ns-scatter" id="panel3d">
+      <div class="ns-chart-head"><h2>3D Trait Space</h2><span class="ns-hint">Drag to rotate</span></div>
+      <div class="ns-legend-row"><span>One dot per living blob</span><span>Dot size = Size</span><span>Dot color = Speed</span><span>Dashed halo = high Sense</span></div>
+      <canvas id="scatterCanvas" tabindex="0" role="img" aria-label="3D trait space. Drag to rotate, arrow keys to rotate, double click to reset."></canvas>
+    </section>
+  </div>
+
+  <section class="ns-panel ns-tab-panel" id="panelControls" hidden>
+    <h3>Environment and population</h3>
+    <div class="ns-slider"><label for="foodSliderM">Food per day</label><output id="foodOutM">100</output><input id="foodSliderM" type="range" min="0" max="200" value="100"></div>
+    <div class="ns-slider"><label for="gradualSliderM">Gradual food change</label><output id="gradualOutM">0 / 2 d</output><input id="gradualSliderM" type="range" min="-5" max="5" value="0"></div>
+    <h3>Mutations and view</h3>
+    <div class="ns-toggles">
+      <button type="button" class="ns-toggle" id="togSpeedM" aria-pressed="false"><span>Speed</span><span class="ns-switch" aria-hidden="true"></span></button>
+      <button type="button" class="ns-toggle" id="togSizeM" aria-pressed="false"><span>Size</span><span class="ns-switch" aria-hidden="true"></span></button>
+      <button type="button" class="ns-toggle" id="togSenseM" aria-pressed="false"><span>Sense</span><span class="ns-switch" aria-hidden="true"></span></button>
+      <button type="button" class="ns-toggle" id="togRingsM" aria-pressed="false"><span>Sense rings</span><span class="ns-switch" aria-hidden="true"></span></button>
+    </div>
+    <div class="ns-slider"><label for="popSliderM">Initial population</label><output id="popOutM">60</output><input id="popSliderM" type="range" min="10" max="120" value="60"></div>
+    <div class="ns-slider"><label for="mutSliderM">Mutation rate / step</label><output id="mutOutM">0.08</output><input id="mutSliderM" type="range" min="0" max="0.4" step="0.01" value="0.08"></div>
+  </section>
+  <div class="ns-sheet" id="inspSheet" hidden></div>
+</div>
+
+<script type="module" src="natural-selection/ns-ui.js"></script>
+<script type="module" src="astro-course/story-return.js"></script>
+</body>
+</html>

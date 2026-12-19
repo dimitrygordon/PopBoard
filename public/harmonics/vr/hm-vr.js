@@ -1,0 +1,226 @@
+// Harmonics VR entry: session, mute-by-default audio, ?xrsim=1 preview.
+import * as THREE from "../../vendor/three/three.module.min.js";
+import {
+  createVRSession, VRInput, createVRComfort, isReducedMotion
+} from "../../shared/vr-kit/index.js";
+import {
+  defaultHarmonicsState, stringSpeed, stringFundamental, stringHarmonic, stringWavelength,
+  airFrequency, applyPreset, DISCLAIMERS, VISUAL_HZ
+} from "./hm-vr-model.js";
+import {
+  harmonicsConsoleLayout, harmonicsBoardLayout, hitItem, sliderValueAt, CON_W, CON_H, BOARD_W, BOARD_H
+} from "./hm-vr-panel-layout.js";
+import { paintLayout, configureTexture } from "./hm-vr-panels.js";
+import { buildHarmonicsScene, VIEWPOINTS } from "./hm-vr-scene.js";
+import { createHarmonicsAudio } from "./hm-vr-audio.js";
+
+const CON_WLD = 0.86;
+
+function makePanel(scene, w, h, worldW) {
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const tex = configureTexture(THREE, new THREE.CanvasTexture(canvas));
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(worldW, worldW * h / w),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false })
+  );
+  scene.add(mesh);
+  return { canvas, tex, mesh };
+}
+
+function panelPixel(mesh, point, W, H, worldW) {
+  const p = mesh.worldToLocal(point.clone());
+  const worldH = worldW * H / W;
+  return { px: (p.x / worldW + 0.5) * W, py: (0.5 - p.y / worldH) * H };
+}
+
+export async function startHarmonicsVR({ xrsim = false } = {}) {
+  if (window.__POPBOARD_XRSIM__ && window.__POPBOARD_XRSIM__.moduleId === "harmonics") return window.__POPBOARD_XRSIM__;
+
+  const state = defaultHarmonicsState();
+  const calm = isReducedMotion() || new URLSearchParams(location.search).get("calm") === "1";
+  if (calm) state.playing = false;
+  state.audioMuted = true;
+  const audio = createHarmonicsAudio();
+
+  const canvas = document.createElement("canvas");
+  canvas.className = "hm-xrsim-canvas";
+  Object.assign(canvas.style, { position: "fixed", inset: "0", width: "100%", height: "100%", zIndex: "80", display: xrsim ? "block" : "none" });
+  document.body.appendChild(canvas);
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: true });
+  renderer.setPixelRatio(1);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.xr.enabled = true;
+  renderer.shadowMap.enabled = false;
+
+  const built = buildHarmonicsScene(THREE, renderer);
+  const { scene } = built;
+  const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 30);
+  camera.position.set(0, 1.22, xrsim ? 0.42 : 0);
+  const rig = new THREE.Group();
+  scene.add(rig);
+  rig.add(camera);
+
+  const consoleP = makePanel(scene, CON_W, CON_H, CON_WLD);
+  consoleP.mesh.position.set(0.66, 1.08, -0.76);
+  consoleP.mesh.rotation.y = -0.42;
+  const boardP = makePanel(scene, BOARD_W, BOARD_H, CON_WLD);
+  boardP.mesh.position.set(-0.66, 1.18, -0.76);
+  boardP.mesh.rotation.y = 0.42;
+
+  const comfort = createVRComfort({ rig, viewpoints: VIEWPOINTS });
+  let panelsVisible = true;
+  let dirty = true;
+  let vrInput = null;
+  let tVis = 0;
+  const raycaster = new THREE.Raycaster();
+
+  function resize() {
+    const w = canvas.clientWidth || window.innerWidth;
+    const h = canvas.clientHeight || window.innerHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / Math.max(1, h);
+    camera.updateProjectionMatrix();
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  function applyControl(id, px) {
+    if (!id) return;
+    if (id.startsWith("mode:")) state.mode = id.slice(5);
+    else if (id === "audio") {
+      audio.toggle(state.harmonics, state.timF);
+      state.audioMuted = audio.muted;
+    } else if (id === "play") state.playing = !state.playing;
+    else if (id === "pluck") state.phase = 0;
+    else if (id === "eqToggle") state.equationsOpen = !state.equationsOpen;
+    else if (id.startsWith("n:")) state.n = Number(id.slice(2));
+    else if (id === "travel") state.showTraveling = !state.showTraveling;
+    else if (id === "snap") state.driveF = Math.round(stringHarmonic(state.n, state.L, state.T, state.mu));
+    else if (id === "nodes") state.showNodes = !state.showNodes;
+    else if (id.startsWith("airn:")) {
+      const h = Number(id.slice(5));
+      state.airMode = state.airType === "openclosed" ? (h + 1) / 2 : h;
+    } else if (id === "airType") {
+      state.airType = state.airType === "openclosed" ? "openopen" : "openclosed";
+      state.airMode = 1;
+    } else if (id === "airView") {
+      state.airView = state.airView === "both" ? "disp" : state.airView === "disp" ? "press" : "both";
+    } else if (id.startsWith("preset:")) state.harmonics = applyPreset(id.slice(7));
+    else if (id.startsWith("A:")) {
+      const k = Number(id.slice(2));
+      const item = harmonicsConsoleLayout(state).items.find((i) => i.id === id);
+      state.harmonics[k - 1] = sliderValueAt(item, px);
+    } else if (id.startsWith("view:")) {
+      state.viewpoint = Number(id.slice(5));
+      comfort.setViewpoint(VIEWPOINTS[state.viewpoint].id);
+    }
+    dirty = true;
+  }
+
+  function telemetryLines() {
+    if (state.mode === "air") {
+      const fn = airFrequency(state.airType, state.airMode, state.airL, state.airTemp);
+      return ["f_n = " + fn.toFixed(1) + " Hz", "L = " + state.airL.toFixed(2) + " m", state.airType];
+    }
+    if (state.mode === "timbre") return ["f1 = " + state.timF + " Hz", "partials A1..A6", state.audioMuted ? "AUDIO MUTED" : "AUDIO ON"];
+    const v = stringSpeed(state.T, state.mu);
+    const f1 = stringFundamental(state.L, state.T, state.mu);
+    return ["v = " + v.toFixed(1) + " m/s", "f_n = " + (state.n * f1).toFixed(1) + " Hz", "lambda = " + stringWavelength(state.n, state.L).toFixed(2) + " m"];
+  }
+
+  function redraw() {
+    paintLayout(consoleP.canvas, harmonicsConsoleLayout(state));
+    paintLayout(boardP.canvas, harmonicsBoardLayout(state), {
+      lines: telemetryLines(),
+      equations: ["v = sqrt(T/mu)", "f_n = n v / 2L"],
+      disclaimer: DISCLAIMERS
+    });
+    consoleP.tex.needsUpdate = true;
+    boardP.tex.needsUpdate = true;
+    dirty = false;
+  }
+
+  function selectMesh(hit) {
+    const layout = hit.object === consoleP.mesh ? harmonicsConsoleLayout(state) : harmonicsBoardLayout(state);
+    const W = CON_W, H = CON_H;
+    const pix = panelPixel(hit.object, hit.point, W, H, CON_WLD);
+    const item = hitItem(layout, pix.px, pix.py);
+    if (item) applyControl(item.id, pix.px);
+  }
+
+  canvas.addEventListener("click", (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, camera);
+    const hits = raycaster.intersectObjects([consoleP.mesh, boardP.mesh], false);
+    if (hits[0]) selectMesh(hits[0]);
+  });
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "1") applyControl("view:0");
+    if (e.key === "2") applyControl("view:1");
+    if (e.key === "3") applyControl("view:2");
+    if (e.key === "q" || e.key === "Q") comfort.snapTurn(1);
+    if (e.key === "e" || e.key === "E") comfort.snapTurn(-1);
+  });
+
+  const session = createVRSession({
+    renderer,
+    onBuildRig: () => {
+      vrInput = new VRInput(THREE, renderer, rig, {
+        onSelectStart: (i, ray) => {
+          raycaster.set(ray.origin, ray.dir);
+          const hits = raycaster.intersectObjects([consoleP.mesh, boardP.mesh], false);
+          if (hits[0]) selectMesh(hits[0]);
+        },
+        onThumbstick: (i, axes) => { if (i === 1) comfort.processThumbstick(axes.x); },
+        onTogglePanel: () => { panelsVisible = !panelsVisible; }
+      });
+    },
+    onSessionEnd: () => { audio.mute(); state.audioMuted = true; canvas.style.display = xrsim ? "block" : "none"; }
+  });
+
+  let last = performance.now();
+  renderer.setAnimationLoop(() => {
+    const now = performance.now();
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    if (state.playing && !calm) tVis += dt;
+    state.audioMuted = audio.muted;
+    built.applyState(state, tVis);
+    consoleP.mesh.visible = panelsVisible;
+    boardP.mesh.visible = panelsVisible;
+    if (dirty) redraw();
+    if (vrInput) vrInput.update(dt);
+    renderer.render(scene, camera);
+  });
+
+  const handle = {
+    moduleId: "harmonics",
+    get drawCalls() { return renderer.info.render.calls; },
+    get triangles() { return renderer.info.render.triangles; },
+    get state() {
+      return {
+        mode: state.mode, n: state.n, L: state.L, T: state.T, mu: state.mu, driveF: state.driveF, Q: state.Q,
+        airType: state.airType, airMode: state.airMode, airL: state.airL, airTemp: state.airTemp, airView: state.airView,
+        harmonics: state.harmonics.slice(), audioMuted: state.audioMuted, playing: state.playing
+      };
+    },
+    get panels() { return { console: harmonicsConsoleLayout(state), board: harmonicsBoardLayout(state) }; },
+    viewpoints: VIEWPOINTS,
+    selectControl(id) { applyControl(id); return handle.state; },
+    setViewpoint(index) { applyControl("view:" + index); return state.viewpoint; },
+    visualHz: VISUAL_HZ,
+    enterVR: () => session.enterVR()
+  };
+  window.__POPBOARD_XRSIM__ = handle;
+  redraw();
+  return handle;
+}
+
+if (typeof window !== "undefined") {
+  const xrsim = new URLSearchParams(location.search).get("xrsim") === "1";
+  if (xrsim) startHarmonicsVR({ xrsim: true });
+}

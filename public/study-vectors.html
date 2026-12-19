@@ -71,7 +71,7 @@ footer{color:var(--text-dimmer);font-size:11px;text-align:center;padding:0 16px 
 <div class="bar"><div class="bar-left">
 <button id="studyBackBtn" class="study-back-btn" type="button" data-study-back aria-label="Back to Study library"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span class="back-label">Back</span></button>
 <button id="controlsJumpBtn" type="button">Controls</button></div>
-<div class="bar-left"><button id="resetBtn" type="button">Reset</button></div></div>
+<div class="bar-left"><button id="resetBtn" type="button">Reset</button><button id="enterVrBtn" type="button" hidden>Enter VR</button></div></div>
 <div class="title"><h1>Vectors &amp; Forces in 2D</h1><button type="button" class="intro-more" id="introMore" aria-controls="introText" aria-expanded="false">About this lab</button><p id="introText">Add vectors tip-to-tail or by components, find resultants and equilibrants, and split gravity on a ramp: two lessons in one lab, each with its own score.</p></div>
 <div style="padding:0 14px"><div id="statusBanner" role="status" aria-live="polite"><div class="status-type" id="statusType">—</div><div class="status-reason" id="statusReason">—</div></div></div>
 <main>
@@ -365,5 +365,27 @@ window.addEventListener("resize",render);
 </script>
 <script>
 document.addEventListener("click", function(e){ var b = e.target.closest && e.target.closest("[data-study-back]"); if (!b) return; e.preventDefault(); location.href = "study.html" + location.search; });
+</script>
+<script type="module">
+const btn = document.getElementById("enterVrBtn");
+const q = new URLSearchParams(location.search);
+const sim = q.get("xrsim") === "1";
+async function xrOk() {
+  if (sim) return true;
+  try { return !!(navigator.xr && await navigator.xr.isSessionSupported("immersive-vr")); }
+  catch { return false; }
+}
+if (btn && await xrOk()) {
+  btn.hidden = false;
+  btn.addEventListener("click", async () => {
+    const mod = await import("./vectors/vr/vec-vr.js");
+    const vr = await mod.startVectorsVR();
+    if (!sim) await vr.session.enterVR();
+  });
+}
+if (sim) {
+  const mod = await import("./vectors/vr/vec-vr.js");
+  await mod.startVectorsVR();
+}
 </script>
 </body></html>

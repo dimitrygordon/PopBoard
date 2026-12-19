@@ -78,6 +78,7 @@ footer{color:var(--text-dimmer);font-size:11px;text-align:center;padding:0 16px 
     <button id="controlsJumpBtn" type="button">Controls</button>
   </div>
   <button id="resetBtn" type="button">Reset</button>
+  <button id="enterVrBtn" type="button" hidden>Enter VR</button>
 </div>
 
 <div class="title">
@@ -380,5 +381,27 @@ document.addEventListener("click", function(e){
 });
 </script>
 <script type="module" src="astro-course/story-return.js"></script>
+<script type="module">
+const btn = document.getElementById("enterVrBtn");
+const q = new URLSearchParams(location.search);
+const sim = q.get("xrsim") === "1";
+async function xrOk() {
+  if (sim) return true;
+  try { return !!(navigator.xr && await navigator.xr.isSessionSupported("immersive-vr")); }
+  catch { return false; }
+}
+if (btn && await xrOk()) {
+  btn.hidden = false;
+  btn.addEventListener("click", async () => {
+    const mod = await import("./spectra/vr/sp-vr.js");
+    const vr = await mod.startSpectraVR();
+    if (!sim) await vr.session.enterVR();
+  });
+}
+if (sim) {
+  const mod = await import("./spectra/vr/sp-vr.js");
+  await mod.startSpectraVR();
+}
+</script>
 </body>
 </html>
