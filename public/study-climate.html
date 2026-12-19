@@ -50,6 +50,7 @@
     <span class="back-label">Back</span>
   </button>
   <p class="title">Planetary Climate</p>
+  <button id="vrBtn" type="button" hidden>Enter VR</button>
   <button id="themeBtn" class="theme-btn" type="button" aria-pressed="false" aria-label="Dark mode">
     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
     <span id="themeLabel">Dark</span>
@@ -80,5 +81,28 @@
 
 <script type="module" src="climate/climate-ui.js"></script>
 <script type="module" src="astro-course/story-return.js"></script>
+<script type="module">
+const vrBtn = document.getElementById("vrBtn");
+const xrSim = new URLSearchParams(location.search).get("xrsim") === "1";
+async function xrSupported() {
+  try {
+    return !!(navigator.xr && await navigator.xr.isSessionSupported("immersive-vr"));
+  } catch (e) {
+    return false;
+  }
+}
+const supported = await xrSupported();
+if (vrBtn && (supported || xrSim)) {
+  vrBtn.hidden = false;
+  vrBtn.addEventListener("click", async () => {
+    try {
+      const mod = await import("./climate/vr/cv-vr.js");
+      await mod.start({ sim: xrSim && !supported });
+    } catch (err) {
+      console.warn("Climate VR did not start:", err);
+    }
+  });
+}
+</script>
 </body>
 </html>
