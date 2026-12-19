@@ -13,15 +13,15 @@ export const SHELVES = Object.freeze([
   { id: "earth-historic", label: "Earth & Spaceflight", fullTitle: "Earth from Orbit and Historic Spaceflight", source: "images-api" },
 ]);
 
-// Student-facing wavelength band labels (cataloged here for Tesla science fact-check before production).
+// Student-facing wavelength band labels (Tesla science precision pass applied Dec 18, 2026).
 export const WAVELENGTH_LABELS = Object.freeze({
   "Infrared": "Infrared light (longer wavelengths than human eyes see; penetrates cosmic dust)",
   "Near-Infrared": "Near-infrared light (just beyond red visible light; highlights cool stars and distant galaxies)",
   "Mid-Infrared": "Mid-infrared light (longer infrared wavelengths; reveals warm dust and protostars)",
   "Optical": "Visible light (wavelengths human eyes can detect)",
-  "Ultraviolet": "Ultraviolet light (shorter wavelengths than violet visible light; highlights hot young stars)",
-  "X-Ray": "X-ray light (high-energy radiation from hot gas, supernova remnants, and active black holes)",
-  "Multi-Wavelength": "Composite combining data from multiple wavelength bands across observatories",
+  "Ultraviolet": "Ultraviolet light (shorter wavelengths than violet visible light; highlights hot young stars and the Sun's outer atmosphere)",
+  "X-Ray": "X-ray light (high-energy radiation from hot gas, supernova remnants, and superheated gas swirling into black holes)",
+  "Multi-Wavelength": "Composite combining data from multiple wavelength bands from one or more observatories",
 });
 
 export const TOPIC_CHIPS = Object.freeze([
@@ -220,7 +220,7 @@ export const FALLBACK_ITEMS = Object.freeze([
     credit: "NASA, ESA, CSA, STScI",
     mission: "James Webb Space Telescope",
     instrument: "NIRCam",
-    spectralBand: "Infrared",
+    spectralBand: "Near-Infrared",
     pageUrl: "https://science.nasa.gov/asset/webb/fs-tau-webb-image/",
     damPath: "science/missions/webb/science/2026/07/STScI-01KVX6065VS4VSDVG0S1NSVB6C.png",
     width: 4803,
@@ -480,7 +480,7 @@ export const FALLBACK_ITEMS = Object.freeze([
     id: "PIA26681",
     shelf: "solar-system",
     title: "Active Sun from Solar Dynamics Observatory",
-    description: "Extreme ultraviolet view of the Sun from NASA's Solar Dynamics Observatory, highlighting looping magnetic field lines and glowing coronal plasma.",
+    description: "Extreme ultraviolet view of the Sun from NASA's Solar Dynamics Observatory, highlighting glowing coronal plasma tracing looping magnetic fields.",
     dateCreated: "2025-05-14",
     center: "GSFC",
     credit: "NASA/SDO",
@@ -570,10 +570,11 @@ export const PRESET_COMPARE_PAIRS = Object.freeze([
   },
   {
     id: "carina-hubble-vs-webb",
-    label: "Carina: Hubble Optical vs Webb Infrared",
+    label: "Carina Nebula complex: Hubble optical (Mystic Mountain) vs Webb infrared (Cosmic Cliffs), two regions",
+    subtitle: "Two different regions inside the Carina Nebula complex: Mystic Mountain (Hubble, optical) and the Cosmic Cliffs in NGC 3324 (Webb, infrared).",
     imgA: "images-api:PIA15985",
     imgB: "images-api:carina_nebula",
-    defaultMode: "wipe",
+    defaultMode: "side",
   },
   {
     id: "kepler-xray-vs-multi",

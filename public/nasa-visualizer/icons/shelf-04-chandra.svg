@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Shelf: Chandra and Multi-Wavelength">
+  <title>Shelf: Chandra and Multi-Wavelength</title>
+  <circle cx="24" cy="24" r="3" fill="currentColor"/>
+  <circle cx="24" cy="24" r="8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <circle cx="24" cy="24" r="13.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-dasharray="4 3.2"/>
+  <circle cx="24" cy="24" r="19" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-dasharray="1.5 4"/>
+  <path d="M24 3v4M24 41v4M3 24h4M41 24h4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</svg>

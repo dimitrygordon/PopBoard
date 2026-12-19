@@ -1,63 +1,168 @@
-// Dark Obsidian Cosmic Gallery theme tokens, curved portrait frame params, and SVG icons.
-// Designed as a clean swap boundary so 2LEO's style guide tokens and custom icons plug straight in.
-// Colorblind-safe palette: luminance-separated obsidian/ivory base with cyan, blue, and amber accents.
-// State is NEVER signaled by red versus green alone; every state pairs color with shape, icon, or label.
+// Dark Obsidian Cosmic Gallery design tokens by 2LEO (visual-brief/tokens.json, v1.0.0).
+// Every color, frame, environment, HUD, motion, and type value lives here and is mirrored to CSS
+// custom properties by applyThemeTokens(), so design updates land in one module.
+// Colorblind-safe: luminance contrast plus blue, cyan, amber, ivory. State is NEVER shown by red
+// versus green; every state pairs color with shape, icon, label, or position.
+
+export const COLORS = Object.freeze({
+  obsidianVoid: "#03050A",
+  obsidianDeep: "#05080F",
+  obsidianHorizon: "#0A0F1A",
+  floor: "#04060B",
+  floorPool: "rgba(92,225,242,0.06)",
+  panel: "#0A0F18",
+  panelGlass: "rgba(10,15,24,0.90)",
+  panelSolid: "#0A0F18",
+  panelRaised: "#121A27",
+  line: "#1B2636",
+  panelBorder: "rgba(140,194,255,0.22)",
+  ivory: "#F4F1E8",
+  ivoryRim: "#EAFBFF",
+  mist: "#C6D0DC",
+  muted: "#8B98A9",
+  skyBlue: "#8CC2FF",
+  cyan: "#5CE1F2",
+  cyanBright: "#9FEFFF",
+  amber: "#FFC15A",
+  amberSoft: "#FFF4DE",
+  inkOnCyan: "#04181D",
+  inkOnAmber: "#3A2506",
+  backing: "#070A10",
+  starCool: "#DDE9FF",
+  starWarm: "#FFF1D6",
+});
+
+const hex = (h) => parseInt(h.slice(1), 16);
 
 export const THEME_TOKENS = Object.freeze({
-  "--nv-bg-obsidian": "#07090d",
-  "--nv-bg-gallery": "#0b0f17",
-  "--nv-surface": "rgba(15, 20, 30, 0.88)",
-  "--nv-surface-strong": "rgba(12, 16, 25, 0.96)",
-  "--nv-surface-hover": "rgba(26, 35, 52, 0.94)",
-  "--nv-border": "rgba(148, 179, 214, 0.24)",
-  "--nv-border-strong": "rgba(56, 189, 248, 0.58)",
-  "--nv-text-primary": "#f3f6fb",
-  "--nv-text-secondary": "#b7c4d8",
-  "--nv-text-muted": "#8a9bb5",
-  "--nv-accent-cyan": "#38bdf8",
-  "--nv-accent-cyan-soft": "rgba(56, 189, 248, 0.16)",
-  "--nv-accent-blue": "#60a5fa",
-  "--nv-accent-amber": "#f59e0b",
-  "--nv-accent-amber-soft": "rgba(245, 158, 11, 0.18)",
-  "--nv-accent-ivory": "#fef3c7",
-  "--nv-focus-ring": "#7dd3fc",
-  "--nv-shadow": "0 14px 40px rgba(0, 0, 0, 0.58)",
-  "--nv-radius-panel": "14px",
+  "--nv-bg-obsidian": COLORS.obsidianVoid,
+  "--nv-bg-deep": COLORS.obsidianDeep,
+  "--nv-bg-horizon": COLORS.obsidianHorizon,
+  "--nv-bg-gallery": COLORS.obsidianDeep,
+  "--nv-surface": COLORS.panelGlass,
+  "--nv-surface-strong": "rgba(10, 15, 24, 0.97)",
+  "--nv-surface-solid": COLORS.panelSolid,
+  "--nv-surface-raised": COLORS.panelRaised,
+  "--nv-surface-hover": COLORS.panelRaised,
+  "--nv-line": COLORS.line,
+  "--nv-border": COLORS.panelBorder,
+  "--nv-border-strong": "rgba(140, 194, 255, 0.55)",
+  "--nv-text-primary": COLORS.ivory,
+  "--nv-text-secondary": COLORS.mist,
+  "--nv-text-muted": COLORS.muted,
+  "--nv-accent-sky": COLORS.skyBlue,
+  "--nv-accent-cyan": COLORS.cyan,
+  "--nv-accent-cyan-bright": COLORS.cyanBright,
+  "--nv-accent-cyan-soft": "rgba(92, 225, 242, 0.16)",
+  "--nv-accent-blue": COLORS.skyBlue,
+  "--nv-accent-amber": COLORS.amber,
+  "--nv-accent-amber-soft": "rgba(255, 193, 90, 0.14)",
+  "--nv-accent-ivory": COLORS.ivoryRim,
+  "--nv-ink-on-cyan": COLORS.inkOnCyan,
+  "--nv-ink-on-amber": COLORS.inkOnAmber,
+  "--nv-focus-ring": COLORS.ivoryRim,
+  "--nv-shadow": "0 16px 44px rgba(0, 0, 0, 0.62)",
+  "--nv-radius-panel": "20px",
+  "--nv-radius-shelf": "26px",
   "--nv-radius-pill": "999px",
-  "--nv-font-sans": "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+  "--nv-radius-chip": "14px",
+  "--nv-radius-card": "12px",
+  "--nv-ease": "cubic-bezier(0.2, 0.8, 0.2, 1)",
+  "--nv-hover-ms": "120ms",
+  "--nv-press-ms": "80ms",
+  "--nv-panel-open-ms": "220ms",
+  "--nv-panel-close-ms": "180ms",
+  "--nv-drawer-ms": "260ms",
+  "--nv-font-sans": "Inter, 'Segoe UI', Roboto, system-ui, -apple-system, sans-serif",
   "--nv-font-mono": "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
 });
 
-export const FRAME_PARAMS = Object.freeze({
-  backdropHex: 0x07090d,
-  backdropCss: "#07090d",
-  rimColorHex: 0x7dd3fc,
-  rimEmissiveHex: 0x1e40af,
-  rimThicknessM: 0.032,
-  rimDepthM: 0.025,
-  backingColorHex: 0x0b0f17,
-  backingOpacityGallery: 0.92,
-  backingOpacityPassthrough: 0.98,
-  starCountDesktop: 900,
-  starCountFallback: 350,
-  starOpacity: 0.55,
-  floorPoolRadiusM: 4.8,
-  floorPoolOpacity: 0.18,
-  passthroughMinBottomM: 0.3,
+// VR canvas texture type scale (2LEO brief section 4.3). 56 px is the hard floor on a 2048 px canvas.
+export const VR_TYPE = Object.freeze({
+  display: { px: 88, weight: 700 },
+  heading: { px: 72, weight: 700 },
+  body: { px: 60, weight: 500 },
+  label: { px: 56, weight: 600 },
+  minimumPx: 56,
+  referenceWidthPx: 2048,
+  lineHeight: 1.25,
+  canvasScale: 2,
 });
 
-export const ICONS = Object.freeze({
-  shelf: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="6" rx="1.5"/><rect x="14" y="14" width="7" height="6" rx="1.5"/></svg>',
-  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
-  compare: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="7" height="14" rx="1.5"/><rect x="14" y="5" width="7" height="14" rx="1.5"/><path d="M12 3v18"/></svg>',
-  curve: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 15c3.5-4.5 14.5-4.5 18 0"/></svg>',
-  zoom: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/><path d="M11 8v6M8 11h6"/></svg>',
-  recenter: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg>',
-  passthrough: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6.5" width="19" height="11" rx="3"/><circle cx="8.5" cy="12" r="2"/><circle cx="15.5" cy="12" r="2"/></svg>',
-  info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 10v6"/><circle cx="12" cy="7.2" r="0.8" fill="currentColor"/></svg>',
-  lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
-  mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg>',
-  keyboard: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h1M10 10h1M14 10h1M18 10h0.5M7 14h10"/></svg>',
+/** Font size in canvas px for a VR text level, scaled to the canvas width, never below the 56 px floor ratio. */
+export function vrFontPx(level, canvasWidthPx = VR_TYPE.referenceWidthPx) {
+  const base = (VR_TYPE[level] || VR_TYPE.label).px;
+  const scaled = base * (canvasWidthPx / VR_TYPE.referenceWidthPx);
+  const floor = VR_TYPE.minimumPx * (canvasWidthPx / VR_TYPE.referenceWidthPx);
+  return Math.max(floor, scaled);
+}
+
+// Texture settings for any canvas-texture panel (2LEO crispness guidelines).
+export function applyPanelTextureSettings(THREE, tex, renderer) {
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  const maxAniso = renderer && renderer.capabilities ? renderer.capabilities.getMaxAnisotropy() : 8;
+  tex.anisotropy = Math.min(8, maxAniso || 8);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export const FRAME_PARAMS = Object.freeze({
+  backdropHex: hex(COLORS.obsidianVoid),
+  backdropCss: COLORS.obsidianVoid,
+  // Dark bevel backing: 0.10 m beyond the image, 0.03 m behind it
+  backingColorHex: hex(COLORS.backing),
+  backingBorderM: 0.10,
+  backingOffsetM: 0.03,
+  backingOpacityGallery: 1.0,
+  backingOpacityPassthrough: 0.85,
+  // Luminous rim: 0.028 m band, 0.004 m gap outside the image
+  rimColorHex: hex(COLORS.cyanBright),
+  rimWidthM: 0.028,
+  rimGapM: 0.004,
+  rimOpacity: 0.95,
+  rimOpacityPassthrough: 1.0,
+  // 4-stop ivory-to-cyan glow, 0.26 m, additive
+  glowWidthM: 0.26,
+  glowIntensity: 0.75,
+  glowHoverBoost: 1.15,
+  glowFalloffPower: 2.2,
+  glowEndFadeFraction: 0.1,
+  glowStops: Object.freeze([
+    { at: 0.0, color: COLORS.ivoryRim, alpha: 0.90 },
+    { at: 0.35, color: COLORS.cyanBright, alpha: 0.55 },
+    { at: 0.70, color: COLORS.cyan, alpha: 0.22 },
+    { at: 1.0, color: COLORS.cyan, alpha: 0.0 },
+  ]),
+  // Environment
+  domeRadiusM: 40,
+  domeStops: Object.freeze([
+    { at: 0.0, color: COLORS.obsidianHorizon },
+    { at: 0.55, color: COLORS.obsidianDeep },
+    { at: 1.0, color: COLORS.obsidianVoid },
+  ]),
+  starCount: 1400,
+  starCountFallback: 700,
+  starSizePx: 1.0,
+  starOpacity: 0.55,
+  starCoolHex: hex(COLORS.starCool),
+  starWarmHex: hex(COLORS.starWarm),
+  starWarmFraction: 0.15,
+  floorColorHex: hex(COLORS.floor),
+  floorPoolColorHex: hex(COLORS.cyan),
+  floorPoolRadiusM: 3.0,
+  floorPoolOpacity: 0.06,
+  vignetteStrength: 0.25,
+  vignetteStart: 0.65,
+  passthroughMinBottomM: 0.3,
+  crossfadeMs: 300,
+});
+
+export const MOTION = Object.freeze({
+  hoverMs: 120, pressMs: 80, panelOpenMs: 220, panelCloseMs: 180,
+  curveDampingMs: 90, imageCrossfadeMs: 300, drawerMs: 260,
 });
 
 export function applyThemeTokens(root = typeof document !== "undefined" ? document.documentElement : null, overrides = {}) {

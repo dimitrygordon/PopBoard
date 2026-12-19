@@ -2,7 +2,8 @@
 // Coordinates curved WebXR viewer, dual NASA sources, Compare Mode, Notice & Wonder drawer,
 // Passthrough (solo + Class Session), VR keyboard, voice search, and public/vr-mp/ multiplayer.
 
-import { applyThemeTokens, ICONS } from "./nasa-tokens.js";
+import { applyThemeTokens } from "./nasa-tokens.js";
+import { icon } from "./nasa-icons.js";
 import {
   SHELVES,
   WAVELENGTH_LABELS,
@@ -24,7 +25,18 @@ const params = new URLSearchParams(location.search);
 const XRSIM = params.get("xrsim") === "1";
 const PROXY_BASE = params.get("proxy") || window.POPBOARD_NASA_PROXY || "";
 
+const SHELF_PAGE = 5;
+const SHELF_ICONS = Object.freeze({
+  roman: "shelf-01-roman",
+  webb: "shelf-02-webb",
+  hubble: "shelf-03-hubble",
+  chandra: "shelf-04-chandra",
+  "solar-system": "shelf-05-solar-system-rovers",
+  "earth-historic": "shelf-06-earth-historic",
+});
+
 const state = {
+  shelfPage: 0,
   activeShelf: "roman",
   itemA: FALLBACK_ITEMS[0],
   itemB: FALLBACK_ITEMS.find((x) => x.key === "images-api:carina_nebula") || FALLBACK_ITEMS[1],
@@ -67,7 +79,9 @@ let toastTimer = null;
 function showToast(msg) {
   const el = $("nvToast");
   if (!el || !msg) return;
-  el.textContent = msg;
+  // Warnings pair amber with a triangle icon plus text (never color alone)
+  el.innerHTML = icon("warning") + "<span></span>";
+  el.lastChild.textContent = msg;
   el.classList.remove("nv-hidden");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.add("nv-hidden"), 3200);
@@ -80,16 +94,40 @@ function setStatus(msg) {
     el.classList.add("nv-hidden");
     el.textContent = "";
   } else {
-    el.textContent = msg;
+    el.innerHTML = icon("loading-detail") + "<span></span>";
+    el.lastChild.textContent = msg;
     el.classList.remove("nv-hidden");
   }
 }
 
+const CURVE_SNAPS = [0, 90, 180, 210];
+const DEG = String.fromCharCode(176);
+
+/** Curve / Wrap icon bends with the value: flat at 0 deg, deep arc at 210 deg. */
 function updateArcIcon(deg) {
-  const path = $("nvArcIconPath");
-  if (!path) return;
-  const bend = Math.round((clamp(deg, 0, 210) / 210) * 9);
-  path.setAttribute("d", `M2 ${11 + Math.round(bend * 0.25)} Q11 ${11 - bend} 20 ${11 + Math.round(bend * 0.25)}`);
+  const svg = document.querySelector("#nvCurveLabel .nv-ico");
+  if (!svg) return;
+  const t = clamp(deg, 0, 210) / 210;
+  svg.style.transform = "scaleY(" + (0.45 + 0.55 * t).toFixed(3) + ")";
+}
+
+function paintRange(el) {
+  if (!el) return;
+  const min = Number(el.min), max = Number(el.max), v = Number(el.value);
+  const pct = max > min ? ((v - min) / (max - min)) * 100 : 0;
+  el.style.setProperty("--nv-fill", pct.toFixed(2) + "%");
+}
+
+function updateCurveBubble(show) {
+  const bubble = $("nvCurveBubble");
+  const slider = $("nvCurveSlider");
+  if (!bubble || !slider) return;
+  bubble.classList.toggle("nv-hidden", !show);
+  slider.classList.toggle("is-dragging", !!show);
+  const pct = Number(slider.value) / 210;
+  const w = slider.clientWidth || 1;
+  bubble.style.left = (12 + pct * (w - 24)).toFixed(1) + "px";
+  bubble.textContent = Math.round(Number(slider.value)) + DEG;
 }
 
 function syncSlidersFromScene() {
@@ -99,8 +137,10 @@ function syncSlidersFromScene() {
   state.zoom = Math.round(scene.view.zoom * 10) / 10;
 
   $("nvCurveSlider").value = String(state.curveDeg);
-  $("nvCurveVal").textContent = `${state.curveDeg} deg`;
+  $("nvCurveVal").textContent = state.curveDeg + DEG;
   updateArcIcon(state.curveDeg);
+  for (const id of ["nvCurveSlider", "nvHeightSlider", "nvRadiusSlider", "nvZoomSlider", "nvWipeSlider", "nvOverlaySlider"]) paintRange($(id));
+  if (!$("nvCurveBubble").classList.contains("nv-hidden")) updateCurveBubble(true);
 
   $("nvHeightSlider").value = String(state.heightM);
   $("nvHeightVal").textContent = `${state.heightM.toFixed(1)} m`;
@@ -113,7 +153,8 @@ function syncSlidersFromScene() {
 
   const zp = $("nvZoomPill");
   if (state.zoom > 1.05) {
-    zp.textContent = `Zoom ${state.zoom.toFixed(1)}x`;
+    zp.innerHTML = icon("zoom-in") + "<span></span>";
+    zp.lastChild.textContent = state.zoom.toFixed(1) + "x";
     zp.classList.remove("nv-hidden");
   } else {
     zp.classList.add("nv-hidden");
@@ -132,7 +173,11 @@ function renderInfoDrawer() {
   const it = state.itemA;
   if (!it) return;
   $("nvInfoTitle").textContent = it.title || "NASA Space Image";
-  $("nvInfoMission").textContent = [it.mission, it.instrument].filter(Boolean).join(" / ") || it.center || "NASA";
+  $("nvInfoMission").textContent = it.mission || it.center || "NASA";
+  $("nvInfoInstrument").textContent = it.instrument || "Not specified";
+  const thumb = $("nvInfoThumb");
+  if (thumb.getAttribute("src") !== it.thumbUrl) thumb.src = it.thumbUrl;
+  thumb.alt = it.altText || it.title || "";
   $("nvInfoBand").textContent = it.spectralBand || "Not specified";
   $("nvInfoDate").textContent = it.dateCreated || "Unknown";
   $("nvInfoSize").textContent = it.width && it.height ? `${it.width} x ${it.height} px` : "High resolution";
@@ -162,14 +207,20 @@ function renderInfoDrawer() {
   link.href = it.pageUrl || "https://science.nasa.gov/";
   link.textContent = "Open on NASA";
 
-  // Notice & Wonder pill state
+  // Notice and Wonder pill state (locked: amber dashed outline + lock icon)
   const pill = $("nvNwPill");
+  pill.setAttribute("aria-expanded", String(state.infoOpen));
+  const chip = $("nvLockChip");
   if (state.infoLocked) {
     pill.classList.add("is-locked");
-    pill.innerHTML = `${ICONS.lock} <span>Notice & Wonder (Captions held by teacher)</span>`;
+    pill.innerHTML = icon("lock") + "<span>Locked by teacher</span>";
+    chip.classList.add("is-locked");
+    chip.innerHTML = icon("lock") + "<span>Locked by teacher</span>";
   } else {
     pill.classList.remove("is-locked");
-    pill.innerHTML = `${ICONS.info} <span>${state.infoOpen ? "Hide Image Info" : "Notice & Wonder: Open Info"}</span>`;
+    pill.innerHTML = icon("notice-wonder") + "<span>Notice and Wonder</span>";
+    chip.classList.remove("is-locked");
+    chip.innerHTML = icon("lock") + "<span>Teacher lock off</span>";
   }
 }
 
@@ -182,6 +233,7 @@ function setInfoOpen(open) {
   $("nvInfoDrawer").classList.toggle("nv-hidden", !state.infoOpen);
   $("nvBtnInfo").setAttribute("aria-pressed", String(state.infoOpen));
   renderInfoDrawer();
+  syncMobileStrip();
 }
 
 function openItem(item, slot = "A", { resetGeometry = true } = {}) {
@@ -228,14 +280,36 @@ function setCompareMode(mode) {
   $("nvWipeWrap").classList.toggle("nv-hidden", valid !== "wipe");
   $("nvOverlayWrap").classList.toggle("nv-hidden", valid !== "overlay");
   $("nvBtnCompare").setAttribute("aria-pressed", String(valid !== "off"));
-
   if (valid !== "off" && state.itemB) {
     scene.textures.loadForSlot("B", state.itemB, {
       onTexture: ({ texture, aspect }) => scene.setTextureB(texture, aspect),
       onStatus: setStatus,
     });
   }
+  const sw = $("nvCompareSwitch");
+  sw.setAttribute("aria-pressed", String(valid !== "off"));
+  sw.querySelector(".nv-switch-label").textContent = valid !== "off" ? "ON" : "OFF";
+  updateAbTags();
+  syncMobileStrip();
 }
+
+function updateAbTags() {
+  const tags = $("nvAbTags");
+  const show = state.compareMode === "side" && state.itemA && state.itemB;
+  tags.classList.toggle("nv-hidden", !show);
+  if (!show) return;
+  const who = (it) => it.shelf === "roman" ? "Roman" : it.shelf === "webb" ? "Webb" : it.shelf === "hubble" ? "Hubble" : (it.mission || "NASA");
+  $("nvTagA").textContent = "A: " + who(state.itemA) + ", " + state.itemA.title;
+  $("nvTagB").textContent = "B: " + who(state.itemB) + ", " + state.itemB.title;
+}
+
+function syncMobileStrip() {
+  for (const b of document.querySelectorAll("[data-proxy-click]")) {
+    const src = $(b.dataset.proxyClick);
+    if (src && src.hasAttribute("aria-pressed")) b.setAttribute("aria-pressed", src.getAttribute("aria-pressed"));
+  }
+}
+
 
 function createImageCard(item) {
   const card = document.createElement("div");
@@ -285,6 +359,12 @@ function createImageCard(item) {
 
   actions.append(btnA, btnB);
   card.append(img, title, meta, actions);
+  if (state.itemA && state.itemA.key === item.key) {
+    const onCanvas = document.createElement("span");
+    onCanvas.className = "nv-on-canvas";
+    onCanvas.textContent = "On canvas";
+    card.appendChild(onCanvas);
+  }
   card.addEventListener("click", () => {
     if (state.demoLocked) { showToast("Teacher is demoing"); return; }
     openItem(item, "A");
@@ -296,13 +376,22 @@ function renderActiveShelfCards() {
   const grid = $("nvShelfGrid");
   if (!grid) return;
   const items = state.shelfItems.get(state.activeShelf) || [];
+  const mobile = window.matchMedia && window.matchMedia("(max-width: 599px)").matches;
+  const pages = Math.max(1, Math.ceil(items.length / SHELF_PAGE));
+  state.shelfPage = Math.min(state.shelfPage || 0, pages - 1);
+  // All cards stay in the DOM; paging scrolls the strip so every shelf item stays reachable and countable.
+  const shown = items;
+  if (!mobile) grid.dataset.page = String(state.shelfPage);
   grid.innerHTML = "";
-  for (const it of items) {
+  for (const it of shown) {
     grid.appendChild(createImageCard(it));
   }
+  $("nvShelfPrev").disabled = state.shelfPage <= 0;
+  $("nvShelfNext").disabled = state.shelfPage >= pages - 1;
 }
 
 async function selectShelf(shelfId) {
+  if (state.activeShelf !== shelfId) state.shelfPage = 0;
   state.activeShelf = shelfId;
   for (const tab of document.querySelectorAll("[data-shelf-tab]")) {
     tab.setAttribute("aria-selected", String(tab.dataset.shelfTab === shelfId));
@@ -321,6 +410,7 @@ function setLeftDrawer(mode) {
   $("nvSearchDrawer").classList.toggle("nv-hidden", !state.searchOpen);
   $("nvBtnShelf").setAttribute("aria-pressed", String(state.shelfOpen));
   $("nvBtnSearch").setAttribute("aria-pressed", String(state.searchOpen));
+  syncMobileStrip();
 }
 
 async function runSearch(query) {
@@ -399,6 +489,8 @@ function applyPassthroughState(on) {
   const btn = $("nvBtnPassthrough");
   btn.setAttribute("aria-pressed", String(effective));
   btn.title = state.passthroughForced ? "Passthrough required by teacher" : "Toggle classroom passthrough";
+  $("nvBtnPassthroughTop").setAttribute("aria-pressed", String(effective));
+  syncMobileStrip();
 }
 
 async function enterXr() {
@@ -436,15 +528,29 @@ async function enterXr() {
 }
 
 function wireUi() {
-  // Inject icons into buttons
-  $("nvBtnShelf").innerHTML = `${ICONS.shelf}<span>Shelves</span>`;
-  $("nvBtnSearch").innerHTML = `${ICONS.search}<span>Search</span>`;
-  $("nvBtnCompare").innerHTML = `${ICONS.compare}<span>Compare</span>`;
-  $("nvBtnPassthrough").innerHTML = `${ICONS.passthrough}<span>See My Room</span>`;
-  $("nvBtnRecenter").innerHTML = `${ICONS.recenter}<span>Reset</span>`;
-  $("nvBtnInfo").innerHTML = `${ICONS.info}<span>Info</span>`;
-  $("nvBtnKbd").innerHTML = ICONS.keyboard;
-  $("nvBtnVoice").innerHTML = ICONS.mic;
+  // Inject 2LEO icons (currentColor) into controls
+  const railIcons = { nvBtnShelf: "shelf", nvBtnSearch: "search", nvBtnCompare: "compare", nvBtnPassthrough: "passthrough", nvBtnRecenter: "recenter", nvBtnInfo: "info" };
+  for (const [id, ic] of Object.entries(railIcons)) $(id).insertAdjacentHTML("afterbegin", icon(ic));
+  for (const b of document.querySelectorAll("[data-proxy-click]")) {
+    b.insertAdjacentHTML("afterbegin", icon(railIcons[b.dataset.proxyClick]));
+    b.addEventListener("click", () => $(b.dataset.proxyClick).click());
+  }
+  $("nvBtnPassthroughTop").insertAdjacentHTML("afterbegin", icon("passthrough"));
+  $("nvBtnPassthroughTop").addEventListener("click", () => $("nvBtnPassthrough").click());
+  $("nvBtnCloseSearch").innerHTML = icon("close");
+  $("nvBtnCloseInfo").innerHTML = icon("close");
+  $("nvBtnKbd").textContent = "ABC";
+  $("nvBtnVoice").innerHTML = icon("voice");
+  $("nvShelfSearchBtn").insertAdjacentHTML("afterbegin", icon("search"));
+  $("nvShelfPrev").innerHTML = icon("chevron-left");
+  $("nvShelfNext").innerHTML = icon("chevron-right");
+  $("nvCurveLabel").insertAdjacentHTML("afterbegin", icon("curve-wrap"));
+  $("nvCompareSwitch").insertAdjacentHTML("afterbegin", icon("compare"));
+  $("nvLinkZoom").insertAdjacentHTML("afterbegin", icon("link-zoom"));
+  $("nvInfoHeading").insertAdjacentHTML("afterbegin", icon("notice-wonder"));
+  const modeIcons = { side: "compare-side-by-side", wipe: "compare-wipe", overlay: "compare-overlay", off: "compare" };
+  for (const b of document.querySelectorAll("[data-compare-mode]")) b.insertAdjacentHTML("afterbegin", icon(modeIcons[b.dataset.compareMode]));
+  renderInfoDrawer();
 
   // Build shelf tabs
   const tabsEl = $("nvShelfTabs");
@@ -455,7 +561,9 @@ function wireUi() {
     b.dataset.shelfTab = sh.id;
     b.setAttribute("role", "tab");
     b.setAttribute("aria-selected", String(sh.id === state.activeShelf));
-    b.textContent = sh.label;
+    b.title = sh.fullTitle || sh.label;
+    b.innerHTML = icon(SHELF_ICONS[sh.id] || "shelf") + "<span></span>";
+    b.lastChild.textContent = sh.fullTitle || sh.label;
     b.addEventListener("click", () => selectShelf(sh.id));
     tabsEl.appendChild(b);
   }
@@ -498,6 +606,7 @@ function wireUi() {
     if (a) openItem(a, "A", { resetGeometry: true });
     if (b) openItem(b, "B", { resetGeometry: false });
     setCompareMode(pr.defaultMode || "side");
+    $("nvPresetNote").textContent = pr.subtitle || "";
   });
 
   buildVrKeyboard();
@@ -535,9 +644,38 @@ function wireUi() {
     state.overlay = Number(e.target.value);
     scene.updateView({ overlay: state.overlay });
   });
-  $("nvLinkZoom").addEventListener("change", (e) => {
-    state.linkZoom = !!e.target.checked;
+  $("nvLinkZoom").addEventListener("click", () => {
+    state.linkZoom = !state.linkZoom;
+    $("nvLinkZoom").setAttribute("aria-pressed", String(state.linkZoom));
+    $("nvLinkZoom").querySelector(".nv-switch-label").textContent = state.linkZoom ? "ON" : "OFF";
     scene.updateView({ linkZoom: state.linkZoom });
+  });
+  $("nvCompareSwitch").addEventListener("click", () => {
+    if (state.demoLocked) { showToast("Teacher is demoing"); return; }
+    if (state.compareMode === "off") {
+      $("nvBtnCompare").classList.add("is-open");
+      setCompareMode("side");
+    } else {
+      $("nvBtnCompare").classList.remove("is-open");
+      setCompareMode("off");
+    }
+  });
+  $("nvShelfSearchBtn").addEventListener("click", () => setLeftDrawer("search"));
+  $("nvShelfPrev").addEventListener("click", () => { const g = $("nvShelfGrid"); g.scrollBy({ left: -g.clientWidth, behavior: "smooth" }); state.shelfPage = Math.max(0, (state.shelfPage || 0) - 1); renderActiveShelfCards(); });
+  $("nvShelfNext").addEventListener("click", () => { const g = $("nvShelfGrid"); g.scrollBy({ left: g.clientWidth, behavior: "smooth" }); state.shelfPage = (state.shelfPage || 0) + 1; renderActiveShelfCards(); });
+
+  // Curve slider: snap to 0, 90, 180, 210 within 3 degrees; drag shows halo + degree bubble
+  const curve = $("nvCurveSlider");
+  curve.addEventListener("pointerdown", () => updateCurveBubble(true));
+  window.addEventListener("pointerup", () => updateCurveBubble(false));
+  curve.addEventListener("blur", () => updateCurveBubble(false));
+  curve.addEventListener("change", () => {
+    const v = Number(curve.value);
+    const snap = CURVE_SNAPS.find((k) => Math.abs(k - v) <= 3);
+    if (snap !== undefined && snap !== v && !state.demoLocked) {
+      scene.updateView({ curveDeg: snap });
+      syncSlidersFromScene();
+    }
   });
 
   // Geometry & inspection sliders

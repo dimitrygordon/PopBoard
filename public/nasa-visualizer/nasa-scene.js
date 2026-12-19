@@ -49,9 +49,9 @@ const COMPARE_FRAG = /* glsl */ `
     if (uMode == 1) {
       float edge = abs(vUv.x - uWipe);
       vec3 base = vUv.x < uWipe ? colA.rgb : colB.rgb;
-      // Crisp cyan divider line (colorblind-safe)
-      float line = 1.0 - smoothstep(0.0018, 0.0042, edge);
-      vec3 finalCol = mix(base, vec3(0.22, 0.74, 0.97), line);
+      // Ivory rim divider line (2LEO brief 5.4, colorblind-safe)
+      float line = 1.0 - smoothstep(0.0016, 0.0038, edge);
+      vec3 finalCol = mix(base, vec3(0.918, 0.984, 1.0), line);
       gl_FragColor = vec4(finalCol, 1.0);
       return;
     }
@@ -59,6 +59,59 @@ const COMPARE_FRAG = /* glsl */ `
     gl_FragColor = vec4(blended, 1.0);
   }
 `;
+
+// 4-stop ivory-to-cyan additive glow around the rim (2LEO brief 3.3). One shader, no bloom pass.
+function makeGlowMaterial(THREE) {
+  const stops = FRAME_PARAMS.glowStops;
+  const cols = stops.map((st) => new THREE.Color(st.color));
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    toneMapped: false,
+    uniforms: {
+      uHalf: { value: new THREE.Vector2(1, 1) },
+      uGlowWidth: { value: FRAME_PARAMS.glowWidthM },
+      uIntensity: { value: FRAME_PARAMS.glowIntensity },
+      uPower: { value: FRAME_PARAMS.glowFalloffPower },
+      uC0: { value: cols[0] }, uC1: { value: cols[1] }, uC2: { value: cols[2] }, uC3: { value: cols[3] },
+      uA0: { value: stops[0].alpha }, uA1: { value: stops[1].alpha }, uA2: { value: stops[2].alpha }, uA3: { value: stops[3].alpha },
+    },
+    vertexShader: /* glsl */ `
+      attribute vec2 aMeter;
+      varying vec2 vM;
+      void main() {
+        vM = aMeter;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec2 uHalf;
+      uniform float uGlowWidth;
+      uniform float uIntensity;
+      uniform float uPower;
+      uniform vec3 uC0; uniform vec3 uC1; uniform vec3 uC2; uniform vec3 uC3;
+      uniform float uA0; uniform float uA1; uniform float uA2; uniform float uA3;
+      varying vec2 vM;
+      void main() {
+        // Distance outside the rim rectangle (the glow mesh extends uGlowWidth past it)
+        vec2 q = abs(vM) - (uHalf - vec2(uGlowWidth));
+        float outside = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+        if (outside <= 0.0) discard;
+        float t = clamp(outside / uGlowWidth, 0.0, 1.0);
+        vec3 col; float a;
+        if (t < 0.35) { float f = t / 0.35; col = mix(uC0, uC1, f); a = mix(uA0, uA1, f); }
+        else if (t < 0.70) { float f = (t - 0.35) / 0.35; col = mix(uC1, uC2, f); a = mix(uA1, uA2, f); }
+        else { float f = (t - 0.70) / 0.30; col = mix(uC2, uC3, f); a = mix(uA2, uA3, f); }
+        a *= pow(1.0 - t, max(0.0, uPower - 1.0) * 0.5);
+        // Outer 10 percent fades to zero so the halo ends softly
+        a *= 1.0 - smoothstep(0.9, 1.0, t);
+        gl_FragColor = vec4(col, a * uIntensity);
+      }
+    `,
+  });
+}
 
 function makeStarfield(count) {
   const positions = new Float32Array(count * 3);
@@ -68,34 +121,75 @@ function makeStarfield(count) {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
   };
+  const cool = new THREE.Color(FRAME_PARAMS.starCoolHex);
+  const warm = new THREE.Color(FRAME_PARAMS.starWarmHex);
+  const R = FRAME_PARAMS.domeRadiusM - 1.5;
   for (let i = 0; i < count; i++) {
     const u = rng() * 2 - 1;
     const phi = rng() * Math.PI * 2;
-    const r = 18 + rng() * 24;
-    const s = Math.sqrt(Math.max(0, 1 - u * u));
-    positions[i * 3] = r * s * Math.cos(phi);
-    positions[i * 3 + 1] = r * u + EYE_HEIGHT_M;
-    positions[i * 3 + 2] = r * s * Math.sin(phi);
-    const tint = rng();
-    // Subtle cool ivory / blue-white stars (low brightness so NASA imagery stays hero)
-    const lum = 0.35 + rng() * 0.45;
-    colors[i * 3] = tint > 0.8 ? lum : lum * 0.86;
-    colors[i * 3 + 1] = lum * 0.92;
-    colors[i * 3 + 2] = tint > 0.8 ? lum * 0.82 : lum;
+    const q = Math.sqrt(Math.max(0, 1 - u * u));
+    positions[i * 3] = R * q * Math.cos(phi);
+    positions[i * 3 + 1] = R * u + EYE_HEIGHT_M;
+    positions[i * 3 + 2] = R * q * Math.sin(phi);
+    const c = rng() < FRAME_PARAMS.starWarmFraction ? warm : cool;
+    const lum = 0.55 + rng() * 0.45;
+    colors[i * 3] = c.r * lum;
+    colors[i * 3 + 1] = c.g * lum;
+    colors[i * 3 + 2] = c.b * lum;
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
   geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
   const mat = new THREE.PointsMaterial({
-    size: 0.08,
+    size: FRAME_PARAMS.starSizePx,
+    sizeAttenuation: false,
     vertexColors: true,
     transparent: true,
     opacity: FRAME_PARAMS.starOpacity,
     depthWrite: false,
+    toneMapped: false,
   });
   const pts = new THREE.Points(geo, mat);
   pts.name = "nv-starfield";
   return pts;
+}
+
+// Vertical gradient dome: horizon #0A0F1A, mid #05080F, zenith #03050A (2LEO brief 2.1)
+function makeDome() {
+  const geo = new THREE.SphereGeometry(FRAME_PARAMS.domeRadiusM, 48, 32);
+  const pos = geo.getAttribute("position");
+  const colors = new Float32Array(pos.count * 3);
+  const stops = FRAME_PARAMS.domeStops.map((st) => ({ at: st.at, c: new THREE.Color(st.color) }));
+  const tmp = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const t = Math.min(1, Math.max(0, (pos.getY(i) / FRAME_PARAMS.domeRadiusM + 1) / 2));
+    let a = stops[0];
+    let b = stops[stops.length - 1];
+    for (let k = 0; k < stops.length - 1; k++) {
+      if (t >= stops[k].at && t <= stops[k + 1].at) { a = stops[k]; b = stops[k + 1]; break; }
+    }
+    const f = b.at > a.at ? (t - a.at) / (b.at - a.at) : 0;
+    tmp.copy(a.c).lerp(b.c, f);
+    colors[i * 3] = tmp.r;
+    colors[i * 3 + 1] = tmp.g;
+    colors[i * 3 + 2] = tmp.b;
+  }
+  geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, toneMapped: false, depthWrite: false });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.y = EYE_HEIGHT_M;
+  mesh.name = "nv-dome";
+  return mesh;
+}
+
+function makeFloor() {
+  const geo = new THREE.CircleGeometry(FRAME_PARAMS.domeRadiusM - 2, 64);
+  geo.rotateX(-Math.PI / 2);
+  const mat = new THREE.MeshBasicMaterial({ color: FRAME_PARAMS.floorColorHex, toneMapped: false });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.y = 0;
+  mesh.name = "nv-floor";
+  return mesh;
 }
 
 function makeFloorPool() {
@@ -103,10 +197,10 @@ function makeFloorPool() {
   canvas.width = 256;
   canvas.height = 256;
   const ctx = canvas.getContext("2d");
-  const g = ctx.createRadialGradient(128, 128, 8, 128, 128, 126);
-  g.addColorStop(0, "rgba(56, 189, 248, 0.28)");
-  g.addColorStop(0.5, "rgba(30, 64, 175, 0.10)");
-  g.addColorStop(1, "rgba(7, 9, 13, 0.0)");
+  const g = ctx.createRadialGradient(128, 128, 6, 128, 128, 126);
+  g.addColorStop(0, "rgba(92, 225, 242, 1.0)");
+  g.addColorStop(0.55, "rgba(92, 225, 242, 0.35)");
+  g.addColorStop(1, "rgba(92, 225, 242, 0.0)");
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 256, 256);
 
@@ -121,7 +215,7 @@ function makeFloorPool() {
     depthWrite: false,
   });
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.position.set(0, 0.01, -3.5);
+  mesh.position.set(0, 0.006, -4.0);
   mesh.name = "nv-floor-pool";
   return mesh;
 }
@@ -151,9 +245,11 @@ export class NasaGalleryScene {
     // Environment group (hidden during passthrough)
     this.envGroup = new THREE.Group();
     this.envGroup.name = "nv-environment";
-    this.starfield = makeStarfield(FRAME_PARAMS.starCountDesktop);
+    this.dome = makeDome();
+    this.floor = makeFloor();
+    this.starfield = makeStarfield(FRAME_PARAMS.starCount);
     this.floorPool = makeFloorPool();
-    this.envGroup.add(this.starfield, this.floorPool);
+    this.envGroup.add(this.dome, this.floor, this.starfield, this.floorPool);
     this.scene.add(this.envGroup);
 
     // Gallery stage root (recentered on student heading)
@@ -203,7 +299,8 @@ export class NasaGalleryScene {
       },
     });
 
-    this.rimMat = new THREE.MeshBasicMaterial({ color: FRAME_PARAMS.rimColorHex, transparent: true, opacity: 0.72 });
+    this.rimMat = new THREE.MeshBasicMaterial({ color: FRAME_PARAMS.rimColorHex, transparent: true, opacity: FRAME_PARAMS.rimOpacity, toneMapped: false });
+    this.glowMat = makeGlowMaterial(THREE);
     this.backingMat = new THREE.MeshBasicMaterial({
       color: FRAME_PARAMS.backingColorHex,
       transparent: true,
@@ -214,12 +311,20 @@ export class NasaGalleryScene {
     this.meshA = new THREE.Mesh(new THREE.BufferGeometry(), this.matA);
     this.rimA = new THREE.Mesh(new THREE.BufferGeometry(), this.rimMat);
     this.backA = new THREE.Mesh(new THREE.BufferGeometry(), this.backingMat);
-    this.panelAGroup.add(this.backA, this.rimA, this.meshA);
+    this.glowA = new THREE.Mesh(new THREE.BufferGeometry(), this.glowMat);
+    this.glowA.renderOrder = -3;
+    this.backA.renderOrder = -2;
+    this.rimA.renderOrder = -1;
+    this.panelAGroup.add(this.glowA, this.backA, this.rimA, this.meshA);
 
     this.meshB = new THREE.Mesh(new THREE.BufferGeometry(), this.matB);
     this.rimB = new THREE.Mesh(new THREE.BufferGeometry(), this.rimMat);
     this.backB = new THREE.Mesh(new THREE.BufferGeometry(), this.backingMat);
-    this.panelBGroup.add(this.backB, this.rimB, this.meshB);
+    this.glowB = new THREE.Mesh(new THREE.BufferGeometry(), this.glowMat);
+    this.glowB.renderOrder = -3;
+    this.backB.renderOrder = -2;
+    this.rimB.renderOrder = -1;
+    this.panelBGroup.add(this.glowB, this.backB, this.rimB, this.meshB);
 
     // Texture manager
     this.textures = new NasaTextureManager(THREE, this.renderer, { proxyBase });
@@ -280,11 +385,15 @@ export class NasaGalleryScene {
       this.scene.background = null;
       this.envGroup.visible = false;
       this.backingMat.opacity = FRAME_PARAMS.backingOpacityPassthrough;
+      this.rimMat.opacity = FRAME_PARAMS.rimOpacityPassthrough;
+      document.body.classList.add("nv-passthrough");
     } else {
       this.renderer.setClearColor(FRAME_PARAMS.backdropHex, 1);
       this.scene.background = new THREE.Color(FRAME_PARAMS.backdropHex);
       this.envGroup.visible = true;
       this.backingMat.opacity = FRAME_PARAMS.backingOpacityGallery;
+      this.rimMat.opacity = FRAME_PARAMS.rimOpacity;
+      document.body.classList.remove("nv-passthrough");
     }
   }
 
@@ -310,10 +419,9 @@ export class NasaGalleryScene {
     } else {
       this.matA.uniforms.uHasB.value = 0.0;
     }
-    if (Number.isFinite(aspect) && aspect > 0.05) {
-      this.view.aspectB = aspect;
-      this.rebuildGeometry();
-    }
+    if (Number.isFinite(aspect) && aspect > 0.05) this.view.aspectB = aspect;
+    // B can finish loading after compare mode was set; re-evaluate panel B visibility and layout.
+    this.updateView({});
   }
 
   updateView(patch) {
@@ -358,6 +466,21 @@ export class NasaGalleryScene {
     this.updateView({});
   }
 
+  /** Backing 0.10 m, rim 0.028 m (0.004 m gap), glow 0.26 m beyond the rim, all following the arc. */
+  buildFrame(layout, rim, back, glow) {
+    const replaceGeo = (mesh, geo) => {
+      if (mesh.geometry) mesh.geometry.dispose();
+      mesh.geometry = geo;
+    };
+    const F = FRAME_PARAMS;
+    const rimOuter = F.rimGapM + F.rimWidthM;
+    replaceGeo(rim, buildCurvedCanvasGeometry(THREE, layout, { expandM: rimOuter, zOffsetM: -0.008 }));
+    replaceGeo(back, buildCurvedCanvasGeometry(THREE, layout, { expandM: F.backingBorderM, zOffsetM: -F.backingOffsetM }));
+    const glowGeo = buildCurvedCanvasGeometry(THREE, layout, { expandM: rimOuter + F.glowWidthM, zOffsetM: -0.02, meters: true });
+    replaceGeo(glow, glowGeo);
+    this.glowMat.uniforms.uHalf.value.set(glowGeo.userData.arcWidthM / 2, glowGeo.userData.heightM / 2);
+  }
+
   rebuildGeometry() {
     const layoutA = computePanelLayout({
       aspect: this.view.aspectA,
@@ -374,8 +497,7 @@ export class NasaGalleryScene {
     };
 
     replaceGeo(this.meshA, buildCurvedCanvasGeometry(THREE, layoutA));
-    replaceGeo(this.rimA, buildCurvedCanvasGeometry(THREE, layoutA, { expandM: FRAME_PARAMS.rimThicknessM, zOffsetM: -0.012 }));
-    replaceGeo(this.backA, buildCurvedCanvasGeometry(THREE, layoutA, { expandM: FRAME_PARAMS.rimThicknessM * 1.4, zOffsetM: -0.025 }));
+    this.buildFrame(layoutA, this.rimA, this.backA, this.glowA);
 
     if (this.panelBGroup.visible) {
       const layoutB = computePanelLayout({
@@ -386,17 +508,58 @@ export class NasaGalleryScene {
         passthrough: this.view.passthrough,
       });
       replaceGeo(this.meshB, buildCurvedCanvasGeometry(THREE, layoutB));
-      replaceGeo(this.rimB, buildCurvedCanvasGeometry(THREE, layoutB, { expandM: FRAME_PARAMS.rimThicknessM, zOffsetM: -0.012 }));
-      replaceGeo(this.backB, buildCurvedCanvasGeometry(THREE, layoutB, { expandM: FRAME_PARAMS.rimThicknessM * 1.4, zOffsetM: -0.025 }));
+      this.buildFrame(layoutB, this.rimB, this.backB, this.glowB);
 
       const offsets = computeSideBySideOffsets(layoutA, layoutB);
       this.panelAGroup.position.set(offsets.left.x, 0, offsets.left.z);
       this.panelAGroup.rotation.y = offsets.left.yaw;
       this.panelBGroup.position.set(offsets.right.x, 0, offsets.right.z);
       this.panelBGroup.rotation.y = offsets.right.yaw;
+      this.panelAGroup.scale.setScalar(1);
+      this.panelBGroup.scale.setScalar(1);
+      this.dollySideBySideDesktop();
     } else {
       this.panelAGroup.position.set(0, 0, 0);
       this.panelAGroup.rotation.y = 0;
+      this.panelAGroup.scale.setScalar(1);
+      this.panelBGroup.scale.setScalar(1);
+      this.stageRoot.position.z = 0;
+    }
+  }
+
+  /** Desktop preview only: dolly the stage back so both side-by-side portraits fit the window. VR keeps real scale. */
+  dollySideBySideDesktop() {
+    this.stageRoot.position.z = 0;
+    if (this.renderer.xr.isPresenting) return;
+    this.stageRoot.updateMatrixWorld(true);
+    const cam = this.camera;
+    cam.updateMatrixWorld(true);
+    const inv = cam.matrixWorldInverse;
+    let maxRatio = 0;
+    this._fitDepth = 0;
+    const v = new THREE.Vector3();
+    for (const m of [this.glowA, this.glowB, this.meshA, this.meshB]) {
+      const pos = m.geometry.attributes.position;
+      if (!pos) continue;
+      m.updateWorldMatrix(true, false);
+      for (let i = 0; i < pos.count; i += 4) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+        const depth = -v.clone().applyMatrix4(inv).z;
+        if (depth <= 0.01) continue;
+        this._fitDepth = Math.max(this._fitDepth || 0, depth);
+        const p = v.clone().project(cam);
+        // Keep inside NDC 0.80 horizontally and between -0.42 and 0.74 vertically (clear of rail, tags, dock).
+        this._dbgX = Math.max(this._dbgX || 0, Math.abs(p.x) / 0.80);
+        maxRatio = Math.max(maxRatio, Math.abs(p.x) / 0.80);
+        const vy = p.y > 0.16 ? (p.y - 0.16) / 0.58 : (0.16 - p.y) / 0.58;
+        this._dbgY = Math.max(this._dbgY || 0, vy);
+        maxRatio = Math.max(maxRatio, vy);
+      }
+    }
+    if (maxRatio > 1) {
+      // Apparent size scales with 1 / depth; push the stage back until the widest corner fits.
+      const refDepth = this._fitDepth || Math.max(1, this.view.radiusM || 4);
+      this.stageRoot.position.z = -refDepth * (maxRatio - 1);
     }
   }
 
@@ -465,7 +628,7 @@ export class NasaGalleryScene {
         if (this._fallbackLevel === 1) {
           this.textures.setAnisotropyCap(2);
         } else if (this._fallbackLevel === 2) {
-          this.starfield.geometry.setDrawRange(0, FRAME_PARAMS.starCountFallback);
+          this.starfield.geometry.setDrawRange(0, FRAME_PARAMS.starCountFallback); // halve star count (brief 2.2)
         }
       }
     } else if (dt <= 16) {

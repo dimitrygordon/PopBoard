@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Laser reticle: active or drag">
+  <title>Laser reticle: active or drag</title>
+  <circle cx="24" cy="24" r="10" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="3"/>
+  <circle cx="24" cy="24" r="3.4" fill="currentColor"/>
+  <path d="M24 3v9M24 36v9M3 24h9M36 24h9" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <path d="M11 11l4 4M37 11l-4 4M11 37l4-4M37 37l-4-4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</svg>

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Loading detail">
+  <title>Loading detail</title>
+  <circle cx="24" cy="24" r="17" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-dasharray="6 5"/>
+  <circle cx="24" cy="24" r="4" fill="currentColor"/>
+</svg>

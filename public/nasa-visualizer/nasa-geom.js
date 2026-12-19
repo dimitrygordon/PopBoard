@@ -109,7 +109,7 @@ export function computePanelLayout({
     bottomY = centerY - h / 2;
   }
 
-  const segsX = effectiveDeg > 130 ? 96 : 64;
+  const segsX = effectiveDeg > 110 ? 128 : 64; // 2LEO brief 3.1: >= 64 segments, 128 for wide arcs
   return {
     aspect: safeAspect,
     heightM: h,
@@ -159,7 +159,7 @@ export function sampleCurvedSurface(layout, u, v) {
  * expandM expands width & height symmetrically while keeping curvature aligned.
  * zOffsetM pushes slightly behind the image (negative = away from student) to prevent z-fighting.
  */
-export function buildCurvedCanvasGeometry(THREE, layout, { expandM = 0, zOffsetM = 0 } = {}) {
+export function buildCurvedCanvasGeometry(THREE, layout, { expandM = 0, zOffsetM = 0, meters = false } = {}) {
   const segsX = Math.max(64, layout.segsX || 64);
   const segsY = Math.max(4, layout.segsY || 16);
   const adj = expandM === 0 && zOffsetM === 0
@@ -179,6 +179,7 @@ export function buildCurvedCanvasGeometry(THREE, layout, { expandM = 0, zOffsetM
   const positions = new Float32Array(verts * 3);
   const normals = new Float32Array(verts * 3);
   const uvs = new Float32Array(verts * 2);
+  const meterXY = meters ? new Float32Array(verts * 2) : null;
 
   let p = 0;
   let uIdx = 0;
@@ -199,6 +200,10 @@ export function buildCurvedCanvasGeometry(THREE, layout, { expandM = 0, zOffsetM
       uvs[uIdx] = tu;
       uvs[uIdx + 1] = tv;
       uIdx += 2;
+      if (meterXY) {
+        meterXY[uIdx - 2] = u * adj.arcWidthM;
+        meterXY[uIdx - 1] = v * adj.heightM;
+      }
     }
   }
 
@@ -218,6 +223,8 @@ export function buildCurvedCanvasGeometry(THREE, layout, { expandM = 0, zOffsetM
   geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
   geo.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
   geo.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+  if (meterXY) geo.setAttribute("aMeter", new THREE.BufferAttribute(meterXY, 2));
+  geo.userData = { arcWidthM: adj.arcWidthM, heightM: adj.heightM };
   geo.setIndex(indices);
   geo.computeBoundingSphere();
   return geo;

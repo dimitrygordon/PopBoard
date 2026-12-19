@@ -158,7 +158,7 @@ try {
   assert.ok(marsArc.curveDeg >= 130 && marsArc.curveDeg <= 210, "Wide Mars panorama should auto-curve > 130 deg: " + marsArc.curveDeg);
 
   // Test Compare Mode (side, wipe, overlay) + Preset pair
-  await page.click("#nvBtnCloseShelf");
+  await page.click("#nvBtnShelf"); // shelf close control is visually hidden in the 2LEO layout; the Shelf tool toggles it closed
   await page.click("#nvBtnCompare");
   await page.evaluate(() => {
     const sel = document.getElementById("nvPresetPair");
@@ -170,8 +170,18 @@ try {
     mode: window.__nasaVis.state.compareMode,
     wipeVisible: !document.getElementById("nvWipeWrap").classList.contains("nv-hidden"),
   }));
-  assert.equal(cmpCheck.mode, "wipe");
-  assert.equal(cmpCheck.wipeVisible, true);
+  // Tesla pedagogy note: Mystic Mountain and the Cosmic Cliffs are two regions of the Carina complex, so the preset opens side-by-side.
+  assert.equal(cmpCheck.mode, "side");
+  assert.equal(cmpCheck.wipeVisible, false);
+  await page.screenshot({ path: join(SHOTS_DIR, "desktop-compare-side.png") });
+  await page.click('[data-compare-mode="wipe"]');
+  await new Promise((r) => setTimeout(r, 500));
+  const wipeCheck = await page.evaluate(() => ({
+    mode: window.__nasaVis.state.compareMode,
+    wipeVisible: !document.getElementById("nvWipeWrap").classList.contains("nv-hidden"),
+  }));
+  assert.equal(wipeCheck.mode, "wipe");
+  assert.equal(wipeCheck.wipeVisible, true);
   await page.screenshot({ path: join(SHOTS_DIR, "desktop-compare-wipe.png") });
 
   // Test Search + topic chip + VR keyboard
@@ -259,7 +269,7 @@ try {
   assert.equal(mobOverflow, false, "Zero horizontal overflow at 390x844");
   await mobPage.screenshot({ path: join(SHOTS_DIR, "mobile-hero.png") });
 
-  await mobPage.click("#nvBtnShelf");
+  await mobPage.click('[data-proxy-click="nvBtnShelf"]'); // rail is hidden on mobile; the tool strip proxies it
   await new Promise((r) => setTimeout(r, 500));
   await mobPage.screenshot({ path: join(SHOTS_DIR, "mobile-shelves.png") });
 
