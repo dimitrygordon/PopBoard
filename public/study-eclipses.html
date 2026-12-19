@@ -639,7 +639,7 @@ loadingRetryBtn.onclick = function() { location.reload(); };
 var THREE = null;
 async function loadThree() {
   try {
-    THREE = await import("https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js");
+    THREE = await import("./vendor/three/three.module.min.js");
     return true;
   } catch (e) {
     console.error("Three.js failed to load", e);
@@ -1685,5 +1685,6 @@ document.addEventListener("click", function(e){
 });
 </script>
 <script type="module" src="astro-course/story-return.js"></script>
+<script type="module" src="eclipses/vr/ec-vr.js"></script>
 </body>
 </html>
