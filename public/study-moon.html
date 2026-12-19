@@ -79,6 +79,7 @@ footer{color:var(--text-dimmer);font-size:11px;text-align:center;padding:0 16px 
   </div>
   <button id="pauseBtn" type="button">Pause</button>
   <button id="resetBtn" type="button">Reset</button>
+  <button id="vrBtn" type="button" hidden>Enter VR</button>
 </div>
 
 <div class="title">
@@ -582,5 +583,28 @@ document.addEventListener("click", function(e){
 });
 </script>
 <script type="module" src="astro-course/story-return.js"></script>
+<script type="module">
+const vrBtn = document.getElementById("vrBtn");
+const xrSim = new URLSearchParams(location.search).get("xrsim") === "1";
+async function xrSupported() {
+  try {
+    return !!(navigator.xr && await navigator.xr.isSessionSupported("immersive-vr"));
+  } catch (e) {
+    return false;
+  }
+}
+const supported = await xrSupported();
+if (vrBtn && (supported || xrSim)) {
+  vrBtn.hidden = false;
+  vrBtn.addEventListener("click", async () => {
+    try {
+      const mod = await import("./moon/vr/mv-vr.js");
+      await mod.start({ sim: xrSim && !supported });
+    } catch (err) {
+      console.warn("Moon VR did not start:", err);
+    }
+  });
+}
+</script>
 </body>
 </html>
