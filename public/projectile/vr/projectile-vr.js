@@ -152,7 +152,7 @@ export function mountProjectileVR({ container = document.body, search = window.l
     THREE,
     title: "Projectile Motion",
     width: 1024,
-    height: 768,
+    height: 912,
     worldWidth: 0.72,
     fontPx: 56,
     titleFontPx: 72,

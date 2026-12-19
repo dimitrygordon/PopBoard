@@ -205,7 +205,7 @@ export function mountOrbitsVR({ container = document.body, search = window.locat
     THREE,
     title: "Orbital Mechanics",
     width: 1024,
-    height: 768,
+    height: 912,
     worldWidth: 0.72,
     fontPx: 56,
     titleFontPx: 72,
