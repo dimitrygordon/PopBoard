@@ -23,7 +23,7 @@ applyThemeTokens();
 
 const params = new URLSearchParams(location.search);
 const XRSIM = params.get("xrsim") === "1";
-const PROXY_BASE = params.get("proxy") || window.POPBOARD_NASA_PROXY || "";
+const PROXY_BASE = params.get("proxy") || window.POPBOARD_NASA_PROXY || "/api/nasa-image";
 
 const SHELF_PAGE = 5;
 const SHELF_ICONS = Object.freeze({

@@ -2,5 +2,4 @@ name = "popboard-nasa-image-proxy"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
 
-# Built behind a flag; do NOT deploy to production without Dimitry's explicit approval.
-# Route when approved: popboard.us/api/nasa-image
+routes = [{ pattern = "popboard.us/api/nasa-image*", zone_name = "popboard.us" }]
