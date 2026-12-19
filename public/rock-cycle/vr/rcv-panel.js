@@ -1,0 +1,656 @@
+// Console and board CanvasTexture painters with split dirty flags.
+
+import {
+  TITLE_PX, BODY_PX, BUTTON_PX, GUTTER_PX, CONSOLE_W, CONSOLE_H, BOARD_W, BOARD_H,
+  WEB_W, WEB_H, wrapText, consoleButtons,
+} from "./rcv-layout.js";
+import {
+  lookupField, diagramPoint, diagramInverse, geothermCurve, solidusCurve, liquidusCurve, fieldColor, fieldHatch, FIELD,
+  FIELD_LABELS, T_MIN_C, T_MAX_C, DEPTH_MAX_KM, DIAGRAM_LABEL, pressureGPa,
+} from "../rc-pt-diagram.js";
+import { NODES, CLASSIC_CIRCLE, describeState, shortcutEdges, breakCircleStatus, labStepReady } from "../rc-model.js";
+import { STRINGS } from "../rc-strings.js";
+import { INDIANA_FIELD_CARD } from "../rc-rocks.js";
+
+function roundRect(ctx, x, y, w, h, r) {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rad);
+  ctx.arcTo(x + w, y + h, x, y + h, rad);
+  ctx.arcTo(x, y + h, x, y, rad);
+  ctx.arcTo(x, y, x + w, y, rad);
+  ctx.closePath();
+}
+
+export function paintConsole(ctx, state, page, hoverId, lab) {
+  const layout = consoleButtons(page);
+  ctx.clearRect(0, 0, CONSOLE_W, CONSOLE_H);
+  ctx.fillStyle = "rgba(17,24,39,0.94)";
+  ctx.fillRect(0, 0, CONSOLE_W, CONSOLE_H);
+  roundRect(ctx, 4, 4, CONSOLE_W - 8, CONSOLE_H - 8, 24);
+  ctx.strokeStyle = "#94A3B8";
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.fillStyle = "#E6B84C";
+  ctx.fillRect(0, 0, CONSOLE_W, 6);
+
+  const measure = (s) => ctx.measureText(s).width;
+  for (const it of layout.items) {
+    const r = it.rect;
+    if (it.kind === "title") {
+      ctx.fillStyle = "#F8FAFC";
+      ctx.font = "bold " + TITLE_PX + "px system-ui, sans-serif";
+      ctx.fillText(it.label, r.x, r.y + TITLE_PX);
+      continue;
+    }
+    const hover = hoverId === it.id;
+    const selected = !!(it.on
+      || (it.id === "comp:" + state.composition)
+      || (it.id === "cool:" + state.cooling)
+      || (it.id === "sed:" + state.sedimentId)
+      || (it.id === "water" && state.water)
+      || (it.id === "gas" && state.gas)
+      || (it.id === "page:" + (state.vrPage || "")));
+    ctx.fillStyle = selected ? "#E6B84C" : hover ? "#164E63" : "#1F2937";
+    roundRect(ctx, r.x, r.y, r.w, r.h, 24);
+    ctx.fill();
+    ctx.strokeStyle = hover ? "#56B4E9" : "#94A3B8";
+    ctx.lineWidth = hover ? 5 : 4;
+    ctx.stroke();
+    ctx.fillStyle = selected ? "#111827" : "#F8FAFC";
+    ctx.font = "600 " + BODY_PX + "px system-ui, sans-serif";
+    if (it.kind === "slider") {
+      const v = it.id === "temp" ? (state.tempC - 20) / (1300 - 20) : state.depthKm / 40;
+      ctx.fillStyle = selected ? "#111827" : "#F8FAFC";
+      const label = it.id === "temp" ? ("Temp " + Math.round(state.tempC) + " C") : ("Depth " + state.depthKm.toFixed(1) + " km");
+      ctx.fillText(label, r.x + 20, r.y + 50);
+      ctx.fillStyle = "#334155";
+      ctx.fillRect(r.x + 16, r.y + r.h - 34, r.w - 32, 18);
+      ctx.fillStyle = "#56B4E9";
+      ctx.fillRect(r.x + 16, r.y + r.h - 34, (r.w - 32) * v, 18);
+    } else {
+      let fontPx = BODY_PX;
+      ctx.font = "600 " + fontPx + "px system-ui, sans-serif";
+      let lines = wrapText(measure, it.label, r.w - 24);
+      while (lines.length > 2 && fontPx > 44) {
+        fontPx -= 2;
+        ctx.font = "600 " + fontPx + "px system-ui, sans-serif";
+        lines = wrapText(measure, it.label, r.w - 24);
+      }
+      const shown = [];
+      for (let i = 0; i < lines.length && i < 2; i++) shown.push(lines[i]);
+      ctx.textAlign = "center";
+      const mid = r.y + r.h / 2;
+      if (shown.length === 1) ctx.fillText(shown[0], r.x + r.w / 2, mid + fontPx * 0.35);
+      else {
+        ctx.fillText(shown[0], r.x + r.w / 2, mid - 4);
+        ctx.fillText(shown[1], r.x + r.w / 2, mid + fontPx);
+      }
+      ctx.textAlign = "left";
+    }
+  }
+  if (page === "lab" && lab) {
+    ctx.fillStyle = "#F8FAFC";
+    const d = describeState(state);
+    const st = breakCircleStatus(state);
+    ctx.font = "bold 34px system-ui, sans-serif";
+    let statusY = lab.labStep === 4 ? 1776 : 1608;
+    const title = "Step " + ((lab.labStep || 0) + 1) + ": " + (lab.labStep === 0 ? STRINGS.predictPrompt : lab.labStep === 1 ? STRINGS.raceStep1 : lab.labStep === 2 ? STRINGS.indianaStep : lab.labStep === 3 ? STRINGS.breakMeta : STRINGS.exitTicket);
+    wrapText(measure, title, 960).forEach((line) => {
+      ctx.fillText(line, 32, statusY);
+      statusY += 38;
+    });
+    const rocks = [
+      ["Granite", lab.seen.granite],
+      ["Obsidian", lab.seen.obsidian],
+      ["Gabbro", lab.seen.gabbro],
+      ["Limestone", lab.seen.limestone],
+      ["Marble", lab.seen.marble],
+    ];
+    rocks.forEach((row, i) => {
+      const col = i % 2;
+      const line = Math.floor(i / 2);
+      ctx.fillText(row[0] + " " + (row[1] ? "Made" : "Not yet"), 32 + col * 480, statusY + line * 36);
+    });
+    statusY += 3 * 36;
+    ctx.fillText("Shortcuts " + st.shortcutCount + (st.ok ? "  both paths done" : "  keep going"), 32, statusY);
+    statusY += 36;
+    ctx.fillText(labStepReady(lab, state) ? "Ready for next step" : "Finish this step first", 32, statusY);
+    statusY += 36;
+    const note = lab.feedback || d.note || "";
+    const noteLines = wrapText(measure, note, 960);
+    for (let i = 0; i < noteLines.length && i < 2; i++) {
+      if (statusY <= 2008) ctx.fillText(noteLines[i], 32, statusY);
+      statusY += 34;
+    }
+    if (lab.labStep === 4) {
+      drawExitThumbs(ctx, 108, 1588);
+    }
+  }
+  return layout;
+}
+
+export function layoutVrMiniWeb(wx, y, boxW = 400, boxH = 176) {
+  const nodes = [
+    { name: "Magma", nx: wx + 200, ny: y + 46, lx: wx + 200, ly: y + 26 },
+    { name: "Igneous", nx: wx + 352, ny: y + 78, lx: wx + 338, ly: y + 58 },
+    { name: "Sediment", nx: wx + 292, ny: y + 132, lx: wx + 318, ly: y + 164 },
+    { name: "Sedimentary", nx: wx + 108, ny: y + 132, lx: wx + 108, ly: y + 164 },
+    { name: "Metamorphic", nx: wx + 48, ny: y + 78, lx: wx + 118, ly: y + 58 },
+  ];
+  return nodes.map((n) => {
+    const tw = Math.max(48, n.name.length * 14);
+    return { ...n, box: { x: n.lx - tw / 2, y: n.ly - 22, w: tw, h: 26 } };
+  });
+}
+
+function drawExitThumbs(ctx, x, y) {
+  function specimen(kind, ox) {
+    if (kind === "obsidian") {
+      ctx.fillStyle = "#111827";
+      ctx.fillRect(ox, y, 84, 84);
+      ctx.fillStyle = "rgba(226,232,240,0.35)";
+      ctx.beginPath();
+      ctx.moveTo(ox + 18, y + 50);
+      ctx.quadraticCurveTo(ox + 40, y + 10, ox + 68, y + 42);
+      ctx.quadraticCurveTo(ox + 50, y + 74, ox + 18, y + 50);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = kind === "gabbro" ? "#1f2937" : "#e7d3c4";
+      ctx.fillRect(ox, y, 84, 84);
+      const colors = kind === "gabbro" ? ["#334155", "#64748b", "#1e293b", "#94a3b8"] : ["#f8fafc", "#e6b84c", "#cbd5e1", "#334155"];
+      for (let i = 0; i < 18; i++) {
+        ctx.fillStyle = colors[i % colors.length];
+        ctx.fillRect(ox + 6 + (i * 17) % 68, y + 8 + (i * 13) % 64, 12, 10);
+      }
+    }
+  }
+  specimen("obsidian", x);
+  specimen("granite", x + 164);
+  specimen("gabbro", x + 328);
+  const wx = 592;
+  const boxW = 400;
+  const boxH = 176;
+  ctx.fillStyle = "#0b1220";
+  ctx.fillRect(wx, y, boxW, boxH);
+  const nodes = layoutVrMiniWeb(wx, y, boxW, boxH);
+  ctx.strokeStyle = "#94A3B8";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  nodes.forEach((n, i) => {
+    if (i === 0) ctx.moveTo(n.nx, n.ny); else ctx.lineTo(n.nx, n.ny);
+  });
+  ctx.closePath();
+  ctx.stroke();
+  ctx.strokeStyle = "#56B4E9";
+  ctx.setLineDash([8, 6]);
+  ctx.beginPath();
+  ctx.moveTo(nodes[4].nx, nodes[4].ny);
+  ctx.quadraticCurveTo(wx + boxW * 0.50, y + 108, nodes[2].nx, nodes[2].ny);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = "#E2E8F0";
+  ctx.font = "bold 36px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  const captions = [["Obsidian", x + 42], ["Granite", x + 206], ["Gabbro", x + 370]];
+  captions.forEach(([name, cx]) => {
+    const tw = ctx.measureText(name).width;
+    const left = Math.max(20, cx - tw / 2);
+    ctx.fillText(name, left + tw / 2, y + 122);
+  });
+  ctx.font = "bold 25px system-ui, sans-serif";
+  nodes.forEach((n) => ctx.fillText(n.name, n.lx, n.ly));
+  ctx.textAlign = "left";
+}
+
+export function paintIndianaCard(ctx) {
+  const w = 1024;
+  const h = 640;
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = "rgba(17,24,39,0.94)";
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = "#E6B84C";
+  ctx.fillRect(0, 0, w, 8);
+  ctx.fillStyle = "#F8FAFC";
+  ctx.font = "bold 40px system-ui, sans-serif";
+  ctx.fillText("Indiana Field Card", 36, 60);
+  ctx.font = "bold 40px system-ui, sans-serif";
+  const lines = wrapText((s) => ctx.measureText(s).width, INDIANA_FIELD_CARD, w - 56);
+  lines.forEach((line, i) => ctx.fillText(line, 28, 108 + i * 40));
+}
+
+function hatchField(ctx, x, y, w, h, kind) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  ctx.strokeStyle = "rgba(11,16,32,0.85)";
+  ctx.lineWidth = 2.5;
+  if (kind === "horiz") {
+    for (let j = 3; j < h; j += 8) { ctx.beginPath(); ctx.moveTo(x, y + j); ctx.lineTo(x + w, y + j); ctx.stroke(); }
+  } else if (kind === "vert") {
+    for (let i = 3; i < w; i += 8) { ctx.beginPath(); ctx.moveTo(x + i, y); ctx.lineTo(x + i, y + h); ctx.stroke(); }
+  } else if (kind === "cross") {
+    for (let i = -h; i < w + h; i += 10) {
+      ctx.beginPath(); ctx.moveTo(x + i, y); ctx.lineTo(x + i + h, y + h); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x + i, y + h); ctx.lineTo(x + i + h, y); ctx.stroke();
+    }
+  } else if (kind === "dots") {
+    for (let j = 4; j < h; j += 10) {
+      for (let i = 4; i < w; i += 10) {
+        ctx.beginPath();
+        ctx.arc(x + i, y + j, 1.4, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+  } else if (kind !== "solid" && kind !== "none") {
+    for (let i = -h; i < w + h; i += 10) {
+      ctx.beginPath(); ctx.moveTo(x + i, y); ctx.lineTo(x + i + h, y + h); ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+const PT_PAD = { left: 430, right: 126, top: 128, bottom: 120 };
+
+function fieldAtPixel(state, x, y, w, h, pad) {
+  const p = diagramInverse(x, y, w, h, pad);
+  return lookupField({ tempC: p.tempC, depthKm: p.depthKm, composition: state.composition, water: state.water });
+}
+
+function rectsOverlap(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+function ownFieldShare(state, rect, field, w, h, pad) {
+  let hit = 0;
+  let total = 0;
+  for (let row = 0; row < 5; row++) {
+    for (let col = 0; col < 7; col++) {
+      const x = rect.x + ((col + 0.5) / 7) * rect.w;
+      const y = rect.y + ((row + 0.5) / 5) * rect.h;
+      total += 1;
+      if (x < pad.left || x > w - pad.right || y < pad.top || y > h - pad.bottom) continue;
+      if (fieldAtPixel(state, x, y, w, h, pad) === field) hit += 1;
+    }
+  }
+  return total ? hit / total : 0;
+}
+
+function labelLines(field) {
+  if (field === FIELD.NOT_TYPICAL) return ["NOT", "TYPICAL"];
+  if (field === FIELD.PARTIAL) return ["PARTIAL", "MELT"];
+  return [FIELD_LABELS[field] || field];
+}
+
+function plateSize(lines, measure, leader) {
+  let tw = 0;
+  for (const line of lines) tw = Math.max(tw, measure(line));
+  const lineH = 48;
+  return { w: tw + 10, h: lines.length * lineH + 8, tw, leader: !!leader };
+}
+
+function fieldTarget(state, info, field, w, h, pad) {
+  let cx = info.sumX / info.count;
+  let cy = info.sumY / info.count;
+  let target = { x: cx, y: cy };
+  let bestDist = Infinity;
+  for (const s of info.samples) {
+    const dist = Math.hypot(s.x - cx, s.y - cy);
+    if (dist < bestDist && fieldAtPixel(state, s.x, s.y, w, h, pad) === field) {
+      bestDist = dist;
+      target = { x: s.x, y: s.y };
+    }
+  }
+  return target;
+}
+
+function searchInterior(state, size, marker, plot, placed, field, w, h, pad) {
+  let best = null;
+  const stepX = 8;
+  const stepY = 8;
+  for (let y = plot.top + size.h / 2 + 4; y <= plot.bottom - size.h / 2 - 4; y += stepY) {
+    for (let x = plot.left + size.w / 2 + 4; x <= plot.right - size.w / 2 - 4; x += stepX) {
+      const rect = { x: x - size.w / 2, y: y - size.h / 2, w: size.w, h: size.h };
+      if (marker.x >= rect.x - 8 && marker.x <= rect.x + rect.w + 8 && marker.y >= rect.y - 8 && marker.y <= rect.y + rect.h + 8) continue;
+      if (placed.some((p) => rectsOverlap(rect, p))) continue;
+      const share = ownFieldShare(state, rect, field, w, h, pad);
+      if (!best || share > best.share + 0.001 || (Math.abs(share - best.share) <= 0.001 && Math.hypot(x - (plot.left + plot.right) / 2, y - (plot.top + plot.bottom) / 2) < best.dist)) {
+        best = { rect, share, dist: Math.hypot(x - (plot.left + plot.right) / 2, y - (plot.top + plot.bottom) / 2) };
+      }
+    }
+  }
+  return best;
+}
+
+export function placeFieldLabels(state, measure, w = BOARD_W, h = BOARD_H, pad = PT_PAD) {
+  const fields = {};
+  for (let z = 0; z <= DEPTH_MAX_KM; z += 1) {
+    for (let t = T_MIN_C; t <= T_MAX_C; t += 16) {
+      const field = lookupField({ tempC: t, depthKm: z, composition: state.composition, water: state.water });
+      const p = diagramPoint(t, z, w, h, pad);
+      if (!fields[field]) fields[field] = { sumX: 0, sumY: 0, count: 0, minX: p.x, maxX: p.x, minY: p.y, maxY: p.y, samples: [] };
+      const f = fields[field];
+      f.sumX += p.x;
+      f.sumY += p.y;
+      f.count += 1;
+      f.minX = Math.min(f.minX, p.x);
+      f.maxX = Math.max(f.maxX, p.x);
+      f.minY = Math.min(f.minY, p.y);
+      f.maxY = Math.max(f.maxY, p.y);
+      f.samples.push(p);
+    }
+  }
+  const marker = diagramPoint(state.tempC, state.depthKm, w, h, pad);
+  const plot = { left: pad.left, right: w - pad.right, top: pad.top, bottom: h - pad.bottom };
+  const placed = [];
+  const labels = [];
+  const pendingLeaders = [];
+  const LEADER_FIELDS = new Set([FIELD.SURFACE, FIELD.DIAGENESIS]);
+  const interior = Object.keys(fields).sort((a, b) => fields[b].count - fields[a].count);
+  for (const field of interior) {
+    const info = fields[field];
+    const target = fieldTarget(state, info, field, w, h, pad);
+    if (LEADER_FIELDS.has(field)) {
+      pendingLeaders.push(field);
+      continue;
+    }
+    const lineOptions = [labelLines(field)];
+    if (lineOptions[0].length > 1) lineOptions.push([FIELD_LABELS[field] || field]);
+    let chosen = null;
+    for (const lines of lineOptions) {
+      const size = plateSize(lines, measure, false);
+      const best = searchInterior(state, size, marker, plot, placed, field, w, h, pad);
+      if (best && best.share >= 0.75 && (!chosen || best.share > chosen.best.share)) chosen = { lines, size, best, target, vertical: false };
+    }
+    if (!chosen) {
+      for (const lines of lineOptions) {
+        const flat = plateSize(lines, measure, false);
+        const size = { w: flat.h, h: flat.w, tw: flat.tw };
+        const best = searchInterior(state, size, marker, plot, placed, field, w, h, pad);
+        if (best && best.share >= 0.75 && (!chosen || best.share > chosen.best.share)) chosen = { lines, size, best, target, vertical: true };
+      }
+    }
+    if (chosen) {
+      placed.push(chosen.best.rect);
+      labels.push({ field, text: chosen.lines.join(" "), lines: chosen.lines, plate: chosen.best.rect, share: chosen.best.share, leader: false, mode: "interior", vertical: !!chosen.vertical, target: chosen.target });
+      continue;
+    }
+    pendingLeaders.push(field);
+  }
+  const leaderItems = pendingLeaders.filter((field) => fields[field]).map((field) => {
+    const info = fields[field];
+    const target = fieldTarget(state, info, field, w, h, pad);
+    const lines = [FIELD_LABELS[field] || field];
+    const size = plateSize(lines, measure, true);
+    return { field, target, lines, size };
+  }).sort((a, b) => {
+    const rank = (field) => (field === FIELD.SURFACE ? 0 : field === FIELD.DIAGENESIS ? 1 : 2);
+    return rank(a.field) - rank(b.field) || a.target.x - b.target.x || a.target.y - b.target.y;
+  });
+  const rowY = 16;
+  const gap = 16;
+  const totalW = leaderItems.reduce((sum, item) => sum + item.size.w, 0) + gap * Math.max(0, leaderItems.length - 1);
+  let cursor = Math.max(24, Math.min(430, w - 8 - totalW));
+  leaderItems.forEach((item) => {
+    item.x = cursor;
+    cursor += item.size.w + gap;
+  });
+  for (const item of leaderItems) {
+    const rect = { x: item.x, y: rowY, w: item.size.w, h: item.size.h };
+    placed.push(rect);
+    labels.push({
+      field: item.field,
+      text: item.lines.join(" "),
+      lines: item.lines,
+      plate: rect,
+      share: ownFieldShare(state, rect, item.field, w, h, pad),
+      leader: true,
+      mode: "leader",
+      target: item.target,
+    });
+  }
+  return labels;
+}
+
+export function computeFieldCentroids(state, w = BOARD_W, h = BOARD_H, pad = PT_PAD) {
+  const labels = placeFieldLabels(state, (s) => s.length * 24, w, h, pad);
+  const out = {};
+  for (const item of labels) out[item.field] = { x: item.target.x, y: item.target.y, count: 1 };
+  return out;
+}
+
+export function paintPTBoard(ctx, state) {
+  const w = BOARD_W;
+  const h = BOARD_H;
+  const d = describeState(state);
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = "rgba(17,24,39,0.94)";
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = "#E6B84C";
+  ctx.fillRect(0, 0, w, 6);
+  ctx.fillStyle = "#F8FAFC";
+  ctx.font = "bold " + TITLE_PX + "px system-ui, sans-serif";
+  ctx.fillText("P-T Board", 24, 78);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, 400, h);
+  ctx.clip();
+  ctx.font = "600 44px system-ui, sans-serif";
+  const leftMeasure = (s) => ctx.measureText(s).width;
+  const leftLines = [];
+  const rawLeft = [
+    DIAGRAM_LABEL,
+    (d.rockName || d.node) + "  " + d.field,
+    d.pressureGPa.toFixed(3) + " GPa",
+    d.pressureKbar.toFixed(2) + " kbar",
+    d.crystalSizeMm.toFixed(2) + " mm  " + (d.textureRock || d.texture),
+    STRINGS.coolingSplit,
+    STRINGS.compositionSplit,
+  ];
+  for (const line of rawLeft) {
+    const wrapped = wrapText(leftMeasure, line, 360);
+    for (let i = 0; i < wrapped.length; i++) leftLines.push(wrapped[i]);
+  }
+  leftLines.forEach((line, i) => ctx.fillText(line, 24, 124 + i * 46));
+  let leftY = 124 + leftLines.length * 46;
+  if (d.note) {
+    const noteLines = wrapText(leftMeasure, d.note, 360);
+    for (let i = 0; i < noteLines.length && i < 2; i++) {
+      ctx.fillText(noteLines[i], 24, leftY);
+      leftY += 48;
+    }
+  }
+  ctx.restore();
+
+  const pad = PT_PAD;
+  ctx.font = "bold 44px system-ui, sans-serif";
+  const labels = placeFieldLabels(state, (s) => Math.max(ctx.measureText(s).width, s.length * 24), w, h, pad);
+  const drawn = new Set(labels.map((item) => item.field));
+  for (const field of Object.values(FIELD)) {
+    if (drawn.has(field)) continue;
+    const lines = labelLines(field);
+    const size = plateSize(lines, (s) => Math.max(ctx.measureText(s).width, s.length * 24), true);
+    labels.push({
+      field,
+      text: lines.join(" "),
+      lines,
+      plate: { x: 400, y: 18, w: size.w, h: size.h },
+      share: 0,
+      leader: true,
+      mode: "leader",
+      target: diagramPoint(state.tempC, state.depthKm, w, h, pad),
+    });
+  }
+  for (let z = 0; z < DEPTH_MAX_KM; z += 2) {
+    for (let t = T_MIN_C; t < T_MAX_C; t += 40) {
+      const field = lookupField({ tempC: t + 1, depthKm: z + 0.2, composition: state.composition, water: state.water });
+      const a = diagramPoint(t, z, w, h, pad);
+      const b = diagramPoint(t + 40, z + 2, w, h, pad);
+      ctx.globalAlpha = 0.4;
+      ctx.fillStyle = fieldColor(field);
+      ctx.fillRect(a.x, a.y, Math.max(1, b.x - a.x), Math.max(1, b.y - a.y));
+      ctx.globalAlpha = 1;
+      hatchField(ctx, a.x, a.y, Math.max(1, b.x - a.x), Math.max(1, b.y - a.y), fieldHatch(field));
+    }
+  }
+  function curve(pts, color, width) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    pts.forEach((p, i) => {
+      const q = diagramPoint(p.tempC, p.depthKm, w, h, pad);
+      if (i === 0) ctx.moveTo(q.x, q.y); else ctx.lineTo(q.x, q.y);
+    });
+    ctx.stroke();
+  }
+  curve(geothermCurve(40), "#F0E442", 4);
+  curve(solidusCurve(state.composition, state.water, 40), "#E69F00", 6);
+  curve(liquidusCurve(state.composition, state.water, 40), "#0072B2", 4);
+  const m = diagramPoint(state.tempC, state.depthKm, w, h, pad);
+  ctx.fillStyle = "#F8FAFC";
+  ctx.beginPath();
+  ctx.arc(m.x, m.y, 12, 0, Math.PI * 2);
+  ctx.fill();
+  const plotBottom = diagramPoint(T_MIN_C, DEPTH_MAX_KM, w, h, pad).y;
+  labels.forEach((item) => {
+    const rect = item.plate;
+    if (item.leader) {
+      ctx.strokeStyle = "#E2E8F0";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(rect.x + rect.w / 2, rect.y + rect.h);
+      ctx.lineTo(item.target.x, item.target.y);
+      ctx.stroke();
+      ctx.fillStyle = "#F8FAFC";
+      ctx.beginPath();
+      ctx.arc(item.target.x, item.target.y, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
+  labels.forEach((item) => {
+    const rect = item.plate;
+    ctx.fillStyle = "rgba(11,16,32,0.82)";
+    ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+    ctx.fillStyle = "#F8FAFC";
+    const fontPx = 44;
+    const lineH = 48;
+    ctx.font = "bold 44px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    const lines = item.lines || [item.text];
+    if (item.vertical) {
+      ctx.save();
+      ctx.translate(rect.x + rect.w / 2, rect.y + rect.h / 2);
+      ctx.rotate(-Math.PI / 2);
+      const blockH = (lines.length - 1) * lineH;
+      lines.forEach((line, i) => ctx.fillText(line, 0, -blockH / 2 + i * lineH + fontPx * 0.35));
+      ctx.restore();
+    } else {
+      lines.forEach((line, i) => ctx.fillText(line, rect.x + rect.w / 2, rect.y + fontPx + 2 + i * lineH));
+    }
+    ctx.textAlign = "left";
+  });
+  ctx.font = "600 28px system-ui, sans-serif";
+  ctx.fillStyle = "#F8FAFC";
+  [0, 10, 20, 30, 40].forEach((z) => {
+    const p = diagramPoint(T_MIN_C, z, w, h, pad);
+    ctx.fillText(String(z), 396, p.y + 10);
+    const tick = z === 0 ? "0" : z === 10 ? "0.274" : z === 20 ? "0.549" : z === 30 ? "0.823" : "1.10";
+    ctx.fillText(tick, w - pad.right + 4, p.y + 10);
+  });
+  const p35 = diagramPoint(T_MIN_C, 35, w, h, pad);
+  ctx.fillText("0.960", w - pad.right + 4, p35.y + 10);
+  ctx.font = "600 28px system-ui, sans-serif";
+  ctx.fillStyle = "#E69F00";
+  ctx.fillText("Melting begins", pad.left, plotBottom + 62);
+  ctx.fillStyle = "#0072B2";
+  ctx.fillText("Liquidus", pad.left + 290, plotBottom + 62);
+  ctx.fillStyle = "#F0E442";
+  ctx.fillText("Geotherm", pad.left + 490, plotBottom + 62);
+  if (d.field === FIELD.NOT_TYPICAL) ctx.fillText(STRINGS.notTypical, GUTTER_PX, h - 20);
+}
+
+export function paintWebBoard(ctx, state) {
+  ctx.clearRect(0, 0, WEB_W, WEB_H);
+  ctx.fillStyle = "rgba(17,24,39,0.94)";
+  ctx.fillRect(0, 0, WEB_W, WEB_H);
+  ctx.fillStyle = "#E6B84C";
+  ctx.fillRect(0, 0, WEB_W, 10);
+  ctx.fillStyle = "#F8FAFC";
+  ctx.font = "bold " + TITLE_PX + "px system-ui, sans-serif";
+  ctx.fillText("History Web", GUTTER_PX, 90);
+  const pos = {};
+  pos.Magma = { x: 512, y: 220 };
+  pos.Igneous = { x: 860, y: 340 };
+  pos.Sediment = { x: 760, y: 620 };
+  pos.Sedimentary = { x: 280, y: 620 };
+  pos.Metamorphic = { x: 180, y: 340 };
+  function edge(e, color, dash) {
+    const a = pos[e.fromNode];
+    const b = pos[e.toNode];
+    if (!a || !b) return;
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = 6;
+    ctx.setLineDash(dash || []);
+    const mx = (a.x + b.x) / 2;
+    const my = (a.y + b.y) / 2 - 28;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.quadraticCurveTo(mx, my, b.x, b.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const ang = Math.atan2(b.y - my, b.x - mx);
+    ctx.beginPath();
+    ctx.moveTo(b.x, b.y);
+    ctx.lineTo(b.x - 16 * Math.cos(ang - 0.4), b.y - 16 * Math.sin(ang - 0.4));
+    ctx.lineTo(b.x - 16 * Math.cos(ang + 0.4), b.y - 16 * Math.sin(ang + 0.4));
+    ctx.closePath();
+    ctx.fill();
+    if (e.process) {
+      ctx.font = "bold 44px system-ui, sans-serif";
+      const tw = ctx.measureText(e.process).width;
+      ctx.fillStyle = "rgba(11,16,32,0.82)";
+      ctx.fillRect(mx - tw / 2 - 8, my - 52, tw + 16, 50);
+      ctx.fillStyle = "#E2E8F0";
+      ctx.fillText(e.process, mx - tw / 2, my - 14);
+    }
+  }
+  if (state.classicCircle) CLASSIC_CIRCLE.forEach((e) => edge(e, "#475569", []));
+  const classic = new Set(CLASSIC_CIRCLE.map((e) => e.fromNode + "|" + e.process + "|" + e.toNode));
+  (state.edges || []).forEach((e) => {
+    const shortcut = !classic.has(e.fromNode + "|" + e.process + "|" + e.toNode);
+    edge(e, shortcut ? "#56B4E9" : "#E6B84C", shortcut ? [10, 8] : []);
+  });
+  ctx.font = "600 " + BODY_PX + "px system-ui, sans-serif";
+  NODES.forEach((n) => {
+    const p = pos[n];
+    ctx.fillStyle = n === state.node ? "#E6B84C" : "#F8FAFC";
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#F8FAFC";
+    ctx.textAlign = "center";
+    ctx.fillText(n, p.x, n === "Magma" ? p.y - 42 : p.y + 48);
+    ctx.textAlign = "left";
+  });
+}
+
+export function makeCanvas(w, h) {
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  return c;
+}
+
+export function configureTexture(THREE, tex) {
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export { CONSOLE_W, CONSOLE_H, BOARD_W, BOARD_H, WEB_W, WEB_H, BUTTON_PX, GUTTER_PX };
