@@ -1,0 +1,571 @@
+// Module #27: Momentum & Collisions Lab Quest 3S WebXR experience & ?xrsim=1 desktop preview.
+// Uses vendored Three.js r170, public/shared/vr-kit/, and ../momentum-physics.js. Zero em dashes.
+
+import * as THREE from "../../vendor/three/three.module.min.js";
+import {
+  createVRSession,
+  isWebXRSupported,
+  VRInput,
+  createVRPanel,
+  createVRComfort,
+} from "../../shared/vr-kit/index.js";
+import {
+  TRACK_VISUAL_SCALE,
+  MCV_VIEWPOINTS,
+  MCV_DISCLAIMER,
+  WALL_IMPULSE_NOTE,
+  GLANCING_CAVEAT,
+  createMomentumVRState,
+  applyMomentumPreset,
+  toggleWallStops,
+  stepMomentum1D,
+  evaluateMomentumVR,
+  getMomentumPanelButtons,
+} from "./mcv-vr-model.js";
+
+function isSimFlag() {
+  return new URLSearchParams(window.location.search).get("xrsim") === "1";
+}
+
+function createOverlay() {
+  const overlay = document.createElement("div");
+  overlay.id = "mcvVrOverlay";
+  overlay.setAttribute("role", "dialog");
+  overlay.setAttribute("aria-label", "Momentum and Collisions VR View");
+  Object.assign(overlay.style, {
+    position: "fixed",
+    inset: "0",
+    zIndex: "9999",
+    background: "#060A14",
+    display: "none",
+    flexDirection: "column",
+  });
+
+  const bar = document.createElement("div");
+  Object.assign(bar.style, {
+    position: "absolute",
+    top: "12px",
+    left: "12px",
+    right: "12px",
+    zIndex: "10",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "12px",
+    pointerEvents: "none",
+  });
+
+  const badge = document.createElement("div");
+  badge.textContent = "Momentum & Collisions VR (Quest 3S WebXR | 1D + 2D)";
+  Object.assign(badge.style, {
+    background: "rgba(17,24,39,0.92)",
+    color: "#F3EAD6",
+    border: "1px solid #56B4E9",
+    borderRadius: "8px",
+    padding: "8px 12px",
+    font: "600 13px/1.3 system-ui, sans-serif",
+    pointerEvents: "auto",
+  });
+
+  const exitBtn = document.createElement("button");
+  exitBtn.type = "button";
+  exitBtn.id = "mcvVrExitBtn";
+  exitBtn.textContent = "Exit VR Preview";
+  Object.assign(exitBtn.style, {
+    background: "#1D2432",
+    color: "#F3EAD6",
+    border: "2px solid #E6B84C",
+    borderRadius: "8px",
+    padding: "8px 14px",
+    font: "700 13px/1.2 system-ui, sans-serif",
+    cursor: "pointer",
+    pointerEvents: "auto",
+  });
+
+  bar.appendChild(badge);
+  bar.appendChild(exitBtn);
+  overlay.appendChild(bar);
+  document.body.appendChild(overlay);
+  return { overlay, exitBtn };
+}
+
+function createTelemetryBoard() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 768;
+  const ctx = canvas.getContext("2d");
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.92, 0.69),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false })
+  );
+
+  function draw(state, ev) {
+    ctx.fillStyle = "#111827";
+    ctx.fillRect(0, 0, 1024, 768);
+    ctx.strokeStyle = "#E6B84C";
+    ctx.lineWidth = 6;
+    ctx.strokeRect(12, 12, 1000, 744);
+
+    ctx.fillStyle = "#E6B84C";
+    ctx.font = "bold 56px system-ui, sans-serif";
+    ctx.fillText("MOMENTUM & IMPULSE", 40, 80);
+
+    if (state.mode === "impulse") {
+      const pu = ev.pulse;
+      ctx.fillStyle = "#56B4E9";
+      ctx.font = "bold 56px system-ui, sans-serif";
+      ctx.fillText("J = " + pu.J.toFixed(2) + " N*s   dt=" + Math.round(pu.dt * 1000) + "ms", 40, 156);
+      ctx.fillStyle = "#E69F00";
+      ctx.fillText("F_pk = " + pu.Fpk.toFixed(1) + " N", 40, 232);
+      ctx.fillStyle = "#F3EAD6";
+      ctx.fillText("F_avg = " + pu.Favg.toFixed(1) + " N", 40, 308);
+
+      // Draw half-sine F(t) pulse curve
+      ctx.strokeStyle = "#56B4E9";
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      for (let i = 0; i <= 40; i++) {
+        const u = i / 40;
+        const px = 80 + u * 840;
+        const py = 540 - Math.sin(Math.PI * u) * 180;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      // F_avg dashed reference line
+      ctx.strokeStyle = "#E6B84C";
+      ctx.setLineDash([14, 10]);
+      ctx.beginPath();
+      const yAvg = 540 - (2 / Math.PI) * 180;
+      ctx.moveTo(80, yAvg);
+      ctx.lineTo(920, yAvg);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else if (state.mode === "glancing") {
+      const g = ev.glancing;
+      ctx.fillStyle = "#56B4E9";
+      ctx.font = "bold 56px system-ui, sans-serif";
+      ctx.fillText("2D Pucks  b/(2R)=" + state.bFrac.toFixed(2), 40, 156);
+      ctx.fillStyle = "#F3EAD6";
+      ctx.fillText("a1=" + g.angle1.toFixed(1) + " deg  a2=" + g.angle2.toFixed(1) + " deg", 40, 236);
+      ctx.fillStyle = "#7CE8E0";
+      ctx.fillText("Sep = " + ev.glancingSepDeg.toFixed(1) + " deg", 40, 316);
+      ctx.fillStyle = "#E6B84C";
+      ctx.fillText("px=" + g.p.x.toFixed(2) + "  py=" + g.p.y.toFixed(2), 40, 396);
+      ctx.fillStyle = "#B8B2A6";
+      ctx.font = "600 32px system-ui, sans-serif";
+      ctx.fillText(GLANCING_CAVEAT.slice(0, 56), 40, 500);
+      ctx.fillText(GLANCING_CAVEAT.slice(56), 40, 544);
+    } else {
+      ctx.fillStyle = "#56B4E9";
+      ctx.font = "bold 56px system-ui, sans-serif";
+      ctx.fillText("p1=" + ev.p1.toFixed(2) + "  p2=" + ev.p2.toFixed(2), 40, 156);
+      ctx.fillStyle = "#E6B84C";
+      ctx.fillText("p_tot=" + ev.pTot.toFixed(2) + " kg*m/s", 40, 232);
+      ctx.fillStyle = "#F3EAD6";
+      ctx.font = "600 56px system-ui, sans-serif";
+      ctx.fillText("v_cm=" + ev.vCm.toFixed(2) + " m/s  e=" + state.e.toFixed(2), 40, 308);
+      ctx.fillStyle = "#7CE8E0";
+      ctx.fillText("K=" + ev.kNow.toFixed(2) + "J  dK=" + (ev.summary.keTotAfter - ev.summary.keTotBefore).toFixed(2) + "J", 40, 384);
+      ctx.fillStyle = "#B8B2A6";
+      ctx.fillText(ev.wallModeLabel, 40, 464);
+
+      if (state.wallHits > 0) {
+        ctx.fillStyle = "#E69F00";
+        ctx.fillRect(40, 496, 944, 66);
+        ctx.fillStyle = "#060A14";
+        ctx.font = "bold 36px system-ui, sans-serif";
+        ctx.fillText(WALL_IMPULSE_NOTE + " (" + state.wallImpulseTotal.toFixed(2) + " N*s)", 56, 542);
+      } else {
+        ctx.fillStyle = "#B8B2A6";
+        ctx.font = "600 56px system-ui, sans-serif";
+        ctx.fillText("Preset: " + state.presetId.toUpperCase(), 40, 550);
+      }
+    }
+
+    ctx.fillStyle = "#94A3B8";
+    ctx.font = "600 20px system-ui, sans-serif";
+    ctx.fillText(MCV_DISCLAIMER, 40, 732);
+
+    tex.needsUpdate = true;
+  }
+
+  return { mesh, draw };
+}
+
+export function initMomentumVR() {
+  const enterBtn = document.getElementById("vrEnterBtn");
+  if (!enterBtn) return null;
+
+  const state = createMomentumVRState("elastic");
+  let renderer = null;
+  let scene = null;
+  let camera = null;
+  let rig = null;
+  let overlayRefs = null;
+  let sessionCtrl = null;
+  let vrInput = null;
+  let comfort = null;
+  let panel = null;
+  let telemetry = null;
+  let simActive = false;
+  let dirtyHUD = true;
+  let hudTimer = 0;
+
+  const originY = 1.05;
+  const originZ = -0.95;
+  const presetOrder = ["elastic", "inelastic", "sticky", "equal", "headon", "heavy"];
+  let presetIdx = 0;
+
+  let trackMesh = null;
+  let airTableMesh = null;
+  let cart1Mesh = null;
+  let cart2Mesh = null;
+  let puck1Mesh = null;
+  let puck2Mesh = null;
+  let comMarker = null;
+  let arrowP1 = null;
+  let arrowP2 = null;
+
+  function buildScene() {
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x060a14);
+
+    camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.05, 40);
+    camera.position.set(0, 1.42, 1.06);
+    camera.lookAt(0, originY + 0.02, originZ);
+
+    rig = new THREE.Group();
+    rig.add(camera);
+    scene.add(rig);
+
+    scene.add(new THREE.HemisphereLight(0xf3ead6, 0x111827, 0.95));
+    const keyLight = new THREE.DirectionalLight(0xfff3d6, 0.9);
+    keyLight.position.set(2.0, 3.5, 2.0);
+    scene.add(keyLight);
+
+    // 1.12 m machined aluminum 1D air track
+    trackMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(1.16, 0.05, 0.18),
+      new THREE.MeshLambertMaterial({ color: 0x1d2432 })
+    );
+    trackMesh.position.set(0, originY - 0.08, originZ);
+    scene.add(trackMesh);
+
+    // End-stop bumpers
+    const stopMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+    const leftStop = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.12, 0.18), stopMat);
+    leftStop.position.set(-0.57, originY - 0.02, originZ);
+    const rightStop = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.12, 0.18), stopMat);
+    rightStop.position.set(0.57, originY - 0.02, originZ);
+    scene.add(leftStop, rightStop);
+
+    // 0.84 x 0.64 m 2D glancing air table
+    airTableMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.84, 0.04, 0.64),
+      new THREE.MeshLambertMaterial({ color: 0x111827 })
+    );
+    airTableMesh.position.set(0, originY - 0.08, originZ);
+    airTableMesh.visible = false;
+    scene.add(airTableMesh);
+
+    // Cart 1 (Observatory Cyan bevel-box)
+    cart1Mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.16, 0.09, 0.11),
+      new THREE.MeshLambertMaterial({ color: 0x56b4e9 })
+    );
+    scene.add(cart1Mesh);
+
+    // Cart 2 (Signal Amber rounded-hood cylinder-capped box)
+    cart2Mesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.065, 0.075, 0.10, 12),
+      new THREE.MeshLambertMaterial({ color: 0xe69f00 })
+    );
+    scene.add(cart2Mesh);
+
+    // 2D Glancing Pucks (Cyan cylinder vs Amber octagon)
+    puck1Mesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.045, 0.045, 0.03, 20),
+      new THREE.MeshLambertMaterial({ color: 0x56b4e9 })
+    );
+    puck2Mesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.045, 0.045, 0.03, 8),
+      new THREE.MeshLambertMaterial({ color: 0xe69f00 })
+    );
+    puck1Mesh.visible = false;
+    puck2Mesh.visible = false;
+    scene.add(puck1Mesh, puck2Mesh);
+
+    // CoM Brass Gold Diamond Reticle
+    comMarker = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.032, 0),
+      new THREE.MeshBasicMaterial({ color: 0xe6b84c, toneMapped: false })
+    );
+    scene.add(comMarker);
+
+    // Momentum arrows
+    arrowP1 = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(), 0.2, 0x56b4e9);
+    arrowP2 = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(), 0.2, 0xe69f00);
+    scene.add(arrowP1, arrowP2);
+
+    panel = createVRPanel({
+      title: "Momentum Lab",
+      width: 1024,
+      height: 1024,
+      worldWidth: 0.78,
+      columns: 3,
+      buttons: getMomentumPanelButtons(state),
+      THREE,
+    });
+    panel.mesh.position.set(1.04, originY + 0.06, -0.88);
+    panel.mesh.rotation.y = -28 * (Math.PI / 180);
+    scene.add(panel.mesh);
+
+    telemetry = createTelemetryBoard();
+    telemetry.mesh.position.set(-1.06, originY + 0.08, -0.90);
+    telemetry.mesh.rotation.y = 26 * (Math.PI / 180);
+    scene.add(telemetry.mesh);
+
+    comfort = createVRComfort({
+      snapAngleDeg: 30,
+      viewpoints: MCV_VIEWPOINTS,
+      initialViewpointId: "front",
+      rig,
+    });
+
+    syncVisuals();
+    refreshHUD();
+  }
+
+  function syncVisuals() {
+    const ev = evaluateMomentumVR(state);
+    const is2D = state.mode === "glancing";
+
+    trackMesh.visible = !is2D;
+    cart1Mesh.visible = !is2D;
+    cart2Mesh.visible = !is2D;
+    airTableMesh.visible = is2D;
+    puck1Mesh.visible = is2D;
+    puck2Mesh.visible = is2D;
+
+    if (!is2D) {
+      const comShift = state.mode === "com" ? ev.xCm : 0;
+      const x1Vis = (state.x1 - comShift) * TRACK_VISUAL_SCALE;
+      const x2Vis = (state.x2 - comShift) * TRACK_VISUAL_SCALE;
+      cart1Mesh.position.set(x1Vis, originY, originZ);
+      cart2Mesh.position.set(x2Vis, originY, originZ);
+
+      comMarker.visible = state.showCoM;
+      comMarker.position.set((ev.xCm - comShift) * TRACK_VISUAL_SCALE, originY + 0.14, originZ);
+
+      arrowP1.visible = Math.abs(ev.p1) > 0.02;
+      arrowP1.position.set(x1Vis, originY + 0.09, originZ);
+      arrowP1.setDirection(new THREE.Vector3(ev.p1 >= 0 ? 1 : -1, 0, 0));
+      arrowP1.setLength(Math.min(0.32, Math.max(0.06, Math.abs(ev.p1) * 0.08)));
+
+      arrowP2.visible = Math.abs(ev.p2) > 0.02;
+      arrowP2.position.set(x2Vis, originY + 0.09, originZ);
+      arrowP2.setDirection(new THREE.Vector3(ev.p2 >= 0 ? 1 : -1, 0, 0));
+      arrowP2.setLength(Math.min(0.32, Math.max(0.06, Math.abs(ev.p2) * 0.08)));
+    } else {
+      const phase = (state.t * 0.5) % 1.0;
+      const g = ev.glancing;
+      const bOff = state.bFrac * 0.09;
+      if (phase < 0.4) {
+        const u = phase / 0.4;
+        puck1Mesh.position.set(-0.30 + u * 0.24, originY - 0.04, originZ - bOff);
+        puck2Mesh.position.set(0.0, originY - 0.04, originZ);
+      } else {
+        const u = (phase - 0.4) / 0.6;
+        puck1Mesh.position.set(-0.06 + g.v1.x * u * 0.14, originY - 0.04, originZ - bOff - g.v1.y * u * 0.14);
+        puck2Mesh.position.set(g.v2.x * u * 0.14, originY - 0.04, originZ - g.v2.y * u * 0.14);
+      }
+      comMarker.visible = false;
+      arrowP1.visible = true;
+      arrowP1.position.copy(puck1Mesh.position);
+      const d1 = new THREE.Vector3(g.v1.x, 0, -g.v1.y).normalize();
+      arrowP1.setDirection(d1.lengthSq() > 0 ? d1 : new THREE.Vector3(1, 0, 0));
+      arrowP1.setLength(0.18);
+
+      arrowP2.visible = true;
+      arrowP2.position.copy(puck2Mesh.position);
+      const d2 = new THREE.Vector3(g.v2.x, 0, -g.v2.y).normalize();
+      arrowP2.setDirection(d2.lengthSq() > 0 ? d2 : new THREE.Vector3(1, 0, 0));
+      arrowP2.setLength(0.18);
+    }
+
+    return ev;
+  }
+
+  function refreshHUD() {
+    dirtyHUD = false;
+    panel.mesh.visible = state.hudVisible;
+    telemetry.mesh.visible = state.hudVisible;
+    panel.setButtons(getMomentumPanelButtons(state));
+    panel.render();
+    telemetry.draw(state, evaluateMomentumVR(state));
+  }
+
+  function handleAction(id) {
+    if (id.startsWith("mode:")) {
+      state.mode = id.slice(5);
+      applyMomentumPreset(state, state.presetId);
+    } else if (id === "preset") {
+      presetIdx = (presetIdx + 1) % presetOrder.length;
+      applyMomentumPreset(state, presetOrder[presetIdx]);
+    } else if (id === "wall") {
+      toggleWallStops(state);
+    } else if (id === "play") {
+      state.playing = !state.playing;
+    } else if (id === "reset") {
+      applyMomentumPreset(state, state.presetId);
+    } else if (id === "slow") {
+      state.timeScale = state.timeScale < 1 ? 1.0 : 0.25;
+    } else if (id === "eCycle") {
+      state.e = state.e >= 0.99 ? 0.0 : state.e < 0.4 ? 0.5 : 1.0;
+    } else if (id === "dtCycle") {
+      if (state.mode === "glancing") {
+        state.bFrac = state.bFrac >= 0.85 ? 0.25 : +(state.bFrac + 0.25).toFixed(2);
+      } else {
+        state.barrierDt = state.barrierDt >= 0.04 ? 0.01 : +(state.barrierDt + 0.01).toFixed(3);
+      }
+    } else if (id === "comToggle") {
+      state.showCoM = !state.showCoM;
+    } else if (id === "view") {
+      state.viewpointId = state.viewpointId === "front" ? "overhead" : "front";
+      comfort.jumpToViewpoint(state.viewpointId);
+    } else if (id === "recenter") {
+      state.seated = !state.seated;
+      comfort.setHeightOffset(state.seated ? -0.35 : 0);
+    }
+    syncVisuals();
+    dirtyHUD = true;
+  }
+
+  function ensureRenderer() {
+    if (renderer) return;
+    overlayRefs = createOverlay();
+    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.xr.enabled = true;
+    overlayRefs.overlay.appendChild(renderer.domElement);
+
+    buildScene();
+
+    vrInput = new VRInput(THREE, renderer, rig, {
+      interactables: [panel.mesh],
+      onSelect: (hit) => {
+        if (hit && hit.object === panel.mesh && hit.uv) {
+          const btn = panel.hitTestUV(hit.uv.x, hit.uv.y);
+          if (btn) handleAction(btn.id);
+        }
+      },
+      onSecondaryPress: () => {
+        state.hudVisible = !state.hudVisible;
+        dirtyHUD = true;
+      },
+    });
+
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    renderer.domElement.addEventListener("pointerdown", (ev) => {
+      if (!simActive) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects([panel.mesh], false);
+      if (hits.length && hits[0].uv) {
+        const btn = panel.hitTestUV(hits[0].uv.x, hits[0].uv.y);
+        if (btn) handleAction(btn.id);
+      }
+    });
+
+    sessionCtrl = createVRSession({
+      renderer,
+      onBuildRig: () => { if (!rig.parent) scene.add(rig); },
+      onSessionStart: () => { overlayRefs.overlay.style.display = "flex"; },
+      onSessionEnd: () => { if (!simActive) overlayRefs.overlay.style.display = "none"; },
+    });
+
+    overlayRefs.exitBtn.addEventListener("click", () => {
+      simActive = false;
+      overlayRefs.overlay.style.display = "none";
+      renderer.setAnimationLoop(null);
+      if (sessionCtrl.isActive()) sessionCtrl.exitVR();
+    });
+
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    let lastTs = performance.now();
+    renderer.setAnimationLoop((ts) => {
+      const frameDt = Math.min(0.05, (ts - lastTs) / 1000);
+      lastTs = ts;
+
+      if (state.playing) {
+        stepMomentum1D(state, frameDt * state.timeScale);
+        syncVisuals();
+        hudTimer += frameDt;
+        if (hudTimer >= 0.12) {
+          hudTimer = 0;
+          telemetry.draw(state, evaluateMomentumVR(state));
+        }
+      }
+
+      if (vrInput && sessionCtrl.isActive()) {
+        const axes = vrInput.update();
+        if (axes && Math.abs(axes.rightX || 0) > 0.01) {
+          comfort.updateSnapTurn(axes.rightX, ts);
+        }
+      }
+
+      if (dirtyHUD) refreshHUD();
+      renderer.render(scene, camera);
+
+      window.__momentumVR = {
+        drawCalls: renderer.info.render.calls,
+        triangles: renderer.info.render.triangles,
+        state: { ...state },
+        metrics: evaluateMomentumVR(state),
+      };
+    });
+  }
+
+  enterBtn.addEventListener("click", async () => {
+    ensureRenderer();
+    if (await isWebXRSupported(navigator)) {
+      await sessionCtrl.enterVR();
+    } else {
+      simActive = true;
+      overlayRefs.overlay.style.display = "flex";
+    }
+  });
+
+  if (isSimFlag()) {
+    ensureRenderer();
+    simActive = true;
+    overlayRefs.overlay.style.display = "flex";
+  }
+
+  return { state };
+}
+
+if (typeof document !== "undefined") {
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => initMomentumVR(), { once: true });
+  } else {
+    initMomentumVR();
+  }
+}

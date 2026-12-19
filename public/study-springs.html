@@ -69,7 +69,7 @@ footer{color:var(--text-dim);font-size:14px;text-align:center;padding:0 16px max
 </head><body>
 <div class="bar"><div class="bar-left">
 <button id="studyBackBtn" class="study-back-btn" type="button" data-study-back aria-label="Back to Study library"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span class="back-label">Back</span></button>
-<button id="controlsJumpBtn" type="button">Controls</button></div>
+<button id="controlsJumpBtn" type="button">Controls</button><button id="vrEnterBtn" type="button" aria-label="Enter VR">Enter VR</button></div>
 <div class="bar-left"><button id="pauseBtn" type="button">Pause</button><button id="resetBtn" type="button">Reset</button></div></div>
 <div class="title"><h1>Hooke's Law and Springs Sandbox</h1><p>Stretch, compress, hang, and release virtual springs — measure force against displacement, find equilibrium, watch simple harmonic motion trade energy back and forth, push past the elastic limit, and combine springs in series and parallel.</p></div>
 <div style="padding:0 14px"><div id="statusBanner" role="status" aria-live="polite"><div class="status-type" id="statusType">—</div><div class="status-reason" id="statusReason">—</div></div></div>
@@ -721,4 +721,5 @@ document.addEventListener("click", function(e){ var b = e.target.closest && e.ta
 // Phone stacked cards: give each data cell its column header as a label.
 (function(){document.querySelectorAll(".tblwrap table").forEach(function(t){var hs=Array.prototype.map.call(t.querySelectorAll("thead th"),function(h){return h.textContent.trim();});var tb=t.querySelector("tbody");if(!tb)return;var lab=function(){tb.querySelectorAll("tr").forEach(function(tr){Array.prototype.forEach.call(tr.children,function(td,i){if(hs[i]&&td.getAttribute("data-label")!==hs[i])td.setAttribute("data-label",hs[i]);});});};lab();new MutationObserver(lab).observe(tb,{childList:true});});})();
 </script>
+<script type="module" src="springs/vr/sv-vr.js"></script>
 </body></html>
