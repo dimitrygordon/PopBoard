@@ -23,4 +23,4 @@
 | Antipodal vertical PKIKP (p = 0, h = 0) | Delta = 180.0 deg, T = 1210.5 s | Analytical vertical integral |
 | Inner-core PKIKP (M3) | ~116.3 to 180.0 deg (inside P shadow zone) | Inge Lehmann (1936); off by default in Guided Lab, on in Explore |
 | Textbook 103-142 deg reconciliation | Explained via CMB-diffracted P_diff (~103-105 deg) and older Jeffreys-Bullen caustic | Info card & Explore panel |
-| Standards | NGSS HS-ESS2-3 (primary), HS-ESS2-1; Indiana ESS (Wabash Valley Seismic Zone preset) | Socrates spec & Tesla review |
+| Standards | Indiana ES 6.1 (primary), ES 6.7 (supporting; Wabash Valley Seismic Zone preset); NGSS HS-ESS2-3 (primary), HS-ESS2-1 (supporting) | Socrates spec & Tesla review |

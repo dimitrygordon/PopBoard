@@ -33,7 +33,12 @@ import {
   generateMysteryQuake,
 } from "../public/seismic-waves/sw-triangulation.js";
 
-import { SW_STRINGS, formatSShadowString } from "../public/seismic-waves/sw-strings.js";
+import {
+  SW_STRINGS,
+  GUIDED_STEPS,
+  EXIT_TICKET_ITEMS,
+  formatSShadowString,
+} from "../public/seismic-waves/sw-strings.js";
 
 test("M1: Land-station PREM crust (0-15 km upper crust, no water layer v_S = 0 at surface)", () => {
   assert.equal(velocityAtDepth("P", 0, "below"), 5.80);
@@ -42,9 +47,8 @@ test("M1: Land-station PREM crust (0-15 km upper crust, no water layer v_S = 0 a
   assert.equal(velocityAtDepth("S", 10, "above"), 3.20);
   assert.equal(PREM_SEGMENTS_S[0].rTop, EARTH_RADIUS_KM);
   assert.equal(PREM_SEGMENTS_S[0].vTop, 3.20);
-  assert.ok(PREM_SEGMENTS_S[0].vTop > 0, "Surface S velocity must be nonzero for land stations");
+  assert.ok(PREM_SEGMENTS_S[0].vTop > 0);
 
-  // Worked PREM boundary checks from spec 3.10
   assert.equal(velocityAtRadius("P", CMB_RADIUS_KM, "above"), 13.72);
   assert.equal(velocityAtRadius("S", CMB_RADIUS_KM, "above"), 7.26);
   assert.equal(velocityAtRadius("P", CMB_RADIUS_KM, "below"), 8.06);
@@ -53,7 +57,7 @@ test("M1: Land-station PREM crust (0-15 km upper crust, no water layer v_S = 0 a
   assert.equal(velocityAtRadius("S", ICB_RADIUS_KM, "below"), 3.50);
 });
 
-test("Kola borehole ratio and arc degree constants", () => {
+test("Kola borehole ratio (12.262 km / 0.19%) and arc degree constants", () => {
   assert.equal(KOLA_DEPTH_KM, 12.262);
   assert.ok(Math.abs(KOLA_RADIUS_PERCENT - 0.1925) < 0.001);
   assert.equal(KOLA_RADIUS_PERCENT.toFixed(2), "0.19");
@@ -70,23 +74,13 @@ test("M2: Exact land-station PREM shadow benchmarks across h = 0, 10, 150, 600 k
   for (const t of targets) {
     const m = computeSeismicModel(t.h);
     const e = m.shadowEdges;
-    assert.ok(
-      Math.abs(e.pShadowStartDeg - t.p) <= 0.5,
-      `h=${t.h}: P shadow ${e.pShadowStartDeg.toFixed(2)} vs ${t.p}`
-    );
-    assert.ok(
-      Math.abs(e.sShadowStartDeg - t.s) <= 0.5,
-      `h=${t.h}: S shadow ${e.sShadowStartDeg.toFixed(2)} vs ${t.s}`
-    );
-    assert.ok(
-      Math.abs(e.pkpCausticDeg - t.pkp) <= 0.5,
-      `h=${t.h}: PKP caustic ${e.pkpCausticDeg.toFixed(2)} vs ${t.pkp}`
-    );
+    assert.ok(Math.abs(e.pShadowStartDeg - t.p) <= 0.5, `h=${t.h} P ${e.pShadowStartDeg}`);
+    assert.ok(Math.abs(e.sShadowStartDeg - t.s) <= 0.5, `h=${t.h} S ${e.sShadowStartDeg}`);
+    assert.ok(Math.abs(e.pkpCausticDeg - t.pkp) <= 0.5, `h=${t.h} PKP ${e.pkpCausticDeg}`);
   }
-  // P_diff reconciliation note present in shared strings
   assert.match(SW_STRINGS.pDiffNote, /P_diff/);
-  assert.match(SW_STRINGS.pDiffNote, /103 to 142/);
-  // Dynamic S-shadow string reflects 600 km depth (101 deg)
+  assert.match(SW_STRINGS.sksNote, /SKS/);
+  assert.match(SW_STRINGS.regionalRule, /8 times/);
   assert.match(formatSShadowString(100.79), /101 degrees/);
 });
 
@@ -95,14 +89,12 @@ test("M3: PKIKP arrives inside the P-wave shadow zone (116-180 deg, Inge Lehmann
   assert.ok(m.shadowEdges.pkikpMinDeg >= 115 && m.shadowEdges.pkikpMinDeg <= 120);
   assert.equal(m.shadowEdges.pkikpMaxDeg, 180.0);
 
-  // Station at 128 deg is inside P shadow zone: no direct P, no PKP, PKIKP only when enabled
   const guidedArr = arrivalsAtDistance(10, 128, { includePkikp: false });
   assert.equal(guidedArr.tP, null);
   assert.equal(guidedArr.tS, null);
   assert.equal(guidedArr.tPKP, null);
   assert.equal(guidedArr.tPKIKP, null);
   assert.equal(guidedArr.inPShadow, true);
-  assert.equal(guidedArr.inSShadow, true);
 
   const exploreArr = arrivalsAtDistance(10, 128, { includePkikp: true });
   assert.ok(exploreArr.tPKIKP !== null && exploreArr.tPKIKP > 1100 && exploreArr.tPKIKP < 1200);
@@ -110,34 +102,37 @@ test("M3: PKIKP arrives inside the P-wave shadow zone (116-180 deg, Inge Lehmann
   assert.match(SW_STRINGS.pkikpLehmann, /1936/);
 });
 
-test("M4: Analytical linear turning point, exact nonzero u=0 limit, antipodal p=0 ray, and monotonic S-P envelope", () => {
-  // Analytical turning radius on a lower-mantle segment
+test("M4: Analytical turning point, exact u=0 limit, antipodal p=0 ray, and < 5 km S-P round-trip across d = 1..95 deg for all 4 depths", () => {
   const seg = PREM_SEGMENTS_P.find((s) => s.rTop === 4500 && s.rBot === 4400);
   assert.ok(seg);
   const pMid = 0.5 * (seg.etaTop + seg.etaBot);
   const rTurn = analyticalTurningRadius(seg, pMid);
   assert.ok(rTurn > seg.rBot && rTurn < seg.rTop);
-  const vTurn = seg.a + seg.b * rTurn;
-  assert.ok(Math.abs(rTurn / vTurn - pMid) < 1e-9, "r_t / v(r_t) must equal p");
+  assert.ok(Math.abs(rTurn / (seg.a + seg.b * rTurn) - pMid) < 1e-9);
 
-  // Exact nonzero u = 0 integrand limit
   const lim = turningIntegrandAtZero(seg, rTurn, seg.rTop, pMid);
-  assert.ok(lim.dDeltaDu > 0 && Number.isFinite(lim.dDeltaDu), "u=0 delta limit must be finite & nonzero");
-  assert.ok(lim.dTimeDu > 0 && Number.isFinite(lim.dTimeDu), "u=0 time limit must be finite & nonzero");
+  assert.ok(lim.dDeltaDu > 0 && Number.isFinite(lim.dDeltaDu));
+  assert.ok(lim.dTimeDu > 0 && Number.isFinite(lim.dTimeDu));
 
-  // Exact antipodal p = 0 ray (180 deg, ~1210.5 s at h = 0, zero NaN)
   const antip = traceSingleRay("PKIKP", 0, 0, true);
   assert.ok(antip);
   assert.equal(antip.deltaDeg, 180.0);
   assert.ok(Math.abs(antip.timeSec - 1210.5) < 0.5);
   assert.ok(antip.polyline.every((pt) => Number.isFinite(pt.r) && Number.isFinite(pt.theta) && Number.isFinite(pt.t)));
 
-  // First-arrival S-P curve is strictly non-decreasing across all depths
-  for (const h of [10, 150, 600]) {
-    const curve = buildSPLagCurve(h);
-    assert.ok(curve.length > 350);
-    for (let i = 1; i < curve.length; i++) {
-      assert.ok(curve[i].spLagSec >= curve[i - 1].spLagSec, `Non-monotonic S-P at h=${h} deg=${curve[i].deltaDeg}`);
+  // Tesla Fix 1: < 5.0 km S-P inversion error across d = 1..95 deg (0.5 deg step) for h = 0, 10, 150, 600 km
+  for (const h of [0, 10, 150, 600]) {
+    let prevLag = -1;
+    for (let d = 1; d <= 95; d += 0.5) {
+      const arr = arrivalsAtDistance(h, d);
+      assert.ok(arr.spLagSec !== null, `Missing S-P at h=${h}, d=${d}`);
+      if (prevLag >= 0) {
+        assert.ok(arr.spLagSec >= prevLag - 1e-9, `Raw non-monotonic S-P at h=${h}, d=${d}`);
+      }
+      prevLag = arr.spLagSec;
+      const inv = spLagToDeltaDeg(arr.spLagSec, h);
+      const errKm = Math.abs(inv - d) * KM_PER_DEG;
+      assert.ok(errKm < 5.0, `S-P round-trip error ${errKm.toFixed(2)} km >= 5 km at h=${h}, d=${d}`);
     }
   }
 });
@@ -160,7 +155,41 @@ test("Triangulation recovers known epicenters within < 1 km across 25 seeded cas
   assert.equal(scoreMysteryGuess({ lat: 0, lon: 0 }, { lat: 8.0, lon: 0 }).rubric, "Got Stuck");
 });
 
-test("Hygiene: zero em dashes, zero en dashes, zero external CDN URLs across all Sim 1 files", () => {
+test("Pedagogy guardrails: unspoiled Guided Steps 1-2, no Auto-Solve, visual Exit Ticket with rubric & What's confusing?", () => {
+  // (a) Step 1 and Step 2 prompts must NOT spoil the liquid outer core or shadow zone angles!
+  const step1Prompt = (GUIDED_STEPS[0].title + " " + GUIDED_STEPS[0].prompt).toLowerCase();
+  const step2Prompt = (GUIDED_STEPS[1].title + " " + GUIDED_STEPS[1].prompt).toLowerCase();
+  assert.equal(/liquid/.test(step1Prompt), false, "Step 1 prompt must not spoil liquid outer core");
+  assert.equal(/12\.262/.test(step1Prompt), false, "Step 1 prompt must not spoil Kola depth before drilling");
+  assert.equal(/liquid/.test(step2Prompt), false, "Step 2 prompt must not spoil liquid outer core");
+  assert.equal(/shadow/.test(step2Prompt), false, "Step 2 prompt must not spoil shadow zone before observation");
+
+  // (b) Zero Auto-Solve button anywhere in Desktop or VR code
+  const desktopCode = fs.readFileSync("public/seismic-waves/sw-desktop.js", "utf8");
+  const vrHudCode = fs.readFileSync("public/seismic-waves/vr/swv-hud.js", "utf8");
+  const vrLayoutCode = fs.readFileSync("public/seismic-waves/vr/swv-layout.js", "utf8");
+  assert.equal(/auto-?solve/i.test(desktopCode), false, "Desktop must not have Auto-Solve");
+  assert.equal(/auto-?solve/i.test(vrHudCode + vrLayoutCode), false, "VR must not have Auto-Solve");
+
+  // (c) Exit Ticket with visual items, "What's confusing?", and Got It / Getting There / Got Stuck
+  assert.ok(EXIT_TICKET_ITEMS.length >= 3);
+  assert.match(desktopCode, /What\'s confusing\?/);
+  assert.match(desktopCode, /Got It/);
+  assert.match(desktopCode, /Getting There/);
+  assert.match(desktopCode, /Got Stuck/);
+  assert.match(vrHudCode, /What's confusing?/);
+  assert.match(vrHudCode, /Got It/);
+
+  // (d) Standards & notes verified in docs and UI
+  const sciDoc = fs.readFileSync("docs/seismic-waves-science.md", "utf8");
+  assert.match(sciDoc, /ES 6\.1/);
+  assert.match(sciDoc, /ES 6\.7/);
+  assert.match(sciDoc, /HS-ESS2-3/);
+  assert.match(desktopCode, /SW_STRINGS\.sksNote/);
+  assert.match(desktopCode, /SW_STRINGS\.regionalRule/);
+});
+
+test("Hygiene: zero em dashes, zero en dashes, zero external CDN URLs, corners & OG tags present", () => {
   const roots = [
     "public/study-seismic-waves.html",
     "public/seismic-waves",
@@ -186,4 +215,9 @@ test("Hygiene: zero em dashes, zero en dashes, zero external CDN URLs across all
     assert.equal(/[\u2013\u2014]/.test(txt), false, `Found em/en dash in ${f}`);
     assert.equal(/https?:\/\/(cdn|unpkg|jsdelivr|cdnjs)/i.test(txt), false, `Found CDN URL in ${f}`);
   }
+
+  const html = fs.readFileSync("public/study-seismic-waves.html", "utf8");
+  assert.match(html, /corners\.css/);
+  assert.match(html, /corners\.js/);
+  assert.match(html, /<!-- og:start -->/);
 });

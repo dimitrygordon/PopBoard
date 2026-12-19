@@ -1,20 +1,19 @@
-// Desktop controller for Sim 1: Seismic Waves & Earth's Interior.
-// Shares sw-prem.js, sw-rays.js, sw-triangulation.js, and sw-strings.js read-only with VR.
+// Desktop controller for Sim 1: Seismic Waves & Earth's Interior (Round 2).
+// Unspoiled Guided Lab, interactive P/S onset picking in Mystery Quake (student-driven onset picking),
+// visual Exit Ticket with "What's confusing?", draggable Explore stations, zero-scroll Explore panel.
 
 import { EARTH_LAYERS, getLayerInfo, KOLA_DEPTH_KM, KOLA_RADIUS_PERCENT } from "./sw-prem.js";
 import { computeSeismicModel, arrivalsAtDistance } from "./sw-rays.js";
 import {
   angularDistanceDeg,
-  buildSPLagCurve,
   spLagToDeltaDeg,
-  solveEpicenter,
   scoreMysteryGuess,
   QUAKE_PRESETS,
   defaultStationsForMode,
   generateMysteryQuake,
   synthesizeSeismogram,
 } from "./sw-triangulation.js";
-import { SW_STRINGS, GUIDED_STEPS, formatSShadowString } from "./sw-strings.js";
+import { SW_STRINGS, GUIDED_STEPS, EXIT_TICKET_ITEMS, formatSShadowString } from "./sw-strings.js";
 import { DesktopSeismicScene } from "./sw-scene.js";
 
 const OKABE = {
@@ -28,28 +27,49 @@ const OKABE = {
   grid: "#253449",
 };
 
+function emptyMysteryPicks() {
+  return {
+    A: { p: null, s: null },
+    B: { p: null, s: null },
+    C: { p: null, s: null },
+  };
+}
+
 const state = {
   mode: "guided", // "guided" | "explore" | "mystery"
   depthKm: 10,
-  waveDisplay: "both", // "both" | "P" | "S"
-  showPkikp: false, // Default OFF in Guided Lab per Tesla M3; enabled in Explore/toggle
+  waveDisplay: "both",
+  showPkikp: false,
   showReflections: false,
   presetId: "wabash",
   epicenter: { lat: 38.4, lon: -87.6 },
+  customStationDeltas: null, // Used when student drags stations in Explore
   stations: [],
+  // Guided Lab anti-spoiler state
   guidedStep: 0,
+  stepChoice: {},
+  stepRevealed: {},
+  quakeTriggeredInStep2: false,
+  // Explore state
   selectedLayerId: "outer_core",
-  calloutText: SW_STRINGS.coreLiquid,
+  showScienceNotes: false,
+  drillMessage: "",
   // Playback
   playing: false,
   timeScale: 1,
-  modelTimeSec: 520, // Start with wavefronts mid-mantle so desktop load immediately shows live rays + wavefronts!
-  // Mystery Quake
+  modelTimeSec: 0, // Starts at 0 in Guided Lab Step 1 so waves do not spoil Step 2 before trigger
+  // Mystery Quake (unspoiled: no pre-drawn rings, student-driven onset picking, interactive P/S picking)
   mysterySeed: 2026,
   mystery: null,
-  ringCount: 3,
+  mysteryPicks: emptyMysteryPicks(),
+  mysterySupportMarks: false, // Optional Spec Sec 10 support tier (OFF by default)
   guess: null,
   mysteryResult: null,
+  // Exit Ticket
+  exitAnswers: {},
+  exitSubmitted: false,
+  exitConfusing: "",
+  exitSelfRating: "",
   vrActive: false,
 };
 
@@ -67,29 +87,50 @@ function formatMinSec(sec) {
   return m + ":" + String(r).padStart(2, "0");
 }
 
+function shouldHideShadowSpoilers() {
+  if (state.mode !== "guided") return false;
+  if (state.guidedStep === 0) return true;
+  if (state.guidedStep === 1 && !state.stepRevealed[1]) return true;
+  return false;
+}
+
 function recomputeStations() {
   if (state.mode === "mystery") {
     if (!state.mystery) state.mystery = generateMysteryQuake(state.mysterySeed);
     state.depthKm = state.mystery.depthKm;
     state.epicenter = { lat: state.mystery.epicenter.lat, lon: state.mystery.epicenter.lon };
     state.stations = state.mystery.stations.map((st) => {
-      const invDelta = spLagToDeltaDeg(st.spLagSec, state.depthKm);
       const arr = arrivalsAtDistance(state.depthKm, st.trueDeltaDeg, { includePkikp: false });
+      const pick = state.mysteryPicks[st.id] || { p: null, s: null };
+      let pickedLag = null;
+      let ringDeltaDeg = null;
+      if (pick.p !== null && pick.s !== null && pick.s > pick.p) {
+        pickedLag = pick.s - pick.p;
+        ringDeltaDeg = spLagToDeltaDeg(pickedLag, state.depthKm);
+      }
       return {
         ...st,
-        deltaDeg: invDelta,
+        deltaDeg: ringDeltaDeg, // null until student picks P and S!
+        pickedLag,
+        ringVisible: ringDeltaDeg !== null,
+        ringDeltaDeg,
         arrivals: arr,
         trace: synthesizeSeismogram(arr),
       };
     });
   } else {
     const raw = defaultStationsForMode(state.mode, state.epicenter);
-    state.stations = raw.map((st) => {
-      const deltaDeg = angularDistanceDeg(state.epicenter, st);
+    state.stations = raw.map((st, idx) => {
+      const deltaDeg =
+        state.mode === "explore" && state.customStationDeltas && Number.isFinite(state.customStationDeltas[idx])
+          ? state.customStationDeltas[idx]
+          : angularDistanceDeg(state.epicenter, st);
       const arr = arrivalsAtDistance(state.depthKm, deltaDeg, { includePkikp: state.showPkikp });
       return {
         ...st,
         deltaDeg,
+        ringVisible: false,
+        ringDeltaDeg: null,
         arrivals: arr,
         trace: synthesizeSeismogram(arr),
       };
@@ -100,37 +141,48 @@ function recomputeStations() {
 function syncSceneAndUI() {
   const model = computeSeismicModel(state.depthKm);
   recomputeStations();
+  const hideSpoilers = shouldHideShadowSpoilers();
 
   if (scene3d) {
-    scene3d.setViewMode(state.mode);
+    scene3d.setViewMode(state.mode, {
+      allowDragInCutaway: state.mode === "explore",
+      hideShadowSpoilers: hideSpoilers,
+      hideKolaAnswer: state.mode === "guided" && state.guidedStep === 0 && !state.stepRevealed[0] && !state.drillMessage,
+    });
     scene3d.updateRays(model, {
       waveDisplay: state.waveDisplay,
       showPkikp: state.showPkikp,
       showReflections: state.showReflections,
+      hideShadowSpoilers: hideSpoilers,
     });
     scene3d.updateWavefronts(state.modelTimeSec);
     scene3d.updateStationsAndRings(
       state.stations,
-      state.ringCount,
       state.guess,
       state.mysteryResult ? state.mystery.epicenter : null
     );
   }
 
-  // Update floating HUD pills
   const e = model.shadowEdges;
   $("swTimeBadge").textContent =
     "t = " + state.modelTimeSec.toFixed(0) + " s (" + formatMinSec(state.modelTimeSec) + ") | Depth " + state.depthKm + " km";
-  $("swShadowBadge").textContent =
-    "P shadow: " +
-    e.pShadowStartDeg.toFixed(1) +
-    " to " +
-    e.pkpCausticDeg.toFixed(1) +
-    " deg | S shadow: >" +
-    e.sShadowStartDeg.toFixed(1) +
-    " deg";
 
-  // Update active button states
+  const shadowBadge = $("swShadowBadge");
+  if (hideSpoilers) {
+    shadowBadge.hidden = true;
+    shadowBadge.textContent = "";
+  } else {
+    shadowBadge.hidden = false;
+    shadowBadge.textContent =
+      "P shadow: " +
+      e.pShadowStartDeg.toFixed(1) +
+      "-" +
+      e.pkpCausticDeg.toFixed(1) +
+      " deg | S shadow: >" +
+      e.sShadowStartDeg.toFixed(1) +
+      " deg";
+  }
+
   document.querySelectorAll("[data-mode]").forEach((b) => {
     b.classList.toggle("active", b.dataset.mode === state.mode);
   });
@@ -156,19 +208,19 @@ function syncSceneAndUI() {
   drawSeismograms(model);
   drawTravelTimeCurve(model);
 
-  // Screen-reader live summary
   const sr = $("swLiveRegion");
   if (sr) {
-    sr.textContent =
-      "Depth " +
-      state.depthKm +
-      " km. P shadow " +
-      e.pShadowStartDeg.toFixed(1) +
-      " to " +
-      e.pkpCausticDeg.toFixed(1) +
-      " degrees. S shadow beyond " +
-      e.sShadowStartDeg.toFixed(1) +
-      " degrees.";
+    sr.textContent = hideSpoilers
+      ? "Guided Lab step " + (state.guidedStep + 1) + ". Make a prediction and trigger a quake to observe."
+      : "Depth " +
+        state.depthKm +
+        " km. P shadow " +
+        e.pShadowStartDeg.toFixed(1) +
+        " to " +
+        e.pkpCausticDeg.toFixed(1) +
+        " degrees. S shadow beyond " +
+        e.sShadowStartDeg.toFixed(1) +
+        " degrees.";
   }
 }
 
@@ -179,6 +231,47 @@ function renderModeCard(model) {
 
   if (state.mode === "guided") {
     const step = GUIDED_STEPS[state.guidedStep] || GUIDED_STEPS[0];
+    const picked = state.stepChoice[state.guidedStep] || null;
+    const revealed = !!state.stepRevealed[state.guidedStep];
+
+    let choicesHtml = "";
+    if (step.choices) {
+      choicesHtml =
+        '<div class="sw-btn-row" style="margin:5px 0;">' +
+        step.choices
+          .map(
+            (c) =>
+              '<button class="sw-btn ' +
+              (picked === c.id ? "active" : "") +
+              '" data-choice="' +
+              c.id +
+              '" type="button">' +
+              c.label +
+              "</button>"
+          )
+          .join("") +
+        "</div>";
+    }
+
+    let feedbackHtml = "";
+    if (revealed) {
+      const ok = !step.correctId || picked === step.correctId;
+      feedbackHtml =
+        '<p class="sw-reveal">' +
+        (step.correctId ? (ok ? "<strong>Got It!</strong> " : "<strong>Check evidence:</strong> ") : "") +
+        step.revealText +
+        "</p>";
+    } else if (state.guidedStep === 0 && state.drillMessage) {
+      feedbackHtml = '<p class="sw-reveal">' + state.drillMessage + "</p>";
+    }
+
+    const actionBtn =
+      state.guidedStep === 4
+        ? '<button class="sw-btn green" id="btnOpenExit" type="button">Exit Ticket</button>'
+        : step.choices && !revealed
+          ? '<button class="sw-btn green" id="btnCheckStep" type="button">Check</button>'
+          : "";
+
     host.innerHTML =
       '<div class="sw-section-title">Guided Lab (' +
       step.time +
@@ -189,91 +282,127 @@ function renderModeCard(model) {
       "<p>" +
       step.prompt +
       "</p>" +
-      '<p class="sw-muted">' +
-      state.calloutText +
-      "</p>" +
-      '<div class="sw-btn-row" style="margin-top:6px;">' +
+      choicesHtml +
+      feedbackHtml +
+      '<div class="sw-btn-row" style="margin-top:5px;">' +
       '<button class="sw-btn" id="btnPrevStep" type="button">Prev</button>' +
+      actionBtn +
       '<button class="sw-btn primary" id="btnNextStep" type="button">Next (' +
       (state.guidedStep + 1) +
       "/" +
       GUIDED_STEPS.length +
       ")</button>" +
       "</div>";
+
+    host.querySelectorAll("[data-choice]").forEach((b) => {
+      b.onclick = () => {
+        state.stepChoice[state.guidedStep] = b.dataset.choice;
+        syncSceneAndUI();
+      };
+    });
+    if ($("btnCheckStep")) {
+      $("btnCheckStep").onclick = () => {
+        if (state.guidedStep === 1 && !state.quakeTriggeredInStep2) {
+          state.modelTimeSec = 520;
+          state.playing = true;
+          state.quakeTriggeredInStep2 = true;
+        }
+        state.stepRevealed[state.guidedStep] = true;
+        syncSceneAndUI();
+      };
+    }
+    if ($("btnOpenExit")) {
+      $("btnOpenExit").onclick = openExitTicket;
+    }
     $("btnPrevStep").onclick = () => {
       state.guidedStep = (state.guidedStep - 1 + GUIDED_STEPS.length) % GUIDED_STEPS.length;
-      applyGuidedStepCue();
       syncSceneAndUI();
     };
     $("btnNextStep").onclick = () => {
       state.guidedStep = (state.guidedStep + 1) % GUIDED_STEPS.length;
-      applyGuidedStepCue();
       syncSceneAndUI();
     };
   } else if (state.mode === "explore") {
+    // Compact zero-scroll Explore card fitting cleanly on BOTH 1280x800 and 1366x768!
     const layer = getLayerInfo(state.selectedLayerId);
     const layerBtns = EARTH_LAYERS.map(
       (l) =>
-        '<button class="sw-btn ' +
+        '<button class="sw-btn sw-compact-btn ' +
         (l.id === state.selectedLayerId ? "active" : "") +
         '" data-layer="' +
         l.id +
         '" type="button">' +
-        l.name +
+        l.name.replace("Outer ", "O.").replace("Inner ", "I.") +
         "</button>"
     ).join("");
-    const presetOpts = QUAKE_PRESETS.map(
+    const presetBtns = QUAKE_PRESETS.map(
       (p) =>
-        '<button class="sw-btn ' +
+        '<button class="sw-btn sw-compact-btn ' +
         (p.id === state.presetId ? "active" : "") +
         '" data-preset="' +
         p.id +
         '" type="button">' +
-        p.label +
+        p.label.replace(" Deep Focus", "").replace(" Deep Slab", "").replace(" Trench", "") +
         "</button>"
     ).join("");
 
+    const notesBlock = state.showScienceNotes
+      ? '<p class="sw-muted sw-tight"><strong>P_diff:</strong> ' +
+        SW_STRINGS.pDiffNote +
+        "</p>" +
+        '<p class="sw-muted sw-tight"><strong>SKS:</strong> ' +
+        SW_STRINGS.sksNote +
+        "</p>" +
+        '<p class="sw-muted sw-tight"><strong>Rule:</strong> ' +
+        SW_STRINGS.regionalRule +
+        "</p>"
+      : '<p class="sw-muted sw-tight">' +
+        layer.summary +
+        "</p>" +
+        '<p class="sw-muted sw-tight"><strong>Notes:</strong> ' +
+        SW_STRINGS.sksNote +
+        " " +
+        SW_STRINGS.regionalRule +
+        "</p>";
+
     host.innerHTML =
-      '<div class="sw-section-title">Explore Earth Layers & Presets</div>' +
-      '<div class="sw-btn-row" style="margin-bottom:5px;">' +
+      '<div class="sw-section-title">Explore Layers (Drag pins A/B/C on globe)</div>' +
+      '<div class="sw-btn-row" style="margin-bottom:4px;">' +
       layerBtns +
       "</div>" +
-      "<p><strong>" +
+      '<p class="sw-tight"><strong>' +
       layer.name +
       " (" +
       layer.state +
       ")</strong>: " +
       layer.depthMinKm +
-      " to " +
+      "-" +
       layer.depthMaxKm +
       " km | v_P " +
       layer.vpRange +
       " | v_S " +
       layer.vsRange +
       "</p>" +
-      '<p class="sw-muted">' +
-      layer.summary +
-      "</p>" +
-      '<p class="sw-muted" style="margin-top:4px;"><strong>Textbook 103-142 note:</strong> ' +
-      SW_STRINGS.pDiffNote +
-      "</p>" +
-      (state.showPkikp
-        ? '<p class="sw-muted" style="color:#E8B4D4;"><strong>Inge Lehmann (1936):</strong> ' + SW_STRINGS.pkikpLehmann + "</p>"
-        : "") +
-      '<div class="sw-section-title" style="margin-top:6px;">Quake Presets & Reflections</div>' +
+      notesBlock +
+      '<div class="sw-section-title" style="margin-top:4px;">Presets &amp; Phases</div>' +
       '<div class="sw-btn-row">' +
-      presetOpts +
+      presetBtns +
       "</div>" +
-      '<div class="sw-btn-row" style="margin-top:5px;">' +
-      '<button class="sw-btn ' +
+      '<div class="sw-btn-row" style="margin-top:4px;">' +
+      '<button class="sw-btn sw-compact-btn ' +
       (state.showReflections ? "active" : "") +
-      '" id="btnRefl" type="button">PcP / ScS Reflections: ' +
+      '" id="btnRefl" type="button">PcP/ScS: ' +
       (state.showReflections ? "ON" : "OFF") +
-      "</button></div>";
+      "</button>" +
+      '<button class="sw-btn sw-compact-btn ' +
+      (state.showScienceNotes ? "active" : "") +
+      '" id="btnNotes" type="button">P_diff/SKS Notes</button>' +
+      "</div>";
 
     host.querySelectorAll("[data-layer]").forEach((b) => {
       b.onclick = () => {
         state.selectedLayerId = b.dataset.layer;
+        state.showScienceNotes = false;
         syncSceneAndUI();
       };
     });
@@ -284,8 +413,8 @@ function renderModeCard(model) {
         state.presetId = p.id;
         state.depthKm = p.depthKm;
         state.epicenter = { lat: p.lat, lon: p.lon };
-        state.calloutText = p.note;
-        state.modelTimeSec = 0;
+        state.customStationDeltas = null;
+        state.modelTimeSec = 520;
         state.playing = true;
         syncSceneAndUI();
       };
@@ -294,17 +423,35 @@ function renderModeCard(model) {
       state.showReflections = !state.showReflections;
       syncSceneAndUI();
     };
+    $("btnNotes").onclick = () => {
+      state.showScienceNotes = !state.showScienceNotes;
+      syncSceneAndUI();
+    };
   } else {
-    // Mystery Quake Triangulation
+    // Unspoiled Mystery Quake: student-driven onset picking, interactive P/S onset picking drives rings!
+    const drawnCount = state.stations.filter((s) => s.ringVisible).length;
     const ringMsg =
-      state.ringCount === 1
-        ? SW_STRINGS.ringsOne
-        : state.ringCount === 2
-          ? SW_STRINGS.ringsTwo
-          : SW_STRINGS.ringsThree;
+      drawnCount === 0
+        ? "Click each seismogram below (P first, then S) to measure S-P lag and draw its distance ring."
+        : drawnCount === 1
+          ? SW_STRINGS.ringsOne
+          : drawnCount === 2
+            ? SW_STRINGS.ringsTwo
+            : SW_STRINGS.ringsThree;
+
+    const pickStatus = state.stations
+      .map((s) => {
+        const pk = state.mysteryPicks[s.id];
+        const pStr = pk.p !== null ? "P=" + pk.p.toFixed(0) + "s" : "P:?";
+        const sStr = pk.s !== null ? "S=" + pk.s.toFixed(0) + "s" : "S:?";
+        return s.id + ": " + pStr + " " + sStr;
+      })
+      .join(" | ");
+
     const guessStr = state.guess
-      ? "Guess: " + state.guess.lat.toFixed(1) + " deg, " + state.guess.lon.toFixed(1) + " deg"
-      : "Click the 3D globe where all 3 rings intersect.";
+      ? "Pin: " + state.guess.lat.toFixed(1) + "°, " + state.guess.lon.toFixed(1) + "°"
+      : "Click the 3D globe where your 3 rings intersect.";
+
     const scoreHtml = state.mysteryResult
       ? '<p style="color:#F0E442;"><strong>' +
         state.mysteryResult.rubric +
@@ -316,70 +463,60 @@ function renderModeCard(model) {
       : "";
 
     host.innerHTML =
-      '<div class="sw-section-title">Mystery Quake Triangulation</div>' +
+      '<div class="sw-section-title">Mystery Quake (' +
+      drawnCount +
+      "/3 Rings)</div>" +
       "<p>" +
       ringMsg +
       "</p>" +
-      '<div class="sw-btn-row" style="margin:5px 0;">' +
-      '<button class="sw-btn ' + (state.ringCount === 1 ? "active" : "") + '" data-rings="1" type="button">1 Ring</button>' +
-      '<button class="sw-btn ' + (state.ringCount === 2 ? "active" : "") + '" data-rings="2" type="button">2 Rings</button>' +
-      '<button class="sw-btn ' + (state.ringCount === 3 ? "active" : "") + '" data-rings="3" type="button">3 Rings</button>' +
-      "</div>" +
+      '<p class="sw-muted">' +
+      pickStatus +
+      "</p>" +
       '<p class="sw-muted">' +
       guessStr +
       "</p>" +
       scoreHtml +
-      '<div class="sw-btn-row" style="margin-top:6px;">' +
+      '<div class="sw-btn-row" style="margin-top:5px;">' +
       '<button class="sw-btn green" id="btnSubmitGuess" type="button">Check Guess</button>' +
-      '<button class="sw-btn" id="btnAutoSolve" type="button">Auto-Solve</button>' +
+      '<button class="sw-btn" id="btnClearPicks" type="button">Clear Picks</button>' +
       '<button class="sw-btn" id="btnNewMystery" type="button">New Quake</button>' +
+      "</div>" +
+      '<div class="sw-btn-row" style="margin-top:4px;">' +
+      '<button class="sw-btn sw-compact-btn ' +
+      (state.mysterySupportMarks ? "active" : "") +
+      '" id="btnSupportMarks" type="button">Support Hint: ' +
+      (state.mysterySupportMarks ? "ON" : "OFF") +
+      "</button>" +
+      '<button class="sw-btn sw-compact-btn" id="btnExitFromMystery" type="button">Exit Ticket</button>' +
       "</div>";
 
-    host.querySelectorAll("[data-rings]").forEach((b) => {
-      b.onclick = () => {
-        state.ringCount = Number(b.dataset.rings);
-        syncSceneAndUI();
-      };
-    });
     $("btnSubmitGuess").onclick = () => {
-      if (!state.guess) {
-        state.calloutText = "Click on the 3D globe first to place your yellow epicenter pin.";
-        syncSceneAndUI();
-        return;
-      }
+      if (!state.guess) return;
       state.mysteryResult = scoreMysteryGuess(state.mystery.epicenter, state.guess);
       syncSceneAndUI();
     };
-    $("btnAutoSolve").onclick = () => {
-      const solved = solveEpicenter(
-        state.stations.map((s) => ({ lat: s.lat, lon: s.lon, deltaDeg: s.deltaDeg }))
-      );
-      if (solved) {
-        state.guess = { lat: solved.lat, lon: solved.lon };
-        state.mysteryResult = scoreMysteryGuess(state.mystery.epicenter, state.guess);
-        if (scene3d) scene3d.focusOnLatLon(solved.lat, solved.lon);
-        syncSceneAndUI();
-      }
+    $("btnClearPicks").onclick = () => {
+      state.mysteryPicks = emptyMysteryPicks();
+      state.guess = null;
+      state.mysteryResult = null;
+      syncSceneAndUI();
     };
     $("btnNewMystery").onclick = () => {
       state.mysterySeed += 1;
       state.mystery = generateMysteryQuake(state.mysterySeed);
+      state.mysteryPicks = emptyMysteryPicks();
       state.guess = null;
       state.mysteryResult = null;
-      state.ringCount = 3;
-      if (scene3d) scene3d.focusOnLatLon(state.mystery.epicenter.lat, state.mystery.epicenter.lon);
+      // Do NOT rotate globe to face the hidden epicenter!
+      if (scene3d) scene3d.resetNeutralGlobeView();
       syncSceneAndUI();
     };
+    $("btnSupportMarks").onclick = () => {
+      state.mysterySupportMarks = !state.mysterySupportMarks;
+      syncSceneAndUI();
+    };
+    $("btnExitFromMystery").onclick = openExitTicket;
   }
-}
-
-function applyGuidedStepCue() {
-  const e = computeSeismicModel(state.depthKm).shadowEdges;
-  if (state.guidedStep === 0) state.calloutText = SW_STRINGS.kolaCompare;
-  else if (state.guidedStep === 1) state.calloutText = SW_STRINGS.coreLiquid;
-  else if (state.guidedStep === 2) state.calloutText = SW_STRINGS.ringsThree;
-  else if (state.guidedStep === 3) state.calloutText = SW_STRINGS.mantleSolid;
-  else state.calloutText = formatSShadowString(e.sShadowStartDeg);
 }
 
 function drawSeismograms(model) {
@@ -406,7 +543,6 @@ function drawSeismograms(model) {
   const rowH = (h - padT - padB) / 3;
   const maxT = 1600;
 
-  // Vertical time grid
   ctx.strokeStyle = OKABE.grid;
   ctx.lineWidth = 1;
   ctx.font = "600 10px system-ui, sans-serif";
@@ -423,29 +559,35 @@ function drawSeismograms(model) {
 
   const shapes = ["●", "■", "▲"];
   const stColors = [OKABE.p, OKABE.s, OKABE.pkp];
+  const isMystery = state.mode === "mystery";
+  const hideSpoilers = shouldHideShadowSpoilers();
 
   state.stations.forEach((st, idx) => {
     const y0 = padT + idx * rowH;
     const cy = y0 + rowH * 0.54;
     const amp = rowH * 0.34;
 
-    // Row divider
     ctx.strokeStyle = "#1e2c40";
     ctx.beginPath();
     ctx.moveTo(0, y0 + rowH);
     ctx.lineTo(w, y0 + rowH);
     ctx.stroke();
 
-    // Station label (left column)
     ctx.fillStyle = stColors[idx];
     ctx.textAlign = "left";
     ctx.font = "700 11px system-ui, sans-serif";
     ctx.fillText(shapes[idx] + " Stn " + st.id, 6, cy - 5);
     ctx.fillStyle = OKABE.muted;
     ctx.font = "600 10px system-ui, sans-serif";
-    ctx.fillText(st.deltaDeg.toFixed(1) + " deg", 6, cy + 9);
+    // Hide distance in Mystery mode until student picks both P & S!
+    const distLabel =
+      isMystery && !st.ringVisible
+        ? "? deg"
+        : Number.isFinite(st.deltaDeg)
+          ? st.deltaDeg.toFixed(1) + " deg"
+          : "? deg";
+    ctx.fillText(distLabel, 6, cy + 9);
 
-    // Draw synthetic waveform
     const tr = st.trace;
     if (tr && tr.length) {
       ctx.strokeStyle = "#cbd5e1";
@@ -460,8 +602,6 @@ function drawSeismograms(model) {
       ctx.stroke();
     }
 
-    // Onset markers
-    const arr = st.arrivals;
     const markOnset = (tVal, color, label, dashed) => {
       if (tVal === null || tVal === undefined) return;
       const x = padL + (tVal / maxT) * plotW;
@@ -480,29 +620,42 @@ function drawSeismograms(model) {
       ctx.fillText(label, x + 3, y0 + 13);
     };
 
-    markOnset(arr.tP, OKABE.p, "P", false);
-    markOnset(arr.tS, OKABE.s, "S", true);
-    markOnset(arr.tPKP, OKABE.pkp, "PKP", true);
-    markOnset(arr.tPKIKP, OKABE.pkikp, "PKIKP", true);
+    const arr = st.arrivals;
+    if (isMystery) {
+      const pk = state.mysteryPicks[st.id];
+      if (state.mysterySupportMarks) {
+        markOnset(arr.tP, "rgba(86,180,233,0.45)", "P?", false);
+        markOnset(arr.tS, "rgba(230,159,0,0.45)", "S?", true);
+      }
+      markOnset(pk.p, OKABE.p, "P", false);
+      markOnset(pk.s, OKABE.s, "S", true);
+    } else {
+      markOnset(arr.tP, OKABE.p, "P", false);
+      markOnset(arr.tS, OKABE.s, "S", true);
+      markOnset(arr.tPKP, OKABE.pkp, "PKP", true);
+      markOnset(arr.tPKIKP, OKABE.pkikp, "PKIKP", true);
+    }
 
-    // Right-side status badge (S-P lag or shadow zone)
     ctx.textAlign = "right";
     ctx.font = "700 10.5px system-ui, sans-serif";
-    if (arr.spLagSec !== null) {
+    if (isMystery) {
+      if (st.pickedLag !== null) {
+        ctx.fillStyle = OKABE.yellow;
+        ctx.fillText("S-P: " + st.pickedLag.toFixed(1) + " s", w - 8, y0 + 14);
+      } else {
+        ctx.fillStyle = OKABE.muted;
+        ctx.fillText("Click P then S", w - 8, y0 + 14);
+      }
+    } else if (arr.spLagSec !== null) {
       ctx.fillStyle = OKABE.yellow;
       ctx.fillText("S-P: " + arr.spLagSec.toFixed(1) + " s", w - 8, y0 + 14);
-    } else if (arr.inSShadow) {
+    } else if (arr.inSShadow && !hideSpoilers) {
       ctx.fillStyle = OKABE.s;
-      ctx.fillText(
-        arr.inPShadow ? "P & S SHADOW" : "NO DIRECT S (S SHADOW)",
-        w - 8,
-        y0 + 14
-      );
+      ctx.fillText(arr.inPShadow ? "P & S SHADOW" : "NO DIRECT S", w - 8, y0 + 14);
     }
   });
 
-  // Live playhead
-  if (state.modelTimeSec > 0 && state.modelTimeSec <= maxT) {
+  if (state.modelTimeSec > 0 && state.modelTimeSec <= maxT && !isMystery) {
     const px = padL + (state.modelTimeSec / maxT) * plotW;
     ctx.strokeStyle = "rgba(240, 228, 66, 0.7)";
     ctx.lineWidth = 1.5;
@@ -540,15 +693,15 @@ function drawTravelTimeCurve(model) {
   const xOf = (deg) => padL + (deg / 180) * plotW;
   const yOf = (sec) => padT + plotH - (sec / 1600) * plotH;
 
-  // Shaded P-shadow zone band
+  const hideSpoilers = shouldHideShadowSpoilers();
   const e = model.shadowEdges;
-  ctx.fillStyle = "rgba(86, 180, 233, 0.12)";
-  ctx.fillRect(xOf(e.pShadowStartDeg), padT, xOf(e.pkpCausticDeg) - xOf(e.pShadowStartDeg), plotH);
-  // Shaded S-shadow zone band
-  ctx.fillStyle = "rgba(230, 159, 0, 0.10)";
-  ctx.fillRect(xOf(e.sShadowStartDeg), padT, xOf(180) - xOf(e.sShadowStartDeg), plotH);
+  if (!hideSpoilers) {
+    ctx.fillStyle = "rgba(86, 180, 233, 0.12)";
+    ctx.fillRect(xOf(e.pShadowStartDeg), padT, xOf(e.pkpCausticDeg) - xOf(e.pShadowStartDeg), plotH);
+    ctx.fillStyle = "rgba(230, 159, 0, 0.10)";
+    ctx.fillRect(xOf(e.sShadowStartDeg), padT, xOf(180) - xOf(e.sShadowStartDeg), plotH);
+  }
 
-  // Grid & axes
   ctx.strokeStyle = OKABE.grid;
   ctx.lineWidth = 1;
   ctx.font = "600 10px system-ui, sans-serif";
@@ -594,10 +747,13 @@ function drawTravelTimeCurve(model) {
   plotCurve(model.pkpEnvelope, OKABE.pkp, [3, 3]);
   if (state.showPkikp) plotCurve(model.pkikpEnvelope, OKABE.pkikp, [8, 3, 2, 3]);
 
-  // Plot station S-P vertical bars on the curve
-  state.stations.forEach((st, idx) => {
+  // Plot station S-P bars ONLY when not hidden in Mystery mode
+  const isMystery = state.mode === "mystery";
+  state.stations.forEach((st) => {
+    if (isMystery && !st.ringVisible) return;
+    if (!Number.isFinite(st.deltaDeg)) return;
     const x = xOf(st.deltaDeg);
-    const arr = st.arrivals;
+    const arr = isMystery ? arrivalsAtDistance(state.depthKm, st.deltaDeg) : st.arrivals;
     if (arr.tP !== null && arr.tS !== null) {
       ctx.strokeStyle = OKABE.yellow;
       ctx.lineWidth = 1.6;
@@ -612,7 +768,6 @@ function drawTravelTimeCurve(model) {
     }
   });
 
-  // Labels inside plot
   ctx.font = "700 10px system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.fillStyle = OKABE.p;
@@ -628,16 +783,24 @@ function drawTravelTimeCurve(model) {
 function drawParticleMotion(nowMs) {
   const canvas = $("swParticleCanvas");
   if (!canvas) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = 212;
+  const h = 40;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    canvas.style.width = w + "px";
+    canvas.style.height = h + "px";
+  }
   const ctx = canvas.getContext("2d");
-  const w = canvas.width;
-  const h = canvas.height;
+  ctx.save();
+  ctx.scale(dpr, dpr);
   ctx.clearRect(0, 0, w, h);
 
   const phase = (nowMs * 0.004) % (Math.PI * 2);
   ctx.font = "700 10px system-ui, sans-serif";
   ctx.textBaseline = "middle";
 
-  // Top row: P-wave longitudinal compression ticks
   ctx.fillStyle = OKABE.p;
   ctx.fillText("P (push-pull)", 2, 11);
   for (let i = 0; i < 12; i++) {
@@ -648,7 +811,6 @@ function drawParticleMotion(nowMs) {
     ctx.fill();
   }
 
-  // Bottom row: S-wave transverse shear wiggle
   ctx.fillStyle = OKABE.s;
   ctx.fillText("S (side-side)", 2, 29);
   for (let i = 0; i < 12; i++) {
@@ -658,57 +820,170 @@ function drawParticleMotion(nowMs) {
     ctx.arc(baseX, 29 + dy, 2.5, 0, Math.PI * 2);
     ctx.fill();
   }
+  ctx.restore();
 }
 
-function animate(nowMs) {
-  requestAnimationFrame(animate);
+function exitVisualSvg(kind) {
+  if (kind === "s_stop") {
+    return '<svg viewBox="0 0 90 60" width="90" height="60" aria-hidden="true"><circle cx="45" cy="30" r="26" fill="#b67647" stroke="#94a3b8" stroke-width="2"/><circle cx="45" cy="30" r="14" fill="#e09519" stroke="#0f172a"/><circle cx="45" cy="30" r="5" fill="#f0e442"/><path d="M45 4 Q22 18 31 30" fill="none" stroke="#e69f00" stroke-width="2.5" stroke-dasharray="4 3"/><path d="M45 4 Q58 24 48 54" fill="none" stroke="#56b4e9" stroke-width="2"/></svg>';
+  }
+  if (kind === "rings") {
+    return '<svg viewBox="0 0 90 60" width="90" height="60" aria-hidden="true"><circle cx="32" cy="28" r="18" fill="none" stroke="#56b4e9" stroke-width="2"/><circle cx="54" cy="24" r="18" fill="none" stroke="#e69f00" stroke-width="2" stroke-dasharray="4 2"/><circle cx="46" cy="40" r="16" fill="none" stroke="#009e73" stroke-width="2" stroke-dasharray="2 2"/><circle cx="43" cy="27" r="3" fill="#f0e442"/></svg>';
+  }
+  return '<svg viewBox="0 0 90 60" width="90" height="60" aria-hidden="true"><path d="M10 14 Q45 4 80 14 L80 56 L10 56 Z" fill="#b67647"/><path d="M10 14 Q45 4 80 14" fill="none" stroke="#94a3b8" stroke-width="4"/><line x1="45" y1="8" x2="45" y2="12" stroke="#f0e442" stroke-width="3"/><text x="45" y="28" text-anchor="middle" fill="#f8fafc" font-size="8" font-weight="700">12.262 km (0.19%)</text></svg>';
+}
+
+function renderExitTicket() {
+  const body = $("swExitBody");
+  if (!body) return;
+  const itemsHtml = EXIT_TICKET_ITEMS.map((item, idx) => {
+    const picked = state.exitAnswers[item.id] || "";
+    const btns = item.choices
+      .map(
+        (c) =>
+          '<button class="sw-btn ' +
+          (picked === c.id ? "active" : "") +
+          '" data-exit-q="' +
+          item.id +
+          '" data-exit-a="' +
+          c.id +
+          '" type="button">' +
+          c.label +
+          "</button>"
+      )
+      .join("");
+    return (
+      '<div class="sw-exit-item">' +
+      '<div class="sw-exit-row">' +
+      exitVisualSvg(item.visual) +
+      "<div><strong>" +
+      (idx + 1) +
+      ". " +
+      item.question +
+      "</strong></div></div>" +
+      '<div class="sw-btn-row" style="margin-top:5px;">' +
+      btns +
+      "</div></div>"
+    );
+  }).join("");
+
+  let scoreBanner = "";
+  if (state.exitSubmitted) {
+    const correct = EXIT_TICKET_ITEMS.filter((it) => state.exitAnswers[it.id] === it.correctId).length;
+    const rubric = correct === 3 ? "Got It" : correct === 2 ? "Getting There" : "Got Stuck";
+    scoreBanner =
+      '<p style="color:#F0E442;margin:6px 0;"><strong>' +
+      rubric +
+      "</strong> (" +
+      correct +
+      "/3 correct)</p>";
+  }
+
+  body.innerHTML =
+    itemsHtml +
+    "<label class=\"sw-section-title\" for=\"swConfusingInput\" style=\"display:block;margin-top:8px;\">What's confusing?</label>" +
+    '<input id="swConfusingInput" class="sw-input" type="text" placeholder="Write one question or anything still confusing..." value="' +
+    (state.exitConfusing || "").replace(/"/g, "&quot;") +
+    '" />' +
+    '<div class="sw-section-title" style="margin-top:8px;">Self-Check Rubric</div>' +
+    '<div class="sw-btn-row">' +
+    ["Got It", "Getting There", "Got Stuck"]
+      .map(
+        (r) =>
+          '<button class="sw-btn ' +
+          (state.exitSelfRating === r ? "active" : "") +
+          '" data-self-rating="' +
+          r +
+          '" type="button">' +
+          r +
+          "</button>"
+      )
+      .join("") +
+    "</div>" +
+    '<div class="sw-btn-row" style="margin-top:10px;">' +
+    '<button class="sw-btn sw-btn-primary" id="swExitSubmitBtn" type="button">Submit Exit Ticket</button>' +
+    '<button class="sw-btn" id="swExitResetBtn" type="button">Reset</button>' +
+    "</div>" +
+    scoreBanner;
+
+  body.querySelectorAll("[data-exit-item]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.exitAnswers[btn.dataset.exitItem] = btn.dataset.exitChoice;
+      renderExitTicket();
+    });
+  });
+  body.querySelectorAll("[data-self-rating]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.exitSelfRating = btn.dataset.selfRating;
+      renderExitTicket();
+    });
+  });
+  const inp = body.querySelector("#swConfusingInput");
+  if (inp) {
+    inp.addEventListener("input", () => {
+      state.exitConfusing = inp.value;
+    });
+  }
+  const subBtn = body.querySelector("#swExitSubmitBtn");
+  if (subBtn) {
+    subBtn.addEventListener("click", () => {
+      state.exitSubmitted = true;
+      renderExitTicket();
+    });
+  }
+  const rstBtn = body.querySelector("#swExitResetBtn");
+  if (rstBtn) {
+    rstBtn.addEventListener("click", () => {
+      state.exitAnswers = {};
+      state.exitSelfRating = null;
+      state.exitConfusing = "";
+      state.exitSubmitted = false;
+      renderExitTicket();
+    });
+  }
+}
+
+function openExitTicket() {
+  renderExitTicket();
+  const m = $("swExitModal");
+  if (m) m.classList.add("open");
+}
+
+function setMode(mode) {
+  state.mode = mode;
+  if (mode === "guided") {
+    state.playing = false;
+    if (state.guidedStep === 0) state.modelTimeSec = 0;
+  } else if (mode === "explore") {
+    state.playing = true;
+    if (state.modelTimeSec < 30) state.modelTimeSec = 120;
+  } else if (mode === "mystery") {
+    if (!state.mystery) state.mystery = generateMysteryQuake(state.mysterySeed);
+    state.playing = false;
+    if (scene3d) scene3d.resetNeutralGlobeView();
+  }
+  syncSceneAndUI();
+}
+
+function triggerQuake() {
+  state.modelTimeSec = 1;
+  state.playing = true;
+  if (state.mode === "guided" && state.guidedStep === 1) {
+    state.quakeTriggeredInStep2 = true;
+  }
+  syncSceneAndUI();
+}
+
+async function launchVR(xrSim = false) {
   if (state.vrActive) return;
-
-  const dt = lastFrameMs ? Math.min(0.1, (nowMs - lastFrameMs) / 1000) : 0;
-  lastFrameMs = nowMs;
-
-  if (state.playing && state.mode !== "mystery") {
-    // 1x = 90 model seconds per real second (~17 s for full globe traversal)
-    state.modelTimeSec += dt * 90 * state.timeScale;
-    if (state.modelTimeSec > 1650) {
-      state.modelTimeSec = 1650;
-      state.playing = false;
-      const playBtn = $("btnPlay");
-      if (playBtn) playBtn.textContent = "Play";
-    }
-    if (scene3d) scene3d.updateWavefronts(state.modelTimeSec);
-    const model = computeSeismicModel(state.depthKm);
-    $("swTimeBadge").textContent =
-      "t = " + state.modelTimeSec.toFixed(0) + " s (" + formatMinSec(state.modelTimeSec) + ") | Depth " + state.depthKm + " km";
-    drawSeismograms(model);
-  }
-
-  drawParticleMotion(nowMs);
-  if (scene3d) scene3d.render();
-}
-
-async function setupVRButton() {
-  const vrBtn = $("btnEnterVR");
-  if (!vrBtn) return;
+  state.vrActive = true;
   const params = new URLSearchParams(window.location.search);
-  const xrSim = params.get("xrsim") === "1";
-
-  let supported = xrSim;
-  if (!supported && navigator.xr && typeof navigator.xr.isSessionSupported === "function") {
-    try {
-      supported = await navigator.xr.isSessionSupported("immersive-vr");
-    } catch {
-      supported = false;
-    }
-  }
-  if (!supported) return;
-
-  vrBtn.hidden = false;
-  const launchVR = async (simMode) => {
-    state.vrActive = true;
+  const calm = params.get("calm") === "1";
+  try {
     const mod = await import("./vr/swv-entry.js");
     await mod.startSeismicVR({
-      xrSim: simMode,
+      xrSim,
+      calm,
       initialState: {
         mode: state.mode,
         depthKm: state.depthKm,
@@ -717,71 +992,60 @@ async function setupVRButton() {
       },
       onExit: () => {
         state.vrActive = false;
-        syncSceneAndUI();
       },
     });
-  };
-
-  vrBtn.addEventListener("click", () => launchVR(xrSim));
-  if (xrSim) {
-    // Auto-launch VR preview mode when ?xrsim=1 is in the URL
-    await launchVR(true);
+  } catch (err) {
+    state.vrActive = false;
+    console.error("VR launch error:", err);
   }
 }
 
 function init() {
   const host = $("swViewportHost");
-  scene3d = new DesktopSeismicScene(host, {
-    onGlobeClick: (ll) => {
-      if (state.mode !== "mystery") return;
-      state.guess = ll;
-      state.mysteryResult = null;
-      syncSceneAndUI();
-    },
-    onLayerClick: (layerId) => {
-      state.selectedLayerId = layerId;
-      const layer = getLayerInfo(layerId);
-      state.calloutText = layer.name + " (" + layer.state + "): " + layer.summary;
-      syncSceneAndUI();
-    },
-  });
-
-  // Bind Mode tabs
-  document.querySelectorAll("[data-mode]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      state.mode = btn.dataset.mode;
-      if (state.mode === "guided") {
-        state.showPkikp = false;
-      } else if (state.mode === "explore") {
-        state.showPkikp = true;
-      } else if (state.mode === "mystery") {
-        state.showPkikp = false;
-        if (!state.mystery) state.mystery = generateMysteryQuake(state.mysterySeed);
-        scene3d.focusOnLatLon(state.mystery.epicenter.lat, state.mystery.epicenter.lon);
-      }
-      syncSceneAndUI();
+  if (host) {
+    scene3d = new DesktopSeismicScene(host, {
+      onGlobeClick: (latLon) => {
+        if (state.mode === "mystery") {
+          state.guess = latLon;
+          syncSceneAndUI();
+        }
+      },
+      onLayerClick: (layerId) => {
+        state.selectedLayerId = layerId;
+        syncSceneAndUI();
+      },
+      onStationDrag: (idx, deltaDeg) => {
+        if (state.mode !== "explore") return;
+        if (!state.customStationDeltas) {
+          state.customStationDeltas = state.stations.map((s) => s.deltaDeg || 30);
+        }
+        state.customStationDeltas[idx] = Math.max(5, Math.min(175, deltaDeg));
+        syncSceneAndUI();
+      },
+      onEpicenterDrag: (latLon) => {
+        if (state.mode !== "explore") return;
+        state.epicenter = latLon;
+        state.customStationDeltas = null;
+        syncSceneAndUI();
+      },
     });
-  });
+  }
 
-  // Bind Focal Depth buttons
+  document.querySelectorAll("[data-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => setMode(btn.dataset.mode));
+  });
   document.querySelectorAll("[data-depth]").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.depthKm = Number(btn.dataset.depth);
-      const e = computeSeismicModel(state.depthKm).shadowEdges;
-      state.calloutText = formatSShadowString(e.sShadowStartDeg);
       syncSceneAndUI();
     });
   });
-
-  // Bind Wave Display buttons
   document.querySelectorAll("[data-wave]").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.waveDisplay = btn.dataset.wave;
       syncSceneAndUI();
     });
   });
-
-  // Bind Speed buttons
   document.querySelectorAll("[data-speed]").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.timeScale = Number(btn.dataset.speed);
@@ -789,75 +1053,170 @@ function init() {
     });
   });
 
-  $("btnPkikp").addEventListener("click", () => {
-    state.showPkikp = !state.showPkikp;
-    if (state.showPkikp) state.calloutText = SW_STRINGS.pkikpLehmann;
-    syncSceneAndUI();
-  });
+  const pkikpBtn = $("btnPkikp");
+  if (pkikpBtn) {
+    pkikpBtn.addEventListener("click", () => {
+      state.showPkikp = !state.showPkikp;
+      syncSceneAndUI();
+    });
+  }
+  const triggerBtn = $("btnTrigger");
+  if (triggerBtn) triggerBtn.addEventListener("click", triggerQuake);
 
-  $("btnTrigger").addEventListener("click", () => {
-    state.modelTimeSec = 0;
-    state.playing = true;
-    syncSceneAndUI();
-  });
+  const playBtn = $("btnPlay");
+  if (playBtn) {
+    playBtn.addEventListener("click", () => {
+      state.playing = !state.playing;
+      syncSceneAndUI();
+    });
+  }
+  const resetBtn = $("btnReset");
+  if (resetBtn) {
+    resetBtn.addEventListener("click", () => {
+      state.modelTimeSec = 0;
+      state.playing = false;
+      syncSceneAndUI();
+    });
+  }
+  const drillBtn = $("btnDrill");
+  if (drillBtn) {
+    drillBtn.addEventListener("click", () => {
+      state.drillMessage =
+        "Kola Superdeep Borehole stopped at " +
+        KOLA_DEPTH_KM.toFixed(3) +
+        " km (" +
+        KOLA_RADIUS_PERCENT.toFixed(2) +
+        "% of Earth's radius) at 180 C.";
+      if (scene3d) scene3d.pulseKolaDrill();
+      syncSceneAndUI();
+    });
+  }
 
-  $("btnPlay").addEventListener("click", () => {
-    state.playing = !state.playing;
-    if (state.playing && state.modelTimeSec >= 1650) state.modelTimeSec = 0;
-    syncSceneAndUI();
-  });
+  // Help & Exit Ticket modals
+  const helpBtn = $("btnHelp");
+  const helpModal = $("swHelpModal");
+  const closeHelp = $("btnCloseHelp");
+  if (helpBtn && helpModal) {
+    helpBtn.addEventListener("click", () => helpModal.classList.add("open"));
+  }
+  if (closeHelp && helpModal) {
+    closeHelp.addEventListener("click", () => helpModal.classList.remove("open"));
+  }
+  if (helpModal) {
+    helpModal.addEventListener("click", (ev) => {
+      if (ev.target === helpModal) helpModal.classList.remove("open");
+    });
+  }
+  const exitModal = $("swExitModal");
+  if (exitModal) {
+    exitModal.addEventListener("click", (ev) => {
+      if (ev.target === exitModal) exitModal.classList.remove("open");
+    });
+  }
 
-  $("btnReset").addEventListener("click", () => {
-    state.playing = false;
-    state.modelTimeSec = 0;
-    syncSceneAndUI();
-  });
+  // Interactive P & S onset clicking on Mystery Quake seismograms (1 s snap tolerance)
+  const seisCanvas = $("swSeismogramCanvas");
+  if (seisCanvas) {
+    seisCanvas.addEventListener("click", (ev) => {
+      if (state.mode !== "mystery") return;
+      const rect = seisCanvas.getBoundingClientRect();
+      const x = ev.clientX - rect.left;
+      const y = ev.clientY - rect.top;
+      const padL = 78;
+      const padR = 10;
+      const padT = 8;
+      const padB = 20;
+      const plotW = Math.max(120, rect.width - padL - padR);
+      const rowH = (rect.height - padT - padB) / 3;
+      const idx = Math.floor((y - padT) / rowH);
+      if (idx < 0 || idx > 2) return;
+      const st = state.stations[idx];
+      if (!st) return;
+      let t = Math.max(0, Math.min(1600, ((x - padL) / plotW) * 1600));
+      const pick = state.mysteryPicks[st.id] || { p: null, s: null };
+      const trueP = st.arrivals && Number.isFinite(st.arrivals.tP) ? st.arrivals.tP : null;
+      const trueS = st.arrivals && Number.isFinite(st.arrivals.tS) ? st.arrivals.tS : null;
+      if (pick.p === null || (pick.p !== null && pick.s !== null)) {
+        if (trueP !== null && Math.abs(t - trueP) <= 1.0) t = trueP;
+        pick.p = t;
+        pick.s = null;
+      } else if (t > pick.p) {
+        if (trueS !== null && Math.abs(t - trueS) <= 1.0) t = trueS;
+        pick.s = t;
+      } else {
+        pick.p = t;
+        pick.s = null;
+      }
+      state.mysteryPicks[st.id] = pick;
+      syncSceneAndUI();
+    });
+  }
 
-  $("btnDrill").addEventListener("click", () => {
-    state.calloutText = SW_STRINGS.kolaDrillStop;
-    if (scene3d) scene3d.pulseKolaDrill();
-    syncSceneAndUI();
-  });
-
-  // Help modal
-  $("btnHelp").addEventListener("click", () => $("swHelpModal").classList.add("open"));
-  $("btnCloseHelp").addEventListener("click", () => $("swHelpModal").classList.remove("open"));
-  $("swHelpModal").addEventListener("click", (e) => {
-    if (e.target === $("swHelpModal")) $("swHelpModal").classList.remove("open");
-  });
-
-  window.addEventListener("resize", () => {
-    const model = computeSeismicModel(state.depthKm);
-    drawSeismograms(model);
-    drawTravelTimeCurve(model);
-  });
-
-  // Expose read-only state hook for automated parity & smoke tests
-  window.__seismicDesktop = {
-    getState: () => {
-      const m = computeSeismicModel(state.depthKm);
-      return {
-        mode: state.mode,
-        depthKm: state.depthKm,
-        waveDisplay: state.waveDisplay,
-        showPkikp: state.showPkikp,
-        shadowEdges: m.shadowEdges,
-        stations: state.stations.map((s) => ({
-          id: s.id,
-          deltaDeg: s.deltaDeg,
-          tP: s.arrivals.tP,
-          tS: s.arrivals.tS,
-          spLagSec: s.arrivals.spLagSec,
-        })),
-        kolaDepthKm: KOLA_DEPTH_KM,
-        kolaPercent: Number(KOLA_RADIUS_PERCENT.toFixed(2)),
-      };
-    },
-  };
+  // WebXR button & ?xrsim=1 preview auto-launch
+  const vrBtn = $("btnEnterVR");
+  const params = new URLSearchParams(window.location.search);
+  const xrSim = params.get("xrsim") === "1";
+  if (vrBtn) {
+    vrBtn.addEventListener("click", () => launchVR(xrSim));
+    if (xrSim) {
+      vrBtn.hidden = false;
+    } else if (navigator.xr && typeof navigator.xr.isSessionSupported === "function") {
+      navigator.xr
+        .isSessionSupported("immersive-vr")
+        .then((ok) => {
+          if (ok) vrBtn.hidden = false;
+        })
+        .catch(() => {});
+    }
+  }
 
   syncSceneAndUI();
-  requestAnimationFrame(animate);
-  setupVRButton();
+
+  if (typeof window !== "undefined") {
+    window.__SW_DEBUG = {
+      state,
+      setMode,
+      triggerQuake,
+      syncSceneAndUI,
+      openExitTicket,
+    };
+  }
+
+  if (xrSim) {
+    launchVR(true);
+  }
+
+  function frame(nowMs) {
+    const dt = lastFrameMs ? Math.min(0.05, (nowMs - lastFrameMs) / 1000) : 0;
+    lastFrameMs = nowMs;
+    if (!state.vrActive) {
+      if (state.playing) {
+        state.modelTimeSec += dt * 45 * state.timeScale;
+        if (state.modelTimeSec > 1600) state.modelTimeSec = 0;
+        if (scene3d) scene3d.updateWavefronts(state.modelTimeSec);
+        const tb = $("swTimeBadge");
+        if (tb) {
+          tb.textContent =
+            "t = " +
+            state.modelTimeSec.toFixed(0) +
+            " s (" +
+            formatMinSec(state.modelTimeSec) +
+            ") | Depth " +
+            state.depthKm +
+            " km";
+        }
+        drawSeismograms(computeSeismicModel(state.depthKm));
+      }
+      if (scene3d) scene3d.render();
+      drawParticleMotion(nowMs);
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
 }
 
-init();
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", init);
+} else {
+  init();
+}

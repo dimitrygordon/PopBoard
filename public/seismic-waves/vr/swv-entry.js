@@ -1,17 +1,19 @@
-// Quest 3S WebXR entry point and ?xrsim=1 desktop VR preview mode.
+// Quest 3S WebXR entry point and ?xrsim=1 desktop/mobile VR preview mode (Round 2).
 // Uses createVRSession (local-floor, rig-before-setSession), createVRComfort (30-deg snap turn),
-// and exposes window.__seismicVR.getState() for parity and performance budget tests.
+// 200 ms fade-blink on mode/depth changes, reduced-motion / ?calm=1 Step mode,
+// responsive portrait framing on 390x844, and window.__seismicVR.getState() hook.
 
 import * as THREE from "/vendor/three/three.module.min.js";
 import { createVRSession } from "../../shared/vr-kit/session.js";
-import { createVRComfort } from "../../shared/vr-kit/comfort.js";
-import { createVRState, applyVRAction, exportVRParitySnapshot } from "./swv-core.js";
+import { createVRComfort, isReducedMotion } from "../../shared/vr-kit/comfort.js";
+import { vec3ToLatLon } from "../sw-triangulation.js";
+import { createVRState, applyVRAction, placeVRMysteryGuess, exportVRParitySnapshot } from "./swv-core.js";
 import { createSeismicVRHud } from "./swv-hud.js";
 import { buildSeismicVRDiorama } from "./swv-scene.js";
 import { createSeismicVRInput } from "./swv-input.js";
 import { hitTestConsoleUV } from "./swv-layout.js";
 
-export async function startSeismicVR({ xrSim = false, initialState = {}, onExit = null } = {}) {
+export async function startSeismicVR({ xrSim = false, calm = false, initialState = {}, onExit = null } = {}) {
   const overlay = document.createElement("div");
   overlay.id = "swVrOverlay";
   overlay.style.cssText =
@@ -30,11 +32,36 @@ export async function startSeismicVR({ xrSim = false, initialState = {}, onExit 
   scene.add(rig);
 
   const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.05, 30);
-  camera.position.set(0, 1.62, 1.18);
-  camera.lookAt(-0.04, 1.48, -0.78);
+  const positionPreviewCamera = () => {
+    const w = window.innerWidth || 1280;
+    const h = window.innerHeight || 800;
+    const aspect = w / h;
+    camera.aspect = aspect;
+    if (aspect < 0.85) {
+      // Portrait 390x844 ?xrsim=1 framing: pull back & widen FOV slightly so all 3 boards fit!
+      camera.fov = 74;
+      camera.position.set(-0.08, 1.56, 2.86);
+      camera.lookAt(-0.08, 1.48, -0.72);
+    } else {
+      camera.fov = 62;
+      camera.position.set(0, 1.62, 1.24);
+      camera.lookAt(-0.04, 1.48, -0.78);
+    }
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h);
+  };
+  positionPreviewCamera();
   rig.add(camera);
 
-  const state = createVRState(initialState);
+  // 200 ms comfort fade-blink curtain in front of camera
+  const blinkMat = new THREE.MeshBasicMaterial({ color: 0x050810, transparent: true, opacity: 0, depthTest: false });
+  const blinkQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), blinkMat);
+  blinkQuad.position.z = -0.25;
+  blinkQuad.visible = false;
+  camera.add(blinkQuad);
+
+  const reduced = calm || isReducedMotion();
+  const state = createVRState({ ...initialState, calm: reduced });
   const hud = createSeismicVRHud(THREE);
   const diorama = buildSeismicVRDiorama(THREE, scene, hud);
 
@@ -46,6 +73,9 @@ export async function startSeismicVR({ xrSim = false, initialState = {}, onExit 
       { id: "standing", label: "Standing (1.25 m)", position: [0, 0.3, 0], yawDeg: 0 },
     ],
     initialViewpointId: "seated",
+    onBlink: (ev) => {
+      if (ev.phase === "start") state.blinkUntilMs = performance.now() + 200;
+    },
   });
 
   let inputCtrl = null;
@@ -54,7 +84,6 @@ export async function startSeismicVR({ xrSim = false, initialState = {}, onExit 
     diorama.updateFrame(state);
   };
 
-  // Build rig BEFORE setSession per Quest 3S PopBoard convention
   const buildRig = () => {
     if (!inputCtrl) {
       inputCtrl = createSeismicVRInput({
@@ -72,29 +101,38 @@ export async function startSeismicVR({ xrSim = false, initialState = {}, onExit 
 
   refreshHud(null);
 
-  // ?xrsim=1 desktop mouse-ray & keyboard 30-deg snap-turn harness
   let keyHandler = null;
   let clickHandler = null;
-  let exitBtn = null;
+  let resizeHandler = null;
 
   if (xrSim) {
     buildRig();
     const raycaster = new THREE.Raycaster();
     clickHandler = (e) => {
-      if (!hud.consoleBoard.mesh || !state.consoleVisible) return;
       const rect = renderer.domElement.getBoundingClientRect();
       const ndc = new THREE.Vector2(
         ((e.clientX - rect.left) / rect.width) * 2 - 1,
         -((e.clientY - rect.top) / rect.height) * 2 + 1
       );
       raycaster.setFromCamera(ndc, camera);
-      const hits = raycaster.intersectObject(hud.consoleBoard.mesh, false);
-      if (hits.length && hits[0].uv) {
-        const btn = hitTestConsoleUV(hits[0].uv.x, hits[0].uv.y);
-        if (btn) {
-          applyVRAction(state, btn.id);
-          if (btn.id === "toggle_height") comfort.setViewpoint(state.heightMode, { blink: true });
-          refreshHud(btn.id);
+      if (hud.consoleBoard.mesh && state.consoleVisible) {
+        const hits = raycaster.intersectObject(hud.consoleBoard.mesh, false);
+        if (hits.length && hits[0].uv) {
+          const btn = hitTestConsoleUV(hits[0].uv.x, hits[0].uv.y);
+          if (btn) {
+            applyVRAction(state, btn.id, performance.now());
+            if (btn.id === "toggle_height") comfort.setViewpoint(state.heightMode, { blink: true });
+            refreshHud(btn.id);
+            return;
+          }
+        }
+      }
+      if (state.mode === "mystery" && diorama.mysterySphere) {
+        const gHits = raycaster.intersectObject(diorama.mysterySphere, false);
+        if (gHits.length) {
+          const localPt = diorama.globeGroup.worldToLocal(gHits[0].point.clone());
+          placeVRMysteryGuess(state, vec3ToLatLon([localPt.x, localPt.y, localPt.z]));
+          refreshHud(null);
         }
       }
     };
@@ -105,11 +143,13 @@ export async function startSeismicVR({ xrSim = false, initialState = {}, onExit 
       if (e.key === "e" || e.key === "E") comfort.snapTurn(1);
     };
     window.addEventListener("keydown", keyHandler);
+    resizeHandler = positionPreviewCamera;
+    window.addEventListener("resize", resizeHandler);
 
-    exitBtn = document.createElement("button");
+    const exitBtn = document.createElement("button");
     exitBtn.textContent = "Exit VR Preview";
     exitBtn.style.cssText =
-      "position:fixed;top:10px;right:12px;z-index:210;background:#E69F00;color:#0B1220;border:none;border-radius:6px;padding:8px 14px;font-weight:700;cursor:pointer;";
+      "position:fixed;top:10px;right:12px;z-index:210;background:#E69F00;color:#0B1220;border:none;border-radius:6px;padding:8px 14px;min-height:44px;font-weight:700;cursor:pointer;";
     exitBtn.onclick = cleanup;
     overlay.appendChild(exitBtn);
   } else {
@@ -131,9 +171,19 @@ export async function startSeismicVR({ xrSim = false, initialState = {}, onExit 
     const dt = Math.min(0.1, (nowMs - lastMs) / 1000);
     lastMs = nowMs;
 
-    if (state.playing) {
+    if (state.playing && !state.calm && state.mode !== "mystery") {
       state.modelTimeSec += dt * 90;
       if (state.modelTimeSec > 1650) state.modelTimeSec = 0;
+    }
+
+    // Comfort fade-blink animation (150-250 ms)
+    if (state.blinkUntilMs > nowMs) {
+      const rem = (state.blinkUntilMs - nowMs) / 200;
+      blinkQuad.visible = true;
+      blinkMat.opacity = Math.sin(Math.min(1, Math.max(0, rem)) * Math.PI) * 0.65;
+    } else {
+      blinkQuad.visible = false;
+      blinkMat.opacity = 0;
     }
 
     if (inputCtrl) inputCtrl.update(dt);
@@ -144,7 +194,6 @@ export async function startSeismicVR({ xrSim = false, initialState = {}, onExit 
 
   renderer.setAnimationLoop(tick);
 
-  // Expose parity & budget inspection hook
   window.__seismicVR = {
     getState: () => ({
       ...exportVRParitySnapshot(state, renderer.info.render),
@@ -156,7 +205,7 @@ export async function startSeismicVR({ xrSim = false, initialState = {}, onExit 
       yawDeg: comfort.yawDeg,
     }),
     applyAction: (actionId) => {
-      applyVRAction(state, actionId);
+      applyVRAction(state, actionId, performance.now());
       if (actionId === "toggle_height") comfort.setViewpoint(state.heightMode, { blink: true });
       refreshHud(null);
       return window.__seismicVR.getState();
@@ -170,6 +219,7 @@ export async function startSeismicVR({ xrSim = false, initialState = {}, onExit 
     if (inputCtrl) inputCtrl.dispose();
     if (clickHandler) renderer.domElement.removeEventListener("click", clickHandler);
     if (keyHandler) window.removeEventListener("keydown", keyHandler);
+    if (resizeHandler) window.removeEventListener("resize", resizeHandler);
     renderer.dispose();
     overlay.remove();
     if (typeof onExit === "function") onExit();

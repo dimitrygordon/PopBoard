@@ -493,37 +493,52 @@ export function traceSingleRay(phase, depthKm, p, withPolyline = false) {
 export function buildFirstArrivalEnvelope(rays, maxDeg, stepDeg = 0.25) {
   const count = Math.floor(maxDeg / stepDeg) + 1;
   const bestT = new Float64Array(count).fill(Infinity);
-  const sorted = rays.slice().sort((a, b) => a.p - b.p);
 
-  // Interpolate consecutive ray pairs on the same branch (never bridging across large discontinuity jumps)
-  for (let i = 0; i < sorted.length; i++) {
-    const r = sorted[i];
-    const idx = Math.round(r.deltaDeg / stepDeg);
-    if (idx >= 0 && idx < count && r.timeSec < bestT[idx]) {
-      bestT[idx] = r.timeSec;
-    }
-    if (i > 0) {
-      const prev = sorted[i - 1];
-      if (prev.branch !== r.branch) continue;
-      if (Math.abs(r.deltaDeg - prev.deltaDeg) > 18 || Math.abs(r.rTurn - prev.rTurn) > 150) continue;
+  // Group by branch so upgoing and downgoing rays never falsely bridge across branches
+  const byBranch = new Map();
+  for (const r of rays) {
+    if (!byBranch.has(r.branch)) byBranch.set(r.branch, []);
+    byBranch.get(r.branch).push(r);
+  }
+
+  for (const [, list] of byBranch) {
+    list.sort((a, b) => a.p - b.p);
+    for (let i = 0; i < list.length; i++) {
+      const r = list[i];
+      // Exact endpoints only (no uninterpolated Math.round snapping on interior bins)
+      if (r.deltaDeg <= 1e-6 && r.timeSec < bestT[0]) {
+        bestT[0] = r.timeSec;
+      }
+      if (i === 0) continue;
+      const prev = list[i - 1];
+      if (Math.abs(r.deltaDeg - prev.deltaDeg) > 22) continue;
+      if (Math.abs(r.rTurn - prev.rTurn) > 180) continue;
+
       const dMin = Math.min(prev.deltaDeg, r.deltaDeg);
       const dMax = Math.max(prev.deltaDeg, r.deltaDeg);
-      const i0 = Math.max(0, Math.ceil(dMin / stepDeg));
-      const i1 = Math.min(count - 1, Math.floor(dMax / stepDeg));
+      const i0 = Math.max(0, Math.ceil(dMin / stepDeg - 1e-9));
+      const i1 = Math.min(count - 1, Math.floor(dMax / stepDeg + 1e-9));
       const span = r.deltaDeg - prev.deltaDeg;
-      if (Math.abs(span) < 1e-9) continue;
+      if (Math.abs(span) < 1e-9) {
+        const kExact = Math.round(r.deltaDeg / stepDeg);
+        if (Math.abs(kExact * stepDeg - r.deltaDeg) < 1e-6 && kExact >= 0 && kExact < count) {
+          const tMin = Math.min(prev.timeSec, r.timeSec);
+          if (tMin < bestT[kExact]) bestT[kExact] = tMin;
+        }
+        continue;
+      }
       for (let k = i0; k <= i1; k++) {
         const d = k * stepDeg;
         const frac = (d - prev.deltaDeg) / span;
-        const t = prev.timeSec + frac * (r.timeSec - prev.timeSec);
+        if (frac < -1e-6 || frac > 1 + 1e-6) continue;
+        const fClamped = Math.max(0, Math.min(1, frac));
+        const t = prev.timeSec + fClamped * (r.timeSec - prev.timeSec);
         if (t < bestT[k]) bestT[k] = t;
       }
     }
   }
 
-  // Enforce physical first-arrival causality: dT/dDelta = p >= 0, so a true first arrival
-  // at smaller Delta can never arrive later than a first arrival at larger Delta.
-  // Also fill any sparse interior grid bins by linear interpolation between valid neighbors.
+  // Fill any remaining tiny boundary gap cleanly by linear interpolation
   let firstValid = -1;
   let lastValid = -1;
   for (let k = 0; k < count; k++) {
@@ -542,12 +557,6 @@ export function buildFirstArrivalEnvelope(rays, maxDeg, stepDeg = 0.25) {
           }
         }
         prevK = k;
-      }
-    }
-    // Backward pass removes any single-bin triplication overshoot above the lower envelope
-    for (let k = lastValid - 1; k >= firstValid; k--) {
-      if (bestT[k] > bestT[k + 1]) {
-        bestT[k] = bestT[k + 1];
       }
     }
   }
@@ -581,6 +590,34 @@ export function lookupEnvelopeTime(curve, deltaDeg) {
   const span = b.deltaDeg - a.deltaDeg;
   if (span <= 1e-12) return a.timeSec;
   return a.timeSec + ((d - a.deltaDeg) / span) * (b.timeSec - a.timeSec);
+}
+
+function sampleDenseMantleP(segs, pMin, pMax) {
+  const ps = [];
+  // Dense per-segment eta sampling (especially Moho lid 24.4-80 km & 220/400/670 km discontinuities)
+  for (const s of segs) {
+    if (s.region !== "mantle_crust" || s.vTop <= 0 || s.vBot <= 0) continue;
+    const lo = Math.max(pMin, Math.min(s.etaBot, s.etaTop));
+    const hi = Math.min(pMax, Math.max(s.etaBot, s.etaTop));
+    if (hi <= lo + 1e-6) continue;
+    const isUpper = s.rTop >= 5600;
+    const steps = isUpper ? 36 : 14;
+    for (let i = 0; i <= steps; i++) {
+      const f = i / steps;
+      ps.push(lo + (hi - lo) * f);
+    }
+  }
+  // Plus uniform backbone across [pMin, pMax]
+  const nUniform = 400;
+  for (let i = 0; i <= nUniform; i++) {
+    ps.push(pMin + ((pMax - pMin) * i) / nUniform);
+  }
+  ps.sort((a, b) => a - b);
+  const dedup = [];
+  for (const p of ps) {
+    if (!dedup.length || p - dedup[dedup.length - 1] > 1e-5) dedup.push(p);
+  }
+  return dedup;
 }
 
 const modelCache = new Map();
@@ -618,10 +655,7 @@ export function computeSeismicModel(depthKm = 10) {
   } else {
     pRays.push({ phase: "P", branch: "upgoing", p: pMaxP, deltaRad: 0, deltaDeg: 0, timeSec: 0, rTurn: EARTH_RADIUS_KM });
   }
-  const nDownP = 1200;
-  for (let i = 0; i <= nDownP; i++) {
-    const frac = i / nDownP;
-    const p = pCmbP + 1e-4 + (pMaxP * 0.99999 - (pCmbP + 1e-4)) * frac;
+  for (const p of sampleDenseMantleP(PREM_SEGMENTS_P, pCmbP + 1e-4, pMaxP * 0.999995)) {
     const r = traceSingleRay("P", h, p, false);
     if (r) pRays.push(r);
   }
@@ -641,10 +675,7 @@ export function computeSeismicModel(depthKm = 10) {
   } else {
     sRays.push({ phase: "S", branch: "upgoing", p: pMaxS, deltaRad: 0, deltaDeg: 0, timeSec: 0, rTurn: EARTH_RADIUS_KM });
   }
-  const nDownS = 1200;
-  for (let i = 0; i <= nDownS; i++) {
-    const frac = i / nDownS;
-    const p = pCmbS + 1e-4 + (pMaxS * 0.99999 - (pCmbS + 1e-4)) * frac;
+  for (const p of sampleDenseMantleP(PREM_SEGMENTS_S, pCmbS + 1e-4, pMaxS * 0.999995)) {
     const r = traceSingleRay("S", h, p, false);
     if (r) sRays.push(r);
   }

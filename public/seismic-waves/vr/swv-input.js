@@ -1,10 +1,14 @@
-// Quest 3S controller, hand-tracking, and ?xrsim=1 input wiring on top of vr-kit.
+// Quest 3S controller, hand-tracking, and ?xrsim=1 input wiring on top of vr-kit (Round 2).
 // Uses EXACT positional VRInput(THREE, renderer, rig, callbacks) and vrInput.update(dt),
-// plus comfort.processThumbstick(rawX, nowMs) and comfort.setViewpoint(id, { blink: true }).
+// comfort.processThumbstick(rawX, nowMs), comfort.setViewpoint(id, { blink: true }),
+// Left X button (buttons[4]) P/S/Both toggle, station-pin grip drag, and Mystery globe trigger guess.
 
 import { VRInput } from "../../shared/vr-kit/input.js";
+import { vec3ToLatLon } from "../sw-triangulation.js";
 import { hitTestConsoleUV } from "./swv-layout.js";
-import { applyVRAction } from "./swv-core.js";
+import { applyVRAction, placeVRMysteryGuess } from "./swv-core.js";
+
+const PRIMARY_BUTTON_INDEX = 4; // X (left) or A (right) on Quest Touch controllers
 
 export function createSeismicVRInput({
   THREE,
@@ -18,10 +22,14 @@ export function createSeismicVRInput({
 }) {
   let hoveredButtonId = null;
   let grabbingGlobe = false;
+  let grabbingStationIdx = -1;
   let lastGrabX = 0;
+  let leftXWas = false;
 
   const consoleTargets = hud.consoleBoard.mesh ? [hud.consoleBoard.mesh] : [];
   const globeTargets = diorama && diorama.globeGroup ? [diorama.globeGroup] : [];
+  const mysteryTargets = diorama && diorama.mysterySphere ? [diorama.mysterySphere] : [];
+  const stationTargets = diorama && diorama.stationPins ? diorama.stationPins : [];
 
   function checkConsoleHit(vrInput, ray) {
     if (!state.consoleVisible || !consoleTargets.length) return null;
@@ -38,7 +46,18 @@ export function createSeismicVRInput({
         hoveredButtonId = nextId;
         if (onStateChanged) onStateChanged(hoveredButtonId);
       }
-      if (grabbingGlobe && ray && ray.dir && diorama && diorama.globeGroup) {
+      if (grabbingStationIdx >= 0 && ray && ray.dir) {
+        const dx = ray.dir.x - lastGrabX;
+        lastGrabX = ray.dir.x;
+        if (!state.customStationDeltas) {
+          state.customStationDeltas = state.stations.map((s) => s.deltaDeg || 30);
+        }
+        state.customStationDeltas[grabbingStationIdx] = Math.max(
+          8,
+          Math.min(172, state.customStationDeltas[grabbingStationIdx] + dx * 110)
+        );
+        if (onStateChanged) onStateChanged(hoveredButtonId);
+      } else if (grabbingGlobe && ray && ray.dir && diorama && diorama.globeGroup) {
         const dx = ray.dir.x - lastGrabX;
         lastGrabX = ray.dir.x;
         diorama.globeGroup.rotation.y += dx * 2.2;
@@ -47,15 +66,34 @@ export function createSeismicVRInput({
 
     onSelectStart: (_idx, ray) => {
       const btn = checkConsoleHit(vrInput, ray);
-      if (!btn) return;
-      applyVRAction(state, btn.id);
-      if (btn.id === "toggle_height" && comfort) {
-        comfort.setViewpoint(state.heightMode, { blink: true });
+      if (btn) {
+        applyVRAction(state, btn.id, performance.now());
+        if (btn.id === "toggle_height" && comfort) {
+          comfort.setViewpoint(state.heightMode, { blink: true });
+        }
+        if (onStateChanged) onStateChanged(hoveredButtonId);
+        return;
       }
-      if (onStateChanged) onStateChanged(hoveredButtonId);
+      // In Mystery mode, trigger on globe places epicenter guess!
+      if (state.mode === "mystery" && mysteryTargets.length && diorama && diorama.globeGroup) {
+        const hits = vrInput.hitTest(ray, mysteryTargets);
+        if (hits.length && hits[0].point) {
+          const localPt = diorama.globeGroup.worldToLocal(hits[0].point.clone());
+          placeVRMysteryGuess(state, vec3ToLatLon([localPt.x, localPt.y, localPt.z]));
+          if (onStateChanged) onStateChanged(hoveredButtonId);
+        }
+      }
     },
 
     onSqueezeStart: (_idx, ray) => {
+      if (state.mode === "explore" && stationTargets.length) {
+        const stHits = vrInput.hitTest(ray, stationTargets);
+        if (stHits.length && stHits[0].object && stHits[0].object.userData.stationIdx !== undefined) {
+          grabbingStationIdx = stHits[0].object.userData.stationIdx;
+          lastGrabX = ray && ray.dir ? ray.dir.x : 0;
+          return;
+        }
+      }
       const hits = vrInput.hitTest(ray, globeTargets);
       if (hits.length) {
         grabbingGlobe = true;
@@ -65,12 +103,22 @@ export function createSeismicVRInput({
 
     onSqueezeEnd: () => {
       grabbingGlobe = false;
+      grabbingStationIdx = -1;
     },
 
     onThumbstick: (_idx, axes, _dt, source) => {
-      // Right thumbstick X ONLY for 30-degree snap turn; left thumbstick never turns.
       const handedness = source && source.handedness ? source.handedness : "right";
-      if (handedness === "left") return;
+      // Poll Left X button (buttons[4]) to toggle P / S / Both per Spec 5.3!
+      if (handedness === "left" && source && source.gamepad && source.gamepad.buttons) {
+        const xBtn = source.gamepad.buttons[PRIMARY_BUTTON_INDEX];
+        const xPressed = !!(xBtn && xBtn.pressed);
+        if (xPressed && !leftXWas) {
+          applyVRAction(state, "cycle_wave", performance.now());
+          if (onStateChanged) onStateChanged(hoveredButtonId);
+        }
+        leftXWas = xPressed;
+        return; // Left thumbstick NEVER snap-turns!
+      }
       if (comfort && typeof comfort.processThumbstick === "function") {
         comfort.processThumbstick(axes.rawX, performance.now());
       }
@@ -78,18 +126,16 @@ export function createSeismicVRInput({
 
     onSecondaryButton: (_idx, handedness) => {
       if (handedness === "left") {
-        // Left Y toggles Seated (0.95 m) / Standing (1.25 m)
-        applyVRAction(state, "toggle_height");
+        applyVRAction(state, "toggle_height", performance.now());
         if (comfort) comfort.setViewpoint(state.heightMode, { blink: true });
       } else {
-        // Right B toggles console visibility
         state.consoleVisible = !state.consoleVisible;
       }
       if (onStateChanged) onStateChanged(hoveredButtonId);
     },
   };
 
-  // EXACT positional constructor signature: new VRInput(THREE, renderer, rig, callbacks)
+  // EXACT positional constructor: new VRInput(THREE, renderer, rig, callbacks)
   const vrInput = new VRInput(THREE, renderer, rig, callbacks);
 
   return {
