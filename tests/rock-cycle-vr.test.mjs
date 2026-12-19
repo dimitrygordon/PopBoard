@@ -432,11 +432,6 @@ test("Round 8 VR: default camera keeps P-T board clear of console, web, and Indi
   const S = buildRockCycleScene(THREE);
   S.place(0.95);
   S.indianaMesh.visible = true;
-  const camera = new THREE.PerspectiveCamera(70, 1280 / 800, 0.05, 20);
-  camera.position.set(0, 1.42, 1.62);
-  camera.lookAt(-0.12, 1.18, -0.72);
-  camera.updateMatrixWorld(true);
-  camera.updateProjectionMatrix();
 
   function corners(mesh) {
     mesh.updateMatrixWorld(true);
@@ -449,33 +444,45 @@ test("Round 8 VR: default camera keeps P-T board clear of console, web, and Indi
       [bb.min.x, bb.max.y],
     ].map(([x, y]) => new THREE.Vector3(x, y, 0).applyMatrix4(mesh.matrixWorld));
   }
-  function screenBox(mesh) {
-    const pts = corners(mesh).map((p) => {
-      const v = p.clone().project(camera);
-      return { x: (v.x * 0.5 + 0.5) * 1280, y: (-v.y * 0.5 + 0.5) * 800 };
-    });
-    return {
-      l: Math.min(...pts.map((p) => p.x)),
-      r: Math.max(...pts.map((p) => p.x)),
-      t: Math.min(...pts.map((p) => p.y)),
-      b: Math.max(...pts.map((p) => p.y)),
-    };
-  }
   function overlaps(a, b) {
     return a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
   }
-  const boxes = {
-    console: screenBox(S.consoleMesh),
-    pt: screenBox(S.ptMesh),
-    web: screenBox(S.webMesh),
-    indiana: screenBox(S.indianaMesh),
-  };
-  assert.equal(overlaps(boxes.console, boxes.pt), false, "console overlaps P-T board");
-  assert.equal(overlaps(boxes.pt, boxes.web), false, "P-T board overlaps History Web");
-  assert.equal(overlaps(boxes.pt, boxes.indiana), false, "P-T board overlaps Indiana Field Card");
-  assert.equal(overlaps(boxes.web, boxes.indiana), false, "History Web overlaps Indiana Field Card");
-  for (const [name, box] of Object.entries(boxes)) {
-    assert.ok(box.l >= 0 && box.r <= 1280 && box.t >= 0 && box.b <= 800, name + " on screen");
+  for (const [w, h] of [[1280, 800], [1440, 900]]) {
+    const camera = new THREE.PerspectiveCamera(70, w / h, 0.05, 20);
+    camera.position.set(0, 1.42, 1.62);
+    camera.lookAt(-0.12, 1.18, -0.72);
+    camera.updateMatrixWorld(true);
+    camera.updateProjectionMatrix();
+    function screenBox(mesh) {
+      const pts = corners(mesh).map((p) => {
+        const v = p.clone().project(camera);
+        return { x: (v.x * 0.5 + 0.5) * w, y: (-v.y * 0.5 + 0.5) * h };
+      });
+      return {
+        l: Math.min(...pts.map((p) => p.x)),
+        r: Math.max(...pts.map((p) => p.x)),
+        t: Math.min(...pts.map((p) => p.y)),
+        b: Math.max(...pts.map((p) => p.y)),
+      };
+    }
+    const boxes = {
+      console: screenBox(S.consoleMesh),
+      pt: screenBox(S.ptMesh),
+      web: screenBox(S.webMesh),
+      indiana: screenBox(S.indianaMesh),
+      shelf1: screenBox(S.labels[0].mesh),
+      shelf2: screenBox(S.labels[1].mesh),
+      shelf3: screenBox(S.labels[2].mesh),
+    };
+    const names = Object.keys(boxes);
+    for (let i = 0; i < names.length; i++) {
+      for (let j = i + 1; j < names.length; j++) {
+        assert.equal(overlaps(boxes[names[i]], boxes[names[j]]), false, w + "x" + h + " " + names[i] + " overlaps " + names[j]);
+      }
+    }
+    for (const [name, box] of Object.entries(boxes)) {
+      assert.ok(box.l >= 0 && box.r <= w && box.t >= 0 && box.b <= h, w + "x" + h + " " + name + " on screen");
+    }
   }
   const scene = read("public/rock-cycle/vr/rcv-scene.js");
   assert.match(scene, /ptMesh\.position\.set\(-0\.12/);

@@ -167,12 +167,13 @@ export function buildRockCycleScene(THREE) {
     consoleMesh.position.set(-0.96, y + 0.55, -0.15);
     consoleMesh.rotation.y = 0.45;
     ptMesh.position.set(-0.12, y + 0.85, -1.56);
-    webMesh.position.set(1.24, y + 0.94, -1.45);
-    indianaMesh.position.set(1.24, y + 0.14, -1.42);
+    webMesh.position.set(1.36, y + 0.96, -1.45);
+    indianaMesh.position.set(1.36, y + 0.22, -1.42);
     for (let i = 0; i < 3; i++) {
-      shelf[i].position.set(-0.48 + i * 0.48, y + 0.08, -0.18);
-      labels[i].mesh.position.set(-0.48 + i * 0.48, y + 0.18, -0.04);
-      labels[i].rock.position.set(-0.48 + i * 0.48, y + 0.13, -0.18);
+      const x = -0.24 + i * 0.48;
+      shelf[i].position.set(x, y + 0.08, -0.18);
+      labels[i].mesh.position.set(x, y + 0.08, -0.04);
+      labels[i].rock.position.set(x, y + 0.13, -0.18);
     }
   }
 
