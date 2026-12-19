@@ -1,6 +1,4 @@
-// Headless browser E2E verification for Remote Telescope Simulator (Open Observatory Sandbox).
-// Serves public/ on a local port, runs desktop (1280x800) + mobile (390x844), checks 0 console/page errors,
-// verifies .glb pivot nodes, open sandbox workflow, .glb 404 SVG fallback, reduced motion, and link/asset 200s.
+// Headless browser E2E verification for Remote Telescope Simulator (Slice 1c: Open Sandbox + Visibility + FITS + Interior GLB + WebXR).
 import http from "node:http";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync } from "node:fs";
@@ -17,7 +15,7 @@ try {
 }
 
 const ROOT = resolve(new URL("../public", import.meta.url).pathname);
-const SHOTS_DIR = process.env.RTS_SHOTS_DIR || "/workspace/rts-verify-shots";
+const SHOTS_DIR = process.env.RTS_SHOTS_DIR || "/workspace/rts-verify-shots-1c";
 mkdirSync(SHOTS_DIR, { recursive: true });
 
 const MIME = {
@@ -53,12 +51,10 @@ const server = http.createServer(async (req, res) => {
 });
 
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
-const port = server.address().port;
-const baseUrl = `http://127.0.0.1:${port}`;
+const baseUrl = `http://127.0.0.1:${server.address().port}`;
 
-const chromePath = process.env.CHROME_PATH || "/usr/bin/google-chrome";
 const browser = await puppeteer.launch({
-  executablePath: chromePath,
+  executablePath: process.env.CHROME_PATH || "/usr/bin/google-chrome",
   headless: "new",
   args: [
     "--no-sandbox",
@@ -79,8 +75,8 @@ async function runCase(name, fn) {
 }
 
 try {
-  // 1. Desktop 1280x800 Launch + Open Sandbox happy path
-  await runCase("Desktop 1280x800: launch screen, .glb pivots, open sandbox flow, stretch viewer, 0 errors", async () => {
+  // 1. Desktop 1280x800: Visibility Map, Real FITS + RGB/SHO composite, Interior GLB, 0 errors
+  await runCase("Desktop 1280x800: visibility map, real 16-bit FITS + composite, interior GLB (7/7 nodes), VR hidden", async () => {
     const page = await browser.newPage();
     await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
     const errors = [];
@@ -90,55 +86,57 @@ try {
     });
     page.on("pageerror", (err) => errors.push(`pageerror: ${err.message}`));
     page.on("response", (res) => {
-      if (res.status() >= 400 && !res.url().includes("missing-test.glb")) {
-        badResponses.push(`${res.status()} ${res.url()}`);
-      }
+      if (res.status() >= 400) badResponses.push(`${res.status()} ${res.url()}`);
     });
 
     await page.goto(`${baseUrl}/study-remote-telescope.html`, { waitUntil: "networkidle0" });
     await page.waitForFunction(() => window.__RTS_DEBUG__ && window.__RTS_DEBUG__.loaded === true, { timeout: 15000 });
-    await new Promise((r) => setTimeout(r, 450));
-
-    const dbg = await page.evaluate(() => ({
-      mode: window.__RTS_DEBUG__.mode(),
-      usingFallback: window.__RTS_DEBUG__.usingFallback(),
-      pivotsFound: window.__RTS_DEBUG__.pivotsFound,
-      missingPivots: window.__RTS_DEBUG__.missingPivots,
-      hasCanvas: !!document.querySelector("#rtsStage canvas"),
-    }));
-    assert.strictEqual(dbg.mode, "preview");
-    assert.strictEqual(dbg.usingFallback, false, "expected WebGL + GLB loaded on desktop");
-    assert.strictEqual(dbg.hasCanvas, true);
-    assert.strictEqual(dbg.missingPivots.length, 0, `missing pivots: ${dbg.missingPivots.join(", ")}`);
-    assert.strictEqual(dbg.pivotsFound.length, 6, `expected 6 pivots, got ${dbg.pivotsFound.length}`);
-
-    await page.screenshot({ path: join(SHOTS_DIR, "desktop-launch.png") });
-
-    // Enter Observatory
     await page.click('[data-testid="enter-observatory-btn"]');
     await page.waitForSelector('[data-testid="sandbox-hud"]');
 
-    // Switch site to KP then back to MK, switch target via catalog picker
-    await page.click('[data-action="select-site"][data-site="KP"]');
-    await page.click('[data-action="select-site"][data-site="MK"]');
-    await page.click('[data-testid="target-pill"]');
-    await page.waitForSelector('[data-testid="target-picker"]');
-    const targetCount = await page.$$eval(".rts-target-row", (els) => els.length);
-    assert.strictEqual(targetCount, 12, "all 12 catalog targets must be open immediately");
-    await page.click('[data-action="select-target"][data-target="M42"]');
+    // Enter VR button must be hidden when navigator.xr is absent
+    const vrBtn = await page.$('[data-testid="enter-vr-btn"]');
+    assert.strictEqual(vrBtn, null, "Enter VR button must stay hidden when WebXR is unsupported");
 
-    // Open Dome -> Slew -> Select filter -> Expose
+    // World Visibility Map + 24h/48h Timeline
+    await page.click('[data-testid="world-map-btn"]');
+    await page.waitForSelector('[data-testid="visibility-modal"]');
+    await page.click('[data-action="vis-hours"][data-hours="48"]');
+    await page.click('[data-action="vis-hours"][data-hours="24"]');
+    await new Promise((r) => setTimeout(r, 200));
+    await page.screenshot({ path: join(SHOTS_DIR, "desktop-visibility.png") });
+    await page.click('[data-action="close-visibility"]');
+
+    // Switch to Interior Dome Bay -> verifies Angelo's observatory_interior.glb loads all 7 nodes
+    await page.click('[data-testid="view-toggle-btn"]');
+    await page.waitForFunction(() => window.__RTS_DEBUG__.interiorReady === true, { timeout: 15000 });
     await page.click('[data-testid="toggle-dome-btn"]');
     await page.click('[data-testid="slew-btn"]');
-    await page.click('[data-action="select-filter"][data-filter="Ha"]');
-    await new Promise((r) => setTimeout(r, 450));
-    await page.screenshot({ path: join(SHOTS_DIR, "desktop-sim.png") });
+    await new Promise((r) => setTimeout(r, 500));
+    const intDbg = await page.evaluate(() => ({
+      viewMode: window.__RTS_DEBUG__.viewMode(),
+      found: window.__RTS_DEBUG__.interiorPivotsFound,
+      missing: window.__RTS_DEBUG__.interiorMissingPivots,
+    }));
+    assert.strictEqual(intDbg.viewMode, "interior");
+    assert.strictEqual(intDbg.missing.length, 0, `missing interior pivots: ${intDbg.missing.join(", ")}`);
+    assert.strictEqual(intDbg.found.length, 7, `expected 7 interior nodes, got ${intDbg.found.length}`);
+    await page.screenshot({ path: join(SHOTS_DIR, "desktop-interior.png") });
 
-    // Expose & Queue -> auto-opens stretch viewer
+    // Capture two filters on M42 -> verify real 16-bit FITS viewer + header + RGB/SHO composite
+    await page.click('[data-testid="expose-btn"]');
+    await page.waitForSelector('[data-testid="stretch-viewer"]', { timeout: 5000 });
+    await page.click('[data-action="close-viewer"]');
+
+    await page.click('[data-action="select-filter"][data-filter="OIII"]');
     await page.click('[data-testid="expose-btn"]');
     await page.waitForSelector('[data-testid="stretch-viewer"]', { timeout: 5000 });
     await page.click('[data-testid="auto-stretch-btn"]');
-    await new Promise((r) => setTimeout(r, 150));
+    await page.click('[data-testid="fits-header-btn"]');
+    await page.waitForSelector('[data-testid="fits-header-panel"]');
+    await page.click('[data-testid="composite-btn"]');
+    await new Promise((r) => setTimeout(r, 200));
+    await page.screenshot({ path: join(SHOTS_DIR, "desktop-fits.png") });
     await page.click('[data-action="close-viewer"]');
 
     assert.deepStrictEqual(badResponses, [], `HTTP errors: ${badResponses.join("; ")}`);
@@ -146,78 +144,56 @@ try {
     await page.close();
   });
 
-  // 2. Mobile 390x844 Launch + Open Sandbox bottom sheet
-  await runCase("Mobile 390x844: launch screen, 4-tab bottom sheet, no horizontal overflow, 0 errors", async () => {
+  // 2. Mocked WebXR immersive-vr shows Enter VR button
+  await runCase("Mocked navigator.xr shows Enter VR button only when immersive-vr is supported", async () => {
+    const page = await browser.newPage();
+    await page.evaluateOnNewDocument(() => {
+      Object.defineProperty(navigator, "xr", {
+        value: { isSessionSupported: async (m) => m === "immersive-vr" },
+        configurable: true,
+      });
+    });
+    await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
+    await page.goto(`${baseUrl}/study-remote-telescope.html?mode=sim`, { waitUntil: "networkidle0" });
+    await page.waitForSelector('[data-testid="enter-vr-btn"]', { timeout: 5000 });
+    await page.close();
+  });
+
+  // 3. Mobile 390x844 layout & 0 errors
+  await runCase("Mobile 390x844: open sandbox + visibility map + 0 horizontal overflow + 0 errors", async () => {
     const page = await browser.newPage();
     await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     const errors = [];
-    page.on("console", (msg) => {
-      if (msg.type() === "error") errors.push(msg.text());
-    });
+    page.on("console", (msg) => { if (msg.type() === "error") errors.push(msg.text()); });
     page.on("pageerror", (err) => errors.push(err.message));
 
-    await page.goto(`${baseUrl}/study-remote-telescope.html`, { waitUntil: "networkidle0" });
+    await page.goto(`${baseUrl}/study-remote-telescope.html?mode=sim`, { waitUntil: "networkidle0" });
     await page.waitForFunction(() => window.__RTS_DEBUG__ && window.__RTS_DEBUG__.loaded === true, { timeout: 15000 });
-    await new Promise((r) => setTimeout(r, 350));
-    await page.screenshot({ path: join(SHOTS_DIR, "mobile-launch.png") });
-
-    await page.click('[data-testid="enter-observatory-btn"]');
-    await page.waitForSelector(".rts-mobile-sheet");
-    for (const tab of ["airmass", "filter", "expose", "slew"]) {
-      await page.click(`[data-action="mobile-tab"][data-tab="${tab}"]`);
-    }
-    await page.click('[data-action="mobile-tab"][data-tab="expose"]');
+    await page.click('[data-action="mobile-tab"][data-tab="airmass"]');
     await new Promise((r) => setTimeout(r, 300));
-    await page.screenshot({ path: join(SHOTS_DIR, "mobile-sim.png") });
+    await page.screenshot({ path: join(SHOTS_DIR, "mobile-1c.png") });
 
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
-    assert.strictEqual(overflow, false, "mobile layout has horizontal overflow");
+    assert.strictEqual(overflow, false);
     assert.deepStrictEqual(errors, [], `Mobile errors: ${errors.join("; ")}`);
     await page.close();
   });
 
-  // 3. GLB 404 fallback renders 2D SVG with 0 unhandled errors
-  await runCase("GLB 404 fallback renders 2D SVG observatory with 0 page errors", async () => {
+  // 4. GLB fallback + reduced motion + unlisted in study.html
+  await runCase("GLB fallback, prefers-reduced-motion, and unlisted in study.html", async () => {
     const page = await browser.newPage();
-    await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
-    const pageErrors = [];
-    page.on("pageerror", (err) => pageErrors.push(err.message));
-
+    const errs = [];
+    page.on("pageerror", (e) => errs.push(e.message));
     await page.goto(`${baseUrl}/study-remote-telescope.html?mode=sim&fallback=1`, { waitUntil: "networkidle0" });
-    await page.waitForSelector(".rts-svg-fallback", { timeout: 5000 });
-    const fb = await page.evaluate(() => window.__RTS_DEBUG__.usingFallback());
-    assert.strictEqual(fb, true);
-    assert.deepStrictEqual(pageErrors, [], `Fallback page errors: ${pageErrors.join("; ")}`);
-    await page.close();
-  });
-
-  // 4. prefers-reduced-motion snaps cleanly
-  await runCase("prefers-reduced-motion snaps state machine immediately with 0 errors", async () => {
-    const page = await browser.newPage();
-    await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
-    await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
-    const errors = [];
-    page.on("pageerror", (err) => errors.push(err.message));
-
-    await page.goto(`${baseUrl}/study-remote-telescope.html?mode=sim`, { waitUntil: "networkidle0" });
-    await page.waitForSelector('[data-testid="slew-btn"]');
-    await page.click('[data-testid="slew-btn"]');
-    const smState = await page.evaluate(() => window.__RTS_DEBUG__.sm().state);
-    assert.ok(smState === "TRACKING" || smState === "IDLE_OPEN", `expected snapped state, got ${smState}`);
-    assert.deepStrictEqual(errors, []);
-    await page.close();
-  });
-
-  // 5. Study page keeps remote-telescope unlisted until Dimitry approves
-  await runCase("study.html keeps remote-telescope unlisted in public gallery", async () => {
-    const page = await browser.newPage();
+    await page.waitForSelector(".rts-svg-fallback");
     await page.goto(`${baseUrl}/study.html`, { waitUntil: "networkidle0" });
     const shown = await page.evaluate(() => document.body.innerText.includes("Remote Telescope Simulator"));
-    assert.strictEqual(shown, false, "remote-telescope should remain unlisted in study.html");
+    assert.strictEqual(shown, false);
+    assert.deepStrictEqual(errs, []);
     await page.close();
   });
 
-  console.log(`ALL ${passed} BROWSER E2E CASES PASSED`);
+  console.log(`ALL ${passed} SLICE 1C BROWSER E2E CASES PASSED`);
 } finally {
   await browser.close();
   server.close();

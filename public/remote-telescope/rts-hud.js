@@ -1,4 +1,4 @@
-// Visual-first Observatory HUD & Sandbox Console (matches Leo's design_tokens.json).
+// Visual-first Observatory HUD & Sandbox Console (Slice 1c: Visibility Map, Real FITS Viewer, Interior + WebXR VR).
 import { SITES, SITE_BY_ID, FILTERS } from "./rts-sites.js";
 import { CATALOG, TARGET_BY_ID } from "./rts-catalog.js";
 import {
@@ -8,7 +8,10 @@ import {
   formatUtcHm,
 } from "./rts-astro.js";
 import { getActiveWeather, REQUEST_STATES } from "./rts-state.js";
-import { synthesizeFrame, renderStretchedFrame } from "./rts-frame-sim.js";
+import { synthesizeFitsFrame, parseFits } from "./rts-fits.js";
+import { renderFitsToCanvas, renderCompositeToCanvas, downloadFitsBuffer } from "./rts-viewer.js";
+import { renderVisibilityPanelHtml } from "./rts-visibility.js";
+import { fetchCutoutFits, postQueueBid } from "./rts-api.js";
 
 function statusIconSvg(status) {
   if (status === "optimal") {
@@ -29,11 +32,9 @@ function renderSkyDomeSvg(geom, smState) {
   const cy = 80;
   const r30 = rMax * ((90 - 30) / 90);
   const r60 = rMax * ((90 - 60) / 90);
-
   const alt = Math.max(0, Math.min(90, geom.altDeg ?? 0));
   const azRad = ((geom.azDeg ?? 0) * Math.PI) / 180;
   const rTarget = rMax * ((90 - alt) / 90);
-  // N=top (-y), E=left or right (sky chart: E right for simple compass readability matching Leo mockup)
   const tx = cx + Math.sin(azRad) * rTarget;
   const ty = cy - Math.cos(azRad) * rTarget;
 
@@ -87,13 +88,8 @@ function renderAirmassSvg(geom) {
   const rad30 = (30 * Math.PI) / 180;
   const l30x = ox + Math.cos(rad30) * r;
   const l30y = oy - Math.sin(rad30) * r;
-
   const color = geom.status === "blocked" ? "#E07A7A" : geom.status === "caution" ? "#F2B880" : "#6EC4E8";
-  const xLabel = geom.isSpace
-    ? "SPACE · X 0.00"
-    : geom.airmassX === null
-      ? "BELOW HORIZON"
-      : `X ${geom.airmassX.toFixed(2)}`;
+  const xLabel = geom.isSpace ? "SPACE · X 0.00" : geom.airmassX === null ? "BELOW HORIZON" : `X ${geom.airmassX.toFixed(2)}`;
 
   return `
     <svg viewBox="0 0 190 112" class="rts-airmass-svg" aria-hidden="true">
@@ -149,23 +145,27 @@ function renderExposureDialSvg(metrics) {
 }
 
 export function mountHud({ root, store, viewport }) {
-  const frameCache = new Map();
+  const fitsCache = new Map();
 
-  function getOrBuildFrame(item) {
-    if (!frameCache.has(item.id)) {
+  function getOrBuildFits(item) {
+    if (!fitsCache.has(item.id)) {
+      const site = SITE_BY_ID[item.siteId] || SITES[0];
       const target = TARGET_BY_ID[item.targetId] || CATALOG[0];
-      frameCache.set(
+      fitsCache.set(
         item.id,
-        synthesizeFrame({
+        synthesizeFitsFrame({
+          site,
           target,
           filterId: item.filterId,
           exptimeSec: item.exptimeSec,
           stackCount: item.stackCount,
+          binning: item.binning,
           airmassX: item.airmassX,
+          obsDateIso: new Date(item.submittedMs).toISOString(),
         })
       );
     }
-    return frameCache.get(item.id);
+    return fitsCache.get(item.id);
   }
 
   function render() {
@@ -195,7 +195,7 @@ export function mountHud({ root, store, viewport }) {
           <div class="rts-launch-hero">
             <p class="rts-kicker">POPBOARD OBSERVATORY NETWORK</p>
             <h1 class="rts-hero-title">REMOTE TELESCOPE</h1>
-            <p class="rts-hero-sub">Open the dome, slew across real sky coordinates, choose filters, and capture raw frames.</p>
+            <p class="rts-hero-sub">Open the dome, slew across real sky coordinates, choose filters, and stretch 16-bit FITS frames.</p>
             <button type="button" class="rts-cta-btn" data-action="enter-sandbox" data-testid="enter-observatory-btn">
               Enter Observatory
             </button>
@@ -222,11 +222,12 @@ export function mountHud({ root, store, viewport }) {
             ? "DOME OPEN"
             : "DOME CLOSED";
 
+    const activeWx = getActiveWeather(state);
     const weatherLine = wx.domeClosed
       ? wx.reason
       : site.isSpace
         ? "LEO Orbit"
-        : `${getActiveWeather(state).cloudPct}% · ${getActiveWeather(state).windMs}m/s`;
+        : `${activeWx.cloudPct}% · ${activeWx.windMs}m/s`;
 
     const siteButtons = SITES.map(
       (s) => `<button type="button" class="rts-site-pill ${s.id === site.id ? "is-active" : ""}" data-action="select-site" data-site="${s.id}" title="${s.fullName}">${s.id}</button>`
@@ -249,7 +250,7 @@ export function mountHud({ root, store, viewport }) {
 
     const queueMarkup =
       state.queue.length === 0
-        ? '<p class="rts-queue-empty">No exposures yet. Slew and capture a frame.</p>'
+        ? '<p class="rts-queue-empty">No exposures yet. Slew and capture a FITS frame.</p>'
         : state.queue
             .slice(0, 3)
             .map((q) => {
@@ -263,7 +264,7 @@ export function mountHud({ root, store, viewport }) {
               return `
                 <button type="button" class="rts-queue-item" ${actionAttr} ${q.state !== REQUEST_STATES.COMPLETED ? "disabled" : ""}>
                   <span class="rts-queue-main">${q.targetCode} · ${FILTERS[q.filterId]?.label || q.filterId}</span>
-                  <span class="rts-badge rts-badge--${badgeClass}">${q.state === REQUEST_STATES.COMPLETED ? "STRETCH" : q.state}</span>
+                  <span class="rts-badge rts-badge--${badgeClass}">${q.state === REQUEST_STATES.COMPLETED ? "FITS" : q.state}</span>
                 </button>
               `;
             })
@@ -291,22 +292,48 @@ export function mountHud({ root, store, viewport }) {
       `
       : "";
 
+    const visibilityModalMarkup = state.visibilityOpen
+      ? renderVisibilityPanelHtml({
+          target,
+          activeSiteId: site.id,
+          simMs: state.simMs,
+          weatherBySite: Object.fromEntries(
+            SITES.map((s) => [s.id, state.liveWeatherBySite[s.id]?.weather || s.defaultWeather])
+          ),
+          hours: state.visibilityHours,
+        })
+      : "";
+
     const activeViewerItem = state.viewerFrameId ? state.queue.find((q) => q.id === state.viewerFrameId) : null;
-    const viewerModalMarkup = activeViewerItem
-      ? `
-        <div class="rts-modal-backdrop" role="dialog" aria-label="Frame Stretch Viewer" data-testid="stretch-viewer">
+    const sameTargetCompleted = activeViewerItem
+      ? state.queue.filter((q) => q.state === REQUEST_STATES.COMPLETED && q.targetId === activeViewerItem.targetId)
+      : [];
+    const canComposite = sameTargetCompleted.length >= 2;
+
+    let viewerModalMarkup = "";
+    if (activeViewerItem) {
+      const fitsObj = getOrBuildFits(activeViewerItem);
+      const headerRows = Object.entries(fitsObj.parsed.header)
+        .slice(0, 14)
+        .map(([k, v]) => `<div><span class="rts-mono">${k}</span><span>${v}</span></div>`)
+        .join("");
+
+      viewerModalMarkup = `
+        <div class="rts-modal-backdrop" role="dialog" aria-label="16-bit FITS Stretch Viewer" data-testid="stretch-viewer">
           <div class="rts-modal-card">
             <div class="rts-modal-head">
               <div>
-                <p class="rts-panel-title">RAW SCIENCE FRAME · ${activeViewerItem.id}</p>
+                <p class="rts-panel-title">16-BIT FITS VIEWER · ${activeViewerItem.id}</p>
                 <h2 class="rts-modal-title">${activeViewerItem.targetCode} ${activeViewerItem.targetName} (${FILTERS[activeViewerItem.filterId]?.label || activeViewerItem.filterId})</h2>
               </div>
               <button type="button" class="rts-icon-btn" data-action="close-viewer" aria-label="Close viewer">&times;</button>
             </div>
             <div class="rts-modal-body">
-              <canvas id="rtsStretchCanvas" class="rts-stretch-canvas" width="256" height="256"></canvas>
+              <div class="rts-canvas-col">
+                <canvas id="rtsStretchCanvas" class="rts-stretch-canvas" width="256" height="256"></canvas>
+                <div class="rts-pixel-readout" id="rtsPixelReadout">Hover image for pixel (x, y) ADU</div>
+              </div>
               <div class="rts-viewer-controls">
-                <p class="rts-micro-note">Raw data looks dark. Stretch display points without changing photons.</p>
                 <div class="rts-seg-group" role="group" aria-label="Stretch function">
                   ${["linear", "log", "asinh"]
                     .map(
@@ -315,24 +342,43 @@ export function mountHud({ root, store, viewport }) {
                     )
                     .join("")}
                 </div>
+                <div class="rts-seg-group" role="group" aria-label="Colormap">
+                  ${["gray", "heat", "dusk"]
+                    .map(
+                      (c) =>
+                        `<button type="button" class="rts-seg-btn ${state.viewer.colormap === c ? "is-active" : ""}" data-action="set-colormap" data-colormap="${c}">${c.toUpperCase()}</button>`
+                    )
+                    .join("")}
+                </div>
                 <label class="rts-slider-label">
-                  <span>Black Point</span><span class="rts-mono">${state.viewer.black.toFixed(2)}</span>
-                  <input type="range" min="0" max="0.6" step="0.01" value="${state.viewer.black}" data-input="viewer-black"/>
+                  <span>Black Clip</span><span class="rts-mono">${Math.round(state.viewer.blackPct * 100)}%</span>
+                  <input type="range" min="0" max="0.45" step="0.01" value="${state.viewer.blackPct}" data-input="viewer-black"/>
                 </label>
                 <label class="rts-slider-label">
-                  <span>White Point</span><span class="rts-mono">${state.viewer.white.toFixed(2)}</span>
-                  <input type="range" min="0.2" max="1.0" step="0.01" value="${state.viewer.white}" data-input="viewer-white"/>
+                  <span>White Clip</span><span class="rts-mono">${(state.viewer.whitePct * 100).toFixed(1)}%</span>
+                  <input type="range" min="0.55" max="1.0" step="0.005" value="${state.viewer.whitePct}" data-input="viewer-white"/>
                 </label>
+                <div class="rts-viewer-toggles">
+                  <button type="button" class="rts-chip-btn ${state.viewer.invert ? "is-active" : ""}" data-action="toggle-invert">Invert</button>
+                  <button type="button" class="rts-chip-btn ${state.viewer.showHeader ? "is-active" : ""}" data-action="toggle-header" data-testid="fits-header-btn">FITS Header</button>
+                  ${
+                    canComposite
+                      ? `<button type="button" class="rts-chip-btn ${state.viewer.compositeMode === "composite" ? "is-active" : ""}" data-action="toggle-composite" data-testid="composite-btn">RGB/SHO (${sameTargetCompleted.length})</button>`
+                      : ""
+                  }
+                </div>
+                ${state.viewer.showHeader ? `<div class="rts-fits-header" data-testid="fits-header-panel">${headerRows}</div>` : ""}
                 <div class="rts-viewer-actions">
                   <button type="button" class="rts-secondary-btn" data-action="auto-stretch" data-testid="auto-stretch-btn">Auto-Stretch</button>
-                  <button type="button" class="rts-cta-btn rts-cta-btn--sm" data-action="save-png">Save PNG</button>
+                  <button type="button" class="rts-secondary-btn" data-action="download-fits" data-testid="download-fits-btn">.FITS</button>
+                  <button type="button" class="rts-cta-btn rts-cta-btn--sm" data-action="save-png">PNG</button>
                 </div>
               </div>
             </div>
           </div>
         </div>
-      `
-      : "";
+      `;
+    }
 
     const slewCard = `
       <section class="rts-panel" aria-label="Slewing Sky Dome">
@@ -398,7 +444,7 @@ export function mountHud({ root, store, viewport }) {
             <button type="button" class="rts-chip-btn" data-action="toggle-binning">${state.binning}</button>
           </div>
         </div>
-        <button type="button" class="rts-cta-btn" data-action="submit-obs" data-testid="expose-btn" title="Capture frame and add to observing queue.">
+        <button type="button" class="rts-cta-btn" data-action="submit-obs" data-testid="expose-btn" title="Capture 16-bit FITS frame and add to queue.">
           Expose &amp; Queue
         </button>
         <div class="rts-queue-list" data-testid="queue-list">${queueMarkup}</div>
@@ -424,13 +470,20 @@ export function mountHud({ root, store, viewport }) {
             ? filterDock
             : exposeCard;
 
+    const vrButtonMarkup = state.vrSupported
+      ? '<button type="button" class="rts-chip-btn is-active" data-action="enter-vr" data-testid="enter-vr-btn">Enter VR</button>'
+      : "";
+
     root.innerHTML = `
       <div class="rts-hud-shell" data-testid="sandbox-hud">
         <header class="rts-topbar">
           <div class="rts-topbar-left">
-            <button type="button" class="rts-back-chip" data-action="return-preview" title="Return to observatory overview">Overview</button>
+            <button type="button" class="rts-back-chip" data-action="toggle-visibility" data-testid="world-map-btn" title="World observatory map and 24h visibility timeline.">World Map</button>
+            <button type="button" class="rts-back-chip ${state.viewMode === "interior" ? "is-active" : ""}" data-action="toggle-view" data-testid="view-toggle-btn" title="Switch between Exterior island and Interior Dome Bay.">
+              ${state.viewMode === "interior" ? "Exterior" : "Interior"}
+            </button>
+            ${vrButtonMarkup}
             <div class="rts-site-group" role="group" aria-label="Observatory Sites">${siteButtons}</div>
-            <span class="rts-site-spec">${site.telescope} · ${site.instrument} · ${site.fovLabel}</span>
           </div>
           <button type="button" class="rts-target-pill" data-action="toggle-picker" data-testid="target-pill" title="Choose from all 12 catalog objects.">
             <span class="rts-target-name">${target.code} · ${target.name.toUpperCase()}</span>
@@ -445,6 +498,7 @@ export function mountHud({ root, store, viewport }) {
         </header>
 
         ${targetPickerMarkup}
+        ${visibilityModalMarkup}
 
         <aside class="rts-rail rts-rail--left">
           ${slewCard}
@@ -483,13 +537,35 @@ export function mountHud({ root, store, viewport }) {
     if (activeViewerItem) {
       const canvas = root.querySelector("#rtsStretchCanvas");
       if (canvas) {
-        const frame = getOrBuildFrame(activeViewerItem);
-        renderStretchedFrame(canvas, frame, state.viewer);
+        if (state.viewer.compositeMode === "composite" && canComposite) {
+          const rObj = getOrBuildFits(sameTargetCompleted[0]).parsed;
+          const gObj = getOrBuildFits(sameTargetCompleted[1]).parsed;
+          const bObj = getOrBuildFits(sameTargetCompleted[2] || sameTargetCompleted[1]).parsed;
+          renderCompositeToCanvas(canvas, { rFrame: rObj, gFrame: gObj, bFrame: bObj }, state.viewer);
+        } else {
+          const fitsObj = getOrBuildFits(activeViewerItem);
+          renderFitsToCanvas(canvas, fitsObj.parsed, state.viewer);
+        }
       }
     }
   }
 
-  root.addEventListener("click", (e) => {
+  root.addEventListener("mousemove", (e) => {
+    const canvas = e.target.closest("#rtsStretchCanvas");
+    if (!canvas) return;
+    const state = store.getState();
+    const item = state.queue.find((q) => q.id === state.viewerFrameId);
+    if (!item) return;
+    const fitsObj = getOrBuildFits(item).parsed;
+    const rect = canvas.getBoundingClientRect();
+    const px = Math.max(0, Math.min(fitsObj.width - 1, Math.floor(((e.clientX - rect.left) / rect.width) * fitsObj.width)));
+    const py = Math.max(0, Math.min(fitsObj.height - 1, Math.floor(((e.clientY - rect.top) / rect.height) * fitsObj.height)));
+    const val = Math.round(fitsObj.pixels[py * fitsObj.width + px]);
+    const el = root.querySelector("#rtsPixelReadout");
+    if (el) el.textContent = `Pixel (${px}, ${py}) · ${val} ADU`;
+  });
+
+  root.addEventListener("click", async (e) => {
     const btn = e.target.closest("[data-action]");
     if (!btn) return;
     const action = btn.dataset.action;
@@ -500,9 +576,31 @@ export function mountHud({ root, store, viewport }) {
       viewport.setMode("sim");
       return;
     }
-    if (action === "return-preview") {
-      store.dispatch({ type: "RETURN_PREVIEW" });
-      viewport.setMode("preview");
+    if (action === "toggle-view") {
+      const nextView = state.viewMode === "interior" ? "exterior" : "interior";
+      store.dispatch({ type: "SET_VIEW_MODE", viewMode: nextView });
+      viewport.setViewMode(nextView);
+      return;
+    }
+    if (action === "enter-vr") {
+      store.dispatch({ type: "SET_VIEW_MODE", viewMode: "interior" });
+      await viewport.enterVR();
+      return;
+    }
+    if (action === "toggle-visibility") {
+      store.dispatch({ type: "TOGGLE_VISIBILITY" });
+      return;
+    }
+    if (action === "close-visibility") {
+      store.dispatch({ type: "TOGGLE_VISIBILITY", open: false });
+      return;
+    }
+    if (action === "vis-hours") {
+      store.dispatch({ type: "SET_VISIBILITY_HOURS", hours: Number(btn.dataset.hours) });
+      return;
+    }
+    if (action === "scrub-window") {
+      store.dispatch({ type: "SCRUB_TIME", siteId: btn.dataset.site, simMs: Number(btn.dataset.ms) });
       return;
     }
     if (action === "select-site") {
@@ -562,10 +660,29 @@ export function mountHud({ root, store, viewport }) {
       if (latest && latest.state === REQUEST_STATES.EXPOSING) {
         viewport.send({ type: "SLEW_TO", azDeg: geom.azDeg, altDeg: geom.altDeg });
         viewport.send({ type: "OPEN_DOME" });
-        viewport.send({ type: "START_EXPOSE", durationSec: 1.2 });
+        viewport.send({ type: "START_EXPOSE", durationSec: 1.0 });
+        // Optional live worker bid + real cutout fetch (falls back cleanly when running statically)
+        postQueueBid({
+          siteId: site.id,
+          object: target.name,
+          raDeg: target.raDeg,
+          decDeg: target.decDeg,
+          filterId: state.filterId,
+          exptimeSec: state.exptimeSec,
+          stackCount: state.stackCount,
+          binning: state.binning,
+        });
+        const cutoutBuf = await fetchCutoutFits({ ra: target.raDeg, dec: target.decDeg, width: 256, height: 256 });
+        if (cutoutBuf) {
+          try {
+            fitsCache.set(latest.id, { buffer: cutoutBuf, parsed: parseFits(cutoutBuf) });
+          } catch {
+            // fall back to physics-simulated 16-bit FITS
+          }
+        }
         setTimeout(() => {
           store.dispatch({ type: "COMPLETE_OBSERVATION", id: latest.id, openViewer: true });
-        }, 650);
+        }, 500);
       }
       return;
     }
@@ -581,8 +698,33 @@ export function mountHud({ root, store, viewport }) {
       store.dispatch({ type: "SET_VIEWER", patch: { stretch: btn.dataset.stretch } });
       return;
     }
+    if (action === "set-colormap") {
+      store.dispatch({ type: "SET_VIEWER", patch: { colormap: btn.dataset.colormap } });
+      return;
+    }
+    if (action === "toggle-invert") {
+      store.dispatch({ type: "SET_VIEWER", patch: { invert: !state.viewer.invert } });
+      return;
+    }
+    if (action === "toggle-header") {
+      store.dispatch({ type: "SET_VIEWER", patch: { showHeader: !state.viewer.showHeader } });
+      return;
+    }
+    if (action === "toggle-composite") {
+      const next = state.viewer.compositeMode === "composite" ? "single" : "composite";
+      store.dispatch({ type: "SET_VIEWER", patch: { compositeMode: next } });
+      return;
+    }
     if (action === "auto-stretch") {
       store.dispatch({ type: "AUTO_STRETCH" });
+      return;
+    }
+    if (action === "download-fits") {
+      const item = state.queue.find((q) => q.id === state.viewerFrameId);
+      if (item) {
+        const fitsObj = getOrBuildFits(item);
+        downloadFitsBuffer(fitsObj.buffer, `${item.id}-${item.targetId}-${item.filterId}.fits`);
+      }
       return;
     }
     if (action === "save-png") {
@@ -604,15 +746,10 @@ export function mountHud({ root, store, viewport }) {
     const inp = e.target.closest("[data-input]");
     if (!inp) return;
     const key = inp.dataset.input;
-    if (key === "exptime") {
-      store.dispatch({ type: "SET_EXPTIME", exptimeSec: Number(inp.value) });
-    } else if (key === "stack") {
-      store.dispatch({ type: "SET_STACK", stackCount: Number(inp.value) });
-    } else if (key === "viewer-black") {
-      store.dispatch({ type: "SET_VIEWER", patch: { black: Number(inp.value) } });
-    } else if (key === "viewer-white") {
-      store.dispatch({ type: "SET_VIEWER", patch: { white: Number(inp.value) } });
-    }
+    if (key === "exptime") store.dispatch({ type: "SET_EXPTIME", exptimeSec: Number(inp.value) });
+    else if (key === "stack") store.dispatch({ type: "SET_STACK", stackCount: Number(inp.value) });
+    else if (key === "viewer-black") store.dispatch({ type: "SET_VIEWER", patch: { blackPct: Number(inp.value) } });
+    else if (key === "viewer-white") store.dispatch({ type: "SET_VIEWER", patch: { whitePct: Number(inp.value) } });
   });
 
   store.subscribe(render);
