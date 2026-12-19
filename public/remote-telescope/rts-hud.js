@@ -144,7 +144,17 @@ function renderExposureDialSvg(metrics) {
   `;
 }
 
-export function mountHud({ root, store, viewport }) {
+function renderThemeToggle(visualTheme) {
+  const isHyper = visualTheme === "hyperreal";
+  return `
+    <div class="rts-theme-toggle" role="radiogroup" aria-label="Visual Style" data-testid="theme-toggle">
+      <button type="button" role="radio" aria-checked="${!isHyper}" class="rts-theme-btn ${!isHyper ? "is-active" : ""}" data-action="set-theme" data-theme-value="stylized" data-testid="theme-btn-stylized" title="Stylized twilight diorama">Stylized</button>
+      <button type="button" role="radio" aria-checked="${isHyper}" class="rts-theme-btn ${isHyper ? "is-active" : ""}" data-action="set-theme" data-theme-value="hyperreal" data-testid="theme-btn-hyperreal" title="Photoreal PBR observatory &amp; gunmetal HUD"><span class="rts-theme-led" aria-hidden="true"></span>HyperReal</button>
+    </div>
+  `;
+}
+
+export function mountHud({ root, store, viewport, onThemeChange = () => {} }) {
   const fitsCache = new Map();
 
   function getOrBuildFits(item) {
@@ -190,7 +200,10 @@ export function mountHud({ root, store, viewport }) {
         <div class="rts-launch-overlay" data-testid="launch-screen">
           <div class="rts-launch-top">
             <a class="rts-back-chip" href="study.html" aria-label="Back to PopBoard Study">&larr; Study</a>
-            <span class="rts-badge rts-badge--optimal">${statusIconSvg("optimal")} 5 OBSERVATORIES ONLINE</span>
+            <div class="rts-launch-top-right">
+              <span class="rts-badge rts-badge--optimal">${statusIconSvg("optimal")} 5 OBSERVATORIES ONLINE</span>
+              ${renderThemeToggle(state.visualTheme)}
+            </div>
           </div>
           <div class="rts-launch-hero">
             <p class="rts-kicker">POPBOARD OBSERVATORY NETWORK</p>
@@ -240,7 +253,7 @@ export function mountHud({ root, store, viewport }) {
         return `
           <button type="button" class="rts-filter-slot ${fid === state.filterId ? "is-active" : ""}"
             data-action="select-filter" data-filter="${fid}" title="${f.tip}">
-            <span class="rts-filter-dot" style="background:${f.tint}"></span>
+            <span class="rts-filter-dot" style="--filter-tint:${f.tint};background:${f.tint}"></span>
             <span class="rts-filter-label">${f.label}</span>
             <span class="rts-filter-nm">${f.wavelengthNm} nm</span>
           </button>
@@ -494,6 +507,7 @@ export function mountHud({ root, store, viewport }) {
               ${statusIconSvg(domeStatus)} ${domeLabel} · ${weatherLine}
             </button>
             <span class="rts-clock">LST ${geom.lstLabel} · UTC ${formatUtcHm(state.simMs)}</span>
+            ${renderThemeToggle(state.visualTheme)}
           </div>
         </header>
 
@@ -571,6 +585,10 @@ export function mountHud({ root, store, viewport }) {
     const action = btn.dataset.action;
     const state = store.getState();
 
+    if (action === "set-theme") {
+      onThemeChange(btn.dataset.themeValue);
+      return;
+    }
     if (action === "enter-sandbox") {
       store.dispatch({ type: "ENTER_SANDBOX" });
       viewport.setMode("sim");
