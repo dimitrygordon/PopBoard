@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Seismic Waves &amp; Earth's Interior | PopBoard</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="/shared/corners/corners.css?v=20261124a" />
+  <script defer src="/shared/corners/corners.js?v=20261124a"></script>
+  <link rel="stylesheet" href="/seismic-waves/sw-style.css" />
+  <!-- og:start -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="PopBoard">
+  <meta property="og:title" content="Seismic Waves &amp; Earth's Interior">
+  <meta property="og:description" content="Trace spherical PREM P, S, PKP and PKIKP seismic waves through Earth's interior, investigate shadow zones, and triangulate epicenters on desktop or Quest 3S VR.">
+  <meta property="og:url" content="https://popboard.us/study-seismic-waves">
+  <meta property="og:image" content="https://popboard.us/og/study-seismic-waves.jpg?v=20261211">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Seismic Waves and Earth's Interior on PopBoard: a screenshot of the live module">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Seismic Waves &amp; Earth's Interior">
+  <meta name="twitter:description" content="Trace spherical PREM P, S, PKP and PKIKP seismic waves through Earth's interior, investigate shadow zones, and triangulate epicenters on desktop or Quest 3S VR.">
+  <meta name="twitter:image" content="https://popboard.us/og/study-seismic-waves.jpg?v=20261211">
+  <!-- og:end -->
+</head>
+<body>
+  <header class="sw-header">
+    <div class="sw-brand">
+      <a class="sw-back" href="/study" aria-label="Back to Study Library">&larr; Back</a>
+      <h1 class="sw-title sw-title-full">Seismic Waves &amp; Earth's Interior</h1>
+      <span class="sw-title sw-title-short" aria-hidden="true">Seismic Waves</span>
+    </div>
+    <nav class="sw-modes" aria-label="Lab Mode">
+      <button class="sw-tab active" data-mode="guided" type="button">Guided</button>
+      <button class="sw-tab" data-mode="explore" type="button">Explore</button>
+      <button class="sw-tab" data-mode="mystery" type="button">Mystery</button>
+    </nav>
+    <div class="sw-header-actions">
+      <button class="sw-btn-vr" id="btnEnterVR" type="button" hidden>VR</button>
+      <button class="sw-btn-help" id="btnHelp" type="button" aria-label="Lab Help">?</button>
+    </div>
+  </header>
+
+  <main class="sw-main">
+    <section class="sw-viewport" aria-label="3D Earth Cutaway and Seismic Rays">
+      <div class="sw-hud-pill">
+        <div class="sw-badge" id="swTimeBadge">t = 0 s (0:00) | Depth 10 km</div>
+        <div class="sw-badge" id="swShadowBadge" hidden></div>
+      </div>
+      <div class="sw-canvas-host" id="swViewportHost"></div>
+      <div class="sw-particle-bar" aria-hidden="true">
+        <canvas id="swParticleCanvas" width="212" height="40"></canvas>
+      </div>
+      <div class="sw-sr-only" id="swLiveRegion" aria-live="polite"></div>
+    </section>
+
+    <aside class="sw-side" aria-label="Seismic Controls and Lab Guide">
+      <div>
+        <div class="sw-section-title">Focal Depth</div>
+        <div class="sw-btn-row">
+          <button class="sw-btn active" data-depth="10" type="button">Shallow 10 km</button>
+          <button class="sw-btn" data-depth="150" type="button">Mid 150 km</button>
+          <button class="sw-btn" data-depth="600" type="button">Deep 600 km</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="sw-section-title">Waves &amp; Phases</div>
+        <div class="sw-btn-row">
+          <button class="sw-btn active" data-wave="both" type="button">Both (P+S)</button>
+          <button class="sw-btn" data-wave="P" type="button">P Only</button>
+          <button class="sw-btn" data-wave="S" type="button">S Only</button>
+          <button class="sw-btn" id="btnPkikp" type="button" aria-pressed="false">PKIKP</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="sw-section-title">Playback &amp; Borehole Test</div>
+        <div class="sw-btn-row">
+          <button class="sw-btn primary" id="btnTrigger" type="button">Trigger Quake</button>
+          <button class="sw-btn" id="btnPlay" type="button">Play</button>
+          <button class="sw-btn" id="btnReset" type="button">Reset</button>
+        </div>
+        <div class="sw-btn-row" style="margin-top:4px;">
+          <button class="sw-btn" data-speed="0.25" type="button">0.25x</button>
+          <button class="sw-btn active" data-speed="1" type="button">1x</button>
+          <button class="sw-btn" data-speed="4" type="button">4x</button>
+          <button class="sw-btn" id="btnDrill" type="button">Try Drilling (Kola)</button>
+        </div>
+      </div>
+
+      <div class="sw-legend" aria-label="Phase Legend">
+        <span class="sw-swatch"><span class="sw-line-p"></span> P (solid)</span>
+        <span class="sw-swatch"><span class="sw-line-s"></span> S (dashed)</span>
+        <span class="sw-swatch"><span class="sw-line-pkp"></span> PKP (dotted)</span>
+        <span class="sw-swatch"><span class="sw-line-pkikp"></span> PKIKP</span>
+      </div>
+
+      <div class="sw-card" id="swModeCard"></div>
+    </aside>
+
+    <section class="sw-bottom" aria-label="Seismograms and Travel-Time Curve">
+      <div class="sw-chart-card">
+        <div class="sw-chart-head">
+          <span>3-Station Seismograms (A: Circle, B: Square, C: Triangle)</span>
+          <span>P = solid cyan | S = dashed orange</span>
+        </div>
+        <canvas id="swSeismogramCanvas"></canvas>
+      </div>
+      <div class="sw-chart-card">
+        <div class="sw-chart-head">
+          <span>PREM First-Arrival Travel-Time &amp; S-P Curve</span>
+          <span>Distance (0 to 180 deg)</span>
+        </div>
+        <canvas id="swTravelCanvas"></canvas>
+      </div>
+    </section>
+  </main>
+
+  <div class="sw-modal" id="swHelpModal" role="dialog" aria-modal="true" aria-labelledby="swHelpTitle">
+    <div class="sw-modal-box">
+      <h2 id="swHelpTitle" style="margin-top:0;font-size:16px;">Seismic Waves &amp; Earth's Interior Guide</h2>
+      <p><strong>1. Kola Borehole:</strong> Reached 12.262 km (0.19% of Earth's 6,371 km radius). Seismic waves probe the deep interior.</p>
+      <p><strong>2. Shadow Zones (Land-Station PREM):</strong> S-waves travel through the solid mantle and stop at the liquid outer core (2,891 km). P-waves slow from 13.72 to 8.06 km/s and bend sharply inward.</p>
+      <p><strong>3. Textbook 103-142 deg note (P_diff):</strong> Direct geometric PREM P ends near 97.8 deg and PKP emerges at 144.7 deg. Weak P_diff waves diffract along the CMB to ~103-105 deg.</p>
+      <p><strong>4. SKS note:</strong> S-waves can convert to P in the liquid outer core and back to S (SKS) at large distances, so the S shadow zone means no direct S-waves.</p>
+      <p><strong>5. Regional S-P rule:</strong> For nearby crustal quakes under 500 km, distance in km is roughly 8 times the S-P lag in seconds. This lab uses the exact global PREM S-P curve.</p>
+      <button class="sw-btn primary" id="btnCloseHelp" type="button" style="margin-top:8px;">Close</button>
+    </div>
+  </div>
+
+  <div class="sw-modal" id="swExitModal" role="dialog" aria-modal="true" aria-labelledby="swExitTitle">
+    <div class="sw-modal-box">
+      <h2 id="swExitTitle" style="margin-top:0;font-size:16px;">Exit Ticket: Seismic Waves &amp; Earth's Interior</h2>
+      <div id="swExitBody"></div>
+    </div>
+  </div>
+
+  <script type="module" src="/seismic-waves/sw-desktop.js"></script>
+</body>
+</html>
