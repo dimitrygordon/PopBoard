@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#080B12">
+<title>Coriolis Effect &amp; Global Winds // PopBoard</title>
+<link rel="icon" type="image/png" href="popboard-logo.png">
+<link rel="stylesheet" href="shared/layout/layout.css">
+<script type="module" src="shared/layout/layout.js"></script>
+<link rel="stylesheet" href="/shared/corners/corners.css">
+<script defer src="/shared/corners/corners.js"></script>
+<link rel="stylesheet" href="coriolis-winds/cw-styles.css">
+<script>
+  (function () {
+    var t = "dark";
+    try {
+      var saved = localStorage.getItem("popboard.coriolis.theme");
+      if (saved === "light" || saved === "dark") t = saved;
+    } catch (e) {}
+    document.documentElement.setAttribute("data-theme", t);
+  })();
+</script>
+</head>
+<body>
+<header class="cw-header" role="banner">
+  <div class="cw-header-left">
+    <a class="cw-btn cw-btn-ghost" href="/study" data-study-back aria-label="Back to PopBoard Study">
+      <span aria-hidden="true">&larr;</span> Back
+    </a>
+    <div class="cw-brand">
+      <h1 class="cw-title">Coriolis Effect &amp; Global Winds</h1>
+      <span class="cw-subtitle">Planetary Circulation Lab</span>
+    </div>
+  </div>
+
+  <nav class="cw-tabs" role="tablist" aria-label="Lab Modes">
+    <button class="cw-tab is-active" id="tabLauncher" role="tab" aria-selected="true" data-mode="launcher">
+      <span class="cw-tab-num">1</span> Two-Frame Launcher
+    </button>
+    <button class="cw-tab" id="tabWinds" role="tab" aria-selected="false" data-mode="winds">
+      <span class="cw-tab-num">2</span> Planetary Winds
+    </button>
+    <button class="cw-tab" id="tabRossby" role="tab" aria-selected="false" data-mode="rossby">
+      <span class="cw-tab-num">3</span> Rossby Scale Check
+    </button>
+  </nav>
+
+  <div class="cw-header-right">
+    <button class="cw-btn cw-btn-ghost" id="themeToggleBtn" type="button" title="Toggle Dark / Light theme">Theme</button>
+    <button class="cw-btn cw-btn-accent" id="vrEnterBtn" type="button">Enter VR (Quest 3S)</button>
+    <a class="cw-btn cw-btn-outline" id="vrPreviewLink" href="?xrsim=1" title="Inspect the 3D Quest 3S VR diorama in desktop browser">VR Preview</a>
+  </div>
+</header>
+
+<!-- Full-bleed VR Sim Preview container (visible only when ?xrsim=1) -->
+<section id="xrsimStage" class="cw-xrsim-stage" hidden aria-label="Quest 3S VR Preview Diorama">
+  <div id="xrsimCanvasHost" class="cw-xrsim-canvas-host"></div>
+  <div class="cw-xrsim-overlay">
+    <div class="cw-xrsim-pill">Quest 3S WebXR Preview (<code>?xrsim=1</code>) | Stationary <code>local-floor</code> | 30 deg Snap Turn</div>
+    <div class="cw-xrsim-actions">
+      <button class="cw-btn cw-btn-ghost" type="button" data-xr-vp="1">VP1 Tabletop</button>
+      <button class="cw-btn cw-btn-ghost" type="button" data-xr-vp="2">VP2 N Pole</button>
+      <button class="cw-btn cw-btn-ghost" type="button" data-xr-vp="3">VP3 Cells</button>
+      <button class="cw-btn cw-btn-ghost" type="button" data-xr-planet="venus">Venus</button>
+      <button class="cw-btn cw-btn-ghost" type="button" data-xr-planet="earth">Earth</button>
+      <button class="cw-btn cw-btn-ghost" type="button" data-xr-planet="jupiter">Jupiter</button>
+      <a class="cw-btn cw-btn-outline" href="study-coriolis-winds.html">Exit VR Preview</a>
+    </div>
+  </div>
+</section>
+
+<!-- Main Desktop Lab Layout -->
+<main id="desktopMain" class="cw-main">
+  <!-- Interactive Stage (68% on desktop) -->
+  <section class="cw-stage-col" aria-label="Interactive Simulation Stage">
+    <!-- MODE 1: Two-Frame Parcel Launcher -->
+    <div id="viewLauncher" class="cw-view is-active">
+      <div class="cw-stage-toolbar">
+        <div class="cw-segmented" role="group" aria-label="Launcher Geometry">
+          <button class="cw-seg-btn is-active" id="subModeA1" type="button" data-submode="a1">Mode A1: Flat Frictionless Turntable (2D)</button>
+          <button class="cw-seg-btn" id="subModeA2" type="button" data-submode="a2">Mode A2: 3D Oblate-Geoid Globe</button>
+        </div>
+        <div class="cw-playback-bar">
+          <button class="cw-btn cw-btn-accent" id="btnPlayPause" type="button">Pause</button>
+          <button class="cw-btn cw-btn-ghost" id="btnLaunch" type="button">Relaunch [L]</button>
+          <button class="cw-btn cw-btn-ghost" id="btnReset" type="button">Reset [R]</button>
+        </div>
+      </div>
+
+      <!-- Synchronized Split-Screen Frames -->
+      <div class="cw-split-frames">
+        <div class="cw-frame-card">
+          <div class="cw-frame-head">
+            <span class="cw-badge cw-badge-ivory">[SPACE] Inertial Frame</span>
+            <span class="cw-frame-sub" id="inertialFrameSub">Camera fixed to stars: parcel travels straight</span>
+          </div>
+          <div class="cw-canvas-wrap">
+            <canvas id="canvasInertial" width="600" height="520"></canvas>
+          </div>
+        </div>
+
+        <div class="cw-frame-card">
+          <div class="cw-frame-head">
+            <span class="cw-badge cw-badge-cyan" id="rotatingBadge">[EARTH NH -&gt; RIGHT] Rotating Frame</span>
+            <span class="cw-frame-sub" id="rotatingFrameSub">Camera locked to surface: apparent sideways curve</span>
+          </div>
+          <div class="cw-canvas-wrap">
+            <canvas id="canvasRotating" width="600" height="520"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Timeline Scrubber + M1 Note -->
+      <div class="cw-scrubber-bar">
+        <label class="cw-scrub-label" for="timeScrub">Timeline <span id="timeReadout" class="cw-mono">0.00 h</span></label>
+        <input id="timeScrub" type="range" min="0" max="100" value="100" step="1">
+      </div>
+      <p class="cw-callout-note" id="launcherPhysicsNote"></p>
+    </div>
+
+    <!-- MODE 2: Planetary Winds & Global Circulation (3D Three.js r170) -->
+    <div id="viewWinds" class="cw-view" hidden>
+      <div class="cw-stage-toolbar">
+        <div class="cw-planet-pills">
+          <button class="cw-seg-btn" type="button" data-planet="venus">Venus (0.004x Retro)</button>
+          <button class="cw-seg-btn is-active" type="button" data-planet="earth">Earth (1.00x)</button>
+          <button class="cw-seg-btn" type="button" data-planet="jupiter">Jupiter (2.41x)</button>
+        </div>
+        <div class="cw-layer-toggles">
+          <label class="cw-check"><input type="checkbox" id="chkSurfaceWinds" checked> Surface Winds</label>
+          <label class="cw-check"><input type="checkbox" id="chkCells3D" checked> 3D Cells</label>
+          <label class="cw-check"><input type="checkbox" id="chkJets" checked> Jet Streams</label>
+        </div>
+      </div>
+
+      <div class="cw-globe-stage-wrap">
+        <div id="windsGlobeHost" class="cw-winds-globe-host"></div>
+        <div class="cw-globe-legend">
+          <span class="cw-badge cw-badge-brass">WARM RISE (L)</span>
+          <span class="cw-badge cw-badge-cyan">COOL SINK (H) / WESTERLIES</span>
+          <span class="cw-badge cw-badge-amber">TRADE / EASTERLIES</span>
+          <span class="cw-badge cw-badge-ice">JET STREAMS</span>
+        </div>
+      </div>
+
+      <p class="cw-callout-note" id="windsModelBadge"></p>
+    </div>
+
+    <!-- MODE 3: Rossby Number Scale Check -->
+    <div id="viewRossby" class="cw-view" hidden>
+      <div class="cw-stage-toolbar">
+        <div class="cw-frame-head" style="margin:0;padding:0;border:none;">
+          <span class="cw-badge cw-badge-cyan">Rossby Number Lab: Ro = U / (|f| L)</span>
+          <span class="cw-frame-sub">Default Latitude: Jasper, IN (38.4 deg N, |f| = 9.06e-5 s^-1)</span>
+        </div>
+      </div>
+
+      <div class="cw-rossby-stage">
+        <canvas id="canvasRossby" width="960" height="520"></canvas>
+      </div>
+      <p class="cw-callout-note" id="rossbyVerdictNote"></p>
+    </div>
+  </section>
+
+  <!-- Control & Telemetry Sidebar (32% on desktop) -->
+  <aside class="cw-sidebar" aria-label="Controls and Quantitative Telemetry">
+    <!-- Sidebar for Mode 1 -->
+    <div id="sideLauncher" class="cw-side-panel">
+      <section class="cw-card">
+        <h2 class="cw-card-title">Launch Presets</h2>
+        <div id="launchPresetGrid" class="cw-preset-grid"></div>
+      </section>
+
+      <section class="cw-card">
+        <h2 class="cw-card-title">Kinematics &amp; Forces</h2>
+        <div class="cw-control-row">
+          <label for="slLat">Latitude <span id="valLat" class="cw-mono">38.4 deg N</span></label>
+          <input id="slLat" type="range" min="-89.5" max="89.5" step="0.5" value="38.4">
+        </div>
+        <div class="cw-control-row">
+          <label for="slHeading">Heading <span id="valHeading" class="cw-mono">0 deg (N)</span></label>
+          <input id="slHeading" type="range" min="0" max="355" step="5" value="0">
+        </div>
+        <div class="cw-control-row">
+          <label for="slSpeed">Speed v0 <span id="valSpeed" class="cw-mono">100 m/s</span></label>
+          <input id="slSpeed" type="range" min="20" max="250" step="10" value="100">
+        </div>
+        <div class="cw-control-row">
+          <label for="slSpinA">Spin Rate Omega <span id="valSpinA" class="cw-mono">1.00x</span></label>
+          <input id="slSpinA" type="range" min="0" max="2.5" step="0.05" value="1.0">
+        </div>
+        <div class="cw-inline-actions">
+          <button class="cw-btn cw-btn-ghost cw-btn-sm" id="btnZeroSpin" type="button">Set Omega = 0 (No Spin)</button>
+          <button class="cw-btn cw-btn-ghost cw-btn-sm" id="btnEarthSpin" type="button">Set Omega = 1x</button>
+        </div>
+        <div class="cw-toggle-stack">
+          <label class="cw-check"><input type="checkbox" id="chkPgf"> Enable Pressure Gradient (PGF: H -&gt; L)</label>
+          <label class="cw-check"><input type="checkbox" id="chkFriction"> Surface Friction (Ekman k = 3.0e-5 s^-1)</label>
+        </div>
+      </section>
+
+      <section class="cw-card">
+        <h2 class="cw-card-title">Live Telemetry</h2>
+        <dl class="cw-metrics">
+          <div><dt>Coriolis f</dt><dd id="telF" class="cw-mono">+9.06e-5 s^-1</dd></div>
+          <div><dt>Parcel Speed |v|</dt><dd id="telSpeed" class="cw-mono">100.0 m/s</dd></div>
+          <div><dt>Coriolis |a_C|</dt><dd id="telAcor" class="cw-mono">9.06e-3 m/s^2</dd></div>
+          <div><dt>Bearing Shift</dt><dd id="telBearing" class="cw-mono">+0.0 deg</dd></div>
+          <div><dt>Geodesic Error</dt><dd id="telGeodesic" class="cw-mono">0.00e+0</dd></div>
+          <div><dt>Position</dt><dd id="telPos" class="cw-mono">38.4N, 86.9W</dd></div>
+        </dl>
+      </section>
+
+      <section class="cw-card cw-predict-card">
+        <h2 class="cw-card-title">Predict-Then-Run Check</h2>
+        <p class="cw-predict-q" id="predictPrompt">Launch due East from Jasper, IN (38.4 deg N). Which way does Earth's rotation deflect the parcel?</p>
+        <div class="cw-predict-btns">
+          <button class="cw-btn cw-btn-ghost cw-btn-sm" type="button" data-predict="right">Right (South)</button>
+          <button class="cw-btn cw-btn-ghost cw-btn-sm" type="button" data-predict="left">Left (North)</button>
+          <button class="cw-btn cw-btn-ghost cw-btn-sm" type="button" data-predict="none">No Deflection</button>
+        </div>
+        <p class="cw-predict-feedback" id="predictFeedback"></p>
+      </section>
+    </div>
+
+    <!-- Sidebar for Mode 2 -->
+    <div id="sideWinds" class="cw-side-panel" hidden>
+      <section class="cw-card">
+        <h2 class="cw-card-title">Planetary Spin Control</h2>
+        <div class="cw-control-row">
+          <label for="slSpinB">Spin Ratio |Omega / Omega_E| <span id="valSpinB" class="cw-mono">1.00x</span></label>
+          <input id="slSpinB" type="range" min="-2.4" max="0.48" step="0.02" value="0">
+        </div>
+        <div class="cw-toggle-stack">
+          <label class="cw-check"><input type="checkbox" id="chkRetrograde"> Retrograde Spin (like Venus)</label>
+        </div>
+      </section>
+
+      <section class="cw-card">
+        <h2 class="cw-card-title">Circulation Readout</h2>
+        <dl class="cw-metrics">
+          <div><dt>Sidereal Period</dt><dd id="telPeriod" class="cw-mono">23.93 h</dd></div>
+          <div><dt>Spin Ratio</dt><dd id="telOmegaRatio" class="cw-mono">+1.00x</dd></div>
+          <div><dt>Cells / Hemi</dt><dd id="telCells" class="cw-mono">3</dd></div>
+          <div><dt>Hadley Edge</dt><dd id="telHadley" class="cw-mono">30.0 deg</dd></div>
+        </dl>
+        <p class="cw-regime-desc" id="windsRegimeDesc"></p>
+        <p class="cw-disclaimer-box" id="windsPlanetDisclaimer"></p>
+      </section>
+
+      <section class="cw-card">
+        <h2 class="cw-card-title">Jasper, IN (38.4 deg N) Wind Belt</h2>
+        <p class="cw-small-copy">On Earth (+1.00x), Jasper sits inside the <strong>Ferrel Cell (30-60 deg N)</strong> under the <strong>Prevailing Westerlies</strong>, which is why mid-latitude weather fronts generally sweep across Indiana from West to East.</p>
+      </section>
+    </div>
+
+    <!-- Sidebar for Mode 3 -->
+    <div id="sideRossby" class="cw-side-panel" hidden>
+      <section class="cw-card">
+        <h2 class="cw-card-title">Scale Presets (Jasper, IN)</h2>
+        <div id="rossbyPresetGrid" class="cw-preset-grid cw-preset-grid-1"></div>
+      </section>
+
+      <section class="cw-card">
+        <h2 class="cw-card-title">Custom Scale Sliders</h2>
+        <div class="cw-control-row">
+          <label for="slLen">Length Scale L <span id="valLen" class="cw-mono">0.30 m</span></label>
+          <input id="slLen" type="range" min="-1" max="6.7" step="0.05" value="-0.52">
+        </div>
+        <div class="cw-control-row">
+          <label for="slVel">Flow Speed U <span id="valVel" class="cw-mono">0.5 m/s</span></label>
+          <input id="slVel" type="range" min="0.1" max="60" step="0.1" value="0.5">
+        </div>
+        <div class="cw-control-row">
+          <label for="slLatC">Latitude phi <span id="valLatC" class="cw-mono">38.4 deg N</span></label>
+          <input id="slLatC" type="range" min="-90" max="90" step="0.5" value="38.4">
+        </div>
+      </section>
+
+      <section class="cw-card">
+        <h2 class="cw-card-title">Quantitative Verdict</h2>
+        <dl class="cw-metrics">
+          <div><dt>Rossby Ro</dt><dd id="telRo" class="cw-mono">1.84e+4</dd></div>
+          <div><dt>Regime</dt><dd id="telRoClass" class="cw-mono">Negligible</dd></div>
+          <div><dt>10 s Deflection</dt><dd id="telDefl10" class="cw-mono">2.26 mm</dd></div>
+          <div><dt>t_char Defl</dt><dd id="telDeflChar" class="cw-mono">8.15 um</dd></div>
+          <div><dt>Inertial Radius</dt><dd id="telRi" class="cw-mono">5.5 km</dd></div>
+          <div><dt>Inertial Period</dt><dd id="telTi" class="cw-mono">19.3 h</dd></div>
+        </dl>
+      </section>
+    </div>
+
+    <!-- Collapsible Misconceptions & Physics Details Drawer (Shared) -->
+    <details class="cw-card cw-details">
+      <summary class="cw-details-sum">Physics Details &amp; Misconceptions Crushed</summary>
+      <div class="cw-details-body">
+        <p><strong>1. Flat Turntable vs. Oblate Geoid (M1):</strong> Mode A1 is a <em>flat frictionless turntable</em>: a center launch travels straight in space while curving across the spinning disc; off-center launches also feel outward centrifugal drift (+Omega^2 r). Mode A2 models Earth's oblate geoid, where Earth's equatorial bulge balances centrifugal acceleration so still air stays still.</p>
+        <p><strong>2. Spherical Metric Curvature (Q1 / M2):</strong> On the 3D sphere at Omega = 0, parcels follow exact great circles (geodesic error |r . n_gc| &lt; 1e-9). Non-meridional paths still shift compass bearing (+1.28 deg over 30 min due East from 38.4 deg N) because longitude lines converge toward the poles (+u v tan(phi)/R_E, -u^2 tan(phi)/R_E).</p>
+        <p><strong>3. East-West Motion &amp; Eotvos Footnote (Q2):</strong> At any non-zero latitude, East-West motion DOES deflect (a_north = -f u). Only at the Equator (phi = 0) does horizontal f = 0 vanish. The tiny vertical Eotvos term a_z = 2 Omega u cos(phi) is just 0.0146 m/s^2 (0.15% g) at u = 100 m/s on the Equator and does not lift air parcels.</p>
+        <p><strong>4. Hadley &amp; Rhines Scaling (M4 / Q4):</strong> Hadley extent phi_H = clamp(30 * |Omega/Omega_E|^(-0.5), 15, 90) spans 24.5-40.5 deg across 0.55-1.50x, following baroclinic eddy-terminated Hadley scaling (Held 2000; Walker &amp; Schneider 2006) and Rhines scaling (Rhines 1975). On Jupiter, faster spin (9.93 h) and huge radius (10.97 R_E mean) shrink the fractional angular Rhines scale L_beta / R_planet (~0.048 vs. 0.137 on Earth) even though L_beta in km is larger (~3,400 km vs. ~870 km).</p>
+      </div>
+    </details>
+  </aside>
+</main>
+
+<script type="module" src="coriolis-winds/cw-desktop.js"></script>
+</body>
+</html>
