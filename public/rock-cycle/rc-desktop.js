@@ -357,20 +357,59 @@ export function uniqueHistoryEdges(state) {
 }
 
 export function historyWebPositions(w, h) {
+  const top = Math.max(28, Math.min(36, h * 0.30));
+  const bot = h - Math.max(26, Math.min(34, h * 0.28));
   return {
-    Magma: { x: w * 0.50, y: 34 },
+    Magma: { x: w * 0.50, y: top },
     Igneous: { x: w * 0.86, y: h * 0.50 },
-    Sediment: { x: w * 0.72, y: h - 32 },
-    Sedimentary: { x: w * 0.28, y: h - 32 },
+    Sediment: { x: w * 0.72, y: bot },
+    Sedimentary: { x: w * 0.28, y: bot },
     Metamorphic: { x: w * 0.14, y: h * 0.50 },
   };
 }
 
 function nodeLabelAnchor(n, p, h) {
-  if (n === "Magma") return { x: p.x, y: 14 };
-  if (n === "Metamorphic") return { x: p.x - 4, y: p.y - 12 };
-  if (n === "Igneous") return { x: p.x + 4, y: p.y - 12 };
-  return { x: p.x, y: h - 4 };
+  if (n === "Magma") return { x: p.x, y: Math.max(12, p.y - 16) };
+  if (n === "Metamorphic") return { x: Math.max(28, p.x - 2), y: p.y - 14 };
+  if (n === "Igneous") return { x: p.x + 2, y: p.y - 14 };
+  return { x: p.x, y: Math.min(h - 5, p.y + 16) };
+}
+
+function inflateRect(r, pad) {
+  return { x: r.x - pad, y: r.y - pad, w: r.w + pad * 2, h: r.h + pad * 2 };
+}
+
+function boxesConflict(a, b, pad = 4) {
+  return rectsOverlap(inflateRect(a, pad), b);
+}
+
+export function historyEdgeCurve(e, pos, edges) {
+  const a = pos[e.fromNode];
+  const b = pos[e.toNode];
+  if (!a || !b) return null;
+  const mx = (a.x + b.x) / 2;
+  const my = (a.y + b.y) / 2;
+  if (a.x === b.x && a.y === b.y) return { a, b, cx: a.x + 18, cy: a.y - 16 };
+  const reverse = (edges || []).some((o) => o.fromNode === e.toNode && o.toNode === e.fromNode);
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len;
+  const ny = dx / len;
+  let bow = -8;
+  if (reverse) {
+    const pairSign = e.fromNode < e.toNode ? 1 : -1;
+    bow = pairSign * 18;
+  }
+  return { a, b, cx: mx + nx * bow, cy: my + ny * bow, nx, ny };
+}
+
+function pointOnCurve(curve, t) {
+  const u = 1 - t;
+  return {
+    x: u * u * curve.a.x + 2 * u * t * curve.cx + t * t * curve.b.x,
+    y: u * u * curve.a.y + 2 * u * t * curve.cy + t * t * curve.b.y,
+  };
 }
 
 export function layoutHistoryWeb(state, w, h, measure = (s) => String(s).length * 6.4) {
@@ -381,64 +420,51 @@ export function layoutHistoryWeb(state, w, h, measure = (s) => String(s).length 
     const p = pos[n];
     const tw = measure(n);
     const anchor = nodeLabelAnchor(n, p, h);
-    nodeBoxes.push({ name: n, x: anchor.x - tw / 2 - 2, y: anchor.y - 11, w: tw + 4, h: 13, lx: anchor.x, ly: anchor.y });
-    nodeBoxes.push({ name: n + " dot", x: p.x - 9, y: p.y - 9, w: 18, h: 18, lx: anchor.x, ly: anchor.y });
+    nodeBoxes.push({ name: n, x: anchor.x - tw / 2 - 2, y: anchor.y - 12, w: tw + 4, h: 16, lx: anchor.x, ly: anchor.y });
+    nodeBoxes.push({ name: n + " dot", x: p.x - 8, y: p.y - 8, w: 16, h: 16, lx: anchor.x, ly: anchor.y });
   });
-  const slotFor = (e) => {
-    const key = e.fromNode + "|" + e.process + "|" + e.toNode;
-    const slots = {
-      "Magma|cool|Igneous": [0.70, 0.22],
-      "Igneous|weather|Sediment": [0.90, 0.70],
-      "Sediment|lithify|Sedimentary": [0.50, 0.58],
-      "Sedimentary|metamorphose|Metamorphic": [0.16, 0.78],
-      "Metamorphic|melt|Magma": [0.30, 0.22],
-      "Igneous|melt|Magma": [0.66, 0.40],
-      "Sedimentary|melt|Magma": [0.38, 0.40],
-      "Sediment|melt|Magma": [0.60, 0.52],
-      "Metamorphic|weather|Sediment": [0.34, 0.62],
-      "Igneous|weather-lithify|Sedimentary": [0.50, 0.70],
-      "Metamorphic|weather-lithify|Sedimentary": [0.28, 0.62],
-    };
-    const hit = slots[key];
-    if (hit) return { x: w * hit[0], y: h * hit[1] };
-    const a = pos[e.fromNode];
-    const b = pos[e.toNode];
-    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - 10 };
-  };
   const labels = [];
   const placed = [];
-  const ordered = edges.slice().sort((a, b) => measure(b.process) - measure(a.process));
+  const labeledProcesses = new Set();
+  const ordered = edges.slice().sort((a, b) => {
+    const classic = (e) => (e.shortcut ? 1 : 0);
+    return classic(a) - classic(b) || measure(b.process) - measure(a.process);
+  });
+  const ts = [0.5, 0.36, 0.64, 0.28, 0.72];
+  const offsets = [0, -14, 14, -24, 24, -34, 34];
   for (const e of ordered) {
     if (!e.process) continue;
-    const a = pos[e.fromNode];
-    const b = pos[e.toNode];
-    if (!a || !b) continue;
+    const curve = historyEdgeCurve(e, pos, edges);
+    if (!curve) continue;
     const tw = measure(e.process);
-    const prefer = slotFor(e);
-    const candidates = [prefer];
-    for (let dy = -18; dy <= 18; dy += 6) {
-      for (let dx = -36; dx <= 36; dx += 12) candidates.push({ x: prefer.x + dx, y: prefer.y + dy });
-    }
     let chosen = null;
-    for (const c of candidates) {
-      const rect = { x: c.x - tw / 2 - 2, y: c.y - 11, w: tw + 4, h: 13 };
-      if (rect.x < 2 || rect.y < 1 || rect.x + rect.w > w - 2 || rect.y + rect.h > h - 1) continue;
-      if (nodeBoxes.some((nb) => rectsOverlap(rect, nb))) continue;
-      if (placed.some((pb) => rectsOverlap(rect, pb))) continue;
-      chosen = { rect, cx: c.x, cy: c.y };
-      break;
+    for (const t of ts) {
+      const p = pointOnCurve(curve, t);
+      for (const off of offsets) {
+        const cx = p.x + curve.nx * off;
+        const cy = p.y + curve.ny * off;
+        const rect = { x: cx - tw / 2 - 2, y: cy - 12, w: tw + 4, h: 16 };
+        if (rect.x < 4 || rect.y < 4 || rect.x + rect.w > w - 4 || rect.y + rect.h > h - 4) continue;
+        if (nodeBoxes.some((nb) => boxesConflict(rect, nb, 4))) continue;
+        if (placed.some((pb) => boxesConflict(rect, pb, 4))) continue;
+        chosen = { rect, cx, cy };
+        break;
+      }
+      if (chosen) break;
     }
     if (!chosen) {
-      for (let gy = 12; gy <= h - 8 && !chosen; gy += 8) {
+      for (let gy = 16; gy <= h - 16 && !chosen; gy += 8) {
         for (let gx = 8; gx <= w - tw - 8 && !chosen; gx += 8) {
-          const rect = { x: gx, y: gy - 11, w: tw + 4, h: 13 };
-          if (nodeBoxes.some((nb) => rectsOverlap(rect, nb))) continue;
-          if (placed.some((pb) => rectsOverlap(rect, pb))) continue;
+          const rect = { x: gx, y: gy - 12, w: tw + 4, h: 16 };
+          if (rect.x < 4 || rect.y < 4 || rect.x + rect.w > w - 4 || rect.y + rect.h > h - 4) continue;
+          if (nodeBoxes.some((nb) => boxesConflict(rect, nb, 4))) continue;
+          if (placed.some((pb) => boxesConflict(rect, pb, 4))) continue;
           chosen = { rect, cx: gx + tw / 2 + 2, cy: gy };
         }
       }
     }
     if (!chosen) continue;
+    labeledProcesses.add(e.process);
     placed.push(chosen.rect);
     labels.push({ process: e.process, edge: e, rect: chosen.rect, cx: chosen.cx, cy: chosen.cy });
   }
@@ -451,32 +477,26 @@ function drawWeb() {
   const light = themeIsLight();
   ctx.fillStyle = light ? "#fffaf0" : "#0b1220";
   ctx.fillRect(0, 0, w, h);
+  ctx.font = "12px system-ui, sans-serif";
   const layout = layoutHistoryWeb(state, w, h, (s) => ctx.measureText(s).width);
   const pos = layout.pos;
   function edge(e, color, width, dash) {
-    const a = pos[e.fromNode];
-    const b = pos[e.toNode];
-    if (!a || !b) return;
+    const curve = historyEdgeCurve(e, pos, layout.edges);
+    if (!curve) return;
     ctx.strokeStyle = color;
     ctx.fillStyle = color;
     ctx.lineWidth = width;
     ctx.setLineDash(dash || []);
     ctx.beginPath();
-    const mx = (a.x + b.x) / 2;
-    const my = (a.y + b.y) / 2 - 8;
-    ctx.moveTo(a.x, a.y);
-    if (a === b || (a.x === b.x && a.y === b.y)) {
-      ctx.quadraticCurveTo(a.x + 18, a.y - 16, a.x, a.y);
-    } else {
-      ctx.quadraticCurveTo(mx, my, b.x, b.y);
-    }
+    ctx.moveTo(curve.a.x, curve.a.y);
+    ctx.quadraticCurveTo(curve.cx, curve.cy, curve.b.x, curve.b.y);
     ctx.stroke();
     ctx.setLineDash([]);
-    const ang = Math.atan2(b.y - my, b.x - mx);
+    const ang = Math.atan2(curve.b.y - curve.cy, curve.b.x - curve.cx);
     ctx.beginPath();
-    ctx.moveTo(b.x, b.y);
-    ctx.lineTo(b.x - 8 * Math.cos(ang - 0.4), b.y - 8 * Math.sin(ang - 0.4));
-    ctx.lineTo(b.x - 8 * Math.cos(ang + 0.4), b.y - 8 * Math.sin(ang + 0.4));
+    ctx.moveTo(curve.b.x, curve.b.y);
+    ctx.lineTo(curve.b.x - 8 * Math.cos(ang - 0.4), curve.b.y - 8 * Math.sin(ang - 0.4));
+    ctx.lineTo(curve.b.x - 8 * Math.cos(ang + 0.4), curve.b.y - 8 * Math.sin(ang + 0.4));
     ctx.closePath();
     ctx.fill();
   }
@@ -555,6 +575,41 @@ function drawSpecimenThumb(canvas, kind) {
   }
 }
 
+export function layoutDesktopMiniWeb(measure = (s) => String(s).length * 12) {
+  const nodes = [
+    { name: "Magma", x: 220, y: 42, align: "center", baseline: "bottom", lx: 220, ly: 30 },
+    { name: "Metamorphic", x: 156, y: 98, align: "right", baseline: "middle", lx: 144, ly: 98 },
+    { name: "Igneous", x: 284, y: 98, align: "left", baseline: "middle", lx: 296, ly: 98 },
+    { name: "Sedimentary", x: 168, y: 168, align: "center", baseline: "top", lx: 132, ly: 182 },
+    { name: "Sediment", x: 272, y: 168, align: "center", baseline: "top", lx: 318, ly: 182 },
+  ];
+  return nodes.map((n) => {
+    const tw = measure(n.name);
+    const th = 22;
+    let x = n.lx;
+    if (n.align === "center") x = n.lx - tw / 2;
+    if (n.align === "right") x = n.lx - tw;
+    let y = n.ly;
+    if (n.baseline === "bottom") y = n.ly - th;
+    if (n.baseline === "middle") y = n.ly - th / 2;
+    return { ...n, box: { x, y, w: tw, h: th }, dot: { x: n.x - 7, y: n.y - 7, w: 14, h: 14 } };
+  });
+}
+
+export function desktopMiniWebShortcutSamples() {
+  const pts = [];
+  const x0 = 156, y0 = 98, x1 = 220, y1 = 120, x2 = 272, y2 = 170;
+  for (let i = 0; i <= 24; i++) {
+    const t = i / 24;
+    const u = 1 - t;
+    pts.push({
+      x: u * u * x0 + 2 * u * t * x1 + t * t * x2,
+      y: u * u * y0 + 2 * u * t * y1 + t * t * y2,
+    });
+  }
+  return pts;
+}
+
 function drawMiniWeb(canvas) {
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
@@ -562,41 +617,45 @@ function drawMiniWeb(canvas) {
   canvas.height = 220;
   ctx.fillStyle = "#0b1220";
   ctx.fillRect(0, 0, 440, 220);
-  const nodes = [
-    ["Magma", 220, 36],
-    ["Igneous", 370, 88],
-    ["Sediment", 320, 176],
-    ["Sedimentary", 120, 176],
-    ["Metamorphic", 70, 88],
-  ];
+  const nodes = layoutDesktopMiniWeb((s) => ctx.measureText(s).width);
+  const byName = Object.fromEntries(nodes.map((n) => [n.name, n]));
+  const cycle = ["Magma", "Igneous", "Sediment", "Sedimentary", "Metamorphic"];
   ctx.strokeStyle = "#94A3B8";
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(220, 36); ctx.lineTo(370, 88); ctx.lineTo(320, 176); ctx.lineTo(120, 176); ctx.lineTo(70, 88); ctx.closePath();
+  cycle.forEach((name, i) => {
+    const n = byName[name];
+    if (i === 0) ctx.moveTo(n.x, n.y); else ctx.lineTo(n.x, n.y);
+  });
+  ctx.closePath();
   ctx.stroke();
   ctx.strokeStyle = "#56B4E9";
   ctx.lineWidth = 4;
   ctx.setLineDash([10, 7]);
   ctx.beginPath();
-  ctx.moveTo(70, 88); ctx.quadraticCurveTo(220, 120, 320, 176); ctx.stroke();
+  ctx.moveTo(byName.Metamorphic.x, byName.Metamorphic.y);
+  ctx.quadraticCurveTo(220, 120, byName.Sediment.x, byName.Sediment.y);
+  ctx.stroke();
   ctx.setLineDash([]);
   ctx.fillStyle = "#56B4E9";
   ctx.beginPath();
-  ctx.moveTo(320, 176);
-  ctx.lineTo(304, 164);
-  ctx.lineTo(308, 184);
+  ctx.moveTo(byName.Sediment.x, byName.Sediment.y);
+  ctx.lineTo(byName.Sediment.x - 16, byName.Sediment.y - 12);
+  ctx.lineTo(byName.Sediment.x - 12, byName.Sediment.y + 8);
   ctx.closePath();
   ctx.fill();
   ctx.fillStyle = "#E2E8F0";
   ctx.font = "22px system-ui, sans-serif";
-  ctx.textAlign = "center";
-  nodes.forEach(([name, x, y]) => {
+  nodes.forEach((n) => {
     ctx.beginPath();
-    ctx.arc(x, y, 6, 0, Math.PI * 2);
+    ctx.arc(n.x, n.y, 6, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillText(name, x, y - 12);
+    ctx.textAlign = n.align;
+    ctx.textBaseline = n.baseline;
+    ctx.fillText(n.name, n.lx, n.ly);
   });
   ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
 }
 
 function thumb(color, label) {

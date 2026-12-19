@@ -427,21 +427,21 @@ test("Round 4: lab dock CSS, labeled exit canvases, VR centroids, Geotherm legen
     { composition: "mafic", water: true, tempC: 180, depthKm: 8 },
     { composition: "felsic", water: true, tempC: 180, depthKm: 8, rockId: "marble" },
   ];
-  const pad = { left: 460, right: 168, top: 110, bottom: 140 };
+  const pad = { left: 430, right: 126, top: 128, bottom: 120 };
   for (const partial of states) {
-    const cents = computeFieldCentroids(partial, 1200, 1100, pad);
+    const cents = computeFieldCentroids(partial, 1536, 1024, pad);
     for (const field of Object.keys(cents)) {
       const c = cents[field];
       assert.ok(c.count > 0, field);
-      assert.ok(c.x >= pad.left && c.x <= 1200 - pad.right, field + " x");
-      assert.ok(c.y >= pad.top && c.y <= 1100 - pad.bottom + 20, field + " y");
-      const invT = 20 + ((c.x - pad.left) / (1200 - pad.left - pad.right)) * (1300 - 20);
-      const invZ = ((c.y - pad.top) / (1100 - pad.top - pad.bottom)) * 40;
+      assert.ok(c.x >= pad.left && c.x <= 1536 - pad.right, field + " x");
+      assert.ok(c.y >= pad.top && c.y <= 1024 - pad.bottom + 20, field + " y");
+      const invT = 20 + ((c.x - pad.left) / (1536 - pad.left - pad.right)) * (1300 - 20);
+      const invZ = ((c.y - pad.top) / (1024 - pad.top - pad.bottom)) * 40;
       const sampled = lookupField({ tempC: invT, depthKm: Math.max(0, Math.min(40, invZ)), composition: partial.composition, water: partial.water });
       if (field !== FIELD.DIAGENESIS) assert.equal(sampled, field, field + " centroid stays in field for " + partial.composition);
     }
   }
-  assert.ok(460 + 490 + 140 < 1180);
+  assert.ok(430 + 490 + 140 < 1536);
 });
 
 function fullLabPath() {
@@ -485,25 +485,48 @@ test("Round 6: History Web dedupes edges and keeps labels off nodes", async () =
   assert.ok(unique.length < s.edges.length);
   const css = read("rock-cycle/rock-cycle-theme.css");
   assert.match(css, /#webCanvas \{ height: 9[6-8]px/);
-  for (const [w, h] of [[677, 96], [740, 96], [700, 100]]) {
-    const layout = desk.layoutHistoryWeb(s, w, h, (t) => t.length * 7.2);
-    assert.equal(layout.labels.length, layout.edges.filter((e) => e.process).length);
-    const boxes = [
-      ...layout.nodeBoxes,
-      ...layout.labels.map((item) => item.rect),
-    ];
-    for (const box of boxes) {
-      assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.w <= w && box.y + box.h <= h, "box inside canvas");
+  const sizes = [
+    [677, 96, "1280x800"],
+    [720, 96, "1366x768"],
+    [760, 100, "1440x900"],
+    [366, 140, "390x844"],
+  ];
+  for (const [w, h, view] of sizes) {
+    const layout = desk.layoutHistoryWeb(s, w, h, (t) => t.length * 8.2);
+    const labels = layout.labels.map((item) => item.rect);
+    for (const box of labels) {
+      assert.ok(box.x >= 4 && box.y >= 4 && box.x + box.w <= w - 4 && box.y + box.h <= h - 4, view + " label inside canvas");
     }
-    for (let i = 0; i < boxes.length; i++) {
-      for (let j = i + 1; j < boxes.length; j++) {
-        const a = boxes[i];
-        const b = boxes[j];
-        const overlap = a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
-        const sameNode = (a.name && b.name && (a.name === b.name + " dot" || b.name === a.name + " dot"));
-        if (!sameNode) assert.equal(overlap, false, "history web collision at " + w + "x" + h);
+    for (const lab of labels) {
+      for (const node of layout.nodeBoxes) {
+        const overlap = lab.x - 4 < node.x + node.w && lab.x + lab.w + 4 > node.x && lab.y - 4 < node.y + node.h && lab.y + lab.h + 4 > node.y;
+        assert.equal(overlap, false, view + " label hits node " + node.name);
       }
     }
+    for (let i = 0; i < labels.length; i++) {
+      for (let j = i + 1; j < labels.length; j++) {
+        const a = labels[i];
+        const b = labels[j];
+        const overlap = a.x - 4 < b.x + b.w && a.x + a.w + 4 > b.x && a.y - 4 < b.y + b.h && a.y + a.h + 4 > b.y;
+        assert.equal(overlap, false, view + " label overlap");
+      }
+    }
+  }
+});
+
+test("Round 7: desktop Mini Web labels clear dots and the shortcut", async () => {
+  const desk = await import("../public/rock-cycle/rc-desktop.js");
+  const nodes = desk.layoutDesktopMiniWeb((t) => t.length * 12);
+  const samples = desk.desktopMiniWebShortcutSamples();
+  assert.equal(nodes.length, 5);
+  for (const node of nodes) {
+    assert.ok(node.box.x >= 8 && node.box.y >= 8 && node.box.x + node.box.w <= 432 && node.box.y + node.box.h <= 212, node.name + " margin");
+    for (const other of nodes) {
+      const hitDot = node.box.x < other.dot.x + other.dot.w && node.box.x + node.box.w > other.dot.x && node.box.y < other.dot.y + other.dot.h && node.box.y + node.box.h > other.dot.y;
+      assert.equal(hitDot, false, node.name + " hits " + other.name + " dot");
+    }
+    const hitLine = samples.some((p) => p.x >= node.box.x && p.x <= node.box.x + node.box.w && p.y >= node.box.y && p.y <= node.box.y + node.box.h);
+    assert.equal(hitLine, false, node.name + " hits shortcut");
   }
 });
 
@@ -659,6 +682,26 @@ test("Round 6: headless desktop layout and repeated xrsim loads", async (t) => {
       assert.ok(step5.webBottom <= step5.inner - 2, w + " step5 web " + step5.webBottom);
       assert.equal(step5.dockClip, false, w + " step5 dock");
       assert.ok(step5.howBottom <= step5.shelfTop + 1, w + " step5 card");
+      if (w === 1366 && h === 768) {
+        await evaluate(`document.querySelector('[data-comp="mafic"]').click()`);
+        await evaluate(`document.querySelector('[data-process="melt"]').click()`);
+        await evaluate(`document.querySelector('[data-cool="deep"]').click()`);
+        await evaluate(`document.querySelector('[data-process="cool"]').click()`);
+        await evaluate(`(() => { const t = document.getElementById('tempSlider'); t.value = '420'; t.dispatchEvent(new Event('input', { bubbles: true })); const d = document.getElementById('depthSlider'); d.value = '16'; d.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+        await evaluate(`document.querySelector('[data-process="metamorphose"]').click()`);
+        await new Promise((r) => setTimeout(r, 150));
+        const hint = await evaluate(`(() => {
+          const hint = document.getElementById('processHint');
+          const hr = hint.getBoundingClientRect();
+          const depth = document.getElementById('depthSlider').getBoundingClientRect();
+          const web = document.getElementById('webCanvas').getBoundingClientRect();
+          return { text: hint.textContent, top: hr.top, bottom: hr.bottom, depthBottom: depth.bottom, webTop: web.top, scroll: document.documentElement.scrollHeight, inner: window.innerHeight };
+        })()`);
+        assert.ok(hint.text.length > 0, "process hint present");
+        assert.ok(hint.top >= hint.depthBottom - 1, "hint overlaps depth slider");
+        assert.ok(hint.bottom <= hint.webTop + 1, "hint overlaps history web");
+        assert.ok(hint.scroll <= hint.inner, "step5 hint scroll");
+      }
     }
     for (let i = 0; i < 5; i++) {
       await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false }, sid);

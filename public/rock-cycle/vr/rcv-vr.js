@@ -212,7 +212,7 @@ async function bootInner({ xrsim = false } = {}) {
       return;
     }
     if (select && hit.object === S.ptMesh && hit.uv) {
-      const p = diagramInverse(hit.uv.x * BOARD_W, (1 - hit.uv.y) * BOARD_H, BOARD_W, BOARD_H, 180);
+      const p = diagramInverse(hit.uv.x * BOARD_W, (1 - hit.uv.y) * BOARD_H, BOARD_W, BOARD_H, { left: 430, right: 126, top: 128, bottom: 120 });
       state = setDepth(setTemp(state, p.tempC), p.depthKm);
       markAllDirty(flags);
       return;

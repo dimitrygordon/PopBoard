@@ -98,7 +98,7 @@ export function buildRockCycleScene(THREE) {
   root.add(consoleMesh);
 
   const ptMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.2, 0.8),
+    new THREE.PlaneGeometry(1.5, 1.0),
     new THREE.MeshBasicMaterial({ map: ptTex })
   );
   ptMesh.name = "ptBoard";

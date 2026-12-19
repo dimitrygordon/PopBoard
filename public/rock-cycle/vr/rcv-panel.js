@@ -167,8 +167,8 @@ function drawExitThumbs(ctx, x, y) {
     }
   }
   specimen("obsidian", x);
-  specimen("granite", x + 148);
-  specimen("gabbro", x + 296);
+  specimen("granite", x + 164);
+  specimen("gabbro", x + 328);
   const wx = 592;
   const boxW = 400;
   const boxH = 176;
@@ -193,7 +193,7 @@ function drawExitThumbs(ctx, x, y) {
   ctx.fillStyle = "#E2E8F0";
   ctx.font = "bold 36px system-ui, sans-serif";
   ctx.textAlign = "center";
-  const captions = [["Obsidian", x + 42], ["Granite", x + 190], ["Gabbro", x + 338]];
+  const captions = [["Obsidian", x + 42], ["Granite", x + 206], ["Gabbro", x + 370]];
   captions.forEach(([name, cx]) => {
     const tw = ctx.measureText(name).width;
     const left = Math.max(20, cx - tw / 2);
@@ -215,9 +215,9 @@ export function paintIndianaCard(ctx) {
   ctx.fillStyle = "#F8FAFC";
   ctx.font = "bold 40px system-ui, sans-serif";
   ctx.fillText("Indiana Field Card", 36, 60);
-  ctx.font = "bold 38px system-ui, sans-serif";
-  const lines = wrapText((s) => ctx.measureText(s).width, INDIANA_FIELD_CARD, w - 72);
-  lines.forEach((line, i) => ctx.fillText(line, 36, 112 + i * 44));
+  ctx.font = "bold 40px system-ui, sans-serif";
+  const lines = wrapText((s) => ctx.measureText(s).width, INDIANA_FIELD_CARD, w - 56);
+  lines.forEach((line, i) => ctx.fillText(line, 28, 108 + i * 40));
 }
 
 function hatchField(ctx, x, y, w, h, kind) {
@@ -252,7 +252,7 @@ function hatchField(ctx, x, y, w, h, kind) {
   ctx.restore();
 }
 
-const PT_PAD = { left: 460, right: 168, top: 176, bottom: 140 };
+const PT_PAD = { left: 430, right: 126, top: 128, bottom: 120 };
 
 function fieldAtPixel(state, x, y, w, h, pad) {
   const p = diagramInverse(x, y, w, h, pad);
@@ -266,10 +266,10 @@ function rectsOverlap(a, b) {
 function ownFieldShare(state, rect, field, w, h, pad) {
   let hit = 0;
   let total = 0;
-  for (let row = 0; row < 3; row++) {
-    for (let col = 0; col < 5; col++) {
-      const x = rect.x + ((col + 0.5) / 5) * rect.w;
-      const y = rect.y + ((row + 0.5) / 3) * rect.h;
+  for (let row = 0; row < 5; row++) {
+    for (let col = 0; col < 7; col++) {
+      const x = rect.x + ((col + 0.5) / 7) * rect.w;
+      const y = rect.y + ((row + 0.5) / 5) * rect.h;
       total += 1;
       if (x < pad.left || x > w - pad.right || y < pad.top || y > h - pad.bottom) continue;
       if (fieldAtPixel(state, x, y, w, h, pad) === field) hit += 1;
@@ -287,9 +287,8 @@ function labelLines(field) {
 function plateSize(lines, measure, leader) {
   let tw = 0;
   for (const line of lines) tw = Math.max(tw, measure(line));
-  const scale = leader ? 1.22 : 1;
-  const lineH = leader ? 40 : 32;
-  return { w: tw * scale + 8, h: lines.length * lineH + 6, tw: tw * scale };
+  const lineH = 48;
+  return { w: tw + 10, h: lines.length * lineH + 8, tw, leader: !!leader };
 }
 
 function fieldTarget(state, info, field, w, h, pad) {
@@ -325,8 +324,6 @@ function searchInterior(state, size, marker, plot, placed, field, w, h, pad) {
   return best;
 }
 
-const LEADER_FIELDS = new Set([FIELD.SURFACE, FIELD.DIAGENESIS]);
-
 export function placeFieldLabels(state, measure, w = BOARD_W, h = BOARD_H, pad = PT_PAD) {
   const fields = {};
   for (let z = 0; z <= DEPTH_MAX_KM; z += 1) {
@@ -349,7 +346,8 @@ export function placeFieldLabels(state, measure, w = BOARD_W, h = BOARD_H, pad =
   const plot = { left: pad.left, right: w - pad.right, top: pad.top, bottom: h - pad.bottom };
   const placed = [];
   const labels = [];
-  const interior = Object.keys(fields).filter((field) => !LEADER_FIELDS.has(field)).sort((a, b) => fields[b].count - fields[a].count);
+  const pendingLeaders = [];
+  const interior = Object.keys(fields).sort((a, b) => fields[b].count - fields[a].count);
   for (const field of interior) {
     const info = fields[field];
     const target = fieldTarget(state, info, field, w, h, pad);
@@ -359,52 +357,40 @@ export function placeFieldLabels(state, measure, w = BOARD_W, h = BOARD_H, pad =
     for (const lines of lineOptions) {
       const size = plateSize(lines, measure, false);
       const best = searchInterior(state, size, marker, plot, placed, field, w, h, pad);
-      if (best && (!chosen || best.share > chosen.best.share)) chosen = { lines, size, best, target };
+      if (best && best.share >= 0.75 && (!chosen || best.share > chosen.best.share)) chosen = { lines, size, best, target, vertical: false };
     }
     if (!chosen) {
-      const lines = labelLines(field);
-      const size = plateSize(lines, measure, false);
-      const rect = {
-        x: Math.max(plot.left + 4, Math.min(target.x - size.w / 2, plot.right - size.w - 4)),
-        y: Math.max(plot.top + 4, Math.min(target.y - size.h / 2, plot.bottom - size.h - 4)),
-        w: size.w,
-        h: size.h,
-      };
-      chosen = { lines, size, best: { rect, share: ownFieldShare(state, rect, field, w, h, pad) }, target };
+      for (const lines of lineOptions) {
+        const flat = plateSize(lines, measure, false);
+        const size = { w: flat.h, h: flat.w, tw: flat.tw };
+        const best = searchInterior(state, size, marker, plot, placed, field, w, h, pad);
+        if (best && best.share >= 0.75 && (!chosen || best.share > chosen.best.share)) chosen = { lines, size, best, target, vertical: true };
+      }
     }
-    placed.push(chosen.best.rect);
-    labels.push({ field, text: chosen.lines.join(" "), lines: chosen.lines, plate: chosen.best.rect, share: chosen.best.share, leader: false, target: chosen.target });
+    if (chosen) {
+      placed.push(chosen.best.rect);
+      labels.push({ field, text: chosen.lines.join(" "), lines: chosen.lines, plate: chosen.best.rect, share: chosen.best.share, leader: false, vertical: !!chosen.vertical, target: chosen.target });
+      continue;
+    }
+    pendingLeaders.push(field);
   }
-  const leaderItems = [FIELD.SURFACE, FIELD.DIAGENESIS].filter((field) => fields[field]).map((field) => {
+  const leaderItems = pendingLeaders.filter((field) => fields[field]).map((field) => {
     const info = fields[field];
     const target = fieldTarget(state, info, field, w, h, pad);
     const lines = [FIELD_LABELS[field] || field];
     const size = plateSize(lines, measure, true);
     return { field, target, lines, size };
-  }).sort((a, b) => a.target.x - b.target.x);
-  const rowY = 18;
+  }).sort((a, b) => a.target.x - b.target.x || a.target.y - b.target.y);
+  const rowY = 16;
+  const gap = 16;
+  const totalW = leaderItems.reduce((sum, item) => sum + item.size.w, 0) + gap * Math.max(0, leaderItems.length - 1);
+  let cursor = Math.max(24, Math.min(430, w - 8 - totalW));
   leaderItems.forEach((item) => {
-    item.x = Math.max(400, Math.min(item.target.x - item.size.w / 2, w - 8 - item.size.w));
+    item.x = cursor;
+    cursor += item.size.w + gap;
   });
-  for (let i = 1; i < leaderItems.length; i++) {
-    const prev = leaderItems[i - 1];
-    if (leaderItems[i].x < prev.x + prev.size.w + 16) leaderItems[i].x = prev.x + prev.size.w + 16;
-  }
-  if (leaderItems.length) {
-    const last = leaderItems[leaderItems.length - 1];
-    if (last.x + last.size.w > w - 8) {
-      let shift = last.x + last.size.w - (w - 8);
-      for (let i = leaderItems.length - 1; i >= 0; i--) {
-        leaderItems[i].x -= shift;
-        if (i > 0) {
-          const prev = leaderItems[i - 1];
-          shift = Math.max(0, prev.x + prev.size.w + 16 - leaderItems[i].x);
-        }
-      }
-    }
-  }
   for (const item of leaderItems) {
-    const rect = { x: Math.max(400, item.x), y: rowY, w: item.size.w, h: item.size.h };
+    const rect = { x: item.x, y: rowY, w: item.size.w, h: item.size.h };
     placed.push(rect);
     labels.push({
       field: item.field,
@@ -440,7 +426,7 @@ export function paintPTBoard(ctx, state) {
   ctx.fillText("P-T Board", 24, 78);
   ctx.save();
   ctx.beginPath();
-  ctx.rect(0, 0, 392, h);
+  ctx.rect(0, 0, 400, h);
   ctx.clip();
   ctx.font = "600 44px system-ui, sans-serif";
   const leftMeasure = (s) => ctx.measureText(s).width;
@@ -470,20 +456,20 @@ export function paintPTBoard(ctx, state) {
   ctx.restore();
 
   const pad = PT_PAD;
-  ctx.font = "bold 34px system-ui, sans-serif";
-  const labels = placeFieldLabels(state, (s) => Math.max(ctx.measureText(s).width, s.length * 20), w, h, pad);
+  ctx.font = "bold 44px system-ui, sans-serif";
+  const labels = placeFieldLabels(state, (s) => Math.max(ctx.measureText(s).width, s.length * 24), w, h, pad);
   const drawn = new Set(labels.map((item) => item.field));
   for (const field of Object.values(FIELD)) {
     if (drawn.has(field)) continue;
-    const lines = LEADER_FIELDS.has(field) ? [FIELD_LABELS[field] || field] : labelLines(field);
-    const size = plateSize(lines, (s) => Math.max(ctx.measureText(s).width, s.length * 20), LEADER_FIELDS.has(field));
+    const lines = labelLines(field);
+    const size = plateSize(lines, (s) => Math.max(ctx.measureText(s).width, s.length * 24), true);
     labels.push({
       field,
       text: lines.join(" "),
       lines,
-      plate: { x: LEADER_FIELDS.has(field) ? 400 : pad.left + 8, y: LEADER_FIELDS.has(field) ? 18 : pad.top + 8, w: size.w, h: size.h },
+      plate: { x: 400, y: 18, w: size.w, h: size.h },
       share: 0,
-      leader: LEADER_FIELDS.has(field),
+      leader: true,
       target: diagramPoint(state.tempC, state.depthKm, w, h, pad),
     });
   }
@@ -538,19 +524,28 @@ export function paintPTBoard(ctx, state) {
     ctx.fillStyle = "rgba(11,16,32,0.82)";
     ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
     ctx.fillStyle = "#F8FAFC";
-    const fontPx = item.leader ? 42 : 34;
-    const lineH = item.leader ? 36 : 32;
-    ctx.font = item.leader ? "bold 42px system-ui, sans-serif" : "bold 34px system-ui, sans-serif";
+    const fontPx = 44;
+    const lineH = 48;
+    ctx.font = "bold 44px system-ui, sans-serif";
     ctx.textAlign = "center";
     const lines = item.lines || [item.text];
-    lines.forEach((line, i) => ctx.fillText(line, rect.x + rect.w / 2, rect.y + fontPx + 2 + i * lineH));
+    if (item.vertical) {
+      ctx.save();
+      ctx.translate(rect.x + rect.w / 2, rect.y + rect.h / 2);
+      ctx.rotate(-Math.PI / 2);
+      const blockH = (lines.length - 1) * lineH;
+      lines.forEach((line, i) => ctx.fillText(line, 0, -blockH / 2 + i * lineH + fontPx * 0.35));
+      ctx.restore();
+    } else {
+      lines.forEach((line, i) => ctx.fillText(line, rect.x + rect.w / 2, rect.y + fontPx + 2 + i * lineH));
+    }
     ctx.textAlign = "left";
   });
   ctx.font = "600 28px system-ui, sans-serif";
   ctx.fillStyle = "#F8FAFC";
   [0, 10, 20, 30, 40].forEach((z) => {
     const p = diagramPoint(T_MIN_C, z, w, h, pad);
-    ctx.fillText(String(z), 400, p.y + 10);
+    ctx.fillText(String(z), 396, p.y + 10);
     const tick = z === 0 ? "0" : z === 10 ? "0.274" : z === 20 ? "0.549" : z === 30 ? "0.823" : "1.10";
     ctx.fillText(tick, w - pad.right + 4, p.y + 10);
   });

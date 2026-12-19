@@ -114,7 +114,18 @@ button:focus-visible, canvas:focus-visible, input:focus-visible, select:focus-vi
   overflow: hidden;
 }
 .rc-left { grid-template-rows: minmax(0, 1.3fr) 88px 78px; }
-.rc-center { grid-template-rows: auto minmax(0, 1fr) auto auto; }
+.rc-center {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  grid-template-rows: none;
+}
+.rc-center #ptCanvas {
+  flex: 1 1 0;
+  min-height: 0;
+  height: auto;
+  overflow: hidden;
+}
 .rc-right {
   grid-template-rows: auto auto auto auto auto minmax(0, 1fr) auto;
   align-content: flex-start;
@@ -279,6 +290,29 @@ body[data-mode="explore"] #coolDurationWrap { display: grid; }
   .rc-id { line-height: 1.12; }
   #rockCard p:nth-of-type(7),
   #rockCard p:nth-of-type(8) { display: none; }
+  .rc-center {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .rc-center #ptCanvas {
+    flex: 1 1 0;
+    min-height: 0;
+    height: auto;
+    overflow: hidden;
+  }
+  .rc-center .rc-sliders { flex: 0 0 auto; }
+  #processHint {
+    flex: 0 0 auto;
+    font-size: 11px;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-height: 16px;
+    margin-top: 2px;
+  }
 }
 #vrBtn .vr-short { display: none; }
 @media (max-width: 420px) {
