@@ -18,6 +18,7 @@ import {
   DEFAULT_DT,
   clamp,
   cubeGeometry,
+  recommendedSubForFluid,
   analyzeSubmersible,
   createBodyState,
   evaluateBodyAtY,
@@ -41,6 +42,7 @@ export async function mountBuoyancyVR({ buttonContainer, simContainer, desktopSh
     materialColor: MATERIALS.pine.colorHex,
     mass: MATERIALS.pine.mass,
     volume: MATERIALS.pine.volume,
+    bodyH: 0.20,
     heldOnScale: false,
     heldTopDepth: 0.60,
     showPressure: true,
@@ -48,8 +50,8 @@ export async function mountBuoyancyVR({ buttonContainer, simContainer, desktopSh
     ballastFraction: 0.50,
     viewpoint: "front",
     stateLabel: "FLOATS",
-    fluidLabel: FLUIDS.water.name,
-    gravityLabel: GRAVITIES.earth.shortLabel,
+    fluidLabel: FLUIDS.water.shortName,
+    gravityLabel: GRAVITIES.earth.name + " g",
   };
 
   const body = createBodyState({ y: -0.11, v: 0, mass: vrState.mass, volume: vrState.volume });
@@ -57,7 +59,7 @@ export async function mountBuoyancyVR({ buttonContainer, simContainer, desktopSh
   function syncPhysicsParams(resetPos = false) {
     const fluid = FLUIDS[vrState.fluidId];
     const grav = GRAVITIES[vrState.gravityId];
-    vrState.fluidLabel = fluid.shortName + " (" + fluid.rho + ")";
+    vrState.fluidLabel = fluid.shortName;
     vrState.gravityLabel = grav.name + " g";
     if (vrState.mode === "submersible") {
       const subInfo = analyzeSubmersible({
@@ -72,6 +74,7 @@ export async function mountBuoyancyVR({ buttonContainer, simContainer, desktopSh
       body.H = subInfo.sub.H;
       body.A = subInfo.sub.A;
       vrState.mass = subInfo.totalMass;
+      vrState.bodyH = subInfo.sub.H;
       vrState.stateLabel = subInfo.buoyancyState;
       if (resetPos) {
         body.y = -1.05;
@@ -86,6 +89,7 @@ export async function mountBuoyancyVR({ buttonContainer, simContainer, desktopSh
       body.H = geom.H;
       body.A = geom.A;
       vrState.mass = mat.mass;
+      vrState.bodyH = geom.H;
       vrState.materialShort = mat.name.split(" ")[0];
       vrState.materialPlacard = mat.placard;
       vrState.materialColor = mat.colorHex;
@@ -115,7 +119,6 @@ export async function mountBuoyancyVR({ buttonContainer, simContainer, desktopSh
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0x060a14);
 
-    // Clean, non-glossy lighting
     const hemi = new THREE.HemisphereLight(0xf3ead6, 0x111827, 0.95);
     scene.add(hemi);
     const dir = new THREE.DirectionalLight(0xfff3d6, 0.75);
@@ -168,7 +171,18 @@ export async function mountBuoyancyVR({ buttonContainer, simContainer, desktopSh
     } else if (id === "mode_sub") {
       vrState.mode = "submersible";
       vrState.heldOnScale = false;
+      vrState.subId = recommendedSubForFluid(vrState.fluidId);
       syncPhysicsParams(true);
+    } else if (id === "sub_hull") {
+      vrState.subId = vrState.subId === "titan_sub" ? "earth_sub" : "titan_sub";
+      if (vrState.subId === "titan_sub") {
+        vrState.fluidId = "methane";
+        vrState.gravityId = "titan";
+      } else if (vrState.fluidId === "methane") {
+        vrState.fluidId = "water";
+        vrState.gravityId = "earth";
+      }
+      syncPhysicsParams(false);
     } else if (id === "fluid_water") {
       vrState.fluidId = "water";
       vrState.gravityId = "earth";
@@ -203,7 +217,7 @@ export async function mountBuoyancyVR({ buttonContainer, simContainer, desktopSh
       vrState.showPressure = !vrState.showPressure;
     } else if (id === "toggle_view") {
       vrState.viewpoint = vrState.viewpoint === "front" ? "sub" : "front";
-      if (comfort) comfort.selectViewpoint(vrState.viewpoint);
+      if (comfort) comfort.setViewpoint(vrState.viewpoint, { blink: true });
     } else if (id === "action_primary") {
       if (vrState.mode === "submersible") {
         const subInfo = syncPhysicsParams(false);
@@ -281,14 +295,8 @@ export async function mountBuoyancyVR({ buttonContainer, simContainer, desktopSh
       evalData = evaluateBodyAtY(body, { rhoFluid: fluid.rho, g: grav.g, P0: fluid.P0, tankDepth: TANK_DEPTH });
     }
 
-    if (vrInput && comfort) {
-      const snap = vrInput.poll();
-      if (snap && snap.rightStick) {
-        comfort.handleThumbstickX(snap.rightStick.x, nowMs);
-      }
-      if (interact) {
-        interact.updateHover(vrInput.controllers || []);
-      }
+    if (vrInput) {
+      vrInput.update(dt);
     }
 
     const subInfo = vrState.mode === "submersible"
@@ -305,15 +313,13 @@ export async function mountBuoyancyVR({ buttonContainer, simContainer, desktopSh
     if (simContainer) simContainer.classList.remove("hidden");
     ensureRenderer(simContainer);
     buildSceneAndRig();
-    // Frame the full workbench + telemetry board + control console cleanly in desktop preview
-    camera.position.set(0.0, O_y + 0.20, 0.92);
-    camera.lookAt(0.0, O_y + 0.04, -0.92);
+    camera.position.set(0.0, O_y + 0.18, 0.88);
+    camera.lookAt(0.0, O_y + 0.04, -0.90);
     running = true;
     lastMs = performance.now();
     renderer.setAnimationLoop(renderLoop);
   }
 
-  // Wire Quest 3S Enter VR button
   let vrSession = null;
   if (buttonContainer) {
     ensureRenderer(null);
@@ -322,12 +328,18 @@ export async function mountBuoyancyVR({ buttonContainer, simContainer, desktopSh
       renderer,
       onBuildRig: () => {
         if (!vrInput) {
-          vrInput = new VRInput({
-            THREE,
-            renderer,
-            rig,
-            onSelectStart: (evt) => {
-              if (interact && evt && evt.target) interact.handleSelect(evt.target);
+          vrInput = new VRInput(THREE, renderer, rig, {
+            onSelectStart: (_i, ray) => {
+              if (interact && ray) interact.handleSelect(ray);
+            },
+            onHover: (_i, ray) => {
+              if (interact && ray) interact.updateHover(ray);
+            },
+            onThumbstick: (_i, stick, _dt, source) => {
+              if (!comfort || !stick) return;
+              if (!source || !source.handedness || source.handedness === "right") {
+                comfort.processThumbstick(stick.rawX, performance.now());
+              }
             },
             onSecondaryButton: () => {
               if (hud && hud.consolePanel && hud.consolePanel.mesh) {
@@ -361,7 +373,6 @@ export async function mountBuoyancyVR({ buttonContainer, simContainer, desktopSh
     startXrSimPreview();
   }
 
-  // Expose inspection hook for ?xrsim=1 verification and grading
   window.__buoyancyVR = {
     active: xrsim,
     snapTurnDeg: SNAP_TURN_DEG,
@@ -372,6 +383,8 @@ export async function mountBuoyancyVR({ buttonContainer, simContainer, desktopSh
       triangles: renderer ? renderer.info.render.triangles : 0,
       consoleLayout: hud ? hud.consolePanel.getLayout() : null,
       telemetryLayout: hud ? hud.telemetryPanel.getLayout() : null,
+      telemetryRenderCount: hud ? hud.getTelemetryRenderCount() : 0,
+      viewpoint: comfort ? comfort.getViewpoint() : null,
     }),
   };
 

@@ -493,3 +493,82 @@ export function stepBodyRK4(
 
   return evaluateBodyAtY(state, { rhoFluid, g, P0, tankDepth });
 }
+
+export const TARGET_DEPTH_MIN = 0.80; // m (exact submersible target zone top)
+export const TARGET_DEPTH_MAX = 1.20; // m (exact submersible target zone bottom)
+
+/** Return recommended submersible hull id for a given fluid id. */
+export function recommendedSubForFluid(fluidId) {
+  return fluidId === "methane" ? "titan_sub" : "earth_sub";
+}
+
+/**
+ * Exact piecewise waterline mapping from physics bottom position y (m, 0 at surface, -tankDepth at floor)
+ * to visual bottom coordinate (px for Desktop yDown=true, world meters for VR yDown=false).
+ * Guarantees visual submerged fraction matches physics f_sub to 0.0% error for all -H <= y < 0.
+ */
+export function mapVisualBottomY({
+  y,
+  H,
+  tankDepth = TANK_DEPTH,
+  surfaceY,
+  floorY,
+  visualH,
+  yDown = false,
+  airScale = null,
+}) {
+  const depthSpan = Math.abs(floorY - surfaceY);
+  const sAir = airScale !== null ? airScale : depthSpan / Math.max(1e-6, tankDepth);
+
+  if (y >= 0) {
+    return yDown ? surfaceY - y * sAir : surfaceY + y * sAir;
+  }
+  if (y >= -H) {
+    const fSub = clamp(-y / Math.max(1e-6, H), 0, 1);
+    return yDown ? surfaceY + fSub * visualH : surfaceY - fSub * visualH;
+  }
+  const subSpan = Math.max(1e-6, tankDepth - H);
+  const t = clamp((-y - H) / subSpan, 0, 1);
+  const botAtFullSub = yDown ? surfaceY + visualH : surfaceY - visualH;
+  return botAtFullSub + t * (floorY - botAtFullSub);
+}
+
+/**
+ * Normalized hydrostatic gauge pressure depth fraction in [0, 1].
+ * Since P_gauge(h) / P_gauge(tankDepth) = (rho * g * h) / (rho * g * tankDepth) = h / tankDepth,
+ * this is exact for any gravity g (Earth, Titan, Moon, Mars) and never saturates prematurely.
+ */
+export function pressureArrowNorm(h, tankDepth = TANK_DEPTH) {
+  return clamp(Math.max(0, Number(h) || 0) / Math.max(1e-6, tankDepth), 0, 1);
+}
+
+/**
+ * Scientifically accurate spring-scale readout caption.
+ * A spring scale can only pull upward (T >= 0); when F_b > F_g, the line is slack (T = 0)
+ * and W_air - T = F_g != F_b.
+ */
+export function springScaleCaption({ Fg, Fb, WApp, heldOnScale }) {
+  if (!heldOnScale) {
+    return {
+      title: "SPRING SCALE (IDLE)",
+      subtitle: "Click 'Hold on Scale' to weigh",
+      slack: false,
+      excessUp: 0,
+    };
+  }
+  if (Fb > Fg + 1e-9) {
+    const excess = Fb - Fg;
+    return {
+      title: "SCALE T = 0.00 N (SLACK)",
+      subtitle: "Buoyant force exceeds weight (T = 0; line is slack)",
+      slack: true,
+      excessUp: excess,
+    };
+  }
+  return {
+    title: "SCALE T = " + WApp.toFixed(2) + " N",
+    subtitle: "W_air - T = " + (Fg - WApp).toFixed(2) + " N = F_b",
+    slack: false,
+    excessUp: 0,
+  };
+}

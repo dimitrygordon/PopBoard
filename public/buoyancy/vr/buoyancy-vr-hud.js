@@ -1,16 +1,25 @@
 // World-space CanvasTexture HUD panels for PopBoard Sim 3 Quest 3S VR lab.
-// Uses shared vr-kit/panel.js to enforce >= 56 px text and >= 112 px button hit targets.
+// Enforces >= 72 px titles, >= 56 px body/buttons, >= 112 px hit targets, 1024-wide density, and dirty-flag redraw caching.
 
 import { createVRPanel, VR_HUD_PALETTE, OKABE_ITO } from "../../shared/vr-kit/index.js";
 
 export const CONSOLE_WIDTH = 1024;
 export const CONSOLE_HEIGHT = 960;
-export const TELEMETRY_WIDTH = 2048;
-export const TELEMETRY_HEIGHT = 1024;
-export const VR_DISCLAIMER = "INCOMPRESSIBLE FLUID & TABLETOP TANK | ARROWS SCALED";
+export const TELEMETRY_WIDTH = 1024;
+export const TELEMETRY_HEIGHT = 960;
+export const CONSOLE_TITLE_PX = 72;
+export const TELEMETRY_TITLE_PX = 72;
+export const VR_DISCLAIMER =
+  "INCOMPRESSIBLE FLUID & TABLETOP TANK MODEL | PRESSURE ARROWS SCALED FOR VISIBILITY";
+const VR_DISCLAIMER_LINES = Object.freeze([
+  "INCOMPRESSIBLE FLUID & TABLETOP TANK",
+  "MODEL | PRESSURE ARROWS SCALED",
+  "FOR VISIBILITY",
+]);
 
 export function buildConsoleButtons(vrState) {
   const isSub = vrState.mode === "submersible";
+  const hullLabel = vrState.subId === "titan_sub" ? "Hull: Titan" : "Hull: Earth";
   return [
     { id: "mode_blocks", label: "Blocks", active: !isSub },
     { id: "mode_sub", label: "Submersible", active: isSub },
@@ -26,71 +35,92 @@ export function buildConsoleButtons(vrState) {
       : { id: "toggle_scale", label: vrState.heldOnScale ? "Scale: ON" : "Scale: OFF", active: vrState.heldOnScale },
     { id: "toggle_pressure", label: vrState.showPressure ? "P(h): ON" : "P(h): OFF", active: vrState.showPressure },
     { id: "toggle_view", label: vrState.viewpoint === "front" ? "View: Front" : "View: Sub", active: vrState.viewpoint !== "front" },
-    { id: "action_primary", label: isSub ? "Trim Neutral" : "Drop Block", active: false, colSpan: 2 },
+    isSub
+      ? { id: "sub_hull", label: hullLabel, active: vrState.subId === "titan_sub" }
+      : { id: "action_primary", label: "Drop Block", active: false, colSpan: 2 },
+    ...(isSub ? [{ id: "action_primary", label: "Trim Neutral", active: false }] : []),
   ];
 }
 
 export function buildTelemetryReadouts(vrState, evalData, subInfo) {
   const isSub = vrState.mode === "submersible";
-  const rows = [
+  return [
     {
       id: "fb",
-      label: "Buoyant Force F_b (= W_disp)",
-      value: evalData.Fb.toFixed(2) + " N  (" + evalData.VDispL.toFixed(2) + " L)",
+      label: "F_b (= W_disp)",
+      value: evalData.Fb.toFixed(2) + " N (" + evalData.VDispL.toFixed(2) + " L)",
       color: OKABE_ITO.skyBlue,
     },
     {
       id: "fg",
-      label: "Weight F_g  /  Apparent W_app",
-      value: evalData.Fg.toFixed(2) + " N  /  " + evalData.WApp.toFixed(2) + " N",
+      label: "F_g / W_app",
+      value: evalData.Fg.toFixed(2) + " / " + evalData.WApp.toFixed(2) + " N",
       color: OKABE_ITO.vermillion,
     },
     {
       id: "fsub",
-      label: isSub ? "Sub Avg Density / Ballast" : "Submerged Fraction f_sub",
+      label: isSub ? "Sub rho / Ballast" : "Submerged f_sub",
       value: isSub && subInfo
         ? subInfo.rhoSub.toFixed(0) + " kg/m^3 (" + (subInfo.fBallast * 100).toFixed(0) + "%)"
-        : (evalData.fSub * 100).toFixed(1) + "%  (" + vrState.stateLabel + ")",
+        : (evalData.fSub * 100).toFixed(1) + "% (" + vrState.stateLabel + ")",
       color: OKABE_ITO.yellow,
     },
     {
       id: "press",
-      label: "Pressure P_top  ->  P_bot",
-      value: (evalData.PTop / 1000).toFixed(2) + " -> " + (evalData.PBot / 1000).toFixed(2) + " kPa",
+      label: "P_top -> P_bot",
+      value: (evalData.PTop / 1000).toFixed(1) + " -> " + (evalData.PBot / 1000).toFixed(1) + " kPa",
       color: OKABE_ITO.orange,
     },
     {
       id: "pnet",
-      label: "Net Pressure Force (Delta P * A)",
+      label: "Delta P * A",
       value: evalData.FPressureNet.toFixed(2) + " N",
       color: OKABE_ITO.skyBlue,
     },
     {
       id: "fluid",
       label: "Fluid & Gravity",
-      value: vrState.fluidLabel + "  |  " + vrState.gravityLabel,
+      value: vrState.fluidLabel + " | " + vrState.gravityLabel,
       color: VR_HUD_PALETTE.textPrimary,
     },
-    {
-      id: "disclaimer",
-      label: VR_DISCLAIMER,
-      value: "",
-      color: VR_HUD_PALETTE.textMuted,
-    },
   ];
-  return rows;
 }
 
-export function createBuoyancyVRHud({ THREE, vrState, evalData, subInfo, O_y = 1.15 } = {}) {
+function drawDisclaimerFooter(panel) {
+  if (!panel || !panel.canvas || typeof panel.canvas.getContext !== "function") return;
+  const ctx = panel.canvas.getContext("2d");
+  if (!ctx) return;
+  const w = panel.canvas.width;
+  const h = panel.canvas.height;
+  ctx.save();
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.45)";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(36, h - 178);
+  ctx.lineTo(w - 36, h - 178);
+  ctx.stroke();
+
+  ctx.fillStyle = VR_HUD_PALETTE.textMuted;
+  ctx.font = "600 44px system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(VR_DISCLAIMER_LINES[0], w / 2, h - 140);
+  ctx.fillText(VR_DISCLAIMER_LINES[1], w / 2, h - 88);
+  ctx.fillText(VR_DISCLAIMER_LINES[2], w / 2, h - 38);
+  ctx.restore();
+  if (panel.texture) panel.texture.needsUpdate = true;
+}
+
+export function createBuoyancyVRHud({ THREE, vrState, evalData, subInfo, O_y = 1.05 } = {}) {
   const consolePanel = createVRPanel({
     title: "Buoyancy Lab Console",
     width: CONSOLE_WIDTH,
     height: CONSOLE_HEIGHT,
     worldWidth: 0.72,
-    padding: 36,
-    gap: 18,
+    padding: 32,
+    gap: 16,
     fontPx: 56,
-    titleFontPx: 64,
+    titleFontPx: CONSOLE_TITLE_PX,
     buttonHeight: 112,
     columns: 2,
     buttons: buildConsoleButtons(vrState),
@@ -98,14 +128,14 @@ export function createBuoyancyVRHud({ THREE, vrState, evalData, subInfo, O_y = 1
   });
 
   const telemetryPanel = createVRPanel({
-    title: "Archimedes & Hydrostatic Telemetry",
+    title: "Archimedes Telemetry",
     width: TELEMETRY_WIDTH,
     height: TELEMETRY_HEIGHT,
-    worldWidth: 1.04,
-    padding: 48,
+    worldWidth: 0.86,
+    padding: 36,
     gap: 20,
     fontPx: 56,
-    titleFontPx: 68,
+    titleFontPx: TELEMETRY_TITLE_PX,
     columns: 1,
     readouts: buildTelemetryReadouts(vrState, evalData, subInfo),
     THREE,
@@ -118,15 +148,18 @@ export function createBuoyancyVRHud({ THREE, vrState, evalData, subInfo, O_y = 1
   }
 
   if (telemetryPanel.mesh) {
-    telemetryPanel.mesh.position.set(-1.04, O_y + 0.10, -0.84);
+    telemetryPanel.mesh.position.set(-0.96, O_y + 0.06, -0.82);
     telemetryPanel.mesh.rotation.y = 0.42;
     telemetryPanel.mesh.name = "buoyancy-vr-telemetry";
   }
 
   consolePanel.render();
   telemetryPanel.render();
+  drawDisclaimerFooter(telemetryPanel);
 
   let lastTelemetryMs = 0;
+  let lastTelemetryKey = JSON.stringify(buildTelemetryReadouts(vrState, evalData, subInfo));
+  let telemetryRenderCount = 1;
 
   function updateConsole(nextState) {
     consolePanel.setButtons(buildConsoleButtons(nextState));
@@ -134,10 +167,17 @@ export function createBuoyancyVRHud({ THREE, vrState, evalData, subInfo, O_y = 1
   }
 
   function updateTelemetry(nextState, nextEval, nextSubInfo, nowMs = 0, force = false) {
-    if (!force && nowMs - lastTelemetryMs < 110) return; // <= 10 Hz throttle for Quest 3S
+    if (!force && nowMs - lastTelemetryMs < 110) return false;
+    const rows = buildTelemetryReadouts(nextState, nextEval, nextSubInfo);
+    const key = JSON.stringify(rows);
+    if (!force && key === lastTelemetryKey) return false; // dirty-flag skip when unchanged
     lastTelemetryMs = nowMs;
-    telemetryPanel.setReadouts(buildTelemetryReadouts(nextState, nextEval, nextSubInfo));
+    lastTelemetryKey = key;
+    telemetryPanel.setReadouts(rows);
     telemetryPanel.render();
+    drawDisclaimerFooter(telemetryPanel);
+    telemetryRenderCount += 1;
+    return true;
   }
 
   function dispose() {
@@ -148,8 +188,10 @@ export function createBuoyancyVRHud({ THREE, vrState, evalData, subInfo, O_y = 1
   return {
     consolePanel,
     telemetryPanel,
+    disclaimer: VR_DISCLAIMER,
     updateConsole,
     updateTelemetry,
+    getTelemetryRenderCount: () => telemetryRenderCount,
     dispose,
   };
 }

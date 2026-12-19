@@ -1,7 +1,7 @@
 // Stationary local-floor 3D glass-tank workbench diorama for PopBoard Sim 3 (Quest 3S).
 // Vendored Three.js r170, Okabe-Ito colorblind-safe palette, <= 80 draw calls, <= 50k tris.
 
-import { TANK_DEPTH, clamp } from "../buoyancy-physics.js";
+import { TANK_DEPTH, clamp, mapVisualBottomY, pressureArrowNorm } from "../buoyancy-physics.js";
 import { OKABE_ITO_HEX, hexToInt } from "../../shared/vr-kit/index.js";
 
 function makeCanvasTexture(THREE, width, height, drawFn) {
@@ -18,14 +18,42 @@ function makeCanvasTexture(THREE, width, height, drawFn) {
   return { canvas, ctx, tex };
 }
 
-function buildArrow3D(THREE, colorHex, { doubleHead = false, shaftRadius = 0.008, headRadius = 0.022, headLength = 0.05 } = {}) {
+function makeForceBadge(THREE, initialText, borderHex, textHex) {
+  let currentText = "";
+  const { canvas, ctx, tex } = makeCanvasTexture(THREE, 256, 112, () => {});
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, toneMapped: false, depthTest: false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(0.16, 0.07, 1);
+  sprite.renderOrder = 40;
+
+  function setText(txt) {
+    if (txt === currentText) return;
+    currentText = txt;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "rgba(6, 10, 20, 0.92)";
+    ctx.fillRect(6, 6, canvas.width - 12, canvas.height - 12);
+    ctx.strokeStyle = borderHex;
+    ctx.lineWidth = 8;
+    ctx.strokeRect(6, 6, canvas.width - 12, canvas.height - 12);
+    ctx.fillStyle = textHex;
+    ctx.font = "700 62px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(txt, canvas.width / 2, canvas.height / 2 + 2);
+    tex.needsUpdate = true;
+  }
+
+  setText(initialText);
+  return { sprite, setText };
+}
+
+function buildArrow3D(
+  THREE,
+  colorHex,
+  { doubleHead = false, dashed = false, shaftRadius = 0.008, headRadius = 0.022, headLength = 0.05 } = {}
+) {
   const group = new THREE.Group();
   const mat = new THREE.MeshBasicMaterial({ color: colorHex, toneMapped: false });
-
-  const shaftGeo = new THREE.CylinderGeometry(shaftRadius, shaftRadius, 1, 10);
-  shaftGeo.translate(0, 0.5, 0);
-  const shaft = new THREE.Mesh(shaftGeo, mat);
-  group.add(shaft);
 
   const headGeo = new THREE.ConeGeometry(headRadius, headLength, 12);
   headGeo.translate(0, headLength * 0.5, 0);
@@ -38,10 +66,36 @@ function buildArrow3D(THREE, colorHex, { doubleHead = false, shaftRadius = 0.008
     group.add(head2);
   }
 
+  let shaft = null;
+  const dashSegments = [];
+  if (dashed) {
+    const segGeo = new THREE.CylinderGeometry(shaftRadius, shaftRadius, 1, 8);
+    segGeo.translate(0, 0.5, 0);
+    for (let i = 0; i < 4; i++) {
+      const seg = new THREE.Mesh(segGeo, mat);
+      group.add(seg);
+      dashSegments.push(seg);
+    }
+  } else {
+    const shaftGeo = new THREE.CylinderGeometry(shaftRadius, shaftRadius, 1, 10);
+    shaftGeo.translate(0, 0.5, 0);
+    shaft = new THREE.Mesh(shaftGeo, mat);
+    group.add(shaft);
+  }
+
   function setLength(len) {
     const L = Math.max(0.001, len);
     const shaftLen = Math.max(0.01, L - headLength);
-    shaft.scale.set(1, shaftLen, 1);
+    if (dashed) {
+      const step = shaftLen / dashSegments.length;
+      const segLen = step * 0.58;
+      for (let i = 0; i < dashSegments.length; i++) {
+        dashSegments[i].position.y = i * step;
+        dashSegments[i].scale.set(1, Math.max(0.005, segLen), 1);
+      }
+    } else if (shaft) {
+      shaft.scale.set(1, shaftLen, 1);
+    }
     head1.position.y = shaftLen;
     if (head2) {
       head2.position.y = Math.max(0, shaftLen - headLength * 0.72);
@@ -56,12 +110,10 @@ export function createBuoyancyVRScene({ THREE, O_y = 1.05 } = {}) {
   const root = new THREE.Group();
   root.name = "buoyancy-vr-diorama";
 
-  // Subtle floor grid for spatial grounding (zero motion sickness)
   const floorGrid = new THREE.GridHelper(10, 20, 0x2b6cb0, 0x162236);
   floorGrid.position.y = 0.002;
   root.add(floorGrid);
 
-  // Workbench tabletop centered at z = -0.95 m
   const benchY = O_y - 0.34;
   const benchMat = new THREE.MeshLambertMaterial({ color: 0x161e2e });
   const bench = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.06, 0.74), benchMat);
@@ -73,11 +125,11 @@ export function createBuoyancyVRScene({ THREE, O_y = 1.05 } = {}) {
   benchTrim.position.set(0.0, benchY + 0.002, -0.95);
   root.add(benchTrim);
 
-  // Main Glass Aquarium Tank (left-center on bench)
+  // Main Glass Aquarium Tank
   const tankW = 0.56;
   const tankH = 0.64;
   const tankD = 0.40;
-  const fluidH = 0.54; // maps to TANK_DEPTH = 2.0 m
+  const fluidH = 0.54;
   const tankCenterX = -0.16;
   const tankCenterZ = -0.95;
   const tankBottomY = benchY + 0.012;
@@ -102,7 +154,6 @@ export function createBuoyancyVRScene({ THREE, O_y = 1.05 } = {}) {
   tankEdges.position.copy(tankGlass.position);
   root.add(tankEdges);
 
-  // Fluid Volume inside tank
   const fluidMat = new THREE.MeshBasicMaterial({
     color: OKABE_ITO_HEX.skyBlue,
     transparent: true,
@@ -125,7 +176,7 @@ export function createBuoyancyVRScene({ THREE, O_y = 1.05 } = {}) {
   surfacePlane.position.set(tankCenterX, fluidSurfaceY, tankCenterZ);
   root.add(surfacePlane);
 
-  // Overflow Spout + Pour Stream + Catch Beaker + Live Digital Scale (right of tank)
+  // Overflow Spout + Pour Stream + Catch Beaker + Live Digital Scale
   const beakerX = tankCenterX + tankW * 0.5 + 0.24;
   const spout = new THREE.Mesh(
     new THREE.CylinderGeometry(0.014, 0.014, 0.22, 10),
@@ -145,7 +196,6 @@ export function createBuoyancyVRScene({ THREE, O_y = 1.05 } = {}) {
   pourStream.position.set(tankCenterX + tankW * 0.5 + 0.19, fluidSurfaceY - 0.22, tankCenterZ);
   root.add(pourStream);
 
-  // Digital Weight Scale base
   const scaleH = 0.075;
   const scaleBase = new THREE.Mesh(
     new THREE.BoxGeometry(0.24, scaleH, 0.24),
@@ -154,7 +204,6 @@ export function createBuoyancyVRScene({ THREE, O_y = 1.05 } = {}) {
   scaleBase.position.set(beakerX, tankBottomY + scaleH * 0.5, tankCenterZ);
   root.add(scaleBase);
 
-  // Live CanvasTexture LCD on front of Digital Weight Scale
   const scaleLcd = makeCanvasTexture(THREE, 512, 160, (ctx, w, h) => {
     ctx.fillStyle = "#08121E";
     ctx.fillRect(0, 0, w, h);
@@ -174,7 +223,6 @@ export function createBuoyancyVRScene({ THREE, O_y = 1.05 } = {}) {
   scaleScreen.position.set(beakerX, tankBottomY + scaleH * 0.5, tankCenterZ + 0.122);
   root.add(scaleScreen);
 
-  // Glass Catch Beaker on top of Digital Scale
   const beakerH = 0.22;
   const beakerY = tankBottomY + scaleH;
   const beakerGlass = new THREE.Mesh(
@@ -214,22 +262,9 @@ export function createBuoyancyVRScene({ THREE, O_y = 1.05 } = {}) {
   );
   root.add(springCable);
 
-  // 3D Block Group with live engraved CanvasTexture placard
+  // 3D Block Group with high-legibility >= 58 px engraved placard
   const blockGroup = new THREE.Group();
-  const blockTex = makeCanvasTexture(THREE, 256, 256, (ctx, w, h) => {
-    ctx.fillStyle = "#C9965B";
-    ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = "#F3EAD6";
-    ctx.lineWidth = 10;
-    ctx.strokeRect(6, 6, w - 12, h - 12);
-    ctx.fillStyle = "#0B1120";
-    ctx.fillRect(22, 92, w - 44, 72);
-    ctx.fillStyle = "#F3EAD6";
-    ctx.font = "700 40px system-ui, sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("PINE 550", w / 2, h / 2);
-  });
+  const blockTex = makeCanvasTexture(THREE, 256, 256, () => {});
   const blockMat = new THREE.MeshLambertMaterial({ map: blockTex.tex });
   const blockMesh = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.16), blockMat);
   blockGroup.add(blockMesh);
@@ -267,12 +302,18 @@ export function createBuoyancyVRScene({ THREE, O_y = 1.05 } = {}) {
   targetRing.visible = false;
   root.add(targetRing);
 
-  // 3D Force Vectors (Okabe-Ito colorblind-safe)
+  // 3D Force Vectors (Okabe-Ito colorblind-safe: F_b double-head cyan, F_g solid vermilion, T/F_N dashed brass)
   const vecFb = buildArrow3D(THREE, OKABE_ITO_HEX.skyBlue, { doubleHead: true });
   const vecFg = buildArrow3D(THREE, OKABE_ITO_HEX.vermillion, { doubleHead: false });
-  vecFg.group.rotation.z = Math.PI; // point downward
-  const vecSupport = buildArrow3D(THREE, 0xe6b84c, { doubleHead: false, shaftRadius: 0.006 });
+  vecFg.group.rotation.z = Math.PI;
+  const vecSupport = buildArrow3D(THREE, 0xe6b84c, { doubleHead: false, dashed: true, shaftRadius: 0.006 });
   root.add(vecFb.group, vecFg.group, vecSupport.group);
+
+  // World-space Sprite Badges for 3D Force Vectors (color + text redundancy)
+  const badgeFb = makeForceBadge(THREE, "F_b", "#56B4E9", "#56B4E9");
+  const badgeFg = makeForceBadge(THREE, "F_g", "#D55E00", "#FF9F7A");
+  const badgeSup = makeForceBadge(THREE, "T", "#E6B84C", "#E6B84C");
+  root.add(badgeFb.sprite, badgeFg.sprite, badgeSup.sprite);
 
   // 3D Inward Hydrostatic Pressure Arrows (Signal Amber)
   const pTopArrow = buildArrow3D(THREE, OKABE_ITO_HEX.orange, { shaftRadius: 0.006, headRadius: 0.017, headLength: 0.036 });
@@ -298,12 +339,19 @@ export function createBuoyancyVRScene({ THREE, O_y = 1.05 } = {}) {
     ctx.lineWidth = 10;
     ctx.strokeRect(6, 6, canvas.width - 12, canvas.height - 12);
     ctx.fillStyle = "#0B1120";
-    ctx.fillRect(18, 90, canvas.width - 36, 76);
+    ctx.fillRect(10, 62, canvas.width - 20, 132);
+    const parts = String(label || "").split(" ");
     ctx.fillStyle = "#F3EAD6";
-    ctx.font = "700 38px system-ui, sans-serif";
+    ctx.font = "700 58px system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(label, canvas.width / 2, canvas.height / 2);
+    if (parts.length >= 2) {
+      ctx.fillText(parts[0], canvas.width / 2, 102);
+      ctx.fillStyle = "#E6B84C";
+      ctx.fillText(parts.slice(1).join(" "), canvas.width / 2, 162);
+    } else {
+      ctx.fillText(label, canvas.width / 2, canvas.height / 2);
+    }
     tex.needsUpdate = true;
   }
 
@@ -333,11 +381,17 @@ export function createBuoyancyVRScene({ THREE, O_y = 1.05 } = {}) {
     beakerFluidMat.color.setHex(fHex);
     subBallastMat.color.setHex(fHex);
 
-    // Map physics y (bottom in meters, 0 at surface, -TANK_DEPTH at floor) to 3D scene Y
-    const metersToWorld = fluidH / TANK_DEPTH;
     const isSub = vrState.mode === "submersible";
     const objVisualH = isSub ? 0.14 : 0.16;
-    const objBotWorldY = fluidSurfaceY + evalData.y * metersToWorld;
+    const objBotWorldY = mapVisualBottomY({
+      y: evalData.y,
+      H: vrState.bodyH || 0.20,
+      tankDepth: TANK_DEPTH,
+      surfaceY: fluidSurfaceY,
+      floorY: tankBottomY,
+      visualH: objVisualH,
+      yDown: false,
+    });
     const objCenterY = objBotWorldY + objVisualH * 0.5;
 
     blockGroup.visible = !isSub;
@@ -352,7 +406,6 @@ export function createBuoyancyVRScene({ THREE, O_y = 1.05 } = {}) {
       updateBlockPlacard(vrState.materialPlacard, vrState.materialColor);
     }
 
-    // Spring scale cable
     const showCable = !isSub && vrState.heldOnScale;
     springCable.visible = showCable;
     if (showCable) {
@@ -362,30 +415,42 @@ export function createBuoyancyVRScene({ THREE, O_y = 1.05 } = {}) {
       springCable.position.set(tankCenterX, topOfBlock + cableLen * 0.5, tankCenterZ);
     }
 
-    // Catch beaker fluid level & stream
     const beakerFrac = clamp(evalData.VDispL / 14.0, 0.02, 0.95);
     beakerFluid.scale.y = beakerFrac;
     pourStream.visible = evalData.VDispL > 0.08;
     updateScaleDisplay(evalData.WDisp);
 
-    // Force vectors
+    // 3D Force Vectors + World-Space Text Badges
     const refF = Math.max(10, evalData.Fg, evalData.Fb);
     const fLen = (val) => clamp((val / refF) * 0.24, 0.06, 0.26);
 
-    vecFb.group.visible = evalData.Fb > 0.05;
+    const fbVisible = evalData.Fb > 0.05;
+    const fbL = fLen(evalData.Fb);
+    vecFb.group.visible = fbVisible;
     vecFb.group.position.set(tankCenterX - 0.14, objCenterY, tankCenterZ);
-    vecFb.setLength(fLen(evalData.Fb));
+    vecFb.setLength(fbL);
+    badgeFb.sprite.visible = fbVisible;
+    badgeFb.sprite.position.set(tankCenterX - 0.22, objCenterY + fbL + 0.04, tankCenterZ + 0.04);
 
-    vecFg.group.visible = evalData.Fg > 0.05;
+    const fgVisible = evalData.Fg > 0.05;
+    const fgL = fLen(evalData.Fg);
+    vecFg.group.visible = fgVisible;
     vecFg.group.position.set(tankCenterX + 0.14, objCenterY, tankCenterZ);
-    vecFg.setLength(fLen(evalData.Fg));
+    vecFg.setLength(fgL);
+    badgeFg.sprite.visible = fgVisible;
+    badgeFg.sprite.position.set(tankCenterX + 0.22, objCenterY - fgL - 0.03, tankCenterZ + 0.04);
 
     const supVal = vrState.heldOnScale ? evalData.WApp : evalData.NFloor;
-    vecSupport.group.visible = supVal > 0.05;
+    const supVisible = supVal > 0.05;
+    const supL = fLen(supVal);
+    vecSupport.group.visible = supVisible;
     vecSupport.group.position.set(tankCenterX + 0.14, objCenterY, tankCenterZ);
-    vecSupport.setLength(fLen(supVal));
+    vecSupport.setLength(supL);
+    badgeSup.sprite.visible = supVisible;
+    badgeSup.setText(vrState.heldOnScale ? "T" : "F_N");
+    badgeSup.sprite.position.set(tankCenterX + 0.22, objCenterY + supL + 0.04, tankCenterZ + 0.04);
 
-    // Inward pressure arrows
+    // 3D Inward Hydrostatic Pressure Arrows (exact normalized depth, active-g invariant!)
     const showP = vrState.showPressure && evalData.fSub > 0.05;
     pTopArrow.group.visible = showP && evalData.hTop > 0.01;
     pBotArrow.group.visible = showP;
@@ -393,11 +458,11 @@ export function createBuoyancyVRScene({ THREE, O_y = 1.05 } = {}) {
     pRightArrow.group.visible = showP;
 
     if (showP) {
-      const maxG = Math.max(100, fluid.rho * evalData.Fg / Math.max(0.1, vrState.mass) * TANK_DEPTH);
-      const pLen = (h) => 0.06 + clamp((fluid.rho * 9.81 * h) / Math.max(1000, maxG), 0, 1) * 0.10;
+      const pLen = (h) => 0.045 + pressureArrowNorm(h, TANK_DEPTH) * 0.115;
       const lBot = pLen(evalData.hBot);
       const lTop = pLen(evalData.hTop);
       const lMid = pLen((evalData.hTop + evalData.hBot) * 0.5);
+
       pBotArrow.setLength(lBot);
       pBotArrow.group.position.set(tankCenterX, objBotWorldY - lBot - 0.01, tankCenterZ);
 

@@ -17,6 +17,12 @@ import {
   createBodyState,
   evaluateBodyAtY,
   stepBodyRK4,
+  TARGET_DEPTH_MIN,
+  TARGET_DEPTH_MAX,
+  recommendedSubForFluid,
+  mapVisualBottomY,
+  pressureArrowNorm,
+  springScaleCaption,
 } from "./buoyancy-physics.js";
 
 const PALETTE = {
@@ -117,10 +123,10 @@ const H_LOGICAL = 560;
 const TANK = {
   left: 94,
   right: 544,
-  top: 112,
-  surfaceY: 162,
-  bottom: 492, // 330 px = 2.0 m -> 165 px per meter
-  pxPerMeter: 165,
+  top: 102,
+  surfaceY: 158,
+  bottom: 442, // 284 px = 2.0 m -> 142 px per meter; 118 px margin below floor
+  pxPerMeter: 142,
 };
 
 function yMetersToCanvas(yMeters) {
@@ -184,6 +190,7 @@ function selectMode(mode) {
 
   if (mode === "submersible") {
     appState.heldOnScale = false;
+    appState.subId = recommendedSubForFluid(appState.fluidId);
     els.stageHint.textContent = "Hold FLOOD or BLOW valves to trim internal ballast tanks to neutral buoyancy";
     syncBodyParameters({ resetPosition: true });
   } else {
@@ -292,6 +299,7 @@ function applyMisconception(id) {
 function updateControlsUI() {
   const fluid = getFluid();
   const grav = getGravity();
+  const uiScale = getUiScale();
 
   document.querySelectorAll("#fluid-buttons .choice-btn").forEach((b) => {
     b.classList.toggle("active", b.dataset.fluid === appState.fluidId);
@@ -312,7 +320,7 @@ function updateControlsUI() {
   // Blocks sliders
   const rhoObj = appState.mass / appState.volume;
   els.objRhoBadge.textContent = Math.round(rhoObj) + " kg/m^3";
-  els.sliderMass.value = String(clamp(appState.mass, 0.5, 50));
+  els.sliderMass.value = String(clamp(appState.mass, 0.5, 100));
   els.valMass.textContent = appState.mass.toFixed(2) + " kg";
   els.sliderVol.value = String(clamp(appState.volume * 1000, 1, 20));
   els.valVol.textContent = (appState.volume * 1000).toFixed(1) + " L";
@@ -456,8 +464,8 @@ canvas.addEventListener("pointerdown", (e) => {
   if (appState.mode === "submersible") return;
   const pt = getCanvasLogicalPos(e);
   const cx = (TANK.left + TANK.right) * 0.5;
-  const blockH = Math.max(46, appState.body.H * TANK.pxPerMeter);
-  const botY = yMetersToCanvas(appState.body.y);
+  const blockH = clamp(appState.body.H * TANK.pxPerMeter, 46, 110);
+  const botY = mapVisualBottomY({ y: appState.body.y, H: appState.body.H, tankDepth: TANK_DEPTH, surfaceY: TANK.surfaceY, floorY: TANK.bottom, visualH: blockH, yDown: true });
   const topY = botY - blockH;
   if (Math.abs(pt.x - cx) < 95 && pt.y >= topY - 30 && pt.y <= botY + 30) {
     appState.dragging = true;
@@ -531,12 +539,18 @@ function drawArrow(x1, y1, x2, y2, { color, width = 3.5, dashed = false, doubleH
   ctx.restore();
 }
 
-function drawPillLabel(text, cx, cy, { border = PALETTE.cyan, fg = PALETTE.ivory, bg = "rgba(6, 10, 20, 0.88)" } = {}) {
+function getUiScale() {
+  const cssW = canvas.getBoundingClientRect().width || W_LOGICAL;
+  return cssW < 560 ? clamp(560 / cssW, 1.0, 1.55) : 1.0;
+}
+
+function drawPillLabel(text, cx, cy, { border = PALETTE.cyan, fg = PALETTE.ivory, bg = "rgba(6, 10, 20, 0.90)", scale = 1 } = {}) {
   ctx.save();
-  ctx.font = "700 12px 'JetBrains Mono', ui-monospace, monospace";
+  const fontPx = Math.round(12 * scale);
+  ctx.font = "700 " + fontPx + "px 'JetBrains Mono', ui-monospace, monospace";
   const m = ctx.measureText(text);
-  const w = m.width + 14;
-  const h = 22;
+  const w = m.width + Math.round(14 * scale);
+  const h = Math.round(22 * scale);
   drawRoundedRect(cx - w / 2, cy - h / 2, w, h, 6);
   ctx.fillStyle = bg;
   ctx.fill();
@@ -602,6 +616,7 @@ function drawMaterialHatch(x, y, w, h, hatch) {
 }
 
 function renderScene(evalData) {
+  const uiScale = getUiScale();
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   if (canvas.width !== W_LOGICAL * dpr || canvas.height !== H_LOGICAL * dpr) {
     canvas.width = W_LOGICAL * dpr;
@@ -720,10 +735,10 @@ function renderScene(evalData) {
   // Target depth zone in Submersible mode
   const cx = (TANK.left + TANK.right) * 0.5;
   if (appState.mode === "submersible") {
-    const zTop = yMetersToCanvas(-0.80);
-    const zBot = yMetersToCanvas(-1.25);
+    const zTop = yMetersToCanvas(-TARGET_DEPTH_MIN);
+    const zBot = yMetersToCanvas(-TARGET_DEPTH_MAX);
     const subInfo = analyzeSubmersible({ subId: appState.subId, ballastFraction: appState.ballastFraction, rhoFluid: fluid.rho, g: grav.g, P0: fluid.P0 });
-    const inZone = appState.body.y <= -0.80 && appState.body.y >= -1.25 && subInfo.buoyancyState === "NEUTRAL" && Math.abs(appState.body.v) < 0.08;
+    const inZone = appState.body.y <= -TARGET_DEPTH_MIN && appState.body.y >= -TARGET_DEPTH_MAX && subInfo.buoyancyState === "NEUTRAL" && Math.abs(appState.body.v) < 0.08;
     ctx.save();
     ctx.fillStyle = inZone ? "rgba(124, 232, 224, 0.16)" : "rgba(86, 180, 233, 0.08)";
     ctx.fillRect(TANK.left + 6, zTop, TANK.right - TANK.left - 12, zBot - zTop);
@@ -851,56 +866,72 @@ function renderScene(evalData) {
   ctx.font = "600 10px 'JetBrains Mono', ui-monospace, monospace";
   ctx.fillText("= Buoyant Force F_b", beakerCx, scaleTopY + 40);
 
-  // Object geometry in canvas pixels
-  const objHpx = clamp(appState.body.H * TANK.pxPerMeter, 46, 118);
+  // Object geometry in canvas pixels using exact piecewise waterline mapping (0.0% f_sub error)
+  const objHpx = clamp(appState.body.H * TANK.pxPerMeter, 46, 110);
   const objWpx = appState.mode === "submersible" ? 156 : objHpx;
-  const objBotY = yMetersToCanvas(appState.body.y);
+  const objBotY = mapVisualBottomY({
+    y: appState.body.y,
+    H: appState.body.H,
+    tankDepth: TANK_DEPTH,
+    surfaceY: TANK.surfaceY,
+    floorY: TANK.bottom,
+    visualH: objHpx,
+    yDown: true,
+  });
   const objTopY = objBotY - objHpx;
   const objLeftX = cx - objWpx / 2;
   const objMidY = (objTopY + objBotY) * 0.5;
 
   // Overhead Brass Spring Scale (in Blocks / Challenges mode)
-  if (appState.mode !== "submersible" && (appState.showScale || appState.heldOnScale)) {
-    const gantryY = 30;
-    drawRoundedRect(cx - 88, gantryY, 176, 44, 9);
+  const gantryY = 14;
+  const gantryH = 44;
+  const scaleCap = springScaleCaption({
+    Fg: evalData.Fg,
+    Fb: evalData.Fb,
+    WApp: evalData.WApp,
+    heldOnScale: appState.heldOnScale,
+  });
+  const gantryW = scaleCap.slack ? 316 : 196;
+  const gantryVisible = appState.mode !== "submersible" && (appState.showScale || appState.heldOnScale);
+
+  if (gantryVisible) {
+    drawRoundedRect(cx - gantryW / 2, gantryY, gantryW, gantryH, 9);
     ctx.fillStyle = "#18222E";
     ctx.fill();
     ctx.lineWidth = 2;
-    ctx.strokeStyle = appState.heldOnScale ? PALETTE.brass : "rgba(230, 184, 76, 0.45)";
+    ctx.strokeStyle = scaleCap.slack ? PALETTE.amber : appState.heldOnScale ? PALETTE.brass : "rgba(230, 184, 76, 0.45)";
     ctx.stroke();
 
-    const tensionVal = appState.heldOnScale ? evalData.WApp : 0;
-    ctx.fillStyle = PALETTE.brass;
+    ctx.fillStyle = scaleCap.slack ? PALETTE.amber : PALETTE.brass;
     ctx.font = "700 13px 'JetBrains Mono', ui-monospace, monospace";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(
-      appState.heldOnScale ? "SCALE T = " + tensionVal.toFixed(2) + " N" : "SPRING SCALE (IDLE)",
-      cx,
-      gantryY + 16
-    );
+    ctx.fillText(scaleCap.title, cx, gantryY + 15);
     ctx.fillStyle = PALETTE.muted;
     ctx.font = "600 10px 'JetBrains Mono', ui-monospace, monospace";
-    ctx.fillText(
-      appState.heldOnScale ? "W_air - T = " + (evalData.Fg - tensionVal).toFixed(2) + " N = F_b" : "Click 'Hold on Scale' to weigh",
-      cx,
-      gantryY + 32
-    );
+    ctx.fillText(scaleCap.subtitle, cx, gantryY + 32);
 
     if (appState.heldOnScale) {
-      ctx.strokeStyle = PALETTE.brass;
+      ctx.strokeStyle = scaleCap.slack ? PALETTE.amber : PALETTE.brass;
       ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.moveTo(cx, gantryY + 44);
-      const coils = 7;
-      const coilEnd = Math.min(objTopY - 12, gantryY + 86);
-      for (let i = 1; i <= coils; i++) {
-        const cy = gantryY + 44 + ((coilEnd - (gantryY + 44)) * i) / coils;
-        const ox = i % 2 === 0 ? -7 : 7;
-        ctx.lineTo(cx + ox, cy);
+      ctx.moveTo(cx, gantryY + gantryH);
+      if (scaleCap.slack) {
+        ctx.setLineDash([5, 4]);
+        ctx.quadraticCurveTo(cx + 16, (gantryY + gantryH + objTopY) * 0.5, cx, objTopY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else {
+        const coils = 7;
+        const coilEnd = Math.min(objTopY - 12, gantryY + gantryH + 42);
+        for (let i = 1; i <= coils; i++) {
+          const cy = gantryY + gantryH + ((coilEnd - (gantryY + gantryH)) * i) / coils;
+          const ox = i % 2 === 0 ? -7 : 7;
+          ctx.lineTo(cx + ox, cy);
+        }
+        ctx.lineTo(cx, objTopY);
+        ctx.stroke();
       }
-      ctx.lineTo(cx, objTopY);
-      ctx.stroke();
     }
   }
 
@@ -986,14 +1017,17 @@ function renderScene(evalData) {
       return 16 + clamp(gauge / maxGauge, 0, 1) * 40;
     };
 
-    const botLen = arrowLenAtDepth(evalData.hBot);
+    const rawBotLen = arrowLenAtDepth(evalData.hBot);
+    const botLen = evalData.onFloor ? Math.min(rawBotLen, 28) : Math.min(rawBotLen, 42);
     for (const frac of [0.28, 0.5, 0.72]) {
       const ax = objLeftX + objWpx * frac;
       drawArrow(ax, objBotY + botLen + 4, ax, objBotY + 3, { color: PALETTE.amber, width: 2.6, headSize: 8 });
     }
-    drawPillLabel("P_bot = " + (evalData.PBot / 1000).toFixed(2) + " kPa", cx, Math.min(TANK.bottom - 14, objBotY + botLen + 18), {
+    const pBotPillY = Math.min(H_LOGICAL - 44, objBotY + botLen + 20 * uiScale);
+    drawPillLabel("P_bot = " + (evalData.PBot / 1000).toFixed(2) + " kPa", cx, pBotPillY, {
       border: PALETTE.amber,
       fg: PALETTE.amber,
+      scale: uiScale,
     });
 
     if (evalData.hTop > 0.01) {
@@ -1002,9 +1036,10 @@ function renderScene(evalData) {
         const ax = objLeftX + objWpx * frac;
         drawArrow(ax, objTopY - topLen - 4, ax, objTopY - 3, { color: PALETTE.amber, width: 2.6, headSize: 8 });
       }
-      drawPillLabel("P_top = " + (evalData.PTop / 1000).toFixed(2) + " kPa", cx, Math.max(TANK.surfaceY + 14, objTopY - topLen - 18), {
+      drawPillLabel("P_top = " + (evalData.PTop / 1000).toFixed(2) + " kPa", cx, Math.max(TANK.surfaceY + 14, objTopY - topLen - 18 * uiScale), {
         border: PALETTE.amber,
         fg: PALETTE.amber,
+        scale: uiScale,
       });
     }
 
@@ -1028,25 +1063,36 @@ function renderScene(evalData) {
 
     if (evalData.Fb > 0.05) {
       const fbLen = forceToPx(evalData.Fb);
-      const vx = Math.max(TANK.left + 48, objLeftX - 102);
+      const vx = Math.max(TANK.left + 56, objLeftX - 104);
       drawArrow(vx, objMidY, vx, objMidY - fbLen, { color: PALETTE.cyan, width: 4, doubleHead: true, headSize: 11 });
-      drawPillLabel("F_b " + evalData.Fb.toFixed(1) + " N", vx, objMidY - fbLen - 16, { border: PALETTE.cyan, fg: PALETTE.cyan });
+      let fbPillY = objMidY - fbLen - 16 * uiScale;
+      const collidesGantry = gantryVisible && (fbPillY - 14 * uiScale < gantryY + gantryH + 8) && (vx + 60 * uiScale > cx - gantryW / 2 - 8);
+      if (collidesGantry || fbPillY < TANK.top - 12) {
+        fbPillY = objMidY + 22 * uiScale;
+      }
+      drawPillLabel("F_b " + evalData.Fb.toFixed(1) + " N", vx, fbPillY, { border: PALETTE.cyan, fg: PALETTE.cyan, scale: uiScale });
     }
 
     if (evalData.Fg > 0.05) {
-      const fgLen = forceToPx(evalData.Fg);
-      const vx = Math.min(TANK.right - 48, objLeftX + objWpx + 102);
+      const maxDownSpace = Math.max(24, (H_LOGICAL - 56) - objMidY);
+      const fgLen = Math.min(forceToPx(evalData.Fg), maxDownSpace);
+      const vx = Math.min(TANK.right - 56, objLeftX + objWpx + 104);
       drawArrow(vx, objMidY, vx, objMidY + fgLen, { color: PALETTE.vermilion, width: 4, headSize: 11 });
-      drawPillLabel("F_g " + evalData.Fg.toFixed(1) + " N", vx, objMidY + fgLen + 16, { border: PALETTE.vermilion, fg: "#FF9F7A" });
+      const fgPillY = Math.min(H_LOGICAL - 42, objMidY + fgLen + 16 * uiScale);
+      drawPillLabel("F_g " + evalData.Fg.toFixed(1) + " N", vx, fgPillY, { border: PALETTE.vermilion, fg: "#FF9F7A", scale: uiScale });
     }
 
     const supportForce = appState.heldOnScale ? evalData.WApp : evalData.NFloor;
     if (supportForce > 0.05) {
       const sLen = forceToPx(supportForce);
-      const vx = Math.min(TANK.right - 48, objLeftX + objWpx + 102);
-      const lbl = appState.heldOnScale ? "T " : "N ";
+      const vx = Math.min(TANK.right - 56, objLeftX + objWpx + 104);
+      const lbl = appState.heldOnScale ? "T " : "F_N ";
       drawArrow(vx, objMidY, vx, objMidY - sLen, { color: PALETTE.brass, width: 3.5, dashed: true, headSize: 10 });
-      drawPillLabel(lbl + supportForce.toFixed(1) + " N", vx, objMidY - sLen - 16, { border: PALETTE.brass, fg: PALETTE.brass });
+      let supPillY = objMidY - sLen - 16 * uiScale;
+      if (gantryVisible && supPillY - 14 * uiScale < gantryY + gantryH + 8) {
+        supPillY = Math.max(TANK.surfaceY + 14, objMidY - sLen + 20 * uiScale);
+      }
+      drawPillLabel(lbl + supportForce.toFixed(1) + " N", vx, supPillY, { border: PALETTE.brass, fg: PALETTE.brass, scale: uiScale });
     }
   }
 
@@ -1076,7 +1122,7 @@ function updateTelemetryDOM(evalData) {
     (appState.heldOnScale ? "Spring Scale T: " : "Apparent W_app: ") + evalData.WApp.toFixed(2) + " N";
   els.readFsub.textContent = (evalData.fSub * 100).toFixed(1) + "%";
   els.readVdisp.textContent =
-    evalData.VDispL.toFixed(2) + " L / " + (appState.body.volume * 1000).toFixed(1) + " L displaced";
+    evalData.VDispL.toFixed(2) + " L / " + (appState.body.volume * 1000).toFixed(1) + " L";
   els.readPressure.textContent =
     (evalData.PTop / 1000).toFixed(2) + " / " + (evalData.PBot / 1000).toFixed(2) + " kPa";
   els.readPnet.textContent = "Delta P * A = " + evalData.FPressureNet.toFixed(2) + " N";
