@@ -168,14 +168,19 @@ vec3 nsRefractWorld(vec3 wp) {
 }
 `;
 
-/** Kasten and Young (1989) relative airmass, altitude in degrees. */
+/** Kasten and Young (1989) relative airmass, altitude in degrees.
+ *  Returns null below the horizon (altDeg < 0) or for non-finite input; X at alt 0 is ~37.92. */
 export function airmass(altDeg) {
-  if (altDeg <= -6.07995 + 1e-9) return 40;
-  return 1 / (Math.sin(Math.max(altDeg, 0) * DEG) + 0.50572 * Math.pow(altDeg + 6.07995, -1.6364));
+  if (!Number.isFinite(altDeg) || altDeg < 0) return null;
+  return 1 / (Math.sin(altDeg * DEG) + 0.50572 * Math.pow(altDeg + 6.07995, -1.6364));
 }
-/** Extinction dimming in magnitudes, k = 0.25 mag per airmass (a good site, design section 7.5). */
+/** Extinction dimming in magnitudes, k = 0.25 mag per airmass (a good site, design section 7.5).
+ *  Returns null when airmass is null (below horizon or non-finite). */
 export const EXTINCTION_K = 0.25;
-export function extinctionMag(altDeg) { return EXTINCTION_K * (airmass(altDeg) - 1); }
+export function extinctionMag(altDeg) {
+  const X = airmass(altDeg);
+  return X === null ? null : EXTINCTION_K * (X - 1);
+}
 
 // ---- Star color -------------------------------------------------------------------------------
 /** B-V to effective temperature, Ballesteros (2012), EPL 97, 34008, eq. 14. */
