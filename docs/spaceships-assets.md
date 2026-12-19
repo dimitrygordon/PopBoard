@@ -59,9 +59,9 @@ Vendor code is not in this folder. `<model-viewer>` is pinned at `@google/model-
 | `still` | string | yes | Path relative to `public/spaceships/`, e.g. `stills/voyager.webp`. |
 | `glb` | string | yes | Path relative to `public/spaceships/`, e.g. `models/voyager.glb`. |
 | `usdz` | string | no | Path relative to `public/spaceships/`, e.g. `models/voyager.usdz`. |
-| `credit` | string | yes | Shown on the detail page. NASA models use `3D model courtesy NASA`. Commercial craft (tag `commercial`) use Angelo's credit, not the NASA line: `3D model built by Angelo (Grok Bot) in Blender from published dimensions; not an official SpaceX model`. The Centrifugal Ship credit names the designer as Mr. Dimitry, plus Angelo and the Sentinel-2 / EOX floor and night-light sources. |
-| `sourceUrl` | string | yes | Per-model source link. NASA models use `https://science.nasa.gov/3d-resources/` (or the NASA 3D Resources GitHub folder when there is no science.nasa.gov page). Commercial craft use a Wikipedia page. The Centrifugal Ship uses the Wikipedia artificial-gravity page as a reference. |
-| `sourceLabel` | string | no | Link text. Default `NASA 3D Resources`. Commercial craft use a Wikipedia label. |
+| `credit` | string | yes | Shown on the detail page. NASA models use `3D model courtesy NASA`. Commercial craft (tag `commercial`) use Angelo's credit, not the NASA line: `3D model built by Angelo (Grok Bot) in Blender from published dimensions; not an official SpaceX model`. The Centrifugal Ship credit names the designer as Mr. Dimitry, plus Angelo and the Sentinel-2 / EOX floor and night-light sources. Sputnik 1 uses `3D model built by Angelo (Grok Bot) in Blender from published dimensions of a 1:1 replica`. |
+| `sourceUrl` | string | yes | Per-model source link. NASA models use `https://science.nasa.gov/3d-resources/` (or the NASA 3D Resources GitHub folder when there is no science.nasa.gov page). Commercial craft use a Wikipedia page. The Centrifugal Ship uses the Wikipedia artificial-gravity page as a reference. Sputnik 1 uses the Wikipedia Sputnik 1 page. |
+| `sourceLabel` | string | no | Link text. Default `NASA 3D Resources`. Commercial craft use a Wikipedia label. Sputnik 1 uses `Wikipedia: Sputnik 1 (reference)`. |
 | `cameraOrbit` | string | no | model-viewer `camera-orbit`, e.g. `45deg 70deg auto`. Used for ISS and Chandra, whose long axis runs along Z, and for the Centrifugal Ship (`5deg 82deg auto`) so the ring sits face-on the way it did in the first publish. |
 | `facts` | object[] | yes | Shown in the fact panel. Each item is `{ "label": string, "value": string, "verified": boolean }`, with optional `sources` (URL list) and `recheckBeforePublish`. Per-craft source notes and scale notes are in `docs/spaceships-fleet-meta.json`. |
 
@@ -69,7 +69,7 @@ Do not invent numeric or historical facts. Tesla fact-checked wave 1 (19 craft, 
 
 ## Listed ids
 
-One hundred ninety-three listed items: the original sixteen reserved ids, Angelo's three wave 1 extras (`iss`, `saturn-v`, `space-shuttle`), thirty wave 2 craft, thirty wave 3 batch 1 Earth observers, 78 wave 3 batch 2 to 4 items (28 space physics, astrophysics, comms and planetary craft; 29 crewed hardware, suits, robots and tools; 21 rockets, ground systems, CubeSats, concepts, DART and Orion), 32 wave 3 batch 5 planets, moons and asteroids, three SpaceX commercial craft, and the Centrifugal Ship (`centrifugal-ship`). GPM, a wave 2 spare, ships in batch 1 at 13 m; Rosetta, the other spare, ships in batch 2. You may add, remove, or rename entries later, as long as each `id` stays unique and matches the file stem.
+One hundred ninety-four listed items: the original sixteen reserved ids, Angelo's three wave 1 extras (`iss`, `saturn-v`, `space-shuttle`), thirty wave 2 craft, thirty wave 3 batch 1 Earth observers, 78 wave 3 batch 2 to 4 items (28 space physics, astrophysics, comms and planetary craft; 29 crewed hardware, suits, robots and tools; 21 rockets, ground systems, CubeSats, concepts, DART and Orion), 32 wave 3 batch 5 planets, moons and asteroids, three SpaceX commercial craft, the Centrifugal Ship (`centrifugal-ship`), and Sputnik 1 (`sputnik-1`). GPM, a wave 2 spare, ships in batch 1 at 13 m; Rosetta, the other spare, ships in batch 2. You may add, remove, or rename entries later, as long as each `id` stays unique and matches the file stem.
 
 Wave 1:
 
@@ -309,6 +309,12 @@ Centrifugal Ship (original concept, not a NASA model). Dimitry approved Angelo's
 |---|---|---|
 | `centrifugal-ship` | Centrifugal Ship | concept, crewed |
 
+Sputnik 1 (Angelo-built 1:1 model from published dimensions of a replica, not a NASA model). Tagged `probe`, the same bucket as Explorer 1. Fact rows are `verified: true` and cite the Wikipedia page in `sourceUrl`. The GLB is true scale (sphere 58 cm across, antennas inside a box about 2.80 m by 2.60 m), meshopt plus KHR_mesh_quantization, Y-up, origin centred.
+
+| id | Display name | tags |
+|---|---|---|
+| `sputnik-1` | Sputnik 1 | probe |
+
 ISS and Chandra use `cameraOrbit` `45deg 70deg auto`. Juno's GLB, USDZ, and still were replaced in wave 2 so the solar-array span is 20.1 m; Tesla's size line ("more than 20 m across the solar arrays") is still accurate and stays verified.
 
 ## Viewer behavior Angelo can rely on
@@ -330,5 +336,7 @@ ISS and Chandra use `cameraOrbit` `45deg 70deg auto`. Juno's GLB, USDZ, and stil
 NASA models: 3D model courtesy NASA, plus the per-model `sourceUrl`.
 
 SpaceX commercial craft: 3D model built by Angelo (Grok Bot) in Blender from published dimensions; not an official SpaceX model.
+
+Sputnik 1: 3D model built by Angelo (Grok Bot) in Blender from published dimensions of a 1:1 replica.
 
 Centrifugal Ship: Designed by Mr. Dimitry (Dimitry Gordon) in Shapr3D; model finished and rendered by Angelo (Grok Bot). Ring-floor image is a seamless 200 km satellite strip of the Lake Michigan shore: Sentinel-2 cloudless - https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016), CC BY 4.0. Night-light map derived from that imagery and checked against NASA VIIRS Black Marble (public domain). Still backdrops from NASA SVS Earth and star maps (public domain) are not in the GLB or USDZ.
