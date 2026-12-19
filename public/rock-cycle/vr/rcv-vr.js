@@ -138,6 +138,7 @@ async function bootInner({ xrsim = false } = {}) {
     if (flags.consoleDirty) { S.paintConsole(state, page, hoverId, lab); flags.consoleDirty = false; }
     if (flags.ptBoardDirty) { S.paintPT(state); flags.ptBoardDirty = false; }
     if (flags.webBoardDirty) { S.paintWeb(state); flags.webBoardDirty = false; }
+    if (S.paintIndiana) S.paintIndiana();
     if (flags.shelfDirty) { S.paintShelf(state); flags.shelfDirty = false; }
     lastPaint = now;
   }

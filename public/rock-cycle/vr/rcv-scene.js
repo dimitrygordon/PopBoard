@@ -5,7 +5,7 @@ import { nucleationSeeds, N_RENDER_MAX } from "../rc-crystals.js";
 import { OKABE } from "../rc-rocks.js";
 import { CRYSTAL_CAP, SEDIMENT_CAP, SHELF_LABEL_MAX_M, SHELF_LABEL_H_M } from "./rcv-layout.js";
 import {
-  paintConsole, paintPTBoard, paintWebBoard, makeCanvas, configureTexture,
+  paintConsole, paintPTBoard, paintWebBoard, paintIndianaCard, makeCanvas, configureTexture,
   CONSOLE_W, CONSOLE_H, BOARD_W, BOARD_H, WEB_W, WEB_H,
 } from "./rcv-panel.js";
 import { clampInstances } from "./rcv-core.js";
@@ -111,6 +111,16 @@ export function buildRockCycleScene(THREE) {
   webMesh.name = "webBoard";
   root.add(webMesh);
 
+  const indianaCanvas = makeCanvas(1024, 512);
+  const indianaTex = canvasTexture(THREE, indianaCanvas);
+  const indianaMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.92, 0.46),
+    new THREE.MeshBasicMaterial({ map: indianaTex })
+  );
+  indianaMesh.name = "indianaCard";
+  indianaMesh.visible = false;
+  root.add(indianaMesh);
+
   const shelf = [];
   const labels = [];
   for (let i = 0; i < 3; i++) {
@@ -158,6 +168,7 @@ export function buildRockCycleScene(THREE) {
     consoleMesh.rotation.y = 0.45;
     ptMesh.position.set(-0.35, y + 0.85, -1.45);
     webMesh.position.set(0.7, y + 0.82, -1.45);
+    indianaMesh.position.set(0.72, y + 0.28, -1.42);
     for (let i = 0; i < 3; i++) {
       shelf[i].position.set(-0.48 + i * 0.48, y + 0.08, -0.18);
       labels[i].mesh.position.set(-0.48 + i * 0.48, y + 0.18, -0.04);
@@ -213,12 +224,13 @@ export function buildRockCycleScene(THREE) {
     sedMesh.instanceMatrix.needsUpdate = true;
     const lithified = state.node === "Sedimentary" || state.node === "Metamorphic";
     cement.material.opacity = lithified ? 0.45 : 0.0;
+    indianaMesh.visible = state.rockId === "limestone" || state.rockId === "marble" || state.sedimentId === "lime";
   }
 
   place(0.95);
 
   return {
-    scene, root, fade, specimen, chamber, consoleMesh, ptMesh, webMesh, shelf, labels,
+    scene, root, fade, specimen, chamber, consoleMesh, ptMesh, webMesh, indianaMesh, shelf, labels,
     consoleCanvas, ptCanvas, webCanvas, consoleTex, ptTex, webTex,
     place, paintShelf, updateMeshes,
     paintConsole: (state, page, hover, lab) => {
@@ -232,6 +244,10 @@ export function buildRockCycleScene(THREE) {
     paintWeb: (state) => {
       paintWebBoard(webCanvas.getContext("2d"), state);
       webTex.needsUpdate = true;
+    },
+    paintIndiana: () => {
+      paintIndianaCard(indianaCanvas.getContext("2d"));
+      indianaTex.needsUpdate = true;
     },
   };
 }

@@ -196,6 +196,45 @@ test("Round 3 VR: hatchField, lab gating, shelf recall, Indiana card", () => {
   assert.equal(M.labStepReady(lab, s), false);
 });
 
+test("Round 5 VR: own-field label share or leader target for all 9 fields", async () => {
+  const { placeFieldLabels } = await import("../public/rock-cycle/vr/rcv-panel.js");
+  const states = [
+    { tempC: 180, depthKm: 8, composition: "felsic", water: true, rockId: "granite" },
+    { tempC: 180, depthKm: 8, composition: "felsic", water: false, rockId: "granite" },
+    { tempC: 180, depthKm: 8, composition: "mafic", water: true, rockId: "basalt" },
+    { tempC: 180, depthKm: 8, composition: "felsic", water: true, rockId: "marble", node: "Metamorphic" },
+  ];
+  const fields = Object.values(PT.FIELD);
+  for (const state of states) {
+    const labels = placeFieldLabels(state, (s) => s.length * 24);
+    assert.equal(labels.length, 9, "all 9 fields labeled for " + state.composition + " water " + state.water);
+    for (const field of fields) {
+      const item = labels.find((row) => row.field === field);
+      assert.ok(item, "missing " + field);
+      const target = PT.diagramInverse(item.target.x, item.target.y, 1200, 1100, { left: 460, right: 168, top: 110, bottom: 140 });
+      if (item.leader) {
+        assert.equal(PT.lookupField({ tempC: target.tempC, depthKm: target.depthKm, composition: state.composition, water: state.water }), field);
+      } else {
+        assert.ok(item.share >= 0.7, field + " share " + item.share);
+      }
+      assert.ok(item.plate.x >= 0 && item.plate.y >= 0 && item.plate.x + item.plate.w <= 1200 && item.plate.y + item.plate.h <= 1100, field + " plate on canvas");
+    }
+    for (let i = 0; i < labels.length; i++) {
+      for (let j = i + 1; j < labels.length; j++) {
+        const a = labels[i].plate;
+        const b = labels[j].plate;
+        const overlap = a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+        assert.equal(overlap, false, labels[i].field + " overlaps " + labels[j].field);
+      }
+    }
+  }
+  const panel = read("public/rock-cycle/vr/rcv-panel.js");
+  assert.match(panel, /\\u00a0kbar/);
+  assert.match(panel, /paintIndianaCard/);
+  assert.match(panel, /bold 42px/);
+  assert.equal(panel.includes("18px"), false);
+});
+
 test("VR files contain no em dash or en dash and stay on rcv- prefix", () => {
   for (const f of VR_FILES) {
     const text = read(f);

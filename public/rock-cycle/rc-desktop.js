@@ -330,11 +330,11 @@ function drawWeb() {
   ctx.fillStyle = light ? "#fffaf0" : "#0b1220";
   ctx.fillRect(0, 0, w, h);
   const pos = {
-    Magma: { x: w * 0.50, y: h * 0.22 },
-    Igneous: { x: w * 0.82, y: h * 0.48 },
-    Sediment: { x: w * 0.68, y: h * 0.82 },
-    Sedimentary: { x: w * 0.32, y: h * 0.82 },
-    Metamorphic: { x: w * 0.18, y: h * 0.48 },
+    Magma: { x: w * 0.50, y: 22 + (h - 40) * 0.18 },
+    Igneous: { x: w * 0.82, y: 22 + (h - 40) * 0.46 },
+    Sediment: { x: w * 0.68, y: h - 18 - (h - 40) * 0.08 },
+    Sedimentary: { x: w * 0.32, y: h - 18 - (h - 40) * 0.08 },
+    Metamorphic: { x: w * 0.18, y: 22 + (h - 40) * 0.46 },
   };
   function edge(e, color, width, dash) {
     const a = pos[e.fromNode];
@@ -367,7 +367,7 @@ function drawWeb() {
       const dx = mx - cx;
       const dy = my - cy;
       const len = Math.hypot(dx, dy) || 1;
-      ctx.fillText(e.process, mx + (dx / len) * 16 - tw / 2, my + (dy / len) * 16);
+      ctx.fillText(e.process, mx + (dx / len) * 28 - tw / 2, my + (dy / len) * 28);
       ctx.fillStyle = color;
     }
   }
@@ -386,7 +386,7 @@ function drawWeb() {
     ctx.fillStyle = light ? "#1c1917" : "#e8eef7";
     ctx.font = "11px system-ui, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(n, p.x, p.y > h * 0.62 ? p.y - 10 : p.y - 12);
+    ctx.fillText(n, p.x + (n === "Metamorphic" ? -8 : n === "Igneous" ? 8 : 0), n === "Magma" ? p.y - 16 : p.y - 14);
     ctx.textAlign = "left";
   });
 }
@@ -443,34 +443,43 @@ function drawSpecimenThumb(canvas, kind) {
 function drawMiniWeb(canvas) {
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
-  canvas.width = 160;
-  canvas.height = 84;
+  canvas.width = 440;
+  canvas.height = 220;
   ctx.fillStyle = "#0b1220";
-  ctx.fillRect(0, 0, 160, 84);
+  ctx.fillRect(0, 0, 440, 220);
   const nodes = [
-    ["Magma", 80, 16],
-    ["Igneous", 138, 36],
-    ["Sediment", 118, 70],
-    ["Sedimentary", 42, 70],
-    ["Metamorphic", 22, 36],
+    ["Magma", 220, 36],
+    ["Igneous", 370, 88],
+    ["Sediment", 320, 176],
+    ["Sedimentary", 120, 176],
+    ["Metamorphic", 70, 88],
   ];
-  ctx.strokeStyle = "#475569";
+  ctx.strokeStyle = "#94A3B8";
+  ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(80, 16); ctx.lineTo(138, 36); ctx.lineTo(118, 70); ctx.lineTo(42, 70); ctx.lineTo(22, 36); ctx.closePath();
+  ctx.moveTo(220, 36); ctx.lineTo(370, 88); ctx.lineTo(320, 176); ctx.lineTo(120, 176); ctx.lineTo(70, 88); ctx.closePath();
   ctx.stroke();
   ctx.strokeStyle = "#56B4E9";
-  ctx.setLineDash([4, 3]);
+  ctx.lineWidth = 4;
+  ctx.setLineDash([10, 7]);
   ctx.beginPath();
-  ctx.moveTo(22, 36); ctx.quadraticCurveTo(80, 48, 118, 70); ctx.stroke();
+  ctx.moveTo(70, 88); ctx.quadraticCurveTo(220, 120, 320, 176); ctx.stroke();
   ctx.setLineDash([]);
+  ctx.fillStyle = "#56B4E9";
+  ctx.beginPath();
+  ctx.moveTo(320, 176);
+  ctx.lineTo(304, 164);
+  ctx.lineTo(308, 184);
+  ctx.closePath();
+  ctx.fill();
   ctx.fillStyle = "#E2E8F0";
-  ctx.font = "8px system-ui, sans-serif";
+  ctx.font = "22px system-ui, sans-serif";
   ctx.textAlign = "center";
   nodes.forEach(([name, x, y]) => {
     ctx.beginPath();
-    ctx.arc(x, y, 3, 0, Math.PI * 2);
+    ctx.arc(x, y, 6, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillText(name, x, y - 5);
+    ctx.fillText(name, x, y - 12);
   });
   ctx.textAlign = "left";
 }

@@ -5,7 +5,7 @@ import {
   WEB_W, WEB_H, wrapText, consoleButtons,
 } from "./rcv-layout.js";
 import {
-  lookupField, diagramPoint, geothermCurve, solidusCurve, liquidusCurve, fieldColor, fieldHatch, FIELD,
+  lookupField, diagramPoint, diagramInverse, geothermCurve, solidusCurve, liquidusCurve, fieldColor, fieldHatch, FIELD,
   FIELD_LABELS, T_MIN_C, T_MAX_C, DEPTH_MAX_KM, DIAGRAM_LABEL, pressureGPa,
 } from "../rc-pt-diagram.js";
 import { NODES, CLASSIC_CIRCLE, describeState, shortcutEdges, breakCircleStatus, labStepReady } from "../rc-model.js";
@@ -97,15 +97,26 @@ export function paintConsole(ctx, state, page, hoverId, lab) {
     const st = breakCircleStatus(state);
     const lines = [
       "Step " + ((lab.labStep || 0) + 1) + ": " + (lab.labStep === 0 ? STRINGS.predictPrompt : lab.labStep === 1 ? STRINGS.raceStep1 : lab.labStep === 2 ? STRINGS.indianaStep : lab.labStep === 3 ? STRINGS.breakMeta : STRINGS.exitTicket),
-      "Granite " + (lab.seen.granite ? "Made" : "Not yet") + "  Obsidian " + (lab.seen.obsidian ? "Made" : "Not yet") + "  Gabbro " + (lab.seen.gabbro ? "Made" : "Not yet"),
+      "Granite " + (lab.seen.granite ? "Made" : "Not yet"),
+      "Obsidian " + (lab.seen.obsidian ? "Made" : "Not yet"),
+      "Gabbro " + (lab.seen.gabbro ? "Made" : "Not yet"),
       "Limestone " + (lab.seen.limestone ? "Made" : "Not yet") + "  Marble " + (lab.seen.marble ? "Made" : "Not yet"),
       "Shortcuts " + st.shortcutCount + (st.ok ? "  both paths done" : "  keep going"),
       labStepReady(lab, state) ? "Ready for next step" : "Finish this step first",
       lab.feedback || d.note || "",
     ];
-    lines.forEach((line, i) => ctx.fillText(line, 32, 1740 + i * 50));
+    const wrapped = [];
+    lines.forEach((line) => {
+      const parts = wrapText(measure, line, 900);
+      for (let i = 0; i < parts.length; i++) wrapped.push(parts[i]);
+    });
+    let statusY = lab.labStep === 4 ? 1868 : 1688;
+    wrapped.forEach((line) => {
+      ctx.fillText(line, 32, statusY);
+      statusY += 48;
+    });
     if (lab.labStep === 4) {
-      drawExitThumbs(ctx, 32, 1608);
+      drawExitThumbs(ctx, 24, 1596);
     }
   }
   return layout;
@@ -133,30 +144,46 @@ function drawExitThumbs(ctx, x, y) {
     }
   }
   specimen("obsidian", x);
-  specimen("granite", x + 120);
-  specimen("gabbro", x + 240);
+  specimen("granite", x + 210);
+  specimen("gabbro", x + 420);
+  const wx = x + 620;
   ctx.fillStyle = "#0b1220";
-  ctx.fillRect(x + 360, y, 160, 84);
-  const nodes = [["Magma", 80, 18], ["Igneous", 138, 38], ["Sediment", 118, 70], ["Sedimentary", 42, 70], ["Metamorphic", 22, 38]];
-  ctx.strokeStyle = "#475569";
+  ctx.fillRect(wx, y, 300, 150);
+  const nodes = [["Magma", 150, 28], ["Igneous", 250, 58], ["Sediment", 220, 112], ["Sedimentary", 80, 112], ["Metamorphic", 48, 58]];
+  ctx.strokeStyle = "#94A3B8";
+  ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(x + 440, y + 18); ctx.lineTo(x + 498, y + 38); ctx.lineTo(x + 478, y + 70); ctx.lineTo(x + 402, y + 70); ctx.lineTo(x + 382, y + 38); ctx.closePath();
+  ctx.moveTo(wx + 150, y + 28); ctx.lineTo(wx + 250, y + 58); ctx.lineTo(wx + 220, y + 112); ctx.lineTo(wx + 80, y + 112); ctx.lineTo(wx + 48, y + 58); ctx.closePath();
   ctx.stroke();
   ctx.strokeStyle = "#56B4E9";
-  ctx.setLineDash([6, 4]);
+  ctx.setLineDash([8, 6]);
   ctx.beginPath();
-  ctx.moveTo(x + 382, y + 38); ctx.quadraticCurveTo(x + 440, y + 50, x + 478, y + 70); ctx.stroke();
+  ctx.moveTo(wx + 48, y + 58); ctx.quadraticCurveTo(wx + 150, y + 86, wx + 220, y + 112); ctx.stroke();
   ctx.setLineDash([]);
   ctx.fillStyle = "#E2E8F0";
-  ctx.font = "bold 16px system-ui, sans-serif";
+  ctx.font = "bold 42px system-ui, sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText("Obsidian", x + 42, y + 104);
-  ctx.fillText("Granite", x + 162, y + 104);
-  ctx.fillText("Gabbro", x + 282, y + 104);
-  ctx.fillText("Mini Web", x + 440, y + 104);
-  ctx.font = "12px system-ui, sans-serif";
-  nodes.forEach(([name, nx, ny]) => ctx.fillText(name, x + 360 + nx, y + ny - 4));
+  ctx.fillText("Obsidian", x + 42, y + 132);
+  ctx.fillText("Granite", x + 252, y + 132);
+  ctx.fillText("Gabbro", x + 462, y + 132);
+  ctx.font = "bold 34px system-ui, sans-serif";
+  nodes.forEach(([name, nx, ny]) => ctx.fillText(name, wx + nx, y + ny - 8));
   ctx.textAlign = "left";
+}
+
+export function paintIndianaCard(ctx) {
+  const w = 1024;
+  const h = 512;
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = "rgba(17,24,39,0.94)";
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = "#E6B84C";
+  ctx.fillRect(0, 0, w, 8);
+  ctx.fillStyle = "#F8FAFC";
+  ctx.font = "bold 40px system-ui, sans-serif";
+  ctx.fillText("Indiana Field Card", 36, 60);
+  const lines = wrapText((s) => ctx.measureText(s).width, INDIANA_FIELD_CARD, w - 72);
+  lines.forEach((line, i) => ctx.fillText(line, 36, 116 + i * 46));
 }
 
 function hatchField(ctx, x, y, w, h, kind) {
@@ -191,34 +218,126 @@ function hatchField(ctx, x, y, w, h, kind) {
   ctx.restore();
 }
 
-export function computeFieldCentroids(state, w = BOARD_W, h = BOARD_H, pad = { left: 460, right: 168, top: 110, bottom: 140 }) {
-  const acc = {};
-  for (let z = 0; z < DEPTH_MAX_KM; z += 2) {
-    for (let t = T_MIN_C; t < T_MAX_C; t += 40) {
-      const field = lookupField({ tempC: t + 1, depthKm: z + 0.2, composition: state.composition, water: state.water });
-      const a = diagramPoint(t, z, w, h, pad);
-      const b = diagramPoint(t + 40, z + 2, w, h, pad);
-      if (!acc[field]) acc[field] = { sumX: 0, sumY: 0, count: 0 };
-      acc[field].sumX += (a.x + b.x) / 2;
-      acc[field].sumY += (a.y + b.y) / 2;
-      acc[field].count += 1;
+const PT_PAD = { left: 460, right: 168, top: 110, bottom: 140 };
+
+function fieldAtPixel(state, x, y, w, h, pad) {
+  const p = diagramInverse(x, y, w, h, pad);
+  return lookupField({ tempC: p.tempC, depthKm: p.depthKm, composition: state.composition, water: state.water });
+}
+
+function rectsOverlap(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+function ownFieldShare(state, rect, field, w, h, pad) {
+  let hit = 0;
+  let total = 0;
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 5; col++) {
+      const x = rect.x + ((col + 0.5) / 5) * rect.w;
+      const y = rect.y + ((row + 0.5) / 3) * rect.h;
+      total += 1;
+      if (fieldAtPixel(state, x, y, w, h, pad) === field) hit += 1;
+    }
+  }
+  return total ? hit / total : 0;
+}
+
+export function placeFieldLabels(state, measure, w = BOARD_W, h = BOARD_H, pad = PT_PAD) {
+  const fields = {};
+  for (let z = 0; z <= DEPTH_MAX_KM; z += 1) {
+    for (let t = T_MIN_C; t <= T_MAX_C; t += 16) {
+      const field = lookupField({ tempC: t, depthKm: z, composition: state.composition, water: state.water });
+      const p = diagramPoint(t, z, w, h, pad);
+      if (!fields[field]) fields[field] = { sumX: 0, sumY: 0, count: 0, minX: p.x, maxX: p.x, minY: p.y, maxY: p.y, samples: [] };
+      const f = fields[field];
+      f.sumX += p.x;
+      f.sumY += p.y;
+      f.count += 1;
+      f.minX = Math.min(f.minX, p.x);
+      f.maxX = Math.max(f.maxX, p.x);
+      f.minY = Math.min(f.minY, p.y);
+      f.maxY = Math.max(f.maxY, p.y);
+      f.samples.push(p);
     }
   }
   const marker = diagramPoint(state.tempC, state.depthKm, w, h, pad);
-  const out = {};
-  Object.keys(acc).forEach((field) => {
-    let x = acc[field].sumX / acc[field].count;
-    let y = acc[field].sumY / acc[field].count;
-    if (field === FIELD.DIAGENESIS) {
-      const dx = x - marker.x;
-      const dy = y - marker.y;
-      if (Math.hypot(dx, dy) < 90) {
-        x -= 8;
-        y = marker.y + 96;
+  const plot = { left: pad.left, right: w - pad.right, top: pad.top, bottom: h - pad.bottom };
+  const order = Object.keys(fields).sort((a, b) => fields[b].count - fields[a].count);
+  const placed = [];
+  const labels = [];
+  for (const field of order) {
+    const info = fields[field];
+    const text = FIELD_LABELS[field] || field;
+    const tw = measure(text);
+    const plateW = tw + 12;
+    const plateH = 46;
+    let cx = info.sumX / info.count;
+    let cy = info.sumY / info.count;
+    let target = { x: cx, y: cy };
+    let bestDist = Infinity;
+    for (const s of info.samples) {
+      const dist = Math.hypot(s.x - cx, s.y - cy);
+      if (dist < bestDist && fieldAtPixel(state, s.x, s.y, w, h, pad) === field) {
+        bestDist = dist;
+        target = { x: s.x, y: s.y };
       }
     }
-    out[field] = { x, y, count: acc[field].count };
-  });
+    const candidates = [];
+    for (let y = info.minY; y <= info.maxY; y += 18) {
+      for (let x = info.minX; x <= info.maxX; x += 22) candidates.push({ x, y });
+    }
+    candidates.push({ x: target.x, y: target.y });
+    let best = null;
+    for (const c of candidates) {
+      const rect = { x: c.x - plateW / 2, y: c.y - plateH / 2, w: plateW, h: plateH };
+      if (rect.x < plot.left + 4 || rect.y < plot.top + 4 || rect.x + rect.w > plot.right - 4 || rect.y + rect.h > plot.bottom - 4) continue;
+      if (marker.x >= rect.x - 8 && marker.x <= rect.x + rect.w + 8 && marker.y >= rect.y - 8 && marker.y <= rect.y + rect.h + 8) continue;
+      if (placed.some((p) => rectsOverlap(rect, p))) continue;
+      const share = ownFieldShare(state, rect, field, w, h, pad);
+      if (!best || share > best.share) best = { rect, share, cx: c.x, cy: c.y };
+    }
+    const thin = field === FIELD.SURFACE || field === FIELD.DIAGENESIS || !best || best.share < 0.7;
+    if (!thin && best) {
+      placed.push(best.rect);
+      labels.push({ field, text, plate: best.rect, share: best.share, leader: false, target });
+      continue;
+    }
+    const spots = [];
+    for (let y = plot.bottom + 28; y <= h - 28; y += 50) {
+      for (let x = plot.left + plateW / 2; x <= plot.right - plateW / 2; x += 28) spots.push({ x, y });
+    }
+    for (let y = plot.top + plateH / 2; y <= plot.bottom - plateH / 2; y += 24) {
+      for (let x = plot.left + plateW / 2; x <= plot.right - plateW / 2; x += 24) spots.push({ x, y });
+    }
+    let leader = null;
+    for (const c of spots) {
+      const rect = { x: c.x - plateW / 2, y: c.y - plateH / 2, w: plateW, h: plateH };
+      if (rect.x < 8 || rect.y < 8 || rect.x + rect.w > w - 8 || rect.y + rect.h > h - 8) continue;
+      if (placed.some((p) => rectsOverlap(rect, p))) continue;
+      if (marker.x >= rect.x - 8 && marker.x <= rect.x + rect.w + 8 && marker.y >= rect.y - 8 && marker.y <= rect.y + rect.h + 8) continue;
+      leader = { rect, cx: c.x, cy: c.y };
+      if (rect.y >= plot.bottom) break;
+    }
+    if (!leader && best) leader = { rect: best.rect, cx: best.cx, cy: best.cy };
+    if (!leader) continue;
+    placed.push(leader.rect);
+    labels.push({
+      field,
+      text,
+      plate: leader.rect,
+      share: ownFieldShare(state, leader.rect, field, w, h, pad),
+      leader: true,
+      target,
+    });
+  }
+  return labels;
+}
+
+export function computeFieldCentroids(state, w = BOARD_W, h = BOARD_H, pad = PT_PAD) {
+  const labels = placeFieldLabels(state, (s) => s.length * 24, w, h, pad);
+  const out = {};
+  for (const item of labels) out[item.field] = { x: item.target.x, y: item.target.y, count: 1 };
   return out;
 }
 
@@ -244,7 +363,7 @@ export function paintPTBoard(ctx, state) {
   const rawLeft = [
     DIAGRAM_LABEL,
     (d.rockName || d.node) + "  " + d.field,
-    d.pressureGPa.toFixed(3) + " GPa   " + d.pressureKbar.toFixed(2) + " kbar",
+    d.pressureGPa.toFixed(3) + " GPa   " + d.pressureKbar.toFixed(2) + "\u00a0kbar",
     d.crystalSizeMm.toFixed(2) + " mm  " + (d.textureRock || d.texture),
     STRINGS.coolingSplit,
     STRINGS.compositionSplit,
@@ -262,18 +381,10 @@ export function paintPTBoard(ctx, state) {
       leftY += 48;
     }
   }
-  if (state.rockId === "limestone" || state.rockId === "marble" || state.sedimentId === "lime") {
-    ctx.font = "600 18px system-ui, sans-serif";
-    const cardLines = wrapText((s) => ctx.measureText(s).width, INDIANA_FIELD_CARD, 360);
-    const room = Math.max(20, h - 12 - leftY);
-    const step = Math.max(20, Math.min(22, Math.floor(room / Math.max(1, cardLines.length))));
-    for (let i = 0; i < cardLines.length; i++) ctx.fillText(cardLines[i], 24, leftY + i * step);
-    ctx.font = "600 44px system-ui, sans-serif";
-  }
   ctx.restore();
 
   const pad = { left: 460, right: 168, top: 110, bottom: 140 };
-  const centroids = computeFieldCentroids(state, w, h, pad);
+  const labels = placeFieldLabels(state, (s) => Math.max(ctx.measureText(s).width, s.length * 28), w, h, pad);
   for (let z = 0; z < DEPTH_MAX_KM; z += 2) {
     for (let t = T_MIN_C; t < T_MAX_C; t += 40) {
       const field = lookupField({ tempC: t + 1, depthKm: z + 0.2, composition: state.composition, water: state.water });
@@ -309,33 +420,24 @@ export function paintPTBoard(ctx, state) {
   const plotRight = w - pad.right;
   const plotTop = pad.top;
   const plotBottom = diagramPoint(T_MIN_C, DEPTH_MAX_KM, w, h, pad).y;
-  const placed = [];
-  Object.keys(centroids).forEach((field) => {
-    const label = FIELD_LABELS[field] || field;
-    const tw = ctx.measureText(label).width;
-    let x = centroids[field].x - tw / 2;
-    let y = centroids[field].y;
-    const clampBox = () => {
-      x = Math.max(plotLeft + 8, Math.min(x, plotRight - 8 - tw));
-      y = Math.max(plotTop + 40, Math.min(y, plotBottom - 8));
-    };
-    clampBox();
-    for (let n = 0; n < 8; n++) {
-      const hitMarker = Math.hypot((x + tw / 2) - m.x, y - m.y) < 46;
-      const hitLabel = placed.some((p) => Math.abs((x + tw / 2) - (p.x + p.tw / 2)) < (tw + p.tw) / 2 + 8 && Math.abs(y - p.y) < 44);
-      if (!hitMarker && !hitLabel) break;
-      y += field === FIELD.DIAGENESIS ? 28 : 36;
-      clampBox();
+  labels.forEach((item) => {
+    const rect = item.plate;
+    if (item.leader) {
+      ctx.strokeStyle = "#E2E8F0";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(rect.x + rect.w / 2, rect.y + rect.h / 2);
+      ctx.lineTo(item.target.x, item.target.y);
+      ctx.stroke();
+      ctx.fillStyle = "#F8FAFC";
+      ctx.beginPath();
+      ctx.arc(item.target.x, item.target.y, 5, 0, Math.PI * 2);
+      ctx.fill();
     }
-    if (field === FIELD.DIAGENESIS && Math.hypot((x + tw / 2) - m.x, y - m.y) < 50) {
-      y = Math.min(plotBottom - 8, m.y + 96);
-      clampBox();
-    }
-    placed.push({ x, y, tw });
     ctx.fillStyle = "rgba(11,16,32,0.82)";
-    ctx.fillRect(x - 6, y - 36, tw + 12, 46);
+    ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
     ctx.fillStyle = "#F8FAFC";
-    ctx.fillText(label, x, y);
+    ctx.fillText(item.text, rect.x + 6, rect.y + 34);
   });
   ctx.font = "600 28px system-ui, sans-serif";
   ctx.fillStyle = "#F8FAFC";
