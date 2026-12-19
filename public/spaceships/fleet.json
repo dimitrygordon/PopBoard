@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "module": "spaceships",
-  "note": "One hundred eighty-nine official NASA 3D Resources models wired from Angelo's pack. Wave 1 (19 craft) facts were checked by Tesla on Nov 20, 2026 and are verified:true. Wave 2 (30 craft) facts were checked by Tesla on Nov 20, 2026 (America/New_York); all 240 rows are verified:true, with his student wording on the Must and Should fact fixes. Wave 3 batch 1 (30 Earth-observing craft, including GPM re-anchored to 13 m) was checked by Tesla on Nov 20, 2026 (America/New_York); his 2 Must and 18 Should fixes are applied and all batch 1 rows are verified:true. Every batch 1 Status row and each row Tesla flagged is recheckBeforePublish. mars-odyssey Status and aqua Status are time-sensitive and must be rechecked before publish. Per-craft source notes live in docs/spaceships-fleet-meta.json. Wave 3 batches 2 to 4 (78 items) were checked by Tesla on Nov 20, 2026 (America/New_York) and cleared after his fixes; all their rows are verified:true, and their Status rows plus each row flagged for a recheck are recheckBeforePublish. Wave 3 batch 5 (24 planet and moon globes, 8 asteroids, true size; the viewer uses ar-scale auto for them) was checked by Tesla on Nov 20, 2026 (America/New_York) and cleared after his fixes; all its rows are verified:true.",
+  "note": "One hundred eighty-nine official NASA 3D Resources models wired from Angelo's pack. Wave 1 (19 craft) facts were checked by Tesla on Nov 20, 2026 and are verified:true. Wave 2 (30 craft) facts were checked by Tesla on Nov 20, 2026 (America/New_York); all 240 rows are verified:true, with his student wording on the Must and Should fact fixes. Wave 3 batch 1 (30 Earth-observing craft, including GPM re-anchored to 13 m) was checked by Tesla on Nov 20, 2026 (America/New_York); his 2 Must and 18 Should fixes are applied and all batch 1 rows are verified:true. Every batch 1 Status row and each row Tesla flagged is recheckBeforePublish. mars-odyssey Status and aqua Status are time-sensitive and must be rechecked before publish. Per-craft source notes live in docs/spaceships-fleet-meta.json. Wave 3 batches 2 to 4 (78 items) were checked by Tesla on Nov 20, 2026 (America/New_York) and cleared after his fixes; all their rows are verified:true, and their Status rows plus each row flagged for a recheck are recheckBeforePublish. Wave 3 batch 5 (24 planet and moon globes, 8 asteroids, true size; the viewer uses ar-scale auto for them) was checked by Tesla on Nov 20, 2026 (America/New_York) and cleared after his fixes; all its rows are verified:true. Sputnik 1 is an Angelo-built 1:1 model from published dimensions of a replica, not a NASA model. Its fact rows cite Wikipedia and are verified:true.",
   "source": "https://science.nasa.gov/3d-resources/",
   "credit": "3D model courtesy NASA",
   "placeholderGlb": "models/_placeholder.glb",
@@ -13276,6 +13276,88 @@
           "label": "Day and night",
           "value": "A fixed light in the ship frame lights the top half of the ring floor, so the bottom half is night. As the ring turns, each stretch of floor goes from day through a soft dusk band into night and back (once per ~6 minutes). Towns glow orange and white in the dark half and switch on one after another through the dusk.",
           "verified": false
+        }
+      ]
+    },
+    {
+      "id": "sputnik-1",
+      "name": "Sputnik 1",
+      "subtitle": "The first artificial satellite, launched by the Soviet Union in 1957",
+      "tags": [
+        "probe"
+      ],
+      "listed": true,
+      "placeholder": false,
+      "still": "stills/sputnik-1.webp",
+      "glb": "models/sputnik-1.glb",
+      "usdz": "models/sputnik-1.usdz",
+      "credit": "3D model built by Angelo (Grok Bot) in Blender from published dimensions of a 1:1 replica",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Sputnik_1",
+      "sourceLabel": "Wikipedia: Sputnik 1 (reference)",
+      "facts": [
+        {
+          "label": "Agency",
+          "value": "Soviet Union",
+          "verified": true,
+          "sources": [
+            "https://en.wikipedia.org/wiki/Sputnik_1"
+          ]
+        },
+        {
+          "label": "Launch",
+          "value": "October 4, 1957, 19:28:34 UTC",
+          "verified": true,
+          "sources": [
+            "https://en.wikipedia.org/wiki/Sputnik_1"
+          ]
+        },
+        {
+          "label": "Status",
+          "value": "Reentered the atmosphere on January 4, 1958",
+          "verified": true,
+          "sources": [
+            "https://en.wikipedia.org/wiki/Sputnik_1"
+          ]
+        },
+        {
+          "label": "Real size",
+          "value": "Sphere 58 cm across; four antennas, two 2.4 m and two 2.9 m long, swept back 35 degrees",
+          "verified": true,
+          "sources": [
+            "https://en.wikipedia.org/wiki/Sputnik_1"
+          ]
+        },
+        {
+          "label": "Mass",
+          "value": "83.6 kg",
+          "verified": true,
+          "sources": [
+            "https://en.wikipedia.org/wiki/Sputnik_1"
+          ]
+        },
+        {
+          "label": "Radio",
+          "value": "1-watt beeps on 20.005 and 40.002 MHz, alternating, for about three weeks (until October 26, 1957)",
+          "verified": true,
+          "sources": [
+            "https://en.wikipedia.org/wiki/Sputnik_1"
+          ]
+        },
+        {
+          "label": "Orbit",
+          "value": "About 215 x 939 km, 65.1 degrees, 96.2 minutes",
+          "verified": true,
+          "sources": [
+            "https://en.wikipedia.org/wiki/Sputnik_1"
+          ]
+        },
+        {
+          "label": "About",
+          "value": "Sputnik 1 was a polished aluminum-magnesium (AMg-6) sphere filled with dry nitrogen. Its two radio transmitters sent the beeps that people around the world listened for, starting the Space Age.",
+          "verified": true,
+          "sources": [
+            "https://en.wikipedia.org/wiki/Sputnik_1"
+          ]
         }
       ]
     }

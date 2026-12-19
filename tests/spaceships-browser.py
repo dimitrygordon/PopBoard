@@ -370,9 +370,19 @@ def run_viewer(context, base, tag, craft_id, measure=False, take_shot=False, tak
     craft_row = next(c for c in FLEET["craft"] if c["id"] == craft_id)
     expected_credit = craft_row.get("credit") or "3D model courtesy NASA"
     check(expected_credit in credit_text, f"{tag} {craft_id} credit matches fleet")
-    if "commercial" in (craft_row.get("tags") or []):
+    tags = craft_row.get("tags") or []
+    if "commercial" in tags:
         check("3D model courtesy NASA" not in credit_text, f"{tag} {craft_id} has no NASA credit")
         check("Angelo" in credit_text and "not an official SpaceX model" in credit_text, f"{tag} {craft_id} Angelo commercial credit")
+    elif craft_id == "centrifugal-ship":
+        check("3D model courtesy NASA" not in credit_text, f"{tag} {craft_id} has no NASA credit")
+        check("Designed by Mr. Dimitry" in credit_text, f"{tag} {craft_id} designer credit")
+    elif craft_id == "sputnik-1":
+        check("3D model courtesy NASA" not in credit_text, f"{tag} {craft_id} has no NASA credit")
+        check(
+            "3D model built by Angelo (Grok Bot) in Blender from published dimensions of a 1:1 replica" in credit_text,
+            f"{tag} {craft_id} Angelo replica credit",
+        )
     else:
         check("3D model courtesy NASA" in credit_text, f"{tag} {craft_id} NASA credit")
     facts_text = page.locator("#facts").inner_text()

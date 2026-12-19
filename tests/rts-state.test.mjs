@@ -67,3 +67,36 @@ test("SNR scales with sqrt(stackCount) and weather thresholds evaluate cleanly",
   assert.strictEqual(evaluateWeather({ cloudPct: 80, windMs: 5, humidityPct: 40, precipMm: 0, dewSpreadC: 5 }).domeClosed, true);
   assert.strictEqual(evaluateWeather(null).domeClosed, false);
 });
+
+test("visualTheme defaults to stylized, toggles cleanly, and persists via rts-visual-theme storage key", async () => {
+  const {
+    VISUAL_THEMES,
+    THEME_STORAGE_KEY,
+    normalizeVisualTheme,
+    readStoredTheme,
+    writeStoredTheme,
+  } = await import("../public/remote-telescope/rts-state.js");
+
+  assert.strictEqual(THEME_STORAGE_KEY, "rts-visual-theme");
+  assert.strictEqual(normalizeVisualTheme("hyperreal"), VISUAL_THEMES.HYPERREAL);
+  assert.strictEqual(normalizeVisualTheme("unknown"), VISUAL_THEMES.STYLIZED);
+  assert.strictEqual(normalizeVisualTheme(null), VISUAL_THEMES.STYLIZED);
+
+  const mem = new Map();
+  const mockStorage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v)),
+  };
+
+  assert.strictEqual(readStoredTheme(mockStorage), VISUAL_THEMES.STYLIZED);
+  writeStoredTheme("hyperreal", mockStorage);
+  assert.strictEqual(mem.get("rts-visual-theme"), "hyperreal");
+  assert.strictEqual(readStoredTheme(mockStorage), VISUAL_THEMES.HYPERREAL);
+
+  const store = createStore({ mode: "sim", siteId: "MK", targetId: "M42" });
+  assert.strictEqual(store.getState().visualTheme, VISUAL_THEMES.STYLIZED);
+  store.dispatch({ type: "SET_VISUAL_THEME", theme: "hyperreal" });
+  assert.strictEqual(store.getState().visualTheme, VISUAL_THEMES.HYPERREAL);
+  store.dispatch({ type: "SET_VISUAL_THEME", theme: "stylized" });
+  assert.strictEqual(store.getState().visualTheme, VISUAL_THEMES.STYLIZED);
+});

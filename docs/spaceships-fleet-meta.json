@@ -11640,6 +11640,85 @@
         "Night lights derived from that imagery and checked against NASA VIIRS Black Marble 2016, public domain, via NASA GIBS",
         "Stills also use NASA SVS Earth and star maps, public domain, which are not in the GLB or USDZ"
       ]
+    },
+    {
+      "id": "sputnik-1",
+      "model_source": "built (Blender, from published dimensions of a 1:1 replica)",
+      "model_license": "original work by Angelo; no third-party mesh",
+      "fact_sources": [
+        "https://en.wikipedia.org/wiki/Sputnik_1"
+      ],
+      "fact_rows": [
+        {
+          "label": "Agency",
+          "sources": [
+            "https://en.wikipedia.org/wiki/Sputnik_1"
+          ],
+          "verified": true
+        },
+        {
+          "label": "Launch",
+          "sources": [
+            "https://en.wikipedia.org/wiki/Sputnik_1"
+          ],
+          "verified": true
+        },
+        {
+          "label": "Status",
+          "sources": [
+            "https://en.wikipedia.org/wiki/Sputnik_1"
+          ],
+          "verified": true
+        },
+        {
+          "label": "Real size",
+          "sources": [
+            "https://en.wikipedia.org/wiki/Sputnik_1"
+          ],
+          "verified": true
+        },
+        {
+          "label": "Mass",
+          "sources": [
+            "https://en.wikipedia.org/wiki/Sputnik_1"
+          ],
+          "verified": true
+        },
+        {
+          "label": "Radio",
+          "sources": [
+            "https://en.wikipedia.org/wiki/Sputnik_1"
+          ],
+          "verified": true
+        },
+        {
+          "label": "Orbit",
+          "sources": [
+            "https://en.wikipedia.org/wiki/Sputnik_1"
+          ],
+          "verified": true
+        },
+        {
+          "label": "About",
+          "sources": [
+            "https://en.wikipedia.org/wiki/Sputnik_1"
+          ],
+          "verified": true
+        }
+      ],
+      "sourcing_notes": [
+        "Not a NASA 3D Resources model. Built in Blender at 1:1 metres from published dimensions of a replica. Fact rows are the Wikipedia Sputnik 1 figures named in sourceUrl."
+      ],
+      "needs_tesla_verification": true,
+      "model_size_m_gltf_xyz": [
+        2.796,
+        2.604,
+        2.797
+      ],
+      "triangles": 51818,
+      "scale_note": "Metres, Y-up, bbox centred on the origin. The sphere is 0.580 m across (published 58 cm). The bounding box is the four swept antennas, about 2.80 m across and 2.60 m tall. Drawn and shown at this true scale. Mesh is meshopt plus KHR_mesh_quantization.",
+      "glb_bytes": 241392,
+      "usdz_bytes": 2036687
     }
   ]
 }

@@ -129,15 +129,17 @@ const SPACEX_IDS = [
   "spacex-starship", "spacex-falcon-9", "spacex-crew-dragon"
 ];
 const CENTRIFUGAL_ID = "centrifugal-ship";
+const SPUTNIK_ID = "sputnik-1";
 // SpaceX batch rows stay verified:false until Tesla clears them. Flip this to true with his pass.
 const SPACEX_TESLA_CLEARED = true;
 const ANGELO_COMMERCIAL_CREDIT = "3D model built by Angelo (Grok Bot) in Blender from published dimensions; not an official SpaceX model";
+const ANGELO_SPUTNIK_CREDIT = "3D model built by Angelo (Grok Bot) in Blender from published dimensions of a 1:1 replica";
 const GITHUB_SOURCE_IDS = new Set(["skylab", "sdo", "stereo", "rosetta"]);
 
-test("fleet.json has 193 listed craft, real assets, and verified fact rows", () => {
+test("fleet.json has 194 listed craft, real assets, and verified fact rows", () => {
   assert.equal(fleet.schemaVersion, 1);
   assert.ok(Array.isArray(fleet.craft));
-  assert.equal(fleet.craft.length, 193, fleet.craft.length);
+  assert.equal(fleet.craft.length, 194, fleet.craft.length);
   const ids = fleet.craft.map((c) => c.id);
   for (const extra of ["iss", "saturn-v", "space-shuttle", ...WAVE2_IDS, ...WAVE3_B1_IDS, ...WAVE3_B2_4_IDS, ...WAVE3_B5_IDS, ...SPACEX_IDS]) {
     assert.ok(ids.includes(extra), `missing ${extra}`);
@@ -151,6 +153,7 @@ test("fleet.json has 193 listed craft, real assets, and verified fact rows", () 
   assert.equal(ids.filter((id) => WAVE3_B5_IDS.includes(id)).length, 32);
   assert.equal(ids.filter((id) => SPACEX_IDS.includes(id)).length, 3);
   assert.ok(ids.includes(CENTRIFUGAL_ID), "missing centrifugal-ship");
+  assert.ok(ids.includes(SPUTNIK_ID), "missing sputnik-1");
   const unique = new Set();
   let wave1Facts = 0;
   let wave2Facts = 0;
@@ -158,6 +161,7 @@ test("fleet.json has 193 listed craft, real assets, and verified fact rows", () 
   let wave3b24Facts = 0;
   let wave3b5Facts = 0;
   let spacexFacts = 0;
+  let sputnikFacts = 0;
   for (const craft of fleet.craft) {
     const wave2 = WAVE2_IDS.includes(craft.id);
     const wave3b1 = WAVE3_B1_IDS.includes(craft.id);
@@ -166,6 +170,7 @@ test("fleet.json has 193 listed craft, real assets, and verified fact rows", () 
     const spacex = SPACEX_IDS.includes(craft.id);
     const commercial = (craft.tags || []).includes("commercial");
     const centrifugal = craft.id === CENTRIFUGAL_ID;
+    const sputnik = craft.id === SPUTNIK_ID;
     assert.match(craft.id, /^[a-z0-9]+(?:-[a-z0-9]+)*$/);
     assert.equal(unique.has(craft.id), false, `duplicate id ${craft.id}`);
     unique.add(craft.id);
@@ -188,6 +193,13 @@ test("fleet.json has 193 listed craft, real assets, and verified fact rows", () 
       assert.equal(craft.orientation, undefined);
       assert.equal(craft.cameraTarget, undefined);
       assert.equal(craft.fieldOfView, undefined);
+    } else if (sputnik) {
+      assert.equal(craft.credit, ANGELO_SPUTNIK_CREDIT, craft.id);
+      assert.equal(craft.sourceUrl, "https://en.wikipedia.org/wiki/Sputnik_1");
+      assert.equal(craft.sourceLabel, "Wikipedia: Sputnik 1 (reference)");
+      assert.deepEqual(craft.tags, ["probe"]);
+      assert.equal(craft.name, "Sputnik 1");
+      assert.equal(craft.subtitle, "The first artificial satellite, launched by the Soviet Union in 1957");
     } else {
       assert.equal(craft.credit, "3D model courtesy NASA");
       if (GITHUB_SOURCE_IDS.has(craft.id)) {
@@ -205,6 +217,13 @@ test("fleet.json has 193 listed craft, real assets, and verified fact rows", () 
       if (centrifugal) {
         assert.equal(row.verified, false, `${craft.id} ${row.label}`);
         if (row.label === "Designer") assert.equal(row.value, "Mr. Dimitry");
+        continue;
+      }
+      if (sputnik) {
+        assert.equal(row.verified, true, `${craft.id} ${row.label}`);
+        assert.ok(Array.isArray(row.sources) && row.sources.length >= 1, `${craft.id} ${row.label} sources`);
+        assert.ok(row.sources.every((u) => u === "https://en.wikipedia.org/wiki/Sputnik_1"), `${craft.id} ${row.label}`);
+        sputnikFacts += 1;
         continue;
       }
       if (spacex) {
@@ -251,6 +270,18 @@ test("fleet.json has 193 listed craft, real assets, and verified fact rows", () 
   assert.equal(wave3b24Facts, 454);
   assert.equal(wave3b5Facts, 176);
   assert.equal(spacexFacts, 20);
+  assert.equal(sputnikFacts, 8);
+  const sputnik = fleet.craft.find((c) => c.id === SPUTNIK_ID);
+  assert.deepEqual(sputnik.facts.map((r) => r.label), ["Agency", "Launch", "Status", "Real size", "Mass", "Radio", "Orbit", "About"]);
+  assert.equal(sputnik.facts.find((r) => r.label === "Agency").value, "Soviet Union");
+  assert.equal(sputnik.facts.find((r) => r.label === "Mass").value, "83.6 kg");
+  const metaCraft = JSON.parse(read("docs/spaceships-fleet-meta.json"));
+  assert.deepEqual(metaCraft.craft.map((c) => c.id), ids);
+  const sputnikMeta = metaCraft.craft.find((c) => c.id === SPUTNIK_ID);
+  assert.equal(sputnikMeta.triangles, 51818);
+  assert.equal(sputnikMeta.glb_bytes, 241392);
+  assert.equal(sputnikMeta.usdz_bytes, 2036687);
+  assert.equal(sputnikMeta.needs_tesla_verification, true);
   const starship = fleet.craft.find((c) => c.id === "spacex-starship");
   assert.equal(starship.subtitle, "The tallest and most powerful rocket ever flown (shown: Block 2)");
   assert.ok(starship.tags.includes("rockets") && starship.tags.includes("commercial"));
@@ -346,7 +377,7 @@ test("Tesla fact-check wording and sources are applied for wave 1 and wave 2", (
   const found = {};
   let verified = 0;
   for (const craft of fleet.craft) {
-    if (WAVE3_B1_IDS.includes(craft.id) || WAVE3_B2_4_IDS.includes(craft.id) || WAVE3_B5_IDS.includes(craft.id) || SPACEX_IDS.includes(craft.id) || craft.id === CENTRIFUGAL_ID) continue;
+    if (WAVE3_B1_IDS.includes(craft.id) || WAVE3_B2_4_IDS.includes(craft.id) || WAVE3_B5_IDS.includes(craft.id) || SPACEX_IDS.includes(craft.id) || craft.id === CENTRIFUGAL_ID || craft.id === SPUTNIK_ID) continue;
     for (const row of craft.facts) {
       assert.equal(row.verified, true, `${craft.id} ${row.label}`);
       verified += 1;
