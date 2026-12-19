@@ -793,11 +793,12 @@ html, body {
 @media (min-width: 960px) {
   .cw-globe-legend {
     gap: 5px;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
   }
   .cw-globe-legend .cw-badge {
     padding: 3px 6px;
     font-size: 0.68rem;
+    white-space: nowrap;
   }
 }
 
@@ -847,4 +848,12 @@ html, body {
     min-height: 44px;
     padding: 8px 12px;
   }
+}
+
+/* Round 4 Polish: legend chips never wrap their own text */
+.cw-globe-legend {
+  flex-wrap: wrap;
+}
+.cw-globe-legend .cw-badge {
+  white-space: nowrap;
 }

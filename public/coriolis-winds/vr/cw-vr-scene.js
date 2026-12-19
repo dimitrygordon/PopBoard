@@ -432,17 +432,27 @@ export function createCoriolisVRScene(THREE, sceneOrOpts = {}) {
   // 3D Meridional Cutaway Loop Arcs:
   // - Warm Rising & Poleward Aloft (DASHED gold/amber directional arrows)
   // - Cool Sinking & Equatorward Return (SOLID ice-cyan cylindrical/arrow segments)
-  const warmGeo = buildShaftedArrowGeometry(THREE, 0.024, 0.0036, 0.016, 0.0095);
+  // Continuous ribbon segments (unit-length cylinders along +Y) + separate arrowheads
+  const warmGeo = new THREE.CylinderGeometry(0.0042, 0.0042, 1, 6, 1);
   const warmMat = new THREE.MeshBasicMaterial({ color: 0xe6b84c, toneMapped: false });
   const warmCells = new THREE.InstancedMesh(warmGeo, warmMat, MAX_CELL_SEGMENTS);
   warmCells.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   globeGroup.add(warmCells);
 
-  const coolGeo = buildShaftedArrowGeometry(THREE, 0.026, 0.0040, 0.017, 0.0095);
+  const coolGeo = new THREE.CylinderGeometry(0.0046, 0.0046, 1, 6, 1);
   const coolMat = new THREE.MeshBasicMaterial({ color: 0x56b4e9, toneMapped: false });
   const coolCells = new THREE.InstancedMesh(coolGeo, coolMat, MAX_CELL_SEGMENTS);
   coolCells.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   globeGroup.add(coolCells);
+
+  const warmHeadGeo = new THREE.ConeGeometry(0.0125, 0.028, 7);
+  const warmHeads = new THREE.InstancedMesh(warmHeadGeo, warmMat, 64);
+  warmHeads.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  globeGroup.add(warmHeads);
+  const coolHeadGeo = new THREE.ConeGeometry(0.0125, 0.028, 7);
+  const coolHeads = new THREE.InstancedMesh(coolHeadGeo, coolMat, 64);
+  coolHeads.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  globeGroup.add(coolHeads);
 
   // Jet stream glowing orchid torus rings (pooled up to 6 so Jupiter shows more jets)
   const jetRings = [];
@@ -628,85 +638,104 @@ export function createCoriolisVRScene(THREE, sceneOrOpts = {}) {
     windArrows.instanceMatrix.needsUpdate = true;
     if (windArrows.instanceColor) windArrows.instanceColor.needsUpdate = true;
 
-    // 2. 3D Meridional Closed Cutaway Cell Loops angled ~42 deg toward camera
-    // Warm rising + poleward aloft = DASHED gold directional arrows;
-    // Cool sinking + equatorward return = SOLID ice-cyan directional arrows.
+    // 2. Front-right limb meridional cutaway cell loops (lon = -18 deg, nearly face-on to the camera).
+    // Each Hadley / Ferrel / Polar cell is one closed circuit standing off the surface:
+    // warm rising + poleward aloft = DASHED gold ribbon; cool sinking + equatorward return = SOLID ice-cyan ribbon;
+    // directional cone arrowheads on every limb. Radially separated from the surface wind arrows.
     let wIdx = 0;
     let cIdx = 0;
-    const cellLons = [-42, -138];
-    const altBase = 0.036;
-    const altPeak = 0.118;
+    let whIdx = 0;
+    let chIdx = 0;
+    const cellLon = -18;
+    const altBase = 0.062;
+    const altPeak = 0.098;
 
-    for (const cLon of cellLons) {
-      for (const hemiSign of [1, -1]) {
-        const b = regime.edgesDeg;
-        const maxCells = Math.min(b.length - 1, 7);
-        for (let k = 0; k < maxCells; k++) {
-          const latA = b[k] * hemiSign;
-          const latB = b[k + 1] * hemiSign;
-          const isDirect = k % 2 === 0;
-          const warmLat = isDirect ? latA : latB;
-          const coolLat = isDirect ? latB : latA;
-          const inset = Math.min(2.5, Math.abs(coolLat - warmLat) * 0.1);
-          const wLat = warmLat + Math.sign(coolLat - warmLat) * inset;
-          const cLat = coolLat - Math.sign(coolLat - warmLat) * inset;
+    const placeRibbon = (mesh, lat0, alt0, lat1, alt1) => {
+      latLonToVec3(lat0, cellLon, GLOBE_RADIUS + alt0, THREE, tmpPos);
+      latLonToVec3(lat1, cellLon, GLOBE_RADIUS + alt1, THREE, tmpPos2);
+      const len = tmpPos.distanceTo(tmpPos2);
+      if (len < 1e-5) return;
+      tmpDir.subVectors(tmpPos2, tmpPos).normalize();
+      tmpQuat.setFromUnitVectors(upVec, tmpDir);
+      dummy.position.copy(tmpPos).addScaledVector(tmpDir, len * 0.5);
+      dummy.quaternion.copy(tmpQuat);
+      dummy.scale.set(1, len, 1);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(mesh === warmCells ? wIdx++ : cIdx++, dummy.matrix);
+    };
+    const placeHead = (mesh, lat, alt, dLat, dAlt) => {
+      latLonToVec3(lat, cellLon, GLOBE_RADIUS + alt, THREE, tmpPos);
+      latLonToVec3(lat + dLat, cellLon, GLOBE_RADIUS + alt + dAlt, THREE, tmpPos2);
+      tmpDir.subVectors(tmpPos2, tmpPos).normalize();
+      tmpQuat.setFromUnitVectors(upVec, tmpDir);
+      dummy.position.copy(tmpPos);
+      dummy.quaternion.copy(tmpQuat);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(mesh === warmHeads ? whIdx++ : chIdx++, dummy.matrix);
+    };
 
-          // Warm limb (rising + poleward aloft): 4 dashed gold arrows forming top-half loop
-          for (let s = 0; s < 4 && wIdx < MAX_CELL_SEGMENTS; s++) {
-            const p0 = (s + 0.12 + ((animPhase * 0.2) % 1) * 0.28) / 4;
-            const p1 = Math.min(0.99, p0 + 0.16);
-            const sampleWarm = (p, out) => {
-              let lat;
-              let alt;
-              if (p < 0.35) {
-                lat = wLat;
-                alt = altBase + (p / 0.35) * (altPeak - altBase);
-              } else {
-                const f = (p - 0.35) / 0.65;
-                lat = wLat + (cLat - wLat) * f;
-                alt = altPeak + Math.sin(f * Math.PI) * 0.014;
-              }
-              return latLonToVec3(lat, cLon, GLOBE_RADIUS + alt, THREE, out);
-            };
-            sampleWarm(p0, tmpPos);
-            sampleWarm(p1, tmpPos2);
-            tmpDir.subVectors(tmpPos2, tmpPos).normalize();
-            tmpQuat.setFromUnitVectors(upVec, tmpDir);
-            dummy.position.copy(tmpPos);
-            dummy.quaternion.copy(tmpQuat);
-            dummy.scale.setScalar(0.95);
-            dummy.updateMatrix();
-            warmCells.setMatrixAt(wIdx++, dummy.matrix);
+    for (const hemiSign of [1, -1]) {
+      const b = regime.edgesDeg;
+      const maxCells = Math.min(b.length - 1, 7);
+      for (let k = 0; k < maxCells; k++) {
+        const latA = b[k] * hemiSign;
+        const latB = b[k + 1] * hemiSign;
+        const isDirect = k % 2 === 0;
+        const warmLat = isDirect ? latA : latB;
+        const coolLat = isDirect ? latB : latA;
+        const span = coolLat - warmLat;
+        const inset = Math.min(2.2, Math.abs(span) * 0.09);
+        const wLat = warmLat + Math.sign(span) * inset;
+        const cLat = coolLat - Math.sign(span) * inset;
+        const poleward = Math.sign(cLat - wLat) || 1;
+
+        // Warm half: rising limb (wLat, altBase -> altPeak) then poleward aloft (wLat -> cLat at altPeak)
+        const riseLen = altPeak - altBase;
+        const aloftLen = Math.abs(cLat - wLat) * DEG_TO_RAD * GLOBE_RADIUS;
+        const warmTotal = riseLen + aloftLen;
+        const warmAt = (d) => {
+          if (d <= riseLen) return [wLat, altBase + d];
+          const f = (d - riseLen) / Math.max(1e-6, aloftLen);
+          return [wLat + (cLat - wLat) * f, altPeak];
+        };
+        const dashCount = Math.max(4, Math.min(8, Math.round(warmTotal / 0.04)));
+        const dashPhase = ((animPhase * 0.18) % 1) / dashCount;
+        for (let s = 0; s < dashCount && wIdx < MAX_CELL_SEGMENTS; s++) {
+          const d0 = ((s + dashPhase) / dashCount) * warmTotal;
+          const d1 = Math.min(warmTotal, d0 + (0.58 / dashCount) * warmTotal);
+          if (d1 - d0 < 1e-4) continue;
+          const a0 = warmAt(d0);
+          const a1 = warmAt(d1);
+          // split dashes that cross the rising/aloft corner so the corner stays crisp
+          if (d0 < riseLen && d1 > riseLen) {
+            placeRibbon(warmCells, a0[0], a0[1], wLat, altPeak);
+            if (wIdx < MAX_CELL_SEGMENTS) placeRibbon(warmCells, wLat, altPeak, a1[0], a1[1]);
+          } else {
+            placeRibbon(warmCells, a0[0], a0[1], a1[0], a1[1]);
           }
+        }
+        if (whIdx < 62) {
+          placeHead(warmHeads, wLat, altBase + riseLen * 0.62, 0, 1);
+          placeHead(warmHeads, wLat + (cLat - wLat) * 0.55, altPeak, poleward, 0);
+        }
 
-          // Cool limb (sinking + equatorward surface return): 4 solid cyan directional arrows closing loop
-          for (let s = 0; s < 4 && cIdx < MAX_CELL_SEGMENTS; s++) {
-            const p0 = s / 4;
-            const p1 = (s + 0.92) / 4;
-            const sampleCool = (p, out) => {
-              let lat;
-              let alt;
-              if (p < 0.42) {
-                lat = cLat;
-                alt = altPeak - (p / 0.42) * (altPeak - altBase);
-              } else {
-                const f = (p - 0.42) / 0.58;
-                lat = cLat + (wLat - cLat) * f;
-                alt = altBase;
-              }
-              return latLonToVec3(lat, cLon, GLOBE_RADIUS + alt, THREE, out);
-            };
-            sampleCool(p0, tmpPos);
-            sampleCool(p1, tmpPos2);
-            const segLen = tmpPos.distanceTo(tmpPos2);
-            tmpDir.subVectors(tmpPos2, tmpPos).normalize();
-            tmpQuat.setFromUnitVectors(upVec, tmpDir);
-            dummy.position.copy(tmpPos).addScaledVector(tmpDir, segLen * 0.45);
-            dummy.quaternion.copy(tmpQuat);
-            dummy.scale.set(1.0, Math.max(0.75, segLen / 0.044), 1.0);
-            dummy.updateMatrix();
-            coolCells.setMatrixAt(cIdx++, dummy.matrix);
-          }
+        // Cool half: sinking limb (cLat, altPeak -> altBase) then equatorward return (cLat -> wLat at altBase)
+        const sinkSegs = 3;
+        for (let s = 0; s < sinkSegs && cIdx < MAX_CELL_SEGMENTS; s++) {
+          const f0 = s / sinkSegs;
+          const f1 = (s + 1) / sinkSegs;
+          placeRibbon(coolCells, cLat, altPeak - f0 * riseLen, cLat, altPeak - f1 * riseLen);
+        }
+        const retSegs = Math.max(3, Math.min(6, Math.round(aloftLen / 0.05)));
+        for (let s = 0; s < retSegs && cIdx < MAX_CELL_SEGMENTS; s++) {
+          const f0 = s / retSegs;
+          const f1 = (s + 1) / retSegs;
+          placeRibbon(coolCells, cLat + (wLat - cLat) * f0, altBase, cLat + (wLat - cLat) * f1, altBase);
+        }
+        if (chIdx < 62) {
+          placeHead(coolHeads, cLat, altPeak - riseLen * 0.55, 0, -1);
+          placeHead(coolHeads, cLat + (wLat - cLat) * 0.55, altBase, -poleward, 0);
         }
       }
     }
@@ -714,6 +743,10 @@ export function createCoriolisVRScene(THREE, sceneOrOpts = {}) {
     warmCells.instanceMatrix.needsUpdate = true;
     coolCells.count = cIdx;
     coolCells.instanceMatrix.needsUpdate = true;
+    warmHeads.count = whIdx;
+    warmHeads.instanceMatrix.needsUpdate = true;
+    coolHeads.count = chIdx;
+    coolHeads.instanceMatrix.needsUpdate = true;
 
     // 3. Jet stream rings at interior cell boundaries
     const jetLats = [];
@@ -857,6 +890,8 @@ export function createCoriolisVRScene(THREE, sceneOrOpts = {}) {
     windArrows.visible = !!winds;
     warmCells.visible = !!cells;
     coolCells.visible = !!cells;
+    warmHeads.visible = !!cells;
+    coolHeads.visible = !!cells;
     jetsWanted = !!jets;
     pressureWanted = !!pressureBelts;
     pressureGroup.visible = pressureWanted;

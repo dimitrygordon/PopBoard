@@ -205,7 +205,7 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
       0.05,
       30
     );
-    camera.position.set(0.18, 1.56, 0.56);
+    camera.position.set(0.05, 1.62, 1.05);
 
     // 180 ms fade-to-black blink quad attached to camera (Spec 5.2)
     blinkQuad = new THREE.Mesh(
@@ -243,7 +243,7 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
 
     hud = createCoriolisVRHud(THREE);
     // Exact spec scale = 1.0 (zero shrink) and clean world-space placement clear of globe & turntable
-    hud.consoleMesh.position.set(0.0, 0.95, -0.68);
+    hud.consoleMesh.position.set(-0.78, 0.90, -0.55);
     hud.consoleMesh.rotation.set(-35 * (Math.PI / 180), 0, 0);
     hud.consoleMesh.scale.setScalar(1.0);
     scene.add(hud.consoleMesh);
@@ -380,8 +380,8 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
     if (camera) {
       if (number === 1) {
         // VP1: Tabletop overview - Globe left, Turntable right-front, Console centered below, Telemetry far-right clear of globe
-        camera.position.set(0.18, 1.56, 0.56);
-        camera.lookAt(0.18, 1.24, -1.25);
+        camera.position.set(0.05, 1.62, 1.05);
+        camera.lookAt(0.05, 1.10, -1.25);
         if (hud) {
           hud.telemetryMesh.position.set(0.86, 1.72, -1.75);
           hud.telemetryMesh.visible = true;
