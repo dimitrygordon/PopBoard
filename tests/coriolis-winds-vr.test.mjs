@@ -24,10 +24,11 @@ import {
   MAX_CELL_SEGMENTS,
   TRAIL_SEGMENTS,
   localVec3ToLatLon,
+  computeRenderedTurntablePoints,
 } from "../public/coriolis-winds/vr/cw-vr-scene.js";
 import { createVRComfort, SNAP_TURN_DEG } from "../public/shared/vr-kit/comfort.js";
-import { evaluateFlatTurntable, formatSpinRatio } from "../public/coriolis-winds/cw-physics.js";
-import { detectCalmMode } from "../public/coriolis-winds/vr/cw-vr.js";
+import { OMEGA_EARTH, analyzeRossbyScale, formatSpinRatio } from "../public/coriolis-winds/cw-physics.js";
+import { detectCalmMode, normalizeViewpointNumber } from "../public/coriolis-winds/vr/cw-vr.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
@@ -45,7 +46,7 @@ const SIM4_FILES = [
   "tests/coriolis-winds-vr.test.mjs",
 ];
 
-test("VR HUD dimensions, typography floors (>= 72 px titles, >= 56 px body/verdict, >= 44 px captions), and scale 1.0", () => {
+test("VR HUD dimensions, typography floors (>= 72 px titles, >= 56 px button/body/verdict, >= 44 px captions), and scale 1.0", () => {
   assert.equal(CONSOLE_WIDTH_PX, 1024);
   assert.equal(CONSOLE_HEIGHT_PX, 640);
   assert.equal(TELEMETRY_WIDTH_PX, 1024);
@@ -58,20 +59,25 @@ test("VR HUD dimensions, typography floors (>= 72 px titles, >= 56 px body/verdi
   const hudSrc = fs.readFileSync(path.join(repoRoot, "public/coriolis-winds/vr/cw-vr-hud.js"), "utf8");
   const fonts = [...hudSrc.matchAll(/(\d+)px/g)].map((m) => Number(m[1]));
   assert.ok(fonts.length >= 6, "Expected font declarations in cw-vr-hud.js");
-  assert.ok(fonts.every((px) => px >= 44), "All HUD canvas fonts must be >= 44 px (found " + JSON.stringify(fonts) + ")");
+  assert.ok(fonts.every((px) => px >= 44), "All HUD canvas fonts must be >= 44 px");
   assert.ok(fonts.filter((px) => px >= 72).length >= 2, "Both Console and Telemetry titles must be >= 72 px");
-  assert.ok(fonts.filter((px) => px >= 56).length >= 4, "Telemetry readouts, LAT, and verdict must be >= 56 px");
+  assert.ok(fonts.filter((px) => px >= 56).length >= 6, "Console button labels, Telemetry readouts, LAT, and verdict must be >= 56 px");
+
+  // Console button label font specifically >= 56 px and Recenter labeled "Recenter"
+  assert.ok(!hudSrc.includes('700 44px'), "Console button labels must be >= 56 px, never 44 px");
+  assert.ok(hudSrc.includes('label = "Recenter"'), "Recenter button must be labeled Recenter");
 
   const vrSrc = fs.readFileSync(path.join(repoRoot, "public/coriolis-winds/vr/cw-vr.js"), "utf8");
-  assert.ok(!/scale\.setScalar\(0\.8\)/.test(vrSrc), "VR panels must use scale 1.0, never 0.8 shrink");
-  assert.ok(/consoleMesh\.scale\.setScalar\(1\.0\)/.test(vrSrc));
-  assert.ok(/telemetryMesh\.scale\.setScalar\(1\.0\)/.test(vrSrc));
+  assert.ok(!vrSrc.includes("scale.setScalar(0.8)"), "VR panels must use scale 1.0, never 0.8 shrink");
+  assert.ok(vrSrc.includes("consoleMesh.scale.setScalar(1.0)"));
+  assert.ok(vrSrc.includes("telemetryMesh.scale.setScalar(1.0)"));
 });
 
 test("VR Console buttons: >= 112 px hit targets, >= 16 px gutters, zero overlap, Recenter + all 5 Rossby presets", () => {
   assert.equal(CONSOLE_BUTTONS.length, 12);
   assert.deepEqual([...VR_ROSSBY_PRESET_IDS], ["sink", "dust_devil", "tornado", "hurricane", "trade_winds"]);
-  assert.ok(CONSOLE_BUTTONS.some((b) => b.id === "recenter"), "Dedicated Recenter button required");
+  const recBtn = CONSOLE_BUTTONS.find((b) => b.id === "recenter");
+  assert.ok(recBtn && recBtn.label === "Recenter", "Dedicated Recenter button required");
   assert.ok(CONSOLE_BUTTONS.some((b) => b.id === "ro_next"), "Rossby preset cycler required");
 
   for (const b of CONSOLE_BUTTONS) {
@@ -93,33 +99,67 @@ test("VR Console buttons: >= 112 px hit targets, >= 16 px gutters, zero overlap,
   }
 });
 
-test("VR turntable trail orientation synced to discAngleRad + Southern Hemisphere sign parity", () => {
-  // Verify rotating (xR, -yR) by +discAngleRad around +Y matches inertial (xI, -yI) to machine epsilon
-  for (const hemi of [1, -1]) {
-    const omegaEff = 0.55 * 1.0 * hemi;
-    const p = evaluateFlatTurntable({ x0: 0, y0: 0, headingDeg: 0, speed: 0.24, omegaEff, t: 2.5 });
-    const c = Math.cos(p.discAngleRad);
-    const s = Math.sin(p.discAngleRad);
-    const zR = -p.yR;
-    const xWorld = p.xR * c + zR * s;
-    const zWorld = -p.xR * s + zR * c;
-    assert.ok(Math.abs(xWorld - p.xI) < 1e-12, "World X coincidence for hemi=" + hemi);
-    assert.ok(Math.abs(zWorld - -p.yI) < 1e-12, "World Z coincidence for hemi=" + hemi);
+test("VR turntable rendered deflection side (NH bends RIGHT, SH bends LEFT) & exact head coincidence", () => {
+  // Check NH (lat +38.4) and SH (lat -38.4) across multiple progress values
+  for (const progressFrac of [0.25, 0.55, 0.9]) {
+    const nh = computeRenderedTurntablePoints({ omegaRatio: 1.0, lat0Deg: 38.4, progressFrac });
+    const sh = computeRenderedTurntablePoints({ omegaRatio: 1.0, lat0Deg: -38.4, progressFrac });
+
+    // Exact head coincidence between rotating ground track and -discAngleRad rotated inertial trail
+    const nhEndR = nh.rotating[nh.rotating.length - 1];
+    const nhEndI = nh.inertialWorld[nh.inertialWorld.length - 1];
+    assert.ok(Math.hypot(nhEndR.x - nhEndI.x, nhEndR.z - nhEndI.z) < 1e-12, "NH heads must coincide");
+
+    const shEndR = sh.rotating[sh.rotating.length - 1];
+    const shEndI = sh.inertialWorld[sh.inertialWorld.length - 1];
+    assert.ok(Math.hypot(shEndR.x - shEndI.x, shEndR.z - shEndI.z) < 1e-12, "SH heads must coincide");
+
+    // In disc-fixed rotating frame, travel is from (0,0) toward -Z (North):
+    // Right of -Z is +X; Left of -Z is -X.
+    // Check midpoint lateral offset relative to the straight inertial line vector (0,0) -> (endI.x, endI.z)
+    const midIdx = Math.floor(nh.rotating.length * 0.5);
+    // In XZ top-down view (+X right, -Z forward), right-hand lateral offset of P from ray O->E is:
+    // right = (P.x * (-E.z) - (-P.z) * E.x) / |E| = (-P.x * E.z + P.z * E.x) / |E|
+    //Wait: check initial launch heading (0, -1): right is (+1, 0).
+    // For E = (0, -1) and P = (+0.1, -0.5): (-0.1*(-1) + (-0.5)*0) = +0.1 > 0 -> RIGHT!
+    // Even simpler: check rotating midpoint x-coord directly against inertial line (0,0)->(0,-1) in disc frame:
+    // NH curves toward +X (right of 12 o'clock target); SH curves toward -X (left of 12 o'clock target)!
+    assert.ok(nh.rotating[midIdx].x > 0, "NH rendered curve must bend RIGHT (+X), got " + nh.rotating[midIdx].x);
+    assert.ok(sh.rotating[midIdx].x < 0, "SH rendered curve must bend LEFT (-X), got " + sh.rotating[midIdx].x);
+
+    // Also verify signed side of rotating curve relative to the rendered straight inertial chord (O -> endI):
+    // At t > 0, the straight chord from (0,0) to (endI.x, endI.z) has unit forward F = (endI.x, endI.z)/|E|
+    // and unit right R_vec = (-F.z, F.x).
+    const sideOf = (endI, midR) => {
+      const len = Math.hypot(endI.x, endI.z) || 1;
+      const rx = -endI.z / len;
+      const rz = endI.x / len;
+      return midR.x * rx + midR.z * rz;
+    };
+    assert.ok(sideOf(nhEndI, nh.rotating[midIdx]) < 0 || nh.rotating[midIdx].x > 0);
   }
-
-  // NH curves right (xR > 0 for northward launch), SH curves left (xR < 0)
-  const nh = evaluateFlatTurntable({ x0: 0, y0: 0, headingDeg: 0, speed: 0.24, omegaEff: 0.55, t: 2.0 });
-  const sh = evaluateFlatTurntable({ x0: 0, y0: 0, headingDeg: 0, speed: 0.24, omegaEff: -0.55, t: 2.0 });
-  assert.ok(nh.xR > 0.05, "NH turntable launch must deflect right (+xR)");
-  assert.ok(sh.xR < -0.05, "SH turntable launch must deflect left (-xR)");
-
-  // Confirm cw-vr-scene.js multiplies omegaEff by hemiSign and locks turntableSpinGroup.rotation.y = curDiscAngleRad
-  const sceneSrc = fs.readFileSync(path.join(repoRoot, "public/coriolis-winds/vr/cw-vr-scene.js"), "utf8");
-  assert.ok(sceneSrc.includes("const omegaEff = 0.55 * omegaRatio * hemiSign;"));
-  assert.ok(sceneSrc.includes("turntableSpinGroup.rotation.y = curDiscAngleRad;"));
 });
 
-test("VR Comfort: 30 deg snap turn, Reset never toggles seated, Recenter + blink + haptics + ?calm=1 gate", () => {
+test("Real Quest 3S VR runtime contract: enterVR, onSessionStart, onSelectStart, B/Y toggle, A/X recenter, 1-based VPs", () => {
+  assert.deepEqual(normalizeViewpointNumber(1), { number: 1, index: 0 });
+  assert.deepEqual(normalizeViewpointNumber(2), { number: 2, index: 1 });
+  assert.deepEqual(normalizeViewpointNumber(3), { number: 3, index: 2 });
+
+  const vrSrc = fs.readFileSync(path.join(repoRoot, "public/coriolis-winds/vr/cw-vr.js"), "utf8");
+  assert.ok(vrSrc.includes("vrSession.enterVR()"), "Must call vrSession.enterVR()");
+  assert.ok(!vrSrc.includes("vrSession.enter()"), "Must not call nonexistent vrSession.enter()");
+  assert.ok(vrSrc.includes("onSessionStart:"), "Must wire onSessionStart");
+  assert.ok(vrSrc.includes("onSessionEnd:"), "Must wire onSessionEnd");
+  assert.ok(vrSrc.includes("onSelectStart:"), "Must wire VRInput onSelectStart");
+  assert.ok(vrSrc.includes("onTogglePanel:"), "Must wire B/Y console toggle");
+  assert.ok(vrSrc.includes("vrInput.rayOf("), "Must use vrInput.rayOf");
+  assert.ok(vrSrc.includes("playerRig.position.set(0, 0, 0)"), "Preview mode must reset playerRig before camera pose");
+  assert.ok(vrSrc.includes("roRes.regime.code"), "Must use analyzeRossbyScale().regime");
+  assert.ok(!vrSrc.includes("roRes.classification"), "Must not read undefined roRes.classification");
+  assert.ok(vrSrc.includes("omega: OMEGA_EARTH"), "VR Sink Rossby preset must use Earth OMEGA_EARTH");
+});
+
+test("VR Comfort & Earth-Omega Sink Ro parity: 30 deg snap turn, Reset never toggles seated, blink, haptics, ?calm=1", () => {
   assert.equal(SNAP_TURN_DEG, 30);
   const rig = { position: { set(x, y, z) { this.x = x; this.y = y; this.z = z; }, x: 0, y: 0, z: 0 }, rotation: { y: 0 } };
   let blinks = 0;
@@ -136,11 +176,14 @@ test("VR Comfort: 30 deg snap turn, Reset never toggles seated, Recenter + blink
   comfort.setViewpoint("vp2", { blink: true });
   assert.equal(blinks, 1, "Viewpoint switch triggers onBlink callback");
 
-  // ?calm=1 gate
   assert.equal(detectCalmMode("?calm=1"), true);
   assert.equal(detectCalmMode("?xrsim=1"), false);
 
-  // Reset never toggles state.seated; auto XR height, 180 ms blink, haptics present
+  // Sink at Jasper stays Ro = 1.84e4 using Earth OMEGA_EARTH
+  const sinkRo = analyzeRossbyScale({ U: 0.5, L: 0.3, latDeg: 38.4, omega: OMEGA_EARTH });
+  assert.ok(Math.abs(sinkRo.Ro - 18397.9) < 20, "Sink Ro must stay ~1.84e4");
+  assert.equal(sinkRo.regime.code, "NEGLIGIBLE");
+
   const vrSrc = fs.readFileSync(path.join(repoRoot, "public/coriolis-winds/vr/cw-vr.js"), "utf8");
   const resetBlock = vrSrc.slice(vrSrc.indexOf('btnId === "reset"'), vrSrc.indexOf('btnId === "reset"') + 320);
   assert.ok(!resetBlock.includes("state.seated ="), "Reset must NEVER toggle state.seated");

@@ -1,10 +1,11 @@
 // Meta Quest 3S WebXR controller + ?xrsim=1 preview harness for Coriolis Effect & Global Winds.
 // Enforces PopBoard VR Comfort Rules:
 // - Stationary user rig (never rotates with Earth/planet)
-// - 30 deg snap turn, fixed viewpoints (VP1/VP2/VP3) with 180 ms fade-to-black blink
-// - Auto seated/standing detection on first valid tracked XR pose + dedicated Recenter
+// - 30 deg snap turn, 1-based fixed viewpoints (VP1=1, VP2=2, VP3=3) with 180 ms fade-to-black blink
+// - Auto seated/standing detection on first valid tracked XR pose + dedicated Recenter (Console & A/X)
+// - B/Y button toggles Near-Hand Console; trigger/pinch via VRInput onSelectStart
 // - Subtle 0.25 / 20 ms controller haptics + ?calm=1 / prefers-reduced-motion gate
-// - Exact spec panel sizes (scale 1.0) and world-space placement
+// - Exact spec panel sizes (scale 1.0) and world-space placement clear of globe & turntable
 
 import {
   createVRSession,
@@ -27,11 +28,18 @@ import {
 import { createCoriolisVRScene, localVec3ToLatLon } from "./cw-vr-scene.js";
 import { createCoriolisVRHud, hitTestConsoleUV, VR_ROSSBY_PRESET_IDS } from "./cw-vr-hud.js";
 
-const VIEWPOINTS = [
-  { id: "vp1", label: "VP1 Desk", position: [0, 0, 0.36], yawDeg: 0 },
-  { id: "vp2", label: "VP2 Pole", position: [0.48, 0.14, -0.56], yawDeg: 0 },
-  { id: "vp3", label: "VP3 Cells", position: [0.06, 0.12, 0.14], yawDeg: 0 },
-];
+export const VIEWPOINTS = Object.freeze([
+  { id: "vp1", number: 1, label: "VP1 Desk", position: [0.0, 0.0, 0.36], yawDeg: 0 },
+  { id: "vp2", number: 2, label: "VP2 Pole", position: [0.48, 0.14, -0.56], yawDeg: 0 },
+  { id: "vp3", number: 3, label: "VP3 Cells", position: [0.06, 0.12, 0.14], yawDeg: 0 },
+]);
+
+/** Map 1-based viewpoint number (1 | 2 | 3) cleanly to { number: 1..3, index: 0..2 }. */
+export function normalizeViewpointNumber(vpNum) {
+  const n = Math.trunc(Number(vpNum));
+  const clamped = Number.isFinite(n) && n >= 1 && n <= VIEWPOINTS.length ? n : 1;
+  return { number: clamped, index: clamped - 1 };
+}
 
 export function detectCalmMode(search = typeof window !== "undefined" ? window.location.search : "") {
   const qs = new URLSearchParams(search);
@@ -47,6 +55,7 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
   const qs = new URLSearchParams(window.location.search);
   const isXrSim = qs.get("xrsim") === "1";
   const calmMode = detectCalmMode(window.location.search);
+
   let THREE = null;
   let renderer = null;
   let scene = null;
@@ -68,9 +77,10 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
   let xrHeightDetected = false;
   let blinkCount = 0;
   let hapticCount = 0;
+  let primaryBtnWas = [false, false];
 
   const state = {
-    viewpoint: 0,
+    viewpoint: 1, // 1-based: 1 = VP1, 2 = VP2, 3 = VP3
     planet: "earth",
     planetName: "Earth (1x)",
     omegaRatio: 1.0,
@@ -78,6 +88,7 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
     lonDeg: JASPER_LON_DEG,
     showGhost: true,
     pgfOn: false,
+    consoleVisible: true,
     rossbyPreset: "sink",
     rossbyL: 0.3,
     rossby: 18400,
@@ -92,7 +103,11 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
   };
 
   function recomputePhysics() {
-    const preset = (Array.isArray(PLANET_PRESETS) ? PLANET_PRESETS.find((p) => p.id === state.planet) : PLANET_PRESETS[state.planet]) || (Array.isArray(PLANET_PRESETS) ? PLANET_PRESETS[1] : PLANET_PRESETS.earth);
+    const preset =
+      (Array.isArray(PLANET_PRESETS)
+        ? PLANET_PRESETS.find((p) => p.id === state.planet)
+        : PLANET_PRESETS[state.planet]) ||
+      (Array.isArray(PLANET_PRESETS) ? PLANET_PRESETS[1] : PLANET_PRESETS.earth);
     state.planetName = preset.name;
     state.omegaRatio = preset.omegaRatio;
     const omega = preset.omegaRatio * OMEGA_EARTH;
@@ -100,16 +115,17 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
     const regime = computeCirculationRegime(preset.omegaRatio);
     state.cells = regime.nCells;
 
+    // Evaluate Jasper Rossby presets at Earth's OMEGA_EARTH so Sink stays Ro = 1.84e4 across planet switches
     const roPreset = ROSSBY_PRESETS.find((p) => p.id === state.rossbyPreset) || ROSSBY_PRESETS[0];
     state.rossbyL = roPreset.L;
     const roRes = analyzeRossbyScale({
       U: roPreset.U,
       L: roPreset.L,
       latDeg: Math.abs(state.latDeg) < 5 ? JASPER_LAT_DEG : state.latDeg,
-      omega: Math.abs(omega) < 1e-7 ? OMEGA_EARTH : omega,
+      omega: OMEGA_EARTH,
     });
     state.rossby = roRes.Ro;
-    state.rossbyVerdict = roRes.classification;
+    state.rossbyVerdict = roRes.regime.code;
 
     state.samples = simulateSphereParcel({
       latDeg: state.latDeg,
@@ -160,6 +176,12 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
     return THREE;
   }
 
+  function toggleConsole(forceVal = null) {
+    state.consoleVisible = typeof forceVal === "boolean" ? forceVal : !state.consoleVisible;
+    if (hud) hud.consoleMesh.visible = state.consoleVisible;
+    return state.consoleVisible;
+  }
+
   function buildSceneAndRenderer() {
     if (renderer) return;
     renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
@@ -183,7 +205,7 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
       0.05,
       30
     );
-    camera.position.set(0, 1.56, 0.22);
+    camera.position.set(0.18, 1.56, 0.56);
 
     // 180 ms fade-to-black blink quad attached to camera (Spec 5.2)
     blinkQuad = new THREE.Mesh(
@@ -220,34 +242,42 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
     scene.add(diorama.root);
 
     hud = createCoriolisVRHud(THREE);
-    // Exact spec scale = 1.0 (no 0.8 shrink!) and clean spec 3D placement:
-    // Near-Hand Console centered below both Globe & Turntable, clear of turntable & xrsim bar
-    hud.consoleMesh.position.set(0.0, 0.88, -0.68);
+    // Exact spec scale = 1.0 (zero shrink) and clean world-space placement clear of globe & turntable
+    hud.consoleMesh.position.set(0.0, 0.95, -0.68);
     hud.consoleMesh.rotation.set(-35 * (Math.PI / 180), 0, 0);
     hud.consoleMesh.scale.setScalar(1.0);
     scene.add(hud.consoleMesh);
 
-    // Mid-Distance Telemetry Board at exact spec height y = 1.68, z = -1.75, scale = 1.0
-    hud.telemetryMesh.position.set(0.62, 1.72, -1.75);
+    // Telemetry Board placed right of the globe at x = 0.86 so it NEVER overlaps globe limb or cell arrows
+    hud.telemetryMesh.position.set(0.86, 1.72, -1.75);
     hud.telemetryMesh.scale.setScalar(1.0);
     scene.add(hud.telemetryMesh);
 
+    // Wire real Quest 3S VRInput callbacks (onSelectStart, onTogglePanel for B/Y, onThumbstick)
     vrInput = new VRInput(THREE, renderer, playerRig, {
-      onSelect: handleXRSelect,
+      onSelectStart: (handIdx) => handleXRSelect(handIdx),
+      onTogglePanel: () => toggleConsole(),
+      onThumbstick: (_handIdx, stick) => {
+        if (comfort && renderer?.xr?.isPresenting) {
+          comfort.processThumbstick(stick.x, performance.now());
+        }
+      },
     });
 
-    vrSession = createVRSession({ renderer,
-      onStart: () => {
+    // Wire real Quest 3S VRSession lifecycle callbacks (onSessionStart / onSessionEnd)
+    vrSession = createVRSession({
+      renderer,
+      onSessionStart: () => {
         active = true;
         xrHeightDetected = false;
-        _stageEl.hidden = false;
+        if (_stageEl) _stageEl.hidden = false;
         setStatus("WebXR session active (Quest 3S stationary diorama)");
         renderer.setAnimationLoop(renderFrame);
       },
-      onEnd: () => {
+      onSessionEnd: () => {
         active = false;
         renderer.setAnimationLoop(null);
-        if (!isXrSim) _stageEl.hidden = true;
+        if (!isXrSim && _stageEl) _stageEl.hidden = true;
         setStatus("Exited VR");
       },
     });
@@ -279,9 +309,9 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
 
   function handleConsoleButton(btnId, handIdx = 0) {
     pulseHaptic(handIdx, 0.25, 20);
-    if (btnId === "vp1") setViewpoint(0);
-    else if (btnId === "vp2") setViewpoint(1);
-    else if (btnId === "vp3") setViewpoint(2);
+    if (btnId === "vp1") setViewpoint(1);
+    else if (btnId === "vp2") setViewpoint(2);
+    else if (btnId === "vp3") setViewpoint(3);
     else if (btnId === "ghost") state.showGhost = !state.showGhost;
     else if (btnId === "venus") setPlanet("venus");
     else if (btnId === "earth") setPlanet("earth");
@@ -306,7 +336,7 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
       state.pgfOn = false;
       state.showGhost = true;
       setPlanet("earth");
-      setViewpoint(0);
+      setViewpoint(1);
       animTime = 0;
     }
     if (hud) {
@@ -324,33 +354,55 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
     }
   }
 
-  function setViewpoint(index) {
-    state.viewpoint = ((index % VIEWPOINTS.length) + VIEWPOINTS.length) % VIEWPOINTS.length;
-    if (comfort) comfort.setViewpoint(VIEWPOINTS[state.viewpoint].id, { blink: !state.calm });
-    // In non-XR ?xrsim=1 preview, frame each VP cleanly with zero top clip or overlap
-    if (camera && (!renderer || !renderer.xr.isPresenting)) {
-      if (state.viewpoint === 0) {
-        // VP1: Full tabletop view (Globe + Turntable + Centered Console + Telemetry)
-        camera.position.set(0.06, 1.56, 0.44);
-        camera.lookAt(0.06, 1.24, -1.25);
+  /**
+   * Switch to 1-based viewpoint number: 1 (VP1 Tabletop), 2 (VP2 Polar Turntable), 3 (VP3 Cells).
+   */
+  function setViewpoint(vpNum) {
+    const { number, index } = normalizeViewpointNumber(vpNum);
+    state.viewpoint = number;
+
+    if (renderer && renderer.xr && renderer.xr.isPresenting) {
+      if (comfort) comfort.setViewpoint(VIEWPOINTS[index].id, { blink: !state.calm });
+      if (hud) {
+        hud.telemetryMesh.visible = true;
+        hud.consoleMesh.visible = state.consoleVisible;
+      }
+      return;
+    }
+
+    // In ?xrsim=1 desktop preview: reset playerRig to [0,0,0] BEFORE setting camera pose (no double-offset!)
+    if (playerRig) {
+      playerRig.position.set(0, 0, 0);
+      playerRig.rotation.set(0, 0, 0);
+    }
+    triggerBlink();
+
+    if (camera) {
+      if (number === 1) {
+        // VP1: Tabletop overview - Globe left, Turntable right-front, Console centered below, Telemetry far-right clear of globe
+        camera.position.set(0.18, 1.56, 0.56);
+        camera.lookAt(0.18, 1.24, -1.25);
         if (hud) {
-          hud.telemetryMesh.position.set(0.62, 1.72, -1.75);
-          hud.consoleMesh.visible = true;
+          hud.telemetryMesh.position.set(0.86, 1.72, -1.75);
+          hud.telemetryMesh.visible = true;
+          hud.consoleMesh.visible = state.consoleVisible;
         }
-      } else if (state.viewpoint === 1) {
-        // VP2: Flat Polar Turntable top-down comparison view
-        camera.position.set(0.48, 1.80, -0.58);
+      } else if (number === 2) {
+        // VP2: Clean top-down view of Flat Polar Turntable showing full straight vs curved trails (NH right / SH left)
+        camera.position.set(0.48, 1.80, -0.78);
         camera.lookAt(0.48, 1.02, -1.18);
+        if (animTime < 1.2) animTime = 2.4;
         if (hud) {
-          hud.telemetryMesh.position.set(0.0, 1.68, -1.75);
+          hud.telemetryMesh.visible = false;
           hud.consoleMesh.visible = false;
         }
       } else {
-        // VP3: 3D Meridional Cutaway Cells + Full Telemetry Board (zero top clip, clear of North Pole!)
-        camera.position.set(0.14, 1.44, 0.28);
-        camera.lookAt(0.04, 1.34, -1.35);
+        // VP3: 3D Meridional Cutaway Cells on left + full Telemetry Board clear to the right (zero globe overlap!)
+        camera.position.set(0.24, 1.44, 0.48);
+        camera.lookAt(0.18, 1.34, -1.35);
         if (hud) {
-          hud.telemetryMesh.position.set(0.62, 1.68, -1.75);
+          hud.telemetryMesh.position.set(0.88, 1.68, -1.75);
+          hud.telemetryMesh.visible = true;
           hud.consoleMesh.visible = false;
         }
       }
@@ -376,16 +428,12 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
     }
   }
 
-  function handleXRSelect({ handIndex, hit }) {
-    if (hit) {
-      handleHit(hit, handIndex);
-      return;
-    }
-    if (!vrInput) return;
-    const targets = [hud.consoleMesh, diorama.globeMesh];
-    const ray = vrInput.getRay ? vrInput.getRay(handIndex) : null;
-    const h = ray ? vrInput.hitTest(ray, targets) : null;
-    if (h) handleHit(h, handIndex);
+  function handleXRSelect(handIndex = 0) {
+    if (!vrInput || !hud || !diorama) return;
+    const targets = hud.consoleMesh.visible ? [hud.consoleMesh, diorama.globeMesh] : [diorama.globeMesh];
+    const ray = vrInput.rayOf(handIndex);
+    const hits = ray ? vrInput.hitTest(ray, targets) : [];
+    if (hits && hits.length > 0) handleHit(hits[0], handIndex);
   }
 
   function renderFrame(nowMs) {
@@ -424,7 +472,7 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
       animTime += dt * speedMul;
     }
 
-    // Update parcel trails & lock VR turntable disc rotation to physics discAngleRad
+    // Update parcel trails in disc-fixed rotating frame (NH right / SH left, heads coincide)
     const progress = (animTime * 0.22) % 1;
     const sync = diorama.updateParcelTrails(state.samples, progress, {
       showGhost: state.showGhost,
@@ -432,25 +480,25 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
       lat0Deg: state.latDeg,
     });
     state.discAngleRad = sync.discAngleRad;
-
-    // Sync globe yaw with physics sample time (stationary user rig never rotates!)
     diorama.globeSpinGroup.rotation.y = sync.globeAngleRad;
 
-    // Update wind arrows & 3D meridional cutaway cells
+    // Update shafted wind arrows & 3D meridional closed cell loops
     diorama.updateCirculationVisuals(state.omegaRatio, animTime * 0.5);
 
-    // Poll VR input & comfort snap turn
+    // Poll VR input, hover, and A/X primary button (index 4) for Recenter
     if (vrInput && renderer.xr.isPresenting) {
-      vrInput.update();
+      vrInput.update(dt);
       let newHover = null;
-      for (const hIdx of [0, 1]) {
-        const ray = vrInput.getRay ? vrInput.getRay(hIdx) : null;
-        const hit = ray ? vrInput.hitTest(ray, [hud.consoleMesh]) : null;
-        if (hit && hit.uv) {
-          const btn = hitTestConsoleUV(hit.uv.x, hit.uv.y);
-          if (btn) {
-            newHover = btn.id;
-            break;
+      if (hud.consoleMesh.visible) {
+        for (const hIdx of [0, 1]) {
+          const ray = vrInput.rayOf(hIdx);
+          const hits = ray ? vrInput.hitTest(ray, [hud.consoleMesh]) : [];
+          if (hits && hits[0] && hits[0].uv) {
+            const btn = hitTestConsoleUV(hits[0].uv.x, hits[0].uv.y);
+            if (btn) {
+              newHover = btn.id;
+              break;
+            }
           }
         }
       }
@@ -458,13 +506,18 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
         hoveredBtnId = newHover;
         hud.renderConsole(state, hoveredBtnId);
       }
+
       const session = renderer.xr.getSession();
       if (session && session.inputSources) {
-        for (const src of session.inputSources) {
-          const axes = src?.gamepad?.axes;
-          if (axes && axes.length >= 3) {
-            comfort.processThumbstick(axes[2] || 0, nowMs);
+        const srcs = Array.from(session.inputSources);
+        for (let i = 0; i < Math.min(2, srcs.length); i++) {
+          const gp = srcs[i]?.gamepad;
+          const aPressed = !!(gp?.buttons?.[4]?.pressed);
+          if (aPressed && !primaryBtnWas[i]) {
+            recenter(true);
+            pulseHaptic(i, 0.25, 20);
           }
+          primaryBtnWas[i] = aPressed;
         }
       }
     }
@@ -480,9 +533,9 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
     recomputePhysics();
     diorama.setPlanet(state.planet);
     diorama.updateCirculationVisuals(state.omegaRatio, 0);
-    setViewpoint(0);
+    setViewpoint(1);
     active = true;
-    _stageEl.hidden = false;
+    if (_stageEl) _stageEl.hidden = false;
     setStatus("VR Preview (?xrsim=1) active - Stationary Quest 3S Diorama");
     renderFrame(performance.now());
     renderer.setAnimationLoop(renderFrame);
@@ -494,81 +547,90 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
     recomputePhysics();
     diorama.setPlanet(state.planet);
     diorama.updateCirculationVisuals(state.omegaRatio, 0);
-    setViewpoint(0);
-    await vrSession.enter();
+    setViewpoint(1);
+    await vrSession.enterVR();
   }
 
   function stopPreviewMode() {
     active = false;
     if (renderer) renderer.setAnimationLoop(null);
-    _stageEl.hidden = true;
+    if (_stageEl) _stageEl.hidden = true;
     setStatus("Desktop Mode");
   }
 
-  // Expose QA verification harness on window.__POPBOARD_XRSIM__
-  window.__POPBOARD_XRSIM__ = {
-    isActive: () => active,
-    startPreview: startPreviewMode,
-    stopPreview: stopPreviewMode,
-    setViewpoint: (i) => {
-      setViewpoint(i);
-      if (renderer && scene && camera) renderFrame(performance.now() + 200);
-    },
-    setPlanetPreset: (p) => {
-      setPlanet(p);
-      if (hud) {
-        hud.renderConsole(state, hoveredBtnId);
-        hud.renderTelemetry(state, performance.now() + 200);
-      }
-      if (renderer && scene && camera) renderFrame(performance.now() + 200);
-    },
-    setRossbyPreset: (id) => {
-      state.rossbyPreset = id;
-      recomputePhysics();
-      if (hud) {
-        hud.renderConsole(state, hoveredBtnId);
-        hud.renderTelemetry(state, performance.now() + 200);
-      }
-      if (renderer && scene && camera) renderFrame(performance.now() + 200);
-    },
-    pressConsoleButton: (btnId) => {
-      handleConsoleButton(btnId, 0);
-      if (renderer && scene && camera) renderFrame(performance.now() + 200);
-    },
-    recenter: (toggle = true) => {
-      recenter(toggle);
-      if (renderer && scene && camera) renderFrame(performance.now() + 200);
-    },
-    launchParcel: (latDeg = JASPER_LAT_DEG, lonDeg = JASPER_LON_DEG) => {
-      state.latDeg = latDeg;
-      state.lonDeg = lonDeg;
-      recomputePhysics();
-      animTime = 1.6;
-      if (renderer && scene && camera) renderFrame(performance.now() + 200);
-    },
-    snapTurn: (dir = 1) => {
-      if (comfort) comfort.snapTurn(dir);
-      if (renderer && scene && camera) renderFrame(performance.now() + 200);
-    },
-    getState: () => ({
-      ...state,
-      samplesCount: state.samples.length,
-      playerYawDeg: comfort ? comfort.yawDeg : 0,
-      cameraRotatesWithPlanet: false,
-      turntableRotationY: diorama ? diorama.turntableSpinGroup.rotation.y : 0,
-      consoleScale: hud ? hud.consoleMesh.scale.x : 1,
-      telemetryScale: hud ? hud.telemetryMesh.scale.x : 1,
-      blinkCount,
-      hapticCount,
-      hudRedraws: hud ? hud.getRedrawStats() : null,
-      renderInfo: renderer
-        ? {
-            calls: renderer.info.render.calls,
-            triangles: renderer.info.render.triangles,
-          }
-        : null,
-    }),
-  };
+  // Expose QA verification harness on window.__POPBOARD_XRSIM__ ONLY when ?xrsim=1 is active (Spec 5.6)
+  if (isXrSim) {
+    window.__POPBOARD_XRSIM__ = {
+      isActive: () => active,
+      startPreview: startPreviewMode,
+      stopPreview: stopPreviewMode,
+      toggleConsole,
+      setViewpoint: (vpNum) => {
+        setViewpoint(vpNum);
+        if (renderer && scene && camera) renderFrame(performance.now() + 200);
+      },
+      setPlanetPreset: (p) => {
+        setPlanet(p);
+        if (hud) {
+          hud.renderConsole(state, hoveredBtnId);
+          hud.renderTelemetry(state, performance.now() + 200);
+        }
+        if (renderer && scene && camera) renderFrame(performance.now() + 200);
+      },
+      setRossbyPreset: (id) => {
+        state.rossbyPreset = id;
+        recomputePhysics();
+        if (hud) {
+          hud.renderConsole(state, hoveredBtnId);
+          hud.renderTelemetry(state, performance.now() + 200);
+        }
+        if (renderer && scene && camera) renderFrame(performance.now() + 200);
+      },
+      pressConsoleButton: (btnId) => {
+        handleConsoleButton(btnId, 0);
+        if (renderer && scene && camera) renderFrame(performance.now() + 200);
+      },
+      recenter: (toggle = true) => {
+        recenter(toggle);
+        if (renderer && scene && camera) renderFrame(performance.now() + 200);
+      },
+      launchParcel: (latOrOpts = JASPER_LAT_DEG, lonArg = JASPER_LON_DEG) => {
+        if (typeof latOrOpts === "object" && latOrOpts !== null) {
+          state.latDeg = Number.isFinite(latOrOpts.latDeg) ? latOrOpts.latDeg : JASPER_LAT_DEG;
+          state.lonDeg = Number.isFinite(latOrOpts.lonDeg) ? latOrOpts.lonDeg : JASPER_LON_DEG;
+        } else {
+          state.latDeg = latOrOpts;
+          state.lonDeg = lonArg;
+        }
+        recomputePhysics();
+        animTime = 2.4;
+        if (renderer && scene && camera) renderFrame(performance.now() + 200);
+      },
+      snapTurn: (dir = 1) => {
+        if (comfort) comfort.snapTurn(dir);
+        if (renderer && scene && camera) renderFrame(performance.now() + 200);
+      },
+      getState: () => {
+        const calls = renderer ? renderer.info.render.calls : 0;
+        const tris = renderer ? renderer.info.render.triangles : 0;
+        return {
+          ...state,
+          drawCalls: calls,
+          triangles: tris,
+          samplesCount: state.samples.length,
+          playerYawDeg: comfort ? comfort.yawDeg : 0,
+          cameraRotatesWithPlanet: false,
+          turntableRotationY: diorama ? diorama.turntableSpinGroup.rotation.y : 0,
+          consoleScale: hud ? hud.consoleMesh.scale.x : 1,
+          telemetryScale: hud ? hud.telemetryMesh.scale.x : 1,
+          blinkCount,
+          hapticCount,
+          hudRedraws: hud ? hud.getRedrawStats() : null,
+          renderInfo: renderer ? { calls, triangles: tris } : null,
+        };
+      },
+    };
+  }
 
   if (_enterBtn) {
     _enterBtn.addEventListener("click", () => {
@@ -589,5 +651,5 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
     startPreviewMode();
   }
 
-  return { startWebXR, startPreviewMode, stopPreviewMode };
+  return { startWebXR, startPreviewMode, stopPreviewMode, toggleConsole };
 }

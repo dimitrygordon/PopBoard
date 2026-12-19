@@ -29,11 +29,11 @@ export const VR_ROSSBY_PRESET_IDS = Object.freeze([
 ]);
 
 export const VR_ROSSBY_SHORT_LABELS = Object.freeze({
-  sink: "Sink 0.3m",
-  dust_devil: "Dust 20m",
-  tornado: "Torn 500m",
-  hurricane: "Hurr 500k",
-  trade_winds: "Trade 3Mm",
+  sink: "Sink",
+  dust_devil: "Dust",
+  tornado: "Tornado",
+  hurricane: "Cyclone",
+  trade_winds: "Trades",
 });
 
 /**
@@ -42,17 +42,17 @@ export const VR_ROSSBY_SHORT_LABELS = Object.freeze({
  */
 export const CONSOLE_BUTTONS = Object.freeze([
   // Row 1 (y = 132..248, h = 116 px)
-  { id: "vp1", label: "VP1 Desk", x: 32, y: 132, w: 228, h: 116, group: "vp" },
-  { id: "vp2", label: "VP2 Pole", x: 276, y: 132, w: 228, h: 116, group: "vp" },
-  { id: "vp3", label: "VP3 Cells", x: 520, y: 132, w: 228, h: 116, group: "vp" },
-  { id: "ghost", label: "Ghost Arc", x: 764, y: 132, w: 228, h: 116, group: "toggle" },
+  { id: "vp1", label: "VP1", x: 32, y: 132, w: 228, h: 116, group: "vp" },
+  { id: "vp2", label: "VP2", x: 276, y: 132, w: 228, h: 116, group: "vp" },
+  { id: "vp3", label: "VP3", x: 520, y: 132, w: 228, h: 116, group: "vp" },
+  { id: "ghost", label: "Ghost", x: 764, y: 132, w: 228, h: 116, group: "toggle" },
   // Row 2 (y = 268..384, h = 116 px)
   { id: "venus", label: "Venus", x: 32, y: 268, w: 228, h: 116, group: "planet" },
-  { id: "earth", label: "Earth 1x", x: 276, y: 268, w: 228, h: 116, group: "planet" },
+  { id: "earth", label: "Earth", x: 276, y: 268, w: 228, h: 116, group: "planet" },
   { id: "jupiter", label: "Jupiter", x: 520, y: 268, w: 228, h: 116, group: "planet" },
-  { id: "pgf", label: "PGF+Drag", x: 764, y: 268, w: 228, h: 116, group: "toggle" },
+  { id: "pgf", label: "PGF", x: 764, y: 268, w: 228, h: 116, group: "toggle" },
   // Row 3 (y = 404..520, h = 116 px)
-  { id: "ro_next", label: "Sink 0.3m", x: 32, y: 404, w: 228, h: 116, group: "rossby" },
+  { id: "ro_next", label: "Sink", x: 32, y: 404, w: 228, h: 116, group: "rossby" },
   { id: "recenter", label: "Recenter", x: 276, y: 404, w: 228, h: 116, group: "comfort" },
   { id: "play", label: "Pause", x: 520, y: 404, w: 228, h: 116, group: "sim" },
   { id: "reset", label: "Reset", x: 764, y: 404, w: 228, h: 116, group: "sim" },
@@ -177,9 +177,9 @@ export function createCoriolisVRHud(THREE) {
     for (const btn of CONSOLE_BUTTONS) {
       const isHovered = hoveredId === btn.id;
       const isActive =
-        (btn.id === "vp1" && state.viewpoint === 0) ||
-        (btn.id === "vp2" && state.viewpoint === 1) ||
-        (btn.id === "vp3" && state.viewpoint === 2) ||
+        (btn.id === "vp1" && state.viewpoint === 1) ||
+        (btn.id === "vp2" && state.viewpoint === 2) ||
+        (btn.id === "vp3" && state.viewpoint === 3) ||
         (btn.id === "ghost" && state.showGhost) ||
         (btn.id === "venus" && state.planet === "venus") ||
         (btn.id === "earth" && state.planet === "earth") ||
@@ -193,7 +193,7 @@ export function createCoriolisVRHud(THREE) {
         label = VR_ROSSBY_SHORT_LABELS[state.rossbyPreset] || "Sink 0.3m";
       }
       if (btn.id === "recenter") {
-        label = state.seated ? "Seated" : "Standing";
+        label = "Recenter";
       }
 
       drawRoundedRect(ctx, btn.x, btn.y, btn.w, btn.h, 18);
@@ -223,14 +223,14 @@ export function createCoriolisVRHud(THREE) {
       // Hover left-chevron cue per VR Style Guide
       if (isHovered) {
         ctx.fillStyle = CW_VR_PALETTE.cyan;
-        ctx.font = "700 44px 'IBM Plex Sans', sans-serif";
+        ctx.font = "700 56px 'IBM Plex Sans', sans-serif";
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
         ctx.fillText(">", btn.x + 12, btn.y + btn.h / 2 + 2);
       }
 
       ctx.fillStyle = isActive && btn.id !== "ro_next" ? CW_VR_PALETTE.obsidian : CW_VR_PALETTE.ink;
-      ctx.font = "700 44px 'IBM Plex Sans', sans-serif";
+      ctx.font = "700 56px 'IBM Plex Sans', sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(label, btn.x + btn.w / 2 + (isHovered ? 6 : 0), btn.y + btn.h / 2 + 4, btn.w - 24);

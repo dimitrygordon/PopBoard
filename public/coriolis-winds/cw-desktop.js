@@ -560,15 +560,17 @@ function drawGlobe(canvas, inertial) {
     label(ctx, text, x, y, col, sizePx, align);
   }
 
-  // Jasper marker (place label cleanly to upper-left/right away from track)
+  // Jasper marker: only render when projected point is actually inside the canvas bounds
   const jp = projectOrtho(JASPER_LAT_DEG, JASPER_LON_DEG + shift, cLat, cLon, R, cx, cy);
-  if (jp.visible) {
+  const jpOnCanvas = jp.visible && jp.x >= 16 * dpr && jp.x <= w - 16 * dpr && jp.y >= 16 * dpr && jp.y <= h - 24 * dpr;
+  if (jpOnCanvas) {
     ctx.save();
     ctx.translate(jp.x, jp.y);
     ctx.rotate(Math.PI / 4);
     ctx.fillStyle = PAL.brass;
     ctx.fillRect(-5 * dpr, -5 * dpr, 10 * dpr, 10 * dpr);
     ctx.restore();
+    placedBoxes.push({ x1: jp.x - 10 * dpr, y1: jp.y - 10 * dpr, x2: jp.x + 10 * dpr, y2: jp.y + 10 * dpr });
     placeLabelNoOverlap("Jasper, IN", jp.x + 12 * dpr, jp.y - 12 * dpr, PAL.brass, 12 * dpr);
   }
 
@@ -669,6 +671,30 @@ function drawGlobe(canvas, inertial) {
       const uxN = nx / nLen;
       const uyN = ny / nLen;
 
+      // Register parcel head & recent track points as obstacles so labels never touch shafts or tracks
+      placedBoxes.push({ x1: hp.x - 16 * dpr, y1: hp.y - 16 * dpr, x2: hp.x + 16 * dpr, y2: hp.y + 16 * dpr });
+      for (let k = Math.max(0, track.length - 16); k < track.length; k += 3) {
+        const tp = track[k];
+        if (tp && tp.visible) {
+          placedBoxes.push({ x1: tp.x - 8 * dpr, y1: tp.y - 8 * dpr, x2: tp.x + 8 * dpr, y2: tp.y + 8 * dpr });
+        }
+      }
+
+      // Pre-register PGF arrow shaft obstacle so a_C label never overlaps the PGF arrow
+      let pxEnd = hp.x;
+      let pyEnd = hp.y;
+      if (S.pgf) {
+        const pgLen = 48 * dpr;
+        pxEnd = hp.x + uxE * pgLen;
+        pyEnd = hp.y + uyE * pgLen;
+        placedBoxes.push({
+          x1: Math.min(hp.x, pxEnd) - 8 * dpr,
+          y1: Math.min(hp.y, pyEnd) - 8 * dpr,
+          x2: Math.max(hp.x, pxEnd) + 8 * dpr,
+          y2: Math.max(hp.y, pyEnd) + 8 * dpr,
+        });
+      }
+
       // Coriolis apparent acceleration arrow projected onto local sphere tangent plane
       const aMag = Math.hypot(cur.aEast, cur.aNorth);
       const aPx = Math.min(54 * dpr, aMag * 3600 * dpr);
@@ -676,16 +702,22 @@ function drawGlobe(canvas, inertial) {
         const ax = hp.x + ((cur.aEast * uxE + cur.aNorth * uxN) / (aMag || 1)) * aPx;
         const ay = hp.y + ((cur.aEast * uyE + cur.aNorth * uyN) / (aMag || 1)) * aPx;
         drawArrow(ctx, hp.x, hp.y, ax, ay, PAL.violet, 3 * dpr, 10 * dpr);
-        placeLabelNoOverlap("a_C (apparent)", ax + 8 * dpr, ay - 6 * dpr, PAL.violet, 12 * dpr);
+        placedBoxes.push({
+          x1: Math.min(hp.x, ax) - 6 * dpr,
+          y1: Math.min(hp.y, ay) - 6 * dpr,
+          x2: Math.max(hp.x, ax) + 6 * dpr,
+          y2: Math.max(hp.y, ay) + 6 * dpr,
+        });
+        // Place a_C label on the side opposite PGF arrow
+        const preferUp = ay <= hp.y ? -14 * dpr : 18 * dpr;
+        const preferLeft = S.pgf && pxEnd >= hp.x ? -88 * dpr : 10 * dpr;
+        placeLabelNoOverlap("a_C (apparent)", ax + preferLeft, ay + preferUp, PAL.violet, 12 * dpr);
       }
 
       // Physical PGF arrow along local projected eastward pressure gradient (H -> L)
       if (S.pgf) {
-        const pgLen = 48 * dpr;
-        const pxEnd = hp.x + uxE * pgLen;
-        const pyEnd = hp.y + uyE * pgLen;
         drawArrow(ctx, hp.x, hp.y, pxEnd, pyEnd, PAL.brass, 3.6 * dpr, 11 * dpr);
-        placeLabelNoOverlap("PGF (H -> L)", pxEnd + 8 * dpr, pyEnd + 14 * dpr, PAL.brass, 12 * dpr);
+        placeLabelNoOverlap("PGF (H -> L)", pxEnd + 10 * dpr, pyEnd + 14 * dpr, PAL.brass, 12 * dpr);
       }
     }
   }
@@ -833,7 +865,7 @@ function drawRossby(t) {
 
   // Gauge
   const gx = 44 * dpr;
-  const gy = 92 * dpr;
+  const gy = (narrow ? 116 : 92) * dpr;
   const gw = w - 88 * dpr;
   const gh = 44 * dpr;
   label(ctx, narrow ? "Rossby Number Ro = U / (|f| L)" : "Rossby Number  Ro = U / (|f| L)", gx, (narrow ? 26 : 34) * dpr, PAL.ivory, fs(narrow ? 19 : 20));

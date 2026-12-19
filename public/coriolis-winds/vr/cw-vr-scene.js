@@ -27,6 +27,41 @@ export const TRAIL_SEGMENTS = 128;
 /**
  * Convert geographic (latDeg, lonDeg, radius) to Three.js sphere coordinates (Y = North Pole).
  */
+/**
+ * Pure helper computing rendered VR turntable coordinates in the disc-fixed rotating frame
+ * (matching Desktop Mode A1): curved ground track sits at (xR, -yR) while the straight
+ * inertial trail is rotated by -discAngleRad so heads coincide and NH bends RIGHT, SH bends LEFT.
+ */
+export function computeRenderedTurntablePoints({ omegaRatio = 1, lat0Deg = 38.4, progressFrac = 0.65, steps = TRAIL_SEGMENTS } = {}) {
+  const hemiSign = lat0Deg < 0 ? -1 : 1;
+  const omegaEff = 0.55 * omegaRatio * hemiSign;
+  const tMax = 3.8;
+  const curT = Math.max(0.05, progressFrac * tMax);
+  const scale = TURNTABLE_RADIUS * 0.92;
+  const endSample = evaluateFlatTurntable({ x0: 0, y0: 0, headingDeg: 0, speed: 0.24, omegaEff, t: curT });
+  const discAngleRad = endSample.discAngleRad;
+  const cosNeg = Math.cos(-discAngleRad);
+  const sinNeg = Math.sin(-discAngleRad);
+
+  const rotating = [];
+  const inertialWorld = [];
+  for (let i = 0; i < steps; i++) {
+    const t = (i / (steps - 1)) * curT;
+    const p = evaluateFlatTurntable({ x0: 0, y0: 0, headingDeg: 0, speed: 0.24, omegaEff, t });
+    const rx = p.xR * scale;
+    const rz = -p.yR * scale;
+    rotating.push({ x: rx, z: rz });
+
+    // Apply Three.js rotation.y = -discAngleRad to inertial (xI, -yI)
+    const ix0 = p.xI * scale;
+    const iz0 = -p.yI * scale;
+    const ix = ix0 * cosNeg + iz0 * sinNeg;
+    const iz = -ix0 * sinNeg + iz0 * cosNeg;
+    inertialWorld.push({ x: ix, z: iz });
+  }
+  return { discAngleRad, rotating, inertialWorld, hemiSign };
+}
+
 export function latLonToVec3(latDeg, lonDeg, radius, THREE, out) {
   const phi = latDeg * DEG_TO_RAD;
   const lam = lonDeg * DEG_TO_RAD;
@@ -403,7 +438,7 @@ export function createCoriolisVRScene(THREE, sceneOrOpts = {}) {
   warmCells.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   globeGroup.add(warmCells);
 
-  const coolGeo = new THREE.CylinderGeometry(0.0052, 0.0052, 0.034, 6);
+  const coolGeo = buildShaftedArrowGeometry(THREE, 0.026, 0.0040, 0.017, 0.0095);
   const coolMat = new THREE.MeshBasicMaterial({ color: 0x56b4e9, toneMapped: false });
   const coolCells = new THREE.InstancedMesh(coolGeo, coolMat, MAX_CELL_SEGMENTS);
   coolCells.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -498,6 +533,7 @@ export function createCoriolisVRScene(THREE, sceneOrOpts = {}) {
   const discMatSide = new THREE.MeshStandardMaterial({ color: 0xb69458, metalness: 0.55, roughness: 0.35 });
   const discMatTop = new THREE.MeshStandardMaterial({ map: ttTex, roughness: 0.65, metalness: 0.08 });
   const discMesh = new THREE.Mesh(discGeo, [discMatSide, discMatTop, discMatSide]);
+  discMesh.rotation.y = Math.PI / 2;
   turntableSpinGroup.add(discMesh);
 
   if (includePedestalRoom && includeTurntable) {
@@ -525,12 +561,15 @@ export function createCoriolisVRScene(THREE, sceneOrOpts = {}) {
     ttRotatingGeo,
     new THREE.LineBasicMaterial({ color: 0x0099cc, toneMapped: false })
   );
-  turntableGroup.add(ttInertialLine);
+  const ttInertialGroup = new THREE.Group();
+  ttInertialGroup.name = "CW_TT_Inertial_Group";
+  turntableGroup.add(ttInertialGroup);
+  ttInertialGroup.add(ttInertialLine);
   turntableSpinGroup.add(ttRotatingLine);
 
   const ttHeadI = new THREE.Mesh(headGeo, new THREE.MeshBasicMaterial({ color: 0xf4f0e8, toneMapped: false }));
   const ttHeadR = new THREE.Mesh(headGeo, new THREE.MeshBasicMaterial({ color: 0x0099cc, toneMapped: false }));
-  turntableGroup.add(ttHeadI);
+  ttInertialGroup.add(ttHeadI);
   turntableSpinGroup.add(ttHeadR);
 
   // Reusable scratch objects (zero per-frame allocations)
@@ -589,66 +628,70 @@ export function createCoriolisVRScene(THREE, sceneOrOpts = {}) {
     windArrows.instanceMatrix.needsUpdate = true;
     if (windArrows.instanceColor) windArrows.instanceColor.needsUpdate = true;
 
-    // 2. 3D Meridional Cutaway Loop Arcs on right & left limbs (lon = 0 deg and 180 deg)
-    // Clearly visible in profile from front camera!
-    // Warm rising + poleward aloft = DASHED gold arrows; Cool sinking + return = SOLID cyan segments.
+    // 2. 3D Meridional Closed Cutaway Cell Loops angled ~42 deg toward camera
+    // Warm rising + poleward aloft = DASHED gold directional arrows;
+    // Cool sinking + equatorward return = SOLID ice-cyan directional arrows.
     let wIdx = 0;
     let cIdx = 0;
-    const cellLons = [0, 180];
-    const altBase = 0.024;
-    const altPeak = 0.112;
+    const cellLons = [-42, -138];
+    const altBase = 0.036;
+    const altPeak = 0.118;
 
     for (const cLon of cellLons) {
       for (const hemiSign of [1, -1]) {
         const b = regime.edgesDeg;
-        for (let k = 0; k < b.length - 1; k++) {
+        const maxCells = Math.min(b.length - 1, 7);
+        for (let k = 0; k < maxCells; k++) {
           const latA = b[k] * hemiSign;
           const latB = b[k + 1] * hemiSign;
           const isDirect = k % 2 === 0;
           const warmLat = isDirect ? latA : latB;
           const coolLat = isDirect ? latB : latA;
+          const inset = Math.min(2.5, Math.abs(coolLat - warmLat) * 0.1);
+          const wLat = warmLat + Math.sign(coolLat - warmLat) * inset;
+          const cLat = coolLat - Math.sign(coolLat - warmLat) * inset;
 
-          // Warm limb (rising + poleward aloft): 4 dashed directional arrows per cell
+          // Warm limb (rising + poleward aloft): 4 dashed gold arrows forming top-half loop
           for (let s = 0; s < 4 && wIdx < MAX_CELL_SEGMENTS; s++) {
-            const p0 = (s + 0.15 + ((animPhase * 0.22) % 1) * 0.35) / 4;
-            const p1 = Math.min(0.99, p0 + 0.14);
-            const samplePoint = (p, out) => {
+            const p0 = (s + 0.12 + ((animPhase * 0.2) % 1) * 0.28) / 4;
+            const p1 = Math.min(0.99, p0 + 0.16);
+            const sampleWarm = (p, out) => {
               let lat;
               let alt;
               if (p < 0.35) {
-                lat = warmLat;
+                lat = wLat;
                 alt = altBase + (p / 0.35) * (altPeak - altBase);
               } else {
                 const f = (p - 0.35) / 0.65;
-                lat = warmLat + (coolLat - warmLat) * f;
-                alt = altPeak + Math.sin(f * Math.PI) * 0.018;
+                lat = wLat + (cLat - wLat) * f;
+                alt = altPeak + Math.sin(f * Math.PI) * 0.014;
               }
               return latLonToVec3(lat, cLon, GLOBE_RADIUS + alt, THREE, out);
             };
-            samplePoint(p0, tmpPos);
-            samplePoint(p1, tmpPos2);
+            sampleWarm(p0, tmpPos);
+            sampleWarm(p1, tmpPos2);
             tmpDir.subVectors(tmpPos2, tmpPos).normalize();
             tmpQuat.setFromUnitVectors(upVec, tmpDir);
             dummy.position.copy(tmpPos);
             dummy.quaternion.copy(tmpQuat);
-            dummy.scale.setScalar(1.0);
+            dummy.scale.setScalar(0.95);
             dummy.updateMatrix();
             warmCells.setMatrixAt(wIdx++, dummy.matrix);
           }
 
-          // Cool limb (sinking + surface return): 5 solid continuous cyan segments per cell
-          for (let s = 0; s < 5 && cIdx < MAX_CELL_SEGMENTS; s++) {
-            const p0 = s / 5;
-            const p1 = (s + 1) / 5;
+          // Cool limb (sinking + equatorward surface return): 4 solid cyan directional arrows closing loop
+          for (let s = 0; s < 4 && cIdx < MAX_CELL_SEGMENTS; s++) {
+            const p0 = s / 4;
+            const p1 = (s + 0.92) / 4;
             const sampleCool = (p, out) => {
               let lat;
               let alt;
               if (p < 0.42) {
-                lat = coolLat;
+                lat = cLat;
                 alt = altPeak - (p / 0.42) * (altPeak - altBase);
               } else {
                 const f = (p - 0.42) / 0.58;
-                lat = coolLat + (warmLat - coolLat) * f;
+                lat = cLat + (wLat - cLat) * f;
                 alt = altBase;
               }
               return latLonToVec3(lat, cLon, GLOBE_RADIUS + alt, THREE, out);
@@ -658,9 +701,9 @@ export function createCoriolisVRScene(THREE, sceneOrOpts = {}) {
             const segLen = tmpPos.distanceTo(tmpPos2);
             tmpDir.subVectors(tmpPos2, tmpPos).normalize();
             tmpQuat.setFromUnitVectors(upVec, tmpDir);
-            dummy.position.copy(tmpPos).addScaledVector(tmpDir, segLen * 0.5);
+            dummy.position.copy(tmpPos).addScaledVector(tmpDir, segLen * 0.45);
             dummy.quaternion.copy(tmpQuat);
-            dummy.scale.set(1, Math.max(0.4, segLen / 0.032), 1);
+            dummy.scale.set(1.0, Math.max(0.75, segLen / 0.044), 1.0);
             dummy.updateMatrix();
             coolCells.setMatrixAt(cIdx++, dummy.matrix);
           }
@@ -794,9 +837,11 @@ export function createCoriolisVRScene(THREE, sceneOrOpts = {}) {
         ttHeadR.position.set(p.xR * scale, 0.034, -p.yR * scale);
       }
     }
-    // Lock VR turntable disc rotation to physics discAngleRad (exact world-space coincidence!)
+    // Render VR turntable in rotating disc frame (matching Desktop Mode A1):
+    // Keep disc fixed so NH curves RIGHT and SH curves LEFT; rotate inertial line by -discAngleRad so heads coincide!
     lastDiscAngleRad = curDiscAngleRad;
-    turntableSpinGroup.rotation.y = curDiscAngleRad;
+    turntableSpinGroup.rotation.y = 0;
+    ttInertialGroup.rotation.y = -curDiscAngleRad;
 
     ttInertialGeo.setDrawRange(0, tCount);
     ttInertialGeo.attributes.position.needsUpdate = true;

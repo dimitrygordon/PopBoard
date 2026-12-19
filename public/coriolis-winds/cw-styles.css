@@ -788,3 +788,63 @@ html, body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Round 3 Polish: Chromebook 1366x768 Mode 3 sidebar fit, single-row Mode 2 legend, mobile 44px Jasper button */
+@media (min-width: 960px) {
+  .cw-globe-legend {
+    gap: 5px;
+    flex-wrap: nowrap;
+  }
+  .cw-globe-legend .cw-badge {
+    padding: 3px 6px;
+    font-size: 0.68rem;
+  }
+}
+
+@media (min-width: 960px) and (max-height: 820px) {
+  #sideRossby {
+    gap: 4px;
+  }
+  #sideRossby .cw-card {
+    padding: 5px 8px;
+  }
+  #sideRossby .cw-card-title {
+    margin-bottom: 3px;
+    font-size: 0.69rem;
+  }
+  #sideRossby .cw-preset-grid {
+    gap: 2.5px;
+  }
+  #sideRossby .cw-preset-btn {
+    padding: 2.5px 6px;
+    font-size: 0.68rem;
+    line-height: 1.15;
+  }
+  #sideRossby .cw-control-row {
+    margin-bottom: 1px;
+    font-size: 0.70rem;
+  }
+  #sideRossby .cw-control-row input[type="range"] {
+    height: 11px;
+  }
+  #sideRossby .cw-metrics {
+    gap: 2px 6px;
+  }
+  #sideRossby .cw-metrics dt {
+    font-size: 0.61rem;
+  }
+  #sideRossby .cw-metrics dd {
+    font-size: 0.71rem;
+  }
+  #sideRossby .cw-exit-card .cw-small-copy {
+    font-size: 0.68rem;
+    line-height: 1.24;
+  }
+}
+
+@media (max-width: 600px) {
+  #btnJasperLat {
+    min-height: 44px;
+    padding: 8px 12px;
+  }
+}
