@@ -80,7 +80,8 @@ test("split dirty flags, shelf slots, instance caps, budget helper", () => {
   const bad = Core.budgetOk({ drawCalls: 81, triangles: 10 });
   assert.equal(bad.ok, false);
   assert.equal(L.LIVE_PAINT_HZ, 4);
-  assert.ok(L.SHELF_LABEL_MAX_M <= 0.16);
+  assert.ok(L.SHELF_LABEL_MAX_M >= 0.40 && L.SHELF_LABEL_MAX_M <= 0.44);
+  assert.ok(L.SHELF_LABEL_H_M >= 0.10 && L.SHELF_LABEL_H_M <= 0.12);
   assert.ok(L.DIORAMA_RADIUS_M <= 1.4);
 });
 

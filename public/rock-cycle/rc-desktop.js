@@ -19,7 +19,7 @@ const $ = (id) => document.getElementById(id);
 const THEME_KEY = "popboard.rock-cycle.theme";
 const calm = new URLSearchParams(location.search).get("calm") === "1"
   || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-const PT_PAD = { left: 54, right: 64, top: 28, bottom: 42 };
+const PT_PAD = { left: 62, right: 68, top: 48, bottom: 42 };
 
 let state = createState({
   tempC: 180, depthKm: 8, composition: "felsic", water: true, cooling: "deep",
@@ -242,26 +242,24 @@ function drawPT() {
   ctx.stroke();
   ctx.fillStyle = axis;
   ctx.font = "11px system-ui, sans-serif";
+  ctx.fillText(DIAGRAM_LABEL, PT_PAD.left, 16);
   [0, 400, 800, 1200].forEach((t) => {
     const p = diagramPoint(Math.max(T_MIN_C, t), 0, w, h, PT_PAD);
-    ctx.fillText(t + " C", p.x - 10, origin.y - 8);
+    ctx.fillText(t + " C", Math.min(w - PT_PAD.right - 28, Math.max(PT_PAD.left, p.x - 10)), origin.y - 10);
   });
   [0, 10, 20, 30, 40].forEach((z) => {
     const p = diagramPoint(T_MIN_C, z, w, h, PT_PAD);
-    ctx.fillText(String(z), 8, p.y + 4);
-    const gpa = z === 0 ? "0" : z === 10 ? "0.27" : z === 20 ? "0.55" : z === 30 ? "0.82" : "1.10";
-    const pr = z === 35 ? "0.96" : gpa;
-    ctx.fillText((z === 40 ? "1.10" : z === 10 ? "0.27" : z === 20 ? "0.55" : z === 0 ? "0" : pressureGPa(z).toFixed(2)) + "", w - 58, p.y + 4);
+    ctx.fillText(String(z), 28, p.y + 4);
+    ctx.fillText((z === 40 ? "1.10" : z === 10 ? "0.27" : z === 20 ? "0.55" : z === 0 ? "0" : pressureGPa(z).toFixed(2)), w - PT_PAD.right + 6, p.y + 4);
   });
   const p35 = diagramPoint(T_MIN_C, 35, w, h, PT_PAD);
-  ctx.fillText("0.96", w - 58, p35.y + 4);
+  ctx.fillText("0.96", w - PT_PAD.right + 6, p35.y + 4);
   ctx.save();
-  ctx.translate(12, h / 2);
+  ctx.translate(10, h / 2 + 28);
   ctx.rotate(-Math.PI / 2);
   ctx.fillText("Depth (km)", 0, 0);
   ctx.restore();
   ctx.fillText("GPa", w - 36, 16);
-  ctx.fillText(DIAGRAM_LABEL, PT_PAD.left, 16);
 
   const geoColor = light ? "#6b5420" : "#F0E442";
   drawCurve(ctx, geothermCurve(48), w, h, geoColor, 2.5, null);
@@ -276,30 +274,32 @@ function drawPT() {
   ctx.fillText("Melting begins", Math.min(w - 130, solLabel.x + 6), solLabel.y - 6);
   const liqLabel = diagramPoint(liquidusCurve(state.composition, activeWater, 8)[3].tempC, 12, w, h, PT_PAD);
   ctx.fillStyle = "#0072B2";
-  ctx.fillText("Full melt / Liquidus", Math.min(w - 150, liqLabel.x + 6), liqLabel.y + 12);
+  ctx.fillText("Full melt / Liquidus", Math.min(w - PT_PAD.right - 150, liqLabel.x - 40), liqLabel.y + 28);
   ctx.fillStyle = axis;
   ctx.font = "11px system-ui, sans-serif";
   ctx.fillText(activeWater ? "Dry solidus (no water)" : "Wet solidus (with water)", PT_PAD.left, h - 8);
+  const geoPt = diagramPoint(geothermCurve(48).find((p) => p.depthKm >= 34)?.tempC || 600, 34, w, h, PT_PAD);
   ctx.fillStyle = geoColor;
-  ctx.fillText("Geotherm", PT_PAD.left, 28);
+  ctx.fillText("Geotherm", Math.min(w - PT_PAD.right - 70, geoPt.x + 8), geoPt.y - 6);
 
   ctx.fillStyle = axis;
   ctx.font = "bold 11px system-ui, sans-serif";
   const anchors = {
-    [FIELD.SURFACE]: [70, 0.4],
+    [FIELD.SURFACE]: [70, 1.6],
     [FIELD.DIAGENESIS]: [90, 5],
     [FIELD.NOT_TYPICAL]: [70, 26],
     [FIELD.CONTACT]: [480, 4],
     [FIELD.LOW]: [270, 22],
     [FIELD.MEDIUM]: [430, 24],
     [FIELD.HIGH]: [600, 28],
-    [FIELD.PARTIAL]: [820, 18],
-    [FIELD.MELT]: [1120, 12],
+    [FIELD.PARTIAL]: [760, 24],
+    [FIELD.MELT]: [1180, 32],
   };
   Object.keys(anchors).forEach((field) => {
     const [t, z] = anchors[field];
     const p = diagramPoint(t, z, w, h, PT_PAD);
-    ctx.fillText(FIELD_LABELS[field], p.x, p.y);
+    const shift = field === FIELD.MELT ? -18 : 0;
+    ctx.fillText(FIELD_LABELS[field], p.x + shift, p.y);
   });
 
   if (state.path.length > 1) {

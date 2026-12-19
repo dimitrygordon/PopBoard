@@ -102,7 +102,7 @@ export function paintPTBoard(ctx, state) {
     ctx.fillText("Indiana limestone and marble", GUTTER_PX, 560);
   }
 
-  const pad = { left: 80, right: 90, top: 600, bottom: 70 };
+  const pad = { left: 80, right: 130, top: 600, bottom: 110 };
   const labelAt = {};
   for (let z = 0; z < DEPTH_MAX_KM; z += 2) {
     for (let t = T_MIN_C; t < T_MAX_C; t += 40) {
@@ -141,14 +141,18 @@ export function paintPTBoard(ctx, state) {
   });
   ctx.font = "600 " + BODY_PX + "px system-ui, sans-serif";
   ctx.fillStyle = "#F8FAFC";
-  ctx.fillText("Melting begins", 700, 640);
-  ctx.fillText("Full melt / Liquidus", 700, 700);
-  ctx.fillText("Geotherm", 700, 760);
   [0, 10, 20, 30, 40].forEach((z) => {
     const p = diagramPoint(T_MIN_C, z, w, h, pad);
-    ctx.fillText(String(z), 8, p.y);
-    ctx.fillText(pressureGPa(z).toFixed(2), w - 86, p.y);
+    ctx.fillText(String(z), 8, p.y + 16);
+    ctx.fillText(pressureGPa(z).toFixed(2), w - pad.right + 8, p.y + 16);
   });
+  const plotBottom = diagramPoint(T_MIN_C, 40, w, h, pad).y;
+  ctx.fillStyle = "#E69F00";
+  ctx.fillText("Melting begins", pad.left, plotBottom + 62);
+  ctx.fillStyle = "#0072B2";
+  ctx.fillText("Liquidus", pad.left + 420, plotBottom + 62);
+  ctx.fillStyle = "#F0E442";
+  ctx.fillText("Geotherm", pad.left + 700, plotBottom + 62);
   if (d.field === FIELD.NOT_TYPICAL) ctx.fillText(STRINGS.notTypical, GUTTER_PX, h - 20);
 }
 

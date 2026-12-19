@@ -3,7 +3,7 @@
 import { describeState } from "../rc-model.js";
 import { nucleationSeeds, N_RENDER_MAX } from "../rc-crystals.js";
 import { OKABE } from "../rc-rocks.js";
-import { CRYSTAL_CAP, SEDIMENT_CAP, SHELF_LABEL_MAX_M } from "./rcv-layout.js";
+import { CRYSTAL_CAP, SEDIMENT_CAP, SHELF_LABEL_MAX_M, SHELF_LABEL_H_M } from "./rcv-layout.js";
 import {
   paintConsole, paintPTBoard, paintWebBoard, makeCanvas, configureTexture,
   CONSOLE_W, CONSOLE_H, BOARD_W, BOARD_H, WEB_W, WEB_H,
@@ -125,7 +125,7 @@ export function buildRockCycleScene(THREE) {
     const lc = makeCanvas(512, 128);
     const ltex = canvasTexture(THREE, lc);
     const label = new THREE.Mesh(
-      new THREE.PlaneGeometry(SHELF_LABEL_MAX_M, 0.05),
+      new THREE.PlaneGeometry(SHELF_LABEL_MAX_M, SHELF_LABEL_H_M),
       new THREE.MeshBasicMaterial({ map: ltex, transparent: true })
     );
     root.add(label);
@@ -159,9 +159,9 @@ export function buildRockCycleScene(THREE) {
     ptMesh.position.set(-0.35, y + 0.85, -1.45);
     webMesh.position.set(0.7, y + 0.82, -1.45);
     for (let i = 0; i < 3; i++) {
-      shelf[i].position.set(-0.22 + i * 0.22, y + 0.08, -0.28);
-      labels[i].mesh.position.set(-0.22 + i * 0.22, y + 0.20, -0.22);
-      labels[i].rock.position.set(-0.22 + i * 0.22, y + 0.13, -0.28);
+      shelf[i].position.set(-0.48 + i * 0.48, y + 0.08, -0.18);
+      labels[i].mesh.position.set(-0.48 + i * 0.48, y + 0.18, -0.04);
+      labels[i].rock.position.set(-0.48 + i * 0.48, y + 0.13, -0.18);
     }
   }
 
@@ -172,9 +172,13 @@ export function buildRockCycleScene(THREE) {
       ctx.fillRect(0, 0, 512, 128);
       ctx.fillStyle = "#F8FAFC";
       ctx.font = "bold 52px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
       const slot = state.shelf[i];
       const text = slot ? slot.rockName : ("Shelf " + (i + 1));
-      ctx.fillText(text, 16, 82);
+      ctx.fillText(text, 256, 64);
+      ctx.textAlign = "left";
+      ctx.textBaseline = "alphabetic";
       lb.tex.needsUpdate = true;
       lb.rock.visible = !!slot;
       if (slot) lb.rock.material.color.set(slot.rockId === "obsidian" ? 0x1f2937 : 0xe6b84c);
