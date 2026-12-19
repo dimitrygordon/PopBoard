@@ -538,28 +538,8 @@ export function buildFirstArrivalEnvelope(rays, maxDeg, stepDeg = 0.25) {
     }
   }
 
-  // Fill any remaining tiny boundary gap cleanly by linear interpolation
-  let firstValid = -1;
-  let lastValid = -1;
-  for (let k = 0; k < count; k++) {
-    if (Number.isFinite(bestT[k])) {
-      if (firstValid < 0) firstValid = k;
-      lastValid = k;
-    }
-  }
-  if (firstValid >= 0 && lastValid > firstValid) {
-    let prevK = firstValid;
-    for (let k = firstValid + 1; k <= lastValid; k++) {
-      if (Number.isFinite(bestT[k])) {
-        if (k - prevK > 1) {
-          for (let m = prevK + 1; m < k; m++) {
-            bestT[m] = bestT[prevK] + ((m - prevK) / (k - prevK)) * (bestT[k] - bestT[prevK]);
-          }
-        }
-        prevK = k;
-      }
-    }
-  }
+  // Dense same-branch sampling covers all interior bins; never bridge across upgoing/downgoing gap
+
 
   const curve = [];
   for (let k = 0; k < count; k++) {
@@ -592,6 +572,18 @@ export function lookupEnvelopeTime(curve, deltaDeg) {
   return a.timeSec + ((d - a.deltaDeg) / span) * (b.timeSec - a.timeSec);
 }
 
+function sampleDenseUpgoingP(pMaxUp, nUp = 1200) {
+  const ps = [0];
+  for (let i = 1; i < nUp; i++) {
+    const f = i / nUp;
+    const p = pMaxUp * (1 - (1 - f) * (1 - f));
+    ps.push(p);
+  }
+  ps.push(pMaxUp * (1 - 1e-7));
+  ps.push(pMaxUp * (1 - 1e-9));
+  ps.push(pMaxUp * (1 - 1e-11));
+  return ps;
+}
 function sampleDenseMantleP(segs, pMin, pMax) {
   const ps = [];
   // Dense per-segment eta sampling (especially Moho lid 24.4-80 km & 220/400/670 km discontinuities)
@@ -607,8 +599,12 @@ function sampleDenseMantleP(segs, pMin, pMax) {
       ps.push(lo + (hi - lo) * f);
     }
   }
+  for (let i = 1; i <= 120; i++) {
+    const f = i / 120;
+    ps.push(pMax - (pMax - pMin) * 0.15 * f * f);
+  }
   // Plus uniform backbone across [pMin, pMax]
-  const nUniform = 400;
+  const nUniform = 500;
   for (let i = 0; i <= nUniform; i++) {
     ps.push(pMin + ((pMax - pMin) * i) / nUniform);
   }
@@ -634,8 +630,12 @@ export function computeSeismicModel(depthKm = 10) {
   const rSource = EARTH_RADIUS_KM - h;
   const vPSource = velocityAtRadius("P", rSource, "below");
   const vSSource = velocityAtRadius("S", rSource, "below");
+  const vPSourceUp = velocityAtRadius("P", rSource, "above");
+  const vSSourceUp = velocityAtRadius("S", rSource, "above");
   const pMaxP = rSource / vPSource;
   const pMaxS = rSource / vSSource;
+  const pMaxPUp = Math.min(pMaxP, rSource / vPSourceUp);
+  const pMaxSUp = Math.min(pMaxS, rSource / vSSourceUp);
 
   // CMB & ICB critical ray parameters
   const pCmbP = CMB_RADIUS_KM / velocityAtRadius("P", CMB_RADIUS_KM, "above"); // 3480 / 13.72 = 253.6443
@@ -646,9 +646,7 @@ export function computeSeismicModel(depthKm = 10) {
   // 1. Direct P sweep (upgoing + downgoing)
   const pRays = [];
   if (h > 0) {
-    const nUp = 80;
-    for (let i = 0; i <= nUp; i++) {
-      const p = (pMaxP * 0.999999 * i) / nUp;
+    for (const p of sampleDenseUpgoingP(pMaxPUp, 1200)) {
       const r = traceSingleRay("P_up", h, p, false);
       if (r) pRays.push(r);
     }
@@ -666,9 +664,7 @@ export function computeSeismicModel(depthKm = 10) {
   // 2. Direct S sweep (upgoing + downgoing)
   const sRays = [];
   if (h > 0) {
-    const nUp = 80;
-    for (let i = 0; i <= nUp; i++) {
-      const p = (pMaxS * 0.999999 * i) / nUp;
+    for (const p of sampleDenseUpgoingP(pMaxSUp, 1200)) {
       const r = traceSingleRay("S_up", h, p, false);
       if (r) sRays.push(r);
     }

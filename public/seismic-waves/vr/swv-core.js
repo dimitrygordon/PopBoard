@@ -18,10 +18,25 @@ export const STANDING_TABLE_HEIGHT_M = 1.25;
 export const MAX_DRAW_CALLS = 80;
 export const MAX_TRIANGLES = 50000;
 
+function emptyVRMysteryPicks() {
+  return {
+    A: { p: null, s: null },
+    B: { p: null, s: null },
+    C: { p: null, s: null },
+  };
+}
+
 export function shouldHideVRShadowSpoilers(state) {
   if (state.mode !== "guided") return false;
   if (state.guidedStep === 0) return true;
   if (state.guidedStep === 1 && !state.stepRevealed) return true;
+  return false;
+}
+
+export function shouldHideVRGuidedDataSpoilers(state) {
+  if (state.mode !== "guided") return false;
+  if (state.guidedStep === 0 && !state.stepRevealed) return true;
+  if (state.guidedStep === 1 && !state.quakeTriggeredInStep2 && !state.stepRevealed) return true;
   return false;
 }
 
@@ -40,17 +55,22 @@ export function createVRState(initial = {}) {
     consoleVisible: true,
     epicenter: initial.epicenter ? { ...initial.epicenter } : { lat: 38.4, lon: -87.6 },
     customStationDeltas: null,
-    // Guided Lab parity
+    // Guided Lab parity (unspoiled, real prediction choices)
     guidedStep: 0,
+    guidedChoices: {},
     stepRevealed: false,
-    // Mystery Quake parity (unspoiled: 0 pre-drawn rings, student-driven)
+    quakeTriggeredInStep2: false,
+    // Mystery Quake parity (unspoiled: 0 pre-drawn rings, student-picked P/S onsets, Check-only scoring)
     mysterySeed: Number(initial.mysterySeed) || 2026,
     mystery: null,
+    mysteryPicks: emptyVRMysteryPicks(),
     mysteryRingCount: 0,
     guess: null,
     mysteryResult: null,
-    // Exit Ticket parity
+    // Exit Ticket parity (visual + answerable)
     exitOpen: false,
+    exitAnswers: {},
+    exitSubmitted: false,
     exitSelfRating: "",
     // Callouts
     stations: [],
@@ -68,19 +88,28 @@ export function recomputeVRPhysics(state) {
     if (!state.mystery) state.mystery = generateMysteryQuake(state.mysterySeed);
     state.depthKm = state.mystery.depthKm;
     state.epicenter = { lat: state.mystery.epicenter.lat, lon: state.mystery.epicenter.lon };
-    state.stations = state.mystery.stations.map((st, idx) => {
+    let ringCount = 0;
+    state.stations = state.mystery.stations.map((st) => {
       const arrivals = arrivalsAtDistance(state.depthKm, st.trueDeltaDeg, { includePkikp: false });
-      const ringVisible = idx < state.mysteryRingCount;
-      const ringDeltaDeg = ringVisible ? spLagToDeltaDeg(st.spLagSec, state.depthKm) : null;
+      const pick = (state.mysteryPicks && state.mysteryPicks[st.id]) || { p: null, s: null };
+      let pickedLag = null;
+      let ringDeltaDeg = null;
+      if (pick.p !== null && pick.s !== null && pick.s > pick.p) {
+        pickedLag = pick.s - pick.p;
+        ringDeltaDeg = spLagToDeltaDeg(pickedLag, state.depthKm);
+        ringCount += 1;
+      }
       return {
         ...st,
         deltaDeg: ringDeltaDeg,
-        ringVisible,
+        pickedLag,
+        ringVisible: ringDeltaDeg !== null,
         ringDeltaDeg,
         arrivals,
         trace: synthesizeSeismogram(arrivals),
       };
     });
+    state.mysteryRingCount = ringCount;
   } else {
     const raw = defaultStationsForMode(state.mode, state.epicenter);
     state.stations = raw.map((st, idx) => {
@@ -92,6 +121,7 @@ export function recomputeVRPhysics(state) {
       return {
         ...st,
         deltaDeg,
+        pickedLag: null,
         ringVisible: false,
         ringDeltaDeg: null,
         arrivals,
@@ -100,6 +130,36 @@ export function recomputeVRPhysics(state) {
     });
   }
   return model;
+}
+
+/** Student picks P then S onset on a VR Mystery seismogram row (truthful time, no silent snapping). */
+export function pickVRMysteryOnset(state, stationId, tSec) {
+  if (state.mode !== "mystery") return null;
+  const st = state.stations.find((s) => s.id === stationId);
+  if (!st) return null;
+  const t = Math.max(0, Math.min(1600, Number(tSec) || 0));
+  if (!state.mysteryPicks) state.mysteryPicks = emptyVRMysteryPicks();
+  const pick = state.mysteryPicks[stationId] || { p: null, s: null };
+  if (pick.p === null || (pick.p !== null && pick.s !== null)) {
+    pick.p = t;
+    pick.s = null;
+  } else if (t > pick.p) {
+    pick.s = t;
+  } else {
+    pick.p = t;
+    pick.s = null;
+  }
+  state.mysteryPicks[stationId] = pick;
+  recomputeVRPhysics(state);
+  return pick;
+}
+
+/** Place Mystery Quake guess on VR globe WITHOUT auto-scoring (scores only on Check). */
+export function placeVRMysteryGuess(state, latLon) {
+  if (state.mode !== "mystery" || !latLon) return null;
+  state.guess = { lat: latLon.lat, lon: latLon.lon };
+  state.mysteryResult = null;
+  return state.guess;
 }
 
 export function applyVRAction(state, actionId, nowMs = 0) {
@@ -116,9 +176,11 @@ export function applyVRAction(state, actionId, nowMs = 0) {
     state.showPkikp = !state.showPkikp;
     state.callout = state.showPkikp ? SW_STRINGS.pkikpLehmann : SW_STRINGS.coreLiquid;
   } else if (actionId === "trigger") {
-    state.modelTimeSec = state.calm ? 360 : 0;
+    state.modelTimeSec = state.calm ? 360 : 1;
     state.playing = !state.calm;
-    if (state.mode === "guided" && state.guidedStep === 1) state.stepRevealed = true;
+    if (state.mode === "guided" && state.guidedStep === 1) {
+      state.quakeTriggeredInStep2 = true;
+    }
   } else if (actionId === "play_pause") {
     if (state.calm) {
       state.modelTimeSec = (state.modelTimeSec + 140) % 1650;
@@ -132,8 +194,10 @@ export function applyVRAction(state, actionId, nowMs = 0) {
     state.mode = state.mode === "guided" ? "explore" : state.mode === "explore" ? "mystery" : "guided";
     state.showPkikp = state.mode === "explore";
     state.exitOpen = false;
+    state.callout = "";
     if (state.mode === "explore" && state.modelTimeSec === 0) state.modelTimeSec = 520;
     if (state.mode === "mystery") {
+      state.mysteryPicks = emptyVRMysteryPicks();
       state.mysteryRingCount = 0;
       state.guess = null;
       state.mysteryResult = null;
@@ -143,6 +207,34 @@ export function applyVRAction(state, actionId, nowMs = 0) {
     state.kolaPulsed = true;
     state.callout = SW_STRINGS.kolaDrillStop;
     if (state.mode === "guided" && state.guidedStep === 0) state.stepRevealed = true;
+  } else if (actionId === "check_guess") {
+    if (state.mode === "mystery" && state.guess && state.mystery) {
+      state.mysteryResult = scoreMysteryGuess(state.mystery.epicenter, state.guess);
+    }
+  } else if (actionId === "guided_choice_0" || actionId === "guided_choice_1" || actionId === "guided_choice_2") {
+    const idx = Number(actionId.slice(-1));
+    const step = GUIDED_STEPS[state.guidedStep];
+    if (step && step.choices && step.choices[idx]) {
+      state.guidedChoices[state.guidedStep] = step.choices[idx].id;
+    }
+  } else if (actionId === "guided_check") {
+    const step = GUIDED_STEPS[state.guidedStep];
+    if (step) {
+      state.stepRevealed = true;
+      const picked = state.guidedChoices[state.guidedStep];
+      state.callout =
+        step.correctId && picked === step.correctId
+          ? "Correct! " + step.revealAfterCheck
+          : step.revealAfterCheck;
+    }
+  } else if (actionId.startsWith("exit_ans_")) {
+    // Format: exit_ans_<itemId>_<choiceId>
+    const parts = actionId.split("_");
+    const qId = parts[2];
+    const aId = parts.slice(3).join("_");
+    state.exitAnswers[qId] = aId;
+  } else if (actionId === "exit_submit") {
+    state.exitSubmitted = true;
   } else if (actionId === "step_next") {
     if (state.exitOpen) {
       const ratings = ["Got It", "Getting There", "Got Stuck"];
@@ -150,13 +242,13 @@ export function applyVRAction(state, actionId, nowMs = 0) {
       state.exitSelfRating = ratings[(idx + 1) % ratings.length];
     } else if (state.mode === "guided") {
       state.guidedStep = (state.guidedStep + 1) % GUIDED_STEPS.length;
-      state.stepRevealed = state.guidedStep >= 2;
-      if (state.guidedStep === 4) state.callout = "Test Deep 600 km, then press Exit for Exit Ticket.";
+      state.stepRevealed = state.guidedStep >= 2 && state.guidedStep < 4;
+      state.callout = state.guidedStep === 4 ? "Test Deep 600 km, then press Exit for Exit Ticket." : "";
     } else if (state.mode === "mystery") {
-      if (state.mysteryRingCount < 3) {
-        state.mysteryRingCount += 1;
-      } else if (state.guess) {
+      if (state.guess && state.mystery) {
         state.mysteryResult = scoreMysteryGuess(state.mystery.epicenter, state.guess);
+      } else {
+        state.callout = "Click P then S on each seismogram, place a guess on the globe, then press Check.";
       }
     } else {
       state.modelTimeSec = (state.modelTimeSec + 140) % 1650;
@@ -166,7 +258,7 @@ export function applyVRAction(state, actionId, nowMs = 0) {
   }
 
   if (needsBlink) {
-    state.blinkUntilMs = (nowMs || Date.now()) + 200; // 200 ms comfort fade-blink
+    state.blinkUntilMs = (nowMs || Date.now()) + 200;
   }
 
   const model = recomputeVRPhysics(state);
@@ -176,45 +268,26 @@ export function applyVRAction(state, actionId, nowMs = 0) {
   return model;
 }
 
-export function placeVRMysteryGuess(state, latLon) {
-  if (state.mode !== "mystery" || !latLon) return null;
-  state.guess = { lat: latLon.lat, lon: latLon.lon };
-  state.mysteryResult = scoreMysteryGuess(state.mystery.epicenter, state.guess);
-  return state.mysteryResult;
-}
-
-export function exportVRParitySnapshot(state, rendererInfo = null) {
+export function exportVRParitySnapshot(state, renderInfo = null) {
   const model = computeSeismicModel(state.depthKm);
   return {
     mode: state.mode,
     depthKm: state.depthKm,
-    waveDisplay: state.waveDisplay,
     showPkikp: state.showPkikp,
-    calm: state.calm,
-    guidedStep: state.guidedStep,
-    hideShadowSpoilers: shouldHideVRShadowSpoilers(state),
-    exitOpen: state.exitOpen,
-    exitTicketCount: EXIT_TICKET_ITEMS.length,
-    mysteryRingCount: state.mysteryRingCount,
-    heightMode: state.heightMode,
-    tableHeightM: state.heightMode === "standing" ? STANDING_TABLE_HEIGHT_M : SEATED_TABLE_HEIGHT_M,
-    epicenter: { ...state.epicenter },
     shadowEdges: { ...model.shadowEdges },
+    kolaDepthKm: KOLA_DEPTH_KM,
+    kolaRadiusPercent: KOLA_RADIUS_PERCENT,
+    mysteryRingCount: state.mysteryRingCount,
+    mysteryResult: state.mysteryResult,
+    drawCalls: renderInfo ? renderInfo.calls : null,
+    triangles: renderInfo ? renderInfo.triangles : null,
     stations: state.stations.map((s) => ({
       id: s.id,
-      lat: s.lat,
-      lon: s.lon,
       deltaDeg: s.deltaDeg,
-      ringVisible: !!s.ringVisible,
       tP: s.arrivals.tP,
       tS: s.arrivals.tS,
-      tPKP: s.arrivals.tPKP,
-      tPKIKP: s.arrivals.tPKIKP,
       spLagSec: s.arrivals.spLagSec,
+      ringVisible: s.ringVisible,
     })),
-    kolaDepthKm: KOLA_DEPTH_KM,
-    kolaPercent: Number(KOLA_RADIUS_PERCENT.toFixed(2)),
-    drawCalls: rendererInfo ? rendererInfo.calls : 0,
-    triangles: rendererInfo ? rendererInfo.triangles : 0,
   };
 }

@@ -391,3 +391,21 @@ export function synthesizeSeismogram(arrivals, durationSec = 1600, sampleCount =
   addPacket(arrivals.tPKIKP, 0.24, 0.15, 20);
   return trace;
 }
+
+/** Safely apply an Explore epicenter pointer drag delta (dLon, dLat in degrees). */
+export function applyEpicenterDelta(epicenter, dLon, dLat) {
+  const baseLat = epicenter && Number.isFinite(epicenter.lat) ? epicenter.lat : 0;
+  const baseLon = epicenter && Number.isFinite(epicenter.lon) ? epicenter.lon : 0;
+  if (dLon && typeof dLon === 'object' && Number.isFinite(dLon.lat) && Number.isFinite(dLon.lon)) {
+    return {
+      lat: Math.max(-85, Math.min(85, dLon.lat)),
+      lon: ((dLon.lon + 540) % 360) - 180,
+    };
+  }
+  const dl = Number.isFinite(dLon) ? dLon : 0;
+  const da = Number.isFinite(dLat) ? dLat : 0;
+  return {
+    lat: Math.max(-85, Math.min(85, baseLat + da)),
+    lon: ((baseLon + dl + 540) % 360) - 180,
+  };
+}

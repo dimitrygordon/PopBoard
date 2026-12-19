@@ -12,6 +12,7 @@ import {
   defaultStationsForMode,
   generateMysteryQuake,
   synthesizeSeismogram,
+  applyEpicenterDelta,
 } from "./sw-triangulation.js";
 import { SW_STRINGS, GUIDED_STEPS, EXIT_TICKET_ITEMS, formatSShadowString } from "./sw-strings.js";
 import { DesktopSeismicScene } from "./sw-scene.js";
@@ -87,6 +88,13 @@ function formatMinSec(sec) {
   return m + ":" + String(r).padStart(2, "0");
 }
 
+function shouldHideGuidedDataSpoilers() {
+  if (state.mode !== "guided") return false;
+  if (state.guidedStep === 0 && !state.stepRevealed[0]) return true;
+  if (state.guidedStep === 1 && !state.quakeTriggeredInStep2 && !state.stepRevealed[1]) return true;
+  return false;
+}
+
 function shouldHideShadowSpoilers() {
   if (state.mode !== "guided") return false;
   if (state.guidedStep === 0) return true;
@@ -144,10 +152,12 @@ function syncSceneAndUI() {
   const hideSpoilers = shouldHideShadowSpoilers();
 
   if (scene3d) {
+    const hideData = shouldHideGuidedDataSpoilers();
     scene3d.setViewMode(state.mode, {
       allowDragInCutaway: state.mode === "explore",
       hideShadowSpoilers: hideSpoilers,
       hideKolaAnswer: state.mode === "guided" && state.guidedStep === 0 && !state.stepRevealed[0] && !state.drillMessage,
+      hideStaticRays: hideData && state.modelTimeSec <= 0,
     });
     scene3d.updateRays(model, {
       waveDisplay: state.waveDisplay,
@@ -580,8 +590,9 @@ function drawSeismograms(model) {
     ctx.fillStyle = OKABE.muted;
     ctx.font = "600 10px system-ui, sans-serif";
     // Hide distance in Mystery mode until student picks both P & S!
+    const hideGuidedSeis = shouldHideGuidedDataSpoilers();
     const distLabel =
-      isMystery && !st.ringVisible
+      (isMystery && !st.ringVisible) || hideGuidedSeis
         ? "? deg"
         : Number.isFinite(st.deltaDeg)
           ? st.deltaDeg.toFixed(1) + " deg"
@@ -629,7 +640,7 @@ function drawSeismograms(model) {
       }
       markOnset(pk.p, OKABE.p, "P", false);
       markOnset(pk.s, OKABE.s, "S", true);
-    } else {
+    } else if (!hideGuidedSeis) {
       markOnset(arr.tP, OKABE.p, "P", false);
       markOnset(arr.tS, OKABE.s, "S", true);
       markOnset(arr.tPKP, OKABE.pkp, "PKP", true);
@@ -646,6 +657,9 @@ function drawSeismograms(model) {
         ctx.fillStyle = OKABE.muted;
         ctx.fillText("Click P then S", w - 8, y0 + 14);
       }
+    } else if (hideGuidedSeis) {
+      ctx.fillStyle = OKABE.muted;
+      ctx.fillText("Trigger Quake to observe", w - 8, y0 + 14);
     } else if (arr.spLagSec !== null) {
       ctx.fillStyle = OKABE.yellow;
       ctx.fillText("S-P: " + arr.spLagSec.toFixed(1) + " s", w - 8, y0 + 14);
@@ -825,12 +839,12 @@ function drawParticleMotion(nowMs) {
 
 function exitVisualSvg(kind) {
   if (kind === "s_stop") {
-    return '<svg viewBox="0 0 90 60" width="90" height="60" aria-hidden="true"><circle cx="45" cy="30" r="26" fill="#b67647" stroke="#94a3b8" stroke-width="2"/><circle cx="45" cy="30" r="14" fill="#e09519" stroke="#0f172a"/><circle cx="45" cy="30" r="5" fill="#f0e442"/><path d="M45 4 Q22 18 31 30" fill="none" stroke="#e69f00" stroke-width="2.5" stroke-dasharray="4 3"/><path d="M45 4 Q58 24 48 54" fill="none" stroke="#56b4e9" stroke-width="2"/></svg>';
+    return '<svg viewBox="0 0 140 88" width="140" height="88" style="flex:0 0 140px;" aria-hidden="true"><circle cx="70" cy="44" r="38" fill="#b67647" stroke="#94a3b8" stroke-width="2.5"/><circle cx="70" cy="44" r="21" fill="#e09519" stroke="#0f172a" stroke-width="1.5"/><circle cx="70" cy="44" r="8" fill="#f0e442"/><path d="M70 6 Q36 28 49 44" fill="none" stroke="#e69f00" stroke-width="3" stroke-dasharray="5 3"/><line x1="45" y1="40" x2="53" y2="48" stroke="#fef08a" stroke-width="2.5"/><line x1="53" y1="40" x2="45" y2="48" stroke="#fef08a" stroke-width="2.5"/><path d="M70 6 Q92 34 76 80" fill="none" stroke="#56b4e9" stroke-width="2.5"/><text x="20" y="24" fill="#e69f00" font-size="10" font-weight="700">S stops</text><text x="98" y="26" fill="#56b4e9" font-size="10" font-weight="700">P bends</text><text x="70" y="84" text-anchor="middle" fill="#fde68a" font-size="8.5" font-weight="700">2,891 km</text></svg>';
   }
   if (kind === "rings") {
-    return '<svg viewBox="0 0 90 60" width="90" height="60" aria-hidden="true"><circle cx="32" cy="28" r="18" fill="none" stroke="#56b4e9" stroke-width="2"/><circle cx="54" cy="24" r="18" fill="none" stroke="#e69f00" stroke-width="2" stroke-dasharray="4 2"/><circle cx="46" cy="40" r="16" fill="none" stroke="#009e73" stroke-width="2" stroke-dasharray="2 2"/><circle cx="43" cy="27" r="3" fill="#f0e442"/></svg>';
+    return '<svg viewBox="0 0 140 88" width="140" height="88" style="flex:0 0 140px;" aria-hidden="true"><rect width="140" height="88" rx="6" fill="#0f2340"/><circle cx="48" cy="42" r="26" fill="none" stroke="#56b4e9" stroke-width="2.5"/><circle cx="84" cy="36" r="26" fill="none" stroke="#e69f00" stroke-width="2.5" stroke-dasharray="5 3"/><circle cx="70" cy="58" r="24" fill="none" stroke="#009e73" stroke-width="2.5" stroke-dasharray="2 3"/><circle cx="67" cy="40" r="4.5" fill="#f0e442"/><text x="20" y="20" fill="#56b4e9" font-size="10" font-weight="700">A</text><text x="108" y="20" fill="#e69f00" font-size="10" font-weight="700">B</text><text x="96" y="80" fill="#009e73" font-size="10" font-weight="700">C</text></svg>';
   }
-  return '<svg viewBox="0 0 90 60" width="90" height="60" aria-hidden="true"><path d="M10 14 Q45 4 80 14 L80 56 L10 56 Z" fill="#b67647"/><path d="M10 14 Q45 4 80 14" fill="none" stroke="#94a3b8" stroke-width="4"/><line x1="45" y1="8" x2="45" y2="12" stroke="#f0e442" stroke-width="3"/><text x="45" y="28" text-anchor="middle" fill="#f8fafc" font-size="8" font-weight="700">12.262 km (0.19%)</text></svg>';
+  return '<svg viewBox="0 0 140 88" width="140" height="88" style="flex:0 0 140px;" aria-hidden="true"><path d="M10 22 Q70 6 130 22 L130 82 L10 82 Z" fill="#b67647"/><path d="M10 22 Q70 6 130 22" fill="none" stroke="#94a3b8" stroke-width="5"/><line x1="70" y1="12" x2="70" y2="20" stroke="#f0e442" stroke-width="4"/><text x="70" y="42" text-anchor="middle" fill="#f8fafc" font-size="11" font-weight="700">Kola: 12.262 km</text><text x="70" y="58" text-anchor="middle" fill="#fde68a" font-size="10" font-weight="600">(0.19% of 6,371 km R)</text></svg>';
 }
 
 function renderExitTicket() {
@@ -906,9 +920,9 @@ function renderExitTicket() {
     "</div>" +
     scoreBanner;
 
-  body.querySelectorAll("[data-exit-item]").forEach((btn) => {
+  body.querySelectorAll("[data-exit-q]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      state.exitAnswers[btn.dataset.exitItem] = btn.dataset.exitChoice;
+      state.exitAnswers[btn.dataset.exitQ] = btn.dataset.exitA;
       renderExitTicket();
     });
   });
@@ -952,12 +966,15 @@ function openExitTicket() {
 function setMode(mode) {
   state.mode = mode;
   if (mode === "guided") {
+    state.showPkikp = false;
     state.playing = false;
     if (state.guidedStep === 0) state.modelTimeSec = 0;
   } else if (mode === "explore") {
+    state.showPkikp = true;
     state.playing = true;
     if (state.modelTimeSec < 30) state.modelTimeSec = 120;
   } else if (mode === "mystery") {
+    state.showPkikp = false;
     if (!state.mystery) state.mystery = generateMysteryQuake(state.mysterySeed);
     state.playing = false;
     if (scene3d) scene3d.resetNeutralGlobeView();
@@ -1022,9 +1039,9 @@ function init() {
         state.customStationDeltas[idx] = Math.max(5, Math.min(175, deltaDeg));
         syncSceneAndUI();
       },
-      onEpicenterDrag: (latLon) => {
+      onEpicenterDrag: (dLon, dLat) => {
         if (state.mode !== "explore") return;
-        state.epicenter = latLon;
+        state.epicenter = applyEpicenterDelta(state.epicenter, dLon, dLat);
         state.customStationDeltas = null;
         syncSceneAndUI();
       },
@@ -1134,14 +1151,11 @@ function init() {
       if (!st) return;
       let t = Math.max(0, Math.min(1600, ((x - padL) / plotW) * 1600));
       const pick = state.mysteryPicks[st.id] || { p: null, s: null };
-      const trueP = st.arrivals && Number.isFinite(st.arrivals.tP) ? st.arrivals.tP : null;
-      const trueS = st.arrivals && Number.isFinite(st.arrivals.tS) ? st.arrivals.tS : null;
+      // Preserve truthful student pick times (no silent snapping to exact true onset)
       if (pick.p === null || (pick.p !== null && pick.s !== null)) {
-        if (trueP !== null && Math.abs(t - trueP) <= 1.0) t = trueP;
         pick.p = t;
         pick.s = null;
       } else if (t > pick.p) {
-        if (trueS !== null && Math.abs(t - trueS) <= 1.0) t = trueS;
         pick.s = t;
       } else {
         pick.p = t;
@@ -1179,6 +1193,12 @@ function init() {
       triggerQuake,
       syncSceneAndUI,
       openExitTicket,
+      dragEpicenter: (dLon, dLat) => {
+        if (state.mode !== 'explore') return;
+        state.epicenter = applyEpicenterDelta(state.epicenter, dLon, dLat);
+        state.customStationDeltas = null;
+        syncSceneAndUI();
+      },
     };
   }
 

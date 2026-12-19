@@ -241,11 +241,20 @@ export class DesktopSeismicScene {
     lblMantle.sprite.position.set(-1.38, 0.46, 0.08);
     const lblOuter = makeSpriteLabel("OUTER CORE (LIQUID)", "rgba(15,23,42,0.88)", "#FDE68A", "#E69F00", 0.48);
     lblOuter.sprite.position.set(0, -0.74, 0.08);
+    this.lblOuterRevealed = lblOuter.sprite;
+    this.lblOuterNeutral = makeSpriteLabel("OUTER CORE", "rgba(15,23,42,0.88)", "#FDE68A", "#E69F00", 0.48).sprite;
+    this.lblOuterNeutral.position.set(0, -0.74, 0.08);
+    this.lblOuterNeutral.visible = false;
+    this.labelGroup.add(this.lblOuterNeutral);
     const lblInner = makeSpriteLabel("INNER CORE (SOLID)", "rgba(15,23,42,0.92)", "#FEF08A", "#F0E442", 0.44);
     lblInner.sprite.position.set(0, 0.0, 0.09);
     // Exact 12.262 km Kola label
     this.lblKola = makeSpriteLabel("Kola: 12.262 km (0.19%)", "rgba(15,23,42,0.92)", "#F8FAFC", "#E2E8F0", 0.44);
     this.lblKola.sprite.position.set(-1.68, 1.76, 0.09);
+    this.lblKolaNeutral = makeSpriteLabel("Kola Borehole (?)", "rgba(15,23,42,0.92)", "#F8FAFC", "#E2E8F0", 0.44).sprite;
+    this.lblKolaNeutral.position.set(-1.68, 1.76, 0.09);
+    this.lblKolaNeutral.visible = false;
+    this.labelGroup.add(this.lblKolaNeutral);
     this.lblSStop = makeSpriteLabel("LIQUID: S-WAVES STOP", "rgba(124,45,18,0.92)", "#FEF3C7", "#E69F00", 0.48);
     this.lblSStop.sprite.position.set(-1.34, -0.92, 0.11);
     this.lblSStop.sprite.visible = false;
@@ -263,11 +272,11 @@ export class DesktopSeismicScene {
   _buildMysteryGlobe() {
     this.mysterySphere = new THREE.Mesh(
       new THREE.SphereGeometry(GLOBE_R, 48, 36),
-      new THREE.MeshStandardMaterial({ color: 0x173052, roughness: 0.72, metalness: 0.08 })
+      new THREE.MeshStandardMaterial({ color: 0x244878, emissive: 0x0f2544, roughness: 0.65, metalness: 0.05 })
     );
     this.globeGroup.add(this.mysterySphere);
 
-    const gridMat = new THREE.LineBasicMaterial({ color: 0x33557a, transparent: true, opacity: 0.45 });
+    const gridMat = new THREE.LineBasicMaterial({ color: 0x6ea0d6, transparent: true, opacity: 0.55 });
     for (let lat = -60; lat <= 60; lat += 30) {
       const pts = [];
       for (let lon = -180; lon <= 180; lon += 6) {
@@ -302,23 +311,36 @@ export class DesktopSeismicScene {
     this.globeGroup.visible = false;
   }
 
-  setViewMode(mode, { allowDragInCutaway = false, hideShadowSpoilers = false, hideKolaAnswer = false } = {}) {
+  setViewMode(mode, { allowDragInCutaway = false, hideShadowSpoilers = false, hideKolaAnswer = false, hideStaticRays = false } = {}) {
     this.viewMode = mode === "mystery" ? "globe" : "cutaway";
     this.allowDragInCutaway = allowDragInCutaway;
     this.hideShadowSpoilers = hideShadowSpoilers;
     const isGlobe = this.viewMode === "globe";
     this.cutawayGroup.visible = !isGlobe;
-    this.rayGroup.visible = !isGlobe;
-    this.wavefrontGroup.visible = !isGlobe;
+    this.rayGroup.visible = !isGlobe && !hideStaticRays;
+    this.wavefrontGroup.visible = !isGlobe && !hideStaticRays;
     this.shadowArcGroup.visible = !isGlobe && !hideShadowSpoilers;
     this.labelGroup.visible = !isGlobe;
     this.globeGroup.visible = isGlobe;
     this.ringGroup.visible = isGlobe;
-    if (!isGlobe) {
-      this.root.rotation.set(0, 0, 0);
-    } else {
-      this.root.rotation.set(this.rotX, this.rotY, 0);
+    if (this.lblOuterRevealed && this.lblOuterNeutral) {
+      this.lblOuterRevealed.visible = !hideShadowSpoilers;
+      this.lblOuterNeutral.visible = !!hideShadowSpoilers;
     }
+    if (this.lblKola && this.lblKolaNeutral) {
+      this.lblKola.sprite.visible = !hideKolaAnswer;
+      this.lblKolaNeutral.visible = !!hideKolaAnswer;
+    }
+    const w = Math.max(260, this.container.clientWidth || 640);
+    const h = Math.max(220, this.container.clientHeight || 400);
+    if (isGlobe) {
+      this.camera.position.z = w < 460 ? 9.8 : 8.2;
+      this.root.rotation.set(this.rotX, this.rotY, 0);
+    } else {
+      this.camera.position.z = w < 460 ? 9.1 : h < 440 ? 7.7 : 7.35;
+      this.root.rotation.set(0, 0, 0);
+    }
+    this.camera.updateProjectionMatrix();
   }
 
   resetNeutralGlobeView() {

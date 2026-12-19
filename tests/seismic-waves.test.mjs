@@ -32,6 +32,7 @@ import {
   scoreMysteryGuess,
   generateMysteryQuake,
 } from "../public/seismic-waves/sw-triangulation.js";
+import { applyEpicenterDelta, defaultStationsForMode, angularDistanceDeg } from "../public/seismic-waves/sw-triangulation.js";
 
 import {
   SW_STRINGS,
@@ -220,4 +221,90 @@ test("Hygiene: zero em dashes, zero en dashes, zero external CDN URLs, corners &
   assert.match(html, /corners\.css/);
   assert.match(html, /corners\.js/);
   assert.match(html, /<!-- og:start -->/);
+});
+
+test("Independent dense ray-traced reference on 0.25 deg grid (h = 0, 10, 150, 600 km including 13.25 deg)", () => {
+  const buildRef = (phase, depthKm) => {
+    const rSrc = EARTH_RADIUS_KM - depthKm;
+    const pMaxDown = rSrc / velocityAtRadius(phase, rSrc, "below");
+    const pMaxUp = Math.min(pMaxDown, rSrc / velocityAtRadius(phase, rSrc, "above"));
+    const pCmb = CMB_RADIUS_KM / velocityAtRadius(phase, CMB_RADIUS_KM, "above");
+    const gridN = 95 * 4 + 1;
+    const best = new Float64Array(gridN).fill(Infinity);
+    const sweep = (mode, pList) => {
+      let prev = null;
+      for (const p of pList) {
+        const r = traceSingleRay(mode, depthKm, p, false);
+        if (!r) { prev = null; continue; }
+        if (prev && Math.abs(r.deltaDeg - prev.deltaDeg) < 15 && Math.abs(r.rTurn - prev.rTurn) < 180) {
+          const dMin = Math.min(prev.deltaDeg, r.deltaDeg);
+          const dMax = Math.max(prev.deltaDeg, r.deltaDeg);
+          const i0 = Math.max(0, Math.ceil(dMin / 0.25 - 1e-9));
+          const i1 = Math.min(gridN - 1, Math.floor(dMax / 0.25 + 1e-9));
+          const span = r.deltaDeg - prev.deltaDeg;
+          if (Math.abs(span) > 1e-12) {
+            for (let k = i0; k <= i1; k++) {
+              const frac = (k * 0.25 - prev.deltaDeg) / span;
+              if (frac >= -1e-6 && frac <= 1 + 1e-6) {
+                const t = prev.timeSec + Math.max(0, Math.min(1, frac)) * (r.timeSec - prev.timeSec);
+                if (t < best[k]) best[k] = t;
+              }
+            }
+          }
+        }
+        prev = r;
+      }
+    };
+    if (depthKm > 0) {
+      const upPs = [];
+      for (let i = 0; i <= 20000; i++) {
+        const f = i / 20000;
+        upPs.push(pMaxUp * (1 - (1 - f) * (1 - f)) * (1 - 1e-11));
+      }
+      sweep(phase + "_up", upPs);
+    }
+    const dnPs = [];
+    for (let i = 0; i <= 20000; i++) {
+      dnPs.push(pCmb + 1e-4 + ((pMaxDown * 0.999999 - (pCmb + 1e-4)) * i) / 20000);
+    }
+    sweep(phase, dnPs);
+    return best;
+  };
+
+  for (const h of [0, 10, 150, 600]) {
+    const refP = buildRef("P", h);
+    const refS = buildRef("S", h);
+    let prevLag = -1;
+    for (let k = 4; k <= 95 * 4; k++) {
+      const d = k * 0.25;
+      const arr = arrivalsAtDistance(h, d);
+      assert.ok(Math.abs(arr.tP - refP[k]) < 0.1, "P error >= 0.1s at h=" + h + " d=" + d);
+      assert.ok(Math.abs(arr.tS - refS[k]) < 0.1, "S error >= 0.1s at h=" + h + " d=" + d);
+      assert.ok(arr.spLagSec > prevLag, "Non-monotonic S-P lag at h=" + h + " d=" + d);
+      prevLag = arr.spLagSec;
+      const invD = spLagToDeltaDeg(refS[k] - refP[k], h);
+      const errKm = Math.abs(invD - d) * KM_PER_DEG;
+      assert.ok(errKm < 5.0, "Physical S-P inversion error " + errKm.toFixed(2) + " km >= 5 km at h=" + h + " d=" + d);
+    }
+  }
+});
+
+test("Behavioral: Explore epicenter drag updates lat/lon cleanly, Explore PKIKP defaults ON, Exit Ticket selector matches", () => {
+  const start = { lat: 38.4, lon: -87.6 };
+  const moved = applyEpicenterDelta(start, 12.5, -6.2);
+  assert.equal(typeof moved.lat, "number");
+  assert.equal(typeof moved.lon, "number");
+  assert.ok(Math.abs(moved.lat - 32.2) < 1e-9);
+  assert.ok(Math.abs(moved.lon - -75.1) < 1e-9);
+  const stations = defaultStationsForMode("explore", moved);
+  for (const st of stations) {
+    const d = angularDistanceDeg(moved, st);
+    assert.ok(Number.isFinite(d) && d > 0 && d <= 180, "Station distance must be finite after epicenter drag");
+  }
+
+  const desktopSrc = fs.readFileSync(new URL("../public/seismic-waves/sw-desktop.js", import.meta.url), "utf8");
+  assert.match(desktopSrc, /mode === "explore"\) \{\s*state\.showPkikp = true;/);
+  assert.match(desktopSrc, /querySelectorAll\("\[data-exit-q\]"\)/);
+  assert.match(desktopSrc, /btn\.dataset\.exitQ/);
+  assert.match(desktopSrc, /btn\.dataset\.exitA/);
 });

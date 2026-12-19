@@ -6,7 +6,8 @@
 import { VRInput } from "../../shared/vr-kit/input.js";
 import { vec3ToLatLon } from "../sw-triangulation.js";
 import { hitTestConsoleUV } from "./swv-layout.js";
-import { applyVRAction, placeVRMysteryGuess } from "./swv-core.js";
+import { applyVRAction, pickVRMysteryOnset, placeVRMysteryGuess } from "./swv-core.js";
+import { hitTestVRSeismogramUV, hitTestVRTelemetryUV } from "./swv-hud.js";
 
 const PRIMARY_BUTTON_INDEX = 4; // X (left) or A (right) on Quest Touch controllers
 
@@ -26,7 +27,7 @@ export function createSeismicVRInput({
   let lastGrabX = 0;
   let leftXWas = false;
 
-  const consoleTargets = hud.consoleBoard.mesh ? [hud.consoleBoard.mesh] : [];
+  const consoleTargets = [hud.consoleBoard.mesh, hud.seismogramBoard.mesh, hud.telemetryBoard.mesh].filter(Boolean);
   const globeTargets = diorama && diorama.globeGroup ? [diorama.globeGroup] : [];
   const mysteryTargets = diorama && diorama.mysterySphere ? [diorama.mysterySphere] : [];
   const stationTargets = diorama && diorama.stationPins ? diorama.stationPins : [];

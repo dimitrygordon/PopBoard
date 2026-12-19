@@ -1,3 +1,4 @@
+import { shouldHideVRGuidedDataSpoilers } from "./swv-core.js";
 // Stationary Quest 3S 3D Tabletop Earth Cutaway & Mystery Globe Diorama (Round 2).
 // <= 45 draw calls, <= 20,000 triangles (well under 80 / 50,000 budget).
 // Encodes dashed S-rays and dash-dot PKP/PKIKP directly in merged LineSegments buffers,
@@ -178,17 +179,23 @@ export function buildSeismicVRDiorama(THREE, scene, hud) {
   kolaPin.rotation.z = 0.56;
   cutawaySub.add(kolaPin);
 
-  const lblKola = makeWorldLabel(THREE, "Kola: 12.262 km (0.19%)", "#F8FAFC", 0.25);
-  lblKola.position.set(-0.20, GLOBE_R + 0.055, 0.02);
+  const lblKola = makeWorldLabel(THREE, "Kola: 12.262 km (0.19%)", "#F8FAFC", 0.26);
+  lblKola.position.set(-GLOBE_R - 0.16, GLOBE_R * 0.54, 0.04);
+  const lblKolaNeutral = makeWorldLabel(THREE, "Kola Borehole (?)", "#F8FAFC", 0.24);
+  lblKolaNeutral.position.set(-GLOBE_R - 0.16, GLOBE_R * 0.54, 0.04);
+  lblKolaNeutral.visible = false;
   const lblCrust = makeWorldLabel(THREE, "CRUST", "#94A3B8", 0.14);
   lblCrust.position.set(0.24, GLOBE_R - 0.02, 0.02);
   const lblMantle = makeWorldLabel(THREE, "MANTLE (SOLID)", "#C28554", 0.21);
   lblMantle.position.set(-0.18, 0.08, 0.02);
-  const lblOuter = makeWorldLabel(THREE, "OUTER CORE (LIQUID)", "#E69F00", 0.23);
+  const lblOuter = makeWorldLabel(THREE, "OUTER CORE (LIQUID)", "#E69F00", 0.24);
   lblOuter.position.set(0, -0.09, 0.018);
+  const lblOuterNeutral = makeWorldLabel(THREE, "OUTER CORE", "#E69F00", 0.22);
+  lblOuterNeutral.position.set(0, -0.09, 0.018);
+  lblOuterNeutral.visible = false;
   const lblInner = makeWorldLabel(THREE, "INNER CORE (SOLID)", "#F0E442", 0.20);
   lblInner.position.set(0, 0.0, 0.020);
-  cutawaySub.add(lblKola, lblCrust, lblMantle, lblOuter, lblInner);
+  cutawaySub.add(lblKola, lblKolaNeutral, lblCrust, lblMantle, lblOuter, lblOuterNeutral, lblInner);
 
   const rayGroup = new THREE.Group();
   const shadowArcGroup = new THREE.Group();
@@ -209,22 +216,41 @@ export function buildSeismicVRDiorama(THREE, scene, hud) {
 
   const mysterySphere = new THREE.Mesh(
     new THREE.SphereGeometry(GLOBE_R, 32, 24),
-    new THREE.MeshStandardMaterial({ color: 0x173052, roughness: 0.72 })
+    new THREE.MeshStandardMaterial({ color: 0x244878, emissive: 0x0f2544, roughness: 0.65 })
   );
   mysterySub.add(mysterySphere);
+  // Merged lat/lon grid lines (1 draw call) so Mystery globe pops cleanly
+  const gridVerts = [];
+  for (let lat = -60; lat <= 60; lat += 30) {
+    for (let lon = -180; lon < 180; lon += 10) {
+      const a = latLonToVec3(lat, lon);
+      const b = latLonToVec3(lat, lon + 10);
+      gridVerts.push(a[0]*(GLOBE_R+0.002), a[1]*(GLOBE_R+0.002), a[2]*(GLOBE_R+0.002), b[0]*(GLOBE_R+0.002), b[1]*(GLOBE_R+0.002), b[2]*(GLOBE_R+0.002));
+    }
+  }
+  for (let lon = -180; lon < 180; lon += 30) {
+    for (let lat = -90; lat < 90; lat += 10) {
+      const a = latLonToVec3(lat, lon);
+      const b = latLonToVec3(lat + 10, lon);
+      gridVerts.push(a[0]*(GLOBE_R+0.002), a[1]*(GLOBE_R+0.002), a[2]*(GLOBE_R+0.002), b[0]*(GLOBE_R+0.002), b[1]*(GLOBE_R+0.002), b[2]*(GLOBE_R+0.002));
+    }
+  }
+  const gridGeo = new THREE.BufferGeometry();
+  gridGeo.setAttribute("position", new THREE.Float32BufferAttribute(gridVerts, 3));
+  mysterySub.add(new THREE.LineSegments(gridGeo, new THREE.LineBasicMaterial({ color: 0x6ea0d6, transparent: true, opacity: 0.52 })));
 
   const mysteryRingGroup = new THREE.Group();
   mysterySub.add(mysteryRingGroup);
 
   const guessPin = new THREE.Mesh(
-    new THREE.SphereGeometry(0.012, 10, 8),
+    new THREE.SphereGeometry(0.020, 12, 10),
     new THREE.MeshBasicMaterial({ color: 0xf0e442 })
   );
   guessPin.visible = false;
   mysterySub.add(guessPin);
 
   const truePin = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.015, 0),
+    new THREE.OctahedronGeometry(0.024, 0),
     new THREE.MeshBasicMaterial({ color: 0x56b4e9 })
   );
   truePin.visible = false;
@@ -237,9 +263,9 @@ export function buildSeismicVRDiorama(THREE, scene, hud) {
     new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.024, 3), new THREE.MeshBasicMaterial({ color: OKABE_ITO_HEX.bluishGreen })),
   ];
   const stationLabels = [
-    makeWorldLabel(THREE, "Stn A", "#56B4E9", 0.11),
-    makeWorldLabel(THREE, "Stn B", "#E69F00", 0.11),
-    makeWorldLabel(THREE, "Stn C", "#009E73", 0.11),
+    makeWorldLabel(THREE, "Stn A", "#56B4E9", 0.20),
+    makeWorldLabel(THREE, "Stn B", "#E69F00", 0.20),
+    makeWorldLabel(THREE, "Stn C", "#009E73", 0.20),
   ];
   stationPins.forEach((p, idx) => {
     p.userData.stationIdx = idx;
@@ -386,31 +412,59 @@ export function buildSeismicVRDiorama(THREE, scene, hud) {
   }
 
   function rebuildMysteryRings(state) {
-    const key = [state.mode, state.mysterySeed, state.mysteryRingCount].join("|");
+    const ringSig = state.stations.map((s) => (s.ringVisible && Number.isFinite(s.ringDeltaDeg) ? s.ringDeltaDeg.toFixed(1) : "x")).join(",");
+    const key = [state.mode, state.mysterySeed, state.mysteryRingCount, ringSig].join("|");
     if (key === lastMysteryKey) return;
     lastMysteryKey = key;
 
     while (mysteryRingGroup.children.length) {
       const c = mysteryRingGroup.children.pop();
       if (c.geometry) c.geometry.dispose();
-      if (c.material) c.material.dispose();
+      if (c.material) {
+        if (c.material.map) c.material.map.dispose();
+        c.material.dispose();
+      }
     }
     if (state.mode !== "mystery") return;
 
     const ringCols = [OKABE_ITO_HEX.skyBlue, OKABE_ITO_HEX.orange, OKABE_ITO_HEX.bluishGreen];
-    const patterns = [null, [0.02, 0.014], [0.008, 0.012]];
+    const ringHexStr = ["#56B4E9", "#E69F00", "#009E73"];
+    const patterns = [null, [0.022, 0.014], [0.008, 0.012]];
+    const tickGeos = [
+      new THREE.SphereGeometry(0.0085, 8, 6),
+      new THREE.BoxGeometry(0.014, 0.014, 0.014),
+      new THREE.ConeGeometry(0.0095, 0.019, 3),
+    ];
+    const dummy = new THREE.Object3D();
     state.stations.forEach((st, idx) => {
       if (!st.ringVisible || !Number.isFinite(st.ringDeltaDeg)) return;
-      const pts3 = greatCircleRingPoints(st, st.ringDeltaDeg, 64).map((p) => [
-        p[0] * (GLOBE_R + 0.004),
-        p[1] * (GLOBE_R + 0.004),
-        p[2] * (GLOBE_R + 0.004),
+      const pts3 = greatCircleRingPoints(st, st.ringDeltaDeg, 72).map((p) => [
+        p[0] * (GLOBE_R + 0.006),
+        p[1] * (GLOBE_R + 0.006),
+        p[2] * (GLOBE_R + 0.006),
       ]);
       const verts = [];
       appendPatternedSegments(verts, pts3, patterns[idx]);
       const geo = new THREE.BufferGeometry();
       geo.setAttribute("position", new THREE.Float32BufferAttribute(verts, 3));
       mysteryRingGroup.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: ringCols[idx] })));
+      // Shape-redundant tick marks (1 InstancedMesh per ring -> stays well under 80 draw calls)
+      const tickStep = 6;
+      const tickCount = Math.floor(pts3.length / tickStep);
+      const ticks = new THREE.InstancedMesh(tickGeos[idx], new THREE.MeshBasicMaterial({ color: ringCols[idx] }), tickCount);
+      for (let ti = 0; ti < tickCount; ti++) {
+        const pt = pts3[ti * tickStep];
+        dummy.position.set(pt[0], pt[1], pt[2]);
+        dummy.updateMatrix();
+        ticks.setMatrixAt(ti, dummy.matrix);
+      }
+      ticks.instanceMatrix.needsUpdate = true;
+      mysteryRingGroup.add(ticks);
+      // Ring X (N deg) tag
+      const tagPt = pts3[(idx * 17) % pts3.length];
+      const tag = makeWorldLabel(THREE, "Ring " + st.id + " (" + st.ringDeltaDeg.toFixed(0) + " deg)", ringHexStr[idx], 0.24);
+      tag.position.set(tagPt[0] * 1.18, tagPt[1] * 1.18, tagPt[2] * 1.18);
+      mysteryRingGroup.add(tag);
     });
   }
 
@@ -424,6 +478,15 @@ export function buildSeismicVRDiorama(THREE, scene, hud) {
     mysterySub.visible = isMystery;
 
     if (!isMystery) {
+      const hideSpoilers = shouldHideVRShadowSpoilers(state);
+      const hideData = shouldHideVRGuidedDataSpoilers(state);
+      const hideKola = state.mode === "guided" && state.guidedStep === 0 && !state.stepRevealed && !state.kolaPulsed;
+      lblKola.visible = !hideKola;
+      lblKolaNeutral.visible = hideKola;
+      lblOuter.visible = !hideSpoilers;
+      lblOuterNeutral.visible = hideSpoilers;
+      rayGroup.visible = !(hideData && state.modelTimeSec <= 0);
+      wfDots.visible = !(hideData && state.modelTimeSec <= 0);
       rebuildRaysAndShadows(state);
       state.stations.forEach((st, idx) => {
         if (!stationPins[idx]) return;

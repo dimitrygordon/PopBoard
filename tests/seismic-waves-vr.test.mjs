@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 
@@ -20,12 +21,14 @@ import {
   MAX_DRAW_CALLS,
   MAX_TRIANGLES,
 } from "../public/seismic-waves/vr/swv-core.js";
+import { pickVRMysteryOnset } from "../public/seismic-waves/vr/swv-core.js";
+import { EXIT_TICKET_ITEMS } from "../public/seismic-waves/sw-strings.js";
 import {
   HUD_TYPOGRAPHY,
   CONSOLE_BUTTONS,
   hitTestConsoleUV,
 } from "../public/seismic-waves/vr/swv-layout.js";
-import { createSeismicVRHud } from "../public/seismic-waves/vr/swv-hud.js";
+import { createSeismicVRHud, formatVRTelemetryLines } from "../public/seismic-waves/vr/swv-hud.js";
 import { createSeismicVRInput } from "../public/seismic-waves/vr/swv-input.js";
 
 test("VR HUD typography and button geometry meet Quest 3S minimums (>=72px titles, >=56px body, >=112px buttons)", () => {
@@ -50,17 +53,26 @@ test("VR Guided anti-spoiler, unspoiled Mystery mode (0 pre-drawn rings), Exit T
   assert.equal(m.mysteryRingCount, 0);
   assert.ok(m.stations.every((s) => s.ringVisible === false && s.deltaDeg === null));
 
-  // Student adds rings 1, 2, 3 via step_next and places guess
-  applyVRAction(m, "step_next");
+  // Student picks P then S on stations A, B, C -> rings drawn from student picks (NOT pre-drawn)
+  pickVRMysteryOnset(m, "A", m.stations[0].arrivals.tP + 0.4);
+  pickVRMysteryOnset(m, "A", m.stations[0].arrivals.tS + 0.6);
   assert.equal(m.mysteryRingCount, 1);
   assert.equal(m.stations[0].ringVisible, true);
   assert.equal(m.stations[1].ringVisible, false);
 
-  applyVRAction(m, "step_next");
-  applyVRAction(m, "step_next");
+  pickVRMysteryOnset(m, "B", m.stations[1].arrivals.tP);
+  pickVRMysteryOnset(m, "B", m.stations[1].arrivals.tS);
+  pickVRMysteryOnset(m, "C", m.stations[2].arrivals.tP);
+  pickVRMysteryOnset(m, "C", m.stations[2].arrivals.tS);
   assert.equal(m.mysteryRingCount, 3);
-  const res = placeVRMysteryGuess(m, { lat: m.mystery.epicenter.lat + 0.5, lon: m.mystery.epicenter.lon });
-  assert.equal(res.rubric, "Got It");
+  const hudLines = formatVRTelemetryLines(m, computeSeismicModel(m.depthKm));
+  assert.ok(hudLines.every((l) => !l.includes("undefined")), "VR Mystery HUD must never contain undefined");
+  assert.ok(hudLines[0].includes("3/3 RINGS"), "VR Mystery HUD must show 3/3 RINGS");
+  // Placing a guess must NOT auto-score; only Check scores it!
+  placeVRMysteryGuess(m, { lat: m.mystery.epicenter.lat + 0.5, lon: m.mystery.epicenter.lon });
+  assert.equal(m.mysteryResult, null, "Guess placement must not auto-score before Check");
+  applyVRAction(m, "check_guess");
+  assert.equal(m.mysteryResult.rubric, "Got It");
 
   // Exit Ticket toggles cleanly
   applyVRAction(m, "toggle_exit");
@@ -199,10 +211,11 @@ test("True Desktop-vs-VR shared-engine parity across 1,000+ grid cases including
           const seed = 3000 + cases;
           const vrState = createVRState({ mode, depthKm, epicenter: { lat, lon }, mysterySeed: seed });
           if (mode === "mystery") {
-            // Unlock all 3 rings to verify VR ring radii match Desktop S-P inversion
-            applyVRAction(vrState, "step_next");
-            applyVRAction(vrState, "step_next");
-            applyVRAction(vrState, "step_next");
+            // Student picks P and S onsets for all 3 stations to verify VR ring radii match Desktop S-P inversion
+            for (const s of vrState.stations) {
+              pickVRMysteryOnset(vrState, s.id, s.arrivals.tP);
+              pickVRMysteryOnset(vrState, s.id, s.arrivals.tS);
+            }
             const desktopMq = generateMysteryQuake(seed);
             const snap = exportVRParitySnapshot(vrState, { calls: 32, triangles: 14000 });
             for (let i = 0; i < 3; i++) {
@@ -234,4 +247,24 @@ test("True Desktop-vs-VR shared-engine parity across 1,000+ grid cases including
   assert.ok(cases >= 1000, `Expected >= 1000 parity cases, ran ${cases}`);
   assert.equal(SEATED_TABLE_HEIGHT_M, 0.95);
   assert.equal(STANDING_TABLE_HEIGHT_M, 1.25);
+});
+
+test("VR Guided predictions, VR Exit Ticket 3/3, and Standing viewpoint y = 0", () => {
+  const st = createVRState({ mode: "guided" });
+  applyVRAction(st, "guided_choice_2");
+  assert.equal(st.guidedChoices[0], "crust");
+  applyVRAction(st, "guided_check");
+  assert.equal(st.stepRevealed, true);
+
+  applyVRAction(st, "toggle_exit");
+  assert.equal(st.exitOpen, true);
+  for (const item of EXIT_TICKET_ITEMS) {
+    applyVRAction(st, "exit_ans_" + item.id + "_" + item.correctId);
+  }
+  applyVRAction(st, "exit_submit");
+  const lines = formatVRTelemetryLines(st, computeSeismicModel(st.depthKm));
+  assert.ok(lines.some((l) => l.includes("3/3")), "VR Exit Ticket should score 3/3");
+
+  const entrySrc = readFileSync(new URL("../public/seismic-waves/vr/swv-entry.js", import.meta.url), "utf8");
+  assert.match(entrySrc, /id: "standing"[^}]*position: \[0, 0, 0\]/, "Standing viewpoint must keep floor height y = 0");
 });

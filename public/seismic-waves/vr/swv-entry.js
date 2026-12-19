@@ -7,8 +7,8 @@ import * as THREE from "/vendor/three/three.module.min.js";
 import { createVRSession } from "../../shared/vr-kit/session.js";
 import { createVRComfort, isReducedMotion } from "../../shared/vr-kit/comfort.js";
 import { vec3ToLatLon } from "../sw-triangulation.js";
-import { createVRState, applyVRAction, placeVRMysteryGuess, exportVRParitySnapshot } from "./swv-core.js";
-import { createSeismicVRHud } from "./swv-hud.js";
+import { createVRState, applyVRAction, pickVRMysteryOnset, placeVRMysteryGuess, exportVRParitySnapshot } from "./swv-core.js";
+import { createSeismicVRHud, hitTestVRSeismogramUV, hitTestVRTelemetryUV } from "./swv-hud.js";
 import { buildSeismicVRDiorama } from "./swv-scene.js";
 import { createSeismicVRInput } from "./swv-input.js";
 import { hitTestConsoleUV } from "./swv-layout.js";
@@ -70,7 +70,7 @@ export async function startSeismicVR({ xrSim = false, calm = false, initialState
     rig,
     viewpoints: [
       { id: "seated", label: "Seated (0.95 m)", position: [0, 0, 0], yawDeg: 0 },
-      { id: "standing", label: "Standing (1.25 m)", position: [0, 0.3, 0], yawDeg: 0 },
+      { id: "standing", label: "Standing (1.25 m)", position: [0, 0, 0], yawDeg: 0 },
     ],
     initialViewpointId: "seated",
     onBlink: (ev) => {
@@ -123,6 +123,28 @@ export async function startSeismicVR({ xrSim = false, calm = false, initialState
             applyVRAction(state, btn.id, performance.now());
             if (btn.id === "toggle_height") comfort.setViewpoint(state.heightMode, { blink: true });
             refreshHud(btn.id);
+            return;
+          }
+        }
+      }
+      if (state.mode === "mystery" && hud.seismogramBoard.mesh) {
+        const sHits = raycaster.intersectObject(hud.seismogramBoard.mesh, false);
+        if (sHits.length && sHits[0].uv) {
+          const hit = hitTestVRSeismogramUV(sHits[0].uv.x, sHits[0].uv.y);
+          if (hit) {
+            pickVRMysteryOnset(state, hit.stationId, hit.tSec);
+            refreshHud(null);
+            return;
+          }
+        }
+      }
+      if ((state.mode === "guided" || state.exitOpen) && hud.telemetryBoard.mesh) {
+        const tHits = raycaster.intersectObject(hud.telemetryBoard.mesh, false);
+        if (tHits.length && tHits[0].uv) {
+          const act = hitTestVRTelemetryUV(state, tHits[0].uv.x, tHits[0].uv.y);
+          if (act) {
+            applyVRAction(state, act, performance.now());
+            refreshHud(null);
             return;
           }
         }
@@ -204,6 +226,16 @@ export async function startSeismicVR({ xrSim = false, calm = false, initialState
       },
       yawDeg: comfort.yawDeg,
     }),
+    pickOnset: (stationId, tSec) => {
+      pickVRMysteryOnset(state, stationId, tSec);
+      refreshHud(null);
+      return window.__seismicVR.getState();
+    },
+    placeGuess: (latLon) => {
+      placeVRMysteryGuess(state, latLon);
+      refreshHud(null);
+      return window.__seismicVR.getState();
+    },
     applyAction: (actionId) => {
       applyVRAction(state, actionId, performance.now());
       if (actionId === "toggle_height") comfort.setViewpoint(state.heightMode, { blink: true });

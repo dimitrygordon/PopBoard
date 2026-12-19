@@ -124,7 +124,7 @@ export const EXIT_TICKET_ITEMS = Object.freeze([
   Object.freeze({
     id: "q1",
     visual: "s_stop",
-    question: "S-waves cross the mantle and stop at 2,891 km depth. What does this prove about the outer core?",
+    question: "Study the diagram on the left. What do these wave paths prove about the orange layer below 2,891 km?",
     choices: Object.freeze([
       { id: "liquid", label: "It is liquid (cannot carry shear)" },
       { id: "solid", label: "It is solid granite" },
