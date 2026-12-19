@@ -319,7 +319,7 @@ Semester 1: Units 1 to 6 (92 days, includes midterm). Semester 2: Units 7 to 12 
 | 11.5 | Area of a Circle | I can derive A = (pi)r^2 by slicing and rearranging. | Cut a circle into wedges and form a "parallelogram". | Interactive: sandbox. Slice a circle into more wedges and rearrange. |
 | 11.6 | Arc Length | I can find arc length as a fraction of circumference. | Running track lanes: why stagger starts? | |
 | 11.7 | Sectors and Segments | I can find areas of sectors and circular segments. | Pizza value per dollar. | |
-| 11.8 | Radians (Enrichment) | I can describe a radian as arc length divided by radius. (Not in 2023 IN Geometry; optional preview of Algebra II.) | Wrap a radius-length string around a circle. | |
+| 11.8 | Radians | I can describe a radian as arc length divided by radius. | Wrap a radius-length string around a circle. | |
 | 11.9 | Review | I can solve circle measure problems. | | |
 | 11.10 | Unit 11 Assessment | Assess G.QP.4 (regular), G.CI.3 (measure). | | |
 
@@ -410,4 +410,4 @@ Total flagged: 44 (15 construction, 29 sandbox).
 - G.QP.1: 6.2, 6.3 | G.QP.2: 6.4 to 6.8, 7.11 | G.QP.3: 6.9, 6.10 | G.QP.4: 7.2 to 7.5, 11.1, 11.2
 - G.CI.1: 10.1 | G.CI.2: 10.2 to 10.7 | G.CI.3: 10.9, 10.10, 11.4 to 11.7
 - G.TS.1: Unit 3 | G.TS.2: 8.2, 8.3 | G.TS.3: 12.2, 12.10 | G.TS.4: 12.3 to 12.9 | G.TS.5: 12.12, 12.13
-- Not in 2023 Indiana Geometry, checked against the full text of the IDOE PDF (so not given dedicated required lessons): circle equations, probability, radians (enrichment 11.8), Law of Sines and Cosines (enrichment 9.13). Segment partitioning is not a named 2023 code; included as supporting lesson 8.7.
+- Not in 2023 Indiana Geometry, checked against the full text of the IDOE PDF (so not given dedicated required lessons): circle equations, probability, radians (11.8, core per Dimitry's ruling of Dec 14, 2026; hidden before 11.8), Law of Sines and Cosines (enrichment 9.13). Segment partitioning is not a named 2023 code; included as supporting lesson 8.7.

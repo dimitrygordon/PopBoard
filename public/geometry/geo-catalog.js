@@ -5382,7 +5382,7 @@ export const DECKS = [
   "q": 11,
   "module": "Regular Polygons and Circle Measure",
   "lesson": 8,
-  "title": "Radians (Enrichment)",
+  "title": "Radians",
   "tag": "GEOMETRY · UNIT 11 · LESSON 11.8",
   "sub": "Unit 11: Regular Polygons and Circle Measure",
   "jacobs": {
