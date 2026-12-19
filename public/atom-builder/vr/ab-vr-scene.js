@@ -1,0 +1,93 @@
+// Tabletop atom stage, grab trays, HUD panels, and floor ring.
+import { buildNucleus } from "./ab-vr-nucleus.js";
+import { buildClouds } from "./ab-vr-clouds.js";
+import { VIEWPOINTS, originHeight, consoleLayout, boardLayout } from "./ab-vr-panel-layout.js";
+import { drawConsole, drawBoard, makeCanvas, applyCanvasTexture } from "./ab-vr-panels.js";
+
+export function buildScene(THREE) {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x060A14);
+  scene.add(new THREE.AmbientLight(0x8AA0C0, 0.55));
+  const sun = new THREE.DirectionalLight(0xFFF7E6, 0.85);
+  sun.position.set(1.1, 2.2, 0.5);
+  scene.add(sun);
+
+  const floor = new THREE.Mesh(
+    new THREE.RingGeometry(0.55, 0.62, 32),
+    new THREE.MeshBasicMaterial({ color: 0x2B6CB0, side: THREE.DoubleSide, toneMapped: false })
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = 0.01;
+  scene.add(floor);
+
+  const atom = new THREE.Group();
+  atom.name = "ab-atom";
+  const nucleus = buildNucleus(THREE);
+  const clouds = buildClouds(THREE);
+  atom.add(nucleus.mesh, nucleus.plus, clouds.root);
+  scene.add(atom);
+
+  const trays = [];
+  const traySpec = [
+    { id: "proton", x: -0.26, color: 0xE69F00 },
+    { id: "neutron", x: 0.00, color: 0x94A3B8 },
+    { id: "electron", x: 0.26, color: 0x7CE8E0 },
+  ];
+  traySpec.forEach((t) => {
+    const ped = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.08, 0.09, 0.04, 12),
+      new THREE.MeshBasicMaterial({ color: 0x1D2432, toneMapped: false })
+    );
+    const ball = new THREE.Mesh(
+      new THREE.SphereGeometry(0.035, 10, 8),
+      new THREE.MeshBasicMaterial({ color: t.color, toneMapped: false })
+    );
+    ball.position.y = 0.05;
+    ball.name = "tray-" + t.id;
+    const g = new THREE.Group();
+    g.add(ped, ball);
+    g.userData.kind = t.id;
+    scene.add(g);
+    trays.push(g);
+  });
+
+  const conLay = consoleLayout();
+  const brdLay = boardLayout();
+  const conCv = makeCanvas(conLay.width, conLay.height);
+  const brdCv = makeCanvas(brdLay.width, brdLay.height);
+  const conTex = applyCanvasTexture(THREE, conCv);
+  const brdTex = applyCanvasTexture(THREE, brdCv);
+  const consoleMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.86, 0.86 * conLay.height / conLay.width),
+    new THREE.MeshBasicMaterial({ map: conTex, transparent: true, toneMapped: false })
+  );
+  const boardMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.94, 0.94 * brdLay.height / brdLay.width),
+    new THREE.MeshBasicMaterial({ map: brdTex, transparent: true, toneMapped: false })
+  );
+  scene.add(consoleMesh, boardMesh);
+
+  const fade = new THREE.Mesh(
+    new THREE.PlaneGeometry(2, 2),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthTest: false, toneMapped: false })
+  );
+  fade.renderOrder = 99;
+
+  function placeDiorama(Oy) {
+    atom.position.set(0, Oy + 0.14, -1.00);
+    trays.forEach((g, i) => g.position.set(traySpec[i].x, Oy - 0.18, -0.62));
+    consoleMesh.position.set(0.62, Oy - 0.08, -0.78);
+    consoleMesh.rotation.set(-24 * Math.PI / 180, -0.35, 0);
+    boardMesh.position.set(-0.68, Oy + 0.16, -1.10);
+    boardMesh.rotation.set(0, 24 * Math.PI / 180, 0);
+  }
+
+  function redraw(state, hoverId) {
+    drawConsole(conCv, state, hoverId);
+    drawBoard(brdCv, state);
+    conTex.needsUpdate = true;
+    brdTex.needsUpdate = true;
+  }
+
+  return { scene, atom, nucleus, clouds, trays, consoleMesh, boardMesh, fade, placeDiorama, redraw, VIEWPOINTS, originHeight };
+}

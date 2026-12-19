@@ -54,6 +54,7 @@
     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
     <span id="themeLabel">Dark</span>
   </button>
+  <button id="enterVrBtn" type="button" hidden>Enter VR</button>
 </header>
 
 <main id="stage" class="stage">
@@ -96,5 +97,20 @@
 </nav>
 
 <script type="module" src="gas-thermo/gas-ui.js"></script>
+<script type="module">
+  const btn = document.getElementById("enterVrBtn");
+  const xrsim = new URLSearchParams(location.search).get("xrsim") === "1";
+  async function xrOk() {
+    if (xrsim) return true;
+    try { return !!(navigator.xr && await navigator.xr.isSessionSupported("immersive-vr")); }
+    catch { return false; }
+  }
+  xrOk().then((ok) => { if (ok && btn) btn.hidden = false; });
+  btn?.addEventListener("click", async () => {
+    const mod = await import("./gas-thermo/vr/gt-vr.js");
+    await mod.enterFromPage();
+  });
+  if (xrsim) import("./gas-thermo/vr/gt-vr.js").then((m) => m.bootXrSim());
+</script>
 </body>
 </html>
