@@ -1,0 +1,150 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+
+import * as M from "../public/rock-cycle/rc-model.js";
+import * as L from "../public/rock-cycle/vr/rcv-layout.js";
+import * as Core from "../public/rock-cycle/vr/rcv-core.js";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const read = (n) => readFileSync(join(root, n), "utf8");
+
+const VR_FILES = [
+  "public/rock-cycle/vr/rcv-vr.js",
+  "public/rock-cycle/vr/rcv-scene.js",
+  "public/rock-cycle/vr/rcv-panel.js",
+  "public/rock-cycle/vr/rcv-layout.js",
+  "public/rock-cycle/vr/rcv-input.js",
+  "public/rock-cycle/vr/rcv-core.js",
+];
+
+test("VR layout floors: 72 / 56 / 112 / 32 gutters", () => {
+  assert.ok(L.TITLE_PX >= 72);
+  assert.ok(L.BODY_PX >= 56);
+  assert.ok(L.BUTTON_PX >= 112);
+  assert.equal(L.GUTTER_PX, 32);
+  const forge = L.assertLayoutFloors(L.consoleButtons("forge"));
+  const comfort = L.assertLayoutFloors(L.consoleButtons("comfort"));
+  assert.equal(forge.ok, true);
+  assert.equal(comfort.ok, true);
+  const hit = L.hitTest(L.consoleButtons("forge"), 40, 200);
+  assert.ok(hit);
+  const lines = L.wrapText((s) => s.length * 10, "Partial melting starts at the solidus line", 80);
+  assert.ok(lines.length >= 2);
+});
+
+test("30-deg snap only, no smooth locomotion", () => {
+  assert.equal(L.SNAP_TURN_DEG, 30);
+  assert.equal(L.ALLOW_SMOOTH_YAW, false);
+  assert.equal(L.ALLOW_SMOOTH_PITCH, false);
+  assert.equal(Core.snapTurnGuard(30).ok, true);
+  assert.equal(Core.snapTurnGuard(-30).ok, true);
+  assert.equal(Core.snapTurnGuard(15).ok, false);
+  assert.equal(Core.snapTurnGuard(45).ok, false);
+  const src = VR_FILES.map(read).join("\n");
+  assert.match(src, /comfort\.js|createVRComfort|vr-kit/);
+  assert.equal(/smooth locomotion|teleport locomotion/i.test(src), false);
+});
+
+test("first tracked pose auto height: seated below 1.35 m", () => {
+  assert.equal(Core.detectStance(1.2, true), "seated");
+  assert.equal(Core.detectStance(1.5, true), "standing");
+  assert.equal(Core.detectStance(0.2, true), null);
+  assert.equal(Core.detectStance(1.2, false), null);
+  const first = Core.firstTrackedPose({ locked: false }, { isPresenting: true, camY: 1.2 });
+  assert.equal(first.locked, true);
+  assert.equal(first.stance, "seated");
+  assert.equal(first.height, 0.95);
+  const stand = Core.firstTrackedPose({ locked: false }, { isPresenting: true, camY: 1.6 });
+  assert.equal(stand.height, 1.25);
+  const locked = Core.firstTrackedPose(first, { isPresenting: true, camY: 1.7 });
+  assert.equal(locked.stance, "seated");
+});
+
+test("split dirty flags, shelf slots, instance caps, budget helper", () => {
+  const flags = Core.createDirtyFlags();
+  assert.equal(flags.consoleDirty, true);
+  assert.equal(flags.ptBoardDirty, true);
+  assert.equal(flags.webBoardDirty, true);
+  assert.equal(flags.shelfDirty, true);
+  let shelf = Core.createShelf();
+  shelf = Core.saveShelfSlot(shelf, 1, { rockName: "Granite" });
+  assert.equal(shelf[1].rockName, "Granite");
+  assert.equal(Core.clampInstances("crystal", 900), 600);
+  assert.equal(Core.clampInstances("sediment", 900), 400);
+  const ok = Core.budgetOk({ drawCalls: 40, triangles: 12000 });
+  assert.equal(ok.ok, true);
+  const bad = Core.budgetOk({ drawCalls: 81, triangles: 10 });
+  assert.equal(bad.ok, false);
+  assert.equal(L.LIVE_PAINT_HZ, 4);
+  assert.ok(L.SHELF_LABEL_MAX_M <= 0.16);
+  assert.ok(L.DIORAMA_RADIUS_M <= 1.4);
+});
+
+test("VR and desktop parity on shared lab snapshots", () => {
+  const grid = M.parityGrid().slice(0, 1200);
+  assert.ok(grid.length >= 1000);
+  for (const row of grid) {
+    const vr = M.labSnapshot(M.createState({
+      tempC: row.tempC, depthKm: row.depthKm, composition: row.composition, water: row.water,
+      cooling: "deep", node: "Igneous", rockId: "granite",
+    }));
+    assert.equal(vr.field, row.field);
+    assert.equal(vr.pressureGPa, row.pressureGPa);
+    assert.equal(vr.crystalSizeMm, row.crystalSizeMm);
+  }
+  let s = M.createState({ node: "Magma", rockId: null, composition: "mafic", cooling: "volcanic" });
+  s = M.runProcess(s, "cool");
+  assert.equal(M.labSnapshot(s).rockId, "basalt");
+});
+
+test("VR entry exposes both debug handles and Quest session settings", () => {
+  const vr = read("public/rock-cycle/vr/rcv-vr.js");
+  assert.match(vr, /window\.__rockCycleVR/);
+  assert.match(vr, /window\.__POPBOARD_XRSIM__/);
+  assert.match(vr, /getState/);
+  assert.match(vr, /setTemp/);
+  assert.match(vr, /setDepth/);
+  assert.match(vr, /setCooling/);
+  assert.match(vr, /setComposition/);
+  assert.match(vr, /runProcess/);
+  assert.match(vr, /saveToShelf/);
+  assert.match(vr, /setViewpoint/);
+  assert.match(vr, /snapTurn/);
+  assert.match(vr, /recenter/);
+  assert.match(vr, /getStats/);
+  assert.match(vr, /local-floor/);
+  assert.match(vr, /hand-tracking/);
+  assert.match(vr, /onBuildRig/);
+  assert.match(vr, /setFramebufferScaleFactor\(1\.0\)/);
+  assert.match(vr, /setFoveation\(1\)/);
+  assert.match(vr, /shadowMap\.enabled = false/);
+  assert.match(vr, /xrsim/);
+  const panel = read("public/rock-cycle/vr/rcv-panel.js");
+  assert.match(panel, /SRGBColorSpace/);
+  assert.match(panel, /generateMipmaps = false/);
+  assert.match(panel, /LinearFilter/);
+  assert.match(panel, /#111827/);
+  assert.match(panel, /0\.94/);
+  assert.match(panel, /#94A3B8/);
+  assert.match(panel, /#E6B84C/);
+  assert.equal(panel.includes(".slice("), false);
+  const scene = read("public/rock-cycle/vr/rcv-scene.js");
+  assert.match(scene, /0\.30/);
+  assert.match(scene, /0\.25/);
+  assert.match(scene, /1\.2, 0\.8/);
+  assert.match(scene, /-1\.45/);
+  assert.match(scene, /-0\.96/);
+});
+
+test("VR files contain no em dash or en dash and stay on rcv- prefix", () => {
+  for (const f of VR_FILES) {
+    const text = read(f);
+    assert.equal(text.includes("\u2014"), false, f);
+    assert.equal(text.includes("\u2013"), false, f);
+    assert.equal(/(^|[^\w-])pt-/.test(text), false, f + " pt- prefix");
+    assert.equal(/(^|[^\w-])pv-/.test(text), false, f + " pv- prefix");
+  }
+});

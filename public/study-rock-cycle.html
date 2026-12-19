@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="shared/layout/layout.css">
+<script type="module" src="shared/layout/layout.js"></script>
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0b1220">
+<title>Rock Cycle &amp; Crystal Cooling // PopBoard</title>
+<link rel="icon" type="image/png" href="popboard-logo.png">
+<script>
+  (function () {
+    var t = null;
+    try { t = localStorage.getItem("popboard.rock-cycle.theme"); } catch (e) {}
+    document.documentElement.setAttribute("data-theme", t === "light" ? "light" : "dark");
+  })();
+</script>
+<link rel="stylesheet" href="rock-cycle/rock-cycle-theme.css">
+</head>
+<body>
+<div class="rc-app">
+  <header class="rc-hud">
+    <button id="studyBackBtn" class="study-back-btn" type="button" data-study-back aria-label="Back to Study library">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+      <span class="back-label">Back</span>
+    </button>
+    <p class="title">Rock Cycle &amp; Crystal Cooling</p>
+    <button id="helpBtn" type="button" aria-label="Help" aria-haspopup="dialog">?</button>
+    <button id="vrBtn" type="button" hidden>
+      <span class="vr-full">Enter VR</span>
+      <span class="vr-short">VR</span>
+    </button>
+    <button id="themeBtn" type="button" aria-pressed="false">Paper</button>
+  </header>
+
+  <div class="rc-modes" role="tablist" aria-label="Lab mode">
+    <button type="button" role="tab" data-mode="guided" aria-selected="true">Guided Lab</button>
+    <button type="button" role="tab" data-mode="explore" aria-selected="false">Explore</button>
+    <button type="button" role="tab" data-mode="break" aria-selected="false">Break the Circle</button>
+  </div>
+
+  <main class="rc-lab">
+    <section class="rc-col rc-left" aria-label="Specimen chamber">
+      <canvas id="scene3d" tabindex="0" aria-label="Rotatable specimen chamber"></canvas>
+      <canvas id="microCanvas" aria-label="Crystal microscope inset"></canvas>
+      <canvas id="lithoCanvas" aria-label="Lithification column"></canvas>
+    </section>
+
+    <section class="rc-col rc-center" aria-label="Pressure temperature diagram">
+      <p id="diagramLabel">Simplified teaching diagram</p>
+      <canvas id="ptCanvas" tabindex="0" aria-label="Interactive pressure and temperature diagram"></canvas>
+      <div class="rc-sliders">
+        <label>Temp <input id="tempSlider" type="range" min="20" max="1300" step="1" value="180"> <output id="tempOut">180 C</output></label>
+        <label>Depth <input id="depthSlider" type="range" min="0" max="40" step="0.1" value="8"> <output id="depthOut">8.0 km</output></label>
+      </div>
+    </section>
+
+    <section class="rc-col rc-right" aria-label="Process controls">
+      <div class="rc-row" id="processRow"></div>
+      <div class="rc-row">
+        <button type="button" data-comp="felsic" aria-pressed="true">Felsic</button>
+        <button type="button" data-comp="intermediate" aria-pressed="false">Intermediate</button>
+        <button type="button" data-comp="mafic" aria-pressed="false">Mafic</button>
+      </div>
+      <div class="rc-row">
+        <button type="button" data-cool="deep" aria-pressed="true">Slow deep</button>
+        <button type="button" data-cool="shallow" aria-pressed="false">Shallow</button>
+        <button type="button" data-cool="volcanic" aria-pressed="false">Volcanic</button>
+        <button type="button" data-cool="quench" aria-pressed="false">Quench</button>
+        <button type="button" id="waterBtn" aria-pressed="true">Water on</button>
+        <button type="button" id="gasBtn" aria-pressed="false">Gas off</button>
+      </div>
+      <div class="rc-row">
+        <button type="button" data-sed="sand">Sand</button>
+        <button type="button" data-sed="mud">Mud</button>
+        <button type="button" data-sed="lime" aria-pressed="true">Lime mud</button>
+      </div>
+      <div class="rc-id" id="rockCard" aria-live="polite"></div>
+      <div class="rc-shelf" id="shelfRow">
+        <button type="button" data-slot="0">Shelf 1 empty</button>
+        <button type="button" data-slot="1">Shelf 2 empty</button>
+        <button type="button" data-slot="2">Shelf 3 empty</button>
+      </div>
+    </section>
+  </main>
+
+  <section class="rc-strip">
+    <div class="rc-col">
+      <div class="rc-row">
+        <strong>History Web</strong>
+        <button type="button" id="circleBtn" aria-pressed="true">Classic circle</button>
+      </div>
+      <canvas id="webCanvas" aria-label="Five node History Web"></canvas>
+    </div>
+    <div class="rc-col rc-indiana">
+      <strong>Indiana Field Card</strong>
+      <p id="indianaShort">Southern Indiana limestone, karst, and Dubois County bedrock.</p>
+      <p>
+        <a href="/study-plate-tectonics">Plate Tectonics</a>
+        ·
+        <a href="/study-patoka-valley">Patoka Valley</a>
+        ·
+        <button type="button" id="indianaMore">Details</button>
+      </p>
+    </div>
+  </section>
+</div>
+
+<p id="liveStatus" class="sr-only" aria-live="polite"></p>
+
+<div class="rc-modal" id="helpModal" hidden>
+  <div class="rc-dialog" role="dialog" aria-labelledby="helpTitle">
+    <h2 id="helpTitle">About this lab</h2>
+    <p id="helpBody"></p>
+    <p><a id="xrsimLink" href="?xrsim=1">Open the VR preview</a></p>
+    <button type="button" id="helpClose">Close</button>
+  </div>
+</div>
+
+<div class="rc-modal" id="labModal" hidden>
+  <div class="rc-dialog" role="dialog" aria-labelledby="labTitle">
+    <h2 id="labTitle">Guided Lab</h2>
+    <div id="labBody"></div>
+    <button type="button" id="labClose">Close</button>
+  </div>
+</div>
+
+<div class="rc-modal" id="indianaModal" hidden>
+  <div class="rc-dialog" role="dialog" aria-labelledby="indianaTitle">
+    <h2 id="indianaTitle">Indiana Field Card</h2>
+    <p id="indianaFull"></p>
+    <p id="salemNote"></p>
+    <button type="button" id="indianaClose">Close</button>
+  </div>
+</div>
+
+<script type="module" src="rock-cycle/rc-desktop.js"></script>
+</body>
+</html>

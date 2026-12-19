@@ -1,0 +1,261 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import * as PT from "../public/rock-cycle/rc-pt-diagram.js";
+import * as C from "../public/rock-cycle/rc-crystals.js";
+import * as R from "../public/rock-cycle/rc-rocks.js";
+import * as M from "../public/rock-cycle/rc-model.js";
+import { STRINGS } from "../public/rock-cycle/rc-strings.js";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const pub = new URL("../public/", import.meta.url);
+const read = (n) => readFileSync(new URL(n, pub), "utf8");
+
+const SIM5 = [
+  "public/study-rock-cycle.html",
+  "public/rock-cycle/rc-model.js",
+  "public/rock-cycle/rc-pt-diagram.js",
+  "public/rock-cycle/rc-crystals.js",
+  "public/rock-cycle/rc-rocks.js",
+  "public/rock-cycle/rc-strings.js",
+  "public/rock-cycle/rc-desktop.js",
+  "public/rock-cycle/rc-scene.js",
+  "public/rock-cycle/rock-cycle-theme.css",
+  "public/rock-cycle/vr/rcv-vr.js",
+  "public/rock-cycle/vr/rcv-scene.js",
+  "public/rock-cycle/vr/rcv-panel.js",
+  "public/rock-cycle/vr/rcv-layout.js",
+  "public/rock-cycle/vr/rcv-input.js",
+  "public/rock-cycle/vr/rcv-core.js",
+  "tests/rock-cycle.test.mjs",
+  "tests/rock-cycle-vr.test.mjs",
+  "docs/rock-cycle-science.md",
+];
+
+function within1pct(actual, expected) {
+  return Math.abs(actual - expected) / expected <= 0.01;
+}
+
+test("Fix 4: depth to pressure gradient and 3-sig-fig benchmarks", () => {
+  assert.equal(PT.RHO_KG_M3, 2800);
+  assert.equal(PT.G_M_S2, 9.8);
+  assert.equal(PT.GRADIENT_MPA_PER_KM, 27.44);
+  assert.equal(PT.GRADIENT_GPA_PER_KM, 0.02744);
+  const marks = [
+    [10, 0.274, 2.74],
+    [20, 0.549, 5.49],
+    [35, 0.960, 9.60],
+    [40, 1.098, 10.98],
+  ];
+  for (const [z, gpa, kbar] of marks) {
+    assert.ok(within1pct(PT.pressureGPa(z), gpa), z + " GPa");
+    assert.ok(within1pct(PT.pressureKbar(z), kbar), z + " kbar");
+    assert.equal(PT.formatGPa3(PT.pressureGPa(z)), gpa);
+    assert.equal(PT.formatKbar3(PT.pressureKbar(z)), kbar);
+  }
+});
+
+test("Fix 3: curved continental geotherm benchmarks and wet felsic solidus", () => {
+  assert.equal(PT.geothermC(0), 15);
+  assert.equal(PT.geothermC(10), 240);
+  assert.equal(PT.geothermC(20), 415);
+  assert.equal(PT.geothermC(35), 583.75);
+  assert.equal(PT.geothermC(40), 615);
+  assert.equal(PT.geothermStaysBelowWetFelsicSolidus(), true);
+  assert.equal(STRINGS.geotherm, PT.GEOTHERM_COPY);
+  assert.match(PT.GEOTHERM_COPY, /25 degrees C per kilometer/);
+});
+
+test("Fix 1: solidus, liquidus, partial melt, and teaching copy", () => {
+  const P = 0;
+  assert.equal(PT.solidusC("felsic", true, P), 615 + 185);
+  assert.equal(PT.solidusC("felsic", false, P), 950);
+  assert.equal(PT.solidusC("intermediate", true, P), 680 + 160);
+  assert.equal(PT.solidusC("intermediate", false, P), 1000);
+  assert.equal(PT.solidusC("mafic", true, P), 820 + 180);
+  assert.equal(PT.solidusC("mafic", false, P), 1100);
+  assert.equal(PT.liquidusC("felsic", true, 0.2), PT.solidusC("felsic", true, 0.2) + 150);
+  assert.equal(PT.liquidusC("mafic", false, 0.4), PT.solidusC("mafic", false, 0.4) + 120);
+  const Ts = PT.solidusC("felsic", true, 0);
+  const Tl = PT.liquidusC("felsic", true, 0);
+  assert.equal(PT.meltState(Ts, "felsic", true, 0), PT.FIELD.PARTIAL);
+  assert.equal(PT.meltState(Tl - 0.01, "felsic", true, 0), PT.FIELD.PARTIAL);
+  assert.equal(PT.meltState(Tl, "felsic", true, 0), PT.FIELD.MELT);
+  assert.equal(STRINGS.melt, PT.MELT_COPY);
+  assert.match(PT.MANTLE_COPY, /partial melting/);
+  assert.match(PT.MANTLE_COPY, /solid rock/);
+  const desk = read("rock-cycle/rc-desktop.js");
+  assert.match(desk, /Melting begins/);
+  assert.match(desk, /Dry solidus \(no water\)/);
+  assert.match(desk, /Wet solidus \(with water\)/);
+});
+
+test("Fix 2: exhaustive non-overlapping P-T partition", () => {
+  const seen = new Set();
+  for (let t = 20; t <= 1300; t += 10) {
+    for (let z = 0; z <= 40; z += 1) {
+      for (const composition of ["felsic", "intermediate", "mafic"]) {
+        for (const water of [true, false]) {
+          const field = PT.lookupField({ tempC: t, depthKm: z, composition, water });
+          assert.ok(Object.values(PT.FIELD).includes(field), field);
+          seen.add(field);
+          const melt = PT.meltState(t, composition, water, z);
+          if (melt === PT.FIELD.MELT) assert.equal(field, PT.FIELD.MELT);
+          else if (melt === PT.FIELD.PARTIAL) assert.equal(field, PT.FIELD.PARTIAL);
+        }
+      }
+    }
+  }
+  assert.equal(PT.lookupField({ tempC: 80, depthKm: 0.4, composition: "felsic", water: true }), PT.FIELD.SURFACE);
+  assert.equal(PT.lookupField({ tempC: 80, depthKm: 4, composition: "felsic", water: true }), PT.FIELD.DIAGENESIS);
+  assert.equal(PT.lookupField({ tempC: 80, depthKm: 20, composition: "felsic", water: true }), PT.FIELD.NOT_TYPICAL);
+  assert.equal(PT.lookupField({ tempC: 400, depthKm: 4, composition: "felsic", water: true }), PT.FIELD.CONTACT);
+  assert.equal(PT.lookupField({ tempC: 250, depthKm: 16, composition: "felsic", water: true }), PT.FIELD.LOW);
+  assert.equal(PT.lookupField({ tempC: 400, depthKm: 16, composition: "felsic", water: true }), PT.FIELD.MEDIUM);
+  assert.equal(PT.DIAGRAM_LABEL, "Simplified teaching diagram");
+  assert.equal(PT.NOT_TYPICAL_CAPTION, "Too cold for this depth in Earth's crust");
+  assert.ok(seen.has(PT.FIELD.HIGH) || seen.has(PT.FIELD.PARTIAL));
+});
+
+test("igneous classification table and SiO2 ranges", () => {
+  const cases = [
+    ["felsic", "deep", false, "Granite"],
+    ["felsic", "shallow", false, "Granite Porphyry"],
+    ["felsic", "volcanic", false, "Rhyolite"],
+    ["felsic", "quench", false, "Obsidian"],
+    ["felsic", "volcanic", true, "Pumice"],
+    ["intermediate", "deep", false, "Diorite"],
+    ["intermediate", "shallow", false, "Diorite Porphyry"],
+    ["intermediate", "volcanic", false, "Andesite"],
+    ["intermediate", "quench", false, "Obsidian"],
+    ["intermediate", "volcanic", true, "Pumice"],
+    ["mafic", "deep", false, "Gabbro"],
+    ["mafic", "shallow", false, "Gabbro Porphyry"],
+    ["mafic", "volcanic", false, "Basalt"],
+    ["mafic", "quench", false, "Basaltic Glass"],
+    ["mafic", "volcanic", true, "Scoria"],
+  ];
+  for (const [composition, cooling, gas, name] of cases) {
+    assert.equal(R.classifyIgneous({ composition, cooling, gas }).name, name);
+  }
+  assert.equal(R.SIO2.felsic, "more than about 63% SiO2");
+  assert.equal(R.SIO2.intermediate, "about 52 to 63% SiO2");
+  assert.equal(R.SIO2.mafic, "about 45 to 52% SiO2");
+  assert.match(R.PUMICE_NOTE, /float/);
+  assert.match(R.SCORIA_NOTE, /sinks/);
+});
+
+test("Advisory 1: unclamped crystal size law, render count clamped", () => {
+  assert.equal(C.crystalSizeForCooling("quench"), 0);
+  const slow = C.crystalSizeMm(1e9);
+  assert.ok(slow > 10, "analytic size is not clamped to the 10 mm teaching ceiling");
+  assert.equal(C.renderCrystalCount(slow), 8);
+  assert.ok(C.renderCrystalCount(0.01) <= 600);
+  assert.equal(C.N_RENDER_MAX, 600);
+  for (const mode of ["volcanic", "shallow", "deep"]) {
+    const d = C.crystalSizeForCooling(mode);
+    assert.equal(C.sizeInRange(mode, d), true, mode + " " + d);
+  }
+  const reported = C.crystalSizeMm(C.coolingYearsFor("deep"));
+  assert.equal(reported, C.crystalSizeForCooling("deep"));
+  assert.match(C.PEGMATITE_NOTE, /water-rich late fluids/);
+});
+
+test("sedimentary lithification, Indiana card, metamorphic paths", () => {
+  assert.equal(R.lithifySediment("sand").id, "sandstone");
+  assert.equal(R.lithifySediment("mud").id, "shale");
+  assert.equal(R.lithifySediment("lime").id, "limestone");
+  assert.equal(R.SEDIMENTS.sand.grain, "0.0625 to 2 mm");
+  assert.equal(R.INDIANA_FIELD_CARD, "South-central and southern Indiana are famous for Middle Mississippian Salem and St. Louis limestones and karst caves and sinkholes (such as the Mitchell Plateau). Closer to home in Dubois County and the Patoka River valley, the bedrock is mostly younger Pennsylvanian shale and sandstone (Raccoon Creek Group) overlying Upper Mississippian shale, sandstone, and limestone along the Mississippian-Pennsylvanian unconformity.");
+  assert.equal(R.SALEM_AGE, "about 330 to 340 million years old, Middle Mississippian");
+  assert.match(R.SALEM_NOTE, /crinoids, bryozoans, and foraminifers/);
+  assert.equal(R.metamorphoseRock("shale", PT.FIELD.LOW).id, "slate");
+  assert.equal(R.metamorphoseRock("shale", PT.FIELD.MEDIUM).id, "schist");
+  assert.equal(R.metamorphoseRock("shale", PT.FIELD.HIGH).id, "gneiss");
+  assert.equal(R.metamorphoseRock("shale", PT.FIELD.CONTACT).id, "hornfels");
+  assert.equal(R.metamorphoseRock("limestone", PT.FIELD.LOW).id, "marble");
+  assert.equal(R.metamorphoseRock("limestone", PT.FIELD.HIGH).id, "marble");
+  assert.equal(R.metamorphoseRock("sandstone", PT.FIELD.MEDIUM).id, "quartzite");
+  assert.equal(R.metamorphoseRock("granite", PT.FIELD.HIGH).id, "granitic-gneiss");
+  const html = read("study-rock-cycle.html");
+  assert.match(html, /href="\/study-plate-tectonics"/);
+  assert.match(html, /href="\/study-patoka-valley"/);
+});
+
+test("History Web shortcuts, marble melt note, and classic circle", () => {
+  let s = M.createState({ node: "Igneous", rockId: "granite" });
+  s = M.runProcess(s, "weather");
+  s = M.runProcess(s, "lithify");
+  assert.equal(s.node, "Sedimentary");
+  assert.ok(s.edges.some((e) => e.fromNode === "Igneous" && e.toNode === "Sedimentary"));
+  s = M.createState({ node: "Metamorphic", rockId: "marble", sedimentId: "lime" });
+  s = M.runProcess(s, "weather");
+  assert.equal(s.node, "Sediment");
+  s = M.runProcess(s, "lithify");
+  s = M.runProcess(s, "metamorphose");
+  assert.equal(s.rockId, "marble");
+  s = M.runProcess(s, "metamorphose");
+  assert.equal(s.node, "Metamorphic");
+  s = M.runProcess(s, "melt");
+  assert.equal(s.node, "Magma");
+  assert.equal(s.note, R.MARBLE_MELT_NOTE);
+  const br = M.breakCircleStatus({
+    edges: [
+      { fromNode: "Metamorphic", process: "weather", toNode: "Sediment" },
+      { fromNode: "Igneous", process: "weather", toNode: "Sediment" },
+      { fromNode: "Sediment", process: "lithify", toNode: "Sedimentary" },
+      { fromNode: "Igneous", process: "weather-lithify", toNode: "Sedimentary" },
+    ],
+  });
+  assert.equal(br.ok, true);
+  assert.ok(br.shortcutCount >= 2);
+  assert.equal(M.CLASSIC_CIRCLE.length, 5);
+});
+
+test("desktop and VR share one snapshot over a 1000+ state parity grid", () => {
+  const grid = M.parityGrid();
+  assert.ok(grid.length >= 1000, "grid " + grid.length);
+  for (const row of grid) {
+    const again = M.labSnapshot(M.createState({
+      tempC: row.tempC, depthKm: row.depthKm, composition: row.composition, water: row.water,
+      node: "Igneous", rockId: "granite",
+    }));
+    assert.deepEqual(again, row);
+    assert.equal(row.field, PT.lookupField(row));
+  }
+});
+
+test("page chrome, theme key, and no CDN", () => {
+  const html = read("study-rock-cycle.html");
+  assert.match(html, /data-study-back/);
+  assert.match(html, /Rock Cycle &amp; Crystal Cooling/);
+  assert.match(html, /id="vrBtn"/);
+  assert.match(html, /popboard.rock-cycle.theme/);
+  assert.match(html, /aria-live="polite"/);
+  const desk = read("rock-cycle/rc-desktop.js");
+  assert.match(desk, /import\("\.\/vr\/rcv-vr\.js"\)/);
+  const shipped = SIM5.filter((f) => f.startsWith("public/"));
+  const all = shipped.map((f) => readFileSync(join(root, f), "utf8")).join("\n");
+  assert.equal(/cdn\.|unpkg|jsdelivr|googleapis/.test(all), false);
+  assert.match(read("rock-cycle/rc-scene.js"), /vendor\/three\/three\.module\.min\.js/);
+});
+
+test("Sim 5 files contain no em dash or en dash", () => {
+  for (const f of SIM5) {
+    const text = readFileSync(join(root, f), "utf8");
+    assert.equal(text.includes("\u2014"), false, f + " em dash");
+    assert.equal(text.includes("\u2013"), false, f + " en dash");
+  }
+});
+
+test("science doc lists all four Tesla Mandatory Fixes", () => {
+  const doc = readFileSync(join(root, "docs/rock-cycle-science.md"), "utf8");
+  assert.match(doc, /Fix 4/);
+  assert.match(doc, /Fix 3/);
+  assert.match(doc, /Fix 1/);
+  assert.match(doc, /Fix 2/);
+  assert.match(doc, /27.44 MPa\/km/);
+});
