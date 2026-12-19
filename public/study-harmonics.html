@@ -69,7 +69,7 @@ footer{color:var(--text-dimmer);font-size:11px;text-align:center;padding:0 16px 
 <div class="bar"><div class="bar-left">
 <button id="studyBackBtn" class="study-back-btn" type="button" data-study-back aria-label="Back to Study library"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span class="back-label">Back</span></button>
 <button id="controlsJumpBtn" type="button">Controls</button></div>
-<div class="bar-left"><button id="pauseBtn" type="button">Pause</button><button id="resetBtn" type="button">Reset</button></div></div>
+<div class="bar-left"><button id="enterVrBtn" class="vr-btn" type="button" hidden>Enter VR</button><button id="pauseBtn" type="button">Pause</button><button id="resetBtn" type="button">Reset</button></div></div>
 <div class="title"><h1>Harmonics and Standing Waves Sandbox</h1><p>Pluck a string, drive it to resonance, open and close air columns, mix harmonics you can hear, and combine waves — standing waves appear when boundary conditions pick out special frequencies.</p></div>
 <div style="padding:0 14px"><div id="statusBanner" role="status" aria-live="polite"><div class="status-type" id="statusType">String — Harmonic 1</div><div class="status-reason" id="statusReason">—</div></div></div>
 <main>
@@ -410,5 +410,28 @@ window.addEventListener("resize",render);
 </script>
 <script>
 document.addEventListener("click", function(e){ var b = e.target.closest && e.target.closest("[data-study-back]"); if (!b) return; e.preventDefault(); location.href = "study.html" + location.search; });
+</script>
+<style>
+  #enterVrBtn.vr-btn{margin-left:8px;padding:6px 10px;border-radius:8px;border:1px solid #3A4854;background:#1E252D;color:#E9E6DE;cursor:pointer}
+  canvas.hm-xrsim-canvas{background:#060A14}
+</style>
+<script type="module">
+const btn = document.getElementById("enterVrBtn");
+const xrsim = new URLSearchParams(location.search).get("xrsim") === "1";
+async function vrSupported() {
+  if (xrsim) return true;
+  try { return !!(navigator.xr && await navigator.xr.isSessionSupported("immersive-vr")); }
+  catch { return false; }
+}
+if (btn && await vrSupported()) {
+  btn.hidden = false;
+  const boot = async () => {
+    const mod = await import("./harmonics/vr/hm-vr.js");
+    const handle = await mod.startHarmonicsVR({ xrsim });
+    if (!xrsim && handle && handle.enterVR) await handle.enterVR();
+  };
+  btn.addEventListener("click", boot);
+  if (xrsim) boot();
+}
 </script>
 </body></html>
