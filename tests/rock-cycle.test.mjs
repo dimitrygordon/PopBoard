@@ -402,6 +402,48 @@ test("Round 3 pedagogy: lab gating, exit canvases, disabled reasons", () => {
   assert.equal(read("study-rock-cycle.html").includes("rc-modal\" id=\"labModal\""), false);
 });
 
+test("Round 4: lab dock CSS, labeled exit canvases, VR centroids, Geotherm legend", async () => {
+  const css = read("rock-cycle/rock-cycle-theme.css");
+  assert.match(css, /\.rc-labdock \{[\s\S]*max-height: none/);
+  assert.match(css, /\.rc-labdock \{[\s\S]*overflow: visible/);
+  assert.equal(/\.rc-labdock \{[^}]*max-height: 92px/.test(css), false);
+  const desk = read("rock-cycle/rc-desktop.js");
+  assert.match(desk, /Obsidian/);
+  assert.match(desk, /Mini Web/);
+  assert.match(desk, /FIELD_LABELS\[field\]/);
+  assert.equal(desk.includes("\"SURF\""), false);
+  assert.match(desk, /importVrModule/);
+  const html = read("study-rock-cycle.html");
+  assert.match(html, /rel="modulepreload"/);
+  assert.match(html, /\/shared\/corners\/corners\.css/);
+  const panel = readFileSync(join(root, "public/rock-cycle/vr/rcv-panel.js"), "utf8");
+  assert.match(panel, /computeFieldCentroids/);
+  assert.match(panel, /pad\.left \+ 490/);
+  const { computeFieldCentroids } = await import("../public/rock-cycle/vr/rcv-panel.js");
+  const { lookupField, diagramPoint, FIELD } = await import("../public/rock-cycle/rc-pt-diagram.js");
+  const states = [
+    { composition: "felsic", water: true, tempC: 180, depthKm: 8 },
+    { composition: "felsic", water: false, tempC: 180, depthKm: 8 },
+    { composition: "mafic", water: true, tempC: 180, depthKm: 8 },
+    { composition: "felsic", water: true, tempC: 180, depthKm: 8, rockId: "marble" },
+  ];
+  const pad = { left: 460, right: 168, top: 110, bottom: 140 };
+  for (const partial of states) {
+    const cents = computeFieldCentroids(partial, 1200, 1100, pad);
+    for (const field of Object.keys(cents)) {
+      const c = cents[field];
+      assert.ok(c.count > 0, field);
+      assert.ok(c.x >= pad.left && c.x <= 1200 - pad.right, field + " x");
+      assert.ok(c.y >= pad.top && c.y <= 1100 - pad.bottom + 20, field + " y");
+      const invT = 20 + ((c.x - pad.left) / (1200 - pad.left - pad.right)) * (1300 - 20);
+      const invZ = ((c.y - pad.top) / (1100 - pad.top - pad.bottom)) * 40;
+      const sampled = lookupField({ tempC: invT, depthKm: Math.max(0, Math.min(40, invZ)), composition: partial.composition, water: partial.water });
+      if (field !== FIELD.DIAGENESIS) assert.equal(sampled, field, field + " centroid stays in field for " + partial.composition);
+    }
+  }
+  assert.ok(460 + 490 + 140 < 1180);
+});
+
 test("science doc lists all four Tesla Mandatory Fixes", () => {
   const doc = readFileSync(join(root, "docs/rock-cycle-science.md"), "utf8");
   assert.match(doc, /Fix 4/);

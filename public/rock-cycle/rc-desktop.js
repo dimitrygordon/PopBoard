@@ -272,7 +272,7 @@ function drawPT() {
   ctx.font = "bold 11px system-ui, sans-serif";
   const anchors = {
     [FIELD.SURFACE]: [40, 0.8],
-    [FIELD.DIAGENESIS]: [40, 8.5],
+    [FIELD.DIAGENESIS]: [70, 15.5],
     [FIELD.NOT_TYPICAL]: [40, 30],
     [FIELD.CONTACT]: [420, 2.2],
     [FIELD.LOW]: [240, 18],
@@ -281,21 +281,25 @@ function drawPT() {
     [FIELD.PARTIAL]: [860, 16],
     [FIELD.MELT]: [1040, 36],
   };
-  const short = w < 640;
-  const shortNames = {
-    [FIELD.SURFACE]: "SURF", [FIELD.DIAGENESIS]: "DIAG", [FIELD.CONTACT]: "CONT",
-    [FIELD.LOW]: "LOW", [FIELD.MEDIUM]: "MED", [FIELD.HIGH]: "HIGH",
-    [FIELD.PARTIAL]: "PARTIAL", [FIELD.MELT]: "MAGMA", [FIELD.NOT_TYPICAL]: "NOT TYP.",
+  anchors[FIELD.HIGH] = [560, 26];
+  const narrow = w < 420;
+  const wrapNames = {
+    [FIELD.NOT_TYPICAL]: ["NOT", "TYPICAL"],
+    [FIELD.PARTIAL]: ["PARTIAL", "MELT"],
+    [FIELD.DIAGENESIS]: ["DIAGENESIS"],
   };
   Object.keys(anchors).forEach((field) => {
     const [t, z] = anchors[field];
     const p = diagramPoint(t, z, w, h, PT_PAD);
-    const label = short ? shortNames[field] : FIELD_LABELS[field];
-    const tw = ctx.measureText(label).width;
+    const lines = narrow && wrapNames[field] ? wrapNames[field] : [FIELD_LABELS[field]];
+    ctx.font = (narrow ? "bold 9px" : "bold 11px") + " system-ui, sans-serif";
+    let tw = 0;
+    lines.forEach((line) => { tw = Math.max(tw, ctx.measureText(line).width); });
+    const boxH = lines.length * 12 + 4;
     ctx.fillStyle = light ? "rgba(255,250,240,0.86)" : "rgba(11,16,32,0.82)";
-    ctx.fillRect(p.x - 3, p.y - 12, tw + 6, 16);
+    ctx.fillRect(p.x - 3, p.y - 11, tw + 6, boxH);
     ctx.fillStyle = axis;
-    ctx.fillText(label, p.x, p.y);
+    lines.forEach((line, i) => ctx.fillText(line, p.x, p.y + i * 11));
   });
 
   if (state.path.length > 1) {
@@ -355,8 +359,16 @@ function drawWeb() {
     ctx.closePath();
     ctx.fill();
     if (e.process) {
-      ctx.font = "10px system-ui, sans-serif";
-      ctx.fillText(e.process, mx - 16, my - 2);
+      ctx.font = "12px system-ui, sans-serif";
+      ctx.fillStyle = light ? "#334155" : "#CBD5E1";
+      const tw = ctx.measureText(e.process).width;
+      const cx = w * 0.5;
+      const cy = h * 0.52;
+      const dx = mx - cx;
+      const dy = my - cy;
+      const len = Math.hypot(dx, dy) || 1;
+      ctx.fillText(e.process, mx + (dx / len) * 16 - tw / 2, my + (dy / len) * 16);
+      ctx.fillStyle = color;
     }
   }
   if (state.classicCircle) CLASSIC_CIRCLE.forEach((e) => edge(e, light ? "#a8a29e" : "#475569", 2, [5, 4]));
@@ -374,7 +386,7 @@ function drawWeb() {
     ctx.fillStyle = light ? "#1c1917" : "#e8eef7";
     ctx.font = "11px system-ui, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(n, p.x, p.y - 10);
+    ctx.fillText(n, p.x, p.y > h * 0.62 ? p.y - 10 : p.y - 12);
     ctx.textAlign = "left";
   });
 }
@@ -435,14 +447,32 @@ function drawMiniWeb(canvas) {
   canvas.height = 84;
   ctx.fillStyle = "#0b1220";
   ctx.fillRect(0, 0, 160, 84);
+  const nodes = [
+    ["Magma", 80, 16],
+    ["Igneous", 138, 36],
+    ["Sediment", 118, 70],
+    ["Sedimentary", 42, 70],
+    ["Metamorphic", 22, 36],
+  ];
   ctx.strokeStyle = "#475569";
   ctx.beginPath();
-  ctx.moveTo(20, 42); ctx.lineTo(80, 18); ctx.lineTo(140, 42); ctx.stroke();
+  ctx.moveTo(80, 16); ctx.lineTo(138, 36); ctx.lineTo(118, 70); ctx.lineTo(42, 70); ctx.lineTo(22, 36); ctx.closePath();
+  ctx.stroke();
   ctx.strokeStyle = "#56B4E9";
   ctx.setLineDash([4, 3]);
   ctx.beginPath();
-  ctx.moveTo(30, 64); ctx.quadraticCurveTo(80, 40, 130, 64); ctx.stroke();
+  ctx.moveTo(22, 36); ctx.quadraticCurveTo(80, 48, 118, 70); ctx.stroke();
   ctx.setLineDash([]);
+  ctx.fillStyle = "#E2E8F0";
+  ctx.font = "8px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  nodes.forEach(([name, x, y]) => {
+    ctx.beginPath();
+    ctx.arc(x, y, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillText(name, x, y - 5);
+  });
+  ctx.textAlign = "left";
 }
 
 function thumb(color, label) {
@@ -470,16 +500,17 @@ function renderLab() {
   const steps = [
     {
       title: "1. Predict",
-      html: "<div>" + thumb("#E6B84C", "Granite") + thumb("#3F4A57", "Basalt") + "</div>" +
-        "<p>" + STRINGS.predictPrompt + "</p>" +
-        "<button type=\"button\" data-predict=\"granite\">" + STRINGS.predictGranite + "</button> " +
+      html: "<div class=\"rc-lab-bar\"><span class=\"rc-lab-thumbs\">" + thumb("#E6B84C", "Granite") + thumb("#3F4A57", "Basalt") + "</span>" +
+        "<span>" + STRINGS.predictPrompt + "</span>" +
+        "<button type=\"button\" data-predict=\"granite\">" + STRINGS.predictGranite + "</button>" +
         "<button type=\"button\" data-predict=\"basalt\">" + STRINGS.predictBasalt + "</button>" +
         "<label>Why? <select id=\"whySelect\"><option value=\"\">Choose a reason</option>" +
         "<option value=\"slow\">It cooled slowly underground</option>" +
         "<option value=\"fast\">It cooled quickly at the surface</option></select></label>" +
-        (lab.predict && lab.why ? "<p class=\"rc-feedback " + (lab.predict === "granite" ? "ok" : "bad") + "\">" +
-          (lab.predict === "granite" ? "✓ Check your idea in the cooling race." : "! Try the cooling race and compare crystal sizes.") +
-          "</p>" : ""),
+        (lab.predict && lab.why ? "<span class=\"rc-feedback " + (lab.predict === "granite" ? "ok" : "bad") + "\">" +
+          (lab.predict === "granite" ? "Check your idea in the cooling race." : "Try the cooling race and compare crystal sizes.") +
+          "</span>" : "") +
+        "</div>",
     },
     {
       title: "2. Crystal Cooling Race",
@@ -508,17 +539,22 @@ function renderLab() {
     },
     {
       title: "5. Visual Exit Ticket",
-      html: "<div class=\"rc-exit-row\"><canvas id=\"thumbObs\" width=\"84\" height=\"84\" aria-label=\"Obsidian thumbnail\"></canvas><canvas id=\"thumbGran\" width=\"84\" height=\"84\" aria-label=\"Granite thumbnail\"></canvas><canvas id=\"thumbGab\" width=\"84\" height=\"84\" aria-label=\"Gabbro thumbnail\"></canvas><canvas id=\"thumbWeb\" width=\"160\" height=\"84\" aria-label=\"History Web thumbnail\"></canvas></div>" +
-        "<p>" + STRINGS.exitFast + "</p><p>" + STRINGS.exitSame + "</p><p>" + STRINGS.exitPath + "</p>" +
-        "<label>" + STRINGS.confusing + "<textarea id=\"confuseBox\" rows=\"2\"></textarea></label>" +
-        "<div class=\"rc-row\"><button type=\"button\" data-exit=\"got\">" + STRINGS.gotIt + "</button>" +
+      html: "<div class=\"rc-lab-bar\"><div class=\"rc-exit-row\">" +
+        "<span class=\"rc-exit-item\"><canvas id=\"thumbObs\" width=\"84\" height=\"84\" aria-label=\"Obsidian thumbnail\"></canvas><span>Obsidian</span></span>" +
+        "<span class=\"rc-exit-item\"><canvas id=\"thumbGran\" width=\"84\" height=\"84\" aria-label=\"Granite thumbnail\"></canvas><span>Granite</span></span>" +
+        "<span class=\"rc-exit-item\"><canvas id=\"thumbGab\" width=\"84\" height=\"84\" aria-label=\"Gabbro thumbnail\"></canvas><span>Gabbro</span></span>" +
+        "<span class=\"rc-exit-item\"><canvas id=\"thumbWeb\" width=\"160\" height=\"84\" aria-label=\"History Web thumbnail\"></canvas><span>Mini Web</span></span>" +
+        "</div>" +
+        "<span>" + STRINGS.exitFast + "</span><span>" + STRINGS.exitSame + "</span><span>" + STRINGS.exitPath + "</span>" +
+        "<label>" + STRINGS.confusing + " <textarea id=\"confuseBox\" rows=\"1\"></textarea></label>" +
+        "<button type=\"button\" data-exit=\"got\">" + STRINGS.gotIt + "</button>" +
         "<button type=\"button\" data-exit=\"there\">" + STRINGS.gettingThere + "</button>" +
         "<button type=\"button\" data-exit=\"stuck\">" + STRINGS.gotStuck + "</button></div>",
     },
   ];
   const step = steps[lab.labStep] || steps[0];
-  body.innerHTML = "<p><strong>" + step.title + "</strong></p>" + step.html +
-    "<div class=\"rc-row\"><button type=\"button\" id=\"labPrev\">Back step</button><button type=\"button\" id=\"labNext\"" + (stepReady() || lab.labStep === 4 ? "" : " disabled") + ">Next step</button></div>";
+  body.innerHTML = "<div class=\"rc-lab-bar\"><strong>" + step.title + "</strong></div>" + step.html +
+    "<div class=\"rc-lab-bar\"><button type=\"button\" id=\"labPrev\">Back step</button><button type=\"button\" id=\"labNext\"" + (stepReady() || lab.labStep === 4 ? "" : " disabled") + ">Next step</button></div>";
   drawSpecimenThumb($("thumbObs"), "obsidian");
   drawSpecimenThumb($("thumbGran"), "granite");
   drawSpecimenThumb($("thumbGab"), "gabbro");
@@ -629,6 +665,20 @@ function bind() {
   });
 }
 
+async function importVrModule() {
+  const url = new URL("./vr/rcv-vr.js", import.meta.url);
+  let lastErr = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      return await import(url.href);
+    } catch (err) {
+      lastErr = err;
+      await new Promise((resolve) => setTimeout(resolve, 150 * (attempt + 1)));
+    }
+  }
+  throw lastErr;
+}
+
 async function setupVR() {
   const btn = $("vrBtn");
   const xrsim = new URLSearchParams(location.search).get("xrsim") === "1";
@@ -639,12 +689,12 @@ async function setupVR() {
   if (supported || xrsim) btn.hidden = false;
   if (window.innerWidth <= 420) btn.dataset.short = "1";
   btn.addEventListener("click", async () => {
-    const mod = await import(new URL("./vr/rcv-vr.js", import.meta.url));
+    const mod = await importVrModule();
     await mod.enterFromPage();
   });
   if (xrsim) {
     btn.hidden = false;
-    const mod = await import(new URL("./vr/rcv-vr.js", import.meta.url));
+    const mod = await importVrModule();
     await mod.enterFromPage();
   }
 }

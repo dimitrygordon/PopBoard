@@ -70,14 +70,29 @@ export function paintConsole(ctx, state, page, hoverId, lab) {
       ctx.fillStyle = "#56B4E9";
       ctx.fillRect(r.x + 16, r.y + r.h - 34, (r.w - 32) * v, 18);
     } else {
-      const lines = wrapText(measure, it.label, r.w - 24);
-      const line = lines[0] || it.label;
-      ctx.fillText(line, r.x + 16, r.y + 72);
+      let fontPx = BODY_PX;
+      ctx.font = "600 " + fontPx + "px system-ui, sans-serif";
+      let lines = wrapText(measure, it.label, r.w - 24);
+      while (lines.length > 2 && fontPx > 44) {
+        fontPx -= 2;
+        ctx.font = "600 " + fontPx + "px system-ui, sans-serif";
+        lines = wrapText(measure, it.label, r.w - 24);
+      }
+      const shown = [];
+      for (let i = 0; i < lines.length && i < 2; i++) shown.push(lines[i]);
+      ctx.textAlign = "center";
+      const mid = r.y + r.h / 2;
+      if (shown.length === 1) ctx.fillText(shown[0], r.x + r.w / 2, mid + fontPx * 0.35);
+      else {
+        ctx.fillText(shown[0], r.x + r.w / 2, mid - 4);
+        ctx.fillText(shown[1], r.x + r.w / 2, mid + fontPx);
+      }
+      ctx.textAlign = "left";
     }
   }
   if (page === "lab" && lab) {
     ctx.fillStyle = "#F8FAFC";
-    ctx.font = "600 36px system-ui, sans-serif";
+    ctx.font = "bold 44px system-ui, sans-serif";
     const d = describeState(state);
     const st = breakCircleStatus(state);
     const lines = [
@@ -88,40 +103,60 @@ export function paintConsole(ctx, state, page, hoverId, lab) {
       labStepReady(lab, state) ? "Ready for next step" : "Finish this step first",
       lab.feedback || d.note || "",
     ];
-    lines.forEach((line, i) => ctx.fillText(line, 32, 1680 + i * 48));
+    lines.forEach((line, i) => ctx.fillText(line, 32, 1740 + i * 50));
     if (lab.labStep === 4) {
-      drawExitThumbs(ctx, 32, 1480);
+      drawExitThumbs(ctx, 32, 1608);
     }
   }
   return layout;
 }
 
 function drawExitThumbs(ctx, x, y) {
-  ctx.fillStyle = "#111827";
-  ctx.fillRect(x, y, 84, 84);
-  ctx.fillStyle = "rgba(226,232,240,0.35)";
+  function specimen(kind, ox) {
+    if (kind === "obsidian") {
+      ctx.fillStyle = "#111827";
+      ctx.fillRect(ox, y, 84, 84);
+      ctx.fillStyle = "rgba(226,232,240,0.35)";
+      ctx.beginPath();
+      ctx.moveTo(ox + 18, y + 50);
+      ctx.quadraticCurveTo(ox + 40, y + 10, ox + 68, y + 42);
+      ctx.quadraticCurveTo(ox + 50, y + 74, ox + 18, y + 50);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = kind === "gabbro" ? "#1f2937" : "#e7d3c4";
+      ctx.fillRect(ox, y, 84, 84);
+      const colors = kind === "gabbro" ? ["#334155", "#64748b", "#1e293b", "#94a3b8"] : ["#f8fafc", "#e6b84c", "#cbd5e1", "#334155"];
+      for (let i = 0; i < 18; i++) {
+        ctx.fillStyle = colors[i % colors.length];
+        ctx.fillRect(ox + 6 + (i * 17) % 68, y + 8 + (i * 13) % 64, 12, 10);
+      }
+    }
+  }
+  specimen("obsidian", x);
+  specimen("granite", x + 120);
+  specimen("gabbro", x + 240);
+  ctx.fillStyle = "#0b1220";
+  ctx.fillRect(x + 360, y, 160, 84);
+  const nodes = [["Magma", 80, 18], ["Igneous", 138, 38], ["Sediment", 118, 70], ["Sedimentary", 42, 70], ["Metamorphic", 22, 38]];
+  ctx.strokeStyle = "#475569";
   ctx.beginPath();
-  ctx.moveTo(x + 18, y + 50);
-  ctx.quadraticCurveTo(x + 40, y + 10, x + 68, y + 42);
-  ctx.quadraticCurveTo(x + 50, y + 74, x + 18, y + 50);
-  ctx.fill();
-  ctx.fillStyle = "#e7d3c4";
-  ctx.fillRect(x + 100, y, 84, 84);
-  ctx.fillStyle = "#f8fafc";
-  ctx.fillRect(x + 112, y + 16, 18, 14);
-  ctx.fillStyle = "#e6b84c";
-  ctx.fillRect(x + 136, y + 36, 18, 14);
-  ctx.fillStyle = "#1f2937";
-  ctx.fillRect(x + 200, y, 84, 84);
-  ctx.fillStyle = "#64748b";
-  ctx.fillRect(x + 214, y + 18, 18, 14);
+  ctx.moveTo(x + 440, y + 18); ctx.lineTo(x + 498, y + 38); ctx.lineTo(x + 478, y + 70); ctx.lineTo(x + 402, y + 70); ctx.lineTo(x + 382, y + 38); ctx.closePath();
+  ctx.stroke();
   ctx.strokeStyle = "#56B4E9";
   ctx.setLineDash([6, 4]);
   ctx.beginPath();
-  ctx.moveTo(x + 300, y + 60);
-  ctx.quadraticCurveTo(x + 360, y + 20, x + 420, y + 60);
-  ctx.stroke();
+  ctx.moveTo(x + 382, y + 38); ctx.quadraticCurveTo(x + 440, y + 50, x + 478, y + 70); ctx.stroke();
   ctx.setLineDash([]);
+  ctx.fillStyle = "#E2E8F0";
+  ctx.font = "bold 16px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("Obsidian", x + 42, y + 104);
+  ctx.fillText("Granite", x + 162, y + 104);
+  ctx.fillText("Gabbro", x + 282, y + 104);
+  ctx.fillText("Mini Web", x + 440, y + 104);
+  ctx.font = "12px system-ui, sans-serif";
+  nodes.forEach(([name, nx, ny]) => ctx.fillText(name, x + 360 + nx, y + ny - 4));
+  ctx.textAlign = "left";
 }
 
 function hatchField(ctx, x, y, w, h, kind) {
@@ -156,6 +191,37 @@ function hatchField(ctx, x, y, w, h, kind) {
   ctx.restore();
 }
 
+export function computeFieldCentroids(state, w = BOARD_W, h = BOARD_H, pad = { left: 460, right: 168, top: 110, bottom: 140 }) {
+  const acc = {};
+  for (let z = 0; z < DEPTH_MAX_KM; z += 2) {
+    for (let t = T_MIN_C; t < T_MAX_C; t += 40) {
+      const field = lookupField({ tempC: t + 1, depthKm: z + 0.2, composition: state.composition, water: state.water });
+      const a = diagramPoint(t, z, w, h, pad);
+      const b = diagramPoint(t + 40, z + 2, w, h, pad);
+      if (!acc[field]) acc[field] = { sumX: 0, sumY: 0, count: 0 };
+      acc[field].sumX += (a.x + b.x) / 2;
+      acc[field].sumY += (a.y + b.y) / 2;
+      acc[field].count += 1;
+    }
+  }
+  const marker = diagramPoint(state.tempC, state.depthKm, w, h, pad);
+  const out = {};
+  Object.keys(acc).forEach((field) => {
+    let x = acc[field].sumX / acc[field].count;
+    let y = acc[field].sumY / acc[field].count;
+    if (field === FIELD.DIAGENESIS) {
+      const dx = x - marker.x;
+      const dy = y - marker.y;
+      if (Math.hypot(dx, dy) < 90) {
+        x -= 8;
+        y = marker.y + 96;
+      }
+    }
+    out[field] = { x, y, count: acc[field].count };
+  });
+  return out;
+}
+
 export function paintPTBoard(ctx, state) {
   const w = BOARD_W;
   const h = BOARD_H;
@@ -168,28 +234,46 @@ export function paintPTBoard(ctx, state) {
   ctx.fillStyle = "#F8FAFC";
   ctx.font = "bold " + TITLE_PX + "px system-ui, sans-serif";
   ctx.fillText("P-T Board", 24, 78);
-  ctx.font = "600 28px system-ui, sans-serif";
-  const leftLines = [
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, 392, h);
+  ctx.clip();
+  ctx.font = "600 44px system-ui, sans-serif";
+  const leftMeasure = (s) => ctx.measureText(s).width;
+  const leftLines = [];
+  const rawLeft = [
     DIAGRAM_LABEL,
     (d.rockName || d.node) + "  " + d.field,
-    d.pressureGPa.toFixed(3) + " GPa",
-    d.pressureKbar.toFixed(2) + " kbar",
+    d.pressureGPa.toFixed(3) + " GPa   " + d.pressureKbar.toFixed(2) + " kbar",
     d.crystalSizeMm.toFixed(2) + " mm  " + (d.textureRock || d.texture),
     STRINGS.coolingSplit,
     STRINGS.compositionSplit,
   ];
-  leftLines.forEach((line, i) => ctx.fillText(line, 24, 140 + i * 52));
+  for (const line of rawLeft) {
+    const wrapped = wrapText(leftMeasure, line, 360);
+    for (let i = 0; i < wrapped.length; i++) leftLines.push(wrapped[i]);
+  }
+  leftLines.forEach((line, i) => ctx.fillText(line, 24, 124 + i * 46));
+  let leftY = 124 + leftLines.length * 46;
   if (d.note) {
-    const noteLines = wrapText((s) => ctx.measureText(s).width, d.note, 340);
-    for (let i = 0; i < noteLines.length && i < 3; i++) ctx.fillText(noteLines[i], 24, 520 + i * 48);
+    const noteLines = wrapText(leftMeasure, d.note, 360);
+    for (let i = 0; i < noteLines.length && i < 2; i++) {
+      ctx.fillText(noteLines[i], 24, leftY);
+      leftY += 48;
+    }
   }
   if (state.rockId === "limestone" || state.rockId === "marble" || state.sedimentId === "lime") {
-    const cardLines = wrapText((s) => ctx.measureText(s).width, INDIANA_FIELD_CARD, 340);
-    for (let i = 0; i < cardLines.length && i < 6; i++) ctx.fillText(cardLines[i], 24, 680 + i * 48);
+    ctx.font = "600 18px system-ui, sans-serif";
+    const cardLines = wrapText((s) => ctx.measureText(s).width, INDIANA_FIELD_CARD, 360);
+    const room = Math.max(20, h - 12 - leftY);
+    const step = Math.max(20, Math.min(22, Math.floor(room / Math.max(1, cardLines.length))));
+    for (let i = 0; i < cardLines.length; i++) ctx.fillText(cardLines[i], 24, leftY + i * step);
+    ctx.font = "600 44px system-ui, sans-serif";
   }
+  ctx.restore();
 
   const pad = { left: 460, right: 168, top: 110, bottom: 140 };
-  const labelAt = {};
+  const centroids = computeFieldCentroids(state, w, h, pad);
   for (let z = 0; z < DEPTH_MAX_KM; z += 2) {
     for (let t = T_MIN_C; t < T_MAX_C; t += 40) {
       const field = lookupField({ tempC: t + 1, depthKm: z + 0.2, composition: state.composition, water: state.water });
@@ -200,7 +284,6 @@ export function paintPTBoard(ctx, state) {
       ctx.fillRect(a.x, a.y, Math.max(1, b.x - a.x), Math.max(1, b.y - a.y));
       ctx.globalAlpha = 1;
       hatchField(ctx, a.x, a.y, Math.max(1, b.x - a.x), Math.max(1, b.y - a.y), fieldHatch(field));
-      if (!labelAt[field]) labelAt[field] = { x: a.x, y: a.y };
     }
   }
   function curve(pts, color, width) {
@@ -221,22 +304,34 @@ export function paintPTBoard(ctx, state) {
   ctx.beginPath();
   ctx.arc(m.x, m.y, 12, 0, Math.PI * 2);
   ctx.fill();
-  const labelPos = {
-    [FIELD.SURFACE]: [468, 148],
-    [FIELD.DIAGENESIS]: [468, 268],
-    [FIELD.CONTACT]: [860, 168],
-    [FIELD.NOT_TYPICAL]: [468, 700],
-    [FIELD.LOW]: [620, 500],
-    [FIELD.MEDIUM]: [700, 620],
-    [FIELD.HIGH]: [700, 800],
-    [FIELD.PARTIAL]: [860, 430],
-    [FIELD.MELT]: [1000, 900],
-  };
   ctx.font = "bold 44px system-ui, sans-serif";
-  Object.keys(labelPos).forEach((field) => {
-    const [x, y] = labelPos[field];
-    const label = FIELD_LABELS[field];
+  const plotLeft = pad.left;
+  const plotRight = w - pad.right;
+  const plotTop = pad.top;
+  const plotBottom = diagramPoint(T_MIN_C, DEPTH_MAX_KM, w, h, pad).y;
+  const placed = [];
+  Object.keys(centroids).forEach((field) => {
+    const label = FIELD_LABELS[field] || field;
     const tw = ctx.measureText(label).width;
+    let x = centroids[field].x - tw / 2;
+    let y = centroids[field].y;
+    const clampBox = () => {
+      x = Math.max(plotLeft + 8, Math.min(x, plotRight - 8 - tw));
+      y = Math.max(plotTop + 40, Math.min(y, plotBottom - 8));
+    };
+    clampBox();
+    for (let n = 0; n < 8; n++) {
+      const hitMarker = Math.hypot((x + tw / 2) - m.x, y - m.y) < 46;
+      const hitLabel = placed.some((p) => Math.abs((x + tw / 2) - (p.x + p.tw / 2)) < (tw + p.tw) / 2 + 8 && Math.abs(y - p.y) < 44);
+      if (!hitMarker && !hitLabel) break;
+      y += field === FIELD.DIAGENESIS ? 28 : 36;
+      clampBox();
+    }
+    if (field === FIELD.DIAGENESIS && Math.hypot((x + tw / 2) - m.x, y - m.y) < 50) {
+      y = Math.min(plotBottom - 8, m.y + 96);
+      clampBox();
+    }
+    placed.push({ x, y, tw });
     ctx.fillStyle = "rgba(11,16,32,0.82)";
     ctx.fillRect(x - 6, y - 36, tw + 12, 46);
     ctx.fillStyle = "#F8FAFC";
@@ -252,13 +347,13 @@ export function paintPTBoard(ctx, state) {
   });
   const p35 = diagramPoint(T_MIN_C, 35, w, h, pad);
   ctx.fillText("0.960", w - pad.right + 4, p35.y + 10);
-  const plotBottom = diagramPoint(T_MIN_C, 40, w, h, pad).y;
+  ctx.font = "600 28px system-ui, sans-serif";
   ctx.fillStyle = "#E69F00";
   ctx.fillText("Melting begins", pad.left, plotBottom + 62);
   ctx.fillStyle = "#0072B2";
-  ctx.fillText("Liquidus", pad.left + 420, plotBottom + 62);
+  ctx.fillText("Liquidus", pad.left + 290, plotBottom + 62);
   ctx.fillStyle = "#F0E442";
-  ctx.fillText("Geotherm", pad.left + 700, plotBottom + 62);
+  ctx.fillText("Geotherm", pad.left + 490, plotBottom + 62);
   if (d.field === FIELD.NOT_TYPICAL) ctx.fillText(STRINGS.notTypical, GUTTER_PX, h - 20);
 }
 
@@ -300,8 +395,12 @@ export function paintWebBoard(ctx, state) {
     ctx.closePath();
     ctx.fill();
     if (e.process) {
-      ctx.font = "600 28px system-ui, sans-serif";
-      ctx.fillText(e.process, mx - 30, my - 8);
+      ctx.font = "bold 44px system-ui, sans-serif";
+      const tw = ctx.measureText(e.process).width;
+      ctx.fillStyle = "rgba(11,16,32,0.82)";
+      ctx.fillRect(mx - tw / 2 - 8, my - 52, tw + 16, 50);
+      ctx.fillStyle = "#E2E8F0";
+      ctx.fillText(e.process, mx - tw / 2, my - 14);
     }
   }
   if (state.classicCircle) CLASSIC_CIRCLE.forEach((e) => edge(e, "#475569", []));
@@ -319,7 +418,7 @@ export function paintWebBoard(ctx, state) {
     ctx.fill();
     ctx.fillStyle = "#F8FAFC";
     ctx.textAlign = "center";
-    ctx.fillText(n, p.x, p.y + 48);
+    ctx.fillText(n, p.x, n === "Magma" ? p.y - 42 : p.y + 48);
     ctx.textAlign = "left";
   });
 }

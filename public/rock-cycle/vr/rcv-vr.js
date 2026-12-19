@@ -18,6 +18,7 @@ import {
 } from "./rcv-core.js";
 
 let runtime = null;
+let bootPromise = null;
 
 function query() { return new URLSearchParams(location.search); }
 function calmMode() {
@@ -39,6 +40,7 @@ function makeHandle(rt) {
     saveToShelf: (i) => { rt.state = saveToShelf(rt.state, i); rt.refresh(true); return api.getState(); },
     recallShelf: (i) => { rt.state = recallShelf(rt.state, i); rt.refresh(true); return api.getState(); },
     getLab: () => rt.lab,
+    setPage: (next) => rt.setPage(next),
     setViewpoint: (id) => rt.setViewpoint(id),
     snapTurn: (dir) => rt.snapTurn(dir),
     recenter: () => rt.recenter(),
@@ -49,6 +51,13 @@ function makeHandle(rt) {
 }
 
 async function boot({ xrsim = false } = {}) {
+  if (runtime) return runtime;
+  if (bootPromise) return bootPromise;
+  bootPromise = bootInner({ xrsim }).finally(() => { bootPromise = null; });
+  return bootPromise;
+}
+
+async function bootInner({ xrsim = false } = {}) {
   if (runtime) return runtime;
 
   const canvas = document.createElement("canvas");
@@ -162,8 +171,10 @@ async function boot({ xrsim = false } = {}) {
     }
     if (id.startsWith("lab:predict:")) { lab.predict = id.slice(12); lab.feedback = lab.predict === "granite" ? "Check your idea in the cooling race." : "Try the cooling race and compare crystal sizes."; flags.consoleDirty = true; return; }
     if (id.startsWith("lab:why:")) { lab.why = id.slice(8); flags.consoleDirty = true; return; }
-    if (id === "lab:size:cooling") { lab.raceAnswers.size = "cooling"; lab.feedback = "Cooling rate sets crystal size."; flags.consoleDirty = true; return; }
-    if (id === "lab:color:composition") { lab.raceAnswers.color = "composition"; lab.feedback = "Composition sets minerals and color."; flags.consoleDirty = true; return; }
+    if (id === "lab:size:cooling") { lab.raceAnswers.size = "cooling"; lab.feedback = "Correct!"; flags.consoleDirty = true; return; }
+    if (id === "lab:size:color") { lab.raceAnswers.size = "color"; lab.feedback = "Try again..."; flags.consoleDirty = true; return; }
+    if (id === "lab:color:composition") { lab.raceAnswers.color = "composition"; lab.feedback = "Correct!"; flags.consoleDirty = true; return; }
+    if (id === "lab:color:cooling") { lab.raceAnswers.color = "cooling"; lab.feedback = "Try again..."; flags.consoleDirty = true; return; }
     if (id === "lab:marble:yes") { lab.marbleAnswer = "yes"; lab.feedback = "Marble forms without melting."; flags.consoleDirty = true; return; }
     if (id === "lab:marble:no") { lab.marbleAnswer = "no"; lab.feedback = "Marble forms by solid-state recrystallization."; flags.consoleDirty = true; return; }
     if (id.startsWith("exit:")) { lab.exitChoice = id.slice(5); lab.feedback = "Exit ticket recorded."; flags.consoleDirty = true; return; }
@@ -286,6 +297,13 @@ async function boot({ xrsim = false } = {}) {
     renderer.render(S.scene, camera);
   });
 
+  rt.setPage = (next) => {
+    page = next;
+    state = { ...state, vrPage: page };
+    flags.consoleDirty = true;
+    rt.refresh(true);
+    return page;
+  };
   rt.state = state;
   Object.defineProperty(rt, "state", {
     get() { return state; },

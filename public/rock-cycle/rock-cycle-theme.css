@@ -37,12 +37,12 @@ html, body {
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   line-height: 1.35;
 }
-button, select, input, textarea { font: inherit; color: inherit; }
+button, select, input, textarea { font: inherit; color: inherit; background: var(--rc-btn); }
 button {
   min-height: 36px;
   padding: 0 10px;
   border: 1px solid var(--rc-border);
-  border-radius: 10px;
+  border-radius: calc(var(--r-10, 10px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;
   background: var(--rc-btn);
   cursor: pointer;
 }
@@ -109,7 +109,7 @@ button:focus-visible, canvas:focus-visible, input:focus-visible, select:focus-vi
   gap: 6px;
   background: var(--rc-card);
   border: 1px solid var(--rc-border);
-  border-radius: 12px;
+  border-radius: calc(var(--r-12, 12px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;
   padding: 6px;
   overflow: hidden;
 }
@@ -124,7 +124,7 @@ button:focus-visible, canvas:focus-visible, input:focus-visible, select:focus-vi
   width: 100%;
   display: block;
   background: #0b1220;
-  border-radius: 8px;
+  border-radius: calc(var(--r-8, 8px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;
 }
 #scene3d { height: 100%; min-height: 140px; }
 #ptCanvas { height: 100%; min-height: 180px; aspect-ratio: 5 / 4; }
@@ -169,7 +169,7 @@ button:focus-visible, canvas:focus-visible, input:focus-visible, select:focus-vi
   overflow: auto;
   background: var(--rc-card);
   border: 1px solid var(--rc-border);
-  border-radius: 14px;
+  border-radius: calc(var(--r-14, 14px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;
   padding: 14px;
   display: grid;
   gap: 8px;
@@ -191,7 +191,7 @@ a { color: var(--rc-cyan); }
   display: inline-block;
   width: 72px;
   height: 72px;
-  border-radius: 10px;
+  border-radius: calc(var(--r-10, 10px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;
   border: 1px solid var(--rc-border);
   margin: 4px;
   vertical-align: top;
@@ -243,17 +243,46 @@ button.is-disabled, button[aria-disabled="true"] { opacity: 0.5; }
 .rc-labdock {
   background: var(--rc-card);
   border: 1px solid var(--rc-border);
-  border-radius: 12px;
+  border-radius: calc(var(--r-12, 12px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;
   padding: 6px 10px;
-  max-height: 92px;
-  overflow: auto;
+  max-height: none;
+  overflow: visible;
   font-size: 13px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 8px;
+  align-items: start;
 }
 .rc-labdock h2 { display: none; }
-.rc-labdock p { margin: 2px 0; }
+.rc-labdock p { margin: 0; }
 .rc-labdock[hidden] { display: none !important; }
-.rc-exit-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.rc-exit-row canvas { width: 84px; height: 84px; border-radius: 8px; border: 1px solid var(--rc-border); }
+.rc-lab-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  align-items: center;
+}
+.rc-lab-thumbs { display: flex; gap: 6px; align-items: center; }
+.rc-lab-thumbs .rc-thumb,
+.rc-labdock .rc-thumb {
+  width: 44px;
+  height: 44px;
+  margin: 0;
+}
+.rc-labdock button, .rc-labdock select, .rc-labdock input, .rc-labdock textarea {
+  min-height: 32px;
+  max-height: 36px;
+  font-size: 13px;
+}
+.rc-labdock textarea { max-height: 36px; resize: none; width: 140px; }
+.rc-exit-row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+.rc-exit-item { display: grid; justify-items: center; gap: 2px; font-size: 11px; }
+.rc-exit-row canvas { width: 44px; height: 44px; border-radius: calc(var(--r-8, 8px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; border: 1px solid var(--rc-border); }
+.rc-exit-row #thumbWeb { width: 96px; height: 44px; }
+@media (max-width: 1279px) {
+  .rc-labdock { height: auto; }
+  .rc-labdock button, .rc-labdock select { min-height: 44px; max-height: none; }
+}
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }

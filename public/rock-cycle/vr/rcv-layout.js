@@ -70,7 +70,8 @@ export function consoleButtons(page = "forge") {
     const rows = [
       [{ id: "lab:predict:granite", label: "Granite slower" }, { id: "lab:predict:basalt", label: "Basalt slower" }],
       [{ id: "lab:why:slow", label: "Cooled slowly" }, { id: "lab:why:fast", label: "Cooled quickly" }],
-      [{ id: "lab:size:cooling", label: "Size: cooling" }, { id: "lab:color:composition", label: "Color: composition" }],
+      [{ id: "lab:size:cooling", label: "Size: cooling" }, { id: "lab:size:color", label: "Size: color" }],
+      [{ id: "lab:color:composition", label: "Color: composition" }, { id: "lab:color:cooling", label: "Color: cooling" }],
       [{ id: "lab:marble:yes", label: "Marble: Yes" }, { id: "lab:marble:no", label: "Marble: No" }],
       [{ id: "lab:next", label: "Next lab step" }, { id: "circle", label: "Classic circle" }],
       [{ id: "exit:got", label: "Got It" }, { id: "exit:there", label: "Getting There" }],
