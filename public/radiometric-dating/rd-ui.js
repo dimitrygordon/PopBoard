@@ -4,43 +4,58 @@ import {
   SPECIMENS,
   DEEP_TIME_LAYERS,
   SUPERPOSITION_NOTE,
-  XR_BUDGET,
+  TIMELINE_MARKS,
   aboutNotes,
   createLattice,
   resetLattice,
   stepLattice,
   latticeCounts,
-  remainingFraction,
   decayCurve,
   measureSpecimen,
   formatAge,
   formatRatio,
+  formatPercent,
+  formulaSteps,
 } from "./rd-physics.js";
 
 const $ = (id) => document.getElementById(id);
 const qs = new URLSearchParams(location.search);
+const reduceMotion = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const state = {
   mode: "sandbox",
   clockId: "C14",
   specClockId: "C14",
-  specimenId: "charcoal",
+  specimenId: "mammoth",
   playing: false,
   halfLives: 0,
   lastTs: 0,
-  lattice: createLattice(XR_BUDGET.desktopLatticeCount, "C14", 14),
+  n0: 400,
+  compare: false,
+  seed: 14,
+  lattice: createLattice(400, "C14", 14),
+  compareLattice: createLattice(50, "C14", 21),
+  trace: [{ halfLives: 0, remaining: 1 }],
+  compareTrace: [{ halfLives: 0, remaining: 1 }],
   measurement: null,
+  dated: {},
+  scanning: false,
 };
+
+function isMobile() {
+  return window.matchMedia("(max-width: 900px)").matches;
+}
 
 function setMode(mode) {
   state.mode = mode;
   $("sandboxPanel").hidden = mode !== "sandbox";
   $("mysteryPanel").hidden = mode !== "mystery";
-  $("wallPanel").hidden = false;
+  $("wallPanel").hidden = isMobile() ? mode !== "wall" : false;
   for (const btn of document.querySelectorAll(".rd-tabs [data-mode]")) {
     btn.setAttribute("aria-selected", btn.dataset.mode === mode ? "true" : "false");
   }
-  if (mode === "mystery") renderMystery();
+  if (mode === "mystery") renderMystery(false);
+  resizeCanvases();
   drawWall();
 }
 
@@ -50,7 +65,7 @@ function setClock(clockId) {
   state.playing = false;
   $("playBtn").textContent = "Play";
   $("timeSlider").value = "0";
-  state.lattice = createLattice(XR_BUDGET.desktopLatticeCount, clockId, 14 + clockId.length);
+  rebuildLattices();
   for (const btn of document.querySelectorAll("[data-clock]")) {
     btn.setAttribute("aria-pressed", btn.dataset.clock === clockId ? "true" : "false");
   }
@@ -62,34 +77,58 @@ function setSpecClock(clockId) {
   for (const btn of document.querySelectorAll("[data-spec-clock]")) {
     btn.setAttribute("aria-pressed", btn.dataset.specClock === clockId ? "true" : "false");
   }
-  renderMystery();
+  renderMystery(false);
 }
 
 function setSpecimen(id) {
   state.specimenId = id;
-  renderMystery();
+  renderMystery(false);
 }
 
-function syncLatticeToSlider() {
+function cycleSpecimen(dir) {
+  const ids = SPECIMENS.map((s) => s.id);
+  const i = Math.max(0, ids.indexOf(state.specimenId));
+  setSpecimen(ids[(i + dir + ids.length) % ids.length]);
+  if (state.mode !== "mystery") setMode("mystery");
+}
+
+function rebuildLattices() {
+  state.lattice = createLattice(state.n0, state.clockId, state.seed);
+  state.compareLattice = createLattice(state.n0 === 50 ? 400 : 50, state.clockId, state.seed + 7);
+  state.trace = [{ halfLives: 0, remaining: 1 }];
+  state.compareTrace = [{ halfLives: 0, remaining: 1 }];
+}
+
+function syncLattice(lattice, halfLives) {
   const clock = CLOCKS[state.clockId];
-  const targetYr = state.halfLives * clock.halfLifeYr;
-  if (targetYr + 1e-9 < state.lattice.elapsedYr) {
-    resetLattice(state.lattice, state.lattice.seed);
-  }
-  const dt = targetYr - state.lattice.elapsedYr;
-  if (dt > 0) stepLattice(state.lattice, dt);
+  const targetYr = halfLives * clock.halfLifeYr;
+  if (targetYr + 1e-9 < lattice.elapsedYr) resetLattice(lattice, lattice.seed);
+  const dt = targetYr - lattice.elapsedYr;
+  if (dt > 0) stepLattice(lattice, dt, performance.now());
 }
 
 function paintSandbox() {
-  syncLatticeToSlider();
+  syncLattice(state.lattice, state.halfLives);
+  syncLattice(state.compareLattice, state.halfLives);
   const counts = latticeCounts(state.lattice);
   const clock = CLOCKS[state.clockId];
   $("timeLabel").textContent = state.halfLives.toFixed(2) + " half-lives";
-  $("parentReadout").textContent = counts.parent + " / " + state.lattice.count;
+  $("conserveReadout").textContent = counts.parent + " / " + counts.daughter + " / " + counts.total + " (100% conserved)";
   $("expectReadout").textContent = counts.expected.toFixed(4);
   $("mcReadout").textContent = counts.remaining.toFixed(4);
   $("sandboxFormula").textContent = clock.decayLabel;
-  drawLattice(counts);
+  const last = state.trace[state.trace.length - 1];
+  if (!last || Math.abs(last.halfLives - state.halfLives) > 0.001) {
+    state.trace.push({ halfLives: state.halfLives, remaining: counts.remaining });
+    state.compareTrace.push({ halfLives: state.halfLives, remaining: latticeCounts(state.compareLattice).remaining });
+  }
+  $("kBar").hidden = clock.id !== "K40";
+  if (clock.id === "K40") {
+    $("kParentBar").style.width = ((counts.parent / counts.total) * 100).toFixed(1) + "%";
+    $("kArBar").style.width = ((counts.ar / counts.total) * 100).toFixed(1) + "%";
+    $("kCaBar").style.width = ((counts.ca / counts.total) * 100).toFixed(1) + "%";
+  }
+  drawLattice();
   drawCurves(counts);
   drawLegend();
 }
@@ -98,34 +137,45 @@ function drawLegend() {
   const clock = CLOCKS[state.clockId];
   if (clock.id === "K40") {
     $("latticeLegend").innerHTML =
-      '<span class="rd-swatch"><i class="circle"></i> K-40 parent (circle)</span>' +
-      '<span class="rd-swatch"><i class="square"></i> Ar-40 (square)</span>' +
-      '<span class="rd-swatch"><i class="tri"></i> Ca-40 (triangle)</span>';
+      '<span class="rd-swatch"><i class="circle"></i> [P] K-40 cyan circle</span>' +
+      '<span class="rd-swatch"><i class="diamond"></i> [D] Ar-40 amber diamond</span>' +
+      '<span class="rd-swatch"><i class="square"></i> [Ca] Ca-40 slate square</span>';
   } else if (clock.id === "U238") {
     $("latticeLegend").innerHTML =
-      '<span class="rd-swatch"><i class="circle"></i> U-238 parent (circle)</span>' +
-      '<span class="rd-swatch"><i class="square"></i> Pb-206 (square)</span>';
+      '<span class="rd-swatch"><i class="circle"></i> [P] U-238 cyan circle</span>' +
+      '<span class="rd-swatch"><i class="diamond"></i> [D] Pb-206 amber diamond</span>';
   } else {
     $("latticeLegend").innerHTML =
-      '<span class="rd-swatch"><i class="circle"></i> C-14 parent (circle)</span>' +
-      '<span class="rd-swatch"><i class="square"></i> N-14 (square)</span>';
+      '<span class="rd-swatch"><i class="circle"></i> [P] C-14 cyan circle</span>' +
+      '<span class="rd-swatch"><i class="diamond"></i> [D] N-14 amber diamond</span>';
   }
+}
+
+function drawDiamond(ctx, x, y, s) {
+  ctx.beginPath();
+  ctx.moveTo(x, y - s);
+  ctx.lineTo(x + s, y);
+  ctx.lineTo(x, y + s);
+  ctx.lineTo(x - s, y);
+  ctx.closePath();
+  ctx.fill();
 }
 
 function drawLattice() {
   const canvas = $("latticeCanvas");
   const ctx = canvas.getContext("2d");
   const n = state.lattice.count;
-  const cols = 20;
+  const cols = n <= 50 ? 10 : 20;
   const rows = Math.ceil(n / cols);
   const w = canvas.width;
   const h = canvas.height;
   ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = "#0a1220";
+  ctx.fillStyle = document.documentElement.getAttribute("data-theme") === "light" ? "#efe6d6" : "#0a1220";
   ctx.fillRect(0, 0, w, h);
   const cell = Math.min(w / cols, h / rows);
   const ox = (w - cols * cell) / 2;
   const oy = (h - rows * cell) / 2;
+  const now = performance.now();
   state.lattice.atoms.forEach((atom, i) => {
     const c = i % cols;
     const r = Math.floor(i / cols);
@@ -138,16 +188,18 @@ function drawLattice() {
       ctx.arc(x, y, s, 0, Math.PI * 2);
       ctx.fill();
     } else if (atom.branch === "Ca-40") {
-      ctx.fillStyle = "#009E73";
-      ctx.beginPath();
-      ctx.moveTo(x, y - s);
-      ctx.lineTo(x + s, y + s);
-      ctx.lineTo(x - s, y + s);
-      ctx.closePath();
-      ctx.fill();
+      ctx.fillStyle = "#8A9BB0";
+      ctx.fillRect(x - s, y - s, s * 2, s * 2);
     } else {
       ctx.fillStyle = "#E69F00";
-      ctx.fillRect(x - s, y - s, s * 2, s * 2);
+      drawDiamond(ctx, x, y, s);
+    }
+    if (!reduceMotion() && atom.flashUntil > now) {
+      ctx.strokeStyle = "#F0E442";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x, y, s + 3, 0, Math.PI * 2);
+      ctx.stroke();
     }
   });
 }
@@ -157,15 +209,19 @@ function drawCurves(counts) {
   const ctx = canvas.getContext("2d");
   const w = canvas.width;
   const h = canvas.height;
-  ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = "#0a1220";
-  ctx.fillRect(0, 0, w, h);
-  const pad = { l: 42, r: 16, t: 16, b: 28 };
-  const plotW = w - pad.l - pad.r;
-  const plotH = h - pad.t - pad.b;
+  const dpr = window.devicePixelRatio || 1;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const cssW = canvas.clientWidth || w / dpr;
+  const cssH = canvas.clientHeight || h / dpr;
+  ctx.clearRect(0, 0, cssW, cssH);
+  ctx.fillStyle = document.documentElement.getAttribute("data-theme") === "light" ? "#efe6d6" : "#0a1220";
+  ctx.fillRect(0, 0, cssW, cssH);
+  const pad = { l: 36, r: 12, t: 18, b: 26 };
+  const plotW = cssW - pad.l - pad.r;
+  const plotH = cssH - pad.t - pad.b;
   const pts = decayCurve(state.clockId, 6, 90);
 
-  ctx.strokeStyle = "rgba(201, 211, 223, 0.25)";
+  ctx.strokeStyle = "rgba(201, 211, 223, 0.35)";
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(pad.l, pad.t);
@@ -175,13 +231,24 @@ function drawCurves(counts) {
 
   function xOf(half) { return pad.l + (half / 6) * plotW; }
   function yLin(p) { return pad.t + (1 - p) * plotH; }
-  function yLog(p) {
-    const lo = Math.log(1 / 64);
-    const v = Math.log(Math.max(p, 1 / 64));
-    return pad.t + (1 - (v - lo) / (0 - lo)) * plotH;
+
+  ctx.fillStyle = "#C9D3DF";
+  ctx.font = "12px Segoe UI, sans-serif";
+  [1, 0.5, 0].forEach((tick) => {
+    const y = yLin(tick);
+    ctx.fillText(tick.toFixed(1), 4, y + 4);
+    ctx.strokeStyle = "rgba(201, 211, 223, 0.18)";
+    ctx.beginPath();
+    ctx.moveTo(pad.l, y);
+    ctx.lineTo(pad.l + plotW, y);
+    ctx.stroke();
+  });
+  for (let xTick = 0; xTick <= 6; xTick++) {
+    ctx.fillText(String(xTick), xOf(xTick) - 3, pad.t + plotH + 16);
   }
 
-  ctx.strokeStyle = "#56B4E9";
+  ctx.strokeStyle = "#E69F00";
+  ctx.setLineDash([6, 4]);
   ctx.lineWidth = 2.5;
   ctx.beginPath();
   pts.forEach((pt, i) => {
@@ -191,18 +258,30 @@ function drawCurves(counts) {
     else ctx.lineTo(x, y);
   });
   ctx.stroke();
+  ctx.setLineDash([]);
 
-  ctx.strokeStyle = "#E69F00";
-  ctx.setLineDash([6, 4]);
+  ctx.strokeStyle = "#56B4E9";
+  ctx.lineWidth = 2;
   ctx.beginPath();
-  pts.forEach((pt, i) => {
+  state.trace.forEach((pt, i) => {
     const x = xOf(pt.halfLives);
-    const y = yLog(pt.remaining);
+    const y = yLin(pt.remaining);
     if (i === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   });
   ctx.stroke();
-  ctx.setLineDash([]);
+
+  if (state.compare) {
+    ctx.strokeStyle = "#CC79A7";
+    ctx.beginPath();
+    state.compareTrace.forEach((pt, i) => {
+      const x = xOf(pt.halfLives);
+      const y = yLin(pt.remaining);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  }
 
   const hx = xOf(state.halfLives);
   ctx.strokeStyle = "#F0E442";
@@ -211,19 +290,29 @@ function drawCurves(counts) {
   ctx.lineTo(hx, pad.t + plotH);
   ctx.stroke();
 
-  ctx.fillStyle = "#CC79A7";
+  ctx.fillStyle = "#56B4E9";
   ctx.beginPath();
-  ctx.arc(hx, yLin(counts.remaining), 5, 0, Math.PI * 2);
+  ctx.arc(hx, yLin(counts.remaining), 4, 0, Math.PI * 2);
   ctx.fill();
 
+  const legendX = pad.l + plotW - 175;
+  ctx.strokeStyle = "#56B4E9";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(legendX, pad.t + 8);
+  ctx.lineTo(legendX + 22, pad.t + 8);
+  ctx.stroke();
   ctx.fillStyle = "#C9D3DF";
-  ctx.font = "13px Segoe UI, sans-serif";
-  ctx.fillText("linear", pad.l + 8, pad.t + 14);
+  ctx.fillText("stochastic", legendX + 26, pad.t + 12);
+  ctx.strokeStyle = "#E69F00";
+  ctx.setLineDash([5, 3]);
+  ctx.beginPath();
+  ctx.moveTo(legendX, pad.t + 22);
+  ctx.lineTo(legendX + 22, pad.t + 22);
+  ctx.stroke();
+  ctx.setLineDash([]);
   ctx.fillStyle = "#E69F00";
-  ctx.fillText("semi-log", pad.l + 64, pad.t + 14);
-  ctx.fillStyle = "#C9D3DF";
-  ctx.fillText("0", pad.l - 8, pad.t + plotH + 16);
-  ctx.fillText("6 half-lives", pad.l + plotW - 78, pad.t + plotH + 16);
+  ctx.fillText("exact", legendX + 26, pad.t + 26);
 }
 
 function fillSpecimens() {
@@ -234,62 +323,145 @@ function fillSpecimens() {
     btn.type = "button";
     btn.dataset.specimen = spec.id;
     btn.setAttribute("aria-pressed", spec.id === state.specimenId ? "true" : "false");
-    btn.innerHTML = spec.shortName + "<small>" + spec.materialLabel + "</small>";
+    btn.innerHTML = spec.name + '<span class="rd-badge">' + spec.materialLabel + "</span><small>" + spec.track + "</small>";
     btn.addEventListener("click", () => setSpecimen(spec.id));
     host.appendChild(btn);
   }
 }
 
-function renderMystery() {
+function statusGlyph(status) {
+  if (status === "VALID") return "✓ VALID";
+  if (status === "VALID (CAVEAT)") return "! VALID (CAVEAT)";
+  return "! " + status;
+}
+
+function renderMystery(fromScan) {
   fillSpecimens();
   const spec = SPECIMENS.find((s) => s.id === state.specimenId);
   const result = measureSpecimen(state.specimenId, state.specClockId);
   state.measurement = result;
   $("statusPill").dataset.status = result.status;
-  $("statusPill").textContent = result.status;
+  $("statusPill").textContent = statusGlyph(result.status);
   $("obsLabel").textContent = result.observable.label;
   $("obsValue").textContent = formatRatio(result.observable.value);
+  $("parentPct").textContent = formatPercent(result.remaining);
+  $("daughterPct").textContent = formatPercent(result.daughterFraction);
+  $("ratioLabel").textContent = result.clockId === "C14" ? "Ratio P / N_0" : "Ratio D / P";
+  $("ratioValue").textContent = formatRatio(result.clockId === "C14" ? result.remaining : result.ratio);
   $("ageValue").textContent = result.ageLabel;
   $("formulaValue").textContent = result.formula;
   $("materialValue").textContent = spec.materialLabel;
   $("explainValue").textContent = result.explanation;
   const fill = Math.max(0.04, Math.min(1, result.clockId === "C14" ? result.remaining : Math.min(1, result.ratio)));
   $("meterFill").style.width = (fill * 100).toFixed(1) + "%";
+  if (fromScan && result.ok) {
+    state.dated[spec.id] = result;
+    drawTimeline();
+  }
+}
+
+function runScan() {
+  if (state.scanning) return;
+  const sweep = $("scanSweep");
+  if (!reduceMotion()) {
+    state.scanning = true;
+    sweep.hidden = false;
+    setTimeout(() => {
+      sweep.hidden = true;
+      state.scanning = false;
+      renderMystery(true);
+    }, 800);
+  } else {
+    renderMystery(true);
+  }
+}
+
+function calcAge() {
+  const result = state.measurement || measureSpecimen(state.specimenId, state.specClockId);
+  const steps = formulaSteps(state.specClockId, result, $("ageGuess").value.trim());
+  $("formulaSteps").innerHTML = steps.map((s) => "<li>" + s + "</li>").join("");
+}
+
+function drawTimeline() {
+  const host = $("timeline");
+  host.innerHTML = "";
+  for (const mark of TIMELINE_MARKS) {
+    const pin = document.createElement("div");
+    pin.className = "rd-pin";
+    const dated = Object.values(state.dated).some((m) => Math.abs((m.ageYr || 0) - mark.ageYr) / Math.max(mark.ageYr, 1) < 0.2 || (mark.ageYr === 0 && false));
+    const near = SPECIMENS.some((s) => state.dated[s.id] && (
+      (mark.id === "10ka" && s.ageYr < 2e4) ||
+      (mark.id === "66ma" && s.ageYr > 60e6 && s.ageYr < 70e6) ||
+      (mark.id === "4.37ga" && s.id === "jack_hills_zircon") ||
+      (mark.id === "4.57ga" && s.id === "allende_meteorite")
+    ));
+    pin.dataset.on = near || dated ? "true" : "false";
+    pin.innerHTML = "<span>" + mark.label + "</span><b></b>";
+    host.appendChild(pin);
+  }
+  const core = SPECIMENS.filter((s) => s.track === "core" && state.dated[s.id]).length;
+  const bonus = SPECIMENS.filter((s) => s.track === "bonus" && state.dated[s.id]).length;
+  $("progressReadout").textContent = "Core " + core + "/3 · Bonus " + bonus + "/2";
 }
 
 function drawWall() {
   const canvas = $("wallCanvas");
   const ctx = canvas.getContext("2d");
-  const w = canvas.width;
-  const h = canvas.height;
+  const dpr = window.devicePixelRatio || 1;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const w = canvas.clientWidth || 640;
+  const h = canvas.clientHeight || 280;
   ctx.clearRect(0, 0, w, h);
-  const colors = ["#E69F00", "#56B4E9", "#009E73"];
-  const labels = DEEP_TIME_LAYERS;
-  const top = 18;
-  const layerH = 72;
-  labels.forEach((layer, i) => {
-    const y = top + i * (layerH + 10);
+  const colors = ["#E69F00", "#C2A36B", "#009E73"];
+  const top = 12;
+  const layerH = Math.max(48, (h - 36) / 3 - 8);
+  DEEP_TIME_LAYERS.forEach((layer, i) => {
+    const y = top + i * (layerH + 8);
     ctx.fillStyle = colors[i];
-    ctx.fillRect(24, y, w - 48, layerH);
+    ctx.fillRect(16, y, w - 32, layerH);
+    ctx.fillStyle = layer.kind === "sandstone" ? "rgba(90, 70, 40, 0.18)" : "rgba(255,255,255,0.12)";
+    for (let k = 0; k < 18; k++) {
+      ctx.fillRect(20 + (k * 37) % (w - 50), y + 8 + (k * 11) % (layerH - 16), 10, 3);
+    }
     ctx.fillStyle = "#0E141B";
-    ctx.font = "700 15px Segoe UI, sans-serif";
-    const short = layer.id === "upper_ash"
-      ? "Upper Ash: 66.0 Ma"
-      : layer.id === "trex_sandstone"
-        ? "T. rex Sandstone: ~66.5 Ma"
-        : "Lower Ash Bed: 66.8 Ma";
-    const narrow = canvas.clientWidth > 0 && canvas.clientWidth < 420;
-    ctx.fillText(narrow ? short : layer.label, 36, y + 30, w - 120);
-    ctx.font = "13px Segoe UI, sans-serif";
-    ctx.fillText(layer.kind === "sandstone" ? "fossil bed, detrital grains" : "datable volcanic ash", 36, y + 52);
+    ctx.font = "700 14px Segoe UI, sans-serif";
+    const narrow = w < 420;
+    const short = layer.id === "upper_ash" ? "Upper Ash: 66.0 Ma" : layer.id === "trex_sandstone" ? "T. rex Sandstone: ~66.5 Ma" : "Lower Ash Bed: 66.8 Ma";
+    ctx.fillText(narrow ? short : layer.label, 28, y + 22, w - 90);
+    ctx.font = "12px Segoe UI, sans-serif";
+    ctx.fillText(layer.kind === "sandstone" ? "fossil bed, detrital grains" : "datable volcanic ash", 28, y + 40);
     if (layer.kind === "sandstone") {
-      ctx.fillStyle = "#0E141B";
+      ctx.strokeStyle = "#0E141B";
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.ellipse(w - 90, y + 38, 28, 12, 0, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(w - 78, y + layerH * 0.55);
+      ctx.quadraticCurveTo(w - 58, y + 10, w - 38, y + layerH * 0.55);
+      ctx.quadraticCurveTo(w - 58, y + layerH - 8, w - 78, y + layerH * 0.55);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(w - 58, y + layerH * 0.42, 5, 0, Math.PI * 2);
+      ctx.stroke();
     }
   });
   $("wallNote").textContent = SUPERPOSITION_NOTE;
+  drawTimeline();
+}
+
+function resizeCanvas(canvas) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = Math.max(1, canvas.clientWidth);
+  const h = Math.max(1, canvas.clientHeight);
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+}
+
+function resizeCanvases() {
+  ["latticeCanvas", "curveCanvas", "wallCanvas"].forEach((id) => {
+    const canvas = $(id);
+    if (canvas && canvas.clientWidth) resizeCanvas(canvas);
+  });
+  paintSandbox();
+  drawWall();
 }
 
 function openAbout(open) {
@@ -313,6 +485,8 @@ function tick(ts) {
       $("playBtn").textContent = "Play";
     }
     paintSandbox();
+  } else if (state.mode === "sandbox") {
+    drawLattice();
   }
   requestAnimationFrame(tick);
 }
@@ -320,6 +494,23 @@ function tick(ts) {
 async function bootVR() {
   const mod = await import("./vr/rd-vr.js");
   return mod.startRadiometricVR();
+}
+
+async function setupVrButton() {
+  const btn = $("vrBtn");
+  const sim = qs.get("xrsim") === "1";
+  let supported = false;
+  try {
+    supported = !!(navigator.xr && await navigator.xr.isSessionSupported("immersive-vr"));
+  } catch {
+    supported = false;
+  }
+  if (sim || supported) {
+    btn.hidden = false;
+    btn.textContent = window.matchMedia("(max-width: 420px)").matches ? "VR" : "Enter VR";
+  } else {
+    btn.hidden = true;
+  }
 }
 
 function bind() {
@@ -340,6 +531,25 @@ function bind() {
     btn.addEventListener("click", () => setSpecClock(btn.dataset.specClock));
   }
 
+  $("n50Btn").addEventListener("click", () => {
+    state.n0 = 50;
+    $("n50Btn").setAttribute("aria-pressed", "true");
+    $("n400Btn").setAttribute("aria-pressed", "false");
+    rebuildLattices();
+    paintSandbox();
+  });
+  $("n400Btn").addEventListener("click", () => {
+    state.n0 = 400;
+    $("n50Btn").setAttribute("aria-pressed", "false");
+    $("n400Btn").setAttribute("aria-pressed", "true");
+    rebuildLattices();
+    paintSandbox();
+  });
+  $("compareBtn").addEventListener("click", () => {
+    state.compare = !state.compare;
+    $("compareBtn").setAttribute("aria-pressed", state.compare ? "true" : "false");
+    paintSandbox();
+  });
   $("timeSlider").addEventListener("input", () => {
     state.halfLives = Number($("timeSlider").value);
     state.playing = false;
@@ -350,22 +560,46 @@ function bind() {
     state.playing = !state.playing;
     $("playBtn").textContent = state.playing ? "Pause" : "Play";
   });
-  $("stepBtn").addEventListener("click", () => {
-    state.halfLives = Math.min(6, state.halfLives + 0.25);
+  $("halfLifeBtn").addEventListener("click", () => {
+    state.halfLives = Math.min(6, state.halfLives + 1);
     $("timeSlider").value = String(state.halfLives);
+    paintSandbox();
+  });
+  $("seedBtn").addEventListener("click", () => {
+    state.seed += 1;
+    rebuildLattices();
+    state.halfLives = 0;
+    $("timeSlider").value = "0";
     paintSandbox();
   });
   $("resetBtn").addEventListener("click", () => {
     state.halfLives = 0;
     $("timeSlider").value = "0";
-    resetLattice(state.lattice, state.lattice.seed + 1);
+    resetLattice(state.lattice, state.lattice.seed);
+    resetLattice(state.compareLattice, state.compareLattice.seed);
+    state.trace = [{ halfLives: 0, remaining: 1 }];
+    state.compareTrace = [{ halfLives: 0, remaining: 1 }];
     paintSandbox();
   });
-  $("measureBtn").addEventListener("click", () => renderMystery());
+  $("measureBtn").addEventListener("click", () => runScan());
+  $("calcBtn").addEventListener("click", () => calcAge());
   $("helpBtn").addEventListener("click", () => openAbout(true));
   $("aboutOk").addEventListener("click", () => openAbout(false));
   $("aboutModal").addEventListener("click", (e) => {
     if (e.target === $("aboutModal")) openAbout(false);
+  });
+  $("guideBtn").addEventListener("click", () => {
+    const guide = $("labGuide");
+    guide.open = !guide.open;
+    $("guideBtn").setAttribute("aria-expanded", guide.open ? "true" : "false");
+  });
+  $("themeBtn").addEventListener("click", () => {
+    const next = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", next);
+    $("themeBtn").setAttribute("aria-pressed", next === "light" ? "true" : "false");
+    $("themeBtn").textContent = next === "light" ? "Night" : "Paper";
+    paintSandbox();
+    drawWall();
   });
   $("vrBtn").addEventListener("click", () => bootVR());
 
@@ -376,14 +610,29 @@ function bind() {
     }
     if (e.key === "Escape") openAbout(false);
     if (e.target && e.target.closest && e.target.closest("input, textarea, select")) return;
-    if (e.key === "1") setMode("sandbox");
-    if (e.key === "2") setMode("mystery");
-    if (e.key === "3") setMode("wall");
+    if (e.key === "1") setClock("C14");
+    if (e.key === "2") setClock("K40");
+    if (e.key === "3") setClock("U238");
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      cycleSpecimen(-1);
+    }
+    if (e.key === "ArrowRight") {
+      e.preventDefault();
+      cycleSpecimen(1);
+    }
+    if (e.key === "s" || e.key === "S") $("halfLifeBtn").click();
     if (e.code === "Space" && state.mode === "sandbox") {
       e.preventDefault();
       $("playBtn").click();
     }
-    if (e.key === "r" || e.key === "R") $("resetBtn").click();
+  });
+
+  window.addEventListener("resize", () => {
+    if (!isMobile() && state.mode === "wall") setMode("sandbox");
+    $("wallPanel").hidden = isMobile() ? state.mode !== "wall" : false;
+    resizeCanvases();
+    if (window.matchMedia("(max-width: 420px)").matches && !$("vrBtn").hidden) $("vrBtn").textContent = "VR";
   });
 }
 
@@ -404,10 +653,12 @@ fillAbout();
 bind();
 fillSpecimens();
 paintSandbox();
-renderMystery();
+renderMystery(false);
 drawWall();
 expose();
-setMode(qs.get("mode") === "mystery" ? "mystery" : qs.get("mode") === "wall" ? "wall" : "sandbox");
+setupVrButton();
+setMode(qs.get("mode") === "mystery" ? "mystery" : qs.get("mode") === "wall" && isMobile() ? "wall" : "sandbox");
+resizeCanvases();
 requestAnimationFrame(tick);
 
 if (qs.get("xrsim") === "1") {

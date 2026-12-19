@@ -5,12 +5,14 @@ import {
   VRInput,
   createVRComfort,
   isReducedMotion,
+  isWebXRSupported,
 } from "../../shared/vr-kit/index.js";
 import {
   CLOCKS,
   SPECIMENS,
   DEEP_TIME_LAYERS,
   SUPERPOSITION_NOTE,
+  TIMELINE_MARKS,
   VR_BENCH,
   XR_BUDGET,
   createLattice,
@@ -19,11 +21,17 @@ import {
   measureSpecimen,
   formatRatio,
   formatAge,
+  formatPercent,
+  decayCurve,
 } from "../rd-physics.js";
 
 const DRAW_CALL_BUDGET = XR_BUDGET.drawCalls;
 const TRIANGLE_BUDGET = XR_BUDGET.triangles;
 const SNAP_TURN_DEG = 30;
+const HUD_W = 1440;
+const HUD_H = 640;
+const BOARD_W = 1440;
+const BOARD_H = 1280;
 
 let bootPromise = null;
 
@@ -64,6 +72,24 @@ function hitButtons(panel, u, v) {
   return panel.buttons.find((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) || null;
 }
 
+function wrapText(ctx, text, x, y, maxWidth, lineH) {
+  const words = String(text || "").split(/\s+/);
+  let line = "";
+  let yy = y;
+  for (const word of words) {
+    const test = line ? line + " " + word : word;
+    if (ctx.measureText(test).width > maxWidth && line) {
+      ctx.fillText(line, x, yy);
+      line = word;
+      yy += lineH;
+    } else {
+      line = test;
+    }
+  }
+  if (line) ctx.fillText(line, x, yy);
+  return yy;
+}
+
 export async function startRadiometricVR() {
   if (bootPromise) return bootPromise;
   bootPromise = boot();
@@ -78,13 +104,18 @@ async function boot() {
     standing: false,
     benchY: VR_BENCH.seatedM,
     clockId: "C14",
-    specimenId: "charcoal",
+    specimenId: "mammoth",
     heldId: null,
     inBay: null,
     playing: !calm,
     halfLives: 0,
     lattice: createLattice(XR_BUDGET.latticeCount, "C14", 21),
-    measurement: measureSpecimen("charcoal", "C14"),
+    measurement: measureSpecimen("mammoth", "C14"),
+    viewpoint: "bench",
+    panelsVisible: true,
+    scanT: 0,
+    dated: {},
+    ready: false,
   };
 
   const canvas = document.createElement("canvas");
@@ -119,7 +150,7 @@ async function boot() {
   scene.add(root);
 
   const floor = new THREE.Mesh(
-    new THREE.CircleGeometry(4.2, 32),
+    new THREE.CircleGeometry(4.2, 24),
     new THREE.MeshLambertMaterial({ color: 0x141a28 })
   );
   floor.rotation.x = -Math.PI / 2;
@@ -137,27 +168,53 @@ async function boot() {
   );
   root.add(bay);
 
-  const bayGlow = new THREE.Mesh(
-    new THREE.BoxGeometry(0.22, 0.01, 0.16),
-    new THREE.MeshBasicMaterial({ color: 0x56b4e9 })
+  const scanPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.26, 0.18),
+    new THREE.MeshBasicMaterial({ color: 0x56b4e9, transparent: true, opacity: 0, side: THREE.DoubleSide })
   );
-  root.add(bayGlow);
+  scanPlane.rotation.x = -Math.PI / 2;
+  root.add(scanPlane);
 
-  const crystal = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(0.018, 0.018, 0.018),
-    new THREE.MeshLambertMaterial({ color: 0xffffff }),
+  const parentMesh = new THREE.InstancedMesh(
+    new THREE.SphereGeometry(0.011, 8, 6),
+    new THREE.MeshLambertMaterial({ color: 0x56b4e9 }),
     XR_BUDGET.latticeCount
   );
-  crystal.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  crystal.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(XR_BUDGET.latticeCount * 3), 3);
-  root.add(crystal);
+  const daughterMesh = new THREE.InstancedMesh(
+    new THREE.OctahedronGeometry(0.012, 0),
+    new THREE.MeshLambertMaterial({ color: 0xe69f00 }),
+    XR_BUDGET.latticeCount
+  );
+  const caMesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.018, 0.018, 0.018),
+    new THREE.MeshLambertMaterial({ color: 0x8a9bb0 }),
+    XR_BUDGET.latticeCount
+  );
+  const flashMesh = new THREE.InstancedMesh(
+    new THREE.TorusGeometry(0.016, 0.003, 6, 12),
+    new THREE.MeshBasicMaterial({ color: 0xf0e442 }),
+    16
+  );
+  parentMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  daughterMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  caMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  flashMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  root.add(parentMesh, daughterMesh, caMesh, flashMesh);
 
   const dummy = new THREE.Object3D();
-  const color = new THREE.Color();
+  const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
 
+  const specimenGeos = [
+    new THREE.SphereGeometry(0.045, 10, 8),
+    new THREE.CylinderGeometry(0.03, 0.035, 0.09, 8),
+    new THREE.ConeGeometry(0.05, 0.08, 6),
+    new THREE.BoxGeometry(0.08, 0.04, 0.06),
+    new THREE.OctahedronGeometry(0.048, 0),
+    new THREE.DodecahedronGeometry(0.045, 0),
+  ];
   const specimens = SPECIMENS.map((spec, i) => {
     const mesh = new THREE.Mesh(
-      new THREE.DodecahedronGeometry(0.045, 0),
+      specimenGeos[i],
       new THREE.MeshLambertMaterial({ color: [0xe69f00, 0x56b4e9, 0x009e73, 0xf0e442, 0xd55e00, 0xcc79a7][i] })
     );
     mesh.userData.specimenId = spec.id;
@@ -165,81 +222,156 @@ async function boot() {
     return mesh;
   });
 
+  const trapRim = new THREE.Mesh(
+    new THREE.TorusGeometry(0.06, 0.006, 8, 16),
+    new THREE.MeshBasicMaterial({ color: 0xe69f00 })
+  );
+  trapRim.visible = false;
+  root.add(trapRim);
+
+  const nameplate = makePanel(1408, 180, 1.35);
+  root.add(nameplate.mesh);
+
   const wall = new THREE.Group();
   root.add(wall);
-  const wallColors = [0xe69f00, 0x56b4e9, 0x009e73];
+  const wallColors = [0xe69f00, 0xc2a36b, 0x009e73];
   DEEP_TIME_LAYERS.forEach((layer, i) => {
     const slab = new THREE.Mesh(
-      new THREE.BoxGeometry(0.92, 0.12, 0.08),
+      new THREE.BoxGeometry(1.8, 0.22, 0.12),
       new THREE.MeshLambertMaterial({ color: wallColors[i] })
     );
-    slab.position.set(0, 0.28 - i * 0.14, 0);
+    slab.position.set(0, 0.28 - i * 0.24, 0);
     wall.add(slab);
   });
 
-  const wallLabel = makePanel(1600, 512, 1.04);
+  const pins = TIMELINE_MARKS.map((mark, i) => {
+    const pin = new THREE.Mesh(
+      new THREE.SphereGeometry(0.025, 8, 6),
+      new THREE.MeshBasicMaterial({ color: 0x56b4e9 })
+    );
+    const t = i / (TIMELINE_MARKS.length - 1);
+    pin.position.set(-0.8 + t * 1.6, -0.42, 0.08);
+    wall.add(pin);
+    return pin;
+  });
+
+  const wallLabel = makePanel(1600, 420, 1.65);
   wall.add(wallLabel.mesh);
 
-  const hud = makePanel(1408, 1024, 0.70);
-  const board = makePanel(1408, 896, 0.72);
+  const hud = makePanel(HUD_W, HUD_H, 0.62);
+  const board = makePanel(BOARD_W, BOARD_H, 0.64);
   scene.add(hud.mesh, board.mesh);
 
+  const fade = new THREE.Mesh(
+    new THREE.PlaneGeometry(4, 4),
+    new THREE.MeshBasicMaterial({ color: 0x060a14, transparent: true, opacity: 0, depthTest: false })
+  );
+  fade.position.set(0, 0, -0.4);
+  fade.renderOrder = 99;
+  camera.add(fade);
+
+  const viewpoints = [
+    { id: "bench", position: [0, 0, 0], yawDeg: 0 },
+    { id: "crystal", position: [0.05, 0.02, -0.28], yawDeg: 0 },
+    { id: "wall", position: [0, 0.04, -0.42], yawDeg: 0 },
+  ];
   const comfort = createVRComfort({
     snapAngleDeg: SNAP_TURN_DEG,
     rig,
-    viewpoints: [{ id: "bench", position: [0, 0, 0], yawDeg: 0 }],
+    viewpoints,
     initialViewpointId: "bench",
+    onBlink: () => { fadeT = 0.18; },
   });
 
   let vrInput = null;
   let dirty = true;
+  let fadeT = 0;
+  let boardPaints = 0;
   const raycaster = new THREE.Raycaster();
+
+  function refreshMeasurement() {
+    const sid = state.inBay || state.specimenId;
+    state.measurement = measureSpecimen(sid, state.clockId);
+    dirty = true;
+  }
 
   function placeWorld() {
     const y = state.benchY;
     bench.position.set(0, y, -0.72);
     bay.position.set(0.42, y + 0.07, -0.62);
-    bayGlow.position.set(0.42, y + 0.12, -0.62);
-    crystal.position.set(-0.28, y + 0.16, -0.70);
-    wall.position.set(0, y + 0.34, -1.32);
-    wallLabel.mesh.position.set(0, 0.22, 0.08);
+    scanPlane.position.set(0.42, y + 0.13, -0.62);
+    parentMesh.position.set(-0.22, y + 0.16, -0.70);
+    daughterMesh.position.copy(parentMesh.position);
+    caMesh.position.copy(parentMesh.position);
+    flashMesh.position.copy(parentMesh.position);
+    wall.position.set(0, y + 0.42, -1.48);
+    wallLabel.mesh.position.set(0, 0.62, 0.08);
+    nameplate.mesh.position.set(0, y - 0.02, -0.28);
+    nameplate.mesh.rotation.set(-1.05, 0, 0);
     specimens.forEach((mesh, i) => {
       if (state.heldId === mesh.userData.specimenId) return;
       if (state.inBay === mesh.userData.specimenId) {
         mesh.position.set(0.42, y + 0.16, -0.62);
       } else {
-        mesh.position.set(-0.50 + i * 0.14, y + 0.10, -0.40);
+        mesh.position.set(-0.55 + i * 0.18, y + 0.10, -0.48);
       }
     });
-    hud.mesh.position.set(-0.62, y + 0.16, -0.28);
-    hud.mesh.rotation.set(-0.08, 0.22, 0);
-    board.mesh.position.set(0.64, y + 0.18, -0.30);
-    board.mesh.rotation.set(-0.08, -0.22, 0);
+    const trap = state.measurement && state.measurement.trap;
+    trapRim.visible = !!trap && !!state.inBay;
+    if (trapRim.visible) trapRim.position.set(0.42, y + 0.16, -0.62);
+    hud.mesh.position.set(-0.92, y + 0.34, -0.62);
+    hud.mesh.rotation.set(-0.08, 0.48, 0);
+    board.mesh.position.set(0.94, y + 0.34, -0.62);
+    board.mesh.rotation.set(-0.08, -0.48, 0);
+    hud.mesh.visible = state.panelsVisible;
+    board.mesh.visible = state.panelsVisible;
     const maxY = state.standing ? 1.7 : VR_BENCH.seatedMaxY;
-    hud.mesh.position.y = Math.min(hud.mesh.position.y, maxY - 0.26);
-    board.mesh.position.y = Math.min(board.mesh.position.y, maxY - 0.24);
+    hud.mesh.position.y = Math.min(hud.mesh.position.y, maxY - 0.18);
+    board.mesh.position.y = Math.min(board.mesh.position.y, maxY - 0.18);
+  }
+
+  function atomPos(i) {
+    const side = 8;
+    const x = (i % side) - 3.5;
+    const y = Math.floor(i / side) % 6;
+    const z = Math.floor(i / (side * 6)) - 3.5;
+    return [x * 0.024, y * 0.024, z * 0.024];
   }
 
   function updateCrystal() {
-    const counts = latticeCounts(state.lattice);
-    const n = state.lattice.count;
-    const side = 8;
-    for (let i = 0; i < n; i++) {
-      const x = (i % side) - 3.5;
-      const y = Math.floor(i / side) % 6;
-      const z = Math.floor(i / (side * 6)) - 3.5;
-      dummy.position.set(x * 0.024, y * 0.024, z * 0.024);
-      dummy.updateMatrix();
-      crystal.setMatrixAt(i, dummy.matrix);
+    const now = performance.now();
+    let pCount = 0;
+    let dCount = 0;
+    let cCount = 0;
+    let fCount = 0;
+    for (let i = 0; i < state.lattice.count; i++) {
       const atom = state.lattice.atoms[i];
-      if (atom.state === "parent") color.set("#56B4E9");
-      else if (atom.branch === "Ca-40") color.set("#009E73");
-      else color.set("#E69F00");
-      crystal.setColorAt(i, color);
+      const [x, y, z] = atomPos(i);
+      dummy.position.set(x, y, z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      if (atom.state === "parent") {
+        parentMesh.setMatrixAt(pCount++, dummy.matrix);
+      } else if (atom.branch === "Ca-40") {
+        caMesh.setMatrixAt(cCount++, dummy.matrix);
+      } else {
+        daughterMesh.setMatrixAt(dCount++, dummy.matrix);
+      }
+      if (atom.flashUntil > now && fCount < 16) {
+        flashMesh.setMatrixAt(fCount++, dummy.matrix);
+      }
     }
-    crystal.instanceMatrix.needsUpdate = true;
-    if (crystal.instanceColor) crystal.instanceColor.needsUpdate = true;
-    return counts;
+    parentMesh.count = pCount;
+    daughterMesh.count = dCount;
+    caMesh.count = cCount;
+    flashMesh.count = fCount;
+    parentMesh.instanceMatrix.needsUpdate = true;
+    daughterMesh.instanceMatrix.needsUpdate = true;
+    caMesh.instanceMatrix.needsUpdate = true;
+    flashMesh.instanceMatrix.needsUpdate = true;
+    for (let i = pCount; i < XR_BUDGET.latticeCount; i++) parentMesh.setMatrixAt(i, hidden);
+    return latticeCounts(state.lattice);
   }
 
   function paintHud() {
@@ -254,24 +386,24 @@ async function boot() {
     ctx.strokeStyle = "#56B4E9";
     ctx.stroke();
     ctx.fillStyle = "#F4EFE6";
-    ctx.font = "700 68px Segoe UI, sans-serif";
+    ctx.font = "700 72px Segoe UI, sans-serif";
     ctx.fillText("Rock Clock Bench", 48, 92);
     ctx.font = "600 56px Segoe UI, sans-serif";
     ctx.fillStyle = "#C9D3DF";
-    ctx.fillText(state.standing ? "Standing bench 1.02 m" : "Seated bench 0.88 m", 48, 164);
+    ctx.fillText(state.standing ? "Standing bench 1.02 m" : "Seated bench 0.88 m", 48, 148);
 
     const buttons = [
-      { id: "clock-C14", label: "C-14", x: 48, y: 200 },
-      { id: "clock-K40", label: "K-40", x: 264, y: 200 },
-      { id: "clock-U238", label: "U-238", x: 480, y: 200 },
-      { id: "play", label: state.playing ? "Pause" : "Play", x: 696, y: 200 },
-      { id: "reset", label: "Reset", x: 912, y: 200 },
-      { id: "height", label: state.standing ? "Sit" : "Stand", x: 1128, y: 200 },
-      { id: "measure", label: "Measure Bay", x: 48, y: 340 },
-      { id: "clear", label: "Clear Bay", x: 400, y: 340 },
+      { id: "clock-C14", label: "C-14", x: 48, y: 200, w: 416, h: 112 },
+      { id: "clock-K40", label: "K-40", x: 496, y: 200, w: 416, h: 112 },
+      { id: "clock-U238", label: "U-238", x: 944, y: 200, w: 416, h: 112 },
+      { id: "play", label: state.playing ? "Pause" : "Play", x: 48, y: 336, w: 416, h: 112 },
+      { id: "reset", label: "Reset", x: 496, y: 336, w: 416, h: 112 },
+      { id: "height", label: state.standing ? "Sit" : "Stand", x: 944, y: 336, w: 416, h: 112 },
+      { id: "measure", label: "Measure Bay", x: 48, y: 472, w: 640, h: 112 },
+      { id: "clear", label: "Clear Bay", x: 720, y: 472, w: 640, h: 112 },
     ];
-    hud.buttons = buttons.map((b) => ({ ...b, w: b.id === "measure" || b.id === "clear" ? 320 : 200, h: 112 }));
-    for (const b of hud.buttons) {
+    hud.buttons = buttons;
+    for (const b of buttons) {
       const active = b.id === "clock-" + state.clockId;
       roundRect(ctx, b.x, b.y, b.w, b.h, 18);
       ctx.fillStyle = active ? "#E69F00" : "#18222E";
@@ -287,71 +419,100 @@ async function boot() {
     }
     ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
-    ctx.fillStyle = "#F4EFE6";
-    ctx.font = "600 56px Segoe UI, sans-serif";
-    ctx.fillText("Grab a rock, drop it in the bay.", 48, 530);
-    ctx.fillStyle = "#C9D3DF";
-    ctx.fillText("Snap turn is 30 deg. No smooth yaw.", 48, 610);
-    ctx.fillText("Held: " + (state.heldId || "none"), 48, 690);
-    ctx.fillText("Bay: " + (state.inBay || "empty"), 48, 770);
     hud.tex.needsUpdate = true;
   }
 
   function paintBoard() {
+    boardPaints += 1;
     const ctx = board.ctx;
     const w = board.canvas.width;
     const h = board.canvas.height;
     const m = state.measurement;
     const clock = CLOCKS[state.clockId];
+    const counts = latticeCounts(state.lattice);
     ctx.clearRect(0, 0, w, h);
     roundRect(ctx, 8, 8, w - 16, h - 16, 28);
     ctx.fillStyle = "#0E141B";
     ctx.fill();
     ctx.lineWidth = 8;
-    ctx.strokeStyle = "#E69F00";
+    ctx.strokeStyle = m.trap ? "#E69F00" : "#56B4E9";
     ctx.stroke();
     ctx.fillStyle = "#F4EFE6";
-    ctx.font = "700 68px Segoe UI, sans-serif";
+    ctx.font = "700 72px Segoe UI, sans-serif";
     ctx.fillText("Telemetry Board", 48, 92);
     ctx.font = "600 56px Segoe UI, sans-serif";
-    ctx.fillStyle = "#C9D3DF";
     const spec = SPECIMENS.find((s) => s.id === (state.inBay || state.specimenId));
     ctx.fillText(spec ? spec.name : "No specimen", 48, 168);
-    ctx.fillStyle = "#F4EFE6";
     if (clock.id === "C14") {
-      ctx.fillText("C-14 Remaining (P / N_0)", 48, 250);
-      ctx.fillText(formatRatio(m.observable.value), 48, 322);
-      ctx.fillText("t = -(t_half / ln 2) * ln(P / N_0)", 48, 394);
+      ctx.fillText("C-14 Remaining (P / N_0)", 48, 236);
+      ctx.fillText(formatRatio(m.observable.value), 48, 300);
+      wrapText(ctx, "t = -(t_half / ln 2) * ln(P / N_0)", 48, 364, w - 96, 64);
     } else {
-      ctx.fillText(clock.observableLabel, 48, 250);
-      ctx.fillText(formatRatio(m.observable.value), 48, 322);
-      ctx.fillText(clock.formula.slice(0, 34), 48, 394);
+      wrapText(ctx, clock.observableLabel, 48, 236, w - 96, 64);
+      ctx.fillText(formatRatio(m.observable.value), 48, 300);
+      wrapText(ctx, clock.formula, 48, 364, w - 96, 64);
     }
-    ctx.fillText("Status: " + m.status, 48, 474);
-    ctx.fillText("Age: " + m.ageLabel, 48, 546);
+    ctx.fillText("P% " + formatPercent(m.remaining) + "   D% " + formatPercent(m.daughterFraction), 48, 500);
+    roundRect(ctx, 48, 528, 620, 80, 16);
+    ctx.fillStyle = m.trap ? "#E69F00" : "#56B4E9";
+    ctx.fill();
+    ctx.fillStyle = "#0E141B";
+    ctx.font = "700 56px Segoe UI, sans-serif";
+    ctx.fillText((m.trap ? "! " : "✓ ") + m.status, 68, 582);
+    ctx.fillStyle = "#F4EFE6";
+    ctx.fillText("Age: " + m.ageLabel, 700, 582);
     ctx.fillStyle = "#C9D3DF";
-    const line = (m.explanation || "").slice(0, 42);
-    ctx.fillText(line, 48, 626);
-    ctx.fillText("See About notes for AMS and clocks.", 48, 698);
+    ctx.font = "600 56px Segoe UI, sans-serif";
+    const explainBottom = wrapText(ctx, m.explanation, 48, 680, w - 96, 64);
+
+    const pts = decayCurve(state.clockId, 6, 40);
+    const curveTop = Math.min(h - 140, explainBottom + 36);
+    ctx.strokeStyle = "#E69F00";
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    pts.forEach((pt, i) => {
+      const x = 48 + (pt.halfLives / 6) * 520;
+      const y = curveTop + 100 - pt.remaining * 90;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = "#56B4E9";
+    ctx.beginPath();
+    ctx.moveTo(48, curveTop + 100 - counts.remaining * 90);
+    ctx.lineTo(48 + (Math.min(6, state.halfLives) / 6) * 520, curveTop + 100 - counts.remaining * 90);
+    ctx.stroke();
     board.tex.needsUpdate = true;
   }
 
   function paintWall() {
     const ctx = wallLabel.ctx;
-    ctx.clearRect(0, 0, 1600, 512);
+    ctx.clearRect(0, 0, 1600, 420);
     ctx.fillStyle = "#0E141B";
-    ctx.fillRect(0, 0, 1600, 512);
+    ctx.fillRect(0, 0, 1600, 420);
     ctx.fillStyle = "#F4EFE6";
-    ctx.font = "700 56px Segoe UI, sans-serif";
-    ctx.fillText("Deep Time Wall", 36, 70);
+    ctx.font = "700 72px Segoe UI, sans-serif";
+    ctx.fillText("Deep Time Wall", 36, 80);
     ctx.font = "600 56px Segoe UI, sans-serif";
     DEEP_TIME_LAYERS.forEach((layer, i) => {
-      ctx.fillText(layer.label, 36, 150 + i * 70);
+      ctx.fillText(layer.label, 36, 160 + i * 64);
     });
-    ctx.font = "600 56px Segoe UI, sans-serif";
     ctx.fillStyle = "#C9D3DF";
-    ctx.fillText("Bracket 66.8 Ma to 66.0 Ma.", 36, 390);
+    ctx.fillText("Present   10 ka   66 Ma   4.37 Ga   4.57 Ga", 36, 380);
     wallLabel.tex.needsUpdate = true;
+  }
+
+  function paintNameplate() {
+    const ctx = nameplate.ctx;
+    ctx.clearRect(0, 0, 1408, 160);
+    ctx.fillStyle = "#0E141B";
+    ctx.fillRect(0, 0, 1408, 160);
+    ctx.fillStyle = "#F4EFE6";
+    ctx.font = "700 56px Segoe UI, sans-serif";
+    const spec = SPECIMENS.find((s) => s.id === (state.heldId || state.inBay || state.specimenId));
+    ctx.fillText(spec ? spec.name : "Specimen bench", 32, 96);
+    nameplate.tex.needsUpdate = true;
   }
 
   function applyControl(id) {
@@ -359,6 +520,7 @@ async function boot() {
       state.clockId = id.slice(6);
       state.lattice = createLattice(XR_BUDGET.latticeCount, state.clockId, 21);
       state.halfLives = 0;
+      refreshMeasurement();
     } else if (id === "play") state.playing = !state.playing;
     else if (id === "reset") {
       state.lattice = createLattice(XR_BUDGET.latticeCount, state.clockId, 22);
@@ -367,37 +529,63 @@ async function boot() {
       state.standing = !state.standing;
       state.benchY = state.standing ? VR_BENCH.standingM : VR_BENCH.seatedM;
     } else if (id === "measure") {
-      const sid = state.inBay || state.specimenId;
-      state.measurement = measureSpecimen(sid, state.clockId);
+      refreshMeasurement();
+      state.scanT = 0.8;
+      if (state.measurement.ok) state.dated[state.measurement.specimenId] = state.measurement;
     } else if (id === "clear") {
       state.inBay = null;
+      refreshMeasurement();
     }
     dirty = true;
     placeWorld();
   }
 
-  function dropOrGrab(specimenId) {
-    if (state.heldId === specimenId) {
-      state.heldId = null;
-      state.inBay = specimenId;
-      state.specimenId = specimenId;
-      state.measurement = measureSpecimen(specimenId, state.clockId);
-    } else if (!state.heldId) {
-      state.heldId = specimenId;
-      if (state.inBay === specimenId) state.inBay = null;
-    } else {
-      state.heldId = specimenId;
-    }
+  function grabSpecimen(specimenId) {
+    state.heldId = specimenId;
+    if (state.inBay === specimenId) state.inBay = null;
     dirty = true;
     placeWorld();
+    paintNameplate();
+  }
+
+  function dropSpecimen() {
+    if (!state.heldId) return;
+    state.inBay = state.heldId;
+    state.specimenId = state.heldId;
+    state.heldId = null;
+    state.scanT = 0.8;
+    refreshMeasurement();
+    if (state.measurement.ok) state.dated[state.measurement.specimenId] = state.measurement;
+    placeWorld();
+    paintNameplate();
+  }
+
+  function loadSpecimen(id) {
+    state.heldId = id;
+    dropSpecimen();
+  }
+
+  function setViewpoint(id) {
+    state.viewpoint = id;
+    fadeT = 0.18;
+    comfort.setViewpoint(id, { blink: false });
+    if (sim) applySimCamera();
   }
 
   function applySimCamera() {
     const eye = state.standing ? 1.55 : 1.22;
     camera.fov = 70;
     camera.updateProjectionMatrix();
-    camera.position.set(0, eye, 1.12);
-    camera.lookAt(0, state.benchY + 0.28, -0.82);
+    if (state.viewpoint === "crystal") {
+      camera.position.set(0.05, eye - 0.08, 0.22);
+      camera.lookAt(-0.18, state.benchY + 0.18, -0.70);
+    } else if (state.viewpoint === "wall") {
+      camera.position.set(0, eye, 0.05);
+      camera.lookAt(0, state.benchY + 0.55, -1.48);
+    } else {
+      camera.position.set(0, eye, 0.72);
+      camera.lookAt(0, state.benchY + 0.22, -0.82);
+    }
   }
 
   function resize() {
@@ -419,9 +607,12 @@ async function boot() {
       return;
     }
     const hits = raycaster.intersectObjects(specimens, false);
-    if (hits[0]) dropOrGrab(hits[0].object.userData.specimenId);
+    if (hits[0]) {
+      if (state.heldId === hits[0].object.userData.specimenId) dropSpecimen();
+      else grabSpecimen(hits[0].object.userData.specimenId);
+    }
     const bayHit = raycaster.intersectObject(bay, false)[0];
-    if (bayHit && state.heldId) dropOrGrab(state.heldId);
+    if (bayHit && state.heldId) dropSpecimen();
   }
 
   placeWorld();
@@ -429,6 +620,7 @@ async function boot() {
   paintHud();
   paintBoard();
   paintWall();
+  paintNameplate();
   resize();
   window.addEventListener("resize", resize);
 
@@ -443,6 +635,9 @@ async function boot() {
       if (e.key === "q" || e.key === "Q") comfort.snapTurn(1);
       if (e.key === "e" || e.key === "E") comfort.snapTurn(-1);
       if (e.key === "r" || e.key === "R") applyControl("height");
+      if (e.key === "1") setViewpoint("bench");
+      if (e.key === "2") setViewpoint("crystal");
+      if (e.key === "3") setViewpoint("wall");
     });
     canvas.addEventListener("pointerdown", (e) => pointerSelect(e.clientX, e.clientY));
   }
@@ -460,14 +655,39 @@ async function boot() {
             return;
           }
           const hits = raycaster.intersectObjects(specimens, false);
-          if (hits[0]) dropOrGrab(hits[0].object.userData.specimenId);
+          if (hits[0]) grabSpecimen(hits[0].object.userData.specimenId);
+        },
+        onSelectEnd: () => {
+          if (state.heldId) dropSpecimen();
+        },
+        onSqueezeStart: (i, ray) => {
+          raycaster.set(ray.origin, ray.dir);
+          const hits = raycaster.intersectObjects(specimens, false);
+          if (hits[0]) grabSpecimen(hits[0].object.userData.specimenId);
+        },
+        onSqueezeEnd: () => {
+          if (state.heldId) dropSpecimen();
         },
         onThumbstick: (i, axes) => {
           if (i === 1) comfort.processThumbstick(axes.x);
+          if (i === 0 && Math.abs(axes.y) > 0.55) {
+            const half = CLOCKS[state.clockId].halfLifeYr;
+            stepLattice(state.lattice, Math.sign(axes.y) * half * 0.08, performance.now());
+            state.halfLives = state.lattice.elapsedYr / half;
+            dirty = true;
+          }
+        },
+        onSecondaryButton: () => {
+          state.panelsVisible = !state.panelsVisible;
+          placeWorld();
         },
       });
     },
-    onSessionStart: () => { canvas.style.display = "block"; },
+    onSessionStart: (session) => {
+      canvas.style.display = "block";
+      const h = session && session.requestReferenceSpace ? null : null;
+      void h;
+    },
     onSessionEnd: () => {
       canvas.style.display = sim ? "block" : "none";
       vrInput && vrInput.dispose();
@@ -478,13 +698,22 @@ async function boot() {
   const clock = new THREE.Clock();
   function frame() {
     const dt = clock.getDelta();
+    if (fadeT > 0) {
+      fadeT -= dt;
+      fade.material.opacity = Math.min(1, Math.max(0, fadeT / 0.18));
+    } else fade.material.opacity = 0;
+    if (state.scanT > 0) {
+      state.scanT -= dt;
+      scanPlane.material.opacity = Math.max(0, state.scanT / 0.8) * 0.7;
+    } else scanPlane.material.opacity = 0;
     if (state.playing) {
       const half = CLOCKS[state.clockId].halfLifeYr;
-      stepLattice(state.lattice, dt * half * 0.18);
+      stepLattice(state.lattice, dt * half * 0.18, performance.now());
       state.halfLives = state.lattice.elapsedYr / half;
       if (state.halfLives > 6) {
         state.lattice = createLattice(XR_BUDGET.latticeCount, state.clockId, 30);
       }
+      dirty = true;
     }
     updateCrystal();
     if (vrInput) vrInput.update(dt);
@@ -495,15 +724,26 @@ async function boot() {
     if (dirty) {
       paintHud();
       paintBoard();
+      paintNameplate();
       dirty = false;
-    } else {
-      paintBoard();
     }
     renderer.render(scene, camera);
   }
   renderer.setAnimationLoop(frame);
 
+  function getStats() {
+    return {
+      drawCalls: renderer.info.render.calls,
+      triangles: renderer.info.render.triangles,
+      boardPaints,
+      snapTurnDeg: SNAP_TURN_DEG,
+      viewpoints: viewpoints.map((v) => v.id),
+    };
+  }
+
   const diag = {
+    ready: true,
+    module: "radiometric-dating",
     moduleId: "radiometric-dating",
     get drawCalls() { return renderer.info.render.calls; },
     get triangles() { return renderer.info.render.triangles; },
@@ -511,11 +751,37 @@ async function boot() {
     budget: { drawCalls: DRAW_CALL_BUDGET, triangles: TRIANGLE_BUDGET },
     snapTurnDeg: SNAP_TURN_DEG,
     bench: VR_BENCH,
+    getState: () => ({
+      clockId: state.clockId,
+      specimenId: state.specimenId,
+      inBay: state.inBay,
+      measurement: state.measurement,
+      viewpoint: state.viewpoint,
+      standing: state.standing,
+      benchY: state.benchY,
+    }),
+    setClock: (id) => applyControl("clock-" + id),
+    stepHalfLife: () => {
+      const half = CLOCKS[state.clockId].halfLifeYr;
+      stepLattice(state.lattice, half, performance.now());
+      state.halfLives = state.lattice.elapsedYr / half;
+      dirty = true;
+    },
+    loadSpecimen,
+    setViewpoint,
+    snapTurn: (dir) => comfort.snapTurn(dir >= 0 ? 1 : -1),
+    recenter: () => {
+      comfort.reset();
+      setViewpoint("bench");
+    },
+    getStats,
     selectControl: (id) => applyControl(id),
-    dropSpecimen: (id) => { state.heldId = id; dropOrGrab(id); },
+    dropSpecimen: (id) => loadSpecimen(id),
     measure: () => measureSpecimen(state.inBay || state.specimenId, state.clockId),
     wallNote: SUPERPOSITION_NOTE,
+    hudLayout: hud.buttons,
   };
+  state.ready = true;
   window.__POPBOARD_XRSIM__ = diag;
   window.__RD_VR__ = diag;
 
@@ -525,3 +791,5 @@ async function boot() {
 if (typeof window !== "undefined" && qs().get("xrsim") === "1") {
   startRadiometricVR();
 }
+
+export { isWebXRSupported };

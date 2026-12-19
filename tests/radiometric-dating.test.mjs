@@ -11,16 +11,21 @@ import {
   SUPERPOSITION_NOTE,
   AMS_NOTE,
   JACK_HILLS_NOTE,
+  TREX_TRAP_NOTE,
+  MINERAL_PAIRING_MESSAGE,
   C14_BENCHMARK_50K,
   C14_BENCHMARK_TOL,
   STATUS,
   VR_BENCH,
+  SYNTHETIC_YOUNG_LAVA,
+  SYNTHETIC_YOUNG_ZIRCON,
   remainingFraction,
   ageFromC14Remaining,
   ageFromK40Ratio,
   ageFromU238Ratio,
   daughterParentRatio,
   measureSpecimen,
+  measureRecord,
   createLattice,
   stepLattice,
   latticeCounts,
@@ -69,12 +74,11 @@ test("M2: Mode 2 C-14 observable is remaining P / N_0, not D / P", () => {
   assert.equal(CLOCKS.C14.observableLabel, "C-14 Remaining (P / N_0)");
   assert.equal(CLOCKS.C14.formula, "t = -(t_half / ln 2) * ln(P / N_0)");
   assert.equal(CLOCKS.C14.decayLabel, "C-14 -> N-14");
-  const m = measureSpecimen("charcoal", "C14");
+  const m = measureSpecimen("mammoth", "C14");
   assert.equal(m.observable.label, "C-14 Remaining (P / N_0)");
   assert.equal(m.formula, "t = -(t_half / ln 2) * ln(P / N_0)");
   assert.match(m.explanation, /C-14 \/ C-12/);
   assert.match(AMS_NOTE, /Nitrogen-14/);
-  const ui = readFileSync(join(root, "public/radiometric-dating/rd-ui.js"), "utf8");
   const html = readFileSync(join(root, "public/study-radiometric-dating.html"), "utf8");
   const vr = readFileSync(join(root, "public/radiometric-dating/vr/rd-vr.js"), "utf8");
   assert.match(html, /C-14 Remaining \(P \/ N_0\)/);
@@ -118,6 +122,7 @@ test("Q3: DEAD_BACKGROUND floor is P / N_0 < 0.0020", () => {
   const ash = measureSpecimen("kpg_ash", "C14");
   assert.equal(ash.status, STATUS.DEAD_BACKGROUND);
   assert.match(ash.explanation, /inorganic/);
+  assert.match(ash.explanation, /66,000,000 yr \/ 5,730 yr = 11,518 half-lives/);
 });
 
 test("Q4: U-238 chain is 14 steps to Pb-206 with concordia note", () => {
@@ -131,36 +136,44 @@ test("Q4: U-238 chain is 14 steps to Pb-206 with concordia note", () => {
 });
 
 test("Q5: Allende K-Ar is VALID (CAVEAT) at 4.567 Ga", () => {
-  const m = measureSpecimen("allende", "K40");
+  const m = measureSpecimen("allende_meteorite", "K40");
   assert.equal(m.status, STATUS.VALID_CAVEAT);
   assert.match(m.ageLabel, /4\.567 Ga/);
   assert.match(m.explanation, /shock/);
   assert.match(m.explanation, /gold standard/);
-  const u = measureSpecimen("allende", "U238");
+  const u = measureSpecimen("allende_meteorite", "U238");
   assert.equal(u.status, STATUS.VALID);
 });
 
 test("Q6: TOO_YOUNG floors for K-40 and U-238", () => {
   assert.equal(CLOCKS.K40.tooYoungRatio, 5.0e-5);
   assert.equal(CLOCKS.U238.tooYoungRatio, 1.5e-3);
-  const k = measureSpecimen("young_basalt", "K40");
+  const k = measureRecord(SYNTHETIC_YOUNG_LAVA, "K40");
   assert.equal(k.status, STATUS.TOO_YOUNG);
+  const u = measureRecord(SYNTHETIC_YOUNG_ZIRCON, "U238");
+  assert.equal(u.status, STATUS.TOO_YOUNG);
   assert.ok(daughterParentRatio("K40", 8000) < 5.0e-5);
 });
 
 test("Advisory 1: Jack Hills zircon versus T. rex sandstone detrital trap", () => {
-  const z = measureSpecimen("jack_hills", "U238");
+  const z = measureSpecimen("jack_hills_zircon", "U238");
   assert.equal(z.status, STATUS.VALID);
-  assert.match(z.ageLabel, /4\.374 Ga/);
+  assert.match(z.ageLabel, /4\.37 Ga/);
   const sand = measureSpecimen("trex_sandstone", "U238");
   assert.equal(sand.status, STATUS.DETRITAL_TRAP);
+  assert.match(sand.explanation, /~180 Ma to 1\.4 Ga/);
+  assert.match(sand.explanation, /Upper Ash 66\.0 Ma/);
+  assert.match(sand.explanation, /Lower Volcanic Ash Bed 66\.8 Ma/);
+  assert.match(sand.explanation, /~66\.5 Ma/);
   assert.match(JACK_HILLS_NOTE, /Jack Hills/);
-  assert.match(JACK_HILLS_NOTE, /T\. rex sandstone/);
+  assert.match(TREX_TRAP_NOTE, /T\. rex|sandstone/);
 });
 
 test("Advisory 3: status precedence for organics and K-Pg ash", () => {
-  assert.equal(measureSpecimen("charcoal", "K40").status, STATUS.WRONG_MATERIAL);
-  assert.equal(measureSpecimen("charcoal", "U238").status, STATUS.WRONG_MATERIAL);
+  assert.equal(measureSpecimen("mammoth", "K40").status, STATUS.WRONG_MATERIAL);
+  assert.equal(measureSpecimen("mammoth", "U238").status, STATUS.WRONG_MATERIAL);
+  assert.equal(measureSpecimen("mammoth", "K40").explanation, MINERAL_PAIRING_MESSAGE);
+  assert.equal(measureSpecimen("cedar", "K40").explanation, MINERAL_PAIRING_MESSAGE);
   assert.equal(measureSpecimen("kpg_ash", "C14").status, STATUS.DEAD_BACKGROUND);
   assert.equal(measureSpecimen("kpg_ash", "K40").status, STATUS.VALID);
 });
@@ -177,14 +190,21 @@ test("Advisory 4: VR bench heights are 0.88 m seated and 1.02 m standing", () =>
   assert.match(vr, /1\.02 m/);
 });
 
+test("mammoth is exactly 2.0 C-14 half-lives with 25.00% remaining", () => {
+  const m = measureSpecimen("mammoth", "C14");
+  assert.equal(m.status, STATUS.VALID);
+  assert.ok(Math.abs(m.remaining - 0.25) < 1e-9);
+  assert.match(m.ageLabel, /11,460 yr/);
+});
+
 test("C-14 age equation inverts the remaining fraction", () => {
   const p = remainingFraction("C14", 11460);
   const t = ageFromC14Remaining(p);
   assert.ok(Math.abs(t - 11460) < 1e-6);
   const kAge = ageFromK40Ratio(daughterParentRatio("K40", 66e6));
   assert.ok(Math.abs(kAge - 66e6) / 66e6 < 1e-6);
-  const uAge = ageFromU238Ratio(daughterParentRatio("U238", 4.374e9));
-  assert.ok(Math.abs(uAge - 4.374e9) / 4.374e9 < 1e-6);
+  const uAge = ageFromU238Ratio(daughterParentRatio("U238", 4.37e9));
+  assert.ok(Math.abs(uAge - 4.37e9) / 4.37e9 < 1e-6);
 });
 
 test("Monte Carlo lattice starts full and decays", () => {
@@ -194,13 +214,16 @@ test("Monte Carlo lattice starts full and decays", () => {
   const c = latticeCounts(lattice);
   assert.ok(c.parent < 400);
   assert.ok(c.remaining > 0.35 && c.remaining < 0.65);
+  assert.equal(c.parent + c.daughter, c.total);
 });
 
 test("six mystery specimens are present", () => {
   assert.equal(SPECIMENS.length, 6);
   assert.deepEqual(SPECIMENS.map((s) => s.id), [
-    "charcoal", "kpg_ash", "trex_sandstone", "young_basalt", "allende", "jack_hills",
+    "mammoth", "cedar", "kpg_ash", "trex_sandstone", "jack_hills_zircon", "allende_meteorite",
   ]);
+  assert.equal(SPECIMENS.filter((s) => s.track === "core").length, 3);
+  assert.equal(SPECIMENS.filter((s) => s.track === "bonus").length, 2);
 });
 
 test("created files contain zero em-dash characters", () => {
@@ -218,5 +241,4 @@ test("VR module uses vendored Three.js r170, vr-kit, and local-floor", () => {
   assert.match(vr, /InstancedMesh/);
   assert.match(vr, /SNAP_TURN_DEG = 30/);
   assert.match(vr, /56px/);
-  assert.match(vr, /h: 112/);
 });

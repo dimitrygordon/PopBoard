@@ -64,6 +64,9 @@ export const CLOCKS = Object.freeze({
 export const C14_BENCHMARK_50K = 0.002362;
 export const C14_BENCHMARK_TOL = 1e-5;
 
+export const MINERAL_PAIRING_MESSAGE =
+  "Potassium-40 dates potassium-bearing minerals such as sanidine and biotite, and Uranium-238 dates uranium-bearing minerals such as zircon. Neither clock works on wood, bone collagen, or charcoal; use Carbon-14.";
+
 export const DEEP_TIME_LAYERS = Object.freeze([
   Object.freeze({
     id: "upper_ash",
@@ -85,6 +88,14 @@ export const DEEP_TIME_LAYERS = Object.freeze([
   }),
 ]);
 
+export const TIMELINE_MARKS = Object.freeze([
+  Object.freeze({ id: "present", label: "Present", ageYr: 0 }),
+  Object.freeze({ id: "10ka", label: "10 ka", ageYr: 1e4 }),
+  Object.freeze({ id: "66ma", label: "66 Ma", ageYr: 66e6 }),
+  Object.freeze({ id: "4.37ga", label: "4.37 Ga", ageYr: 4.37e9 }),
+  Object.freeze({ id: "4.57ga", label: "4.57 Ga", ageYr: 4.57e9 }),
+]);
+
 export const SUPERPOSITION_NOTE =
   "The T. rex fossil sits in Hell Creek sandstone. That sandstone cannot be dated with a crystal clock, because its grains were eroded from older rocks. The lower ash bed is 66.8 Ma and the upper K-Pg ash is 66.0 Ma, so superposition brackets the fossil between 66.8 Ma and 66.0 Ma, just before the K-Pg extinction.";
 
@@ -92,7 +103,10 @@ export const AMS_NOTE =
   "Accelerator mass spectrometry counts leftover C-14 atoms against stable C-12. Nitrogen-14 is already abundant in air, tissue, and the instrument, so a lab cannot treat every N-14 atom as a former C-14. The useful observable is the remaining C-14 / C-12 ratio, written here as P / N_0.";
 
 export const JACK_HILLS_NOTE =
-  "A Jack Hills detrital zircon is a crystal whose U-Pb clock started when the crystal grew, 4.374 Ga. A T. rex sandstone is a detrital trap: its zircon grains can be far older than the river sand that buried the dinosaur. Crystal age is not the same as deposition age.";
+  "A Jack Hills detrital zircon is a crystal whose U-Pb clock started when the crystal grew, 4.37 Ga. A T. rex sandstone is a detrital trap: its zircon grains can be far older than the river sand that buried the dinosaur. Crystal age is not the same as deposition age.";
+
+export const TREX_TRAP_NOTE =
+  "Hell Creek sandstone holds eroded grains from about ~180 Ma to 1.4 Ga. Upper Ash 66.0 Ma and Lower Volcanic Ash Bed 66.8 Ma bracket the sandstone at ~66.5 Ma. Crystal clocks date the grains, not the day the river buried the T. rex.";
 
 export const STATUS = Object.freeze({
   VALID: "VALID",
@@ -117,66 +131,92 @@ function u238Ratio(ageYr) {
 
 export const SPECIMENS = Object.freeze([
   Object.freeze({
-    id: "charcoal",
-    name: "Hearth Charcoal",
-    shortName: "Charcoal",
+    id: "mammoth",
+    name: "Indiana Woolly Mammoth Bone",
+    shortName: "Mammoth Bone",
     material: "organic",
-    materialLabel: "Organic carbon",
-    ageYr: 12500,
-    blurb: "A late Pleistocene hearth. Living wood starts near P / N_0 = 1. After 12,500 yr the remaining C-14 / C-12 ratio dates the fire.",
+    materialLabel: "Organic bone collagen",
+    ageYr: 11460,
+    track: "core",
+    blurb: "Indiana mammoth bone collagen. Two C-14 half-lives leave 25.00% of the starting C-14 / C-12 ratio.",
+    mystery: true,
+  }),
+  Object.freeze({
+    id: "cedar",
+    name: "Ancient Egyptian Cedar",
+    shortName: "Egyptian Cedar",
+    material: "organic",
+    materialLabel: "Organic wood",
+    ageYr: 4500,
+    track: "bonus",
+    blurb: "Cedar wood from an Egyptian context, about 0.785 C-14 half-lives old.",
     mystery: true,
   }),
   Object.freeze({
     id: "kpg_ash",
-    name: "K-Pg Boundary Bentonite",
+    name: "K-Pg Volcanic Ash",
     shortName: "K-Pg Ash",
     material: "volcanic_ash",
     materialLabel: "Volcanic ash",
     ageYr: 66.0e6,
-    blurb: "Altered volcanic ash on the extinction boundary. Sanidine and zircon close K-Ar and U-Pb clocks when the ash erupted. The ash is inorganic, so C-14 has no organic carbon clock to read.",
+    track: "core",
+    blurb: "Altered volcanic ash on the extinction boundary. Sanidine and zircon close K-Ar and U-Pb clocks when the ash erupted.",
     mystery: true,
   }),
   Object.freeze({
     id: "trex_sandstone",
-    name: "T. rex Sandstone",
-    shortName: "Hell Creek",
+    name: "Hell Creek T. rex Sandstone",
+    shortName: "T. rex Sandstone",
     material: "sandstone",
     materialLabel: "Detrital sandstone",
     ageYr: 66.5e6,
-    blurb: "Hell Creek river sandstone that holds T. rex bone. Detrital grains keep older crystal ages. Superposition, not a sandstone clock, places the fossil near 66.5 Ma.",
+    track: "trap",
+    blurb: "Hell Creek river sandstone that holds T. rex bone. Detrital grains keep older crystal ages from about 180 Ma to 1.4 Ga.",
     mystery: true,
   }),
   Object.freeze({
-    id: "young_basalt",
-    name: "Young Basalt Flow",
-    shortName: "Basalt",
-    material: "volcanic_rock",
-    materialLabel: "Volcanic rock",
-    ageYr: 8000,
-    blurb: "A Holocene lava. The K-Ar clock reset when the lava erupted, but 8,000 yr is far below the 1 Myr K-40 floor, so almost no radiogenic Ar-40 has grown in.",
-    mystery: true,
-  }),
-  Object.freeze({
-    id: "allende",
-    name: "Allende Chondrite",
-    shortName: "Allende",
-    material: "meteorite",
-    materialLabel: "Carbonaceous chondrite",
-    ageYr: 4.567e9,
-    blurb: "A primitive meteorite from the birth of the Solar System. Pb-Pb ages on calcium-aluminum inclusions are the gold standard at 4.567 Ga. K-Ar can read the same age only with a shock and impact argon-loss caveat.",
-    mystery: true,
-  }),
-  Object.freeze({
-    id: "jack_hills",
+    id: "jack_hills_zircon",
     name: "Jack Hills Zircon",
     shortName: "Jack Hills",
     material: "zircon",
     materialLabel: "Detrital zircon crystal",
-    ageYr: 4.374e9,
-    blurb: "A Hadean zircon from Western Australia. U-238 to Pb-206 dates the crystal at 4.374 Ga. The host sandstone is younger than the crystal it holds.",
+    ageYr: 4.37e9,
+    track: "core",
+    blurb: "A Hadean zircon from Western Australia. U-238 to Pb-206 dates the crystal at 4.37 Ga.",
+    mystery: true,
+  }),
+  Object.freeze({
+    id: "allende_meteorite",
+    name: "Allende Meteorite",
+    shortName: "Allende",
+    material: "meteorite",
+    materialLabel: "Carbonaceous chondrite",
+    ageYr: 4.567e9,
+    track: "bonus",
+    blurb: "A primitive meteorite from the birth of the Solar System. Pb-Pb ages on CAIs are the gold standard at 4.567 Ga.",
     mystery: true,
   }),
 ]);
+
+export const SYNTHETIC_YOUNG_LAVA = Object.freeze({
+  id: "synth_young_lava",
+  name: "Synthetic Young Lava",
+  shortName: "Young Lava",
+  material: "volcanic_rock",
+  materialLabel: "Volcanic rock",
+  ageYr: 8000,
+  track: "synthetic",
+});
+
+export const SYNTHETIC_YOUNG_ZIRCON = Object.freeze({
+  id: "synth_young_zircon",
+  name: "Synthetic Young Zircon",
+  shortName: "Young Zircon",
+  material: "zircon",
+  materialLabel: "Zircon",
+  ageYr: 1e6,
+  track: "synthetic",
+});
 
 export function clockById(id) {
   return CLOCKS[id] || null;
@@ -224,17 +264,26 @@ export function ageFromU238Ratio(pbOverU) {
 export function formatAge(ageYr) {
   if (!Number.isFinite(ageYr)) return "n/a";
   const a = Math.abs(ageYr);
-  if (a >= 1e9) return (ageYr / 1e9).toFixed(3) + " Ga";
+  if (a >= 1e9) {
+    const ga = ageYr / 1e9;
+    const three = ga.toFixed(3);
+    return (three.endsWith("0") ? ga.toFixed(2) : three) + " Ga";
+  }
   if (a >= 1e6) return (ageYr / 1e6).toFixed(2) + " Ma";
   if (a >= 1e3) return Math.round(ageYr).toLocaleString("en-US") + " yr";
   return Math.round(ageYr) + " yr";
 }
 
-export function formatRatio(value, digits = 6) {
+export function formatRatio(value) {
   if (!Number.isFinite(value)) return "n/a";
   if (value === 0) return "0";
   if (Math.abs(value) >= 0.01) return value.toFixed(4);
   return value.toExponential(3);
+}
+
+export function formatPercent(fraction) {
+  if (!Number.isFinite(fraction)) return "n/a";
+  return (fraction * 100).toFixed(2) + "%";
 }
 
 function isOrganicClockMismatch(specimen, clockId) {
@@ -247,12 +296,25 @@ function materialFits(specimen, clock) {
 
 export function measureSpecimen(specimenId, clockId) {
   const specimen = specimenById(specimenId);
+  if (!specimen) {
+    return {
+      ok: false,
+      status: "UNKNOWN",
+      specimenId,
+      clockId,
+      explanation: "Unknown specimen or clock.",
+    };
+  }
+  return measureRecord(specimen, clockId);
+}
+
+export function measureRecord(specimen, clockId) {
   const clock = clockById(clockId);
   if (!specimen || !clock) {
     return {
       ok: false,
       status: "UNKNOWN",
-      specimenId,
+      specimenId: specimen && specimen.id,
       clockId,
       explanation: "Unknown specimen or clock.",
     };
@@ -262,16 +324,13 @@ export function measureSpecimen(specimenId, clockId) {
   const remaining = remainingFraction(clockId, ageYr);
   const dp = daughterParentRatio(clockId, ageYr);
 
-  // Advisory 3: WRONG_MATERIAL wins over TOO_YOUNG for K-40 / U-238 on organics.
   if (isOrganicClockMismatch(specimen, clockId)) {
-    return finish(specimen, clock, STATUS.WRONG_MATERIAL, remaining, dp, null,
-      specimen.name + " is organic carbon. " + clock.name + " dates potassium- or uranium-bearing minerals, not wood, bone collagen, or charcoal.");
+    return finish(specimen, clock, STATUS.WRONG_MATERIAL, remaining, dp, null, MINERAL_PAIRING_MESSAGE);
   }
 
-  // Advisory 3: kpg_ash + C14 is DEAD_BACKGROUND, with an inorganic ash note.
   if (specimen.id === "kpg_ash" && clockId === "C14") {
     return finish(specimen, clock, STATUS.DEAD_BACKGROUND, remainingC14(ageYr), daughterParentRatio("C14", ageYr), null,
-      "This K-Pg ash is inorganic volcanic ash, so it never held a living C-14 / C-12 clock. Any leftover C-14 would also sit below the 0.20% AMS background after 66 million years. Use K-40 or U-238 on the ash crystals.");
+      "This K-Pg ash is inorganic volcanic ash, so it never held a living C-14 / C-12 clock. 66,000,000 yr / 5,730 yr = 11,518 half-lives, far past the 0.20% AMS background. Use K-40 or U-238 on the ash crystals.");
   }
 
   if (clockId === "C14") {
@@ -294,8 +353,7 @@ export function measureSpecimen(specimenId, clockId) {
   }
 
   if (specimen.id === "trex_sandstone") {
-    return finish(specimen, clock, STATUS.DETRITAL_TRAP, remaining, dp, null,
-      JACK_HILLS_NOTE + " Superposition brackets the Hell Creek sandstone between 66.8 Ma and 66.0 Ma.");
+    return finish(specimen, clock, STATUS.DETRITAL_TRAP, remaining, dp, null, TREX_TRAP_NOTE);
   }
 
   if (specimen.material === "sandstone") {
@@ -304,7 +362,8 @@ export function measureSpecimen(specimenId, clockId) {
   }
 
   const ashZircon = specimen.id === "kpg_ash" && clockId === "U238";
-  if (!materialFits(specimen, clock) && specimen.id !== "allende" && !ashZircon) {
+  const meteorite = specimen.id === "allende_meteorite" || specimen.id === "allende";
+  if (!materialFits(specimen, clock) && !meteorite && !ashZircon) {
     return finish(specimen, clock, STATUS.WRONG_MATERIAL, remaining, dp, null,
       clock.name + " is not the matching clock for " + specimen.materialLabel.toLowerCase() + ".");
   }
@@ -316,7 +375,7 @@ export function measureSpecimen(specimenId, clockId) {
         "K-40 needs about 1 Myr before radiogenic Ar-40 / K-40 rises above 5.0e-5. This specimen is " + formatAge(ageYr) + ".");
     }
     const measuredAge = ageFromK40Ratio(ratio);
-    if (specimen.id === "allende") {
+    if (meteorite) {
       return finish(specimen, clock, STATUS.VALID_CAVEAT, remaining, ratio, measuredAge,
         "K-40 / Ar-40 on Allende can recover about 4.567 Ga, but shock and impact heating can leak Ar-40 and make the age too young. U-Pb and Pb-Pb on calcium-aluminum inclusions are the gold standard for this meteorite.");
     }
@@ -330,14 +389,14 @@ export function measureSpecimen(specimenId, clockId) {
       return finish(specimen, clock, STATUS.TOO_YOUNG, remaining, ratio, null,
         "U-238 needs about 10 Myr before Pb-206 / U-238 rises above 1.5e-3. This specimen is " + formatAge(ageYr) + ".");
     }
-    if (!materialFits(specimen, clock) && !ashZircon) {
+    if (!materialFits(specimen, clock) && !ashZircon && !meteorite) {
       return finish(specimen, clock, STATUS.WRONG_MATERIAL, remaining, ratio, null,
         "U-238 to Pb-206 is read in zircon or in meteorite minerals that locked uranium when they crystallized.");
     }
     const measuredAge = ageFromU238Ratio(ratio);
-    const extra = specimen.id === "allende"
+    const extra = meteorite
       ? " Pb-Pb on Allende CAIs is the 4.567 Ga gold standard."
-      : specimen.id === "jack_hills"
+      : specimen.id === "jack_hills_zircon" || specimen.id === "jack_hills"
         ? " " + JACK_HILLS_NOTE
         : " A parallel U-235 to Pb-207 concordia check can confirm the U-238 age.";
     return finish(specimen, clock, STATUS.VALID, remaining, ratio, measuredAge,
@@ -348,6 +407,10 @@ export function measureSpecimen(specimenId, clockId) {
 }
 
 function finish(specimen, clock, status, remaining, ratio, ageYr, explanation) {
+  const parentFrac = clock.id === "C14" ? remaining : remainingFraction(clock.id, specimen.ageYr);
+  const daughterFrac = clock.id === "K40"
+    ? Math.max(0, 1 - parentFrac)
+    : Math.max(0, 1 - parentFrac);
   const observable = clock.id === "C14"
     ? { key: "P_over_N0", label: "C-14 Remaining (P / N_0)", value: remaining }
     : { key: "D_over_P", label: clock.observableLabel, value: ratio };
@@ -358,7 +421,10 @@ function finish(specimen, clock, status, remaining, ratio, ageYr, explanation) {
     specimenName: specimen.name,
     clockId: clock.id,
     clockName: clock.name,
-    remaining,
+    remaining: parentFrac,
+    daughterFraction: daughterFrac,
+    parentPercent: parentFrac * 100,
+    daughterPercent: daughterFrac * 100,
     ratio,
     observable,
     ageYr,
@@ -366,7 +432,32 @@ function finish(specimen, clock, status, remaining, ratio, ageYr, explanation) {
     formula: clock.formula,
     decayLabel: clock.decayLabel,
     explanation,
+    trap: status !== STATUS.VALID && status !== STATUS.VALID_CAVEAT,
   };
+}
+
+export function formulaSteps(clockId, measurement, studentGuess) {
+  const clock = clockById(clockId);
+  if (!clock || !measurement) return [];
+  const steps = [];
+  if (clockId === "C14") {
+    const p = measurement.remaining;
+    steps.push("P / N_0 = " + p.toFixed(6));
+    steps.push("ln(P / N_0) = " + Math.log(Math.max(p, 1e-18)).toFixed(6));
+    steps.push("t_half / ln 2 = " + (clock.halfLifeYr / LN2).toFixed(3) + " yr");
+    steps.push("t = -(t_half / ln 2) * ln(P / N_0) = " + formatAge(ageFromC14Remaining(p)));
+  } else if (clockId === "K40") {
+    const r = measurement.ratio;
+    steps.push("Ar-40 / K-40 = " + formatRatio(r));
+    steps.push("(Ar-40 / K-40) / f_Ar = " + formatRatio(r / clock.fAr));
+    steps.push("t = (1 / lambda_total) * ln(1 + (Ar-40 / K-40) / f_Ar) = " + formatAge(ageFromK40Ratio(r)));
+  } else {
+    const r = measurement.ratio;
+    steps.push("Pb-206 / U-238 = " + formatRatio(r));
+    steps.push("t = (1 / lambda) * ln(1 + Pb-206 / U-238) = " + formatAge(ageFromU238Ratio(r)));
+  }
+  if (studentGuess) steps.push("Student estimate: " + studentGuess);
+  return steps;
 }
 
 export function mulberry32(seed) {
@@ -384,7 +475,7 @@ export function createLattice(count, clockId, seed = 1) {
   const n = Math.max(1, count | 0);
   const atoms = new Array(n);
   for (let i = 0; i < n; i++) {
-    atoms[i] = { id: i, state: "parent", branch: null };
+    atoms[i] = { id: i, state: "parent", branch: null, flashUntil: 0 };
   }
   return {
     clockId,
@@ -404,11 +495,12 @@ export function resetLattice(lattice, seed) {
   for (const atom of lattice.atoms) {
     atom.state = "parent";
     atom.branch = null;
+    atom.flashUntil = 0;
   }
   return lattice;
 }
 
-export function stepLattice(lattice, dtYr) {
+export function stepLattice(lattice, dtYr, nowMs = 0) {
   const clock = clockById(lattice.clockId);
   const dt = Math.max(0, dtYr);
   if (!clock || dt === 0) return latticeCounts(lattice);
@@ -417,6 +509,7 @@ export function stepLattice(lattice, dtYr) {
     if (atom.state !== "parent") continue;
     if (lattice.rng() < pDecay) {
       atom.state = "daughter";
+      atom.flashUntil = nowMs + 250;
       if (clock.id === "K40") {
         atom.branch = lattice.rng() < clock.fAr ? "Ar-40" : "Ca-40";
       } else {
@@ -447,6 +540,7 @@ export function latticeCounts(lattice) {
     daughter,
     ar,
     ca,
+    total: n,
     remaining: parent / n,
     expected: remainingFraction(lattice.clockId, lattice.elapsedYr),
     elapsedYr: lattice.elapsedYr,
@@ -495,7 +589,7 @@ export function aboutNotes() {
     {
       id: "detrital",
       title: "Jack Hills zircon and T. rex sandstone",
-      body: JACK_HILLS_NOTE,
+      body: JACK_HILLS_NOTE + " " + TREX_TRAP_NOTE,
     },
     {
       id: "allende",
