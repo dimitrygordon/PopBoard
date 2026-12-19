@@ -10,6 +10,7 @@ import * as R from "../public/rock-cycle/rc-rocks.js";
 import * as M from "../public/rock-cycle/rc-model.js";
 import { STRINGS } from "../public/rock-cycle/rc-strings.js";
 
+
 const root = fileURLToPath(new URL("..", import.meta.url));
 const pub = new URL("../public/", import.meta.url);
 const read = (n) => readFileSync(new URL(n, pub), "utf8");
@@ -195,6 +196,7 @@ test("History Web shortcuts, marble melt note, and classic circle", () => {
   s = M.runProcess(s, "weather");
   assert.equal(s.node, "Sediment");
   s = M.runProcess(s, "lithify");
+  s = M.setDepth(M.setTemp(s, 420), 16);
   s = M.runProcess(s, "metamorphose");
   assert.equal(s.rockId, "marble");
   s = M.runProcess(s, "metamorphose");
@@ -249,6 +251,65 @@ test("Sim 5 files contain no em dash or en dash", () => {
     assert.equal(text.includes("\u2014"), false, f + " em dash");
     assert.equal(text.includes("\u2013"), false, f + " en dash");
   }
+});
+
+test("Round 2: protolith metamorphism, no teleport, live igneous, migmatite restore", () => {
+  assert.equal(R.metamorphoseRock("basalt", PT.FIELD.LOW).id, "greenschist");
+  assert.equal(R.metamorphoseRock("basalt", PT.FIELD.HIGH).id, "amphibolite");
+  assert.equal(R.metamorphoseRock("gabbro", PT.FIELD.HIGH).id, "amphibolite");
+  assert.notEqual(R.metamorphoseRock("basalt", PT.FIELD.HIGH).id, "granitic-gneiss");
+  assert.equal(R.metamorphoseRock("diorite", PT.FIELD.LOW).id, "greenschist");
+  assert.equal(R.metamorphoseRock("diorite", PT.FIELD.MEDIUM).id, "amphibolite");
+  assert.equal(R.metamorphoseRock("diorite", PT.FIELD.HIGH).id, "intermediate-gneiss");
+  assert.notEqual(R.metamorphoseRock("diorite", PT.FIELD.HIGH).id, "granitic-gneiss");
+  assert.equal(R.metamorphoseRock("granite", PT.FIELD.HIGH).id, "granitic-gneiss");
+  assert.equal(R.metamorphoseRock("schist", PT.FIELD.CONTACT).id, "hornfels");
+  assert.equal(R.metamorphoseRock("phyllite", PT.FIELD.CONTACT).id, "hornfels");
+  assert.equal(R.metamorphoseRock("gneiss", PT.FIELD.CONTACT).id, "hornfels");
+  assert.match(R.MAFIC_META_NOTE, /greenschist, then amphibolite/);
+
+  let s = M.createState({ node: "Igneous", rockId: "granite", tempC: 180, depthKm: 8 });
+  const marker = { tempC: s.tempC, depthKm: s.depthKm, rockId: s.rockId };
+  s = M.runProcess(s, "metamorphose");
+  assert.equal(s.rockId, marker.rockId);
+  assert.equal(s.tempC, marker.tempC);
+  assert.equal(s.depthKm, marker.depthKm);
+  assert.equal(s.note, M.META_NEED_NOTE);
+
+  s = M.setCooling(M.createState({ node: "Igneous", rockId: "granite", composition: "felsic", cooling: "deep" }), "quench");
+  assert.equal(s.rockId, "obsidian");
+  s = M.setCooling(M.createState({ node: "Igneous", rockId: "rhyolite", composition: "felsic", cooling: "volcanic" }), "volcanic");
+  s = M.setGas(s, true);
+  assert.equal(s.rockId, "pumice");
+
+  s = M.createState({ node: "Igneous", rockId: "granite", tempC: 400, depthKm: 16, composition: "felsic", water: true });
+  s = M.setTemp(s, 700);
+  assert.equal(s.rockId, "migmatite");
+  assert.equal(s.prevRockId, "granite");
+  s = M.setTemp(s, 400);
+  assert.equal(s.rockId, "granite");
+  assert.equal(s.note, "");
+});
+
+test("Round 2: microscope quench grains, lithify porosity, guided lab has no auto-solve", () => {
+  assert.equal(C.microscopeGrainCount("quench", 0), 0);
+  assert.equal(R.SEDIMENTS.sand.porosityFrom, 0.40);
+  assert.equal(R.SEDIMENTS.sand.porosityTo, 0.25);
+  assert.equal(R.SEDIMENTS.mud.porosityFrom, 0.70);
+  assert.equal(R.SEDIMENTS.mud.porosityTo, 0.18);
+  assert.equal(R.SEDIMENTS.lime.porosityFrom, 0.50);
+  assert.equal(R.SEDIMENTS.lime.porosityTo, 0.15);
+  const desk = read("rock-cycle/rc-desktop.js");
+  assert.equal(/Make granite|Quench obsidian|Make gabbro|Make limestone, then marble|Load challenge rocks/.test(desk), false);
+  assert.match(desk, /STRINGS.predictPrompt/);
+  assert.match(desk, /STRINGS.raceAskSize/);
+  assert.match(desk, /STRINGS.marbleAsk/);
+  assert.match(desk, /STRINGS.exitFast/);
+  assert.equal(STRINGS.predictPrompt, "Which cooled more slowly? Why?");
+  assert.match(read("rock-cycle/rc-scene.js"), /microscopeGrainCount/);
+  assert.match(read("rock-cycle/rock-cycle-theme.css"), /align-content: flex-start/);
+  assert.match(STRINGS.coolingSplit, /crystal size and texture/);
+  assert.match(STRINGS.pressureNote, /average crust density/);
 });
 
 test("science doc lists all four Tesla Mandatory Fixes", () => {

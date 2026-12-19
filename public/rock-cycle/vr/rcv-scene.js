@@ -122,14 +122,20 @@ export function buildRockCycleScene(THREE) {
     slot.name = "shelf" + i;
     root.add(slot);
     shelf.push(slot);
-    const lc = makeCanvas(256, 64);
+    const lc = makeCanvas(512, 128);
     const ltex = canvasTexture(THREE, lc);
     const label = new THREE.Mesh(
-      new THREE.PlaneGeometry(SHELF_LABEL_MAX_M, 0.04),
+      new THREE.PlaneGeometry(SHELF_LABEL_MAX_M, 0.05),
       new THREE.MeshBasicMaterial({ map: ltex, transparent: true })
     );
     root.add(label);
-    labels.push({ mesh: label, canvas: lc, tex: ltex });
+    const rockMesh = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(0.035, 0),
+      new THREE.MeshStandardMaterial({ color: 0xe6b84c, flatShading: true })
+    );
+    rockMesh.visible = false;
+    root.add(rockMesh);
+    labels.push({ mesh: label, canvas: lc, tex: ltex, rock: rockMesh });
   }
 
   const dummy = new THREE.Object3D();
@@ -154,7 +160,8 @@ export function buildRockCycleScene(THREE) {
     webMesh.position.set(0.7, y + 0.82, -1.45);
     for (let i = 0; i < 3; i++) {
       shelf[i].position.set(-0.22 + i * 0.22, y + 0.08, -0.28);
-      labels[i].mesh.position.set(-0.22 + i * 0.22, y + 0.16, -0.28);
+      labels[i].mesh.position.set(-0.22 + i * 0.22, y + 0.20, -0.22);
+      labels[i].rock.position.set(-0.22 + i * 0.22, y + 0.13, -0.28);
     }
   }
 
@@ -162,26 +169,30 @@ export function buildRockCycleScene(THREE) {
     labels.forEach((lb, i) => {
       const ctx = lb.canvas.getContext("2d");
       ctx.fillStyle = "rgba(17,24,39,0.94)";
-      ctx.fillRect(0, 0, 256, 64);
+      ctx.fillRect(0, 0, 512, 128);
       ctx.fillStyle = "#F8FAFC";
-      ctx.font = "600 28px system-ui, sans-serif";
+      ctx.font = "bold 52px system-ui, sans-serif";
       const slot = state.shelf[i];
       const text = slot ? slot.rockName : ("Shelf " + (i + 1));
-      ctx.fillText(text, 8, 42);
+      ctx.fillText(text, 16, 82);
       lb.tex.needsUpdate = true;
+      lb.rock.visible = !!slot;
+      if (slot) lb.rock.material.color.set(slot.rockId === "obsidian" ? 0x1f2937 : 0xe6b84c);
     });
   }
 
   function updateMeshes(state, calm, elapsed) {
     const d = describeState(state);
     specimen.material.color.set(d.node === "Magma" ? OKABE.magma : d.family === "metamorphic" ? OKABE.metamorphic : d.family === "sedimentary" ? OKABE.sedimentary : OKABE.igneous);
-    const nCry = clampInstances("crystal", d.nRender);
+    const quench = d.cooling === "quench" || d.crystalSizeMm === 0;
+    const nCry = quench ? 0 : clampInstances("crystal", d.nRender);
     const seeds = nucleationSeeds(nCry, 17);
     crystalMesh.count = seeds.length;
     const grow = calm ? 1 : Math.min(1, 0.4 + elapsed * 0.2);
+    const grain = Math.max(0.004, Math.min(0.03, (d.crystalSizeMm || 0) * 0.006));
     seeds.forEach((g, i) => {
       dummy.position.set((g.x - 0.5) * 0.2, (g.y - 0.5) * 0.2, (g.z - 0.5) * 0.2);
-      dummy.scale.setScalar((0.4 + g.growth) * grow);
+      dummy.scale.setScalar((grain / 0.012) * (0.4 + g.growth) * grow);
       dummy.updateMatrix();
       crystalMesh.setMatrixAt(i, dummy.matrix);
     });

@@ -98,7 +98,7 @@ export const SEDIMENTS = Object.freeze({
     name: "Calcite mud, shells, and skeletal fragments",
     grain: "skeletal fragments",
     porosityFrom: 0.50,
-    porosityTo: 0.20,
+    porosityTo: 0.15,
     rockId: "limestone",
   },
 });
@@ -128,8 +128,17 @@ export const ROCKS = Object.freeze({
   marble: { id: "marble", name: "Marble", family: "metamorphic", parent: "limestone", grade: "all", foliated: false, texture: "recrystallized calcite" },
   quartzite: { id: "quartzite", name: "Quartzite", family: "metamorphic", parent: "sandstone", grade: "all", foliated: false, texture: "fused quartz grains" },
   "granitic-gneiss": { id: "granitic-gneiss", name: "Granitic Gneiss", family: "metamorphic", parent: "granite", grade: "high", foliated: true, texture: "banded" },
+  greenschist: { id: "greenschist", name: "Greenschist", family: "metamorphic", parent: "basalt", grade: "low", foliated: true, texture: "green minerals, foliated" },
+  amphibolite: { id: "amphibolite", name: "Amphibolite", family: "metamorphic", parent: "basalt", grade: "medium", foliated: true, texture: "amphibole and plagioclase" },
+  "intermediate-gneiss": { id: "intermediate-gneiss", name: "Intermediate Gneiss", family: "metamorphic", parent: "diorite", grade: "high", foliated: true, texture: "banded intermediate gneiss" },
   migmatite: { id: "migmatite", name: "Migmatite", family: "metamorphic", parent: "gneiss", grade: "partial", foliated: true, texture: "mixed metamorphic rock and melt seams" },
 });
+
+export const MAFIC_PARENTS = Object.freeze(["basalt", "gabbro", "gabbro-porphyry", "basaltic-glass", "scoria", "greenschist", "amphibolite"]);
+export const INTERMEDIATE_PARENTS = Object.freeze(["diorite", "diorite-porphyry", "andesite", "intermediate-gneiss"]);
+export const FELSIC_PARENTS = Object.freeze(["granite", "granite-porphyry", "rhyolite", "obsidian", "pumice", "granitic-gneiss"]);
+export const MAFIC_META_NOTE =
+  "Basalt and gabbro change into greenschist, then amphibolite, as metamorphic grade rises. Granite can become granitic gneiss.";
 
 export function classifyIgneous({ composition = "felsic", cooling = "deep", gas = false } = {}) {
   const row = IGNEOUS[composition] || IGNEOUS.felsic;
@@ -159,21 +168,26 @@ export function metamorphoseRock(rockId, field) {
   if (rockId === "sandstone" || rockId === "quartzite") {
     return { ...ROCKS.quartzite };
   }
-  if (rockId === "granite" || rockId === "granite-porphyry" || rockId === "granitic-gneiss" || rockId === "rhyolite") {
-    if (high) return { ...ROCKS["granitic-gneiss"] };
-    if (medium || low || contact) return { ...ROCKS["granitic-gneiss"], note: "Granite records high-grade banding most clearly as granitic gneiss." };
-  }
-  if (contact && (rock.family === "sedimentary" || rockId === "shale" || rockId === "slate" || rockId === "hornfels")) {
+  if (contact && (rockId === "phyllite" || rockId === "schist" || rockId === "gneiss" || rockId === "shale" || rockId === "slate" || rockId === "hornfels")) {
     return { ...ROCKS.hornfels };
   }
-  if (rockId === "shale" || rockId === "slate" || rockId === "phyllite" || rockId === "schist" || rockId === "gneiss" || rockId === "hornfels" || rock.family === "sedimentary" && rockId === "shale") {
+  if (MAFIC_PARENTS.includes(rockId) || rock.composition === "mafic") {
+    if (low || contact) return { ...ROCKS.greenschist, note: MAFIC_META_NOTE };
+    return { ...ROCKS.amphibolite, note: MAFIC_META_NOTE };
+  }
+  if (INTERMEDIATE_PARENTS.includes(rockId) || rock.composition === "intermediate") {
+    if (low || contact) return { ...ROCKS.greenschist, note: MAFIC_META_NOTE };
+    if (medium) return { ...ROCKS.amphibolite, note: MAFIC_META_NOTE };
+    return { ...ROCKS["intermediate-gneiss"], note: "High-grade intermediate rock can become intermediate gneiss or amphibolite." };
+  }
+  if (FELSIC_PARENTS.includes(rockId) || rock.composition === "felsic") {
+    if (high) return { ...ROCKS["granitic-gneiss"], note: MAFIC_META_NOTE };
+    if (medium || low || contact) return { ...ROCKS["granitic-gneiss"], note: "Granite records high-grade banding most clearly as granitic gneiss." };
+  }
+  if (rockId === "shale" || rockId === "slate" || rockId === "phyllite" || rockId === "schist" || rockId === "gneiss" || rockId === "hornfels") {
     if (high) return { ...ROCKS.gneiss };
     if (medium) return { ...ROCKS.schist, note: "Phyllite is the transitional silky-sheen stage between slate and schist." };
     return { ...ROCKS.slate };
-  }
-  if (rock.family === "igneous") {
-    if (high) return { ...ROCKS["granitic-gneiss"] };
-    return { ...ROCKS.schist };
   }
   if (rock.family === "metamorphic") {
     if (rockId === "marble" || rockId === "quartzite") return { ...rock };

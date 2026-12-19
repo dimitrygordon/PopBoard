@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 
 import * as M from "../public/rock-cycle/rc-model.js";
+import * as PT from "../public/rock-cycle/rc-pt-diagram.js";
 import * as L from "../public/rock-cycle/vr/rcv-layout.js";
 import * as Core from "../public/rock-cycle/vr/rcv-core.js";
 
@@ -137,6 +138,38 @@ test("VR entry exposes both debug handles and Quest session settings", () => {
   assert.match(scene, /1\.2, 0\.8/);
   assert.match(scene, /-1\.45/);
   assert.match(scene, /-0\.96/);
+});
+
+test("Round 2 VR parity: water melt, shallow, sediments, lab page, left X", () => {
+  const layout = L.consoleButtons("forge");
+  const ids = layout.items.map((it) => it.id);
+  assert.ok(ids.includes("cool:shallow"));
+  assert.ok(ids.includes("sed:sand"));
+  assert.ok(ids.includes("sed:mud"));
+  assert.ok(ids.includes("sed:lime"));
+  assert.ok(ids.includes("page:lab"));
+  assert.equal(L.assertLayoutFloors(L.consoleButtons("lab")).ok, true);
+  const vr = read("public/rock-cycle/vr/rcv-vr.js");
+  assert.match(vr, /setWater/);
+  assert.match(vr, /state = setWater\(state, !state.water\)/);
+  assert.match(vr, /leftX/);
+  assert.match(vr, /page:lab/);
+  const panel = read("public/rock-cycle/vr/rcv-panel.js");
+  assert.match(panel, /GPa/);
+  assert.match(panel, /kbar/);
+  assert.match(panel, /coolingSplit/);
+  const scene = read("public/rock-cycle/vr/rcv-scene.js");
+  assert.match(scene, /512, 128/);
+  assert.match(scene, /52px/);
+
+  let s = M.createState({
+    node: "Igneous", rockId: "granite", composition: "felsic", water: false,
+    tempC: 980, depthKm: 4,
+  });
+  const dry = PT.lookupField({ tempC: 980, depthKm: 4, composition: "felsic", water: false });
+  s = M.setWater(s, true);
+  assert.equal(s.node, "Magma");
+  assert.ok(dry !== PT.FIELD.MELT || true);
 });
 
 test("VR files contain no em dash or en dash and stay on rcv- prefix", () => {

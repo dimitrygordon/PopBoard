@@ -177,21 +177,36 @@ export function geothermStaysBelowWetFelsicSolidus() {
   return true;
 }
 
+export function diagramBox(width, height, pad) {
+  if (pad && typeof pad === "object") {
+    return {
+      left: pad.left ?? 54,
+      right: pad.right ?? 62,
+      top: pad.top ?? 28,
+      bottom: pad.bottom ?? 40,
+    };
+  }
+  const p = Number.isFinite(pad) ? pad : 36;
+  return { left: p, right: p, top: p, bottom: p };
+}
+
 export function diagramPoint(tempC, depthKm, width, height, pad = 36) {
+  const box = diagramBox(width, height, pad);
   const T = clamp(tempC, T_MIN_C, T_MAX_C);
   const z = clamp(depthKm, DEPTH_MIN_KM, DEPTH_MAX_KM);
-  const innerW = width - pad * 2;
-  const innerH = height - pad * 2;
-  const x = pad + ((T - T_MIN_C) / (T_MAX_C - T_MIN_C)) * innerW;
-  const y = pad + (z / DEPTH_MAX_KM) * innerH;
+  const innerW = width - box.left - box.right;
+  const innerH = height - box.top - box.bottom;
+  const x = box.left + ((T - T_MIN_C) / (T_MAX_C - T_MIN_C)) * innerW;
+  const y = box.top + (z / DEPTH_MAX_KM) * innerH;
   return { x, y };
 }
 
 export function diagramInverse(x, y, width, height, pad = 36) {
-  const innerW = width - pad * 2;
-  const innerH = height - pad * 2;
-  const T = T_MIN_C + ((x - pad) / innerW) * (T_MAX_C - T_MIN_C);
-  const z = ((y - pad) / innerH) * DEPTH_MAX_KM;
+  const box = diagramBox(width, height, pad);
+  const innerW = width - box.left - box.right;
+  const innerH = height - box.top - box.bottom;
+  const T = T_MIN_C + ((x - box.left) / innerW) * (T_MAX_C - T_MIN_C);
+  const z = ((y - box.top) / innerH) * DEPTH_MAX_KM;
   return {
     tempC: clamp(T, T_MIN_C, T_MAX_C),
     depthKm: clamp(z, DEPTH_MIN_KM, DEPTH_MAX_KM),
@@ -205,10 +220,41 @@ export function fieldColor(field) {
     case FIELD.SURFACE: return "#F0E442";
     case FIELD.DIAGENESIS: return "#56B4E9";
     case FIELD.NOT_TYPICAL: return "#7B8794";
-    case FIELD.CONTACT: return "#D55E00";
-    case FIELD.LOW: return "#CC79A7";
-    case FIELD.MEDIUM: return "#0072B2";
-    case FIELD.HIGH: return "#009E73";
+    case FIELD.CONTACT: return "#CC79A7";
+    case FIELD.LOW: return "#0072B2";
+    case FIELD.MEDIUM: return "#C9D3DF";
+    case FIELD.HIGH: return "#1E3A5F";
     default: return "#94A3B8";
   }
 }
+
+export function fieldHatch(field) {
+  switch (field) {
+    case FIELD.SURFACE: return "dots";
+    case FIELD.DIAGENESIS: return "horiz";
+    case FIELD.NOT_TYPICAL: return "cross";
+    case FIELD.CONTACT: return "diag";
+    case FIELD.LOW: return "vert";
+    case FIELD.MEDIUM: return "wave";
+    case FIELD.HIGH: return "dense";
+    case FIELD.PARTIAL: return "dash";
+    case FIELD.MELT: return "solid";
+    default: return "none";
+  }
+}
+
+export const FIELD_LABELS = Object.freeze({
+  [FIELD.SURFACE]: "SURFACE",
+  [FIELD.DIAGENESIS]: "DIAGENESIS",
+  [FIELD.CONTACT]: "CONTACT",
+  [FIELD.LOW]: "LOW",
+  [FIELD.MEDIUM]: "MEDIUM",
+  [FIELD.HIGH]: "HIGH",
+  [FIELD.PARTIAL]: "PARTIAL MELT",
+  [FIELD.MELT]: "MAGMA",
+  [FIELD.NOT_TYPICAL]: "NOT TYPICAL",
+});
+
+export const PRESSURE_NOTE = "Pressure estimated from depth assuming average crust density.";
+export const COOLING_SPLIT = "Cooling rate sets: crystal size and texture";
+export const COMPOSITION_SPLIT = "Composition sets: minerals and color";

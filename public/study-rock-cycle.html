@@ -53,7 +53,9 @@
       <div class="rc-sliders">
         <label>Temp <input id="tempSlider" type="range" min="20" max="1300" step="1" value="180"> <output id="tempOut">180 C</output></label>
         <label>Depth <input id="depthSlider" type="range" min="0" max="40" step="0.1" value="8"> <output id="depthOut">8.0 km</output></label>
+        <label id="coolDurationWrap">Cooling <input id="coolSlider" type="range" min="0" max="1000" step="1" value="1000"> <output id="coolOut">100 kyr</output></label>
       </div>
+      <p id="processHint" class="rc-id" aria-live="polite"></p>
     </section>
 
     <section class="rc-col rc-right" aria-label="Process controls">

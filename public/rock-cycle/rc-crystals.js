@@ -64,6 +64,40 @@ export function renderCrystalCount(sizeMm) {
   return Math.max(8, Math.min(N_RENDER_MAX, raw));
 }
 
+export function microscopeGrainCount(cooling, sizeMm) {
+  if (cooling === COOLING.QUENCH || !(Number(sizeMm) > 0)) return 0;
+  return Math.max(6, Math.min(28, renderCrystalCount(sizeMm) || 8));
+}
+
+export const COOLING_TICKS = Object.freeze([
+  { id: "quench", label: "Quench", years: 1 / (365.25 * 24 * 3600) },
+  { id: "volcanic", label: "Volcanic", years: COOLING_YEARS.volcanic },
+  { id: "shallow", label: "Shallow", years: COOLING_YEARS.shallow },
+  { id: "deep", label: "Deep", years: COOLING_YEARS.deep },
+]);
+
+export function coolingFromYears(years) {
+  const y = Math.max(1 / (365.25 * 24 * 3600), Number(years) || 0);
+  if (y < COOLING_YEARS.volcanic * 0.2) return COOLING.QUENCH;
+  if (y < (COOLING_YEARS.volcanic + COOLING_YEARS.shallow) / 2) return COOLING.VOLCANIC;
+  if (y < (COOLING_YEARS.shallow + COOLING_YEARS.deep) / 2) return COOLING.SHALLOW;
+  return COOLING.DEEP;
+}
+
+export function yearsFromSlider(t) {
+  const u = Math.max(0, Math.min(1, Number(t) || 0));
+  const minY = 1 / (365.25 * 24 * 3600);
+  const maxY = 3e6;
+  return minY * Math.pow(maxY / minY, u);
+}
+
+export function sliderFromYears(years) {
+  const minY = 1 / (365.25 * 24 * 3600);
+  const maxY = 3e6;
+  const y = Math.max(minY, Math.min(maxY, Number(years) || minY));
+  return Math.log(y / minY) / Math.log(maxY / minY);
+}
+
 function mulberry32(seed) {
   let a = seed >>> 0;
   return function rand() {

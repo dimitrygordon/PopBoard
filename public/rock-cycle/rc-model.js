@@ -6,7 +6,7 @@ import {
 } from "./rc-pt-diagram.js";
 import {
   crystalSizeForCooling, crystalSizeMm, coolingYearsFor, renderCrystalCount,
-  textureForCooling, nucleationSeeds, COOLING,
+  textureForCooling, nucleationSeeds, COOLING, coolingFromYears,
 } from "./rc-crystals.js";
 import {
   classifyIgneous, lithifySediment, metamorphoseRock, sedimentFromRock,
@@ -39,16 +39,19 @@ export function createState( partial = {}) {
     composition: "felsic",
     water: true,
     cooling: COOLING.DEEP,
+    coolingYears: coolingYearsFor(COOLING.DEEP),
     gas: false,
     sedimentId: "lime",
     node: "Igneous",
     rockId: "granite",
+    prevRockId: null,
     path: [],
     edges: [],
     shelf: [null, null, null],
     classicCircle: true,
     note: "",
     lastProcess: null,
+    compareSlot: null,
     ...partial,
   };
   return normalizeState(state);
@@ -60,6 +63,7 @@ export function normalizeState(state) {
   s.depthKm = clamp(s.depthKm, DEPTH_MIN_KM, DEPTH_MAX_KM);
   if (!["felsic", "intermediate", "mafic"].includes(s.composition)) s.composition = "felsic";
   if (!["quench", "volcanic", "shallow", "deep"].includes(s.cooling)) s.cooling = "deep";
+  if (!Number.isFinite(s.coolingYears)) s.coolingYears = coolingYearsFor(s.cooling);
   s.water = !!s.water;
   s.gas = !!s.gas;
   if (!SEDIMENTS[s.sedimentId]) s.sedimentId = "sand";
@@ -82,8 +86,8 @@ export function describeState(state) {
   const s = normalizeState(state);
   const field = fieldOf(s);
   const melt = meltState(s.tempC, s.composition, s.water, s.depthKm);
-  const sizeMm = crystalSizeForCooling(s.cooling);
-  const years = coolingYearsFor(s.cooling);
+  const years = Number.isFinite(s.coolingYears) ? s.coolingYears : coolingYearsFor(s.cooling);
+  const sizeMm = s.cooling === "quench" ? 0 : crystalSizeMm(years);
   const nRender = renderCrystalCount(sizeMm);
   const igneous = classifyIgneous({ composition: s.composition, cooling: s.cooling, gas: s.gas });
   const rock = s.rockId ? rockById(s.rockId) : null;
@@ -112,6 +116,10 @@ export function describeState(state) {
     rockId: s.rockId,
     rockName: rock ? rock.name : (s.node === "Magma" ? "Magma" : s.node === "Sediment" ? SEDIMENTS[s.sedimentId].name : ""),
     family: rock ? rock.family : (s.node === "Magma" ? "magma" : "sediment"),
+    minerals: rock && rock.minerals ? rock.minerals.slice() : [],
+    textureRock: rock && rock.texture ? rock.texture : textureForCooling(s.cooling),
+    sio2: (rock && rock.sio2) || (s.node === "Igneous" ? (igneous.sio2 || "") : ""),
+    howFormed: s.node === "Magma" ? "Partial melting makes magma." : s.node === "Igneous" ? "Magma cooled and crystallized." : s.node === "Sediment" ? "Weathering and erosion made sediment." : s.node === "Sedimentary" ? "Sediment was compacted and cemented." : s.node === "Metamorphic" ? "Heat and pressure changed the rock in the solid state." : "",
     sedimentId: s.sedimentId,
     edges: s.edges.slice(),
     shelf: s.shelf.slice(),
@@ -167,16 +175,34 @@ export function setDepth(state, depthKm) {
   return applyMeltIfNeeded(next);
 }
 
+function reclassifyIgneous(state) {
+  if (state.node !== "Igneous") return state;
+  const ig = classifyIgneous({ composition: state.composition, cooling: state.cooling, gas: state.gas });
+  state.rockId = ig.id;
+  return state;
+}
+
 export function setCooling(state, cooling) {
   const next = normalizeState(state);
   next.cooling = cooling;
-  return normalizeState(next);
+  next.coolingYears = coolingYearsFor(cooling);
+  reclassifyIgneous(next);
+  return applyMeltIfNeeded(next);
+}
+
+export function setCoolingYears(state, years) {
+  const next = normalizeState(state);
+  next.coolingYears = Math.max(0, Number(years) || 0);
+  next.cooling = coolingFromYears(next.coolingYears);
+  reclassifyIgneous(next);
+  return applyMeltIfNeeded(next);
 }
 
 export function setComposition(state, composition) {
   const next = normalizeState(state);
   next.composition = composition;
-  return normalizeState(next);
+  reclassifyIgneous(next);
+  return applyMeltIfNeeded(next);
 }
 
 export function setWater(state, water) {
@@ -188,7 +214,8 @@ export function setWater(state, water) {
 export function setGas(state, gas) {
   const next = normalizeState(state);
   next.gas = !!gas;
-  return normalizeState(next);
+  reclassifyIgneous(next);
+  return applyMeltIfNeeded(next);
 }
 
 export function setSediment(state, sedimentId) {
@@ -198,14 +225,45 @@ export function setSediment(state, sedimentId) {
   return normalizeState(next);
 }
 
+export const META_NEED_NOTE =
+  "Metamorphism needs more heat or pressure. Move the marker into a metamorphic field (above about 200 degrees C), then press Metamorphose.";
+
+export function processAvailability(state) {
+  const s = normalizeState(state);
+  const field = fieldOf(s);
+  const metaOk = [FIELD.CONTACT, FIELD.LOW, FIELD.MEDIUM, FIELD.HIGH, FIELD.PARTIAL].includes(field);
+  return {
+    melt: s.node !== "Magma" ? { ok: true, reason: "" } : { ok: false, reason: "This material is already magma." },
+    cool: s.node === "Magma" ? { ok: true, reason: "" } : { ok: false, reason: "Cool needs magma." },
+    weather: s.node !== "Magma" && s.node !== "Sediment" ? { ok: true, reason: "" } : { ok: false, reason: s.node === "Magma" ? "Cool the magma into rock before weathering." : "This material is already sediment." },
+    lithify: s.node === "Sediment" ? { ok: true, reason: "" } : { ok: false, reason: "Lithify needs sediment." },
+    metamorphose: (s.node === "Igneous" || s.node === "Sedimentary" || s.node === "Metamorphic") && metaOk
+      ? { ok: true, reason: "" }
+      : { ok: false, reason: (s.node === "Igneous" || s.node === "Sedimentary" || s.node === "Metamorphic") ? META_NEED_NOTE : "Metamorphism changes existing rock in the solid state." },
+    uplift: { ok: true, reason: "" },
+  };
+}
+
 function applyMeltIfNeeded(state) {
   const melt = meltState(state.tempC, state.composition, state.water, state.depthKm);
   if (melt === FIELD.MELT && state.node !== "Magma" && state.node !== "Sediment") {
     return runProcess(state, "melt", { silent: false, fromMarker: true });
   }
   if (melt === FIELD.PARTIAL && state.rockId && state.node !== "Magma") {
-    state.note = "Partial melt: some crystals remain while melt films appear. This mixed rock is migmatite.";
-    if (state.rockId !== "marble") state.rockId = state.rockId === "migmatite" ? "migmatite" : state.rockId;
+    if (state.rockId !== "migmatite") state.prevRockId = state.rockId;
+    if (state.rockId === "marble" || state.prevRockId === "marble") {
+      state.note = MARBLE_MELT_NOTE;
+    } else {
+      state.note = "Partial melt: some crystals remain while melt films appear. This mixed rock is migmatite.";
+    }
+    state.rockId = "migmatite";
+    if (state.node !== "Metamorphic") state.node = "Metamorphic";
+    return normalizeState(state);
+  }
+  if (melt !== FIELD.PARTIAL && state.rockId === "migmatite" && state.prevRockId) {
+    state.rockId = state.prevRockId;
+    state.prevRockId = null;
+    if (state.note && /migmatite|Partial melt/i.test(state.note)) state.note = "";
   }
   return normalizeState(state);
 }
@@ -297,26 +355,14 @@ export function runProcess(state, process, opts = {}) {
       return normalizeState(next);
     }
     const field = fieldOf(next);
-    const usable = [FIELD.CONTACT, FIELD.LOW, FIELD.MEDIUM, FIELD.HIGH, FIELD.PARTIAL].includes(field)
-      ? field
-      : FIELD.MEDIUM;
-    const product = metamorphoseRock(next.rockId, usable);
+    if ([FIELD.SURFACE, FIELD.DIAGENESIS, FIELD.NOT_TYPICAL, FIELD.MELT].includes(field)) {
+      next.note = META_NEED_NOTE;
+      return normalizeState(next);
+    }
+    const product = metamorphoseRock(next.rockId, field);
     next.node = "Metamorphic";
     next.rockId = product ? product.id : "schist";
     if (product && product.note) next.note = product.note;
-    if (usable === FIELD.CONTACT) {
-      next.depthKm = Math.min(next.depthKm, 6);
-      next.tempC = Math.max(next.tempC, 320);
-    } else if (usable === FIELD.LOW) {
-      next.depthKm = Math.max(next.depthKm, 12);
-      next.tempC = Math.max(220, Math.min(next.tempC, 340));
-    } else if (usable === FIELD.HIGH || usable === FIELD.PARTIAL) {
-      next.depthKm = Math.max(next.depthKm, 18);
-      next.tempC = Math.max(next.tempC, 560);
-    } else {
-      next.depthKm = Math.max(next.depthKm, 14);
-      next.tempC = Math.max(next.tempC, 380);
-    }
     recordEdge(next, from, "metamorphose", "Metamorphic");
     return normalizeState(next);
   }
@@ -335,8 +381,30 @@ export function saveToShelf(state, slot) {
     node: next.node,
     crystalSizeMm: d.crystalSizeMm,
     field: d.field,
+    composition: next.composition,
+    cooling: next.cooling,
+    sedimentId: next.sedimentId,
+    tempC: next.tempC,
+    depthKm: next.depthKm,
   };
   return next;
+}
+
+export function recallShelf(state, slot) {
+  const next = normalizeState(state);
+  const i = clamp(slot, 0, 2) | 0;
+  const saved = next.shelf[i];
+  if (!saved) return next;
+  next.compareSlot = i;
+  next.rockId = saved.rockId;
+  next.node = saved.node;
+  next.composition = saved.composition || next.composition;
+  next.cooling = saved.cooling || next.cooling;
+  next.sedimentId = saved.sedimentId || next.sedimentId;
+  if (Number.isFinite(saved.tempC)) next.tempC = saved.tempC;
+  if (Number.isFinite(saved.depthKm)) next.depthKm = saved.depthKm;
+  next.note = "Recalled shelf " + (i + 1) + " for side-by-side comparison.";
+  return normalizeState(next);
 }
 
 export function shortcutEdges(edges) {

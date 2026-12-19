@@ -5,11 +5,12 @@ import {
   WEB_W, WEB_H, wrapText, consoleButtons,
 } from "./rcv-layout.js";
 import {
-  lookupField, diagramPoint, geothermCurve, solidusCurve, fieldColor, FIELD,
-  T_MIN_C, T_MAX_C, DEPTH_MAX_KM, DIAGRAM_LABEL,
+  lookupField, diagramPoint, geothermCurve, solidusCurve, liquidusCurve, fieldColor, fieldHatch, FIELD,
+  FIELD_LABELS, T_MIN_C, T_MAX_C, DEPTH_MAX_KM, DIAGRAM_LABEL, pressureGPa,
 } from "../rc-pt-diagram.js";
-import { NODES, CLASSIC_CIRCLE } from "../rc-model.js";
+import { NODES, CLASSIC_CIRCLE, describeState, shortcutEdges } from "../rc-model.js";
 import { STRINGS } from "../rc-strings.js";
+import { INDIANA_FIELD_CARD } from "../rc-rocks.js";
 
 function roundRect(ctx, x, y, w, h, r) {
   const rad = Math.min(r, w / 2, h / 2);
@@ -27,11 +28,12 @@ export function paintConsole(ctx, state, page, hoverId) {
   ctx.clearRect(0, 0, CONSOLE_W, CONSOLE_H);
   ctx.fillStyle = "rgba(17,24,39,0.94)";
   ctx.fillRect(0, 0, CONSOLE_W, CONSOLE_H);
+  roundRect(ctx, 4, 4, CONSOLE_W - 8, CONSOLE_H - 8, 24);
   ctx.strokeStyle = "#94A3B8";
-  ctx.lineWidth = 6;
-  ctx.strokeRect(3, 3, CONSOLE_W - 6, CONSOLE_H - 6);
+  ctx.lineWidth = 4;
+  ctx.stroke();
   ctx.fillStyle = "#E6B84C";
-  ctx.fillRect(0, 0, CONSOLE_W, 10);
+  ctx.fillRect(0, 0, CONSOLE_W, 6);
 
   const measure = (s) => ctx.measureText(s).width;
   for (const it of layout.items) {
@@ -42,24 +44,31 @@ export function paintConsole(ctx, state, page, hoverId) {
       ctx.fillText(it.label, r.x, r.y + TITLE_PX);
       continue;
     }
-    const on = hoverId === it.id;
-    ctx.fillStyle = on ? "#E6B84C" : "#1F2937";
-    roundRect(ctx, r.x, r.y, r.w, r.h, 16);
+    const hover = hoverId === it.id;
+    const selected = !!(it.on
+      || (it.id === "comp:" + state.composition)
+      || (it.id === "cool:" + state.cooling)
+      || (it.id === "sed:" + state.sedimentId)
+      || (it.id === "water" && state.water)
+      || (it.id === "gas" && state.gas)
+      || (it.id === "page:" + (state.vrPage || "")));
+    ctx.fillStyle = selected ? "#E6B84C" : hover ? "#164E63" : "#1F2937";
+    roundRect(ctx, r.x, r.y, r.w, r.h, 24);
     ctx.fill();
-    ctx.strokeStyle = "#94A3B8";
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = hover ? "#56B4E9" : "#94A3B8";
+    ctx.lineWidth = hover ? 5 : 4;
     ctx.stroke();
-    ctx.fillStyle = on ? "#111827" : "#F8FAFC";
+    ctx.fillStyle = selected ? "#111827" : "#F8FAFC";
     ctx.font = "600 " + BODY_PX + "px system-ui, sans-serif";
     if (it.kind === "slider") {
       const v = it.id === "temp" ? (state.tempC - 20) / (1300 - 20) : state.depthKm / 40;
-      ctx.fillStyle = "#334155";
-      ctx.fillRect(r.x + 16, r.y + r.h / 2 - 10, r.w - 32, 20);
-      ctx.fillStyle = "#56B4E9";
-      ctx.fillRect(r.x + 16, r.y + r.h / 2 - 10, (r.w - 32) * v, 20);
-      ctx.fillStyle = "#F8FAFC";
+      ctx.fillStyle = selected ? "#111827" : "#F8FAFC";
       const label = it.id === "temp" ? ("Temp " + Math.round(state.tempC) + " C") : ("Depth " + state.depthKm.toFixed(1) + " km");
-      ctx.fillText(label, r.x + 20, r.y + 48);
+      ctx.fillText(label, r.x + 20, r.y + 50);
+      ctx.fillStyle = "#334155";
+      ctx.fillRect(r.x + 16, r.y + r.h - 34, r.w - 32, 18);
+      ctx.fillStyle = "#56B4E9";
+      ctx.fillRect(r.x + 16, r.y + r.h - 34, (r.w - 32) * v, 18);
     } else {
       const lines = wrapText(measure, it.label, r.w - 24);
       const line = lines[0] || it.label;
@@ -72,18 +81,29 @@ export function paintConsole(ctx, state, page, hoverId) {
 export function paintPTBoard(ctx, state) {
   const w = BOARD_W;
   const h = BOARD_H;
+  const d = describeState(state);
   ctx.clearRect(0, 0, w, h);
   ctx.fillStyle = "rgba(17,24,39,0.94)";
   ctx.fillRect(0, 0, w, h);
   ctx.fillStyle = "#E6B84C";
-  ctx.fillRect(0, 0, w, 10);
+  ctx.fillRect(0, 0, w, 6);
   ctx.fillStyle = "#F8FAFC";
   ctx.font = "bold " + TITLE_PX + "px system-ui, sans-serif";
-  ctx.fillText("P-T Board", GUTTER_PX, 90);
+  ctx.fillText("P-T Board", GUTTER_PX, 80);
   ctx.font = "600 " + BODY_PX + "px system-ui, sans-serif";
-  ctx.fillText(DIAGRAM_LABEL, GUTTER_PX, 150);
+  ctx.fillText(DIAGRAM_LABEL, GUTTER_PX, 140);
+  ctx.fillText((d.rockName || d.node) + "  " + d.field, GUTTER_PX, 200);
+  ctx.fillText(d.pressureGPa.toFixed(3) + " GPa  " + d.pressureKbar.toFixed(2) + " kbar", GUTTER_PX, 260);
+  ctx.fillText(d.crystalSizeMm.toFixed(2) + " mm  " + d.texture, GUTTER_PX, 320);
+  ctx.fillText(STRINGS.coolingSplit, GUTTER_PX, 380);
+  ctx.fillText(STRINGS.compositionSplit, GUTTER_PX, 440);
+  if (d.note) ctx.fillText(d.note, GUTTER_PX, 500);
+  if (state.rockId === "limestone" || state.rockId === "marble") {
+    ctx.fillText("Indiana limestone and marble", GUTTER_PX, 560);
+  }
 
-  const pad = 180;
+  const pad = { left: 80, right: 90, top: 600, bottom: 70 };
+  const labelAt = {};
   for (let z = 0; z < DEPTH_MAX_KM; z += 2) {
     for (let t = T_MIN_C; t < T_MAX_C; t += 40) {
       const field = lookupField({ tempC: t + 1, depthKm: z + 0.2, composition: state.composition, water: state.water });
@@ -93,6 +113,7 @@ export function paintPTBoard(ctx, state) {
       ctx.fillStyle = fieldColor(field);
       ctx.fillRect(a.x, a.y, Math.max(1, b.x - a.x), Math.max(1, b.y - a.y));
       ctx.globalAlpha = 1;
+      if (!labelAt[field]) labelAt[field] = { x: a.x, y: a.y };
     }
   }
   function curve(pts, color, width) {
@@ -107,16 +128,28 @@ export function paintPTBoard(ctx, state) {
   }
   curve(geothermCurve(40), "#F0E442", 4);
   curve(solidusCurve(state.composition, state.water, 40), "#E69F00", 6);
+  curve(liquidusCurve(state.composition, state.water, 40), "#0072B2", 4);
   const m = diagramPoint(state.tempC, state.depthKm, w, h, pad);
   ctx.fillStyle = "#F8FAFC";
   ctx.beginPath();
   ctx.arc(m.x, m.y, 12, 0, Math.PI * 2);
   ctx.fill();
-  const field = lookupField({ tempC: state.tempC, depthKm: state.depthKm, composition: state.composition, water: state.water });
+  ctx.font = "600 28px system-ui, sans-serif";
+  Object.keys(FIELD_LABELS).forEach((field) => {
+    const p = labelAt[field];
+    if (p) ctx.fillText(FIELD_LABELS[field], p.x + 4, p.y + 24);
+  });
   ctx.font = "600 " + BODY_PX + "px system-ui, sans-serif";
   ctx.fillStyle = "#F8FAFC";
-  ctx.fillText(field, GUTTER_PX, h - 36);
-  if (field === FIELD.NOT_TYPICAL) ctx.fillText(STRINGS.notTypical, GUTTER_PX, h - 100);
+  ctx.fillText("Melting begins", 700, 640);
+  ctx.fillText("Full melt / Liquidus", 700, 700);
+  ctx.fillText("Geotherm", 700, 760);
+  [0, 10, 20, 30, 40].forEach((z) => {
+    const p = diagramPoint(T_MIN_C, z, w, h, pad);
+    ctx.fillText(String(z), 8, p.y);
+    ctx.fillText(pressureGPa(z).toFixed(2), w - 86, p.y);
+  });
+  if (d.field === FIELD.NOT_TYPICAL) ctx.fillText(STRINGS.notTypical, GUTTER_PX, h - 20);
 }
 
 export function paintWebBoard(ctx, state) {
@@ -130,9 +163,8 @@ export function paintWebBoard(ctx, state) {
   ctx.fillText("History Web", GUTTER_PX, 90);
   const pos = {};
   NODES.forEach((n, i) => {
-    const col = i % 3;
-    const row = i < 3 ? 0 : 1;
-    pos[n] = { x: 180 + col * 330, y: 280 + row * 260 };
+    if (i < 3) pos[n] = { x: 180 + i * 330, y: 280 };
+    else pos[n] = { x: 300 + (i - 3) * 424, y: 560 };
   });
   function edge(e, color) {
     const a = pos[e.fromNode];

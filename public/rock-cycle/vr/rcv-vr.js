@@ -4,7 +4,7 @@ import * as THREE from "../../vendor/three/three.module.min.js";
 import { createVRSession, isReducedMotion } from "../../shared/vr-kit/index.js";
 import {
   createState, describeState, labSnapshot, setTemp, setDepth, setCooling, setComposition,
-  runProcess, saveToShelf,
+  setWater, setGas, setSediment, runProcess, saveToShelf, breakCircleStatus,
 } from "../rc-model.js";
 import { diagramInverse } from "../rc-pt-diagram.js";
 import { buildRockCycleScene } from "./rcv-scene.js";
@@ -33,6 +33,7 @@ function makeHandle(rt) {
     setDepth: (z) => { rt.state = setDepth(rt.state, z); rt.refresh(true); return api.getState(); },
     setCooling: (c) => { rt.state = setCooling(rt.state, c); rt.refresh(true); return api.getState(); },
     setComposition: (c) => { rt.state = setComposition(rt.state, c); rt.refresh(true); return api.getState(); },
+    setWater: (w) => { rt.state = setWater(rt.state, w); rt.refresh(true); return api.getState(); },
     runProcess: (p) => { rt.state = runProcess(rt.state, p); rt.refresh(true); return api.getState(); },
     saveToShelf: (i) => { rt.state = saveToShelf(rt.state, i); rt.refresh(true); return api.getState(); },
     setViewpoint: (id) => rt.setViewpoint(id),
@@ -78,6 +79,9 @@ async function boot({ xrsim = false } = {}) {
   });
   let page = "forge";
   let hoverId = null;
+  let labStep = 0;
+  let lastRock = state.rockId;
+  let fadeT = 0;
   let pose = { locked: false, stance: "seated", height: 0.95 };
   let stance = "seated";
   const flags = createDirtyFlags();
@@ -128,7 +132,7 @@ async function boot({ xrsim = false } = {}) {
 
   function press(id) {
     if (!id) return;
-    if (id === "page:forge" || id === "page:comfort") { page = id.slice(5); flags.consoleDirty = true; return; }
+    if (id === "page:forge" || id === "page:comfort" || id === "page:lab") { page = id.slice(5); state = { ...state, vrPage: page }; flags.consoleDirty = true; return; }
     if (id === "snap:-30") { rt.snapTurn(-1); return; }
     if (id === "snap:30") { rt.snapTurn(1); return; }
     if (id === "height") { stance = stance === "seated" ? "standing" : "seated"; applyHeight(); flags.consoleDirty = true; return; }
@@ -137,8 +141,11 @@ async function boot({ xrsim = false } = {}) {
     if (id.startsWith("shelf:")) { state = saveToShelf(state, Number(id.slice(6))); flags.shelfDirty = true; flags.consoleDirty = true; return; }
     if (id.startsWith("comp:")) { state = setComposition(state, id.slice(5)); markAllDirty(flags); return; }
     if (id.startsWith("cool:")) { state = setCooling(state, id.slice(5)); markAllDirty(flags); return; }
-    if (id === "water") { state = { ...state, water: !state.water }; markAllDirty(flags); return; }
-    if (id === "gas") { state = { ...state, gas: !state.gas }; markAllDirty(flags); return; }
+    if (id.startsWith("sed:")) { state = setSediment(state, id.slice(4)); markAllDirty(flags); return; }
+    if (id === "water") { state = setWater(state, !state.water); markAllDirty(flags); return; }
+    if (id === "gas") { state = setGas(state, !state.gas); markAllDirty(flags); return; }
+    if (id === "lab:next") { labStep = Math.min(4, labStep + 1); flags.consoleDirty = true; return; }
+    if (id.startsWith("lab:predict:") || id.startsWith("exit:")) { flags.consoleDirty = true; return; }
     if (["melt", "cool", "weather", "lithify", "metamorphose", "uplift"].includes(id)) {
       state = runProcess(state, id);
       markAllDirty(flags);
@@ -153,8 +160,11 @@ async function boot({ xrsim = false } = {}) {
     if (!hit) return;
     if (hit.object === S.consoleMesh && hit.uv && rt.input) {
       const item = rt.input.hitConsole(hit.uv, page);
-      hoverId = item && item.id;
-      flags.consoleDirty = true;
+      const nextHover = item && item.id;
+      if (nextHover !== hoverId) {
+        hoverId = nextHover;
+        flags.consoleDirty = true;
+      }
       if (select && item) {
         if (item.kind === "slider") {
           const x = hit.uv.x * (page ? 1024 : 1024);
@@ -190,6 +200,7 @@ async function boot({ xrsim = false } = {}) {
         THREE, renderer, scene: S.scene, rig,
         onAction: (ev) => {
           if (ev.type === "leftY") { stance = stance === "seated" ? "standing" : "seated"; applyHeight(); }
+          if (ev.type === "leftX") { state = { ...state, classicCircle: !state.classicCircle }; flags.webBoardDirty = true; }
           if (ev.type === "grip") {
             gripHeld = !!ev.held;
             if (gripHeld) S.specimen.position.set(0.2, pose.height + 0.3, -0.3);
@@ -236,6 +247,14 @@ async function boot({ xrsim = false } = {}) {
     }
     if (gripHeld && rt.input) {
       S.specimen.rotation.y += 0.02;
+    }
+    if (state.rockId !== lastRock) {
+      lastRock = state.rockId;
+      if (!calm) fadeT = 0.18;
+    }
+    if (fadeT > 0) {
+      fadeT = Math.max(0, fadeT - 0.016);
+      S.fade.material.opacity = fadeT > 0 ? 0.55 : 0;
     }
     S.updateMeshes(state, calm, (performance.now() - t0) / 1000);
     paintMaybe(false);

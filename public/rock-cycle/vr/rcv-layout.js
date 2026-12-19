@@ -6,9 +6,9 @@ export const BODY_PX = 56;
 export const BUTTON_PX = 112;
 export const GUTTER_PX = 32;
 export const CONSOLE_W = 1024;
-export const CONSOLE_H = 1664;
+export const CONSOLE_H = 2048;
 export const BOARD_W = 1200;
-export const BOARD_H = 800;
+export const BOARD_H = 1100;
 export const WEB_W = 1024;
 export const WEB_H = 768;
 export const SHELF_LABEL_MAX_M = 0.16;
@@ -59,9 +59,26 @@ export function consoleButtons(page = "forge") {
   let y = pad;
   items.push({ kind: "title", id: "title", label: "Rock Cycle Forge", rect: rect(pad, y, inner, TITLE_PX + 8) });
   y += TITLE_PX + 8 + GUTTER_PX;
-  items.push({ kind: "button", id: "page:forge", label: "Forge", rect: rect(pad, y, colW, BUTTON_PX) });
-  items.push({ kind: "button", id: "page:comfort", label: "Comfort", rect: rect(pad + colW + GUTTER_PX, y, colW, BUTTON_PX) });
+  const tabW = (inner - 2 * GUTTER_PX) / 3;
+  items.push({ kind: "button", id: "page:forge", label: "Forge", on: page === "forge", rect: rect(pad, y, tabW, BUTTON_PX) });
+  items.push({ kind: "button", id: "page:lab", label: "Lab", on: page === "lab", rect: rect(pad + tabW + GUTTER_PX, y, tabW, BUTTON_PX) });
+  items.push({ kind: "button", id: "page:comfort", label: "Comfort", on: page === "comfort", rect: rect(pad + 2 * (tabW + GUTTER_PX), y, tabW, BUTTON_PX) });
   y += BUTTON_PX + GUTTER_PX;
+
+  if (page === "lab") {
+    const rows = [
+      [{ id: "lab:predict:granite", label: "Granite slower" }, { id: "lab:predict:basalt", label: "Basalt slower" }],
+      [{ id: "lab:next", label: "Next lab step" }, { id: "circle", label: "Classic circle" }],
+      [{ id: "exit:got", label: "Got It" }, { id: "exit:there", label: "Getting There" }],
+      [{ id: "exit:stuck", label: "Got Stuck" }, { id: "lab:status", label: "Lab status" }],
+    ];
+    for (const row of rows) {
+      items.push({ kind: "button", id: row[0].id, label: row[0].label, rect: rect(pad, y, colW, BUTTON_PX) });
+      items.push({ kind: "button", id: row[1].id, label: row[1].label, rect: rect(pad + colW + GUTTER_PX, y, colW, BUTTON_PX) });
+      y += BUTTON_PX + GUTTER_PX;
+    }
+    return { width: CONSOLE_W, height: CONSOLE_H, items, page };
+  }
 
   if (page === "comfort") {
     const rows = [
@@ -95,8 +112,10 @@ export function consoleButtons(page = "forge") {
   const comps = [
     [{ id: "comp:felsic", label: "Felsic" }, { id: "comp:mafic", label: "Mafic" }],
     [{ id: "comp:intermediate", label: "Intermediate" }, { id: "water", label: "Water" }],
-    [{ id: "cool:deep", label: "Slow deep" }, { id: "cool:quench", label: "Quench" }],
-    [{ id: "cool:volcanic", label: "Volcanic" }, { id: "gas", label: "Gas" }],
+    [{ id: "cool:deep", label: "Slow deep" }, { id: "cool:shallow", label: "Shallow" }],
+    [{ id: "cool:volcanic", label: "Volcanic" }, { id: "cool:quench", label: "Quench" }],
+    [{ id: "gas", label: "Gas" }, { id: "sed:sand", label: "Sand" }],
+    [{ id: "sed:mud", label: "Mud" }, { id: "sed:lime", label: "Lime mud" }],
   ];
   for (const row of comps) {
     items.push({ kind: "button", id: row[0].id, label: row[0].label, rect: rect(pad, y, colW, BUTTON_PX) });

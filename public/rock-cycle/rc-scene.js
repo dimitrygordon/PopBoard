@@ -5,7 +5,7 @@ import * as THREE from "../vendor/three/three.module.min.js";
 import { OrbitControls } from "../vendor/three/OrbitControls.js";
 import { describeState } from "./rc-model.js";
 import { OKABE, MINERAL_SHAPES, SEDIMENTS } from "./rc-rocks.js";
-import { nucleationSeeds, growthProgress, N_RENDER_MAX } from "./rc-crystals.js";
+import { nucleationSeeds, growthProgress, N_RENDER_MAX, microscopeGrainCount } from "./rc-crystals.js";
 
 function hex(c) {
   return new THREE.Color(c);
@@ -135,18 +135,35 @@ function fitCanvas(canvas) {
   return { ctx, w, h };
 }
 
+function mineralsFor(composition) {
+  if (composition === "mafic") return ["amphibole", "amphibole", "feldspar", "amphibole"];
+  if (composition === "intermediate") return ["feldspar", "amphibole", "feldspar", "amphibole"];
+  return ["quartz", "feldspar", "quartz", "mica"];
+}
+
 function drawMicroscope(canvas, d) {
   if (!canvas) return;
   const { ctx, w, h } = fitCanvas(canvas);
   ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = "#0B1220";
+  const glassy = d.cooling === "quench" || d.crystalSizeMm === 0;
+  ctx.fillStyle = glassy ? "#1F2937" : "#0B1220";
   ctx.fillRect(0, 0, w, h);
   ctx.strokeStyle = "#94A3B8";
   ctx.strokeRect(0.5, 0.5, w - 1, h - 1);
-  const minerals = ["quartz", "feldspar", "mica", "amphibole"];
-  const n = Math.max(6, Math.min(28, d.nRender || 8));
+  const n = microscopeGrainCount(d.cooling, d.crystalSizeMm);
+  if (glassy) {
+    ctx.fillStyle = "rgba(248,250,252,0.18)";
+    ctx.beginPath();
+    ctx.arc(w * 0.35, h * 0.4, 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#E5E7EB";
+    ctx.font = "11px system-ui, sans-serif";
+    ctx.fillText("0.00 mm glass", 6, h - 6);
+    return;
+  }
+  const minerals = mineralsFor(d.composition);
   for (let i = 0; i < n; i++) {
-    const m = MINERAL_SHAPES[minerals[i % 4]];
+    const m = MINERAL_SHAPES[minerals[i % minerals.length]];
     const x = 10 + ((i * 37) % Math.max(20, w - 24));
     const y = 12 + ((i * 19) % Math.max(16, h - 28));
     const s = d.cooling === "deep" ? 9 : d.cooling === "shallow" ? 6 : 3.5;
@@ -183,26 +200,37 @@ function drawLitho(canvas, d, state) {
   ctx.fillStyle = "#111827";
   ctx.fillRect(0, 0, w, h);
   const sed = SEDIMENTS[state.sedimentId] || SEDIMENTS.sand;
-  const lithified = state.node === "Sedimentary" || state.rockId === sed.rockId;
-  const grains = state.sedimentId === "mud" ? 70 : state.sedimentId === "lime" ? 36 : 48;
-  ctx.fillStyle = state.sedimentId === "lime" ? "#E8E0D0" : state.sedimentId === "mud" ? "#9CA3AF" : "#E6B84C";
-  for (let i = 0; i < grains; i++) {
-    const x = 8 + ((i * 29) % (w - 16));
-    const y = 10 + ((i * 17) % (h - 28));
-    const r = state.sedimentId === "mud" ? 1.4 : state.sedimentId === "lime" ? 3.2 : 2.4;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
+  const lithified = state.node === "Sedimentary" || state.node === "Metamorphic" || state.rockId === sed.rockId;
+  const layers = 5;
+  const grain = state.sedimentId === "mud" ? 1.3 : state.sedimentId === "lime" ? 3.0 : 2.3;
+  const color = state.sedimentId === "lime" ? "#E8E0D0" : state.sedimentId === "mud" ? "#9CA3AF" : "#E6B84C";
+  for (let layer = 0; layer < layers; layer++) {
+    const y0 = 6 + layer * ((h - 22) / layers) * (lithified ? 0.78 : 1);
+    const thick = ((h - 22) / layers) * (lithified ? 0.7 : 0.92);
+    ctx.fillStyle = color;
+    ctx.globalAlpha = 0.9;
+    ctx.fillRect(6, y0, w - 12, thick);
+    ctx.globalAlpha = 1;
+    const count = lithified ? 10 : 16;
+    for (let i = 0; i < count; i++) {
+      ctx.beginPath();
+      ctx.arc(10 + ((i * 17 + layer * 9) % (w - 20)), y0 + thick * 0.5, grain * (lithified ? 0.75 : 1), 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
+  const porosity = lithified ? sed.porosityTo : sed.porosityFrom;
   if (lithified) {
     ctx.fillStyle = "rgba(86,180,233,0.45)";
     ctx.fillRect(4, 4, w - 8, h - 8);
     ctx.fillStyle = "#E0F2FE";
     ctx.font = "11px system-ui, sans-serif";
     ctx.fillText("cement", 8, h - 8);
+    ctx.fillText("porosity " + Math.round(porosity * 100) + "%", 52, h - 8);
   } else {
     ctx.fillStyle = "#CBD5E1";
     ctx.font = "11px system-ui, sans-serif";
-    ctx.fillText("porosity " + Math.round(sed.porosityFrom * 100) + "%", 8, h - 8);
+    ctx.fillText("porosity " + Math.round(porosity * 100) + "%", 8, h - 8);
   }
 }
+
+export { microscopeGrainCount };

@@ -1,22 +1,25 @@
 // Desktop and mobile Rock Cycle lab. Shares the pure geology engine with VR.
 
 import {
-  createState, describeState, setTemp, setDepth, setCooling, setComposition,
-  setWater, setGas, setSediment, runProcess, saveToShelf, PROCESSES, CLASSIC_CIRCLE,
-  breakCircleStatus, NODES,
+  createState, describeState, setTemp, setDepth, setCooling, setCoolingYears, setComposition,
+  setWater, setGas, setSediment, runProcess, saveToShelf, recallShelf, PROCESSES, CLASSIC_CIRCLE,
+  breakCircleStatus, NODES, processAvailability, shortcutEdges,
 } from "./rc-model.js";
 import {
   lookupField, diagramPoint, diagramInverse, geothermCurve, solidusCurve, liquidusCurve,
-  fieldColor, FIELD, T_MIN_C, T_MAX_C, DEPTH_MAX_KM, DIAGRAM_LABEL,
+  fieldColor, fieldHatch, FIELD, FIELD_LABELS, T_MIN_C, T_MAX_C, DEPTH_MAX_KM, DIAGRAM_LABEL,
+  pressureGPa,
 } from "./rc-pt-diagram.js";
 import { STRINGS } from "./rc-strings.js";
-import { OKABE, INDIANA_FIELD_CARD, SALEM_AGE, SALEM_NOTE, SIO2 } from "./rc-rocks.js";
+import { OKABE, INDIANA_FIELD_CARD, SALEM_AGE, SALEM_NOTE, SIO2, ROCKS } from "./rc-rocks.js";
 import { createDesktopScene } from "./rc-scene.js";
+import { sliderFromYears, yearsFromSlider, coolingYearsFor } from "./rc-crystals.js";
 
 const $ = (id) => document.getElementById(id);
 const THEME_KEY = "popboard.rock-cycle.theme";
 const calm = new URLSearchParams(location.search).get("calm") === "1"
   || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+const PT_PAD = { left: 54, right: 64, top: 28, bottom: 42 };
 
 let state = createState({
   tempC: 180, depthKm: 8, composition: "felsic", water: true, cooling: "deep",
@@ -25,6 +28,10 @@ let state = createState({
 let mode = "guided";
 let labStep = 0;
 let predict = null;
+let why = "";
+let raceAnswers = { size: "", color: "" };
+let marbleAnswer = "";
+let seen = { granite: false, obsidian: false, gabbro: false, limestone: false, marble: false };
 let scene = null;
 let dragging = false;
 
@@ -35,6 +42,7 @@ function themeIsLight() {
 function applyTheme(light) {
   document.documentElement.setAttribute("data-theme", light ? "light" : "dark");
   $("themeBtn").setAttribute("aria-pressed", light ? "true" : "false");
+  $("themeBtn").textContent = light ? "Night" : "Paper";
   try { localStorage.setItem(THEME_KEY, light ? "light" : "dark"); } catch (e) {}
   drawAll();
 }
@@ -43,18 +51,34 @@ function announce(msg) {
   $("liveStatus").textContent = msg;
 }
 
+function trackProgress() {
+  if (state.rockId === "granite") seen.granite = true;
+  if (state.rockId === "obsidian") seen.obsidian = true;
+  if (state.rockId === "gabbro") seen.gabbro = true;
+  if (state.rockId === "limestone") seen.limestone = true;
+  if (state.rockId === "marble") seen.marble = true;
+}
+
 function setState(next, msg) {
   state = next;
+  trackProgress();
   syncControls();
   drawAll();
+  if (!$("labModal").hidden) renderLab();
   if (msg) announce(msg);
 }
 
 function syncControls() {
+  document.body.dataset.mode = mode;
   $("tempSlider").value = String(Math.round(state.tempC));
   $("depthSlider").value = String(state.depthKm);
   $("tempOut").textContent = Math.round(state.tempC) + " C";
   $("depthOut").textContent = state.depthKm.toFixed(1) + " km";
+  if ($("coolSlider")) {
+    $("coolSlider").value = String(Math.round(sliderFromYears(state.coolingYears || coolingYearsFor(state.cooling)) * 1000));
+    const y = state.coolingYears || 0;
+    $("coolOut").textContent = y < 1 / 365 ? Math.max(1, Math.round(y * 365.25 * 24 * 3600)) + " s" : y < 1 ? (y * 365).toFixed(1) + " d" : y < 1000 ? y.toFixed(1) + " yr" : (y / 1000).toFixed(0) + " kyr";
+  }
   document.querySelectorAll("[data-comp]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.comp === state.composition ? "true" : "false"));
   document.querySelectorAll("[data-cool]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.cool === state.cooling ? "true" : "false"));
   document.querySelectorAll("[data-sed]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.sed === state.sedimentId ? "true" : "false"));
@@ -63,21 +87,58 @@ function syncControls() {
   $("gasBtn").setAttribute("aria-pressed", state.gas ? "true" : "false");
   $("gasBtn").textContent = state.gas ? "Gas on" : "Gas off";
   $("circleBtn").setAttribute("aria-pressed", state.classicCircle ? "true" : "false");
+  const avail = processAvailability(state);
+  document.querySelectorAll("[data-process]").forEach((b) => {
+    const info = avail[b.dataset.process] || { ok: true, reason: "" };
+    b.disabled = !info.ok;
+    b.title = info.reason || b.textContent;
+  });
+  $("processHint").textContent = state.note || "";
   const d = describeState(state);
   const fam = d.family;
   const icon = fam === "igneous" ? "icon-tri" : fam === "sedimentary" ? "icon-layers" : fam === "metamorphic" ? "icon-wave" : fam === "magma" ? "icon-flame" : "";
+  const rock = ROCKS[state.rockId] || {};
+  const indiana = (state.rockId === "limestone" || state.rockId === "marble") ? "<p>" + INDIANA_FIELD_CARD + "</p>" : "";
   $("rockCard").innerHTML =
     "<h2 class=\"" + icon + " family-" + fam + "\">" + (d.rockName || d.node) + "</h2>" +
-    "<p>Node: " + d.node + " · Field: " + d.field + "</p>" +
-    "<p>P = " + d.pressureGPa.toFixed(3) + " GPa (" + d.pressureKbar.toFixed(2) + " kbar)</p>" +
-    "<p>Crystal size: " + d.crystalSizeMm.toFixed(2) + " mm · " + d.texture + "</p>" +
-    "<p>" + (SIO2[state.composition] || "") + "</p>" +
+    "<p>Family: " + fam + "</p>" +
+    "<p>Texture: " + (d.textureRock || d.texture) + "</p>" +
+    "<p>Composition: " + state.composition + (d.sio2 ? " · " + d.sio2 : "") + "</p>" +
+    "<p>Minerals: " + ((d.minerals && d.minerals.length) ? d.minerals.join(", ") : "none visible") + "</p>" +
+    "<p>Crystal size: " + d.crystalSizeMm.toFixed(2) + " mm</p>" +
+    "<p>How it formed: " + d.howFormed + "</p>" +
+    "<p>" + STRINGS.coolingSplit + "</p>" +
+    "<p>" + STRINGS.compositionSplit + "</p>" +
+    "<p>" + STRINGS.pressureNote + "</p>" +
+    "<p>P = " + d.pressureGPa.toFixed(3) + " GPa (" + d.pressureKbar.toFixed(2) + " kbar) · Field: " + d.field + "</p>" +
     (d.note ? "<p>" + d.note + "</p>" : "") +
-    "<p>" + STRINGS.melt + "</p>";
+    indiana;
   state.shelf.forEach((slot, i) => {
     const btn = document.querySelector("[data-slot=\"" + i + "\"]");
     btn.textContent = slot ? ("Shelf " + (i + 1) + " " + slot.rockName) : ("Shelf " + (i + 1) + " empty");
   });
+  highlightLabControls();
+}
+
+function highlightLabControls() {
+  document.querySelectorAll(".rc-hint").forEach((el) => el.classList.remove("rc-hint"));
+  if (mode !== "guided" && mode !== "break") return;
+  if (labStep === 1) {
+    if (!seen.granite) document.querySelector("[data-cool=\"deep\"]")?.classList.add("rc-hint");
+    else if (!seen.obsidian) document.querySelector("[data-cool=\"quench\"]")?.classList.add("rc-hint");
+    else if (!seen.gabbro) document.querySelector("[data-comp=\"mafic\"]")?.classList.add("rc-hint");
+    document.querySelector("[data-process=\"cool\"]")?.classList.add("rc-hint");
+    document.querySelector("[data-process=\"melt\"]")?.classList.add("rc-hint");
+  }
+  if (labStep === 2) {
+    document.querySelector("[data-sed=\"lime\"]")?.classList.add("rc-hint");
+    document.querySelector("[data-process=\"lithify\"]")?.classList.add("rc-hint");
+    document.querySelector("[data-process=\"metamorphose\"]")?.classList.add("rc-hint");
+  }
+  if (labStep === 3 || mode === "break") {
+    document.querySelector("[data-process=\"weather\"]")?.classList.add("rc-hint");
+    document.querySelector("[data-process=\"lithify\"]")?.classList.add("rc-hint");
+  }
 }
 
 function fitCanvas(canvas) {
@@ -95,18 +156,35 @@ function fitCanvas(canvas) {
   return { ctx, w, h };
 }
 
-function hatch(ctx, x, y, w, h, color) {
+function hatchField(ctx, x, y, w, h, kind, color) {
   ctx.save();
   ctx.beginPath();
   ctx.rect(x, y, w, h);
   ctx.clip();
   ctx.strokeStyle = color;
+  ctx.fillStyle = color;
   ctx.lineWidth = 1;
-  for (let i = -h; i < w + h; i += 8) {
-    ctx.beginPath();
-    ctx.moveTo(x + i, y);
-    ctx.lineTo(x + i + h, y + h);
-    ctx.stroke();
+  if (kind === "dots") {
+    for (let i = 2; i < w; i += 7) for (let j = 2; j < h; j += 7) ctx.fillRect(x + i, y + j, 1.4, 1.4);
+  } else if (kind === "horiz") {
+    for (let j = 2; j < h; j += 6) { ctx.beginPath(); ctx.moveTo(x, y + j); ctx.lineTo(x + w, y + j); ctx.stroke(); }
+  } else if (kind === "vert") {
+    for (let i = 2; i < w; i += 6) { ctx.beginPath(); ctx.moveTo(x + i, y); ctx.lineTo(x + i, y + h); ctx.stroke(); }
+  } else if (kind === "cross") {
+    for (let i = -h; i < w + h; i += 7) {
+      ctx.beginPath(); ctx.moveTo(x + i, y); ctx.lineTo(x + i + h, y + h); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x + i, y + h); ctx.lineTo(x + i + h, y); ctx.stroke();
+    }
+  } else if (kind === "wave") {
+    for (let j = 3; j < h; j += 7) {
+      ctx.beginPath();
+      for (let i = 0; i <= w; i += 4) ctx.lineTo(x + i, y + j + Math.sin(i / 4) * 1.5);
+      ctx.stroke();
+    }
+  } else if (kind !== "solid" && kind !== "none") {
+    for (let i = -h; i < w + h; i += kind === "dense" ? 5 : 8) {
+      ctx.beginPath(); ctx.moveTo(x + i, y); ctx.lineTo(x + i + h, y + h); ctx.stroke();
+    }
   }
   ctx.restore();
 }
@@ -118,7 +196,7 @@ function drawCurve(ctx, pts, w, h, color, width, dash) {
   if (dash) ctx.setLineDash(dash);
   ctx.beginPath();
   pts.forEach((p, i) => {
-    const q = diagramPoint(p.tempC, p.depthKm, w, h, 36);
+    const q = diagramPoint(p.tempC, p.depthKm, w, h, PT_PAD);
     if (i === 0) ctx.moveTo(q.x, q.y); else ctx.lineTo(q.x, q.y);
   });
   ctx.stroke();
@@ -136,31 +214,26 @@ function drawPT() {
 
   const stepT = 40;
   const stepZ = 2;
+  const labelAt = {};
   for (let z = 0; z < DEPTH_MAX_KM; z += stepZ) {
     for (let t = T_MIN_C; t < T_MAX_C; t += stepT) {
       const field = lookupField({ tempC: t + 1, depthKm: z + 0.2, composition: state.composition, water: state.water });
-      const a = diagramPoint(t, z, w, h, 36);
-      const b = diagramPoint(t + stepT, z + stepZ, w, h, 36);
-      ctx.globalAlpha = 0.38;
+      const a = diagramPoint(t, z, w, h, PT_PAD);
+      const b = diagramPoint(Math.min(T_MAX_C, t + stepT), z + stepZ, w, h, PT_PAD);
+      ctx.globalAlpha = 0.42;
       ctx.fillStyle = fieldColor(field);
       ctx.fillRect(a.x, a.y, Math.max(1, b.x - a.x), Math.max(1, b.y - a.y));
       ctx.globalAlpha = 1;
-      if (field === FIELD.NOT_TYPICAL) hatch(ctx, a.x, a.y, Math.max(1, b.x - a.x), Math.max(1, b.y - a.y), light ? "#44403c" : "#94a3b8");
+      hatchField(ctx, a.x, a.y, Math.max(1, b.x - a.x), Math.max(1, b.y - a.y), fieldHatch(field), light ? "#44403c" : "#0b1220");
+      if (!labelAt[field]) labelAt[field] = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
     }
   }
 
-  ctx.strokeStyle = grid;
-  ctx.lineWidth = 1;
-  for (let t = 200; t <= 1200; t += 200) {
-    const p = diagramPoint(t, 0, w, h, 36);
-    const q = diagramPoint(t, 40, w, h, 36);
-    ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
-  }
   ctx.strokeStyle = axis;
   ctx.lineWidth = 1.5;
-  const origin = diagramPoint(T_MIN_C, 0, w, h, 36);
-  const xEnd = diagramPoint(T_MAX_C, 0, w, h, 36);
-  const yEnd = diagramPoint(T_MIN_C, 40, w, h, 36);
+  const origin = diagramPoint(T_MIN_C, 0, w, h, PT_PAD);
+  const xEnd = diagramPoint(T_MAX_C, 0, w, h, PT_PAD);
+  const yEnd = diagramPoint(T_MIN_C, 40, w, h, PT_PAD);
   ctx.beginPath();
   ctx.moveTo(origin.x, origin.y);
   ctx.lineTo(xEnd.x, xEnd.y);
@@ -168,38 +241,79 @@ function drawPT() {
   ctx.lineTo(yEnd.x, yEnd.y);
   ctx.stroke();
   ctx.fillStyle = axis;
-  ctx.font = "12px system-ui, sans-serif";
-  ctx.fillText("T (C)", xEnd.x - 36, origin.y - 8);
-  ctx.fillText("Depth km", 4, yEnd.y);
-  ctx.fillText(DIAGRAM_LABEL, 40, 16);
+  ctx.font = "11px system-ui, sans-serif";
+  [0, 400, 800, 1200].forEach((t) => {
+    const p = diagramPoint(Math.max(T_MIN_C, t), 0, w, h, PT_PAD);
+    ctx.fillText(t + " C", p.x - 10, origin.y - 8);
+  });
+  [0, 10, 20, 30, 40].forEach((z) => {
+    const p = diagramPoint(T_MIN_C, z, w, h, PT_PAD);
+    ctx.fillText(String(z), 8, p.y + 4);
+    const gpa = z === 0 ? "0" : z === 10 ? "0.27" : z === 20 ? "0.55" : z === 30 ? "0.82" : "1.10";
+    const pr = z === 35 ? "0.96" : gpa;
+    ctx.fillText((z === 40 ? "1.10" : z === 10 ? "0.27" : z === 20 ? "0.55" : z === 0 ? "0" : pressureGPa(z).toFixed(2)) + "", w - 58, p.y + 4);
+  });
+  const p35 = diagramPoint(T_MIN_C, 35, w, h, PT_PAD);
+  ctx.fillText("0.96", w - 58, p35.y + 4);
+  ctx.save();
+  ctx.translate(12, h / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillText("Depth (km)", 0, 0);
+  ctx.restore();
+  ctx.fillText("GPa", w - 36, 16);
+  ctx.fillText(DIAGRAM_LABEL, PT_PAD.left, 16);
 
-  drawCurve(ctx, geothermCurve(48), w, h, light ? "#9a3412" : "#F0E442", 2.5, null);
+  const geoColor = light ? "#6b5420" : "#F0E442";
+  drawCurve(ctx, geothermCurve(48), w, h, geoColor, 2.5, null);
   const activeWater = state.water;
   drawCurve(ctx, solidusCurve(state.composition, activeWater, 48), w, h, "#E69F00", 3.5, [7, 5]);
   drawCurve(ctx, solidusCurve(state.composition, !activeWater, 48), w, h, light ? "#44403c" : "#94A3B8", 1.4, [3, 4]);
-  drawCurve(ctx, liquidusCurve(state.composition, activeWater, 48), w, h, "#D55E00", 2, [2, 3]);
+  drawCurve(ctx, liquidusCurve(state.composition, activeWater, 48), w, h, "#0072B2", 2, [2, 3]);
 
-  const solLabel = diagramPoint(solidusCurve(state.composition, activeWater, 8)[2].tempC, 8, w, h, 36);
+  const solLabel = diagramPoint(solidusCurve(state.composition, activeWater, 8)[2].tempC, 8, w, h, PT_PAD);
   ctx.fillStyle = "#E69F00";
   ctx.font = "bold 12px system-ui, sans-serif";
-  ctx.fillText("Melting begins", Math.min(w - 120, solLabel.x + 6), solLabel.y - 6);
+  ctx.fillText("Melting begins", Math.min(w - 130, solLabel.x + 6), solLabel.y - 6);
+  const liqLabel = diagramPoint(liquidusCurve(state.composition, activeWater, 8)[3].tempC, 12, w, h, PT_PAD);
+  ctx.fillStyle = "#0072B2";
+  ctx.fillText("Full melt / Liquidus", Math.min(w - 150, liqLabel.x + 6), liqLabel.y + 12);
   ctx.fillStyle = axis;
   ctx.font = "11px system-ui, sans-serif";
-  ctx.fillText(activeWater ? "Dry solidus (no water)" : "Wet solidus (with water)", 40, h - 10);
-  ctx.fillText("Geotherm", 40, 30);
+  ctx.fillText(activeWater ? "Dry solidus (no water)" : "Wet solidus (with water)", PT_PAD.left, h - 8);
+  ctx.fillStyle = geoColor;
+  ctx.fillText("Geotherm", PT_PAD.left, 28);
+
+  ctx.fillStyle = axis;
+  ctx.font = "bold 11px system-ui, sans-serif";
+  const anchors = {
+    [FIELD.SURFACE]: [70, 0.4],
+    [FIELD.DIAGENESIS]: [90, 5],
+    [FIELD.NOT_TYPICAL]: [70, 26],
+    [FIELD.CONTACT]: [480, 4],
+    [FIELD.LOW]: [270, 22],
+    [FIELD.MEDIUM]: [430, 24],
+    [FIELD.HIGH]: [600, 28],
+    [FIELD.PARTIAL]: [820, 18],
+    [FIELD.MELT]: [1120, 12],
+  };
+  Object.keys(anchors).forEach((field) => {
+    const [t, z] = anchors[field];
+    const p = diagramPoint(t, z, w, h, PT_PAD);
+    ctx.fillText(FIELD_LABELS[field], p.x, p.y);
+  });
 
   if (state.path.length > 1) {
     ctx.strokeStyle = OKABE.cement;
     ctx.lineWidth = 2;
     ctx.beginPath();
     state.path.forEach((p, i) => {
-      const q = diagramPoint(p.tempC, p.depthKm, w, h, 36);
+      const q = diagramPoint(p.tempC, p.depthKm, w, h, PT_PAD);
       if (i === 0) ctx.moveTo(q.x, q.y); else ctx.lineTo(q.x, q.y);
     });
     ctx.stroke();
   }
 
-  const m = diagramPoint(state.tempC, state.depthKm, w, h, 36);
+  const m = diagramPoint(state.tempC, state.depthKm, w, h, PT_PAD);
   ctx.fillStyle = "#111827";
   ctx.strokeStyle = "#F8FAFC";
   ctx.lineWidth = 2;
@@ -207,12 +321,6 @@ function drawPT() {
   ctx.arc(m.x, m.y, 7, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
-
-  const field = lookupField({ tempC: state.tempC, depthKm: state.depthKm, composition: state.composition, water: state.water });
-  ctx.fillStyle = axis;
-  ctx.font = "bold 12px system-ui, sans-serif";
-  ctx.fillText(field, 40, h - 24);
-  if (field === FIELD.NOT_TYPICAL) ctx.fillText(STRINGS.notTypical, 40, h - 38);
 }
 
 function drawWeb() {
@@ -221,23 +329,34 @@ function drawWeb() {
   const light = themeIsLight();
   ctx.fillStyle = light ? "#fffaf0" : "#0b1220";
   ctx.fillRect(0, 0, w, h);
-  const pos = {};
-  NODES.forEach((n, i) => {
-    pos[n] = { x: 36 + (i * (w - 72)) / (NODES.length - 1), y: h * 0.68 };
-  });
-  function edge(e, color, width) {
+  const pos = {
+    Magma: { x: w * 0.50, y: h * 0.28 },
+    Igneous: { x: w * 0.82, y: h * 0.48 },
+    Sediment: { x: w * 0.68, y: h * 0.82 },
+    Sedimentary: { x: w * 0.32, y: h * 0.82 },
+    Metamorphic: { x: w * 0.18, y: h * 0.48 },
+  };
+  function edge(e, color, width, dash) {
     const a = pos[e.fromNode];
     const b = pos[e.toNode];
     if (!a || !b) return;
     ctx.strokeStyle = color;
     ctx.lineWidth = width;
+    ctx.setLineDash(dash || []);
     ctx.beginPath();
+    const mx = (a.x + b.x) / 2;
+    const my = (a.y + b.y) / 2 - 10;
     ctx.moveTo(a.x, a.y);
-    ctx.lineTo(b.x, b.y);
+    ctx.quadraticCurveTo(mx, my, b.x, b.y);
     ctx.stroke();
+    ctx.setLineDash([]);
   }
-  if (state.classicCircle) CLASSIC_CIRCLE.forEach((e) => edge(e, light ? "#a8a29e" : "#475569", 2));
-  state.edges.forEach((e) => edge(e, OKABE.cement, 2.4));
+  if (state.classicCircle) CLASSIC_CIRCLE.forEach((e) => edge(e, light ? "#a8a29e" : "#475569", 2, [5, 4]));
+  const classic = new Set(CLASSIC_CIRCLE.map((e) => e.fromNode + "|" + e.process + "|" + e.toNode));
+  state.edges.forEach((e) => {
+    const shortcut = !classic.has(e.fromNode + "|" + e.process + "|" + e.toNode);
+    edge(e, shortcut ? OKABE.cement : (light ? "#1c1917" : "#e8eef7"), shortcut ? 2.6 : 2, shortcut ? [2, 3] : []);
+  });
   NODES.forEach((n) => {
     const p = pos[n];
     ctx.fillStyle = n === state.node ? OKABE.igneous : (light ? "#1c1917" : "#e8eef7");
@@ -247,7 +366,7 @@ function drawWeb() {
     ctx.fillStyle = light ? "#1c1917" : "#e8eef7";
     ctx.font = "11px system-ui, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(n, p.x, Math.max(12, p.y - 14));
+    ctx.fillText(n, p.x, p.y - 10);
     ctx.textAlign = "left";
   });
 }
@@ -264,14 +383,24 @@ function drawAll() {
 function markerFromEvent(ev) {
   const canvas = $("ptCanvas");
   const rect = canvas.getBoundingClientRect();
-  const x = ev.clientX - rect.left;
-  const y = ev.clientY - rect.top;
-  return diagramInverse(x, y, rect.width, rect.height, 36);
+  return diagramInverse(ev.clientX - rect.left, ev.clientY - rect.top, rect.width, rect.height, PT_PAD);
 }
 
 function openLab() {
   $("labModal").hidden = false;
   renderLab();
+}
+
+function stepReady() {
+  if (labStep === 0) return !!(predict && why);
+  if (labStep === 1) return seen.granite && seen.obsidian && seen.gabbro && raceAnswers.size && raceAnswers.color;
+  if (labStep === 2) return seen.limestone && seen.marble && marbleAnswer;
+  if (labStep === 3) return breakCircleStatus(state).ok;
+  return true;
+}
+
+function thumb(color, label) {
+  return "<span class=\"rc-thumb\" style=\"background:" + color + "\" title=\"" + label + "\"></span><span>" + label + "</span>";
 }
 
 function renderLab() {
@@ -287,7 +416,7 @@ function renderLab() {
       "<p>" + STRINGS.breakMeta + "</p>" +
       "<p>" + STRINGS.breakIgneous + "</p>" +
       "<p class=\"" + (st.ok ? "rc-feedback ok" : "rc-feedback bad") + "\">" +
-      (st.ok ? "✓ Two shortcut paths are on the History Web." : "! Keep going: metamorphic to sediment, and igneous to sedimentary, without melting.") +
+      (st.ok ? "✓ Two shortcut paths are on the History Web." : "! Use Weather and Lithify on the real controls.") +
       "</p>" +
       "<p>Shortcut edges: " + st.shortcutCount + "</p>";
     return;
@@ -295,35 +424,42 @@ function renderLab() {
   const steps = [
     {
       title: "1. Predict",
-      html: "<p>" + STRINGS.predictPrompt + "</p>" +
+      html: "<div>" + thumb("#E6B84C", "Granite") + thumb("#3F4A57", "Basalt") + "</div>" +
+        "<p>" + STRINGS.predictPrompt + "</p>" +
         "<button type=\"button\" data-predict=\"granite\">" + STRINGS.predictGranite + "</button> " +
         "<button type=\"button\" data-predict=\"basalt\">" + STRINGS.predictBasalt + "</button>" +
-        (predict ? "<p class=\"rc-feedback " + (predict === "granite" ? "ok" : "bad") + "\">" +
-          (predict === "granite" ? "✓ Granite cooled slowly underground, so its crystals are large." : "! Basalt cooled quickly at the surface. Granite is the slow one.") +
+        "<label>Why? <select id=\"whySelect\"><option value=\"\">Choose a reason</option>" +
+        "<option value=\"slow\">It cooled slowly underground</option>" +
+        "<option value=\"fast\">It cooled quickly at the surface</option></select></label>" +
+        (predict && why ? "<p class=\"rc-feedback " + (predict === "granite" ? "ok" : "bad") + "\">" +
+          (predict === "granite" ? "✓ Check your idea in the cooling race." : "! Try the cooling race and compare crystal sizes.") +
           "</p>" : ""),
     },
     {
       title: "2. Crystal Cooling Race",
       html: "<p>" + STRINGS.raceStep1 + "</p><p>" + STRINGS.raceStep2 + "</p><p>" + STRINGS.raceStep3 + "</p>" +
-        "<button type=\"button\" data-race=\"granite\">Make granite</button> " +
-        "<button type=\"button\" data-race=\"obsidian\">Quench obsidian</button> " +
-        "<button type=\"button\" data-race=\"gabbro\">Make gabbro</button>",
+        "<p>Granite: " + (seen.granite ? "made" : "not yet") + " · Obsidian: " + (seen.obsidian ? "made" : "not yet") + " · Gabbro: " + (seen.gabbro ? "made" : "not yet") + "</p>" +
+        (seen.granite && seen.obsidian && seen.gabbro
+          ? "<label>" + STRINGS.raceAskSize + " <select id=\"sizeSelect\"><option value=\"\">Choose</option><option value=\"cooling\">Cooling rate</option><option value=\"color\">Color</option></select></label>" +
+            "<label>" + STRINGS.raceAskColor + " <select id=\"colorSelect\"><option value=\"\">Choose</option><option value=\"composition\">Composition</option><option value=\"cooling\">Cooling rate</option></select></label>"
+          : "<p>Use Melt, composition, cooling, and Cool. The highlighted controls are a guide.</p>"),
     },
     {
       title: "3. Southern Indiana Limestone to Marble",
-      html: "<p>" + STRINGS.indianaStep + "</p><p>" + INDIANA_FIELD_CARD + "</p><p>" + SALEM_AGE + ". " + SALEM_NOTE + "</p>" +
-        "<button type=\"button\" data-lime=\"1\">Make limestone, then marble</button>" +
-        "<p>" + STRINGS.marbleCheck + "</p>",
+      html: "<p>" + STRINGS.indianaStep + "</p>" +
+        "<p>Limestone: " + (seen.limestone ? "made" : "not yet") + " · Marble: " + (seen.marble ? "made" : "not yet") + "</p>" +
+        (seen.limestone ? "<p>" + INDIANA_FIELD_CARD + "</p>" : "") +
+        (seen.marble ? "<label>" + STRINGS.marbleAsk + " <select id=\"marbleSelect\"><option value=\"\">Choose</option><option value=\"no\">No, it recrystallized in the solid state</option><option value=\"yes\">Yes, it melted</option></select></label>" : "<p>Use Lime mud, Lithify, then move the marker into a metamorphic field and press Metamorphose.</p>"),
     },
     {
       title: "4. Break the Circle Challenge",
       html: "<p>" + STRINGS.breakMeta + "</p><p>" + STRINGS.breakIgneous + "</p>" +
-        "<button type=\"button\" data-break=\"1\">Load challenge rocks</button>",
+        "<p>Shortcut edges: " + shortcutEdges(state.edges).length + "</p>",
     },
     {
       title: "5. Visual Exit Ticket",
-      html: "<p>Obsidian is quenched glass. Granite has large felsic crystals. Gabbro has large mafic crystals.</p>" +
-        "<p>Which History Web path skips melting when metamorphic rock becomes sediment?</p>" +
+      html: "<div>" + thumb("#1F2937", "Obsidian") + thumb("#E6B84C", "Granite") + thumb("#3F4A57", "Gabbro") + "</div>" +
+        "<p>" + STRINGS.exitFast + "</p><p>" + STRINGS.exitSame + "</p><p>" + STRINGS.exitPath + "</p>" +
         "<label>" + STRINGS.confusing + "<textarea id=\"confuseBox\" rows=\"2\"></textarea></label>" +
         "<div class=\"rc-row\"><button type=\"button\" data-exit=\"got\">" + STRINGS.gotIt + "</button>" +
         "<button type=\"button\" data-exit=\"there\">" + STRINGS.gettingThere + "</button>" +
@@ -332,14 +468,14 @@ function renderLab() {
   ];
   const step = steps[labStep] || steps[0];
   body.innerHTML = "<p><strong>" + step.title + "</strong></p>" + step.html +
-    "<div class=\"rc-row\"><button type=\"button\" id=\"labPrev\">Back step</button><button type=\"button\" id=\"labNext\">Next step</button></div>";
+    "<div class=\"rc-row\"><button type=\"button\" id=\"labPrev\">Back step</button><button type=\"button\" id=\"labNext\"" + (stepReady() || labStep === 4 ? "" : " disabled") + ">Next step</button></div>";
 }
 
 function bind() {
   $("studyBackBtn").addEventListener("click", () => { location.href = "study.html"; });
   $("helpBtn").addEventListener("click", () => { $("helpModal").hidden = false; });
   $("helpClose").addEventListener("click", () => { $("helpModal").hidden = true; });
-  $("helpBody").textContent = STRINGS.helpBody + " " + STRINGS.geotherm + " " + STRINGS.mantle;
+  $("helpBody").textContent = STRINGS.helpBody + " " + STRINGS.geotherm + " " + STRINGS.mantle + " " + STRINGS.pressureNote + " " + STRINGS.pegmatite + " " + STRINGS.coolingSplit + " " + STRINGS.compositionSplit;
   $("indianaFull").textContent = INDIANA_FIELD_CARD;
   $("salemNote").textContent = "Salem Limestone is " + SALEM_AGE + ". " + SALEM_NOTE;
   $("indianaMore").addEventListener("click", () => { $("indianaModal").hidden = false; });
@@ -352,7 +488,10 @@ function bind() {
     btn.addEventListener("click", () => {
       mode = btn.dataset.mode;
       document.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-selected", b === btn ? "true" : "false"));
+      document.body.dataset.mode = mode;
       if (mode !== "explore") openLab();
+      else $("labModal").hidden = true;
+      syncControls();
     });
   });
 
@@ -362,18 +501,27 @@ function bind() {
     b.type = "button";
     b.dataset.process = p.id;
     b.textContent = p.key + " " + p.label;
-    b.addEventListener("click", () => setState(runProcess(state, p.id), p.label));
+    b.addEventListener("click", () => {
+      const info = processAvailability(state)[p.id];
+      if (info && !info.ok) { announce(info.reason); $("processHint").textContent = info.reason; return; }
+      setState(runProcess(state, p.id), p.label);
+    });
     processRow.appendChild(b);
   });
 
   $("tempSlider").addEventListener("input", () => setState(setTemp(state, Number($("tempSlider").value))));
   $("depthSlider").addEventListener("input", () => setState(setDepth(state, Number($("depthSlider").value))));
+  $("coolSlider").addEventListener("input", () => setState(setCoolingYears(state, yearsFromSlider(Number($("coolSlider").value) / 1000))));
   document.querySelectorAll("[data-comp]").forEach((b) => b.addEventListener("click", () => setState(setComposition(state, b.dataset.comp))));
   document.querySelectorAll("[data-cool]").forEach((b) => b.addEventListener("click", () => setState(setCooling(state, b.dataset.cool))));
   document.querySelectorAll("[data-sed]").forEach((b) => b.addEventListener("click", () => setState(setSediment(state, b.dataset.sed))));
   $("waterBtn").addEventListener("click", () => setState(setWater(state, !state.water)));
   $("gasBtn").addEventListener("click", () => setState(setGas(state, !state.gas)));
-  document.querySelectorAll("[data-slot]").forEach((b) => b.addEventListener("click", () => setState(saveToShelf(state, Number(b.dataset.slot)), "Saved to shelf")));
+  document.querySelectorAll("[data-slot]").forEach((b) => b.addEventListener("click", () => {
+    const i = Number(b.dataset.slot);
+    if (state.shelf[i]) setState(recallShelf(state, i), "Recalled shelf specimen");
+    else setState(saveToShelf(state, i), "Saved to shelf");
+  }));
 
   const pt = $("ptCanvas");
   pt.addEventListener("pointerdown", (ev) => {
@@ -391,37 +539,27 @@ function bind() {
 
   $("labModal").addEventListener("click", (ev) => {
     const t = ev.target;
-    if (t.id === "labNext") { labStep = Math.min(4, labStep + 1); renderLab(); }
+    if (t.id === "labNext" && (stepReady() || labStep === 4)) { labStep = Math.min(4, labStep + 1); renderLab(); highlightLabControls(); }
     if (t.id === "labPrev") { labStep = Math.max(0, labStep - 1); renderLab(); }
     if (t.dataset.predict) { predict = t.dataset.predict; renderLab(); }
-    if (t.dataset.race === "granite") {
-      setState(runProcess(setCooling(setComposition(createState({ node: "Magma", rockId: null, tempC: 1100, depthKm: 12 }), "felsic"), "deep"), "cool"));
-    }
-    if (t.dataset.race === "obsidian") {
-      setState(runProcess(setCooling(setComposition(createState({ node: "Magma", rockId: null, tempC: 1100, depthKm: 0.4 }), "felsic"), "quench"), "cool"));
-    }
-    if (t.dataset.race === "gabbro") {
-      setState(runProcess(setCooling(setComposition(createState({ node: "Magma", rockId: null, tempC: 1250, depthKm: 12 }), "mafic"), "deep"), "cool"));
-    }
-    if (t.dataset.lime) {
-      let s = createState({ node: "Sediment", rockId: null, sedimentId: "lime", tempC: 25, depthKm: 0.2 });
-      s = runProcess(s, "lithify");
-      s = setDepth(setTemp(s, 420), 16);
-      s = runProcess(s, "metamorphose");
-      setState(s, STRINGS.marbleCheck);
-      $("indianaModal").hidden = false;
-    }
-    if (t.dataset.break) {
-      setState(createState({ node: "Metamorphic", rockId: "marble", sedimentId: "lime", tempC: 420, depthKm: 16 }));
-      mode = "break";
-    }
     if (t.dataset.exit) announce(t.textContent);
+  });
+  $("labModal").addEventListener("change", (ev) => {
+    if (ev.target.id === "whySelect") { why = ev.target.value; renderLab(); }
+    if (ev.target.id === "sizeSelect") { raceAnswers.size = ev.target.value; renderLab(); }
+    if (ev.target.id === "colorSelect") { raceAnswers.color = ev.target.value; renderLab(); }
+    if (ev.target.id === "marbleSelect") { marbleAnswer = ev.target.value; renderLab(); }
   });
 
   window.addEventListener("keydown", (ev) => {
-    if (ev.target && (ev.target.tagName === "TEXTAREA" || ev.target.tagName === "INPUT" && ev.target.type !== "range")) return;
+    if (ev.target && (ev.target.tagName === "TEXTAREA" || ev.target.tagName === "SELECT" || (ev.target.tagName === "INPUT" && ev.target.type !== "range"))) return;
     const proc = PROCESSES.find((p) => p.key === ev.key);
-    if (proc) { ev.preventDefault(); setState(runProcess(state, proc.id), proc.label); }
+    if (proc) {
+      ev.preventDefault();
+      const info = processAvailability(state)[proc.id];
+      if (info && !info.ok) { announce(info.reason); return; }
+      setState(runProcess(state, proc.id), proc.label);
+    }
     if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") {
       const slider = document.activeElement === $("depthSlider") ? "depth" : "temp";
       if (slider === "temp") setState(setTemp(state, state.tempC + (ev.key === "ArrowRight" ? 5 : -5)));
@@ -445,6 +583,7 @@ async function setupVR() {
     supported = !!(navigator.xr && await navigator.xr.isSessionSupported("immersive-vr"));
   } catch (e) { supported = false; }
   if (supported || xrsim) btn.hidden = false;
+  if (window.innerWidth <= 420) btn.dataset.short = "1";
   btn.addEventListener("click", async () => {
     const mod = await import("./vr/rcv-vr.js");
     await mod.enterFromPage();

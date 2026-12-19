@@ -53,7 +53,15 @@ export function createRockCycleInput({ THREE, renderer, scene, rig, onAction, on
       return hitTest(layout, uv.x * layout.width, (1 - uv.y) * layout.height);
     },
     sliderValue,
-    update(dt) { input.update(dt); },
+    update(dt) {
+      input.update(dt);
+      const left = input.ctrl && input.ctrl[0];
+      const gp = left && left.source && left.source.gamepad;
+      const btn = gp && gp.buttons && gp.buttons[4];
+      const pressed = !!(btn && btn.pressed);
+      if (pressed && !input._leftXWas && typeof onAction === "function") onAction({ type: "leftX" });
+      input._leftXWas = pressed;
+    },
     dispose() { input.dispose(); },
   };
 }
