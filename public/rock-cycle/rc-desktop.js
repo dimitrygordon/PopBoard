@@ -379,7 +379,7 @@ function inflateRect(r, pad) {
   return { x: r.x - pad, y: r.y - pad, w: r.w + pad * 2, h: r.h + pad * 2 };
 }
 
-function boxesConflict(a, b, pad = 4) {
+function boxesConflict(a, b, pad = 8) {
   return rectsOverlap(inflateRect(a, pad), b);
 }
 
@@ -426,47 +426,56 @@ export function layoutHistoryWeb(state, w, h, measure = (s) => String(s).length 
   const labels = [];
   const placed = [];
   const labeledProcesses = new Set();
-  const ordered = edges.slice().sort((a, b) => {
-    const classic = (e) => (e.shortcut ? 1 : 0);
-    return classic(a) - classic(b) || measure(b.process) - measure(a.process);
-  });
-  const ts = [0.5, 0.36, 0.64, 0.28, 0.72];
-  const offsets = [0, -14, 14, -24, 24, -34, 34];
-  for (const e of ordered) {
-    if (!e.process) continue;
-    const curve = historyEdgeCurve(e, pos, edges);
-    if (!curve) continue;
-    const tw = measure(e.process);
+  const processes = [];
+  for (const e of edges) {
+    if (e.process && !processes.includes(e.process)) processes.push(e.process);
+  }
+  processes.sort((a, b) => measure(b) - measure(a) || a.localeCompare(b));
+  const ts = [0.5, 0.36, 0.64, 0.28, 0.72, 0.2, 0.8];
+  const offsets = [0, -14, 14, -24, 24, -34, 34, -44, 44];
+  const pillPad = 3;
+  for (const process of processes) {
+    if (labeledProcesses.has(process)) continue;
+    const candidates = edges.filter((e) => e.process === process).sort((a, b) => (a.shortcut ? 1 : 0) - (b.shortcut ? 1 : 0));
+    const tw = measure(process);
     let chosen = null;
-    for (const t of ts) {
-      const p = pointOnCurve(curve, t);
-      for (const off of offsets) {
-        const cx = p.x + curve.nx * off;
-        const cy = p.y + curve.ny * off;
-        const rect = { x: cx - tw / 2 - 2, y: cy - 12, w: tw + 4, h: 16 };
-        if (rect.x < 4 || rect.y < 4 || rect.x + rect.w > w - 4 || rect.y + rect.h > h - 4) continue;
-        if (nodeBoxes.some((nb) => boxesConflict(rect, nb, 4))) continue;
-        if (placed.some((pb) => boxesConflict(rect, pb, 4))) continue;
-        chosen = { rect, cx, cy };
-        break;
+    let used = null;
+    for (const e of candidates) {
+      const curve = historyEdgeCurve(e, pos, edges);
+      if (!curve) continue;
+      for (const t of ts) {
+        const p = pointOnCurve(curve, t);
+        for (const off of offsets) {
+          const cx = p.x + curve.nx * off;
+          const cy = p.y + curve.ny * off;
+          const rect = { x: cx - tw / 2 - pillPad, y: cy - 9 - pillPad, w: tw + pillPad * 2, h: 16 + pillPad * 2 };
+          if (rect.x < 4 || rect.y < 4 || rect.x + rect.w > w - 4 || rect.y + rect.h > h - 4) continue;
+          if (nodeBoxes.some((nb) => boxesConflict(rect, nb, 8))) continue;
+          if (placed.some((pb) => boxesConflict(rect, pb, 8))) continue;
+          chosen = { rect, cx, cy };
+          used = e;
+          break;
+        }
+        if (chosen) break;
       }
       if (chosen) break;
     }
     if (!chosen) {
-      for (let gy = 16; gy <= h - 16 && !chosen; gy += 8) {
-        for (let gx = 8; gx <= w - tw - 8 && !chosen; gx += 8) {
-          const rect = { x: gx, y: gy - 12, w: tw + 4, h: 16 };
+      for (let gy = 14; gy <= h - 14 && !chosen; gy += 2) {
+        for (let gx = 6; gx <= w - tw - 6 && !chosen; gx += 2) {
+          const rect = { x: gx - pillPad, y: gy - 9 - pillPad, w: tw + pillPad * 2, h: 16 + pillPad * 2 };
           if (rect.x < 4 || rect.y < 4 || rect.x + rect.w > w - 4 || rect.y + rect.h > h - 4) continue;
-          if (nodeBoxes.some((nb) => boxesConflict(rect, nb, 4))) continue;
-          if (placed.some((pb) => boxesConflict(rect, pb, 4))) continue;
-          chosen = { rect, cx: gx + tw / 2 + 2, cy: gy };
+          if (nodeBoxes.some((nb) => boxesConflict(rect, nb, 8))) continue;
+          if (placed.some((pb) => boxesConflict(rect, pb, 8))) continue;
+          chosen = { rect, cx: gx + tw / 2, cy: gy };
+          used = candidates[0] || null;
         }
       }
     }
     if (!chosen) continue;
-    labeledProcesses.add(e.process);
+    labeledProcesses.add(process);
     placed.push(chosen.rect);
-    labels.push({ process: e.process, edge: e, rect: chosen.rect, cx: chosen.cx, cy: chosen.cy });
+    labels.push({ process, edge: used, rect: chosen.rect, cx: chosen.cx, cy: chosen.cy });
   }
   return { pos, edges, nodeBoxes, labels };
 }
@@ -506,6 +515,11 @@ function drawWeb() {
   });
   ctx.font = "12px system-ui, sans-serif";
   layout.labels.forEach((item) => {
+    ctx.save();
+    ctx.globalAlpha = 0.88;
+    ctx.fillStyle = light ? "#fffaf0" : "#0b1220";
+    ctx.fillRect(item.rect.x, item.rect.y, item.rect.w, item.rect.h);
+    ctx.restore();
     ctx.fillStyle = light ? "#334155" : "#CBD5E1";
     ctx.textAlign = "center";
     ctx.fillText(item.process, item.cx, item.cy);

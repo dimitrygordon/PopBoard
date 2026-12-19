@@ -303,14 +303,15 @@ body[data-mode="explore"] #coolDurationWrap { display: grid; }
     overflow: hidden;
   }
   .rc-center .rc-sliders { flex: 0 0 auto; }
-  #processHint {
+  #processHint,
+  #processHint.rc-id {
     flex: 0 0 auto;
     font-size: 11px;
-    line-height: 1.2;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-height: 16px;
+    line-height: 1.18;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    max-height: 28px;
     margin-top: 2px;
   }
 }

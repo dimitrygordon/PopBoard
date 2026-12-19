@@ -494,12 +494,21 @@ test("Round 6: History Web dedupes edges and keeps labels off nodes", async () =
   for (const [w, h, view] of sizes) {
     const layout = desk.layoutHistoryWeb(s, w, h, (t) => t.length * 8.2);
     const labels = layout.labels.map((item) => item.rect);
+    const names = layout.labels.map((item) => item.process);
+    assert.equal(names.length, new Set(names).size, view + " process names drawn at most once");
+    assert.ok(names.length <= 6, view + " at most 6 process labels");
+    for (const name of ["cool", "weather", "lithify", "metamorphose", "melt"]) {
+      assert.equal(names.filter((item) => item === name).length, 1, view + " " + name + " once");
+    }
+    if (layout.edges.some((e) => e.process === "weather-lithify")) {
+      assert.equal(names.filter((item) => item === "weather-lithify").length, 1, view + " weather-lithify once");
+    }
     for (const box of labels) {
       assert.ok(box.x >= 4 && box.y >= 4 && box.x + box.w <= w - 4 && box.y + box.h <= h - 4, view + " label inside canvas");
     }
     for (const lab of labels) {
       for (const node of layout.nodeBoxes) {
-        const overlap = lab.x - 4 < node.x + node.w && lab.x + lab.w + 4 > node.x && lab.y - 4 < node.y + node.h && lab.y + lab.h + 4 > node.y;
+        const overlap = lab.x - 6 < node.x + node.w && lab.x + lab.w + 6 > node.x && lab.y - 6 < node.y + node.h && lab.y + lab.h + 6 > node.y;
         assert.equal(overlap, false, view + " label hits node " + node.name);
       }
     }
@@ -507,11 +516,14 @@ test("Round 6: History Web dedupes edges and keeps labels off nodes", async () =
       for (let j = i + 1; j < labels.length; j++) {
         const a = labels[i];
         const b = labels[j];
-        const overlap = a.x - 4 < b.x + b.w && a.x + a.w + 4 > b.x && a.y - 4 < b.y + b.h && a.y + a.h + 4 > b.y;
+        const overlap = a.x - 6 < b.x + b.w && a.x + a.w + 6 > b.x && a.y - 6 < b.y + b.h && a.y + a.h + 6 > b.y;
         assert.equal(overlap, false, view + " label overlap");
       }
     }
   }
+  const deskSrc = read("rock-cycle/rc-desktop.js");
+  assert.match(deskSrc, /globalAlpha = 0\.88/);
+  assert.match(deskSrc, /labeledProcesses/);
 });
 
 test("Round 7: desktop Mini Web labels clear dots and the shortcut", async () => {
@@ -535,6 +547,9 @@ test("Round 6: desktop layout CSS keeps History Web inside short viewports", () 
   assert.match(css, /max-height: 800px/);
   assert.match(css, /max-height: 768px/);
   assert.match(css, /#webCanvas \{ height: 96px/);
+  assert.match(css, /white-space: normal/);
+  assert.match(css, /max-height: 28px/);
+  assert.equal(/#processHint \{[^}]*text-overflow: ellipsis/.test(css.replace(/\n/g, " ")), false);
   const desk = read("rock-cycle/rc-desktop.js");
   assert.match(desk, /uniqueHistoryEdges/);
   assert.match(desk, /layoutHistoryWeb/);
@@ -695,11 +710,31 @@ test("Round 6: headless desktop layout and repeated xrsim loads", async (t) => {
           const hr = hint.getBoundingClientRect();
           const depth = document.getElementById('depthSlider').getBoundingClientRect();
           const web = document.getElementById('webCanvas').getBoundingClientRect();
-          return { text: hint.textContent, top: hr.top, bottom: hr.bottom, depthBottom: depth.bottom, webTop: web.top, scroll: document.documentElement.scrollHeight, inner: window.innerHeight };
+          const cs = getComputedStyle(hint);
+          return {
+            text: hint.textContent,
+            top: hr.top,
+            bottom: hr.bottom,
+            depthBottom: depth.bottom,
+            webTop: web.top,
+            scroll: document.documentElement.scrollHeight,
+            inner: window.innerHeight,
+            scrollWidth: hint.scrollWidth,
+            clientWidth: hint.clientWidth,
+            scrollHeight: hint.scrollHeight,
+            clientHeight: hint.clientHeight,
+            whiteSpace: cs.whiteSpace,
+            textOverflow: cs.textOverflow,
+          };
         })()`);
         assert.ok(hint.text.length > 0, "process hint present");
+        assert.match(hint.text, /Basalt and gabbro change into greenschist, then amphibolite/);
+        assert.equal(hint.whiteSpace, "normal");
+        assert.notEqual(hint.textOverflow, "ellipsis");
+        assert.ok(hint.scrollWidth <= hint.clientWidth + 1, "hint truncated horizontally");
+        assert.ok(hint.scrollHeight <= hint.clientHeight + 1, "hint truncated vertically");
         assert.ok(hint.top >= hint.depthBottom - 1, "hint overlaps depth slider");
-        assert.ok(hint.bottom <= hint.webTop + 1, "hint overlaps history web");
+        assert.ok(hint.bottom <= hint.webTop, "hint overlaps history web");
         assert.ok(hint.scroll <= hint.inner, "step5 hint scroll");
       }
     }

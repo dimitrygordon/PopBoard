@@ -347,10 +347,15 @@ export function placeFieldLabels(state, measure, w = BOARD_W, h = BOARD_H, pad =
   const placed = [];
   const labels = [];
   const pendingLeaders = [];
+  const LEADER_FIELDS = new Set([FIELD.SURFACE, FIELD.DIAGENESIS]);
   const interior = Object.keys(fields).sort((a, b) => fields[b].count - fields[a].count);
   for (const field of interior) {
     const info = fields[field];
     const target = fieldTarget(state, info, field, w, h, pad);
+    if (LEADER_FIELDS.has(field)) {
+      pendingLeaders.push(field);
+      continue;
+    }
     const lineOptions = [labelLines(field)];
     if (lineOptions[0].length > 1) lineOptions.push([FIELD_LABELS[field] || field]);
     let chosen = null;
@@ -369,7 +374,7 @@ export function placeFieldLabels(state, measure, w = BOARD_W, h = BOARD_H, pad =
     }
     if (chosen) {
       placed.push(chosen.best.rect);
-      labels.push({ field, text: chosen.lines.join(" "), lines: chosen.lines, plate: chosen.best.rect, share: chosen.best.share, leader: false, vertical: !!chosen.vertical, target: chosen.target });
+      labels.push({ field, text: chosen.lines.join(" "), lines: chosen.lines, plate: chosen.best.rect, share: chosen.best.share, leader: false, mode: "interior", vertical: !!chosen.vertical, target: chosen.target });
       continue;
     }
     pendingLeaders.push(field);
@@ -380,7 +385,10 @@ export function placeFieldLabels(state, measure, w = BOARD_W, h = BOARD_H, pad =
     const lines = [FIELD_LABELS[field] || field];
     const size = plateSize(lines, measure, true);
     return { field, target, lines, size };
-  }).sort((a, b) => a.target.x - b.target.x || a.target.y - b.target.y);
+  }).sort((a, b) => {
+    const rank = (field) => (field === FIELD.SURFACE ? 0 : field === FIELD.DIAGENESIS ? 1 : 2);
+    return rank(a.field) - rank(b.field) || a.target.x - b.target.x || a.target.y - b.target.y;
+  });
   const rowY = 16;
   const gap = 16;
   const totalW = leaderItems.reduce((sum, item) => sum + item.size.w, 0) + gap * Math.max(0, leaderItems.length - 1);
@@ -399,6 +407,7 @@ export function placeFieldLabels(state, measure, w = BOARD_W, h = BOARD_H, pad =
       plate: rect,
       share: ownFieldShare(state, rect, item.field, w, h, pad),
       leader: true,
+      mode: "leader",
       target: item.target,
     });
   }
@@ -470,6 +479,7 @@ export function paintPTBoard(ctx, state) {
       plate: { x: 400, y: 18, w: size.w, h: size.h },
       share: 0,
       leader: true,
+      mode: "leader",
       target: diagramPoint(state.tempC, state.depthKm, w, h, pad),
     });
   }
