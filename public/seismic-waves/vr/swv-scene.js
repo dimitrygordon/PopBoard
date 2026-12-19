@@ -52,6 +52,117 @@ function makeWorldLabel(THREE, text, borderHex = "#56B4E9", widthM = 0.26) {
   return new THREE.Mesh(new THREE.PlaneGeometry(widthM, widthM * (128 / 640)), mat);
 }
 
+// Ring tag placement (Round 5): reject candidates whose projected label rectangle overlaps any
+// station label, any earlier ring tag, or any HUD board, in both ?xrsim=1 preview cameras
+// (landscape 1280x800 and portrait 390x844). Rectangles are [x0, y0, x1, y1]; portrait pixels are
+// scaled by 1280/390 so one padding applies to both views.
+const TAG_VIEW_CAMS = [
+  { pos: [0, 1.62, 1.24], tgt: [-0.04, 1.48, -0.78], fov: 62, aspect: 1280 / 800, pxW: 1280, pxH: 800, scale: 1 },
+  { pos: [-0.08, 1.56, 2.86], tgt: [-0.08, 1.48, -0.72], fov: 74, aspect: 390 / 844, pxW: 390, pxH: 844, scale: 1280 / 390 },
+];
+const TAG_PAD_X = 6;
+const TAG_PAD_Y = 4;
+const RING_TAG_W = 0.24;
+const STATION_LABEL_W = 0.2;
+const LABEL_ASPECT = 128 / 640;
+
+// HUD boards: [center table-local, rotation x, rotation y, width, height]
+const TAG_BOARD_DEFS = [
+  [[-0.78, 0.34, 0.02], -0.14, 0.32, 0.78 * 0.84, 0.585 * 0.84],
+  [[-0.58, 0.96, -0.62], 0, 0.16, 1.08 * 0.92, 0.81 * 0.92],
+  [[0.58, 0.96, -0.62], 0, -0.16, 1.08 * 0.92, 0.81 * 0.92],
+];
+
+function projectGlobeLocal(cam, p) {
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const norm = (a) => {
+    const n = Math.hypot(a[0], a[1], a[2]) || 1;
+    return [a[0] / n, a[1] / n, a[2] / n];
+  };
+  const f = norm(sub(cam.tgt, cam.pos));
+  const r = norm(cross(f, [0, 1, 0]));
+  const u = cross(r, f);
+  // globe-local origin sits at world (0, table height + GLOBE_R + 0.06, -0.78)
+  const wp = [p[0], p[1] + SEATED_TABLE_HEIGHT_M + GLOBE_R + 0.06, p[2] - 0.78];
+  const d = sub(wp, cam.pos);
+  const z = dot(d, f) || 1e-6;
+  const th = Math.tan((cam.fov * Math.PI) / 360);
+  const nx = dot(d, r) / z / th / cam.aspect;
+  const ny = dot(d, u) / z / th;
+  return [((nx + 1) / 2) * cam.pxW * cam.scale, ((1 - ny) / 2) * cam.pxH * cam.scale];
+}
+
+function projectedRect(cam, corners) {
+  const pts = corners.map((c) => projectGlobeLocal(cam, c));
+  return [
+    Math.min(...pts.map((q) => q[0])),
+    Math.min(...pts.map((q) => q[1])),
+    Math.max(...pts.map((q) => q[0])),
+    Math.max(...pts.map((q) => q[1])),
+  ];
+}
+
+function labelCorners(c, w) {
+  const hw = w / 2;
+  const hh = (w * LABEL_ASPECT) / 2;
+  return [
+    [c[0] - hw, c[1] - hh, c[2]],
+    [c[0] + hw, c[1] - hh, c[2]],
+    [c[0] + hw, c[1] + hh, c[2]],
+    [c[0] - hw, c[1] + hh, c[2]],
+  ];
+}
+
+function boardCornersGlobeLocal(def) {
+  const [pos, rx, ry, w, h] = def;
+  const out = [];
+  for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    const x = (sx * w) / 2;
+    let y = (sy * h) / 2;
+    let z = 0;
+    const y1 = y * Math.cos(rx) - z * Math.sin(rx);
+    z = y * Math.sin(rx) + z * Math.cos(rx);
+    y = y1;
+    const x2 = x * Math.cos(ry) + z * Math.sin(ry);
+    out.push([x2 + pos[0], y + pos[1] - (GLOBE_R + 0.06), z + pos[2]]);
+  }
+  return out;
+}
+
+function rectsOverlap(a, b, px, py) {
+  return a[0] - px < b[2] && b[0] < a[2] + px && a[1] - py < b[3] && b[1] < a[3] + py;
+}
+
+/** Per-view obstacle rectangles: the 3 station labels plus the 3 HUD boards. */
+function buildTagObstacles(stations) {
+  return TAG_VIEW_CAMS.map((cam) => {
+    const rects = stations.map((st) => {
+      const v = latLonToVec3(st.lat, st.lon);
+      const c = [v[0] * (GLOBE_R + 0.055), v[1] * (GLOBE_R + 0.055), v[2] * (GLOBE_R + 0.055)];
+      return projectedRect(cam, labelCorners(c, STATION_LABEL_W));
+    });
+    for (const def of TAG_BOARD_DEFS) rects.push(projectedRect(cam, boardCornersGlobeLocal(def)));
+    return rects;
+  });
+}
+
+function ringTagFits(c, obstacles) {
+  for (let vi = 0; vi < TAG_VIEW_CAMS.length; vi++) {
+    const rc = projectedRect(TAG_VIEW_CAMS[vi], labelCorners(c, RING_TAG_W));
+    if (rc[0] < 4 || rc[2] > 1280 - 4) return false;
+    for (const ob of obstacles[vi]) {
+      if (rectsOverlap(rc, ob, TAG_PAD_X, TAG_PAD_Y)) return false;
+    }
+  }
+  return true;
+}
+
+function addRingTagObstacle(obstacles, c) {
+  TAG_VIEW_CAMS.forEach((cam, vi) => obstacles[vi].push(projectedRect(cam, labelCorners(c, RING_TAG_W))));
+}
+
 function sampleAtTime(pts, tSec) {
   if (!pts || !pts.length || tSec <= pts[0].t) return null;
   if (tSec >= pts[pts.length - 1].t) return null;
@@ -438,11 +549,8 @@ export function buildSeismicVRDiorama(THREE, scene, hud) {
       new THREE.ConeGeometry(0.0095, 0.019, 3),
     ];
     const dummy = new THREE.Object3D();
-    // Obstacles for tag placement: station labels (offset outward like the scene positions them)
-    const tagObstacles = state.stations.map((st) => {
-      const v = latLonToVec3(st.lat, st.lon);
-      return [v[0] * (GLOBE_R + 0.055), v[1] * (GLOBE_R + 0.055)];
-    });
+    // Obstacles for tag placement: projected rectangles of station labels and HUD boards, plus earlier ring tags
+    const tagObstacles = buildTagObstacles(state.stations);
     state.stations.forEach((st, idx) => {
       if (!st.ringVisible || !Number.isFinite(st.ringDeltaDeg)) return;
       const pts3 = greatCircleRingPoints(st, st.ringDeltaDeg, 72).map((p) => [
@@ -467,26 +575,40 @@ export function buildSeismicVRDiorama(THREE, scene, hud) {
       }
       ticks.instanceMatrix.needsUpdate = true;
       mysteryRingGroup.add(ticks);
-      // Ring X (N deg) tag: placed on the front-facing arc at the candidate farthest (screen x/y)
-      // from every station label and every previously placed ring tag, so no tag hides behind "Stn C".
+      // Ring X (N deg) tag: placed on the front-facing arc, pushed outward from the globe if needed.
+      // A candidate is rejected when its projected rectangle (with padding) overlaps any station
+      // label, any earlier ring tag, or a HUD board in either preview view, so Ring A never covers Stn A.
       let best = null;
-      let bestScore = -Infinity;
-      for (let pi = 0; pi < pts3.length; pi++) {
-        const q = pts3[pi];
-        if (q[2] < 0.02) continue; // back side of the globe
-        const tx = q[0] * 1.2;
-        const ty = q[1] * 1.2;
-        let dMin = Infinity;
-        for (const o of tagObstacles) dMin = Math.min(dMin, Math.hypot(tx - o[0], ty - o[1]));
-        // prefer upper half slightly so tags stay off the table, but never at the cost of overlap
-        const score = dMin + (ty > 0 ? 0.01 : 0);
-        if (score > bestScore) {
-          bestScore = score;
-          best = [tx, ty, q[2] * 1.2 + 0.02];
+      let bestCost = Infinity;
+      let fallback = null;
+      let fallbackScore = -Infinity;
+      const radialScales = [1.2, 1.32, 1.45, 1.6, 1.78, 1.98, 2.2, 2.45];
+      for (const radial of radialScales) {
+        for (let pi = 0; pi < pts3.length; pi++) {
+          const q = pts3[pi];
+          if (q[2] < -0.05) continue; // far back side of the globe
+          const c = [q[0] * radial, q[1] * radial, GLOBE_R + 0.05];
+          // fallback keeps the old behavior: farthest from obstacle centers, used only if nothing fits
+          let dMin = Infinity;
+          for (const o of state.stations) {
+            const v = latLonToVec3(o.lat, o.lon);
+            dMin = Math.min(dMin, Math.hypot(c[0] - v[0] * (GLOBE_R + 0.055), c[1] - v[1] * (GLOBE_R + 0.055)));
+          }
+          if (dMin > fallbackScore) {
+            fallbackScore = dMin;
+            fallback = c;
+          }
+          if (!ringTagFits(c, tagObstacles)) continue;
+          const cost = radial - 1.2 + (q[2] < 0.02 ? 0.3 : 0) - 0.15 * q[2];
+          if (cost < bestCost) {
+            bestCost = cost;
+            best = c;
+          }
         }
+        if (best) break; // nearest radial ring that has a free spot wins
       }
-      if (!best) best = [pts3[0][0] * 1.2, pts3[0][1] * 1.2, 0.05];
-      tagObstacles.push(best);
+      if (!best) best = fallback || [pts3[0][0] * 1.2, pts3[0][1] * 1.2, GLOBE_R + 0.05];
+      addRingTagObstacle(tagObstacles, best);
       const tag = makeWorldLabel(THREE, "Ring " + st.id + " (" + st.ringDeltaDeg.toFixed(0) + " deg)", ringHexStr[idx], 0.24);
       // Always float the tag in front of the globe surface so it is never swallowed by the sphere
       tag.position.set(best[0], best[1], Math.max(best[2], GLOBE_R + 0.05));
