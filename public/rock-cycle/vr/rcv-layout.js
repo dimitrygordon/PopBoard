@@ -69,9 +69,13 @@ export function consoleButtons(page = "forge") {
   if (page === "lab") {
     const rows = [
       [{ id: "lab:predict:granite", label: "Granite slower" }, { id: "lab:predict:basalt", label: "Basalt slower" }],
+      [{ id: "lab:why:slow", label: "Cooled slowly" }, { id: "lab:why:fast", label: "Cooled quickly" }],
+      [{ id: "lab:size:cooling", label: "Size: cooling" }, { id: "lab:color:composition", label: "Color: composition" }],
+      [{ id: "lab:marble:yes", label: "Marble: Yes" }, { id: "lab:marble:no", label: "Marble: No" }],
       [{ id: "lab:next", label: "Next lab step" }, { id: "circle", label: "Classic circle" }],
       [{ id: "exit:got", label: "Got It" }, { id: "exit:there", label: "Getting There" }],
       [{ id: "exit:stuck", label: "Got Stuck" }, { id: "lab:status", label: "Lab status" }],
+      [{ id: "shelf:0", label: "Save shelf 1" }, { id: "shelf:1", label: "Save shelf 2" }],
     ];
     for (const row of rows) {
       items.push({ kind: "button", id: row[0].id, label: row[0].label, rect: rect(pad, y, colW, BUTTON_PX) });

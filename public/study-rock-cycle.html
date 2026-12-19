@@ -17,6 +17,21 @@
   })();
 </script>
 <link rel="stylesheet" href="rock-cycle/rock-cycle-theme.css">
+<!-- og:start -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="PopBoard">
+<meta property="og:title" content="Rock Cycle &amp; Crystal Cooling">
+<meta property="og:description" content="Move a marker on a pressure-temperature diagram, cool magma at different rates, and follow rocks around a History Web.">
+<meta property="og:url" content="https://popboard.us/study-rock-cycle">
+<meta property="og:image" content="https://popboard.us/og/study-rock-cycle.jpg?v=20261219">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Rock Cycle and Crystal Cooling on PopBoard">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Rock Cycle &amp; Crystal Cooling">
+<meta name="twitter:description" content="Move a marker on a pressure-temperature diagram, cool magma at different rates, and follow rocks around a History Web.">
+<meta name="twitter:image" content="https://popboard.us/og/study-rock-cycle.jpg?v=20261219">
+<!-- og:end -->
 </head>
 <body>
 <div class="rc-app">
@@ -39,6 +54,12 @@
     <button type="button" role="tab" data-mode="explore" aria-selected="false">Explore</button>
     <button type="button" role="tab" data-mode="break" aria-selected="false">Break the Circle</button>
   </div>
+
+  <section class="rc-labdock" id="labModal" hidden>
+    <h2 id="labTitle">Guided Lab</h2>
+    <div id="labBody"></div>
+    <button type="button" id="labClose">Close</button>
+  </section>
 
   <main class="rc-lab">
     <section class="rc-col rc-left" aria-label="Specimen chamber">
@@ -70,6 +91,8 @@
         <button type="button" data-cool="shallow" aria-pressed="false">Shallow</button>
         <button type="button" data-cool="volcanic" aria-pressed="false">Volcanic</button>
         <button type="button" data-cool="quench" aria-pressed="false">Quench</button>
+      </div>
+      <div class="rc-row">
         <button type="button" id="waterBtn" aria-pressed="true">Water on</button>
         <button type="button" id="gasBtn" aria-pressed="false">Gas off</button>
       </div>
@@ -117,14 +140,6 @@
     <p id="helpBody"></p>
     <p><a id="xrsimLink" href="?xrsim=1">Open the VR preview</a></p>
     <button type="button" id="helpClose">Close</button>
-  </div>
-</div>
-
-<div class="rc-modal" id="labModal" hidden>
-  <div class="rc-dialog" role="dialog" aria-labelledby="labTitle">
-    <h2 id="labTitle">Guided Lab</h2>
-    <div id="labBody"></div>
-    <button type="button" id="labClose">Close</button>
   </div>
 </div>
 

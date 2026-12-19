@@ -4,6 +4,7 @@ import {
   createState, describeState, setTemp, setDepth, setCooling, setCoolingYears, setComposition,
   setWater, setGas, setSediment, runProcess, saveToShelf, recallShelf, PROCESSES, CLASSIC_CIRCLE,
   breakCircleStatus, NODES, processAvailability, shortcutEdges,
+  createLabProgress, trackLabSeen, labStepReady, nextLabHint,
 } from "./rc-model.js";
 import {
   lookupField, diagramPoint, diagramInverse, geothermCurve, solidusCurve, liquidusCurve,
@@ -26,12 +27,7 @@ let state = createState({
   node: "Igneous", rockId: "granite", sedimentId: "lime",
 });
 let mode = "guided";
-let labStep = 0;
-let predict = null;
-let why = "";
-let raceAnswers = { size: "", color: "" };
-let marbleAnswer = "";
-let seen = { granite: false, obsidian: false, gabbro: false, limestone: false, marble: false };
+let lab = createLabProgress();
 let scene = null;
 let dragging = false;
 
@@ -52,11 +48,7 @@ function announce(msg) {
 }
 
 function trackProgress() {
-  if (state.rockId === "granite") seen.granite = true;
-  if (state.rockId === "obsidian") seen.obsidian = true;
-  if (state.rockId === "gabbro") seen.gabbro = true;
-  if (state.rockId === "limestone") seen.limestone = true;
-  if (state.rockId === "marble") seen.marble = true;
+  lab = trackLabSeen(lab, state);
 }
 
 function setState(next, msg) {
@@ -90,7 +82,9 @@ function syncControls() {
   const avail = processAvailability(state);
   document.querySelectorAll("[data-process]").forEach((b) => {
     const info = avail[b.dataset.process] || { ok: true, reason: "" };
-    b.disabled = !info.ok;
+    b.disabled = false;
+    b.setAttribute("aria-disabled", info.ok ? "false" : "true");
+    b.classList.toggle("is-disabled", !info.ok);
     b.title = info.reason || b.textContent;
   });
   $("processHint").textContent = state.note || "";
@@ -123,22 +117,13 @@ function syncControls() {
 function highlightLabControls() {
   document.querySelectorAll(".rc-hint").forEach((el) => el.classList.remove("rc-hint"));
   if (mode !== "guided" && mode !== "break") return;
-  if (labStep === 1) {
-    if (!seen.granite) document.querySelector("[data-cool=\"deep\"]")?.classList.add("rc-hint");
-    else if (!seen.obsidian) document.querySelector("[data-cool=\"quench\"]")?.classList.add("rc-hint");
-    else if (!seen.gabbro) document.querySelector("[data-comp=\"mafic\"]")?.classList.add("rc-hint");
-    document.querySelector("[data-process=\"cool\"]")?.classList.add("rc-hint");
-    document.querySelector("[data-process=\"melt\"]")?.classList.add("rc-hint");
-  }
-  if (labStep === 2) {
-    document.querySelector("[data-sed=\"lime\"]")?.classList.add("rc-hint");
-    document.querySelector("[data-process=\"lithify\"]")?.classList.add("rc-hint");
-    document.querySelector("[data-process=\"metamorphose\"]")?.classList.add("rc-hint");
-  }
-  if (labStep === 3 || mode === "break") {
-    document.querySelector("[data-process=\"weather\"]")?.classList.add("rc-hint");
-    document.querySelector("[data-process=\"lithify\"]")?.classList.add("rc-hint");
-  }
+  const hint = mode === "break" ? "weather" : nextLabHint(lab, state);
+  if (!hint) return;
+  const sel = hint.startsWith("comp:") ? "[data-comp=\"" + hint.slice(5) + "\"]"
+    : hint.startsWith("cool:") ? "[data-cool=\"" + hint.slice(5) + "\"]"
+    : hint.startsWith("sed:") ? "[data-sed=\"" + hint.slice(4) + "\"]"
+    : "[data-process=\"" + hint + "\"]";
+  document.querySelector(sel)?.classList.add("rc-hint");
 }
 
 function fitCanvas(canvas) {
@@ -250,10 +235,11 @@ function drawPT() {
   [0, 10, 20, 30, 40].forEach((z) => {
     const p = diagramPoint(T_MIN_C, z, w, h, PT_PAD);
     ctx.fillText(String(z), 28, p.y + 4);
-    ctx.fillText((z === 40 ? "1.10" : z === 10 ? "0.27" : z === 20 ? "0.55" : z === 0 ? "0" : pressureGPa(z).toFixed(2)), w - PT_PAD.right + 6, p.y + 4);
+    const tick = z === 0 ? "0" : z === 10 ? "0.274" : z === 20 ? "0.549" : z === 30 ? "0.823" : "1.10";
+    ctx.fillText(tick, w - PT_PAD.right + 6, p.y + 4);
   });
   const p35 = diagramPoint(T_MIN_C, 35, w, h, PT_PAD);
-  ctx.fillText("0.96", w - PT_PAD.right + 6, p35.y + 4);
+  ctx.fillText("0.960", w - PT_PAD.right + 6, p35.y + 4);
   ctx.save();
   ctx.translate(10, h / 2 + 28);
   ctx.rotate(-Math.PI / 2);
@@ -274,7 +260,7 @@ function drawPT() {
   ctx.fillText("Melting begins", Math.min(w - 130, solLabel.x + 6), solLabel.y - 6);
   const liqLabel = diagramPoint(liquidusCurve(state.composition, activeWater, 8)[3].tempC, 12, w, h, PT_PAD);
   ctx.fillStyle = "#0072B2";
-  ctx.fillText("Full melt / Liquidus", Math.min(w - PT_PAD.right - 150, liqLabel.x - 40), liqLabel.y + 28);
+  ctx.fillText("Full melt / Liquidus", Math.min(w - PT_PAD.right - 150, liqLabel.x - 40), liqLabel.y + 42);
   ctx.fillStyle = axis;
   ctx.font = "11px system-ui, sans-serif";
   ctx.fillText(activeWater ? "Dry solidus (no water)" : "Wet solidus (with water)", PT_PAD.left, h - 8);
@@ -285,21 +271,31 @@ function drawPT() {
   ctx.fillStyle = axis;
   ctx.font = "bold 11px system-ui, sans-serif";
   const anchors = {
-    [FIELD.SURFACE]: [70, 1.6],
-    [FIELD.DIAGENESIS]: [90, 5],
-    [FIELD.NOT_TYPICAL]: [70, 26],
-    [FIELD.CONTACT]: [480, 4],
-    [FIELD.LOW]: [270, 22],
-    [FIELD.MEDIUM]: [430, 24],
-    [FIELD.HIGH]: [600, 28],
-    [FIELD.PARTIAL]: [760, 24],
-    [FIELD.MELT]: [1180, 32],
+    [FIELD.SURFACE]: [40, 0.8],
+    [FIELD.DIAGENESIS]: [40, 8.5],
+    [FIELD.NOT_TYPICAL]: [40, 30],
+    [FIELD.CONTACT]: [420, 2.2],
+    [FIELD.LOW]: [240, 18],
+    [FIELD.MEDIUM]: [400, 27],
+    [FIELD.HIGH]: [560, 34],
+    [FIELD.PARTIAL]: [860, 16],
+    [FIELD.MELT]: [1040, 36],
+  };
+  const short = w < 640;
+  const shortNames = {
+    [FIELD.SURFACE]: "SURF", [FIELD.DIAGENESIS]: "DIAG", [FIELD.CONTACT]: "CONT",
+    [FIELD.LOW]: "LOW", [FIELD.MEDIUM]: "MED", [FIELD.HIGH]: "HIGH",
+    [FIELD.PARTIAL]: "PARTIAL", [FIELD.MELT]: "MAGMA", [FIELD.NOT_TYPICAL]: "NOT TYP.",
   };
   Object.keys(anchors).forEach((field) => {
     const [t, z] = anchors[field];
     const p = diagramPoint(t, z, w, h, PT_PAD);
-    const shift = field === FIELD.MELT ? -18 : 0;
-    ctx.fillText(FIELD_LABELS[field], p.x + shift, p.y);
+    const label = short ? shortNames[field] : FIELD_LABELS[field];
+    const tw = ctx.measureText(label).width;
+    ctx.fillStyle = light ? "rgba(255,250,240,0.86)" : "rgba(11,16,32,0.82)";
+    ctx.fillRect(p.x - 3, p.y - 12, tw + 6, 16);
+    ctx.fillStyle = axis;
+    ctx.fillText(label, p.x, p.y);
   });
 
   if (state.path.length > 1) {
@@ -330,7 +326,7 @@ function drawWeb() {
   ctx.fillStyle = light ? "#fffaf0" : "#0b1220";
   ctx.fillRect(0, 0, w, h);
   const pos = {
-    Magma: { x: w * 0.50, y: h * 0.28 },
+    Magma: { x: w * 0.50, y: h * 0.22 },
     Igneous: { x: w * 0.82, y: h * 0.48 },
     Sediment: { x: w * 0.68, y: h * 0.82 },
     Sedimentary: { x: w * 0.32, y: h * 0.82 },
@@ -341,6 +337,7 @@ function drawWeb() {
     const b = pos[e.toNode];
     if (!a || !b) return;
     ctx.strokeStyle = color;
+    ctx.fillStyle = color;
     ctx.lineWidth = width;
     ctx.setLineDash(dash || []);
     ctx.beginPath();
@@ -350,6 +347,17 @@ function drawWeb() {
     ctx.quadraticCurveTo(mx, my, b.x, b.y);
     ctx.stroke();
     ctx.setLineDash([]);
+    const ang = Math.atan2(b.y - my, b.x - mx);
+    ctx.beginPath();
+    ctx.moveTo(b.x, b.y);
+    ctx.lineTo(b.x - 8 * Math.cos(ang - 0.4), b.y - 8 * Math.sin(ang - 0.4));
+    ctx.lineTo(b.x - 8 * Math.cos(ang + 0.4), b.y - 8 * Math.sin(ang + 0.4));
+    ctx.closePath();
+    ctx.fill();
+    if (e.process) {
+      ctx.font = "10px system-ui, sans-serif";
+      ctx.fillText(e.process, mx - 16, my - 2);
+    }
   }
   if (state.classicCircle) CLASSIC_CIRCLE.forEach((e) => edge(e, light ? "#a8a29e" : "#475569", 2, [5, 4]));
   const classic = new Set(CLASSIC_CIRCLE.map((e) => e.fromNode + "|" + e.process + "|" + e.toNode));
@@ -392,11 +400,49 @@ function openLab() {
 }
 
 function stepReady() {
-  if (labStep === 0) return !!(predict && why);
-  if (labStep === 1) return seen.granite && seen.obsidian && seen.gabbro && raceAnswers.size && raceAnswers.color;
-  if (labStep === 2) return seen.limestone && seen.marble && marbleAnswer;
-  if (labStep === 3) return breakCircleStatus(state).ok;
-  return true;
+  return labStepReady(lab, state);
+}
+
+function drawSpecimenThumb(canvas, kind) {
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  canvas.width = 84;
+  canvas.height = 84;
+  if (kind === "obsidian") {
+    ctx.fillStyle = "#111827";
+    ctx.fillRect(0, 0, 84, 84);
+    ctx.fillStyle = "rgba(226,232,240,0.35)";
+    ctx.beginPath();
+    ctx.moveTo(18, 50);
+    ctx.quadraticCurveTo(40, 10, 68, 42);
+    ctx.quadraticCurveTo(50, 74, 18, 50);
+    ctx.fill();
+    return;
+  }
+  ctx.fillStyle = kind === "gabbro" ? "#1f2937" : "#e7d3c4";
+  ctx.fillRect(0, 0, 84, 84);
+  const colors = kind === "gabbro" ? ["#334155", "#64748b", "#1e293b", "#94a3b8"] : ["#f8fafc", "#e6b84c", "#cbd5e1", "#334155"];
+  for (let i = 0; i < 18; i++) {
+    ctx.fillStyle = colors[i % colors.length];
+    ctx.fillRect(6 + (i * 17) % 68, 8 + (i * 13) % 64, 12, 10);
+  }
+}
+
+function drawMiniWeb(canvas) {
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  canvas.width = 160;
+  canvas.height = 84;
+  ctx.fillStyle = "#0b1220";
+  ctx.fillRect(0, 0, 160, 84);
+  ctx.strokeStyle = "#475569";
+  ctx.beginPath();
+  ctx.moveTo(20, 42); ctx.lineTo(80, 18); ctx.lineTo(140, 42); ctx.stroke();
+  ctx.strokeStyle = "#56B4E9";
+  ctx.setLineDash([4, 3]);
+  ctx.beginPath();
+  ctx.moveTo(30, 64); ctx.quadraticCurveTo(80, 40, 130, 64); ctx.stroke();
+  ctx.setLineDash([]);
 }
 
 function thumb(color, label) {
@@ -431,25 +477,29 @@ function renderLab() {
         "<label>Why? <select id=\"whySelect\"><option value=\"\">Choose a reason</option>" +
         "<option value=\"slow\">It cooled slowly underground</option>" +
         "<option value=\"fast\">It cooled quickly at the surface</option></select></label>" +
-        (predict && why ? "<p class=\"rc-feedback " + (predict === "granite" ? "ok" : "bad") + "\">" +
-          (predict === "granite" ? "✓ Check your idea in the cooling race." : "! Try the cooling race and compare crystal sizes.") +
+        (lab.predict && lab.why ? "<p class=\"rc-feedback " + (lab.predict === "granite" ? "ok" : "bad") + "\">" +
+          (lab.predict === "granite" ? "✓ Check your idea in the cooling race." : "! Try the cooling race and compare crystal sizes.") +
           "</p>" : ""),
     },
     {
       title: "2. Crystal Cooling Race",
       html: "<p>" + STRINGS.raceStep1 + "</p><p>" + STRINGS.raceStep2 + "</p><p>" + STRINGS.raceStep3 + "</p>" +
-        "<p>Granite: " + (seen.granite ? "made" : "not yet") + " · Obsidian: " + (seen.obsidian ? "made" : "not yet") + " · Gabbro: " + (seen.gabbro ? "made" : "not yet") + "</p>" +
-        (seen.granite && seen.obsidian && seen.gabbro
+        "<p>Granite: " + (lab.seen.granite ? "Made" : "Not yet") + " · Obsidian: " + (lab.seen.obsidian ? "Made" : "Not yet") + " · Gabbro: " + (lab.seen.gabbro ? "Made" : "Not yet") + "</p>" +
+        (lab.seen.granite && lab.seen.obsidian && lab.seen.gabbro
           ? "<label>" + STRINGS.raceAskSize + " <select id=\"sizeSelect\"><option value=\"\">Choose</option><option value=\"cooling\">Cooling rate</option><option value=\"color\">Color</option></select></label>" +
-            "<label>" + STRINGS.raceAskColor + " <select id=\"colorSelect\"><option value=\"\">Choose</option><option value=\"composition\">Composition</option><option value=\"cooling\">Cooling rate</option></select></label>"
-          : "<p>Use Melt, composition, cooling, and Cool. The highlighted controls are a guide.</p>"),
+            (lab.raceAnswers.size ? "<p class=\"rc-feedback " + (lab.raceAnswers.size === "cooling" ? "ok" : "bad") + "\">" + (lab.raceAnswers.size === "cooling" ? "✓ Cooling rate sets crystal size." : "! Crystal size follows cooling rate.") + "</p>" : "") +
+            "<label>" + STRINGS.raceAskColor + " <select id=\"colorSelect\"><option value=\"\">Choose</option><option value=\"composition\">Composition</option><option value=\"cooling\">Cooling rate</option></select></label>" +
+            (lab.raceAnswers.color ? "<p class=\"rc-feedback " + (lab.raceAnswers.color === "composition" ? "ok" : "bad") + "\">" + (lab.raceAnswers.color === "composition" ? "✓ Composition sets minerals and color." : "! Color follows composition.") + "</p>" : "")
+          : "<p>Use Melt, composition, cooling, and Cool. The highlighted control is the next step.</p>"),
     },
     {
       title: "3. Southern Indiana Limestone to Marble",
       html: "<p>" + STRINGS.indianaStep + "</p>" +
-        "<p>Limestone: " + (seen.limestone ? "made" : "not yet") + " · Marble: " + (seen.marble ? "made" : "not yet") + "</p>" +
-        (seen.limestone ? "<p>" + INDIANA_FIELD_CARD + "</p>" : "") +
-        (seen.marble ? "<label>" + STRINGS.marbleAsk + " <select id=\"marbleSelect\"><option value=\"\">Choose</option><option value=\"no\">No, it recrystallized in the solid state</option><option value=\"yes\">Yes, it melted</option></select></label>" : "<p>Use Lime mud, Lithify, then move the marker into a metamorphic field and press Metamorphose.</p>"),
+        "<p>Limestone: " + (lab.seen.limestone ? "Made" : "Not yet") + " · Marble: " + (lab.seen.marble ? "Made" : "Not yet") + "</p>" +
+        (lab.seen.limestone ? "<p>" + INDIANA_FIELD_CARD + "</p>" : "") +
+        (lab.seen.marble ? "<label>" + STRINGS.marbleAsk + " <select id=\"marbleSelect\"><option value=\"\">Choose</option><option value=\"yes\">Yes</option><option value=\"no\">No</option></select></label>" +
+          (lab.marbleAnswer ? "<p class=\"rc-feedback " + (lab.marbleAnswer === "no" ? "ok" : "bad") + "\">" + (lab.marbleAnswer === "no" ? "✓ " + STRINGS.marbleCheck : "! Marble forms without melting.") + "</p>" : "")
+          : "<p>Use Lime mud, Lithify, then move the marker into a metamorphic field and press Metamorphose.</p>"),
     },
     {
       title: "4. Break the Circle Challenge",
@@ -458,7 +508,7 @@ function renderLab() {
     },
     {
       title: "5. Visual Exit Ticket",
-      html: "<div>" + thumb("#1F2937", "Obsidian") + thumb("#E6B84C", "Granite") + thumb("#3F4A57", "Gabbro") + "</div>" +
+      html: "<div class=\"rc-exit-row\"><canvas id=\"thumbObs\" width=\"84\" height=\"84\" aria-label=\"Obsidian thumbnail\"></canvas><canvas id=\"thumbGran\" width=\"84\" height=\"84\" aria-label=\"Granite thumbnail\"></canvas><canvas id=\"thumbGab\" width=\"84\" height=\"84\" aria-label=\"Gabbro thumbnail\"></canvas><canvas id=\"thumbWeb\" width=\"160\" height=\"84\" aria-label=\"History Web thumbnail\"></canvas></div>" +
         "<p>" + STRINGS.exitFast + "</p><p>" + STRINGS.exitSame + "</p><p>" + STRINGS.exitPath + "</p>" +
         "<label>" + STRINGS.confusing + "<textarea id=\"confuseBox\" rows=\"2\"></textarea></label>" +
         "<div class=\"rc-row\"><button type=\"button\" data-exit=\"got\">" + STRINGS.gotIt + "</button>" +
@@ -466,9 +516,13 @@ function renderLab() {
         "<button type=\"button\" data-exit=\"stuck\">" + STRINGS.gotStuck + "</button></div>",
     },
   ];
-  const step = steps[labStep] || steps[0];
+  const step = steps[lab.labStep] || steps[0];
   body.innerHTML = "<p><strong>" + step.title + "</strong></p>" + step.html +
-    "<div class=\"rc-row\"><button type=\"button\" id=\"labPrev\">Back step</button><button type=\"button\" id=\"labNext\"" + (stepReady() || labStep === 4 ? "" : " disabled") + ">Next step</button></div>";
+    "<div class=\"rc-row\"><button type=\"button\" id=\"labPrev\">Back step</button><button type=\"button\" id=\"labNext\"" + (stepReady() || lab.labStep === 4 ? "" : " disabled") + ">Next step</button></div>";
+  drawSpecimenThumb($("thumbObs"), "obsidian");
+  drawSpecimenThumb($("thumbGran"), "granite");
+  drawSpecimenThumb($("thumbGab"), "gabbro");
+  drawMiniWeb($("thumbWeb"));
 }
 
 function bind() {
@@ -539,16 +593,16 @@ function bind() {
 
   $("labModal").addEventListener("click", (ev) => {
     const t = ev.target;
-    if (t.id === "labNext" && (stepReady() || labStep === 4)) { labStep = Math.min(4, labStep + 1); renderLab(); highlightLabControls(); }
-    if (t.id === "labPrev") { labStep = Math.max(0, labStep - 1); renderLab(); }
-    if (t.dataset.predict) { predict = t.dataset.predict; renderLab(); }
+    if (t.id === "labNext" && (stepReady() || lab.labStep === 4)) { lab.labStep = Math.min(4, lab.labStep + 1); renderLab(); highlightLabControls(); }
+    if (t.id === "labPrev") { lab.labStep = Math.max(0, lab.labStep - 1); renderLab(); }
+    if (t.dataset.predict) { lab.predict = t.dataset.predict; renderLab(); }
     if (t.dataset.exit) announce(t.textContent);
   });
   $("labModal").addEventListener("change", (ev) => {
-    if (ev.target.id === "whySelect") { why = ev.target.value; renderLab(); }
-    if (ev.target.id === "sizeSelect") { raceAnswers.size = ev.target.value; renderLab(); }
-    if (ev.target.id === "colorSelect") { raceAnswers.color = ev.target.value; renderLab(); }
-    if (ev.target.id === "marbleSelect") { marbleAnswer = ev.target.value; renderLab(); }
+    if (ev.target.id === "whySelect") { lab.why = ev.target.value; renderLab(); }
+    if (ev.target.id === "sizeSelect") { lab.raceAnswers.size = ev.target.value; renderLab(); }
+    if (ev.target.id === "colorSelect") { lab.raceAnswers.color = ev.target.value; renderLab(); }
+    if (ev.target.id === "marbleSelect") { lab.marbleAnswer = ev.target.value; renderLab(); }
   });
 
   window.addEventListener("keydown", (ev) => {
@@ -557,7 +611,7 @@ function bind() {
     if (proc) {
       ev.preventDefault();
       const info = processAvailability(state)[proc.id];
-      if (info && !info.ok) { announce(info.reason); return; }
+      if (info && !info.ok) { announce(info.reason); $("processHint").textContent = info.reason; return; }
       setState(runProcess(state, proc.id), proc.label);
     }
     if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") {
@@ -585,12 +639,12 @@ async function setupVR() {
   if (supported || xrsim) btn.hidden = false;
   if (window.innerWidth <= 420) btn.dataset.short = "1";
   btn.addEventListener("click", async () => {
-    const mod = await import("./vr/rcv-vr.js");
+    const mod = await import(new URL("./vr/rcv-vr.js", import.meta.url));
     await mod.enterFromPage();
   });
   if (xrsim) {
     btn.hidden = false;
-    const mod = await import("./vr/rcv-vr.js");
+    const mod = await import(new URL("./vr/rcv-vr.js", import.meta.url));
     await mod.enterFromPage();
   }
 }
@@ -609,6 +663,7 @@ function boot() {
   setupVR();
   syncControls();
   drawAll();
+  if (mode === "guided") openLab();
   const loop = () => {
     if (scene) scene.frame();
     requestAnimationFrame(loop);

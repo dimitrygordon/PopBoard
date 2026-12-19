@@ -4,7 +4,8 @@ import * as THREE from "../../vendor/three/three.module.min.js";
 import { createVRSession, isReducedMotion } from "../../shared/vr-kit/index.js";
 import {
   createState, describeState, labSnapshot, setTemp, setDepth, setCooling, setComposition,
-  setWater, setGas, setSediment, runProcess, saveToShelf, breakCircleStatus,
+  setWater, setGas, setSediment, runProcess, saveToShelf, recallShelf, breakCircleStatus,
+  createLabProgress, trackLabSeen, labStepReady,
 } from "../rc-model.js";
 import { diagramInverse } from "../rc-pt-diagram.js";
 import { buildRockCycleScene } from "./rcv-scene.js";
@@ -36,6 +37,8 @@ function makeHandle(rt) {
     setWater: (w) => { rt.state = setWater(rt.state, w); rt.refresh(true); return api.getState(); },
     runProcess: (p) => { rt.state = runProcess(rt.state, p); rt.refresh(true); return api.getState(); },
     saveToShelf: (i) => { rt.state = saveToShelf(rt.state, i); rt.refresh(true); return api.getState(); },
+    recallShelf: (i) => { rt.state = recallShelf(rt.state, i); rt.refresh(true); return api.getState(); },
+    getLab: () => rt.lab,
     setViewpoint: (id) => rt.setViewpoint(id),
     snapTurn: (dir) => rt.snapTurn(dir),
     recenter: () => rt.recenter(),
@@ -79,7 +82,7 @@ async function boot({ xrsim = false } = {}) {
   });
   let page = "forge";
   let hoverId = null;
-  let labStep = 0;
+  let lab = createLabProgress();
   let lastRock = state.rockId;
   let fadeT = 0;
   let pose = { locked: false, stance: "seated", height: 0.95 };
@@ -123,7 +126,7 @@ async function boot({ xrsim = false } = {}) {
   function paintMaybe(force) {
     const now = performance.now();
     if (!force && now - lastPaint < LIVE_PAINT_MS) return;
-    if (flags.consoleDirty) { S.paintConsole(state, page, hoverId); flags.consoleDirty = false; }
+    if (flags.consoleDirty) { S.paintConsole(state, page, hoverId, lab); flags.consoleDirty = false; }
     if (flags.ptBoardDirty) { S.paintPT(state); flags.ptBoardDirty = false; }
     if (flags.webBoardDirty) { S.paintWeb(state); flags.webBoardDirty = false; }
     if (flags.shelfDirty) { S.paintShelf(state); flags.shelfDirty = false; }
@@ -138,16 +141,36 @@ async function boot({ xrsim = false } = {}) {
     if (id === "height") { stance = stance === "seated" ? "standing" : "seated"; applyHeight(); flags.consoleDirty = true; return; }
     if (id === "recenter") { rt.recenter(); return; }
     if (id === "circle") { state = { ...state, classicCircle: !state.classicCircle }; flags.webBoardDirty = true; return; }
-    if (id.startsWith("shelf:")) { state = saveToShelf(state, Number(id.slice(6))); flags.shelfDirty = true; flags.consoleDirty = true; return; }
+    if (id.startsWith("shelf:")) {
+      const slot = Number(id.slice(6));
+      state = state.shelf[slot] ? recallShelf(state, slot) : saveToShelf(state, slot);
+      flags.shelfDirty = true;
+      flags.consoleDirty = true;
+      return;
+    }
     if (id.startsWith("comp:")) { state = setComposition(state, id.slice(5)); markAllDirty(flags); return; }
     if (id.startsWith("cool:")) { state = setCooling(state, id.slice(5)); markAllDirty(flags); return; }
     if (id.startsWith("sed:")) { state = setSediment(state, id.slice(4)); markAllDirty(flags); return; }
     if (id === "water") { state = setWater(state, !state.water); markAllDirty(flags); return; }
     if (id === "gas") { state = setGas(state, !state.gas); markAllDirty(flags); return; }
-    if (id === "lab:next") { labStep = Math.min(4, labStep + 1); flags.consoleDirty = true; return; }
-    if (id.startsWith("lab:predict:") || id.startsWith("exit:")) { flags.consoleDirty = true; return; }
+    if (id === "lab:next") {
+      lab = trackLabSeen(lab, state);
+      if (labStepReady(lab, state)) lab.labStep = Math.min(4, lab.labStep + 1);
+      else lab.feedback = "Finish this step first";
+      flags.consoleDirty = true;
+      return;
+    }
+    if (id.startsWith("lab:predict:")) { lab.predict = id.slice(12); lab.feedback = lab.predict === "granite" ? "Check your idea in the cooling race." : "Try the cooling race and compare crystal sizes."; flags.consoleDirty = true; return; }
+    if (id.startsWith("lab:why:")) { lab.why = id.slice(8); flags.consoleDirty = true; return; }
+    if (id === "lab:size:cooling") { lab.raceAnswers.size = "cooling"; lab.feedback = "Cooling rate sets crystal size."; flags.consoleDirty = true; return; }
+    if (id === "lab:color:composition") { lab.raceAnswers.color = "composition"; lab.feedback = "Composition sets minerals and color."; flags.consoleDirty = true; return; }
+    if (id === "lab:marble:yes") { lab.marbleAnswer = "yes"; lab.feedback = "Marble forms without melting."; flags.consoleDirty = true; return; }
+    if (id === "lab:marble:no") { lab.marbleAnswer = "no"; lab.feedback = "Marble forms by solid-state recrystallization."; flags.consoleDirty = true; return; }
+    if (id.startsWith("exit:")) { lab.exitChoice = id.slice(5); lab.feedback = "Exit ticket recorded."; flags.consoleDirty = true; return; }
+    if (id === "lab:status") { lab = trackLabSeen(lab, state); flags.consoleDirty = true; return; }
     if (["melt", "cool", "weather", "lithify", "metamorphose", "uplift"].includes(id)) {
       state = runProcess(state, id);
+      lab = trackLabSeen(lab, state);
       markAllDirty(flags);
     }
   }
@@ -183,8 +206,10 @@ async function boot({ xrsim = false } = {}) {
       return;
     }
     if (select && hit.object.userData && hit.object.userData.slot !== undefined) {
-      state = saveToShelf(state, hit.object.userData.slot);
+      const slot = hit.object.userData.slot;
+      state = state.shelf[slot] ? recallShelf(state, slot) : saveToShelf(state, slot);
       flags.shelfDirty = true;
+      flags.consoleDirty = true;
     }
   }
 
@@ -268,6 +293,7 @@ async function boot({ xrsim = false } = {}) {
   });
 
   runtime = rt;
+  rt.lab = lab;
   const handle = makeHandle(rt);
   window.__rockCycleVR = handle;
   window.__POPBOARD_XRSIM__ = handle;

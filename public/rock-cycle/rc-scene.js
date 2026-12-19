@@ -207,30 +207,35 @@ function drawLitho(canvas, d, state) {
   for (let layer = 0; layer < layers; layer++) {
     const y0 = 6 + layer * ((h - 22) / layers) * (lithified ? 0.78 : 1);
     const thick = ((h - 22) / layers) * (lithified ? 0.7 : 0.92);
-    ctx.fillStyle = color;
-    ctx.globalAlpha = 0.9;
+    ctx.fillStyle = "#1f2937";
     ctx.fillRect(6, y0, w - 12, thick);
-    ctx.globalAlpha = 1;
     const count = lithified ? 10 : 16;
     for (let i = 0; i < count; i++) {
+      const x = 12 + ((i * 17 + layer * 9) % (w - 24));
+      const y = y0 + thick * 0.5;
+      if (lithified) {
+        ctx.fillStyle = "#56B4E9";
+        ctx.beginPath();
+        ctx.arc(x + grain + 1.5, y + 1, Math.max(1.4, grain * 0.7), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = color;
       ctx.beginPath();
-      ctx.arc(10 + ((i * 17 + layer * 9) % (w - 20)), y0 + thick * 0.5, grain * (lithified ? 0.75 : 1), 0, Math.PI * 2);
+      ctx.arc(x, y, grain * (lithified ? 0.75 : 1), 0, Math.PI * 2);
       ctx.fill();
+      if (state.sedimentId === "lime") {
+        ctx.strokeStyle = "#a8a29e";
+        ctx.beginPath();
+        ctx.arc(x + 2, y - 1, 2.2, 0, Math.PI * 1.4);
+        ctx.stroke();
+      }
     }
   }
   const porosity = lithified ? sed.porosityTo : sed.porosityFrom;
-  if (lithified) {
-    ctx.fillStyle = "rgba(86,180,233,0.45)";
-    ctx.fillRect(4, 4, w - 8, h - 8);
-    ctx.fillStyle = "#E0F2FE";
-    ctx.font = "11px system-ui, sans-serif";
-    ctx.fillText("cement", 8, h - 8);
-    ctx.fillText("porosity " + Math.round(porosity * 100) + "%", 52, h - 8);
-  } else {
-    ctx.fillStyle = "#CBD5E1";
-    ctx.font = "11px system-ui, sans-serif";
-    ctx.fillText("porosity " + Math.round(porosity * 100) + "%", 8, h - 8);
-  }
+  ctx.fillStyle = lithified ? "#E0F2FE" : "#CBD5E1";
+  ctx.font = "11px system-ui, sans-serif";
+  if (lithified) ctx.fillText("cement", 8, h - 8);
+  ctx.fillText("porosity " + Math.round(porosity * 100) + "%", lithified ? 52 : 8, h - 8);
 }
 
 export { microscopeGrainCount };

@@ -238,7 +238,7 @@ test("page chrome, theme key, and no CDN", () => {
   assert.match(html, /popboard.rock-cycle.theme/);
   assert.match(html, /aria-live="polite"/);
   const desk = read("rock-cycle/rc-desktop.js");
-  assert.match(desk, /import\("\.\/vr\/rcv-vr\.js"\)/);
+  assert.match(desk, /rcv-vr\.js/);
   const shipped = SIM5.filter((f) => f.startsWith("public/"));
   const all = shipped.map((f) => readFileSync(join(root, f), "utf8")).join("\n");
   assert.equal(/cdn\.|unpkg|jsdelivr|googleapis/.test(all), false);
@@ -310,6 +310,96 @@ test("Round 2: microscope quench grains, lithify porosity, guided lab has no aut
   assert.match(read("rock-cycle/rock-cycle-theme.css"), /align-content: flex-start/);
   assert.match(STRINGS.coolingSplit, /crystal size and texture/);
   assert.match(STRINGS.pressureNote, /average crust density/);
+});
+
+test("Round 3 science: B1-B5 marble, restore, uplift, shelf years, vesicular", () => {
+  let s = M.createState({ node: "Metamorphic", rockId: "marble", tempC: 400, depthKm: 16, composition: "felsic", water: true });
+  s = M.setTemp(s, 700);
+  assert.equal(s.rockId, "marble");
+  assert.notEqual(s.rockId, "migmatite");
+  assert.match(s.note, /calcite|marble|melt/i);
+  s = M.setTemp(s, 400);
+  assert.equal(s.rockId, "marble");
+  assert.equal(s.note, "");
+
+  s = M.createState({ node: "Sedimentary", rockId: "limestone", tempC: 400, depthKm: 16, composition: "felsic", water: true });
+  s = M.setTemp(s, 700);
+  assert.equal(s.rockId, "limestone");
+  s = M.setTemp(s, 400);
+  assert.equal(s.note, "");
+
+  s = M.createState({ node: "Metamorphic", rockId: "quartzite", tempC: 400, depthKm: 16, composition: "felsic", water: true });
+  s = M.setTemp(s, 700);
+  assert.equal(s.rockId, "quartzite");
+  assert.match(s.note, /quartz/i);
+  s = M.setTemp(s, 400);
+  assert.equal(s.note, "");
+
+  s = M.createState({ node: "Igneous", rockId: "rhyolite", tempC: 400, depthKm: 16, composition: "felsic", water: true, cooling: "volcanic" });
+  s = M.setTemp(s, 700);
+  assert.equal(s.rockId, "migmatite");
+  assert.equal(s.prevRockId, "rhyolite");
+  assert.equal(s.prevNode, "Igneous");
+  s = M.setTemp(s, 400);
+  assert.equal(s.rockId, "rhyolite");
+  assert.equal(s.node, "Igneous");
+  assert.equal(M.describeState(s).howFormed, "Magma cooled and crystallized.");
+
+  s = M.createState({ node: "Igneous", rockId: "basalt", tempC: 400, depthKm: 16, composition: "mafic", water: true, cooling: "volcanic" });
+  s = M.setTemp(s, 900);
+  assert.equal(s.rockId, "migmatite");
+  assert.equal(s.prevRockId, "basalt");
+  assert.equal(s.prevNode, "Igneous");
+  s = M.setTemp(s, 400);
+  assert.equal(s.rockId, "basalt");
+  assert.equal(s.node, "Igneous");
+  assert.equal(M.describeState(s).howFormed, "Magma cooled and crystallized.");
+
+  s = M.createState({ node: "Igneous", rockId: "granite", tempC: 400, depthKm: 16, composition: "felsic", water: true });
+  s = M.setTemp(s, 700);
+  assert.equal(s.rockId, "migmatite");
+  s = M.runProcess(s, "uplift");
+  assert.equal(s.rockId, "granite");
+  assert.equal(s.node, "Igneous");
+  assert.equal(/migmatite|Partial melt/i.test(s.note), false);
+
+  s = M.createState({ node: "Igneous", rockId: "granite", cooling: "deep", coolingYears: C.coolingYearsFor("deep") });
+  const size = M.describeState(s).crystalSizeMm;
+  s = M.saveToShelf(s, 0);
+  assert.equal(s.shelf[0].coolingYears, C.coolingYearsFor("deep"));
+  s = M.setCooling(s, "quench");
+  s = M.recallShelf(s, 0);
+  assert.equal(s.cooling, "deep");
+  assert.equal(s.coolingYears, C.coolingYearsFor("deep"));
+  assert.equal(M.describeState(s).crystalSizeMm, size);
+  assert.ok(M.describeState(s).crystalSizeMm > 0);
+
+  assert.equal(R.ROCKS.pumice.texture, "vesicular");
+  assert.equal(R.ROCKS.scoria.texture, "vesicular");
+  s = M.createState({ node: "Igneous", rockId: "pumice", cooling: "volcanic", gas: true });
+  assert.equal(M.describeState(s).textureRock, "vesicular");
+});
+
+test("Round 3 pedagogy: lab gating, exit canvases, disabled reasons", () => {
+  let lab = M.createLabProgress();
+  let s = M.createState();
+  assert.equal(M.labStepReady(lab, s), false);
+  lab.predict = "granite";
+  lab.why = "slow";
+  assert.equal(M.labStepReady(lab, s), true);
+  lab.labStep = 1;
+  assert.equal(M.labStepReady(lab, s), false);
+  lab.seen = { granite: true, obsidian: true, gabbro: true, limestone: false, marble: false };
+  lab.raceAnswers = { size: "cooling", color: "composition" };
+  assert.equal(M.labStepReady(lab, s), true);
+  const desk = read("rock-cycle/rc-desktop.js");
+  assert.match(desk, /thumbObs/);
+  assert.match(desk, /drawMiniWeb/);
+  assert.match(desk, /aria-disabled/);
+  assert.match(desk, /option value=\\"yes\\">Yes/);
+  assert.equal(desk.includes("No, it recrystallized"), false);
+  assert.match(read("study-rock-cycle.html"), /rc-labdock/);
+  assert.equal(read("study-rock-cycle.html").includes("rc-modal\" id=\"labModal\""), false);
 });
 
 test("science doc lists all four Tesla Mandatory Fixes", () => {

@@ -45,6 +45,7 @@ export function createState( partial = {}) {
     node: "Igneous",
     rockId: "granite",
     prevRockId: null,
+    prevNode: null,
     path: [],
     edges: [],
     shelf: [null, null, null],
@@ -244,26 +245,50 @@ export function processAvailability(state) {
   };
 }
 
+export const QUARTZITE_MELT_NOTE = "Pure quartz rarely melts on its own in the crust.";
+export const COOL_MAGMA_NOTE = "Press Cool to crystallize the magma into rock.";
+const CALCITE_IDS = ["marble", "limestone"];
+
+function clearPartialNotes(state) {
+  if (!state.note) return;
+  if (/migmatite|Partial melt|Pure calcite|Pure quartz|does not melt cleanly/i.test(state.note)) state.note = "";
+}
+
 function applyMeltIfNeeded(state) {
   const melt = meltState(state.tempC, state.composition, state.water, state.depthKm);
   if (melt === FIELD.MELT && state.node !== "Magma" && state.node !== "Sediment") {
     return runProcess(state, "melt", { silent: false, fromMarker: true });
   }
+  if (state.node === "Magma" && melt !== FIELD.MELT) {
+    state.note = COOL_MAGMA_NOTE;
+    return normalizeState(state);
+  }
   if (melt === FIELD.PARTIAL && state.rockId && state.node !== "Magma") {
-    if (state.rockId !== "migmatite") state.prevRockId = state.rockId;
-    if (state.rockId === "marble" || state.prevRockId === "marble") {
-      state.note = MARBLE_MELT_NOTE;
-    } else {
-      state.note = "Partial melt: some crystals remain while melt films appear. This mixed rock is migmatite.";
+    if (!state.prevRockId) {
+      state.prevRockId = state.rockId;
+      state.prevNode = state.node;
     }
+    if (CALCITE_IDS.includes(state.rockId) || CALCITE_IDS.includes(state.prevRockId)) {
+      state.rockId = state.prevRockId === "limestone" || state.rockId === "limestone" ? "limestone" : "marble";
+      state.note = MARBLE_MELT_NOTE;
+      return normalizeState(state);
+    }
+    if (state.rockId === "quartzite" || state.prevRockId === "quartzite") {
+      state.rockId = "quartzite";
+      state.note = QUARTZITE_MELT_NOTE;
+      return normalizeState(state);
+    }
+    state.note = "Partial melt: some crystals remain while melt films appear. This mixed rock is migmatite.";
     state.rockId = "migmatite";
     if (state.node !== "Metamorphic") state.node = "Metamorphic";
     return normalizeState(state);
   }
-  if (melt !== FIELD.PARTIAL && state.rockId === "migmatite" && state.prevRockId) {
+  if (melt !== FIELD.PARTIAL && state.prevRockId) {
     state.rockId = state.prevRockId;
+    if (state.prevNode) state.node = state.prevNode;
     state.prevRockId = null;
-    if (state.note && /migmatite|Partial melt/i.test(state.note)) state.note = "";
+    state.prevNode = null;
+    clearPartialNotes(state);
   }
   return normalizeState(state);
 }
@@ -281,7 +306,7 @@ export function runProcess(state, process, opts = {}) {
       recordEdge(next, from, "uplift", from);
     }
     next.note = "Uplift brings buried rock toward the surface, where weathering can make sediment.";
-    return normalizeState(next);
+    return applyMeltIfNeeded(next);
   }
 
   if (process === "melt") {
@@ -383,9 +408,12 @@ export function saveToShelf(state, slot) {
     field: d.field,
     composition: next.composition,
     cooling: next.cooling,
+    coolingYears: next.coolingYears,
     sedimentId: next.sedimentId,
     tempC: next.tempC,
     depthKm: next.depthKm,
+    gas: next.gas,
+    water: next.water,
   };
   return next;
 }
@@ -400,7 +428,10 @@ export function recallShelf(state, slot) {
   next.node = saved.node;
   next.composition = saved.composition || next.composition;
   next.cooling = saved.cooling || next.cooling;
+  next.coolingYears = Number.isFinite(saved.coolingYears) ? saved.coolingYears : coolingYearsFor(next.cooling);
   next.sedimentId = saved.sedimentId || next.sedimentId;
+  if (typeof saved.gas === "boolean") next.gas = saved.gas;
+  if (typeof saved.water === "boolean") next.water = saved.water;
   if (Number.isFinite(saved.tempC)) next.tempC = saved.tempC;
   if (Number.isFinite(saved.depthKm)) next.depthKm = saved.depthKm;
   next.note = "Recalled shelf " + (i + 1) + " for side-by-side comparison.";
@@ -449,6 +480,54 @@ export function parityGrid() {
     }
   }
   return rows;
+}
+
+export function createLabProgress() {
+  return {
+    labStep: 0,
+    predict: null,
+    why: "",
+    raceAnswers: { size: "", color: "" },
+    marbleAnswer: "",
+    seen: { granite: false, obsidian: false, gabbro: false, limestone: false, marble: false },
+    exitChoice: null,
+  };
+}
+
+export function trackLabSeen(progress, state) {
+  const seen = { ...progress.seen };
+  if (state.rockId === "granite") seen.granite = true;
+  if (state.rockId === "obsidian") seen.obsidian = true;
+  if (state.rockId === "gabbro") seen.gabbro = true;
+  if (state.rockId === "limestone") seen.limestone = true;
+  if (state.rockId === "marble") seen.marble = true;
+  return { ...progress, seen };
+}
+
+export function labStepReady(progress, state) {
+  const step = progress.labStep || 0;
+  if (step === 0) return !!(progress.predict && progress.why);
+  if (step === 1) return !!(progress.seen.granite && progress.seen.obsidian && progress.seen.gabbro && progress.raceAnswers.size && progress.raceAnswers.color);
+  if (step === 2) return !!(progress.seen.limestone && progress.seen.marble && progress.marbleAnswer);
+  if (step === 3) return breakCircleStatus(state).ok;
+  return true;
+}
+
+export function nextLabHint(progress, state) {
+  const step = progress.labStep || 0;
+  if (step === 1) {
+    if (state.node !== "Magma" && !progress.seen.granite) return "melt";
+    if (!progress.seen.granite) return state.composition !== "felsic" ? "comp:felsic" : state.cooling !== "deep" ? "cool:deep" : "cool";
+    if (!progress.seen.obsidian) return state.node !== "Magma" ? "melt" : state.cooling !== "quench" ? "cool:quench" : "cool";
+    if (!progress.seen.gabbro) return state.node !== "Magma" ? "melt" : state.composition !== "mafic" ? "comp:mafic" : state.cooling !== "deep" ? "cool:deep" : "cool";
+  }
+  if (step === 2) {
+    if (state.sedimentId !== "lime" && state.rockId !== "limestone" && state.rockId !== "marble") return "sed:lime";
+    if (!progress.seen.limestone) return state.node !== "Sediment" ? "weather" : "lithify";
+    if (!progress.seen.marble) return "metamorphose";
+  }
+  if (step === 3) return "weather";
+  return null;
 }
 
 export { crystalSizeMm, FIELD };

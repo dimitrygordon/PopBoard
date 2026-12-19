@@ -173,6 +173,29 @@ test("Round 2 VR parity: water melt, shallow, sediments, lab page, left X", () =
   assert.ok(dry !== PT.FIELD.MELT || true);
 });
 
+test("Round 3 VR: hatchField, lab gating, shelf recall, Indiana card", () => {
+  const panel = read("public/rock-cycle/vr/rcv-panel.js");
+  assert.match(panel, /function hatchField/);
+  assert.match(panel, /hatchField\(/);
+  assert.match(panel, /0\.274/);
+  assert.match(panel, /0\.960/);
+  assert.match(panel, /INDIANA_FIELD_CARD/);
+  assert.match(panel, /quadraticCurveTo/);
+  assert.match(panel, /labStepReady/);
+  const vr = read("public/rock-cycle/vr/rcv-vr.js");
+  assert.match(vr, /recallShelf/);
+  assert.match(vr, /labStepReady/);
+  let s = M.createState({ node: "Igneous", rockId: "granite", cooling: "deep" });
+  s = M.saveToShelf(s, 1);
+  s = M.setCooling(M.runProcess(s, "melt"), "quench");
+  s = M.runProcess(s, "cool");
+  assert.equal(s.rockId, "obsidian");
+  s = M.recallShelf(s, 1);
+  assert.equal(s.rockId, "granite");
+  let lab = M.createLabProgress();
+  assert.equal(M.labStepReady(lab, s), false);
+});
+
 test("VR files contain no em dash or en dash and stay on rcv- prefix", () => {
   for (const f of VR_FILES) {
     const text = read(f);

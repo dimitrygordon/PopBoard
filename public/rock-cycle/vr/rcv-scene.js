@@ -221,8 +221,8 @@ export function buildRockCycleScene(THREE) {
     scene, root, fade, specimen, chamber, consoleMesh, ptMesh, webMesh, shelf, labels,
     consoleCanvas, ptCanvas, webCanvas, consoleTex, ptTex, webTex,
     place, paintShelf, updateMeshes,
-    paintConsole: (state, page, hover) => {
-      paintConsole(consoleCanvas.getContext("2d"), state, page, hover);
+    paintConsole: (state, page, hover, lab) => {
+      paintConsole(consoleCanvas.getContext("2d"), state, page, hover, lab);
       consoleTex.needsUpdate = true;
     },
     paintPT: (state) => {

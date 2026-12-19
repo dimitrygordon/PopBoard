@@ -63,7 +63,7 @@ button:focus-visible, canvas:focus-visible, input:focus-visible, select:focus-vi
 .rc-app {
   height: 100%;
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
   gap: 6px;
   padding: 6px 8px 8px;
   overflow: hidden;
@@ -116,7 +116,7 @@ button:focus-visible, canvas:focus-visible, input:focus-visible, select:focus-vi
 .rc-left { grid-template-rows: minmax(0, 1.3fr) 88px 78px; }
 .rc-center { grid-template-rows: auto minmax(0, 1fr) auto; }
 .rc-right {
-  grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto auto auto minmax(0, 1fr) auto;
   align-content: flex-start;
   overflow: auto;
 }
@@ -225,19 +225,35 @@ body[data-mode="explore"] #coolDurationWrap { display: grid; }
   #diagramLabel { display: none; }
   .rc-sliders label { font-size: 13px; }
 }
+#vrBtn .vr-short { display: none; }
 @media (max-width: 420px) {
-  .rc-hud { flex-wrap: nowrap; gap: 4px; }
+  .rc-hud { flex-wrap: nowrap; gap: 4px; padding: 0 8px; }
   .rc-hud .back-label { display: none; }
   .study-back-btn { width: 44px; min-width: 44px; padding: 0; justify-content: center; }
   .rc-hud .title { font-size: 0.86rem; }
   #vrBtn .vr-full { display: none; }
   #vrBtn .vr-short { display: inline; }
-  #themeBtn, #helpBtn, #vrBtn { min-width: 44px; padding: 0 8px; }
+  #themeBtn, #helpBtn, #vrBtn { min-width: 44px; min-height: 44px; padding: 0 8px; white-space: nowrap; }
+  .rc-modes button { white-space: nowrap; font-size: 12px; padding: 0 6px; }
+  .rc-hud .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
-#vrBtn .vr-short { display: none; }
-@media (max-width: 390px) {
-  html, body, .rc-app { overflow-x: hidden; max-width: 390px; }
+#diagramLabel { display: none; }
+#themeBtn, #vrBtn, #helpBtn { white-space: nowrap; flex: 0 0 auto; }
+button.is-disabled, button[aria-disabled="true"] { opacity: 0.5; }
+.rc-labdock {
+  background: var(--rc-card);
+  border: 1px solid var(--rc-border);
+  border-radius: 12px;
+  padding: 6px 10px;
+  max-height: 92px;
+  overflow: auto;
+  font-size: 13px;
 }
+.rc-labdock h2 { display: none; }
+.rc-labdock p { margin: 2px 0; }
+.rc-labdock[hidden] { display: none !important; }
+.rc-exit-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.rc-exit-row canvas { width: 84px; height: 84px; border-radius: 8px; border: 1px solid var(--rc-border); }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
