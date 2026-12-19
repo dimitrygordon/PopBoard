@@ -14,7 +14,7 @@
   --rd-blue: #0072b2;
   --rd-verm: #d55e00;
   --rd-purple: #cc79a7;
-  --rd-slate: #8a9bb0;
+  --rd-slate: #94A3B8;
   --rd-tap: 44px;
   --rd-radius: 16px;
 }
@@ -275,12 +275,21 @@ html[data-theme="light"] .rd-wall { background: #efe6d6; }
   text-align: left;
 }
 
+.rd-spec-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  flex-wrap: nowrap;
+}
+
 .rd-specimens small,
 .rd-badge {
   display: inline-block;
-  margin-top: 2px;
+  margin-top: 0;
   color: inherit;
   opacity: 0.85;
+  white-space: nowrap;
 }
 
 .rd-badge {
@@ -332,6 +341,7 @@ html[data-theme="light"] .rd-wall { background: #efe6d6; }
   background: #18222e;
 }
 
+.rd-status-pill[data-status="WAITING"] { color: var(--rd-ink); background: var(--rd-panel-2); }
 .rd-status-pill[data-status="VALID"] { color: #0e141b; background: var(--rd-sky); }
 .rd-status-pill[data-status="VALID (CAVEAT)"] { color: #0e141b; background: var(--rd-yellow); }
 .rd-status-pill[data-status="WRONG_MATERIAL"],

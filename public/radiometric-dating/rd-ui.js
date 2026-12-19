@@ -16,6 +16,7 @@ import {
   formatRatio,
   formatPercent,
   formulaSteps,
+  compareStudentGuess,
 } from "./rd-physics.js";
 
 const $ = (id) => document.getElementById(id);
@@ -40,6 +41,7 @@ const state = {
   measurement: null,
   dated: {},
   scanning: false,
+  scanned: false,
 };
 
 function isMobile() {
@@ -74,6 +76,7 @@ function setClock(clockId) {
 
 function setSpecClock(clockId) {
   state.specClockId = clockId;
+  state.scanned = false;
   for (const btn of document.querySelectorAll("[data-spec-clock]")) {
     btn.setAttribute("aria-pressed", btn.dataset.specClock === clockId ? "true" : "false");
   }
@@ -82,6 +85,7 @@ function setSpecClock(clockId) {
 
 function setSpecimen(id) {
   state.specimenId = id;
+  state.scanned = false;
   renderMystery(false);
 }
 
@@ -188,7 +192,7 @@ function drawLattice() {
       ctx.arc(x, y, s, 0, Math.PI * 2);
       ctx.fill();
     } else if (atom.branch === "Ca-40") {
-      ctx.fillStyle = "#8A9BB0";
+      ctx.fillStyle = "#94A3B8";
       ctx.fillRect(x - s, y - s, s * 2, s * 2);
     } else {
       ctx.fillStyle = "#E69F00";
@@ -216,12 +220,15 @@ function drawCurves(counts) {
   ctx.clearRect(0, 0, cssW, cssH);
   ctx.fillStyle = document.documentElement.getAttribute("data-theme") === "light" ? "#efe6d6" : "#0a1220";
   ctx.fillRect(0, 0, cssW, cssH);
-  const pad = { l: 36, r: 12, t: 18, b: 26 };
+  const pad = { l: 36, r: 12, t: 18, b: 40 };
   const plotW = cssW - pad.l - pad.r;
   const plotH = cssH - pad.t - pad.b;
   const pts = decayCurve(state.clockId, 6, 90);
+  const isLight = document.documentElement.getAttribute("data-theme") === "light";
+  const tickColor = isLight ? "#3a332a" : "#C9D3DF";
+  const gridColor = isLight ? "rgba(27,23,20,0.18)" : "rgba(201,211,223,0.18)";
 
-  ctx.strokeStyle = "rgba(201, 211, 223, 0.35)";
+  ctx.strokeStyle = gridColor;
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(pad.l, pad.t);
@@ -231,20 +238,32 @@ function drawCurves(counts) {
 
   function xOf(half) { return pad.l + (half / 6) * plotW; }
   function yLin(p) { return pad.t + (1 - p) * plotH; }
+  function yearLabel(half) {
+    const yr = half * CLOCKS[state.clockId].halfLifeYr;
+    if (yr >= 1e9) return (yr / 1e9).toFixed(2) + " Ga";
+    if (yr >= 1e6) return (yr / 1e6).toFixed(2) + " Ma";
+    if (yr >= 1e3) return (yr / 1e3).toFixed(2) + " ka";
+    return Math.round(yr) + " yr";
+  }
 
-  ctx.fillStyle = "#C9D3DF";
+  ctx.fillStyle = tickColor;
   ctx.font = "12px Segoe UI, sans-serif";
   [1, 0.5, 0].forEach((tick) => {
     const y = yLin(tick);
     ctx.fillText(tick.toFixed(1), 4, y + 4);
-    ctx.strokeStyle = "rgba(201, 211, 223, 0.18)";
+    ctx.strokeStyle = gridColor;
     ctx.beginPath();
     ctx.moveTo(pad.l, y);
     ctx.lineTo(pad.l + plotW, y);
     ctx.stroke();
   });
+  ctx.font = "11px Segoe UI, sans-serif";
+  ctx.fillText("half-lives", pad.l, cssH - 4);
   for (let xTick = 0; xTick <= 6; xTick++) {
-    ctx.fillText(String(xTick), xOf(xTick) - 3, pad.t + plotH + 16);
+    ctx.fillText(String(xTick), xOf(xTick) - 3, pad.t + plotH + 14);
+    if (xTick % 2 === 0) {
+      ctx.fillText(xTick === 0 ? "0 yr" : yearLabel(xTick), Math.max(pad.l, xOf(xTick) - 18), pad.t + plotH + 26);
+    }
   }
 
   ctx.strokeStyle = "#E69F00";
@@ -302,7 +321,7 @@ function drawCurves(counts) {
   ctx.moveTo(legendX, pad.t + 8);
   ctx.lineTo(legendX + 22, pad.t + 8);
   ctx.stroke();
-  ctx.fillStyle = "#C9D3DF";
+  ctx.fillStyle = tickColor;
   ctx.fillText("stochastic", legendX + 26, pad.t + 12);
   ctx.strokeStyle = "#E69F00";
   ctx.setLineDash([5, 3]);
@@ -323,7 +342,7 @@ function fillSpecimens() {
     btn.type = "button";
     btn.dataset.specimen = spec.id;
     btn.setAttribute("aria-pressed", spec.id === state.specimenId ? "true" : "false");
-    btn.innerHTML = spec.name + '<span class="rd-badge">' + spec.materialLabel + "</span><small>" + spec.track + "</small>";
+    btn.innerHTML = spec.name + '<span class="rd-spec-meta"><span class="rd-badge">' + spec.materialLabel + "</span><small>" + spec.track + "</small></span>";
     btn.addEventListener("click", () => setSpecimen(spec.id));
     host.appendChild(btn);
   }
@@ -335,24 +354,52 @@ function statusGlyph(status) {
   return "! " + status;
 }
 
+function hideMysteryResults() {
+  $("statusPill").dataset.status = "WAITING";
+  $("statusPill").textContent = "Select specimen and clock, then click Run Mass Spectrometer";
+  $("obsValue").textContent = "n/a";
+  $("parentPct").textContent = "n/a";
+  $("daughterPct").textContent = "n/a";
+  $("decayedPct").textContent = "n/a";
+  $("ratioValue").textContent = "n/a";
+  $("ageValue").textContent = "n/a";
+  $("explainValue").textContent = "Select specimen and clock, then click Run Mass Spectrometer";
+  $("meterFill").style.width = "0%";
+  $("formulaSteps").innerHTML = "";
+}
+
 function renderMystery(fromScan) {
   fillSpecimens();
   const spec = SPECIMENS.find((s) => s.id === state.specimenId);
+  $("materialValue").textContent = spec.materialLabel;
+  if (!fromScan && !state.scanned) {
+    hideMysteryResults();
+    return;
+  }
   const result = measureSpecimen(state.specimenId, state.specClockId);
   state.measurement = result;
+  state.scanned = true;
   $("statusPill").dataset.status = result.status;
   $("statusPill").textContent = statusGlyph(result.status);
   $("obsLabel").textContent = result.observable.label;
-  $("obsValue").textContent = formatRatio(result.observable.value);
-  $("parentPct").textContent = formatPercent(result.remaining);
-  $("daughterPct").textContent = formatPercent(result.daughterFraction);
+  $("obsValue").textContent = result.trap ? "n/a" : formatRatio(result.observable.value);
+  $("parentPct").textContent = result.trap ? "n/a" : formatPercent(result.remaining);
+  if (result.clockId === "K40") {
+    $("daughterLabel").textContent = "% Ar-40";
+    $("daughterPct").textContent = result.trap ? "n/a" : formatPercent(result.ar40Fraction) + " Ar-40";
+    $("decayedWrap").hidden = false;
+    $("decayedPct").textContent = result.trap ? "n/a" : formatPercent(result.totalDecayedFraction) + " total decayed";
+  } else {
+    $("daughterLabel").textContent = "% Daughter";
+    $("daughterPct").textContent = result.trap ? "n/a" : formatPercent(result.daughterFraction);
+    $("decayedWrap").hidden = true;
+  }
   $("ratioLabel").textContent = result.clockId === "C14" ? "Ratio P / N_0" : "Ratio D / P";
-  $("ratioValue").textContent = formatRatio(result.clockId === "C14" ? result.remaining : result.ratio);
+  $("ratioValue").textContent = result.ratioDisplay;
   $("ageValue").textContent = result.ageLabel;
   $("formulaValue").textContent = result.formula;
-  $("materialValue").textContent = spec.materialLabel;
   $("explainValue").textContent = result.explanation;
-  const fill = Math.max(0.04, Math.min(1, result.clockId === "C14" ? result.remaining : Math.min(1, result.ratio)));
+  const fill = result.trap ? 0.04 : Math.max(0.04, Math.min(1, result.clockId === "C14" ? result.remaining : Math.min(1, result.ratio || 0)));
   $("meterFill").style.width = (fill * 100).toFixed(1) + "%";
   if (fromScan && result.ok) {
     state.dated[spec.id] = result;
@@ -377,8 +424,13 @@ function runScan() {
 }
 
 function calcAge() {
-  const result = state.measurement || measureSpecimen(state.specimenId, state.specClockId);
-  const steps = formulaSteps(state.specClockId, result, $("ageGuess").value.trim());
+  if (!state.scanned || !state.measurement) {
+    $("formulaSteps").innerHTML = "<li>Select specimen and clock, then click Run Mass Spectrometer</li>";
+    return;
+  }
+  const guess = $("ageGuess").value.trim();
+  const steps = formulaSteps(state.specClockId, state.measurement, guess);
+  if (guess) steps.push(compareStudentGuess(state.measurement, guess));
   $("formulaSteps").innerHTML = steps.map((s) => "<li>" + s + "</li>").join("");
 }
 
@@ -392,7 +444,7 @@ function drawTimeline() {
     const near = SPECIMENS.some((s) => state.dated[s.id] && (
       (mark.id === "10ka" && s.ageYr < 2e4) ||
       (mark.id === "66ma" && s.ageYr > 60e6 && s.ageYr < 70e6) ||
-      (mark.id === "4.37ga" && s.id === "jack_hills_zircon") ||
+      (mark.id === "4.374ga" && s.id === "jack_hills_zircon") ||
       (mark.id === "4.57ga" && s.id === "allende_meteorite")
     ));
     pin.dataset.on = near || dated ? "true" : "false";
@@ -431,16 +483,17 @@ function drawWall() {
     ctx.font = "12px Segoe UI, sans-serif";
     ctx.fillText(layer.kind === "sandstone" ? "fossil bed, detrital grains" : "datable volcanic ash", 28, y + 40);
     if (layer.kind === "sandstone") {
-      ctx.strokeStyle = "#0E141B";
-      ctx.lineWidth = 2;
+      const cy = y + layerH * 0.55;
+      const x0 = w - 92;
+      const x1 = w - 36;
+      ctx.fillStyle = "#3b2f24";
+      ctx.fillRect(x0 + 10, cy - 4, x1 - x0 - 20, 8);
       ctx.beginPath();
-      ctx.moveTo(w - 78, y + layerH * 0.55);
-      ctx.quadraticCurveTo(w - 58, y + 10, w - 38, y + layerH * 0.55);
-      ctx.quadraticCurveTo(w - 58, y + layerH - 8, w - 78, y + layerH * 0.55);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(w - 58, y + layerH * 0.42, 5, 0, Math.PI * 2);
-      ctx.stroke();
+      ctx.arc(x0 + 8, cy - 6, 6, 0, Math.PI * 2);
+      ctx.arc(x0 + 8, cy + 6, 6, 0, Math.PI * 2);
+      ctx.arc(x1 - 8, cy - 6, 6, 0, Math.PI * 2);
+      ctx.arc(x1 - 8, cy + 6, 6, 0, Math.PI * 2);
+      ctx.fill();
     }
   });
   $("wallNote").textContent = SUPERPOSITION_NOTE;
@@ -462,6 +515,20 @@ function resizeCanvases() {
   });
   paintSandbox();
   drawWall();
+}
+
+function applyTheme(theme) {
+  const next = theme === "light" ? "light" : "dark";
+  document.documentElement.setAttribute("data-theme", next);
+  $("themeBtn").setAttribute("aria-pressed", next === "light" ? "true" : "false");
+  $("themeBtn").textContent = next === "light" ? "Night" : "Paper";
+  try { localStorage.setItem("popboard.radiometric-dating.theme", next); } catch (e) {}
+}
+
+function restoreTheme() {
+  let saved = "dark";
+  try { saved = localStorage.getItem("popboard.radiometric-dating.theme") || "dark"; } catch (e) {}
+  applyTheme(saved);
 }
 
 function openAbout(open) {
@@ -595,9 +662,7 @@ function bind() {
   });
   $("themeBtn").addEventListener("click", () => {
     const next = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
-    document.documentElement.setAttribute("data-theme", next);
-    $("themeBtn").setAttribute("aria-pressed", next === "light" ? "true" : "false");
-    $("themeBtn").textContent = next === "light" ? "Night" : "Paper";
+    applyTheme(next);
     paintSandbox();
     drawWall();
   });
@@ -649,6 +714,7 @@ function expose() {
   };
 }
 
+restoreTheme();
 fillAbout();
 bind();
 fillSpecimens();

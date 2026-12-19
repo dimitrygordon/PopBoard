@@ -94,18 +94,19 @@
       <button type="button" data-spec-clock="K40" aria-pressed="false">K-40 / Ar-40</button>
       <button type="button" data-spec-clock="U238" aria-pressed="false">U-238 / Pb-206</button>
     </div>
-    <p class="rd-status-pill" id="statusPill" data-status="VALID" aria-live="polite">Ready</p>
+    <p class="rd-status-pill" id="statusPill" data-status="WAITING" aria-live="polite">Select specimen and clock, then click Run Mass Spectrometer</p>
     <div class="rd-meter" aria-hidden="true"><span id="meterFill"></span><i id="scanSweep" hidden></i></div>
     <dl class="rd-readouts" aria-live="polite">
       <div><dt id="obsLabel">C-14 Remaining (P / N_0)</dt><dd id="obsValue">n/a</dd></div>
       <div><dt>% Parent</dt><dd id="parentPct">n/a</dd></div>
-      <div><dt>% Daughter</dt><dd id="daughterPct">n/a</dd></div>
+      <div><dt id="daughterLabel">% Daughter</dt><dd id="daughterPct">n/a</dd></div>
+      <div id="decayedWrap" hidden><dt>% Decayed (Ar-40 + Ca-40)</dt><dd id="decayedPct">n/a</dd></div>
       <div><dt id="ratioLabel">Ratio P / N_0</dt><dd id="ratioValue">n/a</dd></div>
       <div><dt>Measured age</dt><dd id="ageValue">n/a</dd></div>
       <div><dt>Formula</dt><dd id="formulaValue">t = -(t_half / ln 2) * ln(P / N_0)</dd></div>
       <div><dt>Material</dt><dd id="materialValue">Organic bone collagen</dd></div>
     </dl>
-    <p class="rd-formula" id="explainValue" aria-live="polite"></p>
+    <p class="rd-formula" id="explainValue" aria-live="polite">Select specimen and clock, then click Run Mass Spectrometer</p>
     <div class="rd-estimate">
       <label for="ageGuess">Student age estimate</label>
       <input id="ageGuess" type="text" inputmode="decimal" placeholder="e.g. 11460 yr">
@@ -140,6 +141,7 @@
     <li>Use the Deep Time Wall: ash beds bracket the T. rex sandstone. Do not date the sandstone grains themselves.</li>
   </ol>
   <p><strong>CER exit prompt:</strong> A classmate wants to date a T. rex bone with Carbon-14. Write a claim, cite the 66 Ma age and the C-14 half-life, and explain why that clock cannot work.</p>
+  <p><a id="xrsimLink" href="study-radiometric-dating.html?xrsim=1">Open the Quest 3S preview (?xrsim=1)</a></p>
 </details>
 
 <div class="rd-about" id="aboutModal" hidden>
@@ -147,6 +149,7 @@
     <h2 id="aboutTitle">About the Rock Clock Lab</h2>
     <p>Radioactive parents decay at a rate that heat, pressure, and chemistry do not change. A closed crystal or a once-living tissue keeps that clock. This page uses classroom constants from the science notes below.</p>
     <div id="aboutBody"></div>
+    <p><a href="study-radiometric-dating.html?xrsim=1">Open the Quest 3S preview (?xrsim=1)</a></p>
     <button type="button" id="aboutOk">Close</button>
   </article>
 </div>

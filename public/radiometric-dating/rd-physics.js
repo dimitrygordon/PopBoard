@@ -92,7 +92,7 @@ export const TIMELINE_MARKS = Object.freeze([
   Object.freeze({ id: "present", label: "Present", ageYr: 0 }),
   Object.freeze({ id: "10ka", label: "10 ka", ageYr: 1e4 }),
   Object.freeze({ id: "66ma", label: "66 Ma", ageYr: 66e6 }),
-  Object.freeze({ id: "4.37ga", label: "4.37 Ga", ageYr: 4.37e9 }),
+  Object.freeze({ id: "4.374ga", label: "4.374 Ga", ageYr: 4.374e9 }),
   Object.freeze({ id: "4.57ga", label: "4.57 Ga", ageYr: 4.57e9 }),
 ]);
 
@@ -103,10 +103,10 @@ export const AMS_NOTE =
   "Accelerator mass spectrometry counts leftover C-14 atoms against stable C-12. Nitrogen-14 is already abundant in air, tissue, and the instrument, so a lab cannot treat every N-14 atom as a former C-14. The useful observable is the remaining C-14 / C-12 ratio, written here as P / N_0.";
 
 export const JACK_HILLS_NOTE =
-  "A Jack Hills detrital zircon is a crystal whose U-Pb clock started when the crystal grew, 4.37 Ga. A T. rex sandstone is a detrital trap: its zircon grains can be far older than the river sand that buried the dinosaur. Crystal age is not the same as deposition age.";
+  "A Jack Hills detrital zircon is a crystal whose U-Pb clock started when the crystal grew, 4.374 Ga. A T. rex sandstone is a detrital trap: its zircon grains can be far older than the river sand that buried the dinosaur. Crystal age is not the same as deposition age.";
 
 export const TREX_TRAP_NOTE =
-  "Hell Creek sandstone holds eroded grains from about ~180 Ma to 1.4 Ga. Upper Ash 66.0 Ma and Lower Volcanic Ash Bed 66.8 Ma bracket the sandstone at ~66.5 Ma. Crystal clocks date the grains, not the day the river buried the T. rex.";
+  "Hell Creek sandstone holds eroded grains from ~180 Ma to 1.4 Ga. Upper Ash 66.0 Ma and Lower Volcanic Ash Bed 66.8 Ma bracket the sandstone at ~66.5 Ma. Crystal clocks date the grains, not the day the river buried the T. rex.";
 
 export const STATUS = Object.freeze({
   VALID: "VALID",
@@ -180,9 +180,9 @@ export const SPECIMENS = Object.freeze([
     shortName: "Jack Hills",
     material: "zircon",
     materialLabel: "Detrital zircon crystal",
-    ageYr: 4.37e9,
+    ageYr: 4.374e9,
     track: "core",
-    blurb: "A Hadean zircon from Western Australia. U-238 to Pb-206 dates the crystal at 4.37 Ga.",
+    blurb: "A Hadean zircon from Western Australia. U-238 to Pb-206 dates the crystal at 4.374 Ga.",
     mystery: true,
   }),
   Object.freeze({
@@ -408,14 +408,19 @@ export function measureRecord(specimen, clockId) {
 
 function finish(specimen, clock, status, remaining, ratio, ageYr, explanation) {
   const parentFrac = clock.id === "C14" ? remaining : remainingFraction(clock.id, specimen.ageYr);
-  const daughterFrac = clock.id === "K40"
-    ? Math.max(0, 1 - parentFrac)
-    : Math.max(0, 1 - parentFrac);
+  const totalDecayedFraction = Math.max(0, 1 - parentFrac);
+  const ar40Fraction = clock.id === "K40" ? CLOCKS.K40.fAr * totalDecayedFraction : totalDecayedFraction;
+  const ca40Fraction = clock.id === "K40" ? (1 - CLOCKS.K40.fAr) * totalDecayedFraction : 0;
+  const daughterFrac = clock.id === "K40" ? ar40Fraction : totalDecayedFraction;
+  const trap = status !== STATUS.VALID && status !== STATUS.VALID_CAVEAT;
   const observable = clock.id === "C14"
     ? { key: "P_over_N0", label: "C-14 Remaining (P / N_0)", value: remaining }
     : { key: "D_over_P", label: clock.observableLabel, value: ratio };
+  const ratioDisplay = trap
+    ? (specimen.id === "trex_sandstone" || specimen.material === "sandstone" ? "detrital grains" : "n/a")
+    : formatRatio(clock.id === "C14" ? parentFrac : ratio);
   return {
-    ok: status === STATUS.VALID || status === STATUS.VALID_CAVEAT,
+    ok: !trap,
     status,
     specimenId: specimen.id,
     specimenName: specimen.name,
@@ -423,22 +428,36 @@ function finish(specimen, clock, status, remaining, ratio, ageYr, explanation) {
     clockName: clock.name,
     remaining: parentFrac,
     daughterFraction: daughterFrac,
+    ar40Fraction,
+    ca40Fraction,
+    decayedFraction: totalDecayedFraction,
+    totalDecayedFraction,
     parentPercent: parentFrac * 100,
     daughterPercent: daughterFrac * 100,
-    ratio,
-    observable,
-    ageYr,
-    ageLabel: ageYr == null ? "n/a" : formatAge(ageYr),
+    ratio: trap ? null : ratio,
+    ratioDisplay,
+    observable: trap ? { ...observable, value: null } : observable,
+    ageYr: trap ? null : ageYr,
+    ageLabel: trap || ageYr == null ? "n/a" : formatAge(ageYr),
     formula: clock.formula,
     decayLabel: clock.decayLabel,
     explanation,
-    trap: status !== STATUS.VALID && status !== STATUS.VALID_CAVEAT,
+    trap,
   };
 }
 
 export function formulaSteps(clockId, measurement, studentGuess) {
   const clock = clockById(clockId);
   if (!clock || !measurement) return [];
+  if (measurement.trap) {
+    const steps = [
+      "No valid age",
+      measurement.status,
+      measurement.explanation || "This clock and specimen pair cannot produce a valid age.",
+    ];
+    if (studentGuess) steps.push(compareStudentGuess(measurement, studentGuess));
+    return steps;
+  }
   const steps = [];
   if (clockId === "C14") {
     const p = measurement.remaining;
@@ -456,8 +475,33 @@ export function formulaSteps(clockId, measurement, studentGuess) {
     steps.push("Pb-206 / U-238 = " + formatRatio(r));
     steps.push("t = (1 / lambda) * ln(1 + Pb-206 / U-238) = " + formatAge(ageFromU238Ratio(r)));
   }
-  if (studentGuess) steps.push("Student estimate: " + studentGuess);
+  if (studentGuess) steps.push(compareStudentGuess(measurement, studentGuess));
   return steps;
+}
+
+export function compareStudentGuess(measurement, studentGuess) {
+  if (!measurement) return "Run the spectrometer before checking an estimate.";
+  if (measurement.trap) {
+    return "No valid age applies here (" + measurement.status + "). " + (measurement.explanation || "");
+  }
+  const raw = String(studentGuess || "").toLowerCase().replace(/,/g, "");
+  const num = parseFloat(raw);
+  if (!Number.isFinite(num) || !(measurement.ageYr > 0)) {
+    return "Enter a numeric age estimate to compare with the measured age.";
+  }
+  let guessYr = num;
+  if (/\bga\b/.test(raw)) guessYr = num * 1e9;
+  else if (/\bma\b/.test(raw)) guessYr = num * 1e6;
+  else if (/\bka\b/.test(raw)) guessYr = num * 1e3;
+  const err = Math.abs(guessYr - measurement.ageYr) / measurement.ageYr;
+  if (err <= 0.05) return "Spot-on: your estimate is within 5% of " + measurement.ageLabel + ".";
+  if (err <= 0.15) return "Close: your estimate is within 15% of " + measurement.ageLabel + ".";
+  const pct = (err * 100).toFixed(1);
+  const order = Math.abs(Math.log10(Math.max(guessYr, 1) / measurement.ageYr));
+  if (order >= 1) {
+    return "Off by about " + order.toFixed(1) + " orders of magnitude. Measured age is " + measurement.ageLabel + ".";
+  }
+  return "Percent error is " + pct + "%. Measured age is " + measurement.ageLabel + ".";
 }
 
 export function mulberry32(seed) {

@@ -27,9 +27,14 @@ test("VR telemetry renders full formulas without slice truncation", () => {
   assert.match(vr, /clock\.formula/);
 });
 
-test("paintBoard redraws only when dirty", () => {
+test("paintBoard redraws only when dirty or throttled", () => {
   assert.doesNotMatch(vr, /else \{\s*paintBoard\(\);/);
-  assert.match(vr, /if \(dirty\) \{\s*paintHud\(\);\s*paintBoard\(\);/);
+  assert.match(vr, /hudDirty/);
+  assert.match(vr, /boardDirty/);
+  assert.match(vr, /nameplateDirty/);
+  assert.match(vr, /boardAccum >= 0\.25/);
+  assert.match(vr, /BOARD_H = 1440/);
+  assert.match(vr, /curveTop = explainBottom \+ 48/);
 });
 
 test("HUD titles are 72px and buttons are at least 112px with 32px gutters", () => {
@@ -61,4 +66,17 @@ test("VR budget, snap turn, viewpoints, shape pools, and xrsim contract", () => 
     assert.match(vr, new RegExp(name));
   }
   assert.match(html, /id="vrBtn"[^>]*hidden/);
+  assert.match(vr, /56px/);
+  assert.match(vr, /\+1 Half-Life/);
+  assert.match(vr, /Recenter/);
+  assert.match(vr, /-30 deg/);
+  assert.match(vr, /\+30 deg/);
+  assert.match(vr, /h: 112/);
+  assert.match(vr, /WALL_SEGS/);
+  assert.match(vr, /4\.374 Ga/);
+  assert.match(vr, /hapticActuators/);
+  assert.match(vr, /pulse\(0\.35, 60\)/);
+  assert.match(vr, /calm/);
+  assert.match(vr, /headsetY < 1\.35/);
+  assert.match(vr, /y \+ 0\.56/);
 });

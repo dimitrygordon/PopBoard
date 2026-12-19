@@ -26,6 +26,7 @@ import {
   daughterParentRatio,
   measureSpecimen,
   measureRecord,
+  formulaSteps,
   createLattice,
   stepLattice,
   latticeCounts,
@@ -158,7 +159,7 @@ test("Q6: TOO_YOUNG floors for K-40 and U-238", () => {
 test("Advisory 1: Jack Hills zircon versus T. rex sandstone detrital trap", () => {
   const z = measureSpecimen("jack_hills_zircon", "U238");
   assert.equal(z.status, STATUS.VALID);
-  assert.match(z.ageLabel, /4\.37 Ga/);
+  assert.match(z.ageLabel, /4\.374 Ga/);
   const sand = measureSpecimen("trex_sandstone", "U238");
   assert.equal(sand.status, STATUS.DETRITAL_TRAP);
   assert.match(sand.explanation, /~180 Ma to 1\.4 Ga/);
@@ -203,8 +204,8 @@ test("C-14 age equation inverts the remaining fraction", () => {
   assert.ok(Math.abs(t - 11460) < 1e-6);
   const kAge = ageFromK40Ratio(daughterParentRatio("K40", 66e6));
   assert.ok(Math.abs(kAge - 66e6) / 66e6 < 1e-6);
-  const uAge = ageFromU238Ratio(daughterParentRatio("U238", 4.37e9));
-  assert.ok(Math.abs(uAge - 4.37e9) / 4.37e9 < 1e-6);
+  const uAge = ageFromU238Ratio(daughterParentRatio("U238", 4.374e9));
+  assert.ok(Math.abs(uAge - 4.374e9) / 4.374e9 < 1e-6);
 });
 
 test("Monte Carlo lattice starts full and decays", () => {
@@ -224,6 +225,47 @@ test("six mystery specimens are present", () => {
   ]);
   assert.equal(SPECIMENS.filter((s) => s.track === "core").length, 3);
   assert.equal(SPECIMENS.filter((s) => s.track === "bonus").length, 2);
+});
+
+test("K-40 reports radiogenic Ar-40 separately from total decay", () => {
+  const m = measureSpecimen("kpg_ash", "K40");
+  assert.equal(m.status, STATUS.VALID);
+  assert.ok(Math.abs(m.ar40Fraction * 100 - 0.39) < 0.02, String(m.ar40Fraction));
+  assert.ok(Math.abs(m.totalDecayedFraction * 100 - 3.60) < 0.05, String(m.totalDecayedFraction));
+  assert.ok(m.ar40Fraction < m.totalDecayedFraction);
+  const ui = readFileSync(join(root, "public/radiometric-dating/rd-ui.js"), "utf8");
+  const html = readFileSync(join(root, "public/study-radiometric-dating.html"), "utf8");
+  const vr = readFileSync(join(root, "public/radiometric-dating/vr/rd-vr.js"), "utf8");
+  assert.match(ui, /% Ar-40/);
+  assert.match(html, /% Decayed \(Ar-40 \+ Ca-40\)/);
+  assert.match(vr, /% Ar-40/);
+  assert.match(vr, /% Decayed \(Ar-40 \+ Ca-40\)/);
+});
+
+test("formulaSteps and trap ratios refuse a fake age", () => {
+  const sand = measureSpecimen("trex_sandstone", "U238");
+  assert.equal(sand.trap, true);
+  assert.equal(sand.ratioDisplay, "detrital grains");
+  assert.equal(sand.ageLabel, "n/a");
+  const steps = formulaSteps("U238", sand, "66 Ma");
+  assert.equal(steps[0], "No valid age");
+  assert.equal(steps[1], STATUS.DETRITAL_TRAP);
+  assert.doesNotMatch(steps.join(" "), /66\.50 Ma/);
+  const wrong = measureSpecimen("mammoth", "K40");
+  assert.equal(wrong.ratioDisplay, "n/a");
+  assert.equal(formulaSteps("K40", wrong)[0], "No valid age");
+  const dead = measureSpecimen("kpg_ash", "C14");
+  assert.equal(dead.ratioDisplay, "n/a");
+  const young = measureRecord(SYNTHETIC_YOUNG_LAVA, "K40");
+  assert.equal(young.ratioDisplay, "n/a");
+});
+
+test("Jack Hills precision and six spec specimens", () => {
+  const z = SPECIMENS.find((s) => s.id === "jack_hills_zircon");
+  assert.equal(z.ageYr, 4.374e9);
+  assert.equal(SPECIMENS.length, 6);
+  assert.doesNotMatch(TREX_TRAP_NOTE, /about ~/);
+  assert.match(TREX_TRAP_NOTE, /~180 Ma/);
 });
 
 test("created files contain zero em-dash characters", () => {

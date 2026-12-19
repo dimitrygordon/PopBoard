@@ -29,9 +29,9 @@ const DRAW_CALL_BUDGET = XR_BUDGET.drawCalls;
 const TRIANGLE_BUDGET = XR_BUDGET.triangles;
 const SNAP_TURN_DEG = 30;
 const HUD_W = 1440;
-const HUD_H = 640;
+const HUD_H = 1100;
 const BOARD_W = 1440;
-const BOARD_H = 1280;
+const BOARD_H = 1440;
 
 let bootPromise = null;
 
@@ -116,6 +116,7 @@ async function boot() {
     scanT: 0,
     dated: {},
     ready: false,
+    trace: [{ halfLives: 0, remaining: 1 }],
   };
 
   const canvas = document.createElement("canvas");
@@ -187,7 +188,7 @@ async function boot() {
   );
   const caMesh = new THREE.InstancedMesh(
     new THREE.BoxGeometry(0.018, 0.018, 0.018),
-    new THREE.MeshLambertMaterial({ color: 0x8a9bb0 }),
+    new THREE.MeshLambertMaterial({ color: 0x94a3b8 }),
     XR_BUDGET.latticeCount
   );
   const flashMesh = new THREE.InstancedMesh(
@@ -212,13 +213,34 @@ async function boot() {
     new THREE.OctahedronGeometry(0.048, 0),
     new THREE.DodecahedronGeometry(0.045, 0),
   ];
+  function makeSpecimenLabel(text) {
+    const c = document.createElement("canvas");
+    c.width = 512;
+    c.height = 128;
+    const g = c.getContext("2d");
+    g.fillStyle = "#0E141B";
+    g.fillRect(0, 0, 512, 128);
+    g.fillStyle = "#F4EFE6";
+    g.font = "700 56px Segoe UI, sans-serif";
+    g.fillText(text, 16, 80);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.22, 0.055),
+      new THREE.MeshBasicMaterial({ map: tex, transparent: true })
+    );
+    return mesh;
+  }
+
   const specimens = SPECIMENS.map((spec, i) => {
     const mesh = new THREE.Mesh(
       specimenGeos[i],
       new THREE.MeshLambertMaterial({ color: [0xe69f00, 0x56b4e9, 0x009e73, 0xf0e442, 0xd55e00, 0xcc79a7][i] })
     );
     mesh.userData.specimenId = spec.id;
-    root.add(mesh);
+    const label = makeSpecimenLabel(spec.shortName);
+    mesh.userData.label = label;
+    root.add(mesh, label);
     return mesh;
   });
 
@@ -235,13 +257,19 @@ async function boot() {
   const wall = new THREE.Group();
   root.add(wall);
   const wallColors = [0xe69f00, 0xc2a36b, 0x009e73];
+  const WALL_SEGS = 7;
   DEEP_TIME_LAYERS.forEach((layer, i) => {
-    const slab = new THREE.Mesh(
-      new THREE.BoxGeometry(1.8, 0.22, 0.12),
-      new THREE.MeshLambertMaterial({ color: wallColors[i] })
-    );
-    slab.position.set(0, 0.28 - i * 0.24, 0);
-    wall.add(slab);
+    for (let s = 0; s < WALL_SEGS; s++) {
+      const t = (s + 0.5) / WALL_SEGS - 0.5;
+      const ang = t * 0.55;
+      const slab = new THREE.Mesh(
+        new THREE.BoxGeometry(1.8 / WALL_SEGS + 0.01, 0.22, 0.12),
+        new THREE.MeshLambertMaterial({ color: wallColors[i] })
+      );
+      slab.position.set(Math.sin(ang) * 1.7, 0.28 - i * 0.24, (1 - Math.cos(ang)) * 0.35);
+      slab.rotation.y = ang;
+      wall.add(slab);
+    }
   });
 
   const pins = TIMELINE_MARKS.map((mark, i) => {
@@ -249,8 +277,10 @@ async function boot() {
       new THREE.SphereGeometry(0.025, 8, 6),
       new THREE.MeshBasicMaterial({ color: 0x56b4e9 })
     );
-    const t = i / (TIMELINE_MARKS.length - 1);
-    pin.position.set(-0.8 + t * 1.6, -0.42, 0.08);
+    const t = i / (TIMELINE_MARKS.length - 1) - 0.5;
+    const ang = t * 0.55;
+    pin.position.set(Math.sin(ang) * 1.7, -0.42, (1 - Math.cos(ang)) * 0.35 + 0.08);
+    pin.userData.markId = mark.id;
     wall.add(pin);
     return pin;
   });
@@ -284,15 +314,24 @@ async function boot() {
   });
 
   let vrInput = null;
-  let dirty = true;
+  let hudDirty = true;
+  let boardDirty = true;
+  let nameplateDirty = true;
+  let boardAccum = 0;
   let fadeT = 0;
   let boardPaints = 0;
   const raycaster = new THREE.Raycaster();
 
+  function markAllDirty() {
+    hudDirty = true;
+    boardDirty = true;
+    nameplateDirty = true;
+  }
+
   function refreshMeasurement() {
     const sid = state.inBay || state.specimenId;
     state.measurement = measureSpecimen(sid, state.clockId);
-    dirty = true;
+    markAllDirty();
   }
 
   function placeWorld() {
@@ -315,19 +354,21 @@ async function boot() {
       } else {
         mesh.position.set(-0.55 + i * 0.18, y + 0.10, -0.48);
       }
+      if (mesh.userData.label) {
+        mesh.userData.label.position.set(mesh.position.x, mesh.position.y + 0.09 + (i % 2) * 0.05, mesh.position.z + 0.02);
+      }
     });
     const trap = state.measurement && state.measurement.trap;
     trapRim.visible = !!trap && !!state.inBay;
     if (trapRim.visible) trapRim.position.set(0.42, y + 0.16, -0.62);
     hud.mesh.position.set(-0.92, y + 0.34, -0.62);
     hud.mesh.rotation.set(-0.08, 0.48, 0);
-    board.mesh.position.set(0.94, y + 0.34, -0.62);
+    board.mesh.position.set(0.94, y + 0.56, -0.62);
     board.mesh.rotation.set(-0.08, -0.48, 0);
     hud.mesh.visible = state.panelsVisible;
     board.mesh.visible = state.panelsVisible;
     const maxY = state.standing ? 1.7 : VR_BENCH.seatedMaxY;
     hud.mesh.position.y = Math.min(hud.mesh.position.y, maxY - 0.18);
-    board.mesh.position.y = Math.min(board.mesh.position.y, maxY - 0.18);
   }
 
   function atomPos(i) {
@@ -358,7 +399,7 @@ async function boot() {
       } else {
         daughterMesh.setMatrixAt(dCount++, dummy.matrix);
       }
-      if (atom.flashUntil > now && fCount < 16) {
+      if (!calm && atom.flashUntil > now && fCount < 16) {
         flashMesh.setMatrixAt(fCount++, dummy.matrix);
       }
     }
@@ -401,6 +442,13 @@ async function boot() {
       { id: "height", label: state.standing ? "Sit" : "Stand", x: 944, y: 336, w: 416, h: 112 },
       { id: "measure", label: "Measure Bay", x: 48, y: 472, w: 640, h: 112 },
       { id: "clear", label: "Clear Bay", x: 720, y: 472, w: 640, h: 112 },
+      { id: "half", label: "+1 Half-Life", x: 48, y: 616, w: 416, h: 112 },
+      { id: "recenter", label: "Recenter", x: 496, y: 616, w: 416, h: 112 },
+      { id: "view-bench", label: "Bench", x: 944, y: 616, w: 416, h: 112 },
+      { id: "view-crystal", label: "Crystal", x: 48, y: 760, w: 416, h: 112 },
+      { id: "view-wall", label: "Wall", x: 496, y: 760, w: 416, h: 112 },
+      { id: "turn-left", label: "-30 deg", x: 944, y: 760, w: 416, h: 112 },
+      { id: "turn-right", label: "+30 deg", x: 48, y: 904, w: 416, h: 112 },
     ];
     hud.buttons = buttons;
     for (const b of buttons) {
@@ -442,37 +490,47 @@ async function boot() {
     ctx.fillText("Telemetry Board", 48, 92);
     ctx.font = "600 56px Segoe UI, sans-serif";
     const spec = SPECIMENS.find((s) => s.id === (state.inBay || state.specimenId));
-    ctx.fillText(spec ? spec.name : "No specimen", 48, 168);
+    ctx.fillText(spec ? spec.name : "No specimen", 48, 160);
     if (clock.id === "C14") {
-      ctx.fillText("C-14 Remaining (P / N_0)", 48, 236);
-      ctx.fillText(formatRatio(m.observable.value), 48, 300);
-      wrapText(ctx, "t = -(t_half / ln 2) * ln(P / N_0)", 48, 364, w - 96, 64);
+      ctx.fillText("C-14 Remaining (P / N_0)", 48, 220);
+      ctx.fillText(m.trap ? "n/a" : formatRatio(m.observable.value), 48, 280);
+      wrapText(ctx, "t = -(t_half / ln 2) * ln(P / N_0)", 48, 340, w - 96, 60);
     } else {
-      wrapText(ctx, clock.observableLabel, 48, 236, w - 96, 64);
-      ctx.fillText(formatRatio(m.observable.value), 48, 300);
-      wrapText(ctx, clock.formula, 48, 364, w - 96, 64);
+      wrapText(ctx, clock.observableLabel, 48, 220, w - 96, 60);
+      ctx.fillText(m.trap ? m.ratioDisplay : formatRatio(m.observable.value), 48, 280);
+      wrapText(ctx, clock.formula, 48, 340, w - 96, 60);
     }
-    ctx.fillText("P% " + formatPercent(m.remaining) + "   D% " + formatPercent(m.daughterFraction), 48, 500);
-    roundRect(ctx, 48, 528, 620, 80, 16);
+    if (clock.id === "K40") {
+      ctx.fillText("% Ar-40 " + (m.trap ? "n/a" : formatPercent(m.ar40Fraction)), 48, 470);
+      ctx.fillText("% Decayed (Ar-40 + Ca-40) " + (m.trap ? "n/a" : formatPercent(m.totalDecayedFraction)), 48, 530);
+    } else {
+      ctx.fillText("P% " + (m.trap ? "n/a" : formatPercent(m.remaining)) + "   D% " + (m.trap ? "n/a" : formatPercent(m.daughterFraction)), 48, 470);
+    }
+    roundRect(ctx, 48, 556, 620, 80, 16);
     ctx.fillStyle = m.trap ? "#E69F00" : "#56B4E9";
     ctx.fill();
     ctx.fillStyle = "#0E141B";
     ctx.font = "700 56px Segoe UI, sans-serif";
-    ctx.fillText((m.trap ? "! " : "✓ ") + m.status, 68, 582);
+    ctx.fillText((m.trap ? "! " : "✓ ") + m.status, 68, 610);
     ctx.fillStyle = "#F4EFE6";
-    ctx.fillText("Age: " + m.ageLabel, 700, 582);
+    ctx.fillText("Age: " + m.ageLabel, 700, 610);
     ctx.fillStyle = "#C9D3DF";
     ctx.font = "600 56px Segoe UI, sans-serif";
-    const explainBottom = wrapText(ctx, m.explanation, 48, 680, w - 96, 64);
+    const explainBottom = wrapText(ctx, m.explanation, 48, 700, w - 96, 60);
 
     const pts = decayCurve(state.clockId, 6, 40);
-    const curveTop = Math.min(h - 140, explainBottom + 36);
+    const curveTop = explainBottom + 48;
+    ctx.strokeStyle = "rgba(201,211,223,0.35)";
+    ctx.beginPath();
+    ctx.moveTo(48, curveTop - 16);
+    ctx.lineTo(w - 48, curveTop - 16);
+    ctx.stroke();
     ctx.strokeStyle = "#E69F00";
     ctx.setLineDash([8, 6]);
     ctx.beginPath();
     pts.forEach((pt, i) => {
       const x = 48 + (pt.halfLives / 6) * 520;
-      const y = curveTop + 100 - pt.remaining * 90;
+      const y = curveTop + 110 - pt.remaining * 90;
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     });
@@ -480,8 +538,12 @@ async function boot() {
     ctx.setLineDash([]);
     ctx.strokeStyle = "#56B4E9";
     ctx.beginPath();
-    ctx.moveTo(48, curveTop + 100 - counts.remaining * 90);
-    ctx.lineTo(48 + (Math.min(6, state.halfLives) / 6) * 520, curveTop + 100 - counts.remaining * 90);
+    state.trace.forEach((pt, i) => {
+      const x = 48 + (Math.min(6, pt.halfLives) / 6) * 520;
+      const y = curveTop + 110 - pt.remaining * 90;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
     ctx.stroke();
     board.tex.needsUpdate = true;
   }
@@ -499,8 +561,20 @@ async function boot() {
       ctx.fillText(layer.label, 36, 160 + i * 64);
     });
     ctx.fillStyle = "#C9D3DF";
-    ctx.fillText("Present   10 ka   66 Ma   4.37 Ga   4.57 Ga", 36, 380);
+    ctx.fillText("Present   10 ka   66 Ma   4.374 Ga   4.57 Ga", 36, 360);
+    const core = SPECIMENS.filter((s) => s.track === "core" && state.dated[s.id]).length;
+    const bonus = SPECIMENS.filter((s) => s.track === "bonus" && state.dated[s.id]).length;
+    ctx.fillText("Core " + core + "/3 · Bonus " + bonus + "/2", 36, 410);
     wallLabel.tex.needsUpdate = true;
+    pins.forEach((pin) => {
+      const lit = (
+        (pin.userData.markId === "10ka" && (state.dated.mammoth || state.dated.cedar)) ||
+        (pin.userData.markId === "66ma" && state.dated.kpg_ash) ||
+        (pin.userData.markId === "4.374ga" && state.dated.jack_hills_zircon) ||
+        (pin.userData.markId === "4.57ga" && state.dated.allende_meteorite)
+      );
+      pin.material.color.set(lit ? 0xe69f00 : 0x56b4e9);
+    });
   }
 
   function paintNameplate() {
@@ -535,15 +609,27 @@ async function boot() {
     } else if (id === "clear") {
       state.inBay = null;
       refreshMeasurement();
-    }
-    dirty = true;
+    } else if (id === "half") {
+      const half = CLOCKS[state.clockId].halfLifeYr;
+      stepLattice(state.lattice, half, performance.now());
+      state.halfLives = state.lattice.elapsedYr / half;
+      state.trace.push({ halfLives: state.halfLives, remaining: latticeCounts(state.lattice).remaining });
+    } else if (id === "recenter") {
+      comfort.reset();
+      setViewpoint("bench");
+    } else if (id === "view-bench") setViewpoint("bench");
+    else if (id === "view-crystal") setViewpoint("crystal");
+    else if (id === "view-wall") setViewpoint("wall");
+    else if (id === "turn-left") comfort.snapTurn(1);
+    else if (id === "turn-right") comfort.snapTurn(-1);
+    markAllDirty();
     placeWorld();
   }
 
   function grabSpecimen(specimenId) {
     state.heldId = specimenId;
     if (state.inBay === specimenId) state.inBay = null;
-    dirty = true;
+    markAllDirty();
     placeWorld();
     paintNameplate();
   }
@@ -556,8 +642,19 @@ async function boot() {
     state.scanT = 0.8;
     refreshMeasurement();
     if (state.measurement.ok) state.dated[state.measurement.specimenId] = state.measurement;
+    pulseHaptics();
     placeWorld();
+    paintWall();
     paintNameplate();
+  }
+
+  function pulseHaptics() {
+    const sessionXr = renderer.xr.getSession && renderer.xr.getSession();
+    const sources = sessionXr && sessionXr.inputSources ? sessionXr.inputSources : [];
+    for (const src of sources) {
+      const act = src && src.gamepad && src.gamepad.hapticActuators && src.gamepad.hapticActuators[0];
+      if (act && typeof act.pulse === "function") act.pulse(0.35, 60);
+    }
   }
 
   function loadSpecimen(id) {
@@ -674,7 +771,7 @@ async function boot() {
             const half = CLOCKS[state.clockId].halfLifeYr;
             stepLattice(state.lattice, Math.sign(axes.y) * half * 0.08, performance.now());
             state.halfLives = state.lattice.elapsedYr / half;
-            dirty = true;
+            boardDirty = true;
           }
         },
         onSecondaryButton: () => {
@@ -683,10 +780,14 @@ async function boot() {
         },
       });
     },
-    onSessionStart: (session) => {
+    onSessionStart: () => {
       canvas.style.display = "block";
-      const h = session && session.requestReferenceSpace ? null : null;
-      void h;
+      const cam = renderer.xr.getCamera ? renderer.xr.getCamera() : camera;
+      const headsetY = cam && cam.position ? cam.position.y : 1.2;
+      state.standing = !(headsetY < 1.35);
+      state.benchY = state.standing ? VR_BENCH.standingM : VR_BENCH.seatedM;
+      placeWorld();
+      markAllDirty();
     },
     onSessionEnd: () => {
       canvas.style.display = sim ? "block" : "none";
@@ -712,22 +813,50 @@ async function boot() {
       state.halfLives = state.lattice.elapsedYr / half;
       if (state.halfLives > 6) {
         state.lattice = createLattice(XR_BUDGET.latticeCount, state.clockId, 30);
+        state.trace = [{ halfLives: 0, remaining: 1 }];
+      } else {
+        state.trace.push({ halfLives: state.halfLives, remaining: latticeCounts(state.lattice).remaining });
+        if (state.trace.length > 80) state.trace.shift();
       }
-      dirty = true;
+      boardAccum += dt;
     }
     updateCrystal();
     if (vrInput) vrInput.update(dt);
+    pollRecenterButtons();
     if (sim) {
       rig.rotation.y = comfort.yawRad || 0;
       applySimCamera();
     }
-    if (dirty) {
+    if (hudDirty) {
       paintHud();
-      paintBoard();
+      hudDirty = false;
+    }
+    if (nameplateDirty) {
       paintNameplate();
-      dirty = false;
+      nameplateDirty = false;
+    }
+    if (boardDirty || (state.playing && boardAccum >= 0.25)) {
+      paintBoard();
+      boardDirty = false;
+      boardAccum = 0;
     }
     renderer.render(scene, camera);
+  }
+
+  let recenterWas = false;
+  function pollRecenterButtons() {
+    const sessionXr = renderer.xr.getSession && renderer.xr.getSession();
+    if (!sessionXr || !sessionXr.inputSources) return;
+    let pressed = false;
+    for (const src of sessionXr.inputSources) {
+      const buttons = src.gamepad && src.gamepad.buttons;
+      if (buttons && buttons[4] && buttons[4].pressed) pressed = true;
+    }
+    if (pressed && !recenterWas) {
+      comfort.reset();
+      setViewpoint("bench");
+    }
+    recenterWas = pressed;
   }
   renderer.setAnimationLoop(frame);
 
@@ -765,7 +894,7 @@ async function boot() {
       const half = CLOCKS[state.clockId].halfLifeYr;
       stepLattice(state.lattice, half, performance.now());
       state.halfLives = state.lattice.elapsedYr / half;
-      dirty = true;
+      boardDirty = true;
     },
     loadSpecimen,
     setViewpoint,
