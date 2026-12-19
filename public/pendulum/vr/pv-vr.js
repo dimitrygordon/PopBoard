@@ -1,0 +1,562 @@
+// Module #17a: Single Pendulum Quest 3S WebXR experience & ?xrsim=1 desktop preview.
+// Uses vendored Three.js r170 and public/shared/vr-kit/ helpers. Zero em dashes.
+
+import * as THREE from "../../vendor/three/three.module.min.js";
+import {
+  createVRSession,
+  isWebXRSupported,
+  VRInput,
+  createVRPanel,
+  createVRComfort,
+} from "../../shared/vr-kit/index.js";
+import {
+  GRAVITY_PRESETS,
+  PENDULUM_DEFAULTS,
+  PV_VIEWPOINTS,
+  PV_DISCLAIMERS,
+  radToDeg,
+  smallAnglePeriod,
+  exactPeriod,
+  smallAngleErrorPercent,
+  shmGhostAngle,
+  visualRodLength,
+  singlePendulumEnergy,
+  singlePendulumTension,
+  stepSinglePendulumRK4,
+  createPendulumVRState,
+  resetPendulumState,
+  getPendulumPanelButtons,
+} from "./pv-vr-model.js";
+
+function isSimFlag() {
+  return new URLSearchParams(window.location.search).get("xrsim") === "1";
+}
+
+function createOverlay() {
+  const overlay = document.createElement("div");
+  overlay.id = "pvVrOverlay";
+  overlay.setAttribute("role", "dialog");
+  overlay.setAttribute("aria-label", "Pendulum Physics VR View");
+  Object.assign(overlay.style, {
+    position: "fixed",
+    inset: "0",
+    zIndex: "9999",
+    background: "#060A14",
+    display: "none",
+    flexDirection: "column",
+  });
+
+  const bar = document.createElement("div");
+  Object.assign(bar.style, {
+    position: "absolute",
+    top: "12px",
+    left: "12px",
+    right: "12px",
+    zIndex: "10",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "12px",
+    pointerEvents: "none",
+  });
+
+  const badge = document.createElement("div");
+  badge.textContent = "Pendulum Physics VR (Quest 3S WebXR | RK4 dt=1/240s)";
+  Object.assign(badge.style, {
+    background: "rgba(17,24,39,0.92)",
+    color: "#F3EAD6",
+    border: "1px solid #56B4E9",
+    borderRadius: "8px",
+    padding: "8px 12px",
+    font: "600 13px/1.3 system-ui, sans-serif",
+    pointerEvents: "auto",
+  });
+
+  const exitBtn = document.createElement("button");
+  exitBtn.type = "button";
+  exitBtn.id = "pvVrExitBtn";
+  exitBtn.textContent = "Exit VR Preview";
+  Object.assign(exitBtn.style, {
+    background: "#1D2432",
+    color: "#F3EAD6",
+    border: "2px solid #E6B84C",
+    borderRadius: "8px",
+    padding: "8px 14px",
+    font: "700 13px/1.2 system-ui, sans-serif",
+    cursor: "pointer",
+    pointerEvents: "auto",
+  });
+
+  bar.appendChild(badge);
+  bar.appendChild(exitBtn);
+  overlay.appendChild(bar);
+  document.body.appendChild(overlay);
+  return { overlay, exitBtn };
+}
+
+function createTelemetryBoard() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 768;
+  const ctx = canvas.getContext("2d");
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+
+  const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 0.66), mat);
+
+  function draw(state) {
+    const t0 = smallAnglePeriod(state.L, state.g);
+    const tEx = exactPeriod(state.L, state.g, state.theta0);
+    const errPct = smallAngleErrorPercent(state.theta0);
+    const en = singlePendulumEnergy(state.theta, state.omega, state.L, state.m, state.g);
+    const eMax = Math.max(0.01, state.E0);
+
+    ctx.fillStyle = "#111827";
+    ctx.fillRect(0, 0, 1024, 768);
+    ctx.strokeStyle = "#56B4E9";
+    ctx.lineWidth = 6;
+    ctx.strokeRect(10, 10, 1004, 748);
+
+    ctx.fillStyle = "#E6B84C";
+    ctx.font = "700 58px system-ui, sans-serif";
+    ctx.fillText("Energy & Period Telemetry", 36, 74);
+
+    ctx.fillStyle = "#F3EAD6";
+    ctx.font = "600 56px system-ui, sans-serif";
+    ctx.fillText("theta: " + radToDeg(state.theta).toFixed(1) + " deg  w: " + state.omega.toFixed(2), 36, 152);
+    ctx.fillText("T0: " + t0.toFixed(3) + " s   T_ex: " + tEx.toFixed(3) + " s", 36, 224);
+
+    ctx.fillStyle = "#E69F00";
+    ctx.fillText("Small-Angle Err: +" + errPct.toFixed(2) + "%", 36, 296);
+
+    // Energy bars (K Cyan, U Amber-Gold)
+    const barW = 900;
+    const kW = Math.min(barW, (en.K / eMax) * barW);
+    const uW = Math.min(barW, (en.U / eMax) * barW);
+    ctx.fillStyle = "#1D2432";
+    ctx.fillRect(36, 336, barW, 44);
+    ctx.fillStyle = "#56B4E9";
+    ctx.fillRect(36, 336, kW, 44);
+    ctx.fillStyle = "#1D2432";
+    ctx.fillRect(36, 394, barW, 44);
+    ctx.fillStyle = "#E6B84C";
+    ctx.fillRect(36, 394, uW, 44);
+
+    ctx.fillStyle = "#F3EAD6";
+    ctx.font = "600 56px system-ui, sans-serif";
+    ctx.fillText("K:" + en.K.toFixed(2) + "J U:" + en.U.toFixed(2) + "J E:" + en.E.toFixed(2) + "J", 36, 510);
+
+    if (state.showEquations) {
+      ctx.fillStyle = "#1D2432";
+      ctx.fillRect(32, 536, 960, 118);
+      ctx.fillStyle = "#7CE8E0";
+      ctx.font = "600 24px system-ui, sans-serif";
+      ctx.fillText("ODE: theta'' + (g/L) sin(theta) + b*theta' = 0  |  T = T0 / AGM(1, cos(theta0/2))", 46, 574);
+      ctx.fillStyle = "#E6B84C";
+      ctx.font = "500 21px system-ui, sans-serif";
+      ctx.fillText(PV_DISCLAIMERS.dampingNote, 46, 618);
+    } else {
+      ctx.fillStyle = "#B8B2A6";
+      ctx.font = "500 21px system-ui, sans-serif";
+      ctx.fillText("IDEAL RIG MODEL: Massless rigid rods, point masses, frictionless pivot.", 36, 568);
+      ctx.fillText("Toggle Air Damping (b=0.15) for loss; visual rod scaled to 0.55 m reach.", 36, 606);
+    }
+
+    ctx.fillStyle = "#56B4E9";
+    ctx.font = "600 24px system-ui, sans-serif";
+    ctx.fillText("Cyan = Real Nonlinear Bob  |  Brass Ring = Exact SHM Ghost (T0)", 36, 712);
+
+    tex.needsUpdate = true;
+  }
+
+  return { mesh, draw };
+}
+
+export function initPendulumVR() {
+  const enterBtn = document.getElementById("vrEnterBtn");
+  if (!enterBtn) return null;
+
+  const state = createPendulumVRState();
+  const originY = 1.25;
+  const originZ = -0.95;
+  const pivotY = originY + 0.42;
+
+  let renderer, scene, camera, rig, vrInput, sessionCtrl, comfort, overlayRefs;
+  let panel, telemetry, rodMesh, bobMesh, ghostRod, ghostBob, velArrow, gravArrow, tensArrow, phaseLine;
+  let dirtyHUD = true;
+  let simActive = false;
+  let accum = 0;
+  let hudTimer = 0;
+  const phasePts = [];
+  const MAX_PHASE = 180;
+
+  function buildScene() {
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color("#060A14");
+
+    camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.05, 40);
+    camera.position.set(0, 1.44, 0.88);
+    camera.lookAt(0, originY + 0.05, originZ);
+
+    rig = new THREE.Group();
+    rig.add(camera);
+    scene.add(rig);
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+    const dl = new THREE.DirectionalLight(0xfff3d6, 0.75);
+    dl.position.set(1.5, 3, 2);
+    scene.add(dl);
+
+    // Tabletop & brushed-slate A-frame gantry
+    const bench = new THREE.Mesh(
+      new THREE.BoxGeometry(1.1, 0.04, 0.65),
+      new THREE.MeshLambertMaterial({ color: 0x111827 })
+    );
+    bench.position.set(0, originY - 0.45, originZ);
+    scene.add(bench);
+
+    const pillarMat = new THREE.MeshLambertMaterial({ color: 0x1d2432 });
+    const leftPillar = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.88, 12), pillarMat);
+    leftPillar.position.set(-0.42, originY - 0.01, originZ - 0.08);
+    scene.add(leftPillar);
+    const rightPillar = leftPillar.clone();
+    rightPillar.position.x = 0.42;
+    scene.add(rightPillar);
+
+    const crossbar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.90, 12), pillarMat);
+    crossbar.rotation.z = Math.PI / 2;
+    crossbar.position.set(0, pivotY, originZ - 0.08);
+    scene.add(crossbar);
+
+    // Brass pivot bearing
+    const pivot = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.028, 0.028, 0.14, 16),
+      new THREE.MeshLambertMaterial({ color: 0xe6b84c })
+    );
+    pivot.rotation.x = Math.PI / 2;
+    pivot.position.set(0, pivotY, originZ);
+    scene.add(pivot);
+
+    // Protractor arc (-150 to +150 deg)
+    const arcGeo = new THREE.RingGeometry(0.18, 0.21, 48, 1, -Math.PI / 2 - (150 * Math.PI) / 180, (300 * Math.PI) / 180);
+    const arc = new THREE.Mesh(
+      arcGeo,
+      new THREE.MeshBasicMaterial({ color: 0xe6b84c, transparent: true, opacity: 0.35, side: THREE.DoubleSide })
+    );
+    arc.position.set(0, pivotY, originZ - 0.02);
+    scene.add(arc);
+
+    // Real nonlinear rod + Observatory Cyan bob
+    rodMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.007, 0.007, 1, 10),
+      new THREE.MeshLambertMaterial({ color: 0x94a3b8 })
+    );
+    scene.add(rodMesh);
+
+    bobMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.042, 20, 16),
+      new THREE.MeshLambertMaterial({ color: 0x56b4e9 })
+    );
+    scene.add(bobMesh);
+
+    // SHM Ghost bob (Brass wireframe ring at Delta z = -0.06 m)
+    ghostRod = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.004, 0.004, 1, 8),
+      new THREE.MeshBasicMaterial({ color: 0xe6b84c, transparent: true, opacity: 0.45 })
+    );
+    scene.add(ghostRod);
+
+    ghostBob = new THREE.Mesh(
+      new THREE.TorusGeometry(0.042, 0.007, 10, 24),
+      new THREE.MeshBasicMaterial({ color: 0xe6b84c, toneMapped: false })
+    );
+    scene.add(ghostBob);
+
+    // 3D Force / Velocity Vector Arrows
+    velArrow = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(), 0.2, 0x56b4e9);
+    gravArrow = new THREE.ArrowHelper(new THREE.Vector3(0, -1, 0), new THREE.Vector3(), 0.2, 0xe69f00);
+    tensArrow = new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(), 0.2, 0xe6b84c);
+    scene.add(velArrow, gravArrow, tensArrow);
+
+    // Floating 3D Phase-Space Portrait beside gantry
+    const phaseGeo = new THREE.BufferGeometry();
+    phaseGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(MAX_PHASE * 3), 3));
+    phaseLine = new THREE.Line(phaseGeo, new THREE.LineBasicMaterial({ color: 0x7ce8e0 }));
+    scene.add(phaseLine);
+
+    // World-space Control Console
+    panel = createVRPanel({
+      title: "Pendulum Controls",
+      width: 1024,
+      height: 1024,
+      worldWidth: 0.78,
+      columns: 3,
+      buttons: getPendulumPanelButtons(state),
+      THREE,
+    });
+    panel.mesh.position.set(1.02, originY + 0.06, -0.88);
+    panel.mesh.rotation.y = -26 * (Math.PI / 180);
+    scene.add(panel.mesh);
+
+    telemetry = createTelemetryBoard();
+    telemetry.mesh.position.set(-1.04, originY + 0.10, -0.96);
+    telemetry.mesh.rotation.y = 26 * (Math.PI / 180);
+    scene.add(telemetry.mesh);
+
+    comfort = createVRComfort({
+      snapAngleDeg: 30,
+      viewpoints: PV_VIEWPOINTS,
+      initialViewpointId: "front",
+      rig,
+    });
+
+    syncVisuals();
+    refreshHUD();
+  }
+
+  function syncVisuals() {
+    const Lvis = visualRodLength(state.L);
+    const bx = Lvis * Math.sin(state.theta);
+    const by = pivotY - Lvis * Math.cos(state.theta);
+    const bobScale = Math.cbrt(state.m);
+
+    bobMesh.position.set(bx, by, originZ);
+    bobMesh.scale.setScalar(bobScale);
+
+    rodMesh.position.set(bx * 0.5, (pivotY + by) * 0.5, originZ);
+    rodMesh.scale.set(1, Lvis, 1);
+    rodMesh.rotation.z = state.theta;
+
+    // SHM Ghost
+    const gTheta = shmGhostAngle(state.theta0, state.L, state.g, state.t);
+    const gx = Lvis * Math.sin(gTheta);
+    const gy = pivotY - Lvis * Math.cos(gTheta);
+    ghostBob.visible = state.showGhost;
+    ghostRod.visible = state.showGhost;
+    ghostBob.position.set(gx, gy, originZ - 0.06);
+    ghostRod.position.set(gx * 0.5, (pivotY + gy) * 0.5, originZ - 0.06);
+    ghostRod.scale.set(1, Lvis, 1);
+    ghostRod.rotation.z = gTheta;
+
+    // Vectors
+    velArrow.visible = state.showVectors;
+    gravArrow.visible = state.showVectors;
+    tensArrow.visible = state.showVectors;
+    if (state.showVectors) {
+      const pos = bobMesh.position;
+      const vMag = Math.abs(state.omega * state.L);
+      const vDir = new THREE.Vector3(Math.cos(state.theta), Math.sin(state.theta), 0).multiplyScalar(Math.sign(state.omega || 1));
+      velArrow.position.copy(pos);
+      velArrow.setDirection(vDir.normalize());
+      velArrow.setLength(Math.min(0.28, 0.03 + vMag * 0.06));
+
+      gravArrow.position.copy(pos);
+      gravArrow.setDirection(new THREE.Vector3(0, -1, 0));
+      gravArrow.setLength(Math.min(0.25, 0.05 + state.m * state.g * 0.012));
+
+      const T = Math.max(0, singlePendulumTension(state.theta, state.omega, state.L, state.m, state.g));
+      const tDir = new THREE.Vector3(-Math.sin(state.theta), Math.cos(state.theta), 0).normalize();
+      tensArrow.position.copy(pos);
+      tensArrow.setDirection(tDir);
+      tensArrow.setLength(Math.min(0.28, 0.04 + T * 0.01));
+    }
+
+    // Phase portrait point
+    phasePts.push([0.58 + state.theta * 0.08, originY + 0.05 + state.omega * 0.035, originZ - 0.02]);
+    if (phasePts.length > MAX_PHASE) phasePts.shift();
+    const arr = phaseLine.geometry.attributes.position.array;
+    for (let i = 0; i < phasePts.length; i++) {
+      arr[i * 3] = phasePts[i][0];
+      arr[i * 3 + 1] = phasePts[i][1];
+      arr[i * 3 + 2] = phasePts[i][2];
+    }
+    phaseLine.geometry.setDrawRange(0, phasePts.length);
+    phaseLine.geometry.attributes.position.needsUpdate = true;
+  }
+
+  function refreshHUD() {
+    panel.setButtons(getPendulumPanelButtons(state));
+    panel.render();
+    telemetry.draw(state);
+    panel.mesh.visible = state.hudVisible;
+    telemetry.mesh.visible = state.hudVisible;
+    dirtyHUD = false;
+  }
+
+  function handleAction(id) {
+    if (id === "play-pause") {
+      state.playing = !state.playing;
+    } else if (id === "reset") {
+      resetPendulumState(state);
+      phasePts.length = 0;
+    } else if (id === "speed") {
+      const speeds = [0.25, 0.5, 1.0];
+      state.timeScale = speeds[(speeds.indexOf(state.timeScale) + 1) % speeds.length];
+    } else if (id.startsWith("preset-")) {
+      const deg = Number(id.replace("preset-", ""));
+      resetPendulumState(state, deg);
+      phasePts.length = 0;
+    } else if (id === "toggle-ghost") {
+      state.showGhost = !state.showGhost;
+    } else if (id === "toggle-vectors") {
+      state.showVectors = !state.showVectors;
+    } else if (id === "toggle-damping") {
+      state.dampingEnabled = !state.dampingEnabled;
+    } else if (id === "cycle-length") {
+      const lengths = [0.35, 0.60, 0.85, 1.00];
+      const idx = lengths.findIndex((v) => Math.abs(v - state.L) < 0.02);
+      state.L = lengths[(idx + 1) % lengths.length];
+      resetPendulumState(state);
+    } else if (id === "cycle-mass") {
+      const masses = [0.5, 1.0, 2.0, 3.0];
+      const idx = masses.findIndex((v) => Math.abs(v - state.m) < 0.05);
+      state.m = masses[(idx + 1) % masses.length];
+      state.E0 = singlePendulumEnergy(state.theta0, 0, state.L, state.m, state.g).E;
+    } else if (id === "cycle-planet") {
+      const idx = GRAVITY_PRESETS.findIndex((p) => p.id === state.planetId);
+      const next = GRAVITY_PRESETS[(idx + 1) % GRAVITY_PRESETS.length];
+      state.planetId = next.id;
+      state.g = next.g;
+      resetPendulumState(state);
+    } else if (id === "toggle-eq") {
+      state.showEquations = !state.showEquations;
+    } else if (id === "cycle-view") {
+      state.viewpointIndex = (state.viewpointIndex + 1) % PV_VIEWPOINTS.length;
+      comfort.setViewpoint(PV_VIEWPOINTS[state.viewpointIndex].id);
+    } else if (id === "recenter") {
+      state.seated = !state.seated;
+      comfort.setHeightOffset(state.seated ? -0.35 : 0);
+    }
+    dirtyHUD = true;
+  }
+
+  function ensureRenderer() {
+    if (renderer) return;
+    overlayRefs = createOverlay();
+    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.xr.enabled = true;
+    overlayRefs.overlay.appendChild(renderer.domElement);
+
+    buildScene();
+
+    vrInput = new VRInput(THREE, renderer, rig, {
+      interactables: [panel.mesh],
+      onSelect: (hit) => {
+        if (hit && hit.object === panel.mesh && hit.uv) {
+          const btn = panel.hitTestUV(hit.uv.x, hit.uv.y);
+          if (btn) handleAction(btn.id);
+        }
+      },
+      onSecondaryPress: () => {
+        state.hudVisible = !state.hudVisible;
+        dirtyHUD = true;
+      },
+    });
+
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    renderer.domElement.addEventListener("pointerdown", (ev) => {
+      if (!simActive) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects([panel.mesh], false);
+      if (hits.length && hits[0].uv) {
+        const btn = panel.hitTestUV(hits[0].uv.x, hits[0].uv.y);
+        if (btn) handleAction(btn.id);
+      }
+    });
+
+    sessionCtrl = createVRSession({
+      renderer,
+      onBuildRig: () => { if (!rig.parent) scene.add(rig); },
+      onSessionStart: () => { overlayRefs.overlay.style.display = "flex"; },
+      onSessionEnd: () => { if (!simActive) overlayRefs.overlay.style.display = "none"; },
+    });
+
+    overlayRefs.exitBtn.addEventListener("click", () => {
+      simActive = false;
+      overlayRefs.overlay.style.display = "none";
+      renderer.setAnimationLoop(null);
+      if (sessionCtrl.isActive()) sessionCtrl.exitVR();
+    });
+
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    let lastTs = performance.now();
+    renderer.setAnimationLoop((ts) => {
+      const frameDt = Math.min(0.05, (ts - lastTs) / 1000);
+      lastTs = ts;
+
+      if (state.playing) {
+        accum += frameDt * state.timeScale;
+        const maxSteps = PENDULUM_DEFAULTS.maxSubstepsPerFrame * 4;
+        let steps = 0;
+        while (accum >= PENDULUM_DEFAULTS.dt && steps < maxSteps) {
+          stepSinglePendulumRK4(state, PENDULUM_DEFAULTS.dt);
+          accum -= PENDULUM_DEFAULTS.dt;
+          steps++;
+        }
+        syncVisuals();
+        hudTimer += frameDt;
+        if (hudTimer >= 0.12) {
+          hudTimer = 0;
+          telemetry.draw(state);
+        }
+      }
+
+      if (vrInput && sessionCtrl.isActive()) {
+        const axes = vrInput.update();
+        if (axes && Math.abs(axes.rightX || 0) > 0.01) {
+          comfort.updateSnapTurn(axes.rightX, ts);
+        }
+      }
+
+      if (dirtyHUD) refreshHUD();
+      renderer.render(scene, camera);
+
+      window.__pendulumVR = {
+        drawCalls: renderer.info.render.calls,
+        triangles: renderer.info.render.triangles,
+        state: { ...state },
+      };
+    });
+  }
+
+  enterBtn.addEventListener("click", async () => {
+    ensureRenderer();
+    if (await isWebXRSupported(navigator)) {
+      await sessionCtrl.enterVR();
+    } else {
+      simActive = true;
+      overlayRefs.overlay.style.display = "flex";
+    }
+  });
+
+  if (isSimFlag()) {
+    ensureRenderer();
+    simActive = true;
+    overlayRefs.overlay.style.display = "flex";
+  }
+
+  return { state };
+}
+
+if (typeof document !== "undefined") {
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => initPendulumVR(), { once: true });
+  } else {
+    initPendulumVR();
+  }
+}
