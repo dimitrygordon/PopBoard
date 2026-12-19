@@ -177,39 +177,41 @@ function drawBlob(ctx, blob, layout, opts) {
   }
 
   if (blob.sense > 0.15) {
-    const len = r * (0.45 + blob.sense * 0.35);
+    const len = r * (0.42 + blob.sense * 0.28);
     ctx.strokeStyle = "#C3B5FF";
     ctx.fillStyle = "#C3B5FF";
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = Math.max(1, r * 0.1);
     for (const side of [-1, 1]) {
       ctx.beginPath();
       ctx.moveTo(side * r * 0.22, -r * 0.7);
       ctx.quadraticCurveTo(side * r * 0.4, -r * 0.7 - len * 0.6, side * r * 0.55, -r * 0.7 - len);
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(side * r * 0.55, -r * 0.7 - len, 2.4 * depth, 0, Math.PI * 2);
+      ctx.arc(side * r * 0.55, -r * 0.7 - len, Math.max(1.2, r * 0.14), 0, Math.PI * 2);
       ctx.fill();
     }
   }
 
+  const pip = Math.max(3.4, r * 0.34);
   for (let i = 0; i < blob.food; i++) {
-    drawDiamond(ctx, (i - (blob.food - 1) / 2) * 7, r * 0.28, 6.5 * depth, "#FFF4D2", "#1A1533");
+    drawDiamond(ctx, (i - (blob.food - 1) / 2) * pip * 1.15, r * 0.28, pip, "#FFF4D2", "#1A1533");
   }
 
   if (blob.state === "hunting") {
     ctx.strokeStyle = "#F2B33D";
-    ctx.lineWidth = 1.8;
-    chevron(ctx, r * 0.7, -r * 0.85, blob.heading || 0);
+    ctx.lineWidth = Math.max(1.1, r * 0.12);
+    chevron(ctx, r * 0.7, -r * 0.85, blob.heading || 0, r);
   } else if (blob.state === "fleeing") {
     ctx.strokeStyle = "#EAF2FF";
-    ctx.lineWidth = 1.8;
-    chevron(ctx, -r * 0.7, -r * 0.85, (blob.heading || 0) + Math.PI);
+    ctx.lineWidth = Math.max(1.1, r * 0.12);
+    chevron(ctx, -r * 0.7, -r * 0.85, (blob.heading || 0) + Math.PI, r);
   } else if (blob.state === "returning") {
+    const caret = Math.max(3.2, r * 0.28);
     ctx.fillStyle = "#F6D58E";
     ctx.beginPath();
-    ctx.moveTo(0, -r - 12);
-    ctx.lineTo(-5, -r - 4);
-    ctx.lineTo(5, -r - 4);
+    ctx.moveTo(0, -r - caret * 1.7);
+    ctx.lineTo(-caret, -r - caret * 0.45);
+    ctx.lineTo(caret, -r - caret * 0.45);
     ctx.closePath();
     ctx.fill();
   }
@@ -218,10 +220,12 @@ function drawBlob(ctx, blob, layout, opts) {
   return { x: p.x, y: p.y, r };
 }
 
-function chevron(ctx, x, y, ang) {
+function chevron(ctx, x, y, ang, radius) {
+  const s = Math.max(0.45, radius / 15);
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(ang);
+  ctx.scale(s, s);
   ctx.beginPath();
   ctx.moveTo(-4, -3);
   ctx.lineTo(1, 0);

@@ -88,14 +88,26 @@
           <span id="inspGen" class="ns-meta"></span>
           <button type="button" class="ns-close" id="inspClose" aria-label="Close inspector">x</button>
         </div>
-        <div class="ns-row"><span class="ns-mark speed"></span><div class="ns-bar"><i id="barSpeed" style="background:#3FC6EA"></i></div><output id="valSpeed">1.00</output></div>
-        <div class="ns-row"><span class="ns-mark size"></span><div class="ns-bar"><i id="barSize" style="background:#F2B33D"></i></div><output id="valSize">1.00</output></div>
-        <div class="ns-row"><span class="ns-mark sense"></span><div class="ns-bar"><i id="barSense" style="background:#C3B5FF"></i></div><output id="valSense">1.00</output></div>
+        <div class="ns-row ns-trait-row"><span class="ns-mark speed"></span><span class="ns-trait-label">Speed</span><div class="ns-bar"><i id="barSpeed" style="background:#3FC6EA"></i></div><output id="valSpeed">1.00</output></div>
+        <div class="ns-row ns-trait-row"><span class="ns-mark size"></span><span class="ns-trait-label">Size</span><div class="ns-bar"><i id="barSize" style="background:#F2B33D"></i></div><output id="valSize">1.00</output></div>
+        <div class="ns-row ns-trait-row"><span class="ns-mark sense"></span><span class="ns-trait-label">Sense</span><div class="ns-bar"><i id="barSense" style="background:#C3B5FF"></i></div><output id="valSense">1.00</output></div>
         <div class="ns-divider"></div>
-        <div class="ns-row"><span></span><div class="ns-bar"><i id="barEnergy" style="background:#FFF1D0"></i></div><output id="valEnergy">100%</output></div>
-        <p class="ns-meta">Burn rate (s^3 x v^2 + r): <span id="valBurn">2.00</span> / step</p>
-        <p>Food carried: <span class="ns-meta" id="valFood">0 / 2</span></p>
-        <p>State: <span class="ns-state" id="valState">Foraging</span></p>
+        <div class="ns-stat-row">
+          <span class="ns-stat-label">Energy left</span>
+          <span class="ns-stat-value ns-energy-value"><span class="ns-bar"><i id="barEnergy" style="background:#FFF1D0"></i></span><output id="valEnergy">100%</output></span>
+        </div>
+        <div class="ns-stat-row">
+          <span class="ns-stat-label">Burn rate (s^3 * v^2 + r)</span>
+          <output class="ns-stat-value"><span id="valBurn">2.00</span> / step</output>
+        </div>
+        <div class="ns-stat-row">
+          <span class="ns-stat-label">Food carried</span>
+          <output class="ns-stat-value" id="valFood">0 / 2</output>
+        </div>
+        <div class="ns-stat-row">
+          <span class="ns-stat-label">State</span>
+          <span class="ns-state ns-stat-value" id="valState">Foraging</span>
+        </div>
       </aside>
       <div class="ns-legend" aria-hidden="true">
         <span><i></i>Speed: body color + streaks</span>

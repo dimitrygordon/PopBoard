@@ -141,13 +141,17 @@ button:focus-visible, input:focus-visible, canvas:focus-visible, [tabindex]:focu
 }
 .ns-legend i { display: inline-block; width: 28px; height: 8px; border-radius: 99px; corner-shape: round; --sq: 0; margin-right: 6px; vertical-align: middle; background: linear-gradient(90deg, #3D5A99, #3FC6EA, #FFF1C9); }
 
-.ns-inspector p { margin: 6px 0; }
 .ns-inspector {
   position: absolute;
   top: 52px;
   right: 12px;
-  width: 280px;
-  background: var(--ns-panel-inset);
+  width: 306px;
+  max-width: calc(100% - 24px);
+  box-sizing: border-box;
+  overflow: hidden;
+  background: rgba(10, 9, 32, 0.94);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
   border: 1px solid var(--ns-panel-border-strong);
   border-radius: calc(var(--ns-radius-inset) * var(--sq-k, 1) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;
   padding: 12px;
@@ -159,10 +163,26 @@ button:focus-visible, input:focus-visible, canvas:focus-visible, [tabindex]:focu
 .ns-insp-head strong { flex: 1; }
 .ns-close { min-width: 44px; min-height: 44px; border: 0; background: transparent; color: var(--ns-gold); cursor: pointer; }
 .ns-row { display: grid; grid-template-columns: 18px 1fr auto; gap: 8px; align-items: center; margin: 6px 0; }
+.ns-trait-row { grid-template-columns: 14px 46px minmax(0, 1fr) auto; }
+.ns-trait-label { color: var(--ns-text-2); font-size: 13px; }
 .ns-bar { height: 8px; border-radius: 99px; corner-shape: round; --sq: 0; background: rgba(226,179,92,0.16); overflow: hidden; }
 .ns-bar > i { display: block; height: 100%; }
-.ns-row output, .ns-meta { font-family: var(--ns-mono); white-space: nowrap; }
+.ns-row output, .ns-meta, .ns-stat-value { font-family: var(--ns-mono); white-space: nowrap; }
 .ns-divider { height: 1px; background: var(--ns-divider); margin: 8px 0; }
+.ns-stat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+  margin: 7px 0;
+}
+.ns-stat-label { flex: 1 1 auto; min-width: 0; color: var(--ns-text-2); font-size: 13px; }
+.ns-stat-value { flex: 0 0 auto; }
+.ns-energy-value { display: flex; align-items: center; gap: 8px; min-width: 92px; }
+.ns-energy-value .ns-bar { width: 56px; }
 .ns-state { display: inline-flex; padding: 4px 10px; border-radius: 999px; corner-shape: round; --sq: 0; border: 1px solid var(--ns-gold); color: var(--ns-gold); }
 
 .ns-controls h3 {
@@ -288,8 +308,19 @@ button:focus-visible, input:focus-visible, canvas:focus-visible, [tabindex]:focu
   .study-back-btn { width: 44px; padding: 0; justify-content: center; border-radius: 50%; corner-shape: round; --sq: 0; }
   .study-back-btn .back-label { display: none; }
   .ns-header { flex-wrap: wrap; }
-  .ns-stats { width: 100%; justify-content: stretch; }
-  .ns-stat { flex: 1; justify-content: space-between; }
+  .ns-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+  }
+  .ns-stat {
+    min-width: 0;
+    justify-content: space-between;
+    gap: 4px;
+    padding: 6px 8px;
+    overflow: hidden;
+  }
   .ns-desktop-presets, .ns-desktop-transport, .ns-legend, .ns-hint-desktop, .ns-desktop-controls { display: none; }
   .ns-mobile-only, .ns-tabs, .ns-mobile-presets, .ns-mobile-transport { display: flex; }
   .ns-preset-card { display: block; padding: 8px 12px; border-radius: calc(var(--r-14, 14px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; border: 1px solid var(--ns-panel-border); background: var(--ns-panel); }
@@ -316,9 +347,14 @@ button:focus-visible, input:focus-visible, canvas:focus-visible, [tabindex]:focu
   .ns-mobile-transport { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .ns-mobile-transport .ns-speeds { grid-column: 1 / -1; justify-content: space-between; }
   .ns-mobile-transport .ns-icon-btn { min-height: 52px; min-width: 52px; white-space: nowrap; }
-  .ns-stat { min-width: 0; overflow: visible; }
-  .ns-stat span { letter-spacing: 0.6px; font-size: 11px; }
-  .ns-stat strong { font-size: 16px; flex: 0 0 auto; }
+  .ns-stat span {
+    letter-spacing: 0.4px;
+    font-size: 13px;
+    line-height: 1.05;
+    white-space: normal;
+    max-width: 3.6em;
+  }
+  .ns-stat strong { font-size: 15px; flex: 0 0 auto; }
   .ns-sheet {
     position: fixed;
     left: 0; right: 0; bottom: 0;
