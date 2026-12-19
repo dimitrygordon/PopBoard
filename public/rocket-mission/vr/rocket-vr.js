@@ -1,0 +1,428 @@
+// Meta Quest 3S WebXR scene for #11 Rocket Science & Space Mission + Mars Lander (/study-rocket-mission).
+import * as THREE from "../../vendor/three/three.module.min.js";
+import {
+  OKABE_ITO_HEX,
+  VR_HUD_PALETTE,
+  createVRSession,
+  VRInput,
+  createVRPanel,
+  createVRComfort,
+  isReducedMotion,
+} from "../../shared/vr-kit/index.js";
+
+import {
+  ROCKET_ALL_MODES,
+  ROCKET_VIEWPOINTS,
+  SELF_CHECK_LEVELS,
+  TARGETS,
+  WORLD,
+  PAD,
+  PROFILE,
+  terrainAt,
+  createRocketVRState,
+  setRocketMode,
+  resetLander,
+  tiltLanderByDeg,
+  stepRocketVR,
+  getRocketTelemetry,
+  getHohmannApsisLabels,
+} from "./rocket-vr-core.js";
+
+function buildStarfield(count = 900) {
+  const pos = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    const a = (i * 2.399963) % (Math.PI * 2);
+    const z = ((i / count) * 2) - 1;
+    const r = 18;
+    const s = Math.sqrt(Math.max(0, 1 - z * z));
+    pos[i * 3] = r * s * Math.cos(a);
+    pos[i * 3 + 1] = r * z;
+    pos[i * 3 + 2] = r * s * Math.sin(a);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  return new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xf3ead6, size: 0.08 }));
+}
+
+export function mountRocketVR({ container = document.body, search = window.location.search, xrsim = false } = {}) {
+  const params = new URLSearchParams(search);
+  const calm = params.get("calm") === "1" || isReducedMotion(window);
+  const state = createRocketVRState(search, { calm });
+
+  const overlay = document.createElement("div");
+  overlay.className = "vr-track-d-overlay";
+  overlay.style.cssText = "position:fixed;inset:0;z-index:9990;background:#060A14;";
+  container.appendChild(overlay);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setSize(window.innerWidth || 1280, window.innerHeight || 800);
+  renderer.toneMapping = THREE.NoToneMapping;
+  renderer.shadowMap.enabled = false;
+  overlay.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x060a14);
+
+  const camera = new THREE.PerspectiveCamera(60, (window.innerWidth || 1280) / (window.innerHeight || 800), 0.05, 60);
+  camera.position.set(0.18, 1.50, 0.72);
+  camera.lookAt(0.16, 1.15, -0.95);
+
+  const rig = new THREE.Group();
+  rig.name = "rocket-vr-rig";
+  scene.add(rig);
+  rig.add(camera);
+
+  scene.add(new THREE.HemisphereLight(0xdce8ff, 0x1a2234, 0.85));
+  const dirLight = new THREE.DirectionalLight(0xfff4dc, 0.9);
+  dirLight.position.set(2, 4, 2);
+  scene.add(dirLight);
+  scene.add(buildStarfield(900));
+
+  const dioramaRoot = new THREE.Group();
+  dioramaRoot.position.set(0, 0.95, -0.95);
+  scene.add(dioramaRoot);
+
+  // 1) Launch / Thrust / Equation / Staging / Sandbox rocket group
+  const rocketGroup = new THREE.Group();
+  const padMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.28, 0.32, 0.04, 32),
+    new THREE.MeshStandardMaterial({ color: 0x1d2432, roughness: 0.9 })
+  );
+  padMesh.position.y = -0.02;
+  rocketGroup.add(padMesh);
+
+  const bodyMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.032, 0.036, 0.34, 20),
+    new THREE.MeshStandardMaterial({ color: 0xf3ead6, roughness: 0.5 })
+  );
+  bodyMesh.position.y = 0.17;
+  const noseMesh = new THREE.Mesh(
+    new THREE.ConeGeometry(0.032, 0.10, 20),
+    new THREE.MeshStandardMaterial({ color: OKABE_ITO_HEX.skyBlue, roughness: 0.45 })
+  );
+  noseMesh.position.y = 0.39;
+  const plumeMesh = new THREE.Mesh(
+    new THREE.ConeGeometry(0.035, 0.16, 16),
+    new THREE.MeshBasicMaterial({ color: OKABE_ITO_HEX.orange, transparent: true, opacity: 0.85 })
+  );
+  plumeMesh.rotation.x = Math.PI;
+  plumeMesh.position.y = -0.07;
+  const vehicle = new THREE.Group();
+  vehicle.add(bodyMesh, noseMesh, plumeMesh);
+  rocketGroup.add(vehicle);
+  dioramaRoot.add(rocketGroup);
+
+  // 2) Orbits & Hohmann tabletop group
+  const orbitGroup = new THREE.Group();
+  const centralSphere = new THREE.Mesh(
+    new THREE.SphereGeometry(0.08, 24, 16),
+    new THREE.MeshStandardMaterial({ color: OKABE_ITO_HEX.yellow, roughness: 0.4 })
+  );
+  orbitGroup.add(centralSphere);
+
+  const earthRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.28, 0.004, 8, 64),
+    new THREE.MeshBasicMaterial({ color: OKABE_ITO_HEX.skyBlue })
+  );
+  earthRing.rotation.x = Math.PI / 2;
+  orbitGroup.add(earthRing);
+
+  const targetRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.43, 0.004, 8, 64),
+    new THREE.MeshBasicMaterial({ color: OKABE_ITO_HEX.orange })
+  );
+  targetRing.rotation.x = Math.PI / 2;
+  orbitGroup.add(targetRing);
+
+  const transferShip = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.022),
+    new THREE.MeshBasicMaterial({ color: OKABE_ITO_HEX.bluishGreen })
+  );
+  orbitGroup.add(transferShip);
+  dioramaRoot.add(orbitGroup);
+
+  // 3) Mars Lander terrain slab (0.96 m wide x 0.60 m deep, 0.004 m per m)
+  const landerGroup = new THREE.Group();
+  const slabGeo = new THREE.BoxGeometry(0.96, 0.04, 0.60);
+  const slabMat = new THREE.MeshStandardMaterial({ color: 0x6b3a24, roughness: 0.92 });
+  const slabMesh = new THREE.Mesh(slabGeo, slabMat);
+  slabMesh.position.y = -0.02;
+  landerGroup.add(slabMesh);
+
+  const padWorldX = (PAD.x - WORLD.w / 2) * 0.004;
+  const landingPadMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(PAD.w * 0.004, 0.015, 0.16),
+    new THREE.MeshBasicMaterial({ color: OKABE_ITO_HEX.skyBlue })
+  );
+  landingPadMesh.position.set(padWorldX, 0.01, 0);
+  landerGroup.add(landingPadMesh);
+
+  const landerCraft = new THREE.Group();
+  const landerBody = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.024, 0.032, 0.045, 16),
+    new THREE.MeshStandardMaterial({ color: 0xf3ead6, roughness: 0.45 })
+  );
+  const landerFlame = new THREE.Mesh(
+    new THREE.ConeGeometry(0.018, 0.06, 12),
+    new THREE.MeshBasicMaterial({ color: OKABE_ITO_HEX.orange })
+  );
+  landerFlame.rotation.x = Math.PI;
+  landerFlame.position.y = -0.05;
+  landerCraft.add(landerBody, landerFlame);
+  landerGroup.add(landerCraft);
+  dioramaRoot.add(landerGroup);
+
+  const comfort = createVRComfort({
+    rig,
+    viewpoints: ROCKET_VIEWPOINTS,
+    initialViewpointId: "pad",
+  });
+
+  function buildConsoleButtons() {
+    const modeIdx = ROCKET_ALL_MODES.indexOf(state.mode);
+    const nextMode = ROCKET_ALL_MODES[(modeIdx + 1) % ROCKET_ALL_MODES.length];
+    const buttons = [
+      { id: "mode_next", label: "Mode: " + nextMode },
+      { id: "mode_hohmann", label: "To Mars", active: state.mode === "hohmann" },
+      { id: "mode_lander", label: "Mars Lander", active: state.mode === "mars-lander" },
+      { id: "play_pause", label: state.paused ? "Play" : "Pause", active: !state.paused },
+    ];
+    if (state.mode === "hohmann") {
+      buttons.push(
+        { id: "target_venus", label: "Venus", active: state.hohmannTarget === "venus" },
+        { id: "target_mars", label: "Mars", active: state.hohmannTarget === "mars" },
+        { id: "target_jupiter", label: "Jupiter", active: state.hohmannTarget === "jupiter" },
+        { id: "viewpoint", label: "Viewpoint" }
+      );
+    } else if (state.mode === "mars-lander") {
+      buttons.push(
+        { id: "lander_fire", label: state.firing ? "Firing ON" : "Fire Engine", active: state.firing },
+        { id: "lander_left", label: "Tilt -10" },
+        { id: "lander_right", label: "Tilt +10" },
+        { id: "lander_reset", label: "Reset Lander" }
+      );
+    } else {
+      buttons.push(
+        { id: "param_down", label: "Param -" },
+        { id: "param_up", label: "Param +" },
+        { id: "viewpoint", label: "Viewpoint" },
+        { id: "self_check", label: state.selfCheck || "Got It" }
+      );
+    }
+    return buttons;
+  }
+
+  const consolePanel = createVRPanel({
+    THREE,
+    title: "Rocket Mission",
+    width: 1024,
+    height: 768,
+    worldWidth: 0.72,
+    fontPx: 56,
+    titleFontPx: 72,
+    buttonHeight: 112,
+    columns: 2,
+    buttons: buildConsoleButtons(),
+    palette: VR_HUD_PALETTE,
+  });
+  consolePanel.mesh.position.set(0.94, 1.02, -0.55);
+  consolePanel.mesh.rotation.set(-0.22, -0.42, 0);
+  consolePanel.render();
+  scene.add(consolePanel.mesh);
+
+  const telemetryPanel = createVRPanel({
+    THREE,
+    title: "Mission Telemetry",
+    width: 1680,
+    height: 580,
+    worldWidth: 1.50,
+    fontPx: 56,
+    titleFontPx: 72,
+    buttonHeight: 112,
+    columns: 1,
+    readouts: getRocketTelemetry(state).readouts,
+    palette: VR_HUD_PALETTE,
+  });
+  telemetryPanel.mesh.position.set(0, 1.54, -1.82);
+  telemetryPanel.render();
+  scene.add(telemetryPanel.mesh);
+
+  function refreshHUD() {
+    const tel = getRocketTelemetry(state);
+    telemetryPanel.setTitle(tel.title);
+    telemetryPanel.setReadouts(tel.readouts);
+    telemetryPanel.render();
+    consolePanel.setButtons(buildConsoleButtons());
+    consolePanel.render();
+  }
+
+  function handleAction(id) {
+    if (id === "mode_next") {
+      const next = ROCKET_ALL_MODES[(ROCKET_ALL_MODES.indexOf(state.mode) + 1) % ROCKET_ALL_MODES.length];
+      setRocketMode(state, next);
+    } else if (id === "mode_hohmann") {
+      setRocketMode(state, "hohmann");
+    } else if (id === "mode_lander") {
+      setRocketMode(state, "mars-lander");
+    } else if (id === "play_pause") {
+      state.paused = !state.paused;
+    } else if (id === "target_venus") {
+      state.hohmannTarget = "venus";
+    } else if (id === "target_mars") {
+      state.hohmannTarget = "mars";
+    } else if (id === "target_jupiter") {
+      state.hohmannTarget = "jupiter";
+    } else if (id === "lander_fire") {
+      state.firing = !state.firing;
+    } else if (id === "lander_left") {
+      tiltLanderByDeg(state, -10);
+    } else if (id === "lander_right") {
+      tiltLanderByDeg(state, 10);
+    } else if (id === "lander_reset") {
+      resetLander(state);
+    } else if (id === "param_up") {
+      if (state.mode === "thrust") state.mdot = Math.min(3000, state.mdot + 50);
+      else if (state.mode === "equation") state.massRatio = Math.min(20, state.massRatio + 1);
+      else if (state.mode === "orbits") state.orbitSpeedKms = Math.min(12, state.orbitSpeedKms + 0.3);
+    } else if (id === "param_down") {
+      if (state.mode === "thrust") state.mdot = Math.max(10, state.mdot - 50);
+      else if (state.mode === "equation") state.massRatio = Math.max(1.1, state.massRatio - 1);
+      else if (state.mode === "orbits") state.orbitSpeedKms = Math.max(6, state.orbitSpeedKms - 0.3);
+    } else if (id === "viewpoint") {
+      comfort.cycleViewpoint();
+    } else if (id === "self_check") {
+      state.selfCheck = SELF_CHECK_LEVELS[(SELF_CHECK_LEVELS.indexOf(state.selfCheck) + 1) % SELF_CHECK_LEVELS.length];
+    }
+    refreshHUD();
+  }
+
+  let vrInput = null;
+  let lastTiltStepMs = 0;
+  const sessionController = createVRSession({
+    renderer,
+    onBuildRig: () => {
+      vrInput = new VRInput(THREE, renderer, rig, {
+        onThumbstick: (index, axes) => {
+          if (index === 1) {
+            comfort.processThumbstick(axes.x);
+          } else if (index === 0 && state.mode === "mars-lander") {
+            const now = performance.now();
+            if (Math.abs(axes.x) > 0.6 && now - lastTiltStepMs > 220) {
+              lastTiltStepMs = now;
+              tiltLanderByDeg(state, axes.x > 0 ? 10 : -10);
+              refreshHUD();
+            }
+          }
+        },
+        onSecondaryButton: (index) => {
+          if (index === 0) {
+            state.standing = !state.standing;
+            dioramaRoot.position.y = state.standing ? 1.25 : 0.95;
+          } else {
+            comfort.cycleViewpoint();
+          }
+        },
+        onSelectStart: (_index, ray) => {
+          if (!vrInput) return;
+          const hit = vrInput.hitTest(ray, [consolePanel.mesh])[0];
+          if (hit && hit.uv) {
+            const btn = consolePanel.hitTestUV(hit.uv.x, hit.uv.y);
+            if (btn) handleAction(btn.id);
+          }
+        },
+      });
+    },
+    onSessionEnd: () => {
+      if (vrInput) {
+        vrInput.dispose();
+        vrInput = null;
+      }
+    },
+  });
+
+  function syncMeshes() {
+    const m = state.mode;
+    const isOrbitView = m === "orbits" || m === "hohmann";
+    const isLander = m === "mars-lander";
+    rocketGroup.visible = !isOrbitView && !isLander;
+    orbitGroup.visible = isOrbitView;
+    landerGroup.visible = isLander;
+
+    if (rocketGroup.visible) {
+      const hoverY = m === "launch" ? Math.min(0.45, state.launchPlaybackT * 0.002) : 0;
+      vehicle.position.y = hoverY;
+      plumeMesh.visible = !state.paused;
+    }
+
+    if (orbitGroup.visible) {
+      const rTarget = state.hohmannTarget === "venus" ? 0.20 : (state.hohmannTarget === "jupiter" ? 0.56 : 0.43);
+      targetRing.scale.setScalar(rTarget / 0.43);
+      const r1 = 0.28;
+      const r2 = rTarget;
+      const theta = state.hohmannProgress * Math.PI;
+      const rCur = r1 + (r2 - r1) * (0.5 - 0.5 * Math.cos(theta));
+      transferShip.position.set(rCur * Math.cos(theta), 0.02, -rCur * Math.sin(theta));
+    }
+
+    if (landerGroup.visible) {
+      const L = state.lander;
+      const lx = (L.x - WORLD.w / 2) * 0.004;
+      const ly = Math.max(0.025, (L.y - terrainAt(L.x)) * 0.003);
+      landerCraft.position.set(lx, ly, 0);
+      landerCraft.rotation.z = -(L.tilt * Math.PI) / 180;
+      landerFlame.visible = Boolean(L.firing && L.state === "flying");
+    }
+  }
+
+  let lastMs = performance.now();
+  let lastHudMs = 0;
+  renderer.setAnimationLoop((now) => {
+    const dt = Math.min(0.05, Math.max(0, (now - lastMs) / 1000));
+    lastMs = now;
+    if (vrInput) vrInput.update();
+    stepRocketVR(state, dt);
+    syncMeshes();
+    if (now - lastHudMs >= 120) {
+      lastHudMs = now;
+      const tel = getRocketTelemetry(state);
+      telemetryPanel.setReadouts(tel.readouts);
+      telemetryPanel.render();
+    }
+    renderer.render(scene, camera);
+  });
+
+  function dispose() {
+    renderer.setAnimationLoop(null);
+    if (vrInput) vrInput.dispose();
+    renderer.dispose();
+    if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+  }
+
+  const api = {
+    module: "rocket-mission",
+    ready: true,
+    active: true,
+    xrsim: Boolean(xrsim),
+    sessionController,
+    getState: () => state,
+    getTelemetry: () => getRocketTelemetry(state),
+    getHohmannApsisLabels: (targetId) => getHohmannApsisLabels(targetId || state.hohmannTarget),
+    getBudget: () => ({
+      drawCalls: renderer.info.render.calls,
+      triangles: renderer.info.render.triangles,
+      maxDrawCalls: 80,
+      maxTriangles: 50000,
+    }),
+    pressButton: handleAction,
+    setMode: (mode) => { setRocketMode(state, mode); refreshHUD(); },
+    step: (dt) => { stepRocketVR(state, dt); syncMeshes(); refreshHUD(); },
+    snapTurn: (dir) => comfort.snapTurn(dir),
+    cycleViewpoint: () => comfort.cycleViewpoint(),
+    dispose,
+  };
+
+  window.__rmVR = api;
+  window.__rocketVR = api;
+  return api;
+}

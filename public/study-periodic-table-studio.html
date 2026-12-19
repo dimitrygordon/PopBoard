@@ -44,6 +44,7 @@
   <p class="title">Periodic Table Studio</p>
   <a id="atomLink" href="study-atom-builder.html" aria-label="Open Atom Builder"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="2"/><ellipse cx="12" cy="12" rx="9" ry="3.5"/><ellipse cx="12" cy="12" rx="9" ry="3.5" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="9" ry="3.5" transform="rotate(-60 12 12)"/></svg><span class="door-label">Atom Builder</span></a>
   <button id="themeBtn" type="button"><span id="themeLabel">Paper</span></button>
+  <button id="enterVrBtn" type="button" hidden>Enter VR</button>
 </header>
 <div id="ptApp"></div>
 <section class="pt-notes" id="ptNotes">
@@ -52,5 +53,20 @@
 </section>
 <script type="module" src="periodic-table/pt-ui.js"></script>
 <script type="module" src="astro-course/story-return.js"></script>
+<script type="module">
+  const btn = document.getElementById("enterVrBtn");
+  const xrsim = new URLSearchParams(location.search).get("xrsim") === "1";
+  async function xrOk() {
+    if (xrsim) return true;
+    try { return !!(navigator.xr && await navigator.xr.isSessionSupported("immersive-vr")); }
+    catch { return false; }
+  }
+  xrOk().then((ok) => { if (ok && btn) btn.hidden = false; });
+  btn?.addEventListener("click", async () => {
+    const mod = await import("./periodic-table/vr/pt-vr.js");
+    await mod.enterFromPage();
+  });
+  if (xrsim) import("./periodic-table/vr/pt-vr.js").then((m) => m.bootXrSim());
+</script>
 </body>
 </html>

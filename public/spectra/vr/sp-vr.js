@@ -1,0 +1,292 @@
+// Light Spectra Sandbox VR entry: WebXR, ?xrsim=1, Kirchhoff modes.
+
+import * as THREE from "../../vendor/three/three.module.min.js";
+import { createVRSession, VRInput, createVRComfort, isReducedMotion } from "../../shared/vr-kit/index.js";
+import {
+  defaultState,
+  wienPeakNm,
+  stefan,
+  velocityNonRelKms,
+  newMystery,
+  T_SUN,
+} from "./sp-vr-model.js";
+import { layoutConsole, hitTest, SNAP_TURN_DEG, ALLOW_SMOOTH_YAW, DRAW_CALL_BUDGET, TRIANGLE_BUDGET } from "./sp-vr-panel-layout.js";
+import { paintConsole, paintBoard } from "./sp-vr-panels.js";
+import { buildSpectraScene, updateSpectraScene } from "./sp-vr-scene.js";
+
+const EYE_SEATED = 1.05;
+const EYE_STANDING = 1.2;
+
+let bootPromise = null;
+
+function makePanel(w, h, worldW) {
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(worldW, worldW * (h / w)),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false })
+  );
+  return { canvas, ctx: canvas.getContext("2d"), tex, mesh };
+}
+
+export async function startSpectraVR() {
+  if (bootPromise) return bootPromise;
+  bootPromise = boot();
+  return bootPromise;
+}
+
+async function boot() {
+  const q = new URLSearchParams(location.search);
+  const sim = q.get("xrsim") === "1";
+  const calm = q.get("calm") === "1" || isReducedMotion();
+  const state = defaultState();
+  state.consolePage = "main";
+  state.eyeY = EYE_STANDING;
+  state.standing = true;
+  state.playing = !calm;
+  state.guessT = 5800;
+  state.checkMsg = "";
+
+  const canvas = document.createElement("canvas");
+  canvas.style.cssText = "position:fixed;inset:0;width:100%;height:100%;z-index:80;background:#060A14;" + (sim ? "" : "display:none");
+  document.body.appendChild(canvas);
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+  renderer.setPixelRatio(1);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.NoToneMapping;
+  renderer.shadowMap.enabled = false;
+  renderer.xr.enabled = true;
+  renderer.xr.setReferenceSpaceType("local-floor");
+  renderer.xr.setFramebufferScaleFactor?.(1.0);
+  try { renderer.xr.setFoveation?.(1); } catch { /* optional */ }
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x060a14);
+  const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 20);
+  const rig = new THREE.Group();
+  scene.add(rig);
+  rig.add(camera);
+
+  const bits = buildSpectraScene(THREE, state.eyeY);
+  scene.add(bits.root);
+  const con = makePanel(1024, 768, 0.86);
+  const board = makePanel(1280, 800, 1.04);
+  scene.add(con.mesh, board.mesh);
+
+  const viewpoints = [
+    { id: "overview", position: [0, 0, 0], yawDeg: 0 },
+    { id: "eyepiece", position: [0.14, -0.04, -0.52], yawDeg: -40 },
+    { id: "chamber", position: [-0.34, -0.02, -0.48], yawDeg: 0 },
+  ];
+  const comfort = createVRComfort({ snapAngleDeg: SNAP_TURN_DEG, rig, viewpoints, initialViewpointId: "overview" });
+
+  let panelsVisible = true;
+  let hoverId = null;
+  let dirty = true;
+  let lastHud = 0;
+  let vrInput = null;
+  const raycaster = new THREE.Raycaster();
+
+  function placePanels() {
+    const y = state.eyeY;
+    con.mesh.position.set(-0.68, y - 0.08, -0.72);
+    con.mesh.rotation.y = 0.42;
+    board.mesh.position.set(0.68, y + 0.02, -0.82);
+    board.mesh.rotation.y = -0.42;
+    con.mesh.visible = panelsVisible;
+    board.mesh.visible = panelsVisible;
+  }
+
+  function paintHud(force) {
+    const now = performance.now();
+    if (!force && !dirty && now - lastHud < 1000 / 15) return;
+    lastHud = now;
+    paintConsole(con.ctx, state, hoverId);
+    paintBoard(board.ctx, state);
+    con.tex.needsUpdate = true;
+    board.tex.needsUpdate = true;
+    dirty = false;
+  }
+
+  function setView(i) {
+    state.viewIndex = i;
+    comfort.setViewpoint(viewpoints[i].id, { blink: false });
+    if (sim) applySimCamera();
+  }
+
+  function applySimCamera() {
+    const y = state.eyeY;
+    camera.fov = 72;
+    camera.updateProjectionMatrix();
+    if (state.viewIndex === 0) {
+      camera.position.set(0, y + 0.18, 0.55);
+      camera.lookAt(0, y - 0.18, -0.95);
+    } else if (state.viewIndex === 1) {
+      camera.position.set(0.14, y - 0.04, -0.52);
+      camera.lookAt(0.58, y - 0.02, -0.95);
+    } else {
+      camera.position.set(-0.34, y - 0.02, -0.48);
+      camera.lookAt(-0.4, y - 0.02, -1.15);
+    }
+  }
+
+  function applyControl(id) {
+    if (id === "page-main") state.consolePage = "main";
+    else if (id === "page-elem") state.consolePage = "elem";
+    else if (id === "eq-toggle") state.equationsOpen = !state.equationsOpen;
+    else if (id && id.startsWith("mode-")) {
+      state.mode = id.slice(5);
+      state.lampOn = state.mode !== "emission";
+      state.chamberIn = state.mode === "absorption" || state.mode === "workbench" || state.mode === "mystery";
+      if (state.mode === "mystery") state.mystery = newMystery();
+      if (state.mystery && state.mode === "mystery") {
+        state.T = state.mystery.T;
+        state.element1 = state.mystery.gases[0];
+      }
+    } else if (id === "optic-grating") state.opticType = "grating";
+    else if (id === "optic-prism") state.opticType = "prism";
+    else if (id === "T-down") state.T = Math.max(500, state.T - 200);
+    else if (id === "T-up") state.T = Math.min(30000, state.T + 200);
+    else if (id === "z-down") state.z = Math.max(-0.01, +(state.z - 0.01).toFixed(3));
+    else if (id === "z-up") state.z = Math.min(0.1, +(state.z + 0.01).toFixed(3));
+    else if (id === "view-1") setView(0);
+    else if (id === "view-2") setView(1);
+    else if (id === "view-3") setView(2);
+    else if (id === "chamber") state.chamberIn = !state.chamberIn;
+    else if (id === "check") {
+      if (state.mystery) {
+        const tErr = Math.abs(state.guessT - state.mystery.T) / state.mystery.T;
+        state.checkMsg = tErr <= 0.2 ? "[OK] temperature close" : "[!] check Wien peak";
+      }
+    } else if (id && id.startsWith("balmer-")) state.bohrN = Number(id.slice(7));
+    else if (id && id.startsWith("el-")) state.element1 = id.slice(3);
+    else if (id === "zoom-full") state.zoom = "full";
+    else if (id === "axis-nm") state.axis = "nm";
+    else if (id === "axis-ev") state.axis = "ev";
+    dirty = true;
+  }
+
+  function resize() {
+    const w = canvas.clientWidth || innerWidth;
+    const h = canvas.clientHeight || innerHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / Math.max(1, h);
+    camera.updateProjectionMatrix();
+  }
+
+  function selectAt(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, camera);
+    const hit = raycaster.intersectObject(con.mesh, false)[0];
+    if (!hit || !hit.uv) return;
+    const b = hitTest(layoutConsole(state), hit.uv.x * 1024, (1 - hit.uv.y) * 768);
+    if (b) applyControl(b.id);
+  }
+
+  placePanels();
+  paintHud(true);
+  resize();
+  addEventListener("resize", resize);
+
+  if (sim) {
+    applySimCamera();
+    addEventListener("keydown", (e) => {
+      if (e.key === "1") setView(0);
+      if (e.key === "2") setView(1);
+      if (e.key === "3") setView(2);
+      if (e.key === "q" || e.key === "Q") comfort.snapTurn(1);
+      if (e.key === "e" || e.key === "E") comfort.snapTurn(-1);
+      if (e.key === "r" || e.key === "R") {
+        state.standing = !state.standing;
+        state.eyeY = state.standing ? EYE_STANDING : EYE_SEATED;
+        placePanels();
+        applySimCamera();
+      }
+    });
+    canvas.addEventListener("pointerdown", (e) => selectAt(e.clientX, e.clientY));
+  }
+
+  const session = createVRSession({
+    renderer,
+    onBuildRig: () => {
+      vrInput = new VRInput(THREE, renderer, scene, {
+        onSelectStart: (i, ray) => {
+          raycaster.set(ray.origin, ray.dir);
+          const hit = raycaster.intersectObject(con.mesh, false)[0];
+          if (hit && hit.uv) {
+            const b = hitTest(layoutConsole(state), hit.uv.x * 1024, (1 - hit.uv.y) * 768);
+            if (b) applyControl(b.id);
+          }
+        },
+        onThumbstick: (i, axes) => {
+          if (i === 1) comfort.processThumbstick(axes.x);
+          if (i === 0 && Math.abs(axes.y) > 0.55) {
+            state.cursorNm = Math.max(380, Math.min(750, state.cursorNm + (axes.y > 0 ? 4 : -4)));
+            dirty = true;
+          }
+        },
+        onTogglePanel: () => { panelsVisible = !panelsVisible; placePanels(); },
+      });
+    },
+    onSessionStart: () => { canvas.style.display = "block"; },
+    onSessionEnd: () => { canvas.style.display = sim ? "block" : "none"; vrInput && vrInput.dispose(); vrInput = null; },
+  });
+
+  const clock = new THREE.Clock();
+  renderer.setAnimationLoop(() => {
+    const t = clock.getElapsedTime();
+    const dt = clock.getDelta();
+    updateSpectraScene(bits, state, state.playing ? t : 0);
+    if (vrInput) vrInput.update(dt);
+    paintHud(false);
+    renderer.render(scene, camera);
+  });
+
+  window.__POPBOARD_XRSIM__ = {
+    moduleId: "spectra",
+    get drawCalls() { return renderer.info.render.calls; },
+    get triangles() { return renderer.info.render.triangles; },
+    get state() {
+      return {
+        mode: state.mode,
+        opticType: state.opticType,
+        T: state.T,
+        element1: state.element1,
+        element2: state.element2,
+        colDensity: state.colDensity,
+        gasTemp: state.gasTemp,
+        z: state.z,
+        axis: state.axis,
+        zoom: state.zoom,
+        mystery: state.mystery,
+        viewIndex: state.viewIndex,
+        derived: {
+          wienPeakNm: wienPeakNm(state.T),
+          stefanWm2: stefan(state.T),
+          velocityKms: velocityNonRelKms(state.z),
+        },
+      };
+    },
+    panels: { console: true, board: true },
+    viewpoints: viewpoints.map((v) => v.id),
+    selectControl: (id) => applyControl(id),
+    setViewpoint: (i) => setView(i),
+    budget: { drawCalls: DRAW_CALL_BUDGET, triangles: TRIANGLE_BUDGET },
+    allowSmoothYaw: ALLOW_SMOOTH_YAW,
+    tSun: T_SUN,
+  };
+
+  return { session, state };
+}
+
+if (typeof window !== "undefined" && new URLSearchParams(location.search).get("xrsim") === "1") {
+  startSpectraVR();
+}

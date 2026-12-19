@@ -1,0 +1,100 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import * as M from "../public/vectors/vr/vec-vr-model.js";
+import * as L from "../public/vectors/vr/vec-vr-panel-layout.js";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const pub = (f) => readFileSync(join(root, "public", f), "utf8");
+const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, (msg || "") + " " + a + " vs " + b);
+
+test("3-4-5 Right: 50.0000 N @ 53.13 deg, equilibrant 233.13 deg", () => {
+  const forces = M.PRESETS.right345.forces;
+  const sum = M.sumForces(forces);
+  near(sum.mag, 50, 1e-9);
+  assert.equal(sum.mag.toFixed(4), "50.0000");
+  near(sum.deg, 53.13, 0.005);
+  const eq = M.equilibrant(forces);
+  near(eq.deg, 233.13, 0.005);
+  near(eq.mag, 50, 1e-9);
+});
+
+test("120-deg Symmetric: |sum F| = 0.0000 N", () => {
+  const sum = M.sumForces(M.PRESETS.symmetric120.forces);
+  near(sum.mag, 0, 1e-12);
+  assert.equal(sum.mag.toFixed(4), "0.0000");
+});
+
+test("Asymmetric Lab: |R| = 32.1455 N @ 100.68 deg, A dot B, |A x B|", () => {
+  const forces = M.PRESETS.asymmetric.forces;
+  const sum = M.sumForces(forces);
+  near(sum.mag, 32.1455, 5e-5);
+  near(sum.deg, 100.68, 0.005);
+  const A = M.components(20, 20);
+  const B = M.components(35, 135);
+  near(M.dot(A, B), -295.8328, 5e-5);
+  near(Math.abs(M.crossZ(A, B)), 634.4155, 5e-5);
+});
+
+test("force-table equilibrium lock tolerance max(0.2 N, 0.005 * max |Fi|)", () => {
+  near(M.lockTolerance([{ mag: 20 }, { mag: 35 }]), 0.2, 1e-15);
+  near(M.lockTolerance([{ mag: 80 }, { mag: 10 }]), 0.4, 1e-15);
+  const forces = M.PRESETS.right345.forces;
+  const eq = M.equilibrant(forces);
+  assert.equal(M.isLocked(forces, eq), true);
+  assert.equal(M.isLocked(forces, null), false);
+});
+
+test("3D cross product pedestal uses right-hand polarity and parallelogram area", () => {
+  const A = M.components(20, 20);
+  const B = M.components(35, 135);
+  const area = M.parallelogramArea(A, B);
+  near(area, Math.abs(M.crossZ(A, B)), 1e-12);
+  near(area, 20 * 35 * Math.sin((115 * Math.PI) / 180), 1e-9);
+  const scene = pub("vectors/vr/vec-vr-scene.js");
+  assert.match(scene, /pedestal/);
+  const panels = pub("vectors/vr/vec-vr-panels.js");
+  assert.match(panels, /Right-hand/);
+});
+
+test("HUD layout: font >= 56, hits >= 112, zero overlap, equations collapsed", () => {
+  const layout = L.layoutConsole({ equationsOpen: false });
+  assert.equal(layout.equationsOpen, false);
+  assert.ok(L.layoutMeetsFloors(layout));
+  assert.equal(L.MIN_TEXT, 56);
+  assert.equal(L.MIN_HIT, 112);
+  assert.equal(M.defaultState().equationsOpen, false);
+});
+
+test("Quest 3S budget, snap turn, HTML Enter VR hook", () => {
+  assert.equal(L.DRAW_CALL_BUDGET, 80);
+  assert.equal(L.TRIANGLE_BUDGET, 50000);
+  assert.equal(L.SNAP_TURN_DEG, 30);
+  assert.equal(L.ALLOW_SMOOTH_YAW, false);
+  const html = pub("study-vectors.html");
+  assert.match(html, /id="enterVrBtn"/);
+  assert.match(html, /vectors\/vr\/vec-vr\.js/);
+  assert.match(html, /xrsim/);
+  const vr = pub("vectors/vr/vec-vr.js");
+  assert.match(vr, /__POPBOARD_XRSIM__/);
+  assert.match(vr, /createVRComfort/);
+  assert.match(vr, /shared\/vr-kit/);
+});
+
+test("hygiene: zero em dashes in Track L vectors VR files and HTML hook", () => {
+  const files = [
+    ...readdirSync(join(root, "public", "vectors", "vr")).map((n) => "vectors/vr/" + n),
+  ];
+  for (const f of files) assert.doesNotMatch(pub(f), /\u2014/, f);
+  const html = pub("study-vectors.html");
+  const btn = html.match(/<button id="enterVrBtn"[\s\S]*?<\/button>/);
+  assert.ok(btn, "Enter VR button");
+  assert.doesNotMatch(btn[0], /\u2014/, "Enter VR button");
+  const hook = html.slice(html.lastIndexOf("<script type=\"module\">"));
+  assert.doesNotMatch(hook, /\u2014/, "Enter VR loader");
+  const testSrc = readFileSync(fileURLToPath(import.meta.url), "utf8");
+  assert.doesNotMatch(testSrc, /\u2014/);
+});
