@@ -1,0 +1,639 @@
+// Module #16: 3D H-R Diagram Quest 3S WebXR experience & ?xrsim=1 desktop preview.
+// Uses vendored Three.js r170 and public/shared/vr-kit/ helpers. Zero em dashes.
+
+import * as THREE from "../../vendor/three/three.module.min.js";
+import {
+  createVRSession,
+  isWebXRSupported,
+  VRInput,
+  createVRPanel,
+  createVRComfort,
+  isReducedMotion,
+} from "../../shared/vr-kit/index.js";
+import {
+  HR_DIORAMA,
+  HR_ISO_RADII,
+  HR_PALETTE,
+  HR_DISCLAIMERS,
+  HR_VIEWPOINTS,
+  HERO_STARS,
+  SPECTRAL_TICKS,
+  computeSBLuminosity,
+  computeSBResidual,
+  visualRadiusMeters,
+  mapStarTo3D,
+  branchGroup,
+  starVisualEncoding,
+  generateBackgroundStars,
+  getHRPanelButtons,
+  createHRVRState,
+  formatLum,
+} from "./hr-vr-model.js";
+
+function isSimFlag() {
+  return new URLSearchParams(window.location.search).get("xrsim") === "1";
+}
+
+function createOverlay() {
+  const overlay = document.createElement("div");
+  overlay.id = "hrVrOverlay";
+  overlay.setAttribute("role", "dialog");
+  overlay.setAttribute("aria-label", "3D H-R Diagram VR View");
+  Object.assign(overlay.style, {
+    position: "fixed",
+    inset: "0",
+    zIndex: "9999",
+    background: HR_PALETTE.spaceVoid,
+    display: "none",
+    flexDirection: "column",
+  });
+
+  const bar = document.createElement("div");
+  Object.assign(bar.style, {
+    position: "absolute",
+    top: "12px",
+    left: "12px",
+    right: "12px",
+    zIndex: "10",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "12px",
+    pointerEvents: "none",
+  });
+
+  const badge = document.createElement("div");
+  badge.textContent = "3D H-R Diagram VR (Quest 3S WebXR | 30-deg snap turn)";
+  Object.assign(badge.style, {
+    background: "rgba(17,24,39,0.92)",
+    color: HR_PALETTE.textPrimary,
+    border: "1px solid " + HR_PALETTE.accentCool,
+    borderRadius: "8px",
+    padding: "8px 12px",
+    font: "600 13px/1.3 system-ui, sans-serif",
+    pointerEvents: "auto",
+  });
+
+  const exitBtn = document.createElement("button");
+  exitBtn.type = "button";
+  exitBtn.id = "hrVrExitBtn";
+  exitBtn.textContent = "Exit VR Preview";
+  Object.assign(exitBtn.style, {
+    background: HR_PALETTE.hudCard,
+    color: HR_PALETTE.textPrimary,
+    border: "2px solid " + HR_PALETTE.accentWarm,
+    borderRadius: "8px",
+    padding: "8px 14px",
+    font: "700 13px/1.2 system-ui, sans-serif",
+    cursor: "pointer",
+    pointerEvents: "auto",
+  });
+
+  bar.appendChild(badge);
+  bar.appendChild(exitBtn);
+  overlay.appendChild(bar);
+  document.body.appendChild(overlay);
+  return { overlay, exitBtn };
+}
+
+function createTelemetryBoard() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 768;
+  const ctx = canvas.getContext("2d");
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+
+  const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 0.66), mat);
+
+  function draw(state) {
+    const star = HERO_STARS.find((s) => s.id === state.selectedId) || HERO_STARS[0];
+    const lCalc = computeSBLuminosity(star.T, star.R);
+    const resPct = (computeSBResidual(star) * 100).toFixed(2);
+    const enc = starVisualEncoding(star);
+
+    ctx.fillStyle = HR_PALETTE.hudBg;
+    ctx.fillRect(0, 0, 1024, 768);
+    ctx.strokeStyle = HR_PALETTE.accentCool;
+    ctx.lineWidth = 6;
+    ctx.strokeRect(10, 10, 1004, 748);
+
+    // Header
+    ctx.fillStyle = HR_PALETTE.accentWarm;
+    ctx.font = "700 58px system-ui, sans-serif";
+    ctx.fillText(star.name + " [" + enc.badge + "]", 36, 76);
+
+    ctx.fillStyle = HR_PALETTE.accentCool;
+    ctx.font = "600 56px system-ui, sans-serif";
+    ctx.fillText(star.spectral + " | " + star.branch, 36, 144);
+
+    // Core metrics (>= 56 px)
+    ctx.fillStyle = HR_PALETTE.textPrimary;
+    ctx.font = "600 56px system-ui, sans-serif";
+    ctx.fillText("T_eff: " + star.T.toLocaleString() + " K", 36, 224);
+    ctx.fillText("L / L_sun: " + formatLum(star.L), 36, 294);
+    ctx.fillText("R / R_sun: " + star.R, 36, 364);
+
+    // Stefan-Boltzmann check
+    ctx.fillStyle = HR_PALETTE.hudCard;
+    ctx.fillRect(32, 394, 960, 126);
+    ctx.fillStyle = HR_PALETTE.iceCyan;
+    ctx.font = "600 56px system-ui, sans-serif";
+    ctx.fillText("SB: R^2*(T/5772)^4 = " + formatLum(lCalc), 48, 458);
+    ctx.fillStyle = HR_PALETTE.textSecondary;
+    ctx.font = "500 56px system-ui, sans-serif";
+    ctx.fillText("Residual: " + resPct + "% (< 2%)", 48, 512);
+
+    // Disclaimers & Tesla M-star colorblind note
+    ctx.fillStyle = HR_PALETTE.accentWarm;
+    ctx.font = "700 24px system-ui, sans-serif";
+    ctx.fillText(HR_DISCLAIMERS.banner, 36, 566);
+    ctx.fillStyle = HR_PALETTE.textSecondary;
+    ctx.font = "500 22px system-ui, sans-serif";
+    ctx.fillText(HR_DISCLAIMERS.logRadius, 36, 604);
+    ctx.fillStyle = HR_PALETTE.accentCool;
+    ctx.fillText("Colorblind-safe spectral ramp: M-stars appear orange-red to human eyes", 36, 640);
+    ctx.fillText("in space (shown here in high-contrast Amber-Gold).", 36, 668);
+
+    // Legend strip: 0.01, 1, 100 R_sun
+    ctx.fillStyle = HR_PALETTE.textPrimary;
+    ctx.font = "600 24px system-ui, sans-serif";
+    ctx.fillText("Log-R Legend:  [o] 0.01 R_sun    (O) 1 R_sun    ((O)) 100 R_sun", 36, 706);
+
+    tex.needsUpdate = true;
+  }
+
+  return { mesh, draw, dispose: () => { tex.dispose(); mat.dispose(); mesh.geometry.dispose(); } };
+}
+
+function createTextSprite(text, color = HR_PALETTE.textPrimary) {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 96;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "rgba(17,24,39,0.88)";
+  ctx.fillRect(4, 4, 248, 88);
+  ctx.strokeStyle = HR_PALETTE.structuralCool;
+  ctx.lineWidth = 4;
+  ctx.strokeRect(4, 4, 248, 88);
+  ctx.fillStyle = color;
+  ctx.font = "700 56px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, 128, 50);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.generateMipmaps = false;
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(0.16, 0.06, 1);
+  return sprite;
+}
+
+export function initHRDiagramVR() {
+  const enterBtn = document.getElementById("vrEnterBtn");
+  if (!enterBtn) return null;
+
+  const state = createHRVRState();
+  const reducedMotion = isReducedMotion(window);
+  let active = false;
+  let renderer, scene, camera, rig, vrInput, sessionCtrl, comfort, overlayRefs;
+  let panel, telemetry, bgInstanced, isoGroup, sbPlaneMesh, heroGroup, reticle, dropLines;
+  let heroMeshes = [];
+  let dirtyHUD = true;
+  let frameTimes = [];
+  let simActive = false;
+  const bgStars = generateBackgroundStars();
+
+  function buildScene() {
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(HR_PALETTE.spaceVoid);
+
+    camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.05, 40);
+    camera.position.set(0, 1.44, 0.92);
+    camera.lookAt(0, HR_DIORAMA.originY, HR_DIORAMA.originZ);
+
+    rig = new THREE.Group();
+    rig.add(camera);
+    scene.add(rig);
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.85));
+    const dirLight = new THREE.DirectionalLight(0xfff3d6, 0.65);
+    dirLight.position.set(2, 3, 2);
+    scene.add(dirLight);
+
+    // Subtle floor ring
+    const floor = new THREE.Mesh(
+      new THREE.RingGeometry(1.1, 1.85, 48),
+      new THREE.MeshBasicMaterial({ color: 0x1d2432, side: THREE.DoubleSide })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    scene.add(floor);
+
+    // Diorama wireframe bounding box
+    const boxGeom = new THREE.BoxGeometry(HR_DIORAMA.width, HR_DIORAMA.height, HR_DIORAMA.depth);
+    const edges = new THREE.EdgesGeometry(boxGeom);
+    const frameLines = new THREE.LineSegments(
+      edges,
+      new THREE.LineBasicMaterial({ color: 0x2b6cb0 })
+    );
+    frameLines.position.set(HR_DIORAMA.originX, HR_DIORAMA.originY, HR_DIORAMA.originZ);
+    scene.add(frameLines);
+    boxGeom.dispose();
+
+    // Spectral axis labels (O B A F G K M) along bottom front rail
+    const tickGroup = new THREE.Group();
+    for (const tick of SPECTRAL_TICKS) {
+      const p = mapStarTo3D(tick.T, 1e-4, 1, 0);
+      const sp = createTextSprite(tick.label, tick.T >= 7500 ? HR_PALETTE.accentCool : HR_PALETTE.accentWarm);
+      sp.position.set(p.x, HR_DIORAMA.originY - HR_DIORAMA.height / 2 - 0.055, HR_DIORAMA.originZ + HR_DIORAMA.depth / 2);
+      tickGroup.add(sp);
+    }
+    scene.add(tickGroup);
+
+    // Stefan-Boltzmann tilted plane: logL = 2*logR + 4*(logT - log10(5772))
+    const sbGeom = new THREE.PlaneGeometry(1, 1, 8, 8);
+    const pos = sbGeom.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const u = pos.getX(i) + 0.5; // [0, 1] -> T
+      const v = pos.getY(i) + 0.5; // [0, 1] -> R
+      const logT = HR_DIORAMA.logTMin + u * (HR_DIORAMA.logTMax - HR_DIORAMA.logTMin);
+      const logR = HR_DIORAMA.logRMin + v * (HR_DIORAMA.logRMax - HR_DIORAMA.logRMin);
+      const T = Math.pow(10, logT);
+      const R = Math.pow(10, logR);
+      const L = computeSBLuminosity(T, R);
+      const pt = mapStarTo3D(T, L, R, 0);
+      pos.setXYZ(i, pt.x, pt.y, pt.z);
+    }
+    sbGeom.computeVertexNormals();
+    sbPlaneMesh = new THREE.Mesh(
+      sbGeom,
+      new THREE.MeshBasicMaterial({
+        color: 0x2b6cb0,
+        transparent: true,
+        opacity: 0.22,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    scene.add(sbPlaneMesh);
+
+    // Iso-Radius planes (6 slices)
+    isoGroup = new THREE.Group();
+    const isoMat = new THREE.MeshBasicMaterial({
+      color: 0x56b4e9,
+      transparent: true,
+      opacity: 0.12,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const isoGeo = new THREE.PlaneGeometry(HR_DIORAMA.width, HR_DIORAMA.height);
+    for (const rVal of HR_ISO_RADII) {
+      const pt = mapStarTo3D(5772, 1, rVal, 0);
+      const slice = new THREE.Mesh(isoGeo, isoMat);
+      slice.position.set(HR_DIORAMA.originX, HR_DIORAMA.originY, pt.z);
+      isoGroup.add(slice);
+    }
+    scene.add(isoGroup);
+
+    // Background 250-star InstancedMesh (1 draw call)
+    const bgGeo = new THREE.SphereGeometry(0.009, 8, 6);
+    const bgMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+    bgInstanced = new THREE.InstancedMesh(bgGeo, bgMat, bgStars.length);
+    const dummy = new THREE.Object3D();
+    const col = new THREE.Color();
+    bgStars.forEach((s, idx) => {
+      const pt = mapStarTo3D(s.T, s.L, s.R, 0);
+      dummy.position.set(pt.x, pt.y, pt.z);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      bgInstanced.setMatrixAt(idx, dummy.matrix);
+      col.set(s.color);
+      bgInstanced.setColorAt(idx, col);
+    });
+    bgInstanced.instanceMatrix.needsUpdate = true;
+    if (bgInstanced.instanceColor) bgInstanced.instanceColor.needsUpdate = true;
+    scene.add(bgInstanced);
+
+    // 14 Hero Stars with color + shape redundancy
+    heroGroup = new THREE.Group();
+    heroMeshes = [];
+    const sphereGeo = new THREE.SphereGeometry(1, 18, 14);
+    const octaGeo = new THREE.OctahedronGeometry(1.15, 0);
+    const ringGeo = new THREE.TorusGeometry(1.45, 0.08, 8, 28);
+
+    for (const star of HERO_STARS) {
+      const enc = starVisualEncoding(star);
+      const rVis = visualRadiusMeters(star.R);
+      const geo = enc.shape === "octahedron" ? octaGeo : sphereGeo;
+      const mat = new THREE.MeshBasicMaterial({ color: enc.color, toneMapped: false });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.scale.setScalar(rVis);
+      const pt = mapStarTo3D(star.T, star.L, star.R, 0);
+      mesh.position.set(pt.x, pt.y, pt.z);
+      mesh.userData.starId = star.id;
+      mesh.userData.star = star;
+
+      if (enc.hasRing) {
+        const ring = new THREE.Mesh(
+          ringGeo,
+          new THREE.MeshBasicMaterial({ color: HR_PALETTE.alertAmber, toneMapped: false })
+        );
+        ring.rotation.x = Math.PI / 2;
+        mesh.add(ring);
+      }
+
+      heroGroup.add(mesh);
+      heroMeshes.push(mesh);
+    }
+    scene.add(heroGroup);
+
+    // Selection reticle & drop-lines
+    reticle = new THREE.Mesh(
+      new THREE.TorusGeometry(0.06, 0.005, 8, 32),
+      new THREE.MeshBasicMaterial({ color: HR_PALETTE.iceCyan, toneMapped: false })
+    );
+    scene.add(reticle);
+
+    const dropGeo = new THREE.BufferGeometry();
+    dropGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(18), 3));
+    dropLines = new THREE.LineSegments(
+      dropGeo,
+      new THREE.LineBasicMaterial({ color: HR_PALETTE.iceCyan })
+    );
+    scene.add(dropLines);
+
+    // World-space Control Console via vr-kit createVRPanel (>= 56 px text, >= 112 px buttons)
+    panel = createVRPanel({
+      title: "3D H-R Controls",
+      width: 1024,
+      height: 1024,
+      worldWidth: 0.78,
+      columns: 2,
+      buttons: getHRPanelButtons(state),
+      THREE,
+    });
+    panel.mesh.position.set(1.06, HR_DIORAMA.originY + 0.02, -0.96);
+    panel.mesh.rotation.y = -26 * (Math.PI / 180);
+    panel.mesh.userData.isControlPanel = true;
+    scene.add(panel.mesh);
+
+    // World-space Star Telemetry & SB Board
+    telemetry = createTelemetryBoard();
+    telemetry.mesh.position.set(-1.08, HR_DIORAMA.originY + 0.08, -1.04);
+    telemetry.mesh.rotation.y = 26 * (Math.PI / 180);
+    scene.add(telemetry.mesh);
+
+    comfort = createVRComfort({
+      snapAngleDeg: 30,
+      viewpoints: HR_VIEWPOINTS,
+      initialViewpointId: "front",
+      rig,
+    });
+
+    updateStarPositions(0);
+    refreshHUD();
+  }
+
+  function updateStarPositions(flatten) {
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < bgStars.length; i++) {
+      const s = bgStars[i];
+      const pt = mapStarTo3D(s.T, s.L, s.R, flatten);
+      dummy.position.set(pt.x, pt.y, pt.z);
+      const visible = state.branchFilter === "all" || branchGroup(s.branch) === state.branchFilter;
+      dummy.scale.setScalar(visible ? 1 : 0.0001);
+      dummy.updateMatrix();
+      bgInstanced.setMatrixAt(i, dummy.matrix);
+    }
+    bgInstanced.instanceMatrix.needsUpdate = true;
+
+    for (const mesh of heroMeshes) {
+      const s = mesh.userData.star;
+      const pt = mapStarTo3D(s.T, s.L, s.R, flatten);
+      mesh.position.set(pt.x, pt.y, pt.z);
+      mesh.visible = state.branchFilter === "all" || branchGroup(s.branch) === state.branchFilter;
+    }
+
+    const sel = HERO_STARS.find((s) => s.id === state.selectedId) || HERO_STARS[0];
+    const p = mapStarTo3D(sel.T, sel.L, sel.R, flatten);
+    const rVis = visualRadiusMeters(sel.R);
+    reticle.position.set(p.x, p.y, p.z);
+    reticle.scale.setScalar(Math.max(0.8, rVis / 0.04));
+
+    const arr = dropLines.geometry.attributes.position.array;
+    const xMin = HR_DIORAMA.originX - HR_DIORAMA.width / 2;
+    const yMin = HR_DIORAMA.originY - HR_DIORAMA.height / 2;
+    const zMin = HR_DIORAMA.originZ - HR_DIORAMA.depth / 2;
+    // To bottom Y rail
+    arr[0] = p.x; arr[1] = p.y; arr[2] = p.z;
+    arr[3] = p.x; arr[4] = yMin; arr[5] = p.z;
+    // To left X rail
+    arr[6] = p.x; arr[7] = p.y; arr[8] = p.z;
+    arr[9] = xMin; arr[10] = p.y; arr[11] = p.z;
+    // To back Z rail
+    arr[12] = p.x; arr[13] = p.y; arr[14] = p.z;
+    arr[15] = p.x; arr[16] = p.y; arr[17] = zMin;
+    dropLines.geometry.attributes.position.needsUpdate = true;
+
+    isoGroup.visible = state.showIsoPlanes && flatten < 0.85;
+    sbPlaneMesh.visible = state.showSBPlane && flatten < 0.85;
+  }
+
+  function refreshHUD() {
+    panel.setButtons(getHRPanelButtons(state));
+    panel.render();
+    telemetry.draw(state);
+    panel.mesh.visible = state.hudVisible;
+    telemetry.mesh.visible = state.hudVisible;
+    dirtyHUD = false;
+  }
+
+  function handleAction(id) {
+    if (id.startsWith("filter-")) {
+      state.branchFilter = id.replace("filter-", "");
+      updateStarPositions(state.flattenProgress);
+    } else if (id === "toggle-iso") {
+      state.showIsoPlanes = !state.showIsoPlanes;
+      isoGroup.visible = state.showIsoPlanes;
+    } else if (id === "toggle-sb") {
+      state.showSBPlane = !state.showSBPlane;
+      sbPlaneMesh.visible = state.showSBPlane;
+    } else if (id === "toggle-flat") {
+      state.flatten2D = !state.flatten2D;
+    } else if (id === "cycle-view") {
+      state.viewpointIndex = (state.viewpointIndex + 1) % HR_VIEWPOINTS.length;
+      comfort.setViewpoint(HR_VIEWPOINTS[state.viewpointIndex].id);
+    } else if (id === "compare-bs") {
+      state.comparePair = "betelgeuse-siriusb";
+      state.selectedId = state.selectedId === "betelgeuse" ? "sirius-b" : "betelgeuse";
+      updateStarPositions(state.flattenProgress);
+    } else if (id === "compare-sr") {
+      state.comparePair = "sun-rigel";
+      state.selectedId = state.selectedId === "sun" ? "rigel" : "sun";
+      updateStarPositions(state.flattenProgress);
+    } else if (id === "recenter") {
+      state.seated = !state.seated;
+      comfort.setHeightOffset(state.seated ? -0.35 : 0);
+    }
+    dirtyHUD = true;
+  }
+
+  function ensureRenderer() {
+    if (renderer) return;
+    overlayRefs = createOverlay();
+    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.xr.enabled = true;
+    overlayRefs.overlay.appendChild(renderer.domElement);
+
+    buildScene();
+
+    vrInput = new VRInput(THREE, renderer, rig, {
+      interactables: [panel.mesh, ...heroMeshes],
+      onSelect: (hit) => {
+        if (!hit) return;
+        if (hit.object === panel.mesh && hit.uv) {
+          const btn = panel.hitTestUV(hit.uv.x, hit.uv.y);
+          if (btn) handleAction(btn.id);
+        } else if (hit.object.userData.starId) {
+          state.selectedId = hit.object.userData.starId;
+          updateStarPositions(state.flattenProgress);
+          dirtyHUD = true;
+        }
+      },
+      onSecondaryPress: () => {
+        state.hudVisible = !state.hudVisible;
+        dirtyHUD = true;
+      },
+    });
+
+    // Desktop click raycast for ?xrsim=1 preview
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    renderer.domElement.addEventListener("pointerdown", (ev) => {
+      if (!simActive) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects([panel.mesh, ...heroMeshes], false);
+      if (!hits.length) return;
+      const hit = hits[0];
+      if (hit.object === panel.mesh && hit.uv) {
+        const btn = panel.hitTestUV(hit.uv.x, hit.uv.y);
+        if (btn) handleAction(btn.id);
+      } else if (hit.object.userData.starId) {
+        state.selectedId = hit.object.userData.starId;
+        updateStarPositions(state.flattenProgress);
+        dirtyHUD = true;
+      }
+    });
+
+    sessionCtrl = createVRSession({
+      renderer,
+      onBuildRig: () => {
+        if (!rig.parent) scene.add(rig);
+      },
+      onSessionStart: () => {
+        active = true;
+        overlayRefs.overlay.style.display = "flex";
+      },
+      onSessionEnd: () => {
+        active = false;
+        if (!simActive) overlayRefs.overlay.style.display = "none";
+      },
+    });
+
+    overlayRefs.exitBtn.addEventListener("click", () => {
+      simActive = false;
+      active = false;
+      overlayRefs.overlay.style.display = "none";
+      renderer.setAnimationLoop(null);
+      if (sessionCtrl.isActive()) sessionCtrl.exitVR();
+    });
+
+    window.addEventListener("resize", () => {
+      if (!renderer || !camera) return;
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    let lastTs = performance.now();
+    function renderLoop(ts) {
+      const t0 = performance.now();
+      const dt = Math.min(0.05, (ts - lastTs) / 1000);
+      lastTs = ts;
+
+      // Smooth 0.6s Z-flatten transition
+      const targetFlat = state.flatten2D ? 1 : 0;
+      if (Math.abs(state.flattenProgress - targetFlat) > 1e-3) {
+        const step = reducedMotion ? 1 : dt / 0.6;
+        state.flattenProgress += Math.sign(targetFlat - state.flattenProgress) * Math.min(step, Math.abs(targetFlat - state.flattenProgress));
+        updateStarPositions(state.flattenProgress);
+      }
+
+      if (vrInput && sessionCtrl.isActive()) {
+        const axes = vrInput.update();
+        if (axes && Math.abs(axes.rightX || 0) > 0.01) {
+          comfort.updateSnapTurn(axes.rightX, ts);
+        }
+      }
+
+      if (dirtyHUD) refreshHUD();
+
+      renderer.render(scene, camera);
+
+      const frameMs = performance.now() - t0;
+      frameTimes.push(frameMs);
+      if (frameTimes.length > 30) frameTimes.shift();
+      const avgMs = frameTimes.reduce((a, b) => a + b, 0) / frameTimes.length;
+      if (avgMs > 11.0 && bgInstanced.count > 125) {
+        bgInstanced.count = Math.floor(bgStars.length / 2);
+      }
+
+      window.__hrVR = {
+        drawCalls: renderer.info.render.calls,
+        triangles: renderer.info.render.triangles,
+        state: { ...state },
+      };
+    }
+
+    renderer.setAnimationLoop(renderLoop);
+  }
+
+  enterBtn.addEventListener("click", async () => {
+    ensureRenderer();
+    const supported = await isWebXRSupported(navigator);
+    if (supported) {
+      await sessionCtrl.enterVR();
+    } else {
+      simActive = true;
+      active = true;
+      overlayRefs.overlay.style.display = "flex";
+    }
+  });
+
+  if (isSimFlag()) {
+    ensureRenderer();
+    simActive = true;
+    active = true;
+    overlayRefs.overlay.style.display = "flex";
+  }
+
+  return { state };
+}
+
+if (typeof document !== "undefined") {
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => initHRDiagramVR(), { once: true });
+  } else {
+    initHRDiagramVR();
+  }
+}
