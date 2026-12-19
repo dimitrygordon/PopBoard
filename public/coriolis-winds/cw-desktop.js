@@ -757,7 +757,7 @@ function ensureWinds() {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(40, w / h, 0.05, 80);
-  camera.position.set(0.10, 0.28, 1.58);
+  camera.position.set(0.10, 0.28, 1.95);
 
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;

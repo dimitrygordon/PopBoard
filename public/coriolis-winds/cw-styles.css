@@ -857,3 +857,10 @@ html, body {
 .cw-globe-legend .cw-badge {
   white-space: nowrap;
 }
+
+/* Round 5 Polish: light-theme JET STREAMS chip contrast */
+html[data-theme="light"] .cw-globe-legend .cw-badge-orchid {
+  color: #7a2d5a;
+  background: rgba(204, 121, 167, 0.22);
+  border-color: rgba(122, 45, 90, 0.55);
+}

@@ -638,19 +638,21 @@ export function createCoriolisVRScene(THREE, sceneOrOpts = {}) {
     windArrows.instanceMatrix.needsUpdate = true;
     if (windArrows.instanceColor) windArrows.instanceColor.needsUpdate = true;
 
-    // 2. Front-right limb meridional cutaway cell loops (lon = -18 deg, nearly face-on to the camera).
-    // Each Hadley / Ferrel / Polar cell is one closed circuit standing off the surface:
-    // warm rising + poleward aloft = DASHED gold ribbon; cool sinking + equatorward return = SOLID ice-cyan ribbon;
-    // directional cone arrowheads on every limb. Radially separated from the surface wind arrows.
+    // 2. Broadside meridional cutaway cell loops on the right limb (lon = -4 deg lies in the XY plane, face-on to the camera).
+    // Tall closed textbook loops between rInner = 1.06 R and rOuter = 1.24 R:
+    // bold dashed-gold radial RISING legs (upward cone heads) at even boundaries (Equator, Subpolar Low),
+    // bold solid ice-cyan radial SINKING legs (downward cone heads) at odd boundaries (Subtropical High, Poles),
+    // joined by the dashed-gold upper arc and the solid ice-cyan lower return arc of each cell.
     let wIdx = 0;
     let cIdx = 0;
     let whIdx = 0;
     let chIdx = 0;
-    const cellLon = -18;
-    const altBase = 0.062;
-    const altPeak = 0.098;
+    const cellLon = -4;
+    const altBase = GLOBE_RADIUS * 0.07;
+    const altPeak = GLOBE_RADIUS * 0.40;
+    const LEG_THICK = 1.7;
 
-    const placeRibbon = (mesh, lat0, alt0, lat1, alt1) => {
+    const placeRibbon = (mesh, lat0, alt0, lat1, alt1, thick = 1) => {
       latLonToVec3(lat0, cellLon, GLOBE_RADIUS + alt0, THREE, tmpPos);
       latLonToVec3(lat1, cellLon, GLOBE_RADIUS + alt1, THREE, tmpPos2);
       const len = tmpPos.distanceTo(tmpPos2);
@@ -659,84 +661,80 @@ export function createCoriolisVRScene(THREE, sceneOrOpts = {}) {
       tmpQuat.setFromUnitVectors(upVec, tmpDir);
       dummy.position.copy(tmpPos).addScaledVector(tmpDir, len * 0.5);
       dummy.quaternion.copy(tmpQuat);
-      dummy.scale.set(1, len, 1);
+      dummy.scale.set(thick, len, thick);
       dummy.updateMatrix();
       mesh.setMatrixAt(mesh === warmCells ? wIdx++ : cIdx++, dummy.matrix);
     };
-    const placeHead = (mesh, lat, alt, dLat, dAlt) => {
+    const placeHead = (mesh, lat, alt, dLat, dAlt, size = 1) => {
       latLonToVec3(lat, cellLon, GLOBE_RADIUS + alt, THREE, tmpPos);
       latLonToVec3(lat + dLat, cellLon, GLOBE_RADIUS + alt + dAlt, THREE, tmpPos2);
       tmpDir.subVectors(tmpPos2, tmpPos).normalize();
       tmpQuat.setFromUnitVectors(upVec, tmpDir);
       dummy.position.copy(tmpPos);
       dummy.quaternion.copy(tmpQuat);
-      dummy.scale.setScalar(1);
+      dummy.scale.setScalar(size);
       dummy.updateMatrix();
       mesh.setMatrixAt(mesh === warmHeads ? whIdx++ : chIdx++, dummy.matrix);
     };
 
+    const legSpan = altPeak - altBase;
     for (const hemiSign of [1, -1]) {
       const b = regime.edgesDeg;
+      const nB = Math.min(b.length, 8);
+
+      // Radial legs, one per cell boundary
+      for (let i = 0; i < nB; i++) {
+        const lat = b[i] * hemiSign;
+        if (i % 2 === 0) {
+          // Rising: dashed gold, arrow pointing outward (up)
+          const dashes = 3;
+          for (let s = 0; s < dashes && wIdx < MAX_CELL_SEGMENTS; s++) {
+            const f0 = s / dashes + 0.04;
+            const f1 = (s + 0.66) / dashes;
+            placeRibbon(warmCells, lat, altBase + f0 * legSpan, lat, altBase + Math.min(0.8, f1) * legSpan, LEG_THICK);
+          }
+          if (whIdx < 62) placeHead(warmHeads, lat, altBase + legSpan * 0.86, 0, 1, 1.35);
+        } else {
+          // Sinking: solid cyan, arrow pointing inward (down)
+          if (cIdx < MAX_CELL_SEGMENTS) placeRibbon(coolCells, lat, altPeak, lat, altBase + legSpan * 0.2, LEG_THICK);
+          if (chIdx < 62) placeHead(coolHeads, lat, altBase + legSpan * 0.14, 0, -1, 1.35);
+        }
+      }
+
+      // Connecting arcs per cell
       const maxCells = Math.min(b.length - 1, 7);
       for (let k = 0; k < maxCells; k++) {
         const latA = b[k] * hemiSign;
         const latB = b[k + 1] * hemiSign;
         const isDirect = k % 2 === 0;
-        const warmLat = isDirect ? latA : latB;
-        const coolLat = isDirect ? latB : latA;
-        const span = coolLat - warmLat;
-        const inset = Math.min(2.2, Math.abs(span) * 0.09);
-        const wLat = warmLat + Math.sign(span) * inset;
-        const cLat = coolLat - Math.sign(span) * inset;
-        const poleward = Math.sign(cLat - wLat) || 1;
+        const riseLat = isDirect ? latA : latB;
+        const sinkLat = isDirect ? latB : latA;
+        const span = sinkLat - riseLat;
+        const dir = Math.sign(span) || 1;
+        const insetDeg = Math.min(1.2, Math.abs(span) * 0.05);
+        const rLat = riseLat + dir * insetDeg;
+        const sLat = sinkLat - dir * insetDeg;
+        const arcLen = Math.abs(sLat - rLat) * DEG_TO_RAD * (GLOBE_RADIUS + altPeak);
 
-        // Warm half: rising limb (wLat, altBase -> altPeak) then poleward aloft (wLat -> cLat at altPeak)
-        const riseLen = altPeak - altBase;
-        const aloftLen = Math.abs(cLat - wLat) * DEG_TO_RAD * GLOBE_RADIUS;
-        const warmTotal = riseLen + aloftLen;
-        const warmAt = (d) => {
-          if (d <= riseLen) return [wLat, altBase + d];
-          const f = (d - riseLen) / Math.max(1e-6, aloftLen);
-          return [wLat + (cLat - wLat) * f, altPeak];
-        };
-        const dashCount = Math.max(4, Math.min(8, Math.round(warmTotal / 0.04)));
+        // Upper arc: dashed gold, from the rising boundary toward the sinking boundary
+        const dashCount = Math.max(3, Math.min(7, Math.round(arcLen / 0.045)));
         const dashPhase = ((animPhase * 0.18) % 1) / dashCount;
         for (let s = 0; s < dashCount && wIdx < MAX_CELL_SEGMENTS; s++) {
-          const d0 = ((s + dashPhase) / dashCount) * warmTotal;
-          const d1 = Math.min(warmTotal, d0 + (0.58 / dashCount) * warmTotal);
-          if (d1 - d0 < 1e-4) continue;
-          const a0 = warmAt(d0);
-          const a1 = warmAt(d1);
-          // split dashes that cross the rising/aloft corner so the corner stays crisp
-          if (d0 < riseLen && d1 > riseLen) {
-            placeRibbon(warmCells, a0[0], a0[1], wLat, altPeak);
-            if (wIdx < MAX_CELL_SEGMENTS) placeRibbon(warmCells, wLat, altPeak, a1[0], a1[1]);
-          } else {
-            placeRibbon(warmCells, a0[0], a0[1], a1[0], a1[1]);
-          }
+          const f0 = Math.min(1, (s + dashPhase) / dashCount);
+          const f1 = Math.min(1, f0 + 0.6 / dashCount);
+          if (f1 - f0 < 1e-3) continue;
+          placeRibbon(warmCells, rLat + (sLat - rLat) * f0, altPeak, rLat + (sLat - rLat) * f1, altPeak, 1.25);
         }
-        if (whIdx < 62) {
-          placeHead(warmHeads, wLat, altBase + riseLen * 0.62, 0, 1);
-          placeHead(warmHeads, wLat + (cLat - wLat) * 0.55, altPeak, poleward, 0);
-        }
+        if (whIdx < 62) placeHead(warmHeads, rLat + (sLat - rLat) * 0.55, altPeak, dir, 0, 1.1);
 
-        // Cool half: sinking limb (cLat, altPeak -> altBase) then equatorward return (cLat -> wLat at altBase)
-        const sinkSegs = 3;
-        for (let s = 0; s < sinkSegs && cIdx < MAX_CELL_SEGMENTS; s++) {
-          const f0 = s / sinkSegs;
-          const f1 = (s + 1) / sinkSegs;
-          placeRibbon(coolCells, cLat, altPeak - f0 * riseLen, cLat, altPeak - f1 * riseLen);
-        }
-        const retSegs = Math.max(3, Math.min(6, Math.round(aloftLen / 0.05)));
+        // Lower return arc: solid cyan, from the sinking boundary back toward the rising boundary
+        const retSegs = Math.max(2, Math.min(5, Math.round(arcLen / 0.06)));
         for (let s = 0; s < retSegs && cIdx < MAX_CELL_SEGMENTS; s++) {
           const f0 = s / retSegs;
           const f1 = (s + 1) / retSegs;
-          placeRibbon(coolCells, cLat + (wLat - cLat) * f0, altBase, cLat + (wLat - cLat) * f1, altBase);
+          placeRibbon(coolCells, sLat + (rLat - sLat) * f0, altBase, sLat + (rLat - sLat) * f1, altBase, 1.25);
         }
-        if (chIdx < 62) {
-          placeHead(coolHeads, cLat, altPeak - riseLen * 0.55, 0, -1);
-          placeHead(coolHeads, cLat + (wLat - cLat) * 0.55, altBase, -poleward, 0);
-        }
+        if (chIdx < 62) placeHead(coolHeads, sLat + (rLat - sLat) * 0.55, altBase, -dir, 0, 1.1);
       }
     }
     warmCells.count = wIdx;
