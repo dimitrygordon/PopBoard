@@ -1,0 +1,352 @@
+// Exoplanet Hunter VR entry: WebXR, ?xrsim=1, sandbox and mystery hunt.
+
+import * as THREE from "../../vendor/three/three.module.min.js";
+import { createVRSession, VRInput, createVRComfort, isReducedMotion } from "../../shared/vr-kit/index.js";
+import {
+  generateField,
+  generateTarget,
+  scoreVerdict,
+  modelFlux,
+  orbitState,
+} from "../../exoplanets-physics.js";
+import { buildSandboxTarget, derivedSandbox } from "./exo-vr-system.js";
+import { layoutConsole, hitTest, SNAP_TURN_DEG, ALLOW_SMOOTH_YAW, DRAW_CALL_BUDGET, TRIANGLE_BUDGET } from "./exo-vr-panel-layout.js";
+import { paintConsole, paintBoard } from "./exo-vr-panels.js";
+import { buildExoScene, updateExoScene } from "./exo-vr-scene.js";
+
+const EYE_SEATED = 1.05;
+const EYE_STANDING = 1.2;
+
+let bootPromise = null;
+
+function makePanel(w, h, worldW) {
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(worldW, worldW * (h / w)),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false })
+  );
+  return { canvas, ctx: canvas.getContext("2d"), tex, mesh };
+}
+
+export async function startExoplanetsVR() {
+  if (bootPromise) return bootPromise;
+  bootPromise = boot();
+  return bootPromise;
+}
+
+async function boot() {
+  const q = new URLSearchParams(location.search);
+  const sim = q.get("xrsim") === "1";
+  const calm = q.get("calm") === "1" || isReducedMotion();
+
+  const field = generateField(2026);
+  const state = {
+    mode: "sandbox",
+    presetId: "hot-jupiter",
+    seed: field[0].seed,
+    incDeg: 90,
+    phase: 0,
+    playing: !calm,
+    showNoise: false,
+    showHZ: true,
+    viewIndex: 0,
+    trueK: true,
+    equationsOpen: false,
+    eyeY: EYE_STANDING,
+    standing: true,
+    fieldIndex: 0,
+    verdict: null,
+    score: null,
+    tDays: 0,
+  };
+
+  let target = buildSandboxTarget(state.presetId, { incDeg: state.incDeg });
+
+  const canvas = document.createElement("canvas");
+  canvas.style.cssText = "position:fixed;inset:0;width:100%;height:100%;z-index:80;background:#060A14;" + (sim ? "" : "display:none");
+  document.body.appendChild(canvas);
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+  renderer.setPixelRatio(1);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.NoToneMapping;
+  renderer.shadowMap.enabled = false;
+  renderer.xr.enabled = true;
+  renderer.xr.setReferenceSpaceType("local-floor");
+  renderer.xr.setFramebufferScaleFactor?.(1.0);
+  try { renderer.xr.setFoveation?.(1); } catch { /* optional */ }
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x060a14);
+  const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 20);
+  const rig = new THREE.Group();
+  scene.add(rig);
+  rig.add(camera);
+
+  const bits = buildExoScene(THREE, state.eyeY);
+  scene.add(bits.root);
+  const con = makePanel(1024, 768, 0.86);
+  const board = makePanel(1280, 800, 1.04);
+  scene.add(con.mesh, board.mesh);
+
+  const viewpoints = [
+    { id: "overview", position: [0, 0, 0], yawDeg: 0 },
+    { id: "telescope", position: [0, -0.02, -0.34], yawDeg: 0 },
+    { id: "top", position: [0, 0.68, -0.95], yawDeg: 0 },
+  ];
+  const comfort = createVRComfort({ snapAngleDeg: SNAP_TURN_DEG, rig, viewpoints, initialViewpointId: "overview" });
+
+  let panelsVisible = true;
+  let hoverId = null;
+  let dirty = true;
+  let lastHud = 0;
+  let vrInput = null;
+  const raycaster = new THREE.Raycaster();
+  const samples = { flux: new Float32Array(96), rv: new Float32Array(96) };
+
+  function rebuildTarget() {
+    if (state.mode === "mystery") {
+      target = generateTarget(state.seed);
+      state.kind = target.kind;
+      state.incDeg = (target.orbits[0] ? target.orbits[0].inc * 180 / Math.PI : 90);
+    } else {
+      target = buildSandboxTarget(state.presetId, { incDeg: state.incDeg });
+      state.kind = target.kind;
+    }
+    dirty = true;
+  }
+
+  function currentDerived() {
+    const o = target.orbits[0];
+    if (!o) {
+      return { k: 0, depth: 0, depthPpm: 0, K: 0, b: 99, transits: false, T14Hours: 0, densityGcm3: 0, rv: 0, mapped: { star: { x: 0, y: 0, z: 0 }, planet: { x: 0, y: 0, z: 0 } }, aAU: 1 };
+    }
+    if (state.mode === "sandbox") return derivedSandbox(target, state.tDays);
+    const s = orbitState(o, state.tDays);
+    const mapped = {
+      star: { x: -s.star.x, y: s.star.y, z: -s.star.z },
+      planet: { x: -s.planet.x, y: s.planet.y, z: -s.planet.z },
+    };
+    const depth = Math.max(0, 1 - modelFlux(target, o.t0));
+    return {
+      k: o.radius / o.Rs,
+      depth,
+      depthPpm: depth * 1e6,
+      K: o.K,
+      b: 0,
+      transits: true,
+      T14Hours: 0,
+      densityGcm3: 0,
+      rv: s.rv,
+      mapped,
+      aAU: o.a / 1.495978707e11,
+    };
+  }
+
+  function fillSamples() {
+    const o = target.orbits[0];
+    if (!o) return;
+    for (let i = 0; i < 96; i++) {
+      const t = o.t0 + ((i / 95) - 0.5) * o.period;
+      samples.flux[i] = modelFlux(target, t);
+      samples.rv[i] = orbitState(o, t).rv;
+    }
+  }
+
+  function placePanels() {
+    const y = state.eyeY;
+    con.mesh.position.set(-0.68, y - 0.08, -0.72);
+    con.mesh.rotation.y = 0.42;
+    board.mesh.position.set(0.68, y + 0.02, -0.82);
+    board.mesh.rotation.y = -0.42;
+    con.mesh.visible = panelsVisible;
+    board.mesh.visible = panelsVisible;
+  }
+
+  function paintHud(force) {
+    const now = performance.now();
+    if (!force && !dirty && now - lastHud < 1000 / 15) return;
+    lastHud = now;
+    fillSamples();
+    paintConsole(con.ctx, state, hoverId);
+    paintBoard(board.ctx, state, currentDerived(), samples);
+    con.tex.needsUpdate = true;
+    board.tex.needsUpdate = true;
+    dirty = false;
+  }
+
+  function setView(i) {
+    state.viewIndex = i;
+    comfort.setViewpoint(viewpoints[i].id, { blink: false });
+    if (sim) applySimCamera();
+  }
+
+  function applySimCamera() {
+    const y = state.eyeY;
+    camera.fov = 72;
+    camera.updateProjectionMatrix();
+    if (state.viewIndex === 0) {
+      camera.position.set(0, y + 0.18, 0.55);
+      camera.lookAt(0, y - 0.2, -0.95);
+    } else if (state.viewIndex === 1) {
+      camera.position.set(0, y - 0.02, -0.34);
+      camera.lookAt(0, y - 0.02, -0.95);
+    } else {
+      camera.position.set(0, y + 0.68, -0.95);
+      camera.up.set(0, 0, -1);
+      camera.lookAt(0, y - 0.16, -0.95);
+      camera.up.set(0, 1, 0);
+    }
+  }
+
+  function applyControl(id) {
+    if (id === "mode-sandbox") { state.mode = "sandbox"; rebuildTarget(); }
+    else if (id === "mode-mystery") { state.mode = "mystery"; rebuildTarget(); }
+    else if (id === "eq-toggle") state.equationsOpen = !state.equationsOpen;
+    else if (id && id.startsWith("preset-")) { state.presetId = id.slice(7); state.mode = "sandbox"; rebuildTarget(); }
+    else if (id === "toggle-k") state.trueK = !state.trueK;
+    else if (id === "inc-down") { state.incDeg = Math.max(0, state.incDeg - 1); rebuildTarget(); }
+    else if (id === "inc-up") { state.incDeg = Math.min(90, state.incDeg + 1); rebuildTarget(); }
+    else if (id === "play") state.playing = !state.playing;
+    else if (id === "noise") state.showNoise = !state.showNoise;
+    else if (id === "hz") state.showHZ = !state.showHZ;
+    else if (id === "view-1") setView(0);
+    else if (id === "view-2") setView(1);
+    else if (id === "view-3") setView(2);
+    else if (id === "next-star") {
+      state.fieldIndex = (state.fieldIndex + 1) % field.length;
+      state.seed = field[state.fieldIndex].seed;
+      rebuildTarget();
+    } else if (id === "auto-fold") dirty = true;
+    else if (id && id.startsWith("verdict-")) {
+      const kind = id.slice(8);
+      state.verdict = kind;
+      state.score = scoreVerdict(target, { kind, period: target.orbits[0] ? target.orbits[0].period : 1, radiusEarth: 1, massEarth: 1 });
+    }
+    dirty = true;
+  }
+
+  function resize() {
+    const w = canvas.clientWidth || innerWidth;
+    const h = canvas.clientHeight || innerHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / Math.max(1, h);
+    camera.updateProjectionMatrix();
+  }
+
+  function selectAt(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, camera);
+    const hit = raycaster.intersectObject(con.mesh, false)[0];
+    if (!hit || !hit.uv) return;
+    const b = hitTest(layoutConsole(state), hit.uv.x * 1024, (1 - hit.uv.y) * 768);
+    if (b) applyControl(b.id);
+  }
+
+  rebuildTarget();
+  placePanels();
+  paintHud(true);
+  resize();
+  addEventListener("resize", resize);
+
+  if (sim) {
+    applySimCamera();
+    addEventListener("keydown", (e) => {
+      if (e.key === "1") setView(0);
+      if (e.key === "2") setView(1);
+      if (e.key === "3") setView(2);
+      if (e.key === "q" || e.key === "Q") comfort.snapTurn(1);
+      if (e.key === "e" || e.key === "E") comfort.snapTurn(-1);
+      if (e.key === "r" || e.key === "R") {
+        state.standing = !state.standing;
+        state.eyeY = state.standing ? EYE_STANDING : EYE_SEATED;
+        placePanels();
+        applySimCamera();
+      }
+    });
+    canvas.addEventListener("pointerdown", (e) => selectAt(e.clientX, e.clientY));
+  }
+
+  const session = createVRSession({
+    renderer,
+    onBuildRig: () => {
+      vrInput = new VRInput(THREE, renderer, scene, {
+        onSelectStart: (i, ray) => {
+          raycaster.set(ray.origin, ray.dir);
+          const hit = raycaster.intersectObject(con.mesh, false)[0];
+          if (hit && hit.uv) {
+            const b = hitTest(layoutConsole(state), hit.uv.x * 1024, (1 - hit.uv.y) * 768);
+            if (b) applyControl(b.id);
+          }
+        },
+        onThumbstick: (i, axes) => {
+          if (i === 1) comfort.processThumbstick(axes.x);
+          if (i === 0 && Math.abs(axes.y) > 0.65) {
+            state.incDeg = Math.max(0, Math.min(90, state.incDeg + (axes.y > 0 ? 0.2 : -0.2)));
+            rebuildTarget();
+          }
+        },
+        onTogglePanel: () => { panelsVisible = !panelsVisible; placePanels(); },
+      });
+    },
+    onSessionStart: () => { canvas.style.display = "block"; },
+    onSessionEnd: () => { canvas.style.display = sim ? "block" : "none"; vrInput && vrInput.dispose(); vrInput = null; },
+  });
+
+  const clock = new THREE.Clock();
+  renderer.setAnimationLoop(() => {
+    const dt = clock.getDelta();
+    if (state.playing) {
+      const P = target.orbits[0] ? target.orbits[0].period : 4;
+      state.tDays += dt * (P / 8);
+      dirty = true;
+    }
+    const derived = currentDerived();
+    updateExoScene(bits, derived.mapped, derived, state);
+    if (vrInput) vrInput.update(dt);
+    paintHud(false);
+    renderer.render(scene, camera);
+  });
+
+  window.__POPBOARD_XRSIM__ = {
+    moduleId: "exoplanets",
+    get drawCalls() { return renderer.info.render.calls; },
+    get triangles() { return renderer.info.render.triangles; },
+    get state() {
+      const d = currentDerived();
+      return {
+        mode: state.mode,
+        presetId: state.presetId,
+        seed: state.seed,
+        incDeg: state.incDeg,
+        phase: state.phase,
+        playing: state.playing,
+        showNoise: state.showNoise,
+        showHZ: state.showHZ,
+        viewIndex: state.viewIndex,
+        trueK: state.trueK,
+        derived: { depthPpm: d.depthPpm, K: d.K, b: d.b, transits: d.transits, T14Hours: d.T14Hours, densityGcm3: d.densityGcm3 },
+      };
+    },
+    panels: { console: true, board: true },
+    viewpoints: viewpoints.map((v) => v.id),
+    selectControl: (id) => applyControl(id),
+    setViewpoint: (i) => setView(i),
+    budget: { drawCalls: DRAW_CALL_BUDGET, triangles: TRIANGLE_BUDGET },
+    allowSmoothYaw: ALLOW_SMOOTH_YAW,
+  };
+
+  return { session, state };
+}
+
+if (typeof window !== "undefined" && new URLSearchParams(location.search).get("xrsim") === "1") {
+  startExoplanetsVR();
+}
