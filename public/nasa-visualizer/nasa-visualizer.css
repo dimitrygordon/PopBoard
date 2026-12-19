@@ -458,3 +458,52 @@ body:has(#nvShelfDrawer:not(.nv-hidden)) .nv-drawer-right, body:has(#nvShelfDraw
 
 /* When the shelf strip lifts the dock, keep the Notice and Wonder pill above it. */
 @media (min-width: 600px) { body:has(#nvShelfDrawer:not(.nv-hidden)) .nv-nw-pill { top: 32%; } }
+
+/* ---------- Round 1 style-gate fixes ---------- */
+/* Curve ticks: marks every 30 deg, labels only on 0, 90, 180, 210. Track is inset so end labels stay clear of the degree pill. */
+.nv-curve-track { margin-right: 14px; }
+.nv-curve-ticks span::before { margin-bottom: 3px; }
+.nv-curve-ticks span.is-end { transform: translateX(-100%); }
+.nv-curve-ticks span.is-end::before { margin-left: auto; margin-right: 0; }
+
+/* Notice and Wonder / search drawers always end above the bottom dock, open shelf or not. */
+@media (min-width: 600px) {
+  .nv-drawer-right, .nv-drawer-left {
+    top: calc(var(--nv-topbar-h) + 16px);
+    bottom: auto;
+    max-height: calc(100vh - var(--nv-topbar-h) - 16px - var(--nv-dock-reserve, 120px) - 16px);
+  }
+  .nv-drawer-body { padding-bottom: 22px; }
+}
+
+/* Mobile: shelf and search become a bottom sheet above a collapsed control stack. */
+@media (max-width: 640px) {
+  .nv-mobile-strip .nv-rail-btn { gap: 4px; padding-left: 6px; padding-right: 6px; font-size: 13px; white-space: nowrap; }
+  .nv-mobile-strip .nv-rail-btn .nv-ico { width: 20px; height: 20px; flex: 0 0 auto; }
+  body.nv-sheet-open .nv-controls-row,
+  body.nv-sheet-open .nv-compare-bar { display: none !important; }
+  body.nv-sheet-open .nv-dock { max-height: none; overflow: visible; }
+  body.nv-sheet-open #nvShelfDrawer {
+    max-height: calc(100vh - var(--nv-topbar-h) - 150px);
+    overflow-y: auto;
+  }
+  .nv-shelf-tabs .nv-tab { max-width: none; }
+  body.nv-sheet-open .nv-drawer-left {
+    top: calc(var(--nv-topbar-h) + 64px);
+    bottom: 84px;
+  }
+}
+
+/* Drop the 180 label too: keep labels at 0, 90, 210 only so they never collide. */
+.nv-drawer { overflow: hidden; }
+.nv-drawer-body { min-height: 0; }
+@media (max-width: 640px) {
+  body.nv-sheet-open .nv-shelf-tabs { display: flex; flex-wrap: wrap; overflow: visible; }
+  body.nv-sheet-open .nv-shelf-tabs .nv-tab { flex: 1 1 calc(50% - 8px); max-width: none; min-width: 0; }
+  body.nv-sheet-open #nvShelfTabs { display: contents; }
+}
+
+@media (max-width: 640px) {
+  #nvShelfGrid .nv-card-title { display: block; -webkit-line-clamp: unset; overflow: visible; }
+  body.nv-sheet-open #nvShelfDrawer { padding-bottom: 16px; }
+}

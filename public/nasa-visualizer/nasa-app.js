@@ -402,6 +402,15 @@ async function selectShelf(shelfId) {
   renderActiveShelfCards();
 }
 
+/** Reserve the space the bottom dock occupies so side drawers stop above it. */
+function updateDockReserve() {
+  const dock = document.querySelector(".nv-dock");
+  if (!dock) return;
+  const top = dock.getBoundingClientRect().top;
+  const reserve = Math.max(0, window.innerHeight - top);
+  document.documentElement.style.setProperty("--nv-dock-reserve", Math.ceil(reserve) + "px");
+}
+
 function setLeftDrawer(mode) {
   // mode: "shelf" | "search" | "none"
   state.shelfOpen = mode === "shelf";
@@ -410,7 +419,9 @@ function setLeftDrawer(mode) {
   $("nvSearchDrawer").classList.toggle("nv-hidden", !state.searchOpen);
   $("nvBtnShelf").setAttribute("aria-pressed", String(state.shelfOpen));
   $("nvBtnSearch").setAttribute("aria-pressed", String(state.searchOpen));
+  document.body.classList.toggle("nv-sheet-open", state.shelfOpen || state.searchOpen);
   syncMobileStrip();
+  updateDockReserve();
 }
 
 async function runSearch(query) {
@@ -876,3 +887,8 @@ wireUi();
 selectShelf("roman");
 openItem(FALLBACK_ITEMS[0], "A", { resetGeometry: true });
 initMultiplayerIfRequested();
+
+// Keep drawer height clamped above the bottom dock as it changes size.
+if (window.ResizeObserver) new ResizeObserver(() => updateDockReserve()).observe(document.querySelector(".nv-dock"));
+window.addEventListener("resize", () => updateDockReserve());
+updateDockReserve();

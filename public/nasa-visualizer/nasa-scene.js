@@ -320,7 +320,9 @@ export class NasaGalleryScene {
     this.meshB = new THREE.Mesh(new THREE.BufferGeometry(), this.matB);
     this.rimB = new THREE.Mesh(new THREE.BufferGeometry(), this.rimMat);
     this.backB = new THREE.Mesh(new THREE.BufferGeometry(), this.backingMat);
-    this.glowB = new THREE.Mesh(new THREE.BufferGeometry(), this.glowMat);
+    // Separate material so each portrait keeps its own uHalf; a shared one let B's size drive A's glow mask.
+    this.glowMatB = this.glowMat.clone();
+    this.glowB = new THREE.Mesh(new THREE.BufferGeometry(), this.glowMatB);
     this.glowB.renderOrder = -3;
     this.backB.renderOrder = -2;
     this.rimB.renderOrder = -1;
@@ -478,7 +480,7 @@ export class NasaGalleryScene {
     replaceGeo(back, buildCurvedCanvasGeometry(THREE, layout, { expandM: F.backingBorderM, zOffsetM: -F.backingOffsetM }));
     const glowGeo = buildCurvedCanvasGeometry(THREE, layout, { expandM: rimOuter + F.glowWidthM, zOffsetM: -0.02, meters: true });
     replaceGeo(glow, glowGeo);
-    this.glowMat.uniforms.uHalf.value.set(glowGeo.userData.arcWidthM / 2, glowGeo.userData.heightM / 2);
+    glow.material.uniforms.uHalf.value.set(glowGeo.userData.arcWidthM / 2, glowGeo.userData.heightM / 2);
   }
 
   rebuildGeometry() {
