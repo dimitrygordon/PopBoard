@@ -10,21 +10,19 @@ const html = readFileSync(
   "utf8"
 );
 
+// Phase 1 immersive VR (14) + Phase 2 VR expansion (41 entries: the 40 listed modules,
+// with Pendulum and Double Pendulum as separate entries) + Phase 3 dual-mode sims (5).
 const VR_IDS = [
-  "night-sky",
-  "spaceships",
-  "fourth-dimension",
-  "stellar-life",
-  "gravity-force",
-  "gravity-sandbox",
-  "gravity-well",
-  "seasons-eclipses",
-  "planet-forge",
-  "plate-tectonics",
-  "ripple-tank",
-  "em-fields",
-  "moving-front-tank",
-  "nasa-visualizer"
+  "space-sandbox", "eclipses", "friction", "vectors", "kepler", "moon-phases",
+  "luminosity", "spectra", "harmonics", "springs", "pendulum", "machines",
+  "relativity", "tides", "rbmk", "hrdiagram", "mechanics", "orbits",
+  "orbit-lab", "newtons-cannonball-fire", "kepler-circles", "spaceships", "exoplanets", "seasons-eclipses",
+  "double-pendulum", "em-spectrum", "stars", "night-sky", "stellar-life", "gravity-force",
+  "gravity-sandbox", "gravity-well", "black-hole", "planet-forge", "projectile", "relative-velocity",
+  "em-fields", "waves", "gas-thermo", "momentum-collisions", "optics", "quantum",
+  "climate", "induction-motors", "rocket-mission", "fourth-dimension", "plate-tectonics", "gravity-well-golf",
+  "powers-of-ten", "ripple-tank", "moving-front-tank", "nasa-visualizer", "atom-builder", "periodic-table-studio",
+  "circuit-builder", "seismic-waves", "radiometric-dating", "buoyancy", "coriolis-winds", "rock-cycle"
 ];
 
 function builtinsRegion() {
@@ -59,7 +57,7 @@ test("VR capability is an explicit vr flag on each module, not a name match", ()
   assert.equal((html.match(/\bvr:\s*true\b/g) || []).length, VR_IDS.length);
 });
 
-test("only the fourteen immersive-VR modules are flagged", () => {
+test("only the sixty VR modules are flagged (Phase 1 + Phase 2 + Phase 3)", () => {
   const flagged = [];
   for (const id of allBuiltinIds()) {
     if (/\bvr:\s*true\b/.test(builtinBlock(id))) flagged.push(id);
@@ -79,10 +77,10 @@ test("only the fourteen immersive-VR modules are flagged", () => {
   assert.match(builtinBlock("em-fields"), /file: "study-em-fields\.html"/);
   assert.match(builtinBlock("moving-front-tank"), /file: "study-moving-front-tank\.html"/);
   assert.match(builtinBlock("nasa-visualizer"), /file: "study-nasa-visualizer\.html"/);
-  assert.equal(VR_IDS.length, 14);
-  assert.doesNotMatch(builtinBlock("gravity-well-golf"), /\bvr:\s*true\b/);
-  assert.doesNotMatch(builtinBlock("stars"), /\bvr:\s*true\b/);
-  assert.doesNotMatch(builtinBlock("space-sandbox"), /\bvr:\s*true\b/);
+  assert.equal(VR_IDS.length, 60);
+  assert.doesNotMatch(builtinBlock("natural-selection"), /\bvr:\s*true\b/);
+  assert.doesNotMatch(builtinBlock("energy-lab"), /\bvr:\s*true\b/);
+  assert.doesNotMatch(builtinBlock("patoka-valley"), /\bvr:\s*true\b/);
 });
 
 test("VR only toggle sits next to the module name search", () => {
