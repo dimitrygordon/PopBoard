@@ -22,13 +22,20 @@ import {
   MAX_TRIANGLES,
 } from "../public/seismic-waves/vr/swv-core.js";
 import { pickVRMysteryOnset } from "../public/seismic-waves/vr/swv-core.js";
-import { EXIT_TICKET_ITEMS } from "../public/seismic-waves/sw-strings.js";
+import { EXIT_TICKET_ITEMS, GUIDED_STEPS } from "../public/seismic-waves/sw-strings.js";
 import {
   HUD_TYPOGRAPHY,
   CONSOLE_BUTTONS,
   hitTestConsoleUV,
 } from "../public/seismic-waves/vr/swv-layout.js";
-import { createSeismicVRHud, formatVRTelemetryLines } from "../public/seismic-waves/vr/swv-hud.js";
+import {
+  createSeismicVRHud,
+  formatVRTelemetryLines,
+  vrExitBlocks,
+  vrGuidedChoiceRects,
+  VR_GUIDED_CHECK_RECT,
+  VR_EXIT_SUBMIT_RECT,
+} from "../public/seismic-waves/vr/swv-hud.js";
 import { createSeismicVRInput } from "../public/seismic-waves/vr/swv-input.js";
 
 test("VR HUD typography and button geometry meet Quest 3S minimums (>=72px titles, >=56px body, >=112px buttons)", () => {
@@ -267,4 +274,161 @@ test("VR Guided predictions, VR Exit Ticket 3/3, and Standing viewpoint y = 0", 
 
   const entrySrc = readFileSync(new URL("../public/seismic-waves/vr/swv-entry.js", import.meta.url), "utf8");
   assert.match(entrySrc, /id: "standing"[^}]*position: \[0, 0, 0\]/, "Standing viewpoint must keep floor height y = 0");
+});
+
+test("Round 4: VR Guided Check renders full revealText on every step (never 'undefined')", () => {
+  for (let step = 0; step < GUIDED_STEPS.length; step++) {
+    const st = createVRState({ mode: "guided" });
+    st.guidedStep = step;
+    const def = GUIDED_STEPS[step];
+    if (def.choices) {
+      const ci = def.choices.findIndex((c) => c.id === def.correctId);
+      applyVRAction(st, "guided_choice_" + ci);
+    }
+    applyVRAction(st, "guided_check");
+    assert.ok(!String(st.callout).includes("undefined"), "step " + (step + 1) + " callout must not contain undefined");
+    assert.ok(st.callout.includes(def.revealText), "step " + (step + 1) + " callout must include revealText");
+  }
+  const src = readFileSync(new URL("../public/seismic-waves/vr/swv-core.js", import.meta.url), "utf8");
+  assert.ok(!src.includes("revealAfterCheck"), "swv-core must read step.revealText");
+});
+
+test("Round 4: VR Exit Ticket draws full choice labels and Quest controller path routes boards separately", () => {
+  const hudSrc = readFileSync(new URL("../public/seismic-waves/vr/swv-hud.js", import.meta.url), "utf8");
+  assert.ok(!hudSrc.includes('c.label.split(" ")'), "VR Exit Ticket must not truncate choices to two words");
+  for (const item of EXIT_TICKET_ITEMS) {
+    const blocks = vrExitBlocks();
+    const blk = blocks.find((b) => b.item.id === item.id);
+    assert.equal(blk.rects.length, item.choices.length);
+    for (const r of blk.rects) assert.equal(r.label, item.choices.find((c) => c.id === r.choiceId).label);
+  }
+  const inputSrc = readFileSync(new URL("../public/seismic-waves/vr/swv-input.js", import.meta.url), "utf8");
+  assert.ok(!/consoleTargets = \[[^\]]*seismogramBoard/.test(inputSrc), "seismogram board must not be a console ray target");
+  assert.ok(!/consoleTargets = \[[^\]]*telemetryBoard/.test(inputSrc), "telemetry board must not be a console ray target");
+});
+
+test("Round 4: Quest controller trigger routes seismogram picks, telemetry choices, and console buttons without cross-firing", () => {
+  class Vec3 {
+    constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; }
+    set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }
+    copy(v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; }
+    clone() { return new Vec3(this.x, this.y, this.z); }
+    setFromMatrixPosition() { return this; }
+    transformDirection() { return this; }
+  }
+  class Obj {
+    constructor(name) {
+      this.name = name;
+      this.position = new Vec3();
+      this.rotation = { x: 0, y: 0, z: 0 };
+      this.scale = new Vec3(1, 1, 1);
+      this.visible = true;
+      this.matrixWorld = {};
+      this.children = [];
+      this._ev = new Map();
+    }
+    add(...items) { this.children.push(...items); }
+    remove() {}
+    addEventListener(type, fn) { this._ev.set(type, fn); }
+    removeEventListener(type, fn) { this._ev.delete(type); }
+    emit(type, payload) { const fn = this._ev.get(type); if (fn) fn(payload); }
+    worldToLocal(v) { return v; }
+  }
+  // Scripted ray hits: the test sets which board the controller ray strikes and at which UV.
+  let scripted = null;
+  const testedTargets = [];
+  const THREE = {
+    Vector3: Vec3,
+    Quaternion: class {},
+    Matrix4: class { compose() {} },
+    BufferGeometry: class { setFromPoints() { return this; } dispose() {} },
+    LineBasicMaterial: class { dispose() {} },
+    Line: class extends Obj {},
+    SphereGeometry: class { dispose() {} },
+    MeshBasicMaterial: class { dispose() {} },
+    Mesh: class extends Obj {},
+    InstancedMesh: class extends Obj { setMatrixAt() {} },
+    Raycaster: class {
+      set() {}
+      intersectObjects(targets) {
+        testedTargets.push(targets.map((t) => t.name));
+        if (!scripted) return [];
+        const hit = targets.find((t) => t.name === scripted.board);
+        return hit ? [{ object: hit, uv: scripted.uv, point: scripted.point || new Vec3(0, 0, 0.24) }] : [];
+      }
+    },
+  };
+  const ctrls = [new Obj("c0"), new Obj("c1")];
+  const renderer = { xr: { getController: (i) => ctrls[i], getControllerGrip: () => new Obj("grip"), getHand: () => new Obj("hand") } };
+  const rig = new Obj("rig");
+  const comfort = createVRComfort({ snapAngleDeg: 30, rig, viewpoints: [{ id: "seated", position: [0, 0, 0], yawDeg: 0 }], initialViewpointId: "seated" });
+  const state = createVRState({ mode: "guided" });
+  const hud = createSeismicVRHud(null);
+  hud.consoleBoard.mesh = new Obj("console");
+  hud.seismogramBoard.mesh = new Obj("seismogram");
+  hud.telemetryBoard.mesh = new Obj("telemetry");
+  const mysterySphere = new Obj("globe");
+  const diorama = { globeGroup: new Obj("globeGroup"), mysterySphere, stationPins: [] };
+  const input = createSeismicVRInput({ THREE, renderer, rig, comfort, state, hud, diorama });
+  const trigger = (board, u, vPix) => {
+    scripted = { board, uv: { x: u, y: 1 - vPix / 768 } };
+    ctrls[0].emit("selectstart");
+    scripted = null;
+  };
+  const uvForConsole = (id) => {
+    const b = CONSOLE_BUTTONS.find((x) => x.id === id);
+    return [(b.x + b.w / 2) / 1024, b.y + b.h / 2];
+  };
+
+  // Guided step 1: telemetry choice 3 then Check (Check sits in the telemetry header, top right)
+  const g = vrGuidedChoiceRects(GUIDED_STEPS[0])[2];
+  trigger("telemetry", (g.x + g.w / 2) / 1024, g.y + g.h / 2);
+  assert.equal(state.guidedChoices[0], "crust", "controller trigger on telemetry choice selects it");
+  trigger("telemetry", (VR_GUIDED_CHECK_RECT.x + 40) / 1024, VR_GUIDED_CHECK_RECT.y + 40);
+  assert.equal(state.stepRevealed, true, "controller trigger on telemetry Check runs guided_check");
+  assert.ok(state.callout.startsWith("Correct!") && !state.callout.includes("undefined"));
+  assert.equal(state.depthKm, 10);
+
+  // Telemetry hit at a UV that WOULD be the console "600 km" button must not change depth
+  const [u600, y600] = uvForConsole("depth_600");
+  trigger("telemetry", u600, y600);
+  assert.equal(state.depthKm, 10, "telemetry board trigger must never fire a console button");
+
+  // Console button still works through the controller
+  trigger("console", u600, y600);
+  assert.equal(state.depthKm, 600, "console trigger still presses console buttons");
+
+  // Exit Ticket via controller on telemetry board
+  applyVRAction(state, "toggle_exit");
+  for (const blk of vrExitBlocks()) {
+    const r = blk.rects.find((x) => x.choiceId === blk.item.correctId);
+    trigger("telemetry", (r.x + r.w / 2) / 1024, r.y + r.h / 2);
+    assert.equal(state.exitAnswers[blk.item.id], blk.item.correctId);
+  }
+  trigger("telemetry", (VR_EXIT_SUBMIT_RECT.x + 40) / 1024, VR_EXIT_SUBMIT_RECT.y + 40);
+  assert.equal(state.exitSubmitted, true, "controller trigger on Submit submits the Exit Ticket");
+  assert.ok(formatVRTelemetryLines(state, computeSeismicModel(state.depthKm)).some((l) => l.includes("3/3")));
+  applyVRAction(state, "toggle_exit");
+
+  // Mystery: controller trigger on seismogram rows picks P then S; never fires console buttons
+  applyVRAction(state, "cycle_mode");
+  applyVRAction(state, "cycle_mode");
+  assert.equal(state.mode, "mystery");
+  const depthBefore = state.depthKm;
+  const rowY = { A: 180, B: 320, C: 460 };
+  for (const st of state.stations) {
+    const xP = 32 + (st.arrivals.tP / 1600) * (1024 - 64);
+    const xS = 32 + (st.arrivals.tS / 1600) * (1024 - 64);
+    trigger("seismogram", xP / 1024, rowY[st.id]);
+    trigger("seismogram", xS / 1024, rowY[st.id]);
+  }
+  assert.equal(state.mysteryRingCount, 3, "controller picks on the seismogram board build 3 rings");
+  assert.equal(state.depthKm, depthBefore);
+  trigger("seismogram", u600, y600);
+  assert.equal(state.depthKm, depthBefore, "seismogram board trigger must never fire a console button");
+
+  // Every ray query only tested the board it belongs to (no board shares the console target list)
+  assert.ok(testedTargets.every((names) => names.length <= 1 || !names.includes("console") || names.every((n) => n === "console")));
+  assert.ok(!testedTargets.some((names) => names.includes("console") && (names.includes("seismogram") || names.includes("telemetry"))));
+  input.dispose();
 });

@@ -30,6 +30,24 @@ function drawRoundedRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+/** Wrap text into lines WITHOUT dropping any words (Round 4: zero truncation). */
+function wrapAllLines(ctx, text, maxW) {
+  const words = String(text || "").split(/\s+/).filter(Boolean);
+  const lines = [];
+  let line = "";
+  for (const word of words) {
+    const test = line ? line + " " + word : word;
+    if (ctx.measureText(test).width > maxW && line) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = test;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
 function wrapTextLines(ctx, text, maxW, maxLines = 4) {
   const words = String(text || "").split(/\s+/).filter(Boolean);
   const lines = [];
@@ -122,48 +140,92 @@ export function hitTestVRSeismogramUV(u, v) {
   return null;
 }
 
-/** Hit-test UV on VR Telemetry Board for Guided choice buttons or Exit Ticket buttons */
+/**
+ * Shared VR Exit Ticket layout (Round 4): each question is a block with the diagram on the left
+ * and, on the right, the question line above 3 FULL-WIDTH stacked choice buttons so the complete
+ * choice text is readable (wrapped, never cut to the first two words).
+ */
+export const VR_EXIT_LAYOUT = Object.freeze({ x: 196, w: 800, qH: 46, rowH: 46, gap: 4 });
+
+export function exitChoiceNeedsTwoLines(item, choice) {
+  return item.id === "q3" && choice.id === "depth";
+}
+
+export function vrExitBlocks() {
+  let top = 104;
+  return EXIT_TICKET_ITEMS.map((item) => {
+    const y0 = top;
+    const choicesTop = y0 + VR_EXIT_LAYOUT.qH;
+    const rects = [];
+    let bottom;
+    if (item.id === "q3" || item.id === "q1") {
+      // Longest choice wraps to 2 lines, so Q3 stacks its 3 choices full width
+      let y = choicesTop;
+      for (const c of item.choices) {
+        const h = exitChoiceNeedsTwoLines(item, c) ? 82 : 46;
+        rects.push({ x: VR_EXIT_LAYOUT.x, y, w: VR_EXIT_LAYOUT.w, h, choiceId: c.id, label: c.label });
+        y += h + VR_EXIT_LAYOUT.gap;
+      }
+      bottom = y - VR_EXIT_LAYOUT.gap;
+    } else {
+      // Q1 / Q2: 3 side-by-side buttons, each wide and tall enough for the full wrapped label
+      const n = item.choices.length;
+      const gap = 10;
+      const bw = (VR_EXIT_LAYOUT.w - (n - 1) * gap) / n;
+      const h = item.id === "q1" ? 132 : 64;
+      item.choices.forEach((c, ci) => {
+        rects.push({ x: VR_EXIT_LAYOUT.x + ci * (bw + gap), y: choicesTop, w: bw, h, choiceId: c.id, label: c.label });
+      });
+      bottom = choicesTop + h;
+    }
+    top = bottom + 6;
+    return { item, y0, choicesTop, rects, bottom };
+  });
+}
+
+export const VR_EXIT_SUBMIT_RECT = Object.freeze({ x: 700, y: 664, w: 296, h: 92 });
+
+/** Stacked full-width Guided choice rows + Check button in the telemetry header (top right). */
+export const VR_GUIDED_LAYOUT = Object.freeze({ x: 32, w: 960, y0: 392, rowH: 152, gap: 12 });
+export const VR_GUIDED_CHECK_RECT = Object.freeze({ x: 740, y: 10, w: 256, h: 88 });
+
+export function vrGuidedChoiceRects(step) {
+  const n = step && step.choices ? step.choices.length : 0;
+  const L = VR_GUIDED_LAYOUT;
+  const rects = [];
+  if (!n) return rects;
+  const bw = (L.w - (n - 1) * L.gap) / n;
+  for (let i = 0; i < n; i++) rects.push({ x: L.x + i * (bw + L.gap), y: L.y0, w: bw, h: L.rowH });
+  return rects;
+}
+
+function inRect(px, py, r) {
+  return px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
+}
+
+/** Hit-test UV on VR Telemetry Board for Guided choice buttons / Check or Exit Ticket buttons */
 export function hitTestVRTelemetryUV(state, u, v) {
   const px = u * BOARD_WIDTH;
   const py = (1 - v) * BOARD_HEIGHT;
 
   if (state.exitOpen) {
-    // 3 rows of Exit Ticket choices + Submit button
-    const qRowYs = [132, 294, 456];
-    for (let qi = 0; qi < EXIT_TICKET_ITEMS.length; qi++) {
-      const item = EXIT_TICKET_ITEMS[qi];
-      const y0 = qRowYs[qi] + 64;
-      const y1 = y0 + 76;
-      if (py >= y0 && py <= y1) {
-        const bw = (BOARD_WIDTH - 240) / item.choices.length;
-        for (let ci = 0; ci < item.choices.length; ci++) {
-          const x0 = 210 + ci * bw;
-          if (px >= x0 && px <= x0 + bw - 10) {
-            return "exit_ans_" + item.id + "_" + item.choices[ci].id;
-          }
-        }
+    for (const blk of vrExitBlocks()) {
+      for (const r of blk.rects) {
+        if (inRect(px, py, r)) return "exit_ans_" + blk.item.id + "_" + r.choiceId;
       }
     }
-    if (py >= 626 && py <= 724 && px >= 680 && px <= BOARD_WIDTH - 32) {
-      return "exit_submit";
-    }
+    if (inRect(px, py, VR_EXIT_SUBMIT_RECT)) return "exit_submit";
     return null;
   }
 
   if (state.mode === "guided") {
     const step = GUIDED_STEPS[state.guidedStep];
     if (step && step.choices && step.choices.length) {
-      // Choice buttons at y = 418..524, Check button at y = 542..638
-      if (py >= 418 && py <= 524) {
-        const bw = (BOARD_WIDTH - 80) / step.choices.length;
-        for (let i = 0; i < step.choices.length; i++) {
-          const x0 = 32 + i * (bw + 8);
-          if (px >= x0 && px <= x0 + bw) return "guided_choice_" + i;
-        }
+      const rects = vrGuidedChoiceRects(step);
+      for (let i = 0; i < rects.length; i++) {
+        if (inRect(px, py, rects[i])) return "guided_choice_" + i;
       }
-      if (py >= 542 && py <= 638 && px >= 32 && px <= 360) {
-        return "guided_check";
-      }
+      if (inRect(px, py, VR_GUIDED_CHECK_RECT)) return "guided_check";
     }
   }
   return null;
@@ -400,155 +462,179 @@ export function createSeismicVRHud(THREE) {
 
     if (state.exitOpen) {
       drawChrome(ctx, w, h, "EXIT TICKET");
-      const qRowYs = [116, 280, 444];
-      EXIT_TICKET_ITEMS.forEach((item, qi) => {
-        const y0 = qRowYs[qi];
-        // Draw visual diagram thumbnail on left (150 x 130)
+      const blocks = vrExitBlocks();
+      blocks.forEach((blk, qi) => {
+        const item = blk.item;
+        const y0 = blk.y0;
+        const bh = blk.bottom - y0;
+        // Visual diagram thumbnail on left, vertically centered in the block
+        const dw = 150;
+        const dh = Math.min(bh, 140);
+        const dx = 26;
+        const dy = y0 + (bh - dh) / 2;
         ctx.fillStyle = "#0F2340";
-        drawRoundedRect(ctx, 32, y0, 158, 134, 12);
+        drawRoundedRect(ctx, dx, dy, dw, dh, 12);
         ctx.fill();
         ctx.strokeStyle = "#475569";
         ctx.lineWidth = 3;
         ctx.stroke();
+        const cx = dx + dw / 2;
+        const cy = dy + dh / 2;
         if (item.visual === "s_stop") {
           ctx.fillStyle = "#B67647";
-          ctx.beginPath(); ctx.arc(111, y0 + 67, 50, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(cx, cy, 52, 0, Math.PI * 2); ctx.fill();
           ctx.fillStyle = "#E09519";
-          ctx.beginPath(); ctx.arc(111, y0 + 67, 27, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(cx, cy, 28, 0, Math.PI * 2); ctx.fill();
           ctx.fillStyle = "#F0E442";
-          ctx.beginPath(); ctx.arc(111, y0 + 67, 10, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(cx, cy, 10, 0, Math.PI * 2); ctx.fill();
           ctx.strokeStyle = OKABE_ITO.orange; ctx.lineWidth = 5;
-          ctx.beginPath(); ctx.moveTo(111, y0 + 18); ctx.quadraticCurveTo(68, y0 + 44, 84, y0 + 67); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(cx, cy - 50); ctx.quadraticCurveTo(cx - 44, cy - 24, cx - 28, cy); ctx.stroke();
           ctx.strokeStyle = OKABE_ITO.skyBlue; ctx.lineWidth = 4;
-          ctx.beginPath(); ctx.moveTo(111, y0 + 18); ctx.quadraticCurveTo(142, y0 + 54, 122, y0 + 112); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(cx, cy - 50); ctx.quadraticCurveTo(cx + 32, cy - 12, cx + 12, cy + 46); ctx.stroke();
         } else if (item.visual === "rings") {
           ctx.lineWidth = 4;
-          ctx.strokeStyle = OKABE_ITO.skyBlue; ctx.beginPath(); ctx.arc(92, y0 + 62, 34, 0, Math.PI * 2); ctx.stroke();
-          ctx.strokeStyle = OKABE_ITO.orange; ctx.beginPath(); ctx.arc(132, y0 + 56, 34, 0, Math.PI * 2); ctx.stroke();
-          ctx.strokeStyle = OKABE_ITO.bluishGreen; ctx.beginPath(); ctx.arc(114, y0 + 86, 32, 0, Math.PI * 2); ctx.stroke();
-          ctx.fillStyle = OKABE_ITO.yellow; ctx.beginPath(); ctx.arc(112, y0 + 62, 7, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = OKABE_ITO.skyBlue; ctx.beginPath(); ctx.arc(cx - 18, cy - 6, 34, 0, Math.PI * 2); ctx.stroke();
+          ctx.strokeStyle = OKABE_ITO.orange; ctx.beginPath(); ctx.arc(cx + 20, cy - 12, 34, 0, Math.PI * 2); ctx.stroke();
+          ctx.strokeStyle = OKABE_ITO.bluishGreen; ctx.beginPath(); ctx.arc(cx + 2, cy + 18, 32, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = OKABE_ITO.yellow; ctx.beginPath(); ctx.arc(cx, cy - 6, 7, 0, Math.PI * 2); ctx.fill();
         } else {
           ctx.fillStyle = "#B67647";
-          ctx.fillRect(46, y0 + 42, 130, 74);
+          ctx.fillRect(dx + 12, cy - 20, dw - 24, 62);
           ctx.strokeStyle = "#94A3B8"; ctx.lineWidth = 8;
-          ctx.beginPath(); ctx.moveTo(46, y0 + 42); ctx.lineTo(176, y0 + 42); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(dx + 12, cy - 20); ctx.lineTo(dx + dw - 12, cy - 20); ctx.stroke();
           ctx.strokeStyle = OKABE_ITO.yellow; ctx.lineWidth = 6;
-          ctx.beginPath(); ctx.moveTo(111, y0 + 28); ctx.lineTo(111, y0 + 48); ctx.stroke();
-          ctx.fillStyle = "#F8FAFC"; ctx.font = "700 26px system-ui, sans-serif"; ctx.textAlign = "center";
-          ctx.fillText("12.262 km", 111, y0 + 86);
+          ctx.beginPath(); ctx.moveTo(cx, cy - 36); ctx.lineTo(cx, cy - 14); ctx.stroke();
+          // Kola depth caption at the >= 44 px caption floor
+          ctx.fillStyle = "#F8FAFC"; ctx.font = "700 " + HUD_TYPOGRAPHY.captionPx + "px system-ui, sans-serif";
+          ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.fillText("Kola", cx, cy + 16);
         }
 
-        // Question label (>= 44px) + choice buttons
+        // Question line (>= 44 px)
         ctx.fillStyle = VR_HUD_PALETTE.textPrimary;
         ctx.font = "700 " + HUD_TYPOGRAPHY.captionPx + "px system-ui, sans-serif";
         ctx.textAlign = "left";
-        ctx.textBaseline = "top";
+        ctx.textBaseline = "middle";
         const shortQ =
           qi === 0 ? "1. Orange layer below 2,891 km?" : qi === 1 ? "2. Stations for 1 epicenter?" : "3. Kola (12.262 km) vs waves?";
-        ctx.fillText(shortQ, 210, y0 + 2, w - 240);
+        ctx.fillText(shortQ, VR_EXIT_LAYOUT.x + 4, y0 + VR_EXIT_LAYOUT.qH / 2, VR_EXIT_LAYOUT.w - 8);
 
         const picked = state.exitAnswers ? state.exitAnswers[item.id] : "";
-        const bw = (w - 240) / item.choices.length;
-        item.choices.forEach((c, ci) => {
-          const bx = 210 + ci * bw;
-          const by = y0 + 60;
-          const active = picked === c.id;
+        blk.rects.forEach((r) => {
+          const active = picked === r.choiceId;
           ctx.fillStyle = active ? OKABE_ITO.skyBlue : "#1E293B";
-          drawRoundedRect(ctx, bx, by, bw - 10, 74, 10);
+          drawRoundedRect(ctx, r.x, r.y, r.w, r.h, 10);
           ctx.fill();
           ctx.strokeStyle = active ? OKABE_ITO.yellow : VR_HUD_PALETTE.panelBorder;
-          ctx.lineWidth = 3;
+          ctx.lineWidth = active ? 5 : 3;
           ctx.stroke();
           ctx.fillStyle = active ? "#0B1220" : VR_HUD_PALETTE.textPrimary;
           ctx.font = "700 " + HUD_TYPOGRAPHY.captionPx + "px system-ui, sans-serif";
-          ctx.textAlign = "center";
+          ctx.textAlign = "left";
           ctx.textBaseline = "middle";
-          ctx.fillText(c.label.split(" ")[0] + (c.label.split(" ")[1] ? " " + c.label.split(" ")[1] : ""), bx + (bw - 10) / 2, by + 37, bw - 22);
+          // Full choice text, wrapped (never truncated)
+          const lines = wrapAllLines(ctx, r.label, r.w - 36);
+          const lh = 44;
+          const top = r.y + r.h / 2 - ((lines.length - 1) * lh) / 2;
+          lines.forEach((ln, i) => ctx.fillText(ln, r.x + 18, top + i * lh));
         });
       });
 
       // Footer: What's confusing + Self-Check + Submit button
+      const footerTop = blocks[blocks.length - 1].bottom + 10;
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
-      ctx.fillStyle = VR_HUD_PALETTE.textPrimary;
       ctx.font = "700 " + HUD_TYPOGRAPHY.captionPx + "px system-ui, sans-serif";
       const correct = EXIT_TICKET_ITEMS.filter((it) => state.exitAnswers && state.exitAnswers[it.id] === it.correctId).length;
+      ctx.fillStyle = state.exitSubmitted ? OKABE_ITO.bluishGreen : VR_HUD_PALETTE.textPrimary;
       const statusTxt = state.exitSubmitted
         ? "Score: " + correct + "/3 (" + (correct === 3 ? "Got It" : correct === 2 ? "Getting There" : "Got Stuck") + ")"
         : "What's confusing? Share with partner.";
-      ctx.fillText(statusTxt, 32, 618, 630);
+      ctx.fillText(statusTxt, 32, footerTop + 4, 650);
       ctx.fillStyle = OKABE_ITO.yellow;
-      ctx.fillText("Self: " + (state.exitSelfRating || "Press Rate (Got It/Getting There/Stuck)"), 32, 676, 630);
+      ctx.fillText("Self: " + (state.exitSelfRating || "Press Rate to self-check"), 32, footerTop + 48, 650);
 
-      // Submit button
+      const sb = VR_EXIT_SUBMIT_RECT;
+      const sby = Math.max(sb.y, footerTop);
       ctx.fillStyle = OKABE_ITO.bluishGreen;
-      drawRoundedRect(ctx, 680, 622, 312, 102, 14);
+      drawRoundedRect(ctx, sb.x, sby, sb.w, sb.h, 14);
       ctx.fill();
       ctx.fillStyle = "#0B1220";
       ctx.font = "700 " + HUD_TYPOGRAPHY.buttonPx + "px system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("Submit", 836, 673);
+      ctx.fillText("Submit", sb.x + sb.w / 2, sby + sb.h / 2);
       return;
     }
 
     if (state.mode === "guided") {
       const step = GUIDED_STEPS[state.guidedStep] || GUIDED_STEPS[0];
       drawChrome(ctx, w, h, "GUIDED LAB (" + (state.guidedStep + 1) + "/5)");
-      ctx.textAlign = "left";
-      ctx.textBaseline = "top";
-      ctx.font = "700 " + HUD_TYPOGRAPHY.bodyPx + "px system-ui, sans-serif";
-      ctx.fillStyle = OKABE_ITO.yellow;
-      ctx.fillText(step.title, 32, 118, w - 64);
+      const hasChoices = !!(step.choices && step.choices.length);
 
-      ctx.fillStyle = VR_HUD_PALETTE.textPrimary;
-      ctx.font = "600 " + HUD_TYPOGRAPHY.bodyPx + "px system-ui, sans-serif";
-      const pLines = wrapTextLines(ctx, step.prompt, w - 64, 3);
-      pLines.forEach((ln, i) => ctx.fillText(ln, 32, 192 + i * 64, w - 64));
-
-      if (step.choices && step.choices.length) {
-        const picked = state.guidedChoices ? state.guidedChoices[state.guidedStep] : null;
-        const bw = (w - 80) / step.choices.length;
-        step.choices.forEach((ch, idx) => {
-          const bx = 32 + idx * (bw + 8);
-          const active = picked === ch.id;
-          ctx.fillStyle = active ? OKABE_ITO.skyBlue : "#1E293B";
-          drawRoundedRect(ctx, bx, 418, bw, 104, 14);
-          ctx.fill();
-          ctx.strokeStyle = active ? OKABE_ITO.yellow : VR_HUD_PALETTE.panelBorder;
-          ctx.lineWidth = 4;
-          ctx.stroke();
-          ctx.fillStyle = active ? "#0B1220" : VR_HUD_PALETTE.textPrimary;
-          ctx.font = "700 " + HUD_TYPOGRAPHY.captionPx + "px system-ui, sans-serif";
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillText(ch.label, bx + bw / 2, 470, bw - 20);
-        });
-
-        // Check button
+      // Check button lives in the header (top right) so the body has full width for choices + feedback
+      if (hasChoices) {
+        const cb = VR_GUIDED_CHECK_RECT;
         ctx.fillStyle = OKABE_ITO.bluishGreen;
-        drawRoundedRect(ctx, 32, 540, 320, 96, 14);
+        drawRoundedRect(ctx, cb.x, cb.y, cb.w, cb.h, 14);
         ctx.fill();
         ctx.fillStyle = "#0B1220";
         ctx.font = "700 " + HUD_TYPOGRAPHY.buttonPx + "px system-ui, sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText("Check", 192, 588);
+        ctx.fillText("Check", cb.x + cb.w / 2, cb.y + cb.h / 2 + 2);
       }
 
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.font = "700 " + HUD_TYPOGRAPHY.bodyPx + "px system-ui, sans-serif";
+      ctx.fillStyle = OKABE_ITO.yellow;
+      ctx.fillText(step.title, 32, 112, w - 64);
+
+      ctx.fillStyle = VR_HUD_PALETTE.textPrimary;
+      ctx.font = "600 " + HUD_TYPOGRAPHY.bodyPx + "px system-ui, sans-serif";
+      const pLines = wrapAllLines(ctx, step.prompt, w - 64);
+      pLines.forEach((ln, i) => ctx.fillText(ln, 32, 174 + i * 54, w - 64));
+
+      if (hasChoices) {
+        const picked = state.guidedChoices ? state.guidedChoices[state.guidedStep] : null;
+        const rects = vrGuidedChoiceRects(step);
+        rects.forEach((r, idx) => {
+          const ch = step.choices[idx];
+          const active = picked === ch.id;
+          ctx.fillStyle = active ? OKABE_ITO.skyBlue : "#1E293B";
+          drawRoundedRect(ctx, r.x, r.y, r.w, r.h, 12);
+          ctx.fill();
+          ctx.strokeStyle = active ? OKABE_ITO.yellow : VR_HUD_PALETTE.panelBorder;
+          ctx.lineWidth = active ? 6 : 3;
+          ctx.stroke();
+          ctx.fillStyle = active ? "#0B1220" : VR_HUD_PALETTE.textPrimary;
+          ctx.font = "700 " + HUD_TYPOGRAPHY.captionPx + "px system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          // Full label, wrapped onto up to 2 lines (never squeezed or overlapped)
+          const lLines = wrapAllLines(ctx, ch.label, r.w - 24);
+          const lh = 48;
+          lLines.forEach((ln, li) => ctx.fillText(ln, r.x + r.w / 2, r.y + r.h / 2 + (li - (lLines.length - 1) / 2) * lh));
+        });
+      }
+
+      // Feedback / callout: full board width, every line kept (>= 44 px caption floor)
+      const choiceRects = hasChoices ? vrGuidedChoiceRects(step) : [];
+      const lastBottom = choiceRects.length
+        ? choiceRects[choiceRects.length - 1].y + choiceRects[choiceRects.length - 1].h
+        : 174 + pLines.length * 54;
+      const fbTop = hasChoices ? lastBottom + 12 : Math.max(lastBottom + 16, 400);
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.font = "700 " + HUD_TYPOGRAPHY.captionPx + "px system-ui, sans-serif";
       if (state.callout) {
-        ctx.textAlign = "left";
-        ctx.textBaseline = "top";
         ctx.fillStyle = OKABE_ITO.yellow;
-        ctx.font = "700 " + HUD_TYPOGRAPHY.captionPx + "px system-ui, sans-serif";
-        const cLines = wrapTextLines(ctx, state.callout, w - 400, 2);
-        cLines.forEach((ln, i) => ctx.fillText(ln, 376, 542 + i * 50, w - 408));
+        const cLines = wrapAllLines(ctx, state.callout, w - 64);
+        cLines.forEach((ln, i) => ctx.fillText(ln, 32, fbTop + i * 46, w - 64));
       } else if (!hideSpoilers) {
-        ctx.textAlign = "left";
-        ctx.textBaseline = "top";
         ctx.fillStyle = OKABE_ITO.skyBlue;
-        ctx.font = "700 " + HUD_TYPOGRAPHY.captionPx + "px system-ui, sans-serif";
-        ctx.fillText("P: " + e.pShadowStartDeg.toFixed(0) + "-" + e.pkpCausticDeg.toFixed(0) + " deg | S: >" + e.sShadowStartDeg.toFixed(0) + " deg", 376, 562, w - 408);
+        ctx.fillText("P: " + e.pShadowStartDeg.toFixed(0) + "-" + e.pkpCausticDeg.toFixed(0) + " deg | S: >" + e.sShadowStartDeg.toFixed(0) + " deg", 32, fbTop, w - 64);
       }
     } else if (state.mode === "mystery") {
       const count = Number.isFinite(state.mysteryRingCount) ? state.mysteryRingCount : 0;
@@ -612,12 +698,15 @@ export function createSeismicVRHud(THREE) {
       }
     }
 
-    // Disclaimer caption (>= 44 px floor!)
-    ctx.textAlign = "left";
-    ctx.textBaseline = "top";
-    ctx.fillStyle = VR_HUD_PALETTE.textMuted;
-    ctx.font = "600 " + HUD_TYPOGRAPHY.captionPx + "px system-ui, sans-serif";
-    ctx.fillText("PREM SPHERICAL MODEL | SPEED SCALED", 32, 696, w - 64);
+    // Disclaimer caption (>= 44 px floor!). Guided feedback uses the bottom band, so skip it there
+    // whenever a callout is showing (prevents overlap with the reveal text).
+    if (!(state.mode === "guided" && state.callout)) {
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillStyle = VR_HUD_PALETTE.textMuted;
+      ctx.font = "600 " + HUD_TYPOGRAPHY.captionPx + "px system-ui, sans-serif";
+      ctx.fillText("PREM SPHERICAL MODEL | SPEED SCALED", 32, 696, w - 64);
+    }
   });
 
   function updateAll(state, hoveredId = null) {

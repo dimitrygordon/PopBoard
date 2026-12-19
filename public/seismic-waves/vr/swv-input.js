@@ -27,16 +27,27 @@ export function createSeismicVRInput({
   let lastGrabX = 0;
   let leftXWas = false;
 
-  const consoleTargets = [hud.consoleBoard.mesh, hud.seismogramBoard.mesh, hud.telemetryBoard.mesh].filter(Boolean);
+  // Console ray targets are ONLY the console board. Seismogram and telemetry boards are routed
+  // to their own pick / choice handlers below so a trigger on them never fires a console button.
+  const consoleTargets = [hud.consoleBoard.mesh].filter(Boolean);
+  const seismogramTargets = [hud.seismogramBoard.mesh].filter(Boolean);
+  const telemetryTargets = [hud.telemetryBoard.mesh].filter(Boolean);
   const globeTargets = diorama && diorama.globeGroup ? [diorama.globeGroup] : [];
   const mysteryTargets = diorama && diorama.mysterySphere ? [diorama.mysterySphere] : [];
   const stationTargets = diorama && diorama.stationPins ? diorama.stationPins : [];
 
+  /** Nearest controller-ray hit on a board, or null. */
+  function boardHit(vrInput, ray, targets) {
+    if (!targets.length) return null;
+    const hits = vrInput.hitTest(ray, targets);
+    return hits.length ? hits[0] : null;
+  }
+
   function checkConsoleHit(vrInput, ray) {
-    if (!state.consoleVisible || !consoleTargets.length) return null;
-    const hits = vrInput.hitTest(ray, consoleTargets);
-    if (!hits.length || !hits[0].uv) return null;
-    return hitTestConsoleUV(hits[0].uv.x, hits[0].uv.y);
+    if (!state.consoleVisible) return null;
+    const hit = boardHit(vrInput, ray, consoleTargets);
+    if (!hit || !hit.uv) return null;
+    return hitTestConsoleUV(hit.uv.x, hit.uv.y);
   }
 
   const callbacks = {
@@ -66,14 +77,38 @@ export function createSeismicVRInput({
     },
 
     onSelectStart: (_idx, ray) => {
-      const btn = checkConsoleHit(vrInput, ray);
-      if (btn) {
-        applyVRAction(state, btn.id, performance.now());
-        if (btn.id === "toggle_height" && comfort) {
-          comfort.setViewpoint(state.heightMode, { blink: true });
+      // A trigger anywhere on the console board is consumed by the console (button or blank area).
+      const consoleHit = state.consoleVisible ? boardHit(vrInput, ray, consoleTargets) : null;
+      if (consoleHit) {
+        const btn = consoleHit.uv ? hitTestConsoleUV(consoleHit.uv.x, consoleHit.uv.y) : null;
+        if (btn) {
+          applyVRAction(state, btn.id, performance.now());
+          if (btn.id === "toggle_height" && comfort) {
+            comfort.setViewpoint(state.heightMode, { blink: true });
+          }
         }
         if (onStateChanged) onStateChanged(hoveredButtonId);
         return;
+      }
+      // Mystery: controller trigger on a seismogram row picks P then S onset (same as xrsim mouse).
+      if (state.mode === "mystery" && !state.exitOpen && seismogramTargets.length) {
+        const sHits = vrInput.hitTest(ray, seismogramTargets);
+        if (sHits.length && sHits[0].uv) {
+          const pick = hitTestVRSeismogramUV(sHits[0].uv.x, sHits[0].uv.y);
+          if (pick) pickVRMysteryOnset(state, pick.stationId, pick.tSec);
+          if (onStateChanged) onStateChanged(hoveredButtonId);
+          return;
+        }
+      }
+      // Guided choices / Check and Exit Ticket answers / Submit live on the telemetry board.
+      if ((state.mode === "guided" || state.exitOpen) && telemetryTargets.length) {
+        const tHits = vrInput.hitTest(ray, telemetryTargets);
+        if (tHits.length && tHits[0].uv) {
+          const act = hitTestVRTelemetryUV(state, tHits[0].uv.x, tHits[0].uv.y);
+          if (act) applyVRAction(state, act, performance.now());
+          if (onStateChanged) onStateChanged(hoveredButtonId);
+          return;
+        }
       }
       // In Mystery mode, trigger on globe places epicenter guess!
       if (state.mode === "mystery" && mysteryTargets.length && diorama && diorama.globeGroup) {

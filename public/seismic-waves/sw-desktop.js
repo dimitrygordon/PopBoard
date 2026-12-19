@@ -756,14 +756,19 @@ function drawTravelTimeCurve(model) {
     ctx.restore();
   };
 
-  plotCurve(model.pEnvelope, OKABE.p, null);
-  plotCurve(model.sEnvelope, OKABE.s, [6, 4]);
-  plotCurve(model.pkpEnvelope, OKABE.pkp, [3, 3]);
-  if (state.showPkikp) plotCurve(model.pkikpEnvelope, OKABE.pkikp, [8, 3, 2, 3]);
+  // Guided Steps 1-2 before observation: keep the travel-time chart neutral (axes only).
+  const hideCurveData = shouldHideGuidedDataSpoilers();
+  if (!hideCurveData) {
+    plotCurve(model.pEnvelope, OKABE.p, null);
+    plotCurve(model.sEnvelope, OKABE.s, [6, 4]);
+    plotCurve(model.pkpEnvelope, OKABE.pkp, [3, 3]);
+    if (state.showPkikp) plotCurve(model.pkikpEnvelope, OKABE.pkikp, [8, 3, 2, 3]);
+  }
 
   // Plot station S-P bars ONLY when not hidden in Mystery mode
   const isMystery = state.mode === "mystery";
   state.stations.forEach((st) => {
+    if (hideCurveData) return;
     if (isMystery && !st.ringVisible) return;
     if (!Number.isFinite(st.deltaDeg)) return;
     const x = xOf(st.deltaDeg);
@@ -782,6 +787,14 @@ function drawTravelTimeCurve(model) {
     }
   });
 
+  if (hideCurveData) {
+    ctx.font = "600 12px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = OKABE.muted;
+    ctx.fillText("Trigger Quake to plot travel times", padL + plotW / 2, padT + plotH / 2);
+    ctx.restore();
+    return;
+  }
   ctx.font = "700 10px system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.fillStyle = OKABE.p;
@@ -839,10 +852,10 @@ function drawParticleMotion(nowMs) {
 
 function exitVisualSvg(kind) {
   if (kind === "s_stop") {
-    return '<svg viewBox="0 0 140 88" width="140" height="88" style="flex:0 0 140px;" aria-hidden="true"><circle cx="70" cy="44" r="38" fill="#b67647" stroke="#94a3b8" stroke-width="2.5"/><circle cx="70" cy="44" r="21" fill="#e09519" stroke="#0f172a" stroke-width="1.5"/><circle cx="70" cy="44" r="8" fill="#f0e442"/><path d="M70 6 Q36 28 49 44" fill="none" stroke="#e69f00" stroke-width="3" stroke-dasharray="5 3"/><line x1="45" y1="40" x2="53" y2="48" stroke="#fef08a" stroke-width="2.5"/><line x1="53" y1="40" x2="45" y2="48" stroke="#fef08a" stroke-width="2.5"/><path d="M70 6 Q92 34 76 80" fill="none" stroke="#56b4e9" stroke-width="2.5"/><text x="20" y="24" fill="#e69f00" font-size="10" font-weight="700">S stops</text><text x="98" y="26" fill="#56b4e9" font-size="10" font-weight="700">P bends</text><text x="70" y="84" text-anchor="middle" fill="#fde68a" font-size="8.5" font-weight="700">2,891 km</text></svg>';
+    return '<svg viewBox="-6 -4 152 96" width="140" height="88" style="flex:0 0 140px;overflow:visible;" aria-hidden="true"><circle cx="70" cy="44" r="38" fill="#b67647" stroke="#94a3b8" stroke-width="2.5"/><circle cx="70" cy="44" r="21" fill="#e09519" stroke="#0f172a" stroke-width="1.5"/><circle cx="70" cy="44" r="8" fill="#f0e442"/><path d="M70 6 Q36 28 49 44" fill="none" stroke="#e69f00" stroke-width="3" stroke-dasharray="5 3"/><line x1="45" y1="40" x2="53" y2="48" stroke="#fef08a" stroke-width="2.5"/><line x1="53" y1="40" x2="45" y2="48" stroke="#fef08a" stroke-width="2.5"/><path d="M70 6 Q92 34 76 80" fill="none" stroke="#56b4e9" stroke-width="2.5"/><text x="4" y="14" fill="#e69f00" font-size="11" font-weight="700">S stops</text><text x="136" y="14" text-anchor="end" fill="#56b4e9" font-size="11" font-weight="700">P bends</text><text x="70" y="88" text-anchor="middle" fill="#fde68a" font-size="10" font-weight="700">2,891 km</text></svg>';
   }
   if (kind === "rings") {
-    return '<svg viewBox="0 0 140 88" width="140" height="88" style="flex:0 0 140px;" aria-hidden="true"><rect width="140" height="88" rx="6" fill="#0f2340"/><circle cx="48" cy="42" r="26" fill="none" stroke="#56b4e9" stroke-width="2.5"/><circle cx="84" cy="36" r="26" fill="none" stroke="#e69f00" stroke-width="2.5" stroke-dasharray="5 3"/><circle cx="70" cy="58" r="24" fill="none" stroke="#009e73" stroke-width="2.5" stroke-dasharray="2 3"/><circle cx="67" cy="40" r="4.5" fill="#f0e442"/><text x="20" y="20" fill="#56b4e9" font-size="10" font-weight="700">A</text><text x="108" y="20" fill="#e69f00" font-size="10" font-weight="700">B</text><text x="96" y="80" fill="#009e73" font-size="10" font-weight="700">C</text></svg>';
+    return '<svg viewBox="-4 -4 148 96" width="140" height="88" style="flex:0 0 140px;overflow:visible;" aria-hidden="true"><rect x="-4" y="-4" width="148" height="96" rx="6" fill="#0f2340"/><circle cx="48" cy="42" r="26" fill="none" stroke="#56b4e9" stroke-width="2.5"/><circle cx="84" cy="36" r="26" fill="none" stroke="#e69f00" stroke-width="2.5" stroke-dasharray="5 3"/><circle cx="70" cy="58" r="24" fill="none" stroke="#009e73" stroke-width="2.5" stroke-dasharray="2 3"/><circle cx="67" cy="40" r="4.5" fill="#f0e442"/><text x="14" y="16" fill="#56b4e9" font-size="12" font-weight="700">A</text><text x="112" y="16" fill="#e69f00" font-size="12" font-weight="700">B</text><text x="104" y="86" fill="#009e73" font-size="12" font-weight="700">C</text></svg>';
   }
   return '<svg viewBox="0 0 140 88" width="140" height="88" style="flex:0 0 140px;" aria-hidden="true"><path d="M10 22 Q70 6 130 22 L130 82 L10 82 Z" fill="#b67647"/><path d="M10 22 Q70 6 130 22" fill="none" stroke="#94a3b8" stroke-width="5"/><line x1="70" y1="12" x2="70" y2="20" stroke="#f0e442" stroke-width="4"/><text x="70" y="42" text-anchor="middle" fill="#f8fafc" font-size="11" font-weight="700">Kola: 12.262 km</text><text x="70" y="58" text-anchor="middle" fill="#fde68a" font-size="10" font-weight="600">(0.19% of 6,371 km R)</text></svg>';
 }

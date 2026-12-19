@@ -238,7 +238,12 @@ export class DesktopSeismicScene {
     this.lblCrust.sprite.position.set(-2.22, 1.18, 0.09);
 
     const lblMantle = makeSpriteLabel("MANTLE (SOLID)", "rgba(15,23,42,0.84)", "#F8FAFC", "#C28554", 0.46);
+    this.lblMantleRevealed = lblMantle.sprite;
+    this.lblMantleNeutral = makeSpriteLabel("MANTLE", "rgba(15,23,42,0.84)", "#F8FAFC", "#C28554", 0.46).sprite;
+    this.lblMantleNeutral.visible = false;
+    this.labelGroup.add(this.lblMantleNeutral);
     lblMantle.sprite.position.set(-1.38, 0.46, 0.08);
+    this.lblMantleNeutral.position.copy(lblMantle.sprite.position);
     const lblOuter = makeSpriteLabel("OUTER CORE (LIQUID)", "rgba(15,23,42,0.88)", "#FDE68A", "#E69F00", 0.48);
     lblOuter.sprite.position.set(0, -0.74, 0.08);
     this.lblOuterRevealed = lblOuter.sprite;
@@ -247,7 +252,12 @@ export class DesktopSeismicScene {
     this.lblOuterNeutral.visible = false;
     this.labelGroup.add(this.lblOuterNeutral);
     const lblInner = makeSpriteLabel("INNER CORE (SOLID)", "rgba(15,23,42,0.92)", "#FEF08A", "#F0E442", 0.44);
+    this.lblInnerRevealed = lblInner.sprite;
+    this.lblInnerNeutral = makeSpriteLabel("INNER CORE", "rgba(15,23,42,0.92)", "#FEF08A", "#F0E442", 0.44).sprite;
+    this.lblInnerNeutral.visible = false;
+    this.labelGroup.add(this.lblInnerNeutral);
     lblInner.sprite.position.set(0, 0.0, 0.09);
+    this.lblInnerNeutral.position.copy(lblInner.sprite.position);
     // Exact 12.262 km Kola label
     this.lblKola = makeSpriteLabel("Kola: 12.262 km (0.19%)", "rgba(15,23,42,0.92)", "#F8FAFC", "#E2E8F0", 0.44);
     this.lblKola.sprite.position.set(-1.68, 1.76, 0.09);
@@ -272,7 +282,7 @@ export class DesktopSeismicScene {
   _buildMysteryGlobe() {
     this.mysterySphere = new THREE.Mesh(
       new THREE.SphereGeometry(GLOBE_R, 48, 36),
-      new THREE.MeshStandardMaterial({ color: 0x244878, emissive: 0x0f2544, roughness: 0.65, metalness: 0.05 })
+      new THREE.MeshStandardMaterial({ color: 0x35639a, emissive: 0x1a3a63, roughness: 0.6, metalness: 0.05 })
     );
     this.globeGroup.add(this.mysterySphere);
 
@@ -311,6 +321,25 @@ export class DesktopSeismicScene {
     this.globeGroup.visible = false;
   }
 
+  /** Pick a front-facing ring point whose tag stays clear of station labels and other ring tags. */
+  pickRingTagPoint(ringPts, obstacles) {
+    let best = ringPts[Math.floor(ringPts.length * 0.25)];
+    let bestScore = -Infinity;
+    for (const q of ringPts) {
+      if (q.z < 0.05) continue;
+      const tx = q.x * 1.07;
+      const ty = q.y * 1.07;
+      let dMin = Infinity;
+      for (const o of obstacles) dMin = Math.min(dMin, Math.hypot(tx - o[0], ty - o[1]));
+      if (dMin > bestScore) {
+        bestScore = dMin;
+        best = q;
+      }
+    }
+    obstacles.push([best.x * 1.07, best.y * 1.07, best.z * 1.07]);
+    return best;
+  }
+
   setViewMode(mode, { allowDragInCutaway = false, hideShadowSpoilers = false, hideKolaAnswer = false, hideStaticRays = false } = {}) {
     this.viewMode = mode === "mystery" ? "globe" : "cutaway";
     this.allowDragInCutaway = allowDragInCutaway;
@@ -326,6 +355,12 @@ export class DesktopSeismicScene {
     if (this.lblOuterRevealed && this.lblOuterNeutral) {
       this.lblOuterRevealed.visible = !hideShadowSpoilers;
       this.lblOuterNeutral.visible = !!hideShadowSpoilers;
+    }
+    if (this.lblMantleRevealed && this.lblInnerRevealed) {
+      this.lblMantleRevealed.visible = !hideShadowSpoilers;
+      this.lblMantleNeutral.visible = !!hideShadowSpoilers;
+      this.lblInnerRevealed.visible = !hideShadowSpoilers;
+      this.lblInnerNeutral.visible = !!hideShadowSpoilers;
     }
     if (this.lblKola && this.lblKolaNeutral) {
       this.lblKola.sprite.visible = !hideKolaAnswer;
@@ -528,6 +563,13 @@ export class DesktopSeismicScene {
     const isGlobe = this.viewMode === "globe";
     const isNarrow = (this.container.clientWidth || 640) < 460;
 
+    // Obstacles for ring-tag placement: station labels plus tags already placed
+    const tagObstacles = isGlobe
+      ? stations.map((st) => {
+          const v = latLonToVec3(st.lat, st.lon);
+          return [v[0] * (GLOBE_R + 0.24), v[1] * (GLOBE_R + 0.24), v[2] * (GLOBE_R + 0.24)];
+        })
+      : [];
     stations.forEach((st, idx) => {
       const col = ringColors[idx % 3];
       const geo =
@@ -584,7 +626,7 @@ export class DesktopSeismicScene {
             m.position.copy(ringPts[k]);
             this.ringGroup.add(m);
           }
-          const tagPt = ringPts[Math.floor(ringPts.length * 0.25)];
+          const tagPt = this.pickRingTagPoint(ringPts, tagObstacles);
           const ringTag = makeSpriteLabel(
             "Ring " + st.id + " (" + st.ringDeltaDeg.toFixed(0) + " deg)",
             "rgba(15,23,42,0.92)",

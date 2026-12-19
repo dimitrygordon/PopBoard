@@ -21,33 +21,35 @@ import {
 } from "./swv-core.js";
 
 const GLOBE_R = 0.24;
+// Globe-local position for the Kola label: left of the VR Console, clear of its "600 km" button and the seismogram board.
+const KOLA_LABEL_POS = [-0.80, -0.20, 0.30];
 const KM_TO_M = GLOBE_R / EARTH_RADIUS_KM;
 
 function makeWorldLabel(THREE, text, borderHex = "#56B4E9", widthM = 0.26) {
   const c = document.createElement("canvas");
-  c.width = 512;
-  c.height = 112;
+  c.width = 640;
+  c.height = 128;
   const ctx = c.getContext("2d");
   ctx.fillStyle = "rgba(17, 24, 39, 0.94)";
   ctx.strokeStyle = borderHex;
   ctx.lineWidth = 6;
   ctx.beginPath();
-  ctx.roundRect(6, 6, 500, 100, 20);
+  ctx.roundRect(6, 6, 628, 116, 22);
   ctx.fill();
   ctx.stroke();
 
   ctx.fillStyle = "#F4EFE6";
-  ctx.font = "700 42px system-ui, -apple-system, sans-serif";
+  ctx.font = "700 50px system-ui, -apple-system, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(text, 256, 58, 476);
+  ctx.fillText(text, 320, 66, 596);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.generateMipmaps = false;
   tex.minFilter = THREE.LinearFilter;
   const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide });
-  return new THREE.Mesh(new THREE.PlaneGeometry(widthM, widthM * (112 / 512)), mat);
+  return new THREE.Mesh(new THREE.PlaneGeometry(widthM, widthM * (128 / 640)), mat);
 }
 
 function sampleAtTime(pts, tSec) {
@@ -180,9 +182,9 @@ export function buildSeismicVRDiorama(THREE, scene, hud) {
   cutawaySub.add(kolaPin);
 
   const lblKola = makeWorldLabel(THREE, "Kola: 12.262 km (0.19%)", "#F8FAFC", 0.26);
-  lblKola.position.set(-GLOBE_R - 0.16, GLOBE_R * 0.54, 0.04);
+  lblKola.position.set(KOLA_LABEL_POS[0], KOLA_LABEL_POS[1], KOLA_LABEL_POS[2]);
   const lblKolaNeutral = makeWorldLabel(THREE, "Kola Borehole (?)", "#F8FAFC", 0.24);
-  lblKolaNeutral.position.set(-GLOBE_R - 0.16, GLOBE_R * 0.54, 0.04);
+  lblKolaNeutral.position.set(KOLA_LABEL_POS[0], KOLA_LABEL_POS[1], KOLA_LABEL_POS[2]);
   lblKolaNeutral.visible = false;
   const lblCrust = makeWorldLabel(THREE, "CRUST", "#94A3B8", 0.14);
   lblCrust.position.set(0.24, GLOBE_R - 0.02, 0.02);
@@ -216,7 +218,7 @@ export function buildSeismicVRDiorama(THREE, scene, hud) {
 
   const mysterySphere = new THREE.Mesh(
     new THREE.SphereGeometry(GLOBE_R, 32, 24),
-    new THREE.MeshStandardMaterial({ color: 0x244878, emissive: 0x0f2544, roughness: 0.65 })
+    new THREE.MeshStandardMaterial({ color: 0x3b6ea8, emissive: 0x1d3f6b, roughness: 0.6 })
   );
   mysterySub.add(mysterySphere);
   // Merged lat/lon grid lines (1 draw call) so Mystery globe pops cleanly
@@ -237,7 +239,7 @@ export function buildSeismicVRDiorama(THREE, scene, hud) {
   }
   const gridGeo = new THREE.BufferGeometry();
   gridGeo.setAttribute("position", new THREE.Float32BufferAttribute(gridVerts, 3));
-  mysterySub.add(new THREE.LineSegments(gridGeo, new THREE.LineBasicMaterial({ color: 0x6ea0d6, transparent: true, opacity: 0.52 })));
+  mysterySub.add(new THREE.LineSegments(gridGeo, new THREE.LineBasicMaterial({ color: 0xa8cdf2, transparent: true, opacity: 0.7 })));
 
   const mysteryRingGroup = new THREE.Group();
   mysterySub.add(mysteryRingGroup);
@@ -436,6 +438,11 @@ export function buildSeismicVRDiorama(THREE, scene, hud) {
       new THREE.ConeGeometry(0.0095, 0.019, 3),
     ];
     const dummy = new THREE.Object3D();
+    // Obstacles for tag placement: station labels (offset outward like the scene positions them)
+    const tagObstacles = state.stations.map((st) => {
+      const v = latLonToVec3(st.lat, st.lon);
+      return [v[0] * (GLOBE_R + 0.055), v[1] * (GLOBE_R + 0.055)];
+    });
     state.stations.forEach((st, idx) => {
       if (!st.ringVisible || !Number.isFinite(st.ringDeltaDeg)) return;
       const pts3 = greatCircleRingPoints(st, st.ringDeltaDeg, 72).map((p) => [
@@ -460,10 +467,31 @@ export function buildSeismicVRDiorama(THREE, scene, hud) {
       }
       ticks.instanceMatrix.needsUpdate = true;
       mysteryRingGroup.add(ticks);
-      // Ring X (N deg) tag
-      const tagPt = pts3[(idx * 17) % pts3.length];
+      // Ring X (N deg) tag: placed on the front-facing arc at the candidate farthest (screen x/y)
+      // from every station label and every previously placed ring tag, so no tag hides behind "Stn C".
+      let best = null;
+      let bestScore = -Infinity;
+      for (let pi = 0; pi < pts3.length; pi++) {
+        const q = pts3[pi];
+        if (q[2] < 0.02) continue; // back side of the globe
+        const tx = q[0] * 1.2;
+        const ty = q[1] * 1.2;
+        let dMin = Infinity;
+        for (const o of tagObstacles) dMin = Math.min(dMin, Math.hypot(tx - o[0], ty - o[1]));
+        // prefer upper half slightly so tags stay off the table, but never at the cost of overlap
+        const score = dMin + (ty > 0 ? 0.01 : 0);
+        if (score > bestScore) {
+          bestScore = score;
+          best = [tx, ty, q[2] * 1.2 + 0.02];
+        }
+      }
+      if (!best) best = [pts3[0][0] * 1.2, pts3[0][1] * 1.2, 0.05];
+      tagObstacles.push(best);
       const tag = makeWorldLabel(THREE, "Ring " + st.id + " (" + st.ringDeltaDeg.toFixed(0) + " deg)", ringHexStr[idx], 0.24);
-      tag.position.set(tagPt[0] * 1.18, tagPt[1] * 1.18, tagPt[2] * 1.18);
+      // Always float the tag in front of the globe surface so it is never swallowed by the sphere
+      tag.position.set(best[0], best[1], Math.max(best[2], GLOBE_R + 0.05));
+      tag.renderOrder = 5;
+      if (tag.material) tag.material.depthTest = false;
       mysteryRingGroup.add(tag);
     });
   }

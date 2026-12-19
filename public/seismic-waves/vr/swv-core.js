@@ -222,10 +222,14 @@ export function applyVRAction(state, actionId, nowMs = 0) {
     if (step) {
       state.stepRevealed = true;
       const picked = state.guidedChoices[state.guidedStep];
-      state.callout =
-        step.correctId && picked === step.correctId
-          ? "Correct! " + step.revealAfterCheck
-          : step.revealAfterCheck;
+      const reveal = step.revealText || step.prompt || "";
+      if (!step.correctId) {
+        state.callout = reveal;
+      } else if (!picked) {
+        state.callout = "Pick a prediction, then press Check.";
+      } else {
+        state.callout = (picked === step.correctId ? "Correct! " : "Not quite. ") + reveal;
+      }
     }
   } else if (actionId.startsWith("exit_ans_")) {
     // Format: exit_ans_<itemId>_<choiceId>
