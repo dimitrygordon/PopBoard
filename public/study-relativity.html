@@ -67,6 +67,7 @@
   <div class="bar-group">
     <button id="pauseBtn" type="button">Pause</button>
     <button id="resetBtn" type="button">Reset</button>
+    <button id="enterVrBtn" type="button" hidden>Enter VR</button>
   </div>
 </header>
 
@@ -375,5 +376,28 @@
   else import("./relativity-ui.js");
 </script>
 <script type="module" src="astro-course/story-return.js"></script>
+<script type="module">
+const btn = document.getElementById("enterVrBtn");
+const q = new URLSearchParams(location.search);
+const sim = q.get("xrsim") === "1";
+const ride = q.get("mode") === "lightspeed-ride";
+async function xrOk() {
+  if (sim) return true;
+  try { return !!(navigator.xr && await navigator.xr.isSessionSupported("immersive-vr")); }
+  catch { return false; }
+}
+if (!ride && btn && await xrOk()) {
+  btn.hidden = false;
+  btn.addEventListener("click", async () => {
+    const mod = await import("./relativity/vr/rel-vr.js");
+    const vr = await mod.startRelativityVR();
+    if (!sim) await vr.session.enterVR();
+  });
+}
+if (sim && !ride) {
+  const mod = await import("./relativity/vr/rel-vr.js");
+  await mod.startRelativityVR();
+}
+</script>
 </body>
 </html>
