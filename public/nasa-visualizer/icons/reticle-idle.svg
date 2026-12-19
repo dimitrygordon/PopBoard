@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Laser reticle: idle">
+  <title>Laser reticle: idle</title>
+  <circle cx="24" cy="24" r="9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <circle cx="24" cy="24" r="2.2" fill="currentColor"/>
+  <path d="M24 9v4M24 35v4M9 24h4M35 24h4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</svg>

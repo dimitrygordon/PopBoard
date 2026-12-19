@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Locked by teacher">
+  <title>Locked by teacher</title>
+  <rect x="10" y="21" width="28" height="20" rx="4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <path d="M16 21v-6a8 8 0 0 1 16 0v6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <circle cx="24" cy="31" r="2.6" fill="currentColor"/>
+</svg>

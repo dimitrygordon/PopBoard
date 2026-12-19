@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="shared/layout/layout.css">
+<script type="module" src="shared/layout/layout.js"></script>
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#03050A">
+<title>NASA Space Image Visualizer // PopBoard</title>
+<link rel="icon" type="image/png" href="popboard-logo.png">
+<link rel="stylesheet" href="nasa-visualizer/nasa-visualizer.css">
+<link rel="stylesheet" href="/shared/corners/corners.css?v=20261124a">
+<script defer src="/shared/corners/corners.js?v=20261124a"></script>
+<!-- og:start -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="PopBoard">
+<meta property="og:title" content="NASA Space Image Visualizer">
+<meta property="og:description" content="Bring high-resolution NASA images from Nancy Grace Roman, James Webb, Hubble, Chandra, Mars rovers, and Earth orbit into a curved wrap-around VR cosmic gallery.">
+<meta property="og:url" content="https://popboard.us/study-nasa-visualizer">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="NASA Space Image Visualizer">
+<meta name="twitter:description" content="Explore high-resolution NASA telescope and planetary imagery on a huge curved portrait in VR or desktop 3D.">
+<!-- og:end -->
+</head>
+<body>
+<div class="nv-stage-wrap">
+  <canvas id="nvCanvas" aria-label="Curved 3D NASA Space Image Canvas"></canvas>
+</div>
+<div class="nv-vignette" aria-hidden="true"></div>
+
+<header class="nv-topbar">
+  <div class="nv-brand">
+    <a class="nv-back" href="study.html">Study</a>
+    <h1 class="nv-title">NASA Space Image Visualizer</h1>
+  </div>
+  <div class="nv-top-actions">
+    <button id="nvBtnPassthroughTop" type="button" class="nv-btn" data-passthrough-mirror aria-pressed="false">See My Room</button>
+    <button id="nvBtnVr" type="button" class="nv-btn nv-btn-primary">Enter VR</button>
+  </div>
+</header>
+
+<!-- Left wrist strip: Shelf, Search, Compare, Passthrough, Recenter, Info -->
+<nav class="nv-rail" aria-label="Gallery tools">
+  <button id="nvBtnShelf" type="button" class="nv-rail-btn" aria-pressed="false"><span>Shelf</span></button>
+  <button id="nvBtnSearch" type="button" class="nv-rail-btn" aria-pressed="false"><span>Search</span></button>
+  <button id="nvBtnCompare" type="button" class="nv-rail-btn" aria-pressed="false"><span>Compare</span></button>
+  <button id="nvBtnPassthrough" type="button" class="nv-rail-btn" aria-pressed="false"><span>Passthrough</span></button>
+  <button id="nvBtnRecenter" type="button" class="nv-rail-btn"><span>Recenter</span></button>
+  <button id="nvBtnInfo" type="button" class="nv-rail-btn" aria-pressed="false"><span>Info</span></button>
+</nav>
+
+<button id="nvNwPill" type="button" class="nv-nw-pill" aria-expanded="false" aria-controls="nvInfoDrawer">Notice and Wonder</button>
+<span id="nvZoomPill" class="nv-zoom-pill nv-hidden" aria-live="polite">1.0x</span>
+<span id="nvStatusPill" class="nv-status-pill nv-hidden" aria-live="polite"></span>
+
+<div id="nvAbTags" class="nv-ab-tags nv-hidden" aria-hidden="true">
+  <span id="nvTagA" class="nv-ab-tag nv-ab-tag-a"></span>
+  <span id="nvTagB" class="nv-ab-tag nv-ab-tag-b"></span>
+</div>
+
+<div id="nvToast" class="nv-toast nv-hidden" role="status" aria-live="polite"></div>
+
+<!-- Open Search Drawer -->
+<aside id="nvSearchDrawer" class="nv-drawer nv-drawer-left nv-hidden" aria-label="Search NASA Archives">
+  <div class="nv-drawer-head">
+    <h2>Search NASA</h2>
+    <button id="nvBtnCloseSearch" type="button" class="nv-btn nv-icon-btn" aria-label="Close search"></button>
+  </div>
+  <div class="nv-drawer-body">
+    <form id="nvSearchForm" class="nv-search-row">
+      <input id="nvSearchInput" class="nv-search-input" type="search" placeholder="Search NASA" aria-label="Search NASA images">
+      <button id="nvBtnVoice" type="button" class="nv-btn nv-icon-btn" aria-label="Voice search" title="Voice search"></button>
+      <button id="nvBtnKbd" type="button" class="nv-btn nv-icon-btn" aria-label="Toggle VR keyboard" title="VR keyboard"></button>
+      <button type="submit" class="nv-btn nv-btn-primary">Go</button>
+    </form>
+    <div class="nv-search-row">
+      <select id="nvSearchScope" class="nv-select" aria-label="Search source">
+        <option value="both">Both sources</option>
+        <option value="images-api">All NASA images</option>
+        <option value="nasa-science">Telescope galleries</option>
+      </select>
+      <label class="nv-check">
+        <input id="nvScienceFirst" type="checkbox" checked>
+        <span>Science images first</span>
+      </label>
+    </div>
+    <div id="nvVrKeyboard" class="nv-vr-kbd nv-hidden" aria-label="On-screen VR keyboard"></div>
+    <div id="nvTopicChips" class="nv-chips" aria-label="Quick topic chips"></div>
+    <div id="nvSearchResults"></div>
+  </div>
+</aside>
+
+<!-- Notice and Wonder expanded info drawer (starts closed per SPEC) -->
+<aside id="nvInfoDrawer" class="nv-drawer nv-drawer-right nv-hidden" aria-label="Notice and Wonder image details">
+  <div class="nv-drawer-head">
+    <h2 id="nvInfoHeading">Notice and Wonder</h2>
+    <div class="nv-head-actions">
+      <span id="nvLockChip" class="nv-lock-chip">Teacher lock off</span>
+      <button id="nvBtnCloseInfo" type="button" class="nv-btn nv-icon-btn" aria-label="Close Notice and Wonder"></button>
+    </div>
+  </div>
+  <div class="nv-drawer-body">
+    <div class="nv-nw-top">
+      <img id="nvInfoThumb" class="nv-nw-thumb" alt="">
+      <div class="nv-nw-fields">
+        <div style="grid-column:span 2;"><span class="nv-field-label">Title</span><span id="nvInfoTitle" class="nv-field-val"></span></div>
+        <div><span class="nv-field-label">Mission</span><span id="nvInfoMission" class="nv-field-val"></span></div>
+        <div><span class="nv-field-label">Instrument</span><span id="nvInfoInstrument" class="nv-field-val"></span></div>
+        <div><span class="nv-field-label">Wavelength band</span><span id="nvInfoBand" class="nv-field-val"></span></div>
+        <div><span class="nv-field-label">Date Created</span><span id="nvInfoDate" class="nv-field-val"></span></div>
+        <div><span class="nv-field-label">NASA ID</span><span id="nvInfoId" class="nv-field-val"></span></div>
+        <div><span class="nv-field-label">Original Size</span><span id="nvInfoSize" class="nv-field-val"></span></div>
+      </div>
+    </div>
+    <div id="nvBandNote" class="nv-wavelength-note nv-hidden"></div>
+    <p class="nv-caption-note">NASA caption, hidden until the student opens this drawer</p>
+    <p id="nvInfoDesc" class="nv-desc"></p>
+    <div id="nvInfoKeywords" class="nv-chips"></div>
+    <div class="nv-credit">
+      <span class="nv-field-label">Credit</span>
+      <span id="nvInfoCredit"></span>
+      <br><a id="nvInfoSourceLink" href="https://science.nasa.gov/" target="_blank" rel="noopener noreferrer">Open on NASA</a>
+    </div>
+    <div class="nv-prompts">
+      <h3>Notice and Wonder prompts</h3>
+      <ol id="nvNwPromptsList"></ol>
+    </div>
+    <div class="nv-reflect">What did you notice that NASA's caption explains? What is still a question?</div>
+  </div>
+</aside>
+
+<!-- Bottom dock: controls, compare, shelf strip -->
+<section class="nv-dock" aria-label="Gallery Controls">
+  <div class="nv-mobile-strip nv-panel" aria-label="Gallery tools">
+    <button type="button" class="nv-rail-btn" data-proxy-click="nvBtnShelf"><span>Shelf</span></button>
+    <button type="button" class="nv-rail-btn" data-proxy-click="nvBtnSearch"><span>Search</span></button>
+    <button type="button" class="nv-rail-btn" data-proxy-click="nvBtnCompare"><span>Compare</span></button>
+    <button type="button" class="nv-rail-btn" data-proxy-click="nvBtnPassthrough"><span>Passthrough</span></button>
+    <button type="button" class="nv-rail-btn" data-proxy-click="nvBtnRecenter"><span>Recenter</span></button>
+    <button type="button" class="nv-rail-btn" data-proxy-click="nvBtnInfo"><span>Info</span></button>
+  </div>
+
+  <div id="nvCompareBar" class="nv-compare-bar nv-panel nv-hidden">
+    <div class="nv-seg-group" role="group" aria-label="Compare mode">
+      <button type="button" class="nv-seg-btn" data-compare-mode="off" aria-pressed="true">Single</button>
+      <button type="button" class="nv-seg-btn" data-compare-mode="side" aria-pressed="false">Side by side</button>
+      <button type="button" class="nv-seg-btn" data-compare-mode="wipe" aria-pressed="false">Wipe</button>
+      <button type="button" class="nv-seg-btn" data-compare-mode="overlay" aria-pressed="false">Overlay</button>
+    </div>
+    <label id="nvWipeWrap" class="nv-inline-slider nv-hidden">
+      <span>Wipe</span>
+      <input id="nvWipeSlider" class="nv-range" type="range" min="0.05" max="0.95" step="0.01" value="0.5" aria-label="Wipe divider position">
+    </label>
+    <label id="nvOverlayWrap" class="nv-inline-slider nv-hidden">
+      <span>Blend</span>
+      <input id="nvOverlaySlider" class="nv-range" type="range" min="0" max="1" step="0.01" value="0.5" aria-label="Overlay blend">
+    </label>
+    <button id="nvLinkZoom" type="button" class="nv-link-toggle" aria-pressed="true"><span class="nv-switch" aria-hidden="true"></span><span>Link zoom</span><span class="nv-switch-label" aria-hidden="true">ON</span></button>
+    <select id="nvPresetPair" class="nv-select" aria-label="Preset compare pairs">
+      <option value="">Preset compare pairs...</option>
+    </select>
+    <span id="nvPresetNote" class="nv-field-label" aria-live="polite"></span>
+  </div>
+
+  <div class="nv-controls-row">
+    <div class="nv-curve-panel nv-panel">
+      <span class="nv-curve-label" id="nvCurveLabel"><span>Curve / Wrap</span></span>
+      <div class="nv-curve-track">
+        <span id="nvCurveBubble" class="nv-curve-bubble nv-hidden" aria-hidden="true">90&deg;</span>
+        <input id="nvCurveSlider" class="nv-range" type="range" min="0" max="210" step="1" value="90" aria-label="Curve wrap angle in degrees">
+        <div class="nv-curve-ticks" aria-hidden="true">
+          <span class="is-major" style="left:0%">0&deg;</span><span style="left:14.286%"></span><span style="left:28.571%"></span>
+          <span class="is-major" style="left:42.857%">90&deg;</span><span style="left:57.143%"></span><span style="left:71.429%"></span>
+          <span style="left:85.714%"></span><span class="is-major is-end" style="left:100%">210&deg;</span>
+        </div>
+      </div>
+      <output id="nvCurveVal" class="nv-readout" for="nvCurveSlider">90&deg;</output>
+    </div>
+    <div class="nv-mini-sliders nv-panel">
+      <label class="nv-slider-field">
+        <span class="nv-slider-head"><span>Scale</span><strong id="nvHeightVal">3.0 m</strong></span>
+        <input id="nvHeightSlider" class="nv-range" type="range" min="1.0" max="6.0" step="0.1" value="3.0" aria-label="Portrait height in meters">
+      </label>
+      <label class="nv-slider-field">
+        <span class="nv-slider-head"><span>Distance</span><strong id="nvRadiusVal">4.0 m</strong></span>
+        <input id="nvRadiusSlider" class="nv-range" type="range" min="2.0" max="8.0" step="0.1" value="4.0" aria-label="Viewing distance in meters">
+      </label>
+      <label class="nv-slider-field">
+        <span class="nv-slider-head"><span>Zoom</span><strong id="nvZoomVal">1.0x</strong></span>
+        <input id="nvZoomSlider" class="nv-range" type="range" min="1.0" max="8.0" step="0.1" value="1.0" aria-label="Zoom magnification">
+      </label>
+    </div>
+    <button id="nvCompareSwitch" type="button" class="nv-compare-toggle nv-panel" aria-pressed="false">
+      <span>Compare</span><span class="nv-switch" aria-hidden="true"></span><span class="nv-switch-label" aria-hidden="true">OFF</span>
+    </button>
+  </div>
+
+  <!-- Curated shelf strip -->
+  <aside id="nvShelfDrawer" class="nv-shelf-strip nv-panel nv-hidden" aria-label="NASA Curated Shelves">
+    <div class="nv-shelf-tabs" role="tablist" aria-label="Mission shelves">
+      <div id="nvShelfTabs" style="display:contents"></div>
+      <button id="nvShelfSearchBtn" type="button" class="nv-tab nv-tab-search">Search</button>
+    </div>
+    <div class="nv-card-row">
+      <button id="nvShelfPrev" type="button" class="nv-page-btn" aria-label="Previous images"></button>
+      <div id="nvShelfGrid" class="nv-card-grid"></div>
+      <button id="nvShelfNext" type="button" class="nv-page-btn" aria-label="Next images"></button>
+    </div>
+    <button id="nvBtnCloseShelf" type="button" class="nv-hidden">Close</button>
+  </aside>
+</section>
+
+<script type="module" src="nasa-visualizer/nasa-app.js"></script>
+</body>
+</html>

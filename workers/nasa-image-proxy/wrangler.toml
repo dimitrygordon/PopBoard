@@ -1,0 +1,5 @@
+name = "popboard-nasa-image-proxy"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+routes = [{ pattern = "popboard.us/api/nasa-image*", zone_name = "popboard.us" }]

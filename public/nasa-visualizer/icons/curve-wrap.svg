@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Curve / Wrap">
+  <title>Curve / Wrap</title>
+  <path d="M6 32C10 16 38 16 42 32" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <path d="M6 38h36" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-dasharray="2.5 3.5"/>
+  <circle cx="24" cy="19.5" r="3.2" fill="currentColor"/>
+  <path d="M24 6v6m-3-3 3-3 3 3" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</svg>
