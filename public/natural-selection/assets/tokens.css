@@ -1,0 +1,101 @@
+/* Natural Selection Simulator visual tokens. Prefix --ns-*. */
+:root {
+  --ns-bg-0: #030308;
+  --ns-bg-1: #0B0A22;
+  --ns-bg-2: #14123A;
+  --ns-bg-gradient: radial-gradient(120% 90% at 50% 35%, #14123A 0%, #0B0A22 45%, #030308 100%);
+  --ns-starfield-opacity: 0.55;
+  --ns-panel: rgba(14, 12, 40, 0.55);
+  --ns-panel-inset: rgba(8, 7, 26, 0.45);
+  --ns-legend-bar: rgba(8, 7, 26, 0.62);
+  --ns-panel-border: rgba(226, 179, 92, 0.28);
+  --ns-panel-border-strong: rgba(226, 179, 92, 0.35);
+  --ns-divider: rgba(226, 179, 92, 0.18);
+
+  --ns-text: #FFF1D0;
+  --ns-text-2: #E8DDC2;
+  --ns-text-muted: #B9B3D6;
+  --ns-gold: #F6D58E;
+  --ns-gold-mid: #E2B35C;
+  --ns-on-accent: #0B0A22;
+  --ns-ivory: #FFF1D0;
+  --ns-selected-ring: #FFF1D0;
+  --ns-focus-ring: #F6D58E;
+
+  --ns-speed: #3FC6EA;
+  --ns-size: #F2B33D;
+  --ns-sense: #C3B5FF;
+  --ns-food: #FFF4D2;
+  --ns-food-outline: #1A1533;
+  --ns-food-dot: #8A6A2A;
+  --ns-pop: #FFF1D0;
+  --ns-food-ref: #AEB9D6;
+
+  --ns-speed-0: #3D5A99;
+  --ns-speed-1: #3E86D6;
+  --ns-speed-2: #3FC6EA;
+  --ns-speed-3: #8FE3F2;
+  --ns-speed-4: #FFF1C9;
+
+  --ns-plane-top: #263A60;
+  --ns-plane-bottom: #31477A;
+  --ns-slab-front-top: #1A2746;
+  --ns-slab-front-bottom: #0E1730;
+  --ns-slab-side: #14203C;
+  --ns-slab-thickness: 16px;
+  --ns-grid: rgba(214, 226, 255, 0.07);
+  --ns-home-band-fill: rgba(246, 213, 142, 0.16);
+  --ns-home-hatch: rgba(246, 213, 142, 0.30);
+  --ns-home-outer: #F6D58E;
+  --ns-home-inner: rgba(246, 213, 142, 0.75);
+  --ns-home-label-bg: #0B0A22;
+  --ns-home-label-text: #F6D58E;
+
+  --ns-eye-white: #FBF8FF;
+  --ns-pupil: #141033;
+  --ns-antenna: #C3B5FF;
+  --ns-sense-ring: #C3B5FF;
+  --ns-pip: #FFF4D2;
+  --ns-hunt: #F2B33D;
+  --ns-flee: #EAF2FF;
+  --ns-return: #F6D58E;
+
+  --ns-chart-grid: rgba(214, 226, 255, 0.10);
+  --ns-chart-axis: rgba(246, 213, 142, 0.45);
+  --ns-chart-tick: #B9B3D6;
+  --ns-scatter-grid: rgba(214, 226, 255, 0.13);
+  --ns-scatter-drop: rgba(214, 226, 255, 0.10);
+
+  --ns-button-bg: rgba(226, 179, 92, 0.08);
+  --ns-button-border: rgba(226, 179, 92, 0.32);
+  --ns-button-text: #F6D58E;
+  --ns-primary-bg: #F6D58E;
+  --ns-primary-text: #0B0A22;
+  --ns-segment-bg: rgba(8, 7, 26, 0.5);
+  --ns-segment-on-bg: #F6D58E;
+  --ns-segment-on-text: #0B0A22;
+  --ns-slider-track: rgba(226, 179, 92, 0.18);
+  --ns-slider-fill: #F6D58E;
+  --ns-slider-thumb: #FFF1D0;
+  --ns-slider-thumb-border: #E2B35C;
+  --ns-toggle-off-track: rgba(226, 179, 92, 0.18);
+  --ns-toggle-off-knob: #B9B3D6;
+  --ns-toggle-on-track: #F6D58E;
+  --ns-toggle-on-knob: #0B0A22;
+  --ns-chip-on-bg: #F6D58E;
+  --ns-chip-on-text: #0B0A22;
+
+  --ns-font: Inter, system-ui, -apple-system, sans-serif;
+  --ns-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  --ns-radius-panel: 20px;
+  --ns-radius-inset: 14px;
+  --ns-radius-button: 14px;
+  --ns-radius-segment: 11px;
+  --ns-hit: 44px;
+  --ns-gutter: 24px;
+  --ns-gap: 16px;
+  --ns-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --ns-dur-hover: 120ms;
+  --ns-dur-toggle: 160ms;
+  --ns-dur-panel: 220ms;
+}
