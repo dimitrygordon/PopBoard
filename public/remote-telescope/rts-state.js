@@ -3,6 +3,38 @@ import { SITE_BY_ID } from "./rts-sites.js";
 import { TARGET_BY_ID } from "./rts-catalog.js";
 import { computeTargetGeometry, evaluateWeather, findBestWindowMs } from "./rts-astro.js";
 
+export const VISUAL_THEMES = {
+  STYLIZED: "stylized",
+  HYPERREAL: "hyperreal",
+};
+
+export const THEME_STORAGE_KEY = "rts-visual-theme";
+
+export function normalizeVisualTheme(value) {
+  return value === VISUAL_THEMES.HYPERREAL ? VISUAL_THEMES.HYPERREAL : VISUAL_THEMES.STYLIZED;
+}
+
+export function readStoredTheme(storage) {
+  try {
+    const store = storage || (typeof window !== "undefined" ? window.localStorage : null);
+    if (!store) return VISUAL_THEMES.STYLIZED;
+    return normalizeVisualTheme(store.getItem(THEME_STORAGE_KEY));
+  } catch {
+    return VISUAL_THEMES.STYLIZED;
+  }
+}
+
+export function writeStoredTheme(theme, storage) {
+  const normalized = normalizeVisualTheme(theme);
+  try {
+    const store = storage || (typeof window !== "undefined" ? window.localStorage : null);
+    if (store) store.setItem(THEME_STORAGE_KEY, normalized);
+  } catch {
+    // ignore storage quota/privacy errors
+  }
+  return normalized;
+}
+
 export const REQUEST_STATES = {
   DRAFT: "DRAFT",
   SUBMITTED: "SUBMITTED",
@@ -16,7 +48,13 @@ export const REQUEST_STATES = {
   CANCELLED: "CANCELLED",
 };
 
-export function createInitialState({ mode = "preview", nowMs = Date.now(), siteId = "MK", targetId = "M42" } = {}) {
+export function createInitialState({
+  mode = "preview",
+  nowMs = Date.now(),
+  siteId = "MK",
+  targetId = "M42",
+  visualTheme = VISUAL_THEMES.STYLIZED,
+} = {}) {
   const site = SITE_BY_ID[siteId] || SITE_BY_ID.MK;
   const target = TARGET_BY_ID[targetId] || TARGET_BY_ID.M42;
   const simMs = findBestWindowMs(site, target, nowMs);
@@ -25,6 +63,7 @@ export function createInitialState({ mode = "preview", nowMs = Date.now(), siteI
   return {
     mode, // "preview" | "sim"
     viewMode: "exterior", // "exterior" | "interior"
+    visualTheme: normalizeVisualTheme(visualTheme), // "stylized" | "hyperreal"
     vrSupported: false,
     siteId: site.id,
     targetId: target.id,
@@ -80,6 +119,12 @@ export function reduceState(state, action) {
 
     case "SET_VIEW_MODE":
       return { ...state, viewMode: action.viewMode === "interior" ? "interior" : "exterior" };
+
+    case "SET_VISUAL_THEME": {
+      const nextTheme = normalizeVisualTheme(action.theme);
+      if (nextTheme === state.visualTheme) return state;
+      return { ...state, visualTheme: nextTheme };
+    }
 
     case "SET_VR_SUPPORTED":
       return { ...state, vrSupported: !!action.supported };

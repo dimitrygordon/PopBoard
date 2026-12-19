@@ -1,4 +1,4 @@
-// Three.js r170 Observatory Diorama (Exterior + Interior Dome Bay + optional WebXR VR + 2D SVG fallback).
+// Three.js r170 Observatory Diorama (Exterior + Interior Dome Bay + Stylized/HyperReal PBR + WebXR VR + 2D SVG fallback).
 import * as THREE from "../vendor/three/three.module.min.js";
 import { GLTFLoader } from "../vendor/three/GLTFLoader.js";
 import { OrbitControls } from "../vendor/three/OrbitControls.js";
@@ -31,16 +31,31 @@ const INTERIOR_NODES = [
   "Interior_Sky_Beam",
 ];
 
+const SKY_PALETTES = {
+  stylized: {
+    zenith: "#151124",
+    mid: "#282140",
+    horizon: "#D9825B",
+    glow: "#E89D72",
+  },
+  hyperreal: {
+    zenith: "#070910",
+    mid: "#0D111C",
+    horizon: "#2B1F1E",
+    glow: "#7C4828",
+  },
+};
+
 function createSkyBackdrop() {
   const geo = new THREE.SphereGeometry(90, 32, 20);
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
     uniforms: {
-      uZenith:  { value: new THREE.Color("#151124") },
-      uMid:     { value: new THREE.Color("#282140") },
-      uHorizon: { value: new THREE.Color("#D9825B") },
-      uGlow:    { value: new THREE.Color("#E89D72") },
+      uZenith: { value: new THREE.Color(SKY_PALETTES.stylized.zenith) },
+      uMid: { value: new THREE.Color(SKY_PALETTES.stylized.mid) },
+      uHorizon: { value: new THREE.Color(SKY_PALETTES.stylized.horizon) },
+      uGlow: { value: new THREE.Color(SKY_PALETTES.stylized.glow) },
     },
     vertexShader: `
       varying vec3 vWorldPos;
@@ -99,25 +114,82 @@ function createStarfield() {
   return new THREE.Points(geo, mat);
 }
 
+/** Zero-dependency procedural RoomEnvironment matching Three.js r170 RoomEnvironment for PBR metallic reflections. */
+function createProceduralRoomEnvironment() {
+  const envScene = new THREE.Scene();
+  const geometry = new THREE.BoxGeometry();
+  geometry.deleteAttribute("uv");
+
+  const roomMaterial = new THREE.MeshStandardMaterial({ side: THREE.BackSide });
+  const boxMaterial = new THREE.MeshStandardMaterial();
+  const mainLight = new THREE.PointLight(0xffffff, 5.0, 28, 2);
+  mainLight.position.set(0.418, 16.199, 0.3);
+  envScene.add(mainLight);
+
+  const room = new THREE.Mesh(geometry, roomMaterial);
+  room.position.set(-0.757, 13.219, 0.717);
+  room.scale.set(31.713, 28.305, 28.591);
+  envScene.add(room);
+
+  const boxes = [
+    { pos: [-10.906, 2.009, 1.846], rot: [0, -0.195, 0], scale: [2.328, 7.905, 4.651] },
+    { pos: [-5.607, -0.754, -0.758], rot: [0, 0.994, 0], scale: [1.97, 1.534, 3.955] },
+    { pos: [6.167, 0.857, 7.803], rot: [0, 0.561, 0], scale: [3.927, 6.285, 3.687] },
+    { pos: [-2.017, 0.018, 6.124], rot: [0, 0.333, 0], scale: [2.002, 4.566, 2.064] },
+    { pos: [2.291, -0.756, -2.621], rot: [0, -0.286, 0], scale: [1.546, 1.552, 1.496] },
+    { pos: [-2.193, -0.369, -5.547], rot: [0, 0.516, 0], scale: [3.875, 3.487, 2.986] },
+  ];
+  for (const b of boxes) {
+    const m = new THREE.Mesh(geometry, boxMaterial);
+    m.position.set(b.pos[0], b.pos[1], b.pos[2]);
+    m.rotation.set(b.rot[0], b.rot[1], b.rot[2]);
+    m.scale.set(b.scale[0], b.scale[1], b.scale[2]);
+    envScene.add(m);
+  }
+
+  const areaLights = [
+    { color: 0xffffff, intensity: 17, pos: [-16.116, 14.37, 8.208], scale: [0.1, 2.428, 2.739] },
+    { color: 0xffd2a1, intensity: 50, pos: [-16.109, 18.021, -8.207], scale: [0.1, 2.425, 2.751] },
+    { color: 0xaad4ff, intensity: 17, pos: [14.904, 12.198, -1.832], scale: [0.15, 4.265, 6.331] },
+    { color: 0xffffff, intensity: 43, pos: [-0.462, 8.89, 14.52], scale: [4.38, 5.441, 0.088] },
+    { color: 0xcfe2ff, intensity: 20, pos: [3.235, 11.486, -12.541], scale: [2.5, 2.0, 0.1] },
+    { color: 0xffffff, intensity: 100, pos: [0.0, 20.0, 0.0], scale: [1.0, 0.1, 1.0] },
+  ];
+  const createdMats = [roomMaterial, boxMaterial];
+  for (const al of areaLights) {
+    const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(al.color).multiplyScalar(al.intensity) });
+    createdMats.push(mat);
+    const mesh = new THREE.Mesh(geometry, mat);
+    mesh.position.set(al.pos[0], al.pos[1], al.pos[2]);
+    mesh.scale.set(al.scale[0], al.scale[1], al.scale[2]);
+    envScene.add(mesh);
+  }
+
+  return {
+    scene: envScene,
+    dispose() {
+      geometry.dispose();
+      for (const m of createdMats) m.dispose();
+    },
+  };
+}
+
 /** Procedural 1m-scale Interior Dome Bay fallback (matches Angelo's pivot contract & VR_Spawn anchor). */
 function buildProceduralInterior() {
   const group = new THREE.Group();
   group.name = "Interior_Procedural_Root";
 
-  // Floor deck (radius 5.2m)
   const floorMat = new THREE.MeshStandardMaterial({ color: 0x1a1d2a, roughness: 0.85, metalness: 0.15 });
   const floor = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 5.2, 0.2, 32), floorMat);
   floor.position.y = -0.1;
   group.add(floor);
 
-  // Warm perimeter floor glow ring
   const ringMat = new THREE.MeshBasicMaterial({ color: 0xf2b880, transparent: true, opacity: 0.45 });
   const ring = new THREE.Mesh(new THREE.RingGeometry(4.6, 4.72, 48), ringMat);
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.01;
   group.add(ring);
 
-  // Lower cylindrical drum wall with terracotta band
   const wallMat = new THREE.MeshStandardMaterial({ color: 0x262338, roughness: 0.75, side: THREE.BackSide });
   const wall = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 5.2, 2.8, 32, 1, true), wallMat);
   wall.position.y = 1.4;
@@ -128,19 +200,16 @@ function buildProceduralInterior() {
   band.position.y = 2.55;
   group.add(band);
 
-  // Concrete + steel central telescope pier
   const pierMat = new THREE.MeshStandardMaterial({ color: 0x3a374e, roughness: 0.7, metalness: 0.25 });
   const pier = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.75, 1.5, 16), pierMat);
   pier.position.y = 0.75;
   group.add(pier);
 
-  // Interior rotating dome shell (open slit facing -Z) + shutters + mount + tube + sky beam
   const domeRot = new THREE.Group();
   domeRot.name = "Dome_Rotating";
   domeRot.position.set(0, 2.8, 0);
   group.add(domeRot);
 
-  // Left & right dome shell hemispheres leaving a viewing slit along -Z
   const domeMat = new THREE.MeshStandardMaterial({ color: 0x342f48, roughness: 0.72, side: THREE.DoubleSide });
   const shellL = new THREE.Mesh(new THREE.SphereGeometry(5.15, 24, 16, 0.26, Math.PI - 0.26, 0, Math.PI * 0.5), domeMat);
   shellL.rotation.y = Math.PI * 0.5;
@@ -149,7 +218,6 @@ function buildProceduralInterior() {
   shellR.rotation.y = Math.PI * 0.5;
   domeRot.add(shellR);
 
-  // Concentric shutters
   const shutMat = new THREE.MeshStandardMaterial({ color: 0xe6d9be, roughness: 0.65, side: THREE.DoubleSide });
   const shutL = new THREE.Group();
   shutL.name = "Dome_Shutter_Left";
@@ -165,7 +233,6 @@ function buildProceduralInterior() {
   shutR.add(shutRMesh);
   domeRot.add(shutR);
 
-  // Fork mount + tube
   const mount = new THREE.Group();
   mount.name = "Telescope_Mount";
   mount.position.set(0, -1.2, 0);
@@ -207,13 +274,11 @@ function buildProceduralInterior() {
   beam.position.z = -7.8;
   tube.add(beam);
 
-  // VR_Spawn anchor on the dome bay floor
   const vrSpawn = new THREE.Object3D();
   vrSpawn.name = "VR_Spawn";
   vrSpawn.position.set(0, 0, 3.4);
   group.add(vrSpawn);
 
-  // Warm interior work light
   const bayLight = new THREE.PointLight(0xf2b880, 1.4, 14);
   bayLight.position.set(2.4, 2.2, 2.6);
   group.add(bayLight);
@@ -272,17 +337,28 @@ function renderFallbackSvg(container) {
   };
 }
 
+function makeSlot(name) {
+  const root = new THREE.Group();
+  root.name = name;
+  root.visible = false;
+  return { root, nodes: {}, beamMat: null, loaded: false, loading: false };
+}
+
 export function createObservatoryViewport({
   container,
   posterEl,
   modelUrl = "remote-telescope/models/observatory.glb",
   interiorModelUrl = "remote-telescope/models/observatory_interior.glb",
+  hyperrealModelUrl = "remote-telescope/models/observatory_hyperreal.glb",
+  hyperrealInteriorModelUrl = "remote-telescope/models/observatory_interior_hyperreal.glb",
+  initialTheme = "stylized",
   forceFallback = false,
   onStateChange = () => {},
   onVrSupport = () => {},
 }) {
   let mode = "preview";
   let viewMode = "exterior"; // "exterior" | "interior"
+  let activeTheme = initialTheme === "hyperreal" ? "hyperreal" : "stylized";
   let sm = createObservatorySM({ state: OBS_STATES.CLOSED, shutterOpen: 0, azDeg: 142, altDeg: 58 });
   let usingFallback = false;
   let fallbackApi = null;
@@ -293,32 +369,53 @@ export function createObservatoryViewport({
   const reducedMotionMq = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
   const isReduced = () => !!reducedMotionMq.matches;
 
-  const debugInfo = {
-    mode: () => mode,
-    viewMode: () => viewMode,
-    usingFallback: () => usingFallback,
-    pivotsFound: [],
-    missingPivots: [],
-    interiorReady: false,
-    interiorPivotsFound: [],
-    interiorMissingPivots: [],
-    sm: () => ({ ...sm }),
-    loaded: false,
-  };
-  window.__RTS_DEBUG__ = debugInfo;
-
   let renderer = null;
   let scene = null;
   let camera = null;
   let vrRig = null;
   let controls = null;
+  let skyBackdrop = null;
   let exteriorRoot = null;
   let interiorRoot = null;
-  let extNodes = {};
-  let intNodes = {};
-  let extBeamMat = null;
-  let intBeamMat = null;
-  let interiorLoaded = false;
+
+  let stylizedLightGroup = null;
+  let hyperrealExtLightGroup = null;
+  let hyperrealIntLightGroup = null;
+  let hyperrealEnvRT = null;
+
+  const extSlots = {
+    stylized: makeSlot("Exterior_Stylized"),
+    hyperreal: makeSlot("Exterior_HyperReal"),
+  };
+  const intSlots = {
+    stylized: makeSlot("Interior_Stylized"),
+    hyperreal: makeSlot("Interior_HyperReal"),
+  };
+
+  const debugInfo = {
+    mode: () => mode,
+    viewMode: () => viewMode,
+    theme: () => activeTheme,
+    usingFallback: () => usingFallback,
+    pivotsFound: [],
+    missingPivots: [],
+    hyperrealLoaded: () => extSlots.hyperreal.loaded,
+    hyperrealPivotsFound: [],
+    hyperrealMissingPivots: [],
+    interiorReady: false,
+    interiorPivotsFound: [],
+    interiorMissingPivots: [],
+    hyperrealInteriorLoaded: () => intSlots.hyperreal.loaded,
+    hyperrealInteriorPivotsFound: [],
+    hyperrealInteriorMissingPivots: [],
+    toneMapping: () => (renderer ? renderer.toneMapping : null),
+    toneMappingExposure: () => (renderer ? renderer.toneMappingExposure : null),
+    environmentIntensity: () => (scene ? scene.environmentIntensity : null),
+    hasEnvironment: () => !!(scene && scene.environment),
+    sm: () => ({ ...sm }),
+    loaded: false,
+  };
+  window.__RTS_DEBUG__ = debugInfo;
 
   function activateFallback() {
     if (usingFallback) return;
@@ -333,6 +430,48 @@ export function createObservatoryViewport({
     }
     fallbackApi = renderFallbackSvg(container);
     fallbackApi.update(sm);
+  }
+
+  function getHyperrealEnvTexture() {
+    if (!renderer) return null;
+    if (hyperrealEnvRT) return hyperrealEnvRT.texture;
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const roomEnv = createProceduralRoomEnvironment();
+    hyperrealEnvRT = pmrem.fromScene(roomEnv.scene, 0.04);
+    roomEnv.dispose();
+    pmrem.dispose();
+    return hyperrealEnvRT.texture;
+  }
+
+  function applyLightingAndToneMapping() {
+    if (!renderer || !scene) return;
+    const isHR = activeTheme === "hyperreal";
+    const isInt = viewMode === "interior";
+
+    if (isHR) {
+      renderer.toneMapping =
+        typeof THREE.AgXToneMapping === "number" ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = isInt ? 1.2 : 1.08;
+      scene.environment = getHyperrealEnvTexture();
+      scene.environmentIntensity = isInt ? 0.35 : 0.45;
+    } else {
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
+      scene.environment = null;
+      scene.environmentIntensity = 1.0;
+    }
+
+    if (stylizedLightGroup) stylizedLightGroup.visible = !isHR;
+    if (hyperrealExtLightGroup) hyperrealExtLightGroup.visible = isHR && !isInt;
+    if (hyperrealIntLightGroup) hyperrealIntLightGroup.visible = isHR && isInt;
+
+    if (skyBackdrop && skyBackdrop.material && skyBackdrop.material.uniforms) {
+      const pal = isHR ? SKY_PALETTES.hyperreal : SKY_PALETTES.stylized;
+      skyBackdrop.material.uniforms.uZenith.value.set(pal.zenith);
+      skyBackdrop.material.uniforms.uMid.value.set(pal.mid);
+      skyBackdrop.material.uniforms.uHorizon.value.set(pal.horizon);
+      skyBackdrop.material.uniforms.uGlow.value.set(pal.glow);
+    }
   }
 
   function applyPoseToSet(nodeSet, bMat, azDeg, altDeg, shutterOpen, beamVisible, beamOpacity, maxShutRad = MAX_SHUTTER_RAD) {
@@ -353,62 +492,177 @@ export function createObservatoryViewport({
     }
   }
 
-  function bindInteriorNodes(root, fallbackBeamMat = null) {
-    intNodes = {};
-    debugInfo.interiorPivotsFound = [];
-    debugInfo.interiorMissingPivots = [];
+  function syncSlotVisibility() {
+    const other = activeTheme === "hyperreal" ? "stylized" : "hyperreal";
+    const activeExtReady = extSlots[activeTheme].loaded;
+    extSlots[activeTheme].root.visible = activeExtReady;
+    extSlots[other].root.visible = !activeExtReady && extSlots[other].loaded;
+
+    const activeIntReady = intSlots[activeTheme].loaded;
+    intSlots[activeTheme].root.visible = activeIntReady;
+    intSlots[other].root.visible = !activeIntReady && intSlots[other].loaded;
+
+    if (exteriorRoot) exteriorRoot.visible = viewMode === "exterior";
+    if (interiorRoot) interiorRoot.visible = viewMode === "interior";
+  }
+
+  function applyCurrentPoseToSlot(slot, isInterior) {
+    if (!slot || !slot.loaded) return;
+    const reduced = isReduced();
+    if (!isInterior && mode === "preview" && viewMode === "exterior") {
+      const previewAz = reduced ? 148 : 148 + Math.sin(elapsed * 0.24) * 44;
+      const previewAlt = reduced ? 56 : 56 + Math.cos(elapsed * 0.31) * 10;
+      const beamAlpha = reduced ? 0.55 : 0.48 + Math.sin(elapsed * 1.4) * 0.12;
+      applyPoseToSet(slot.nodes, slot.beamMat, previewAz, previewAlt, 0.96, true, beamAlpha, MAX_SHUTTER_RAD);
+      return;
+    }
+    const beamOn =
+      sm.shutterOpen > 0.65 &&
+      (sm.state === OBS_STATES.TRACKING || sm.state === OBS_STATES.EXPOSING || sm.state === OBS_STATES.IDLE_OPEN);
+    const beamAlpha = sm.state === OBS_STATES.EXPOSING ? (reduced ? 0.78 : 0.68 + Math.sin(elapsed * 5.0) * 0.18) : 0.38;
+    applyPoseToSet(
+      slot.nodes,
+      slot.beamMat,
+      sm.azDeg,
+      sm.altDeg,
+      sm.shutterOpen,
+      beamOn,
+      beamAlpha,
+      isInterior ? MAX_INT_SHUTTER_RAD : MAX_SHUTTER_RAD
+    );
+  }
+
+  function bindExteriorNodes(slot, root, theme) {
+    slot.nodes = {};
+    const found = [];
+    const missing = [];
+    for (const name of [...REQUIRED_NODES, "Environment_Clouds"]) {
+      const obj = root.getObjectByName(name);
+      if (obj) {
+        slot.nodes[name] = obj;
+        if (REQUIRED_NODES.includes(name)) found.push(name);
+      } else if (REQUIRED_NODES.includes(name)) {
+        missing.push(name);
+      }
+    }
+    slot.beamMat = null;
+    if (slot.nodes.Sky_Beam) {
+      slot.nodes.Sky_Beam.traverse((child) => {
+        if (child.isMesh && child.material) {
+          child.material.transparent = true;
+          child.material.depthWrite = false;
+          slot.beamMat = child.material;
+        }
+      });
+    }
+    if (theme === "hyperreal") {
+      debugInfo.hyperrealPivotsFound = found;
+      debugInfo.hyperrealMissingPivots = missing;
+    }
+    if (theme === activeTheme || debugInfo.pivotsFound.length === 0) {
+      debugInfo.pivotsFound = found;
+      debugInfo.missingPivots = missing;
+    }
+    slot.loaded = true;
+    slot.loading = false;
+    debugInfo.loaded = true;
+    if (posterEl) posterEl.classList.add("is-hidden");
+    syncSlotVisibility();
+    applyCurrentPoseToSlot(slot, false);
+  }
+
+  function loadExteriorForTheme(theme) {
+    const slot = extSlots[theme];
+    if (!slot || slot.loaded || slot.loading || !exteriorRoot) return;
+    slot.loading = true;
+    const url = theme === "hyperreal" ? hyperrealModelUrl : modelUrl;
+    const loader = new GLTFLoader();
+    loader.load(
+      url,
+      (gltf) => {
+        if (destroyed || usingFallback) return;
+        slot.root.clear();
+        slot.root.add(gltf.scene);
+        bindExteriorNodes(slot, gltf.scene, theme);
+      },
+      undefined,
+      () => {
+        slot.loading = false;
+        if (theme === "stylized" && !extSlots.hyperreal.loaded) {
+          activateFallback();
+        }
+      }
+    );
+  }
+
+  function bindInteriorNodes(slot, root, theme, fallbackBeamMat = null) {
+    slot.nodes = {};
+    const found = [];
+    const missing = [];
     for (const name of [...INTERIOR_NODES, ...REQUIRED_NODES]) {
       const obj = root.getObjectByName(name);
       if (obj) {
-        intNodes[name] = obj;
-        if (INTERIOR_NODES.includes(name) && !debugInfo.interiorPivotsFound.includes(name)) {
-          debugInfo.interiorPivotsFound.push(name);
-        }
-      } else if (INTERIOR_NODES.includes(name) && !debugInfo.interiorMissingPivots.includes(name)) {
-        debugInfo.interiorMissingPivots.push(name);
+        slot.nodes[name] = obj;
+        if (INTERIOR_NODES.includes(name) && !found.includes(name)) found.push(name);
+      } else if (INTERIOR_NODES.includes(name) && !missing.includes(name)) {
+        missing.push(name);
       }
     }
-    intBeamMat = fallbackBeamMat;
-    const beamObj = intNodes.Interior_Sky_Beam || intNodes.Sky_Beam;
-    if (!intBeamMat && beamObj) {
+    slot.beamMat = fallbackBeamMat;
+    const beamObj = slot.nodes.Interior_Sky_Beam || slot.nodes.Sky_Beam;
+    if (!slot.beamMat && beamObj) {
       beamObj.traverse((child) => {
         if (child.isMesh && child.material) {
           child.material.transparent = true;
           child.material.depthWrite = false;
-          intBeamMat = child.material;
+          slot.beamMat = child.material;
         }
       });
     }
-    interiorLoaded = true;
+    if (theme === "hyperreal") {
+      debugInfo.hyperrealInteriorPivotsFound = found;
+      debugInfo.hyperrealInteriorMissingPivots = missing;
+    }
+    if (theme === activeTheme || debugInfo.interiorPivotsFound.length === 0) {
+      debugInfo.interiorPivotsFound = found;
+      debugInfo.interiorMissingPivots = missing;
+    }
+    slot.loaded = true;
+    slot.loading = false;
     debugInfo.interiorReady = true;
+    syncSlotVisibility();
+    applyCurrentPoseToSlot(slot, true);
   }
 
-  function loadInteriorModel() {
-    if (interiorLoaded || !interiorRoot) return;
-    if (interiorModelUrl) {
+  function loadInteriorForTheme(theme) {
+    const slot = intSlots[theme];
+    if (!slot || slot.loaded || slot.loading || !interiorRoot) return;
+    slot.loading = true;
+    const url = theme === "hyperreal" ? hyperrealInteriorModelUrl : interiorModelUrl;
+    if (url) {
       const loader = new GLTFLoader();
       loader.load(
-        interiorModelUrl,
+        url,
         (gltf) => {
           if (destroyed) return;
-          interiorRoot.clear();
-          interiorRoot.add(gltf.scene);
-          bindInteriorNodes(gltf.scene);
+          slot.root.clear();
+          slot.root.add(gltf.scene);
+          bindInteriorNodes(slot, gltf.scene, theme);
         },
         undefined,
         () => {
           const proc = buildProceduralInterior();
-          interiorRoot.clear();
-          interiorRoot.add(proc.group);
-          bindInteriorNodes(proc.group, proc.beamMat);
+          slot.root.clear();
+          slot.root.add(proc.group);
+          bindInteriorNodes(slot, proc.group, theme, proc.beamMat);
         }
       );
       return;
     }
     const proc = buildProceduralInterior();
-    interiorRoot.clear();
-    interiorRoot.add(proc.group);
-    bindInteriorNodes(proc.group, proc.beamMat);
+    slot.root.clear();
+    slot.root.add(proc.group);
+    bindInteriorNodes(slot, proc.group, theme, proc.beamMat);
   }
 
   function positionCameraForView() {
@@ -447,23 +701,57 @@ export function createObservatoryViewport({
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(container.clientWidth || 1280, container.clientHeight || 800);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
     renderer.xr.enabled = true;
     container.appendChild(renderer.domElement);
 
     scene = new THREE.Scene();
-    scene.add(createSkyBackdrop());
+    skyBackdrop = createSkyBackdrop();
+    scene.add(skyBackdrop);
     scene.add(createStarfield());
 
-    const hemi = new THREE.HemisphereLight(0x8e7cc3, 0xd9825b, 1.05);
-    scene.add(hemi);
-    const key = new THREE.DirectionalLight(0xf2b880, 1.65);
-    key.position.set(14, 12, 16);
-    scene.add(key);
-    const rim = new THREE.DirectionalLight(0x6ec4e8, 0.75);
-    rim.position.set(-14, 8, -12);
-    scene.add(rim);
+    // Stylized lighting rig
+    stylizedLightGroup = new THREE.Group();
+    stylizedLightGroup.name = "Lights_Stylized";
+    stylizedLightGroup.add(new THREE.HemisphereLight(0x8e7cc3, 0xd9825b, 1.05));
+    const styKey = new THREE.DirectionalLight(0xf2b880, 1.65);
+    styKey.position.set(14, 12, 16);
+    stylizedLightGroup.add(styKey);
+    const styRim = new THREE.DirectionalLight(0x6ec4e8, 0.75);
+    styRim.position.set(-14, 8, -12);
+    stylizedLightGroup.add(styRim);
+    scene.add(stylizedLightGroup);
+
+    // HyperReal exterior lighting rig (Angelo's PBR spec)
+    hyperrealExtLightGroup = new THREE.Group();
+    hyperrealExtLightGroup.name = "Lights_HyperReal_Exterior";
+    hyperrealExtLightGroup.add(new THREE.HemisphereLight(0x4a5e9e, 0x3d251a, 0.55));
+    const hrExtKey = new THREE.DirectionalLight(0xff9b5c, 2.4);
+    hrExtKey.position.set(16, 8, 12);
+    hyperrealExtLightGroup.add(hrExtKey);
+    const hrExtZenith = new THREE.DirectionalLight(0x5e80e8, 0.65);
+    hrExtZenith.position.set(-14, 12, -14);
+    hyperrealExtLightGroup.add(hrExtZenith);
+    const hrCabinPool = new THREE.PointLight(0xffad52, 6.0, 10, 2);
+    hrCabinPool.position.set(3.6, 1.3, 3.2);
+    hyperrealExtLightGroup.add(hrCabinPool);
+    scene.add(hyperrealExtLightGroup);
+
+    // HyperReal interior VR lighting rig (Quest 3S friendly, no post-processing bloom)
+    hyperrealIntLightGroup = new THREE.Group();
+    hyperrealIntLightGroup.name = "Lights_HyperReal_Interior";
+    hyperrealIntLightGroup.add(new THREE.HemisphereLight(0x283a6e, 0x2a1a10, 0.35));
+    const hrSlitKey = new THREE.DirectionalLight(0x78a6ff, 1.6);
+    hrSlitKey.position.set(0, 8.2, -2.5);
+    hrSlitKey.target.position.set(0, 3.0, 0);
+    hyperrealIntLightGroup.add(hrSlitKey);
+    hyperrealIntLightGroup.add(hrSlitKey.target);
+    const hrSconceA = new THREE.PointLight(0xffa64a, 8.0, 11, 2);
+    hrSconceA.position.set(-3.6, 2.0, 1.5);
+    hyperrealIntLightGroup.add(hrSconceA);
+    const hrSconceB = new THREE.PointLight(0xffa64a, 8.0, 11, 2);
+    hrSconceB.position.set(3.8, 2.1, -1.2);
+    hyperrealIntLightGroup.add(hrSconceB);
+    scene.add(hyperrealIntLightGroup);
 
     camera = new THREE.PerspectiveCamera(
       42,
@@ -484,48 +772,19 @@ export function createObservatoryViewport({
     positionCameraForView();
 
     exteriorRoot = new THREE.Group();
+    exteriorRoot.add(extSlots.stylized.root);
+    exteriorRoot.add(extSlots.hyperreal.root);
     scene.add(exteriorRoot);
 
     interiorRoot = new THREE.Group();
     interiorRoot.visible = false;
+    interiorRoot.add(intSlots.stylized.root);
+    interiorRoot.add(intSlots.hyperreal.root);
     scene.add(interiorRoot);
 
-    const loader = new GLTFLoader();
-    loader.load(
-      modelUrl,
-      (gltf) => {
-        if (destroyed || usingFallback) return;
-        const root = gltf.scene;
-        exteriorRoot.add(root);
-
-        for (const name of [...REQUIRED_NODES, "Environment_Clouds"]) {
-          const obj = root.getObjectByName(name);
-          if (obj) {
-            extNodes[name] = obj;
-            if (REQUIRED_NODES.includes(name)) debugInfo.pivotsFound.push(name);
-          } else if (REQUIRED_NODES.includes(name)) {
-            debugInfo.missingPivots.push(name);
-          }
-        }
-
-        if (extNodes.Sky_Beam) {
-          extNodes.Sky_Beam.traverse((child) => {
-            if (child.isMesh && child.material) {
-              child.material.transparent = true;
-              child.material.depthWrite = false;
-              extBeamMat = child.material;
-            }
-          });
-        }
-
-        debugInfo.loaded = true;
-        if (posterEl) posterEl.classList.add("is-hidden");
-      },
-      undefined,
-      () => {
-        activateFallback();
-      }
-    );
+    applyLightingAndToneMapping();
+    // Lazy-load ONLY the initial active theme's exterior model
+    loadExteriorForTheme(activeTheme);
 
     renderer.setAnimationLoop(tick);
   }
@@ -539,6 +798,14 @@ export function createObservatoryViewport({
     renderer.setSize(w, h);
   }
 
+  function getActiveExtSlot() {
+    return extSlots[activeTheme].loaded ? extSlots[activeTheme] : extSlots.stylized.loaded ? extSlots.stylized : extSlots.hyperreal;
+  }
+
+  function getActiveIntSlot() {
+    return intSlots[activeTheme].loaded ? intSlots[activeTheme] : intSlots.stylized.loaded ? intSlots.stylized : intSlots.hyperreal;
+  }
+
   function tick(ts) {
     if (destroyed || !renderer || !scene || !camera) return;
     if (document.hidden && !renderer.xr.isPresenting) {
@@ -550,18 +817,20 @@ export function createObservatoryViewport({
     elapsed += dt;
 
     const reduced = isReduced();
+    const curExt = getActiveExtSlot();
+    const curInt = getActiveIntSlot();
 
     if (mode === "preview" && viewMode === "exterior") {
       if (exteriorRoot) {
         exteriorRoot.position.y = reduced ? 0 : Math.sin(elapsed * 0.72) * 0.16;
       }
-      if (extNodes.Environment_Clouds && !reduced) {
-        extNodes.Environment_Clouds.rotation.y += dt * 0.045;
+      if (curExt.nodes.Environment_Clouds && !reduced) {
+        curExt.nodes.Environment_Clouds.rotation.y += dt * 0.045;
       }
       const previewAz = reduced ? 148 : 148 + Math.sin(elapsed * 0.24) * 44;
       const previewAlt = reduced ? 56 : 56 + Math.cos(elapsed * 0.31) * 10;
       const beamAlpha = reduced ? 0.55 : 0.48 + Math.sin(elapsed * 1.4) * 0.12;
-      applyPoseToSet(extNodes, extBeamMat, previewAz, previewAlt, 0.96, true, beamAlpha);
+      applyPoseToSet(curExt.nodes, curExt.beamMat, previewAz, previewAlt, 0.96, true, beamAlpha);
       if (controls && !renderer.xr.isPresenting) controls.update();
       renderer.render(scene, camera);
       return;
@@ -570,8 +839,8 @@ export function createObservatoryViewport({
     if (exteriorRoot && viewMode === "exterior") {
       exteriorRoot.position.y = reduced ? 0 : Math.sin(elapsed * 0.55) * 0.06;
     }
-    if (extNodes.Environment_Clouds && !reduced) {
-      extNodes.Environment_Clouds.rotation.y += dt * 0.025;
+    if (curExt.nodes.Environment_Clouds && !reduced) {
+      curExt.nodes.Environment_Clouds.rotation.y += dt * 0.025;
     }
 
     const prevState = sm.state;
@@ -588,16 +857,17 @@ export function createObservatoryViewport({
           : 0.68 + Math.sin(elapsed * 5.0) * 0.18
         : 0.38;
 
-    applyPoseToSet(extNodes, extBeamMat, sm.azDeg, sm.altDeg, sm.shutterOpen, beamOn, beamAlpha);
-    if (interiorLoaded) {
-      applyPoseToSet(intNodes, intBeamMat, sm.azDeg, sm.altDeg, sm.shutterOpen, beamOn, beamAlpha, MAX_INT_SHUTTER_RAD);
+    if (curExt.loaded) {
+      applyPoseToSet(curExt.nodes, curExt.beamMat, sm.azDeg, sm.altDeg, sm.shutterOpen, beamOn, beamAlpha);
+    }
+    if (curInt.loaded) {
+      applyPoseToSet(curInt.nodes, curInt.beamMat, sm.azDeg, sm.altDeg, sm.shutterOpen, beamOn, beamAlpha, MAX_INT_SHUTTER_RAD);
     }
 
     if (controls && !renderer.xr.isPresenting) controls.update();
     renderer.render(scene, camera);
   }
 
-  // Optional WebXR VR capability probe (only shows Enter VR button when truly supported)
   async function checkVrSupport() {
     try {
       if (navigator.xr && typeof navigator.xr.isSessionSupported === "function") {
@@ -623,15 +893,27 @@ export function createObservatoryViewport({
     },
     setViewMode(nextView) {
       viewMode = nextView === "interior" ? "interior" : "exterior";
-      if (viewMode === "interior") loadInteriorModel();
-      if (exteriorRoot) exteriorRoot.visible = viewMode === "exterior";
-      if (interiorRoot) interiorRoot.visible = viewMode === "interior";
+      if (viewMode === "interior") loadInteriorForTheme(activeTheme);
+      applyLightingAndToneMapping();
+      syncSlotVisibility();
       positionCameraForView();
+    },
+    setTheme(nextTheme) {
+      const normalized = nextTheme === "hyperreal" ? "hyperreal" : "stylized";
+      activeTheme = normalized;
+      if (usingFallback) return;
+      loadExteriorForTheme(activeTheme);
+      if (viewMode === "interior") loadInteriorForTheme(activeTheme);
+      applyLightingAndToneMapping();
+      syncSlotVisibility();
+      if (extSlots[activeTheme].loaded) applyCurrentPoseToSlot(extSlots[activeTheme], false);
+      if (intSlots[activeTheme].loaded) applyCurrentPoseToSlot(intSlots[activeTheme], true);
     },
     async enterVR() {
       if (!renderer || !navigator.xr) return false;
       this.setViewMode("interior");
-      const spawn = intNodes.VR_Spawn;
+      const curInt = getActiveIntSlot();
+      const spawn = curInt.nodes.VR_Spawn;
       if (vrRig && spawn) {
         vrRig.position.copy(spawn.position);
         vrRig.rotation.y = THREE.MathUtils.degToRad(16);
@@ -672,6 +954,10 @@ export function createObservatoryViewport({
     destroy() {
       destroyed = true;
       window.removeEventListener("resize", resize);
+      if (hyperrealEnvRT) {
+        hyperrealEnvRT.dispose();
+        hyperrealEnvRT = null;
+      }
       if (renderer) {
         renderer.setAnimationLoop(null);
         renderer.dispose();
