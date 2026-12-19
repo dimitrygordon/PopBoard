@@ -443,6 +443,27 @@ export function createObservatoryViewport({
     return hyperrealEnvRT.texture;
   }
 
+  // Weathered HyperReal pass: COLOR_0 (normalized ubyte VEC4, alpha 255) is enabled by GLTFLoader
+  // automatically, and KHR_materials_ior on HR_Puddle_Water loads as MeshPhysicalMaterial with ior 1.333.
+  // Per Angelo's README puddle check, pin the puddle water env reflection to full strength so the
+  // glossy water mirrors the PMREM environment, cabin windows, and twilight sky at grazing angles.
+  function prepareHyperrealMaterials(root) {
+    let vertexColorMeshes = 0;
+    let puddleMats = 0;
+    root.traverse((o) => {
+      if (!o.isMesh || !o.material) return;
+      if (o.geometry && o.geometry.getAttribute("color")) vertexColorMeshes += 1;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) {
+        if (m.name === "HR_Puddle_Water") {
+          m.envMapIntensity = 1.0;
+          puddleMats += 1;
+        }
+      }
+    });
+    return { vertexColorMeshes, puddleMats };
+  }
+
   function applyLightingAndToneMapping() {
     if (!renderer || !scene) return;
     const isHR = activeTheme === "hyperreal";
@@ -556,6 +577,9 @@ export function createObservatoryViewport({
       });
     }
     if (theme === "hyperreal") {
+      const info = prepareHyperrealMaterials(root);
+      debugInfo.hyperrealVertexColorMeshes = info.vertexColorMeshes;
+      debugInfo.hyperrealPuddleMaterials = info.puddleMats;
       debugInfo.hyperrealPivotsFound = found;
       debugInfo.hyperrealMissingPivots = missing;
     }
@@ -620,6 +644,7 @@ export function createObservatoryViewport({
       });
     }
     if (theme === "hyperreal") {
+      debugInfo.hyperrealInteriorVertexColorMeshes = prepareHyperrealMaterials(root).vertexColorMeshes;
       debugInfo.hyperrealInteriorPivotsFound = found;
       debugInfo.hyperrealInteriorMissingPivots = missing;
     }
