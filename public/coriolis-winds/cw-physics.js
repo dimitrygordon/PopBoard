@@ -23,6 +23,13 @@ export function wrapLonDeg(lonDeg) {
   return d === -0 ? 0 : d;
 }
 
+export function formatSpinRatio(omegaRatio) {
+  const sign = omegaRatio < 0 ? "-" : "+";
+  const mag = Math.abs(omegaRatio);
+  const digits = mag > 0 && mag < 0.01 ? 4 : 2;
+  return sign + mag.toFixed(digits) + "x";
+}
+
 export function wrapHeadingDeg(deg) {
   let d = ((deg % 360) + 360) % 360;
   return d === -0 ? 0 : d;
@@ -344,28 +351,40 @@ function sphereDerivatives(state, omega, pgx, pgy, dragK) {
  * Handles pole transit cleanly via polar stereographic Cartesian fallback if |lat| > 89.5 deg.
  */
 export function stepSphereParcelRK4(state, dt, { omega = OMEGA_EARTH, pgx = 0, pgy = 0, dragK = 0 } = {}) {
-  const maxPhi = POLE_CLAMP_DEG * DEG_TO_RAD;
+  const polarCapRad = 88.5 * DEG_TO_RAD;
 
-  // Polar stereographic Cartesian fallback when approaching within 0.5 deg of a pole
-  if (Math.abs(state.phi) >= maxPhi - 1e-4 && ((state.phi > 0 && state.v > 0) || (state.phi < 0 && state.v < 0))) {
+  // Polar stereographic Cartesian transit inside |lat| >= 88.5 deg so poleward
+  // trajectories cross the pole smoothly onto the opposite meridian without stalling.
+  if (Math.abs(state.phi) >= polarCapRad) {
     const hemi = state.phi >= 0 ? 1 : -1;
-    const colat = Math.max(1e-6, Math.PI / 2 - Math.abs(state.phi));
+    const colat = Math.max(0, Math.PI / 2 - Math.abs(state.phi));
     const r = R_EARTH * colat;
     const lam = state.lam;
-    // Polar plane coordinates (x = r cos(lam), y = r sin(lam))
-    const x0 = r * Math.cos(lam);
-    const y0 = r * Math.sin(lam);
-    const vr = -hemi * state.v; // outward radial velocity away from pole
-    const vTheta = state.u; // eastward tangential velocity
-    const vx0 = vr * Math.cos(lam) - vTheta * Math.sin(lam);
-    const vy0 = vr * Math.sin(lam) + vTheta * Math.cos(lam);
-    const fPole = 2 * omega * hemi;
+    const cosL = Math.cos(lam);
+    const sinL = Math.sin(lam);
 
-    // Simple RK4 in tangent polar plane
+    // Polar plane: e_r = (cos lam, sin lam) points away from pole (-hemi * north),
+    // e_theta = (-sin lam, cos lam) points eastward (+u).
+    const x0 = r * cosL;
+    const y0 = r * sinL;
+    const vr0 = -hemi * state.v;
+    const vt0 = state.u;
+    const vx0 = vr0 * cosL - vt0 * sinL;
+    const vy0 = vr0 * sinL + vt0 * cosL;
+
+    // Project horizontal PGF (pgx east, pgy north) into polar plane
+    const pgR = -hemi * pgy;
+    const pgT = pgx;
+    const pgX = pgR * cosL - pgT * sinL;
+    const pgY = pgR * sinL + pgT * cosL;
+
+    // Exact Coriolis in polar plane: a_x = +2*omega*vy, a_y = -2*omega*vx for both poles
+    const fPlanar = 2 * omega;
     const deriv = (vx, vy) => ({
-      ax: fPole * vy - dragK * vx,
-      ay: -fPole * vx - dragK * vy,
+      ax: pgX + fPlanar * vy - dragK * vx,
+      ay: pgY - fPlanar * vx - dragK * vy,
     });
+
     const d1 = deriv(vx0, vy0);
     const d2 = deriv(vx0 + 0.5 * dt * d1.ax, vy0 + 0.5 * dt * d1.ay);
     const d3 = deriv(vx0 + 0.5 * dt * d2.ax, vy0 + 0.5 * dt * d2.ay);
@@ -376,16 +395,29 @@ export function stepSphereParcelRK4(state, dt, { omega = OMEGA_EARTH, pgx = 0, p
     const x1 = x0 + 0.5 * (vx0 + vx1) * dt;
     const y1 = y0 + 0.5 * (vy0 + vy1) * dt;
 
-    const r1 = Math.max(1e-3, Math.hypot(x1, y1));
+    const r1 = Math.hypot(x1, y1);
+    if (r1 < 1e-3) {
+      // Directly on the pole: step slightly along velocity direction onto opposite meridian
+      const lam1 = Math.atan2(vy1, vx1);
+      const vMag = Math.hypot(vx1, vy1);
+      return {
+        t: state.t + dt,
+        phi: hemi * (Math.PI / 2 - 1e-6),
+        lam: lam1,
+        u: 0,
+        v: -hemi * vMag,
+      };
+    }
+
     const lam1 = Math.atan2(y1, x1);
-    const phi1 = clamp(hemi * (Math.PI / 2 - r1 / R_EARTH), -maxPhi, maxPhi);
+    const phi1 = hemi * (Math.PI / 2 - r1 / R_EARTH);
     const vr1 = (x1 * vx1 + y1 * vy1) / r1;
-    const vTheta1 = (-y1 * vx1 + x1 * vy1) / r1;
+    const vt1 = (-y1 * vx1 + x1 * vy1) / r1;
     return {
       t: state.t + dt,
       phi: phi1,
       lam: lam1,
-      u: vTheta1,
+      u: vt1,
       v: -hemi * vr1,
     };
   }
@@ -413,14 +445,23 @@ export function stepSphereParcelRK4(state, dt, { omega = OMEGA_EARTH, pgx = 0, p
   };
   const k4 = sphereDerivatives(s4, omega, pgx, pgy, dragK);
 
-  const nextPhi = clamp(
-    state.phi + (dt / 6) * (k1.dphi + 2 * k2.dphi + 2 * k3.dphi + k4.dphi),
-    -maxPhi,
-    maxPhi
-  );
-  const nextLam = state.lam + (dt / 6) * (k1.dlam + 2 * k2.dlam + 2 * k3.dlam + k4.dlam);
-  const nextU = state.u + (dt / 6) * (k1.du + 2 * k2.du + 2 * k3.du + k4.du);
-  const nextV = state.v + (dt / 6) * (k1.dv + 2 * k2.dv + 2 * k3.dv + k4.dv);
+  let nextPhi = state.phi + (dt / 6) * (k1.dphi + 2 * k2.dphi + 2 * k3.dphi + k4.dphi);
+  let nextLam = state.lam + (dt / 6) * (k1.dlam + 2 * k2.dlam + 2 * k3.dlam + k4.dlam);
+  let nextU = state.u + (dt / 6) * (k1.du + 2 * k2.du + 2 * k3.du + k4.du);
+  let nextV = state.v + (dt / 6) * (k1.dv + 2 * k2.dv + 2 * k3.dv + k4.dv);
+
+  // Reflect cleanly if a large step crosses +/-90 deg
+  if (nextPhi > Math.PI / 2) {
+    nextPhi = Math.PI - nextPhi;
+    nextLam += Math.PI;
+    nextU = -nextU;
+    nextV = -nextV;
+  } else if (nextPhi < -Math.PI / 2) {
+    nextPhi = -Math.PI - nextPhi;
+    nextLam += Math.PI;
+    nextU = -nextU;
+    nextV = -nextV;
+  }
 
   return {
     t: state.t + dt,

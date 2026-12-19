@@ -132,16 +132,19 @@
           <label class="cw-check"><input type="checkbox" id="chkSurfaceWinds" checked> Surface Winds</label>
           <label class="cw-check"><input type="checkbox" id="chkCells3D" checked> 3D Cells</label>
           <label class="cw-check"><input type="checkbox" id="chkJets" checked> Jet Streams</label>
+          <label class="cw-check"><input type="checkbox" id="chkPressureBelts" checked> Pressure Belts</label>
         </div>
       </div>
 
       <div class="cw-globe-stage-wrap">
         <div id="windsGlobeHost" class="cw-winds-globe-host"></div>
         <div class="cw-globe-legend">
-          <span class="cw-badge cw-badge-brass">WARM RISE (L)</span>
-          <span class="cw-badge cw-badge-cyan">COOL SINK (H) / WESTERLIES</span>
-          <span class="cw-badge cw-badge-amber">TRADE / EASTERLIES</span>
-          <span class="cw-badge cw-badge-ice">JET STREAMS</span>
+          <span class="cw-badge cw-badge-brass">- - WARM RISE (L)</span>
+          <span class="cw-badge cw-badge-ice">--- COOL SINK (H)</span>
+          <span class="cw-badge cw-badge-cyan">-&gt; WESTERLIES</span>
+          <span class="cw-badge cw-badge-amber">&lt;- TRADES / EASTERLIES</span>
+          <span class="cw-badge cw-badge-orchid">JET STREAMS</span>
+          <span class="cw-badge cw-badge-brass">L/H BELTS</span>
         </div>
       </div>
 
@@ -277,6 +280,9 @@
           <label for="slLatC">Latitude phi <span id="valLatC" class="cw-mono">38.4 deg N</span></label>
           <input id="slLatC" type="range" min="-90" max="90" step="0.5" value="38.4">
         </div>
+        <div class="cw-inline-actions">
+          <button class="cw-btn cw-btn-ghost cw-btn-sm" id="btnJasperLat" type="button">Jasper, IN (38.4 deg N)</button>
+        </div>
       </section>
 
       <section class="cw-card">
@@ -289,6 +295,11 @@
           <div><dt>Inertial Radius</dt><dd id="telRi" class="cw-mono">5.5 km</dd></div>
           <div><dt>Inertial Period</dt><dd id="telTi" class="cw-mono">19.3 h</dd></div>
         </dl>
+      </section>
+
+      <section class="cw-card cw-exit-card" id="exitTicketCard">
+        <h2 class="cw-card-title">Exit Ticket (CER)</h2>
+        <p class="cw-small-copy"><strong>Prompt:</strong> Does Earth's rotation control how a sink in Jasper, IN drains? Write 2 sentences citing the Rossby number (Ro) and 10 s deflection distance above.</p>
       </section>
     </div>
 

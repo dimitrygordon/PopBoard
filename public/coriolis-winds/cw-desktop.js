@@ -43,7 +43,7 @@ const PAL = {
 const S = {
   mode: "launcher",
   subMode: "a1",
-  playing: true,
+  playing: !(new URLSearchParams(window.location.search).get("calm") === "1" || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)),
   frac: 0.0,
   launchPresetId: "north_pole_jasper",
   latDeg: 89.5,
@@ -60,7 +60,7 @@ const S = {
   retroB: false,
   showWinds: true,
   showCells: true,
-  showJets: true,
+  showJets: true, showPressureBelts: true, calm: new URLSearchParams(window.location.search).get("calm") === "1" || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches),
   rossbyPresetId: "sink",
   L: 0.3,
   U: 0.5,
@@ -460,37 +460,29 @@ function drawGlobe(canvas, inertial) {
 
   const idx = curIndex(S.sphere);
   const cur = S.sphere[idx];
-  // Frame the full 6 h track: center on the track midpoint and zoom so it fills the view.
-  // Same framing for both frames so the split-screen comparison uses one scale.
-  const mI = S.sphere[Math.floor(S.sphere.length / 2)];
-  const cLat = Math.max(-70, Math.min(70, mI.latDeg));
-  const cLon = mI.inertialLonDeg;
+
+  // Frame each panel cleanly on ITS OWN track so the rotating ground track never shrinks to a stub!
+  const midPt = S.sphere[Math.floor(S.sphere.length / 2)];
+  const cLat = Math.max(-70, Math.min(70, midPt.latDeg));
+  const cLon = inertial ? midPt.inertialLonDeg : midPt.lonDeg;
   {
     let maxAng = 0;
-    for (let k = 0; k < S.sphere.length; k += 3) {
-      const p = S.sphere[k];
-      for (const lon of [p.inertialLonDeg, p.lonDeg]) {
-        const dLon = (((lon - cLon + 540) % 360) - 180) * DEG_TO_RAD;
-        const c = Math.sin(cLat * DEG_TO_RAD) * Math.sin(p.latDeg * DEG_TO_RAD) + Math.cos(cLat * DEG_TO_RAD) * Math.cos(p.latDeg * DEG_TO_RAD) * Math.cos(dLon);
-        maxAng = Math.max(maxAng, Math.acos(Math.max(-1, Math.min(1, c))));
-      }
-    }
-    const span = Math.max(0.16, Math.min(1.2, maxAng * 1.6));
-    R = Math.max(Math.min(w, h) * 0.41, Math.min((Math.min(w, h) * 0.42) / Math.sin(span), Math.min(w, h) * 0.8));
-  }
-  if (false) {
-    const mid = mI;
-    let maxAng = 0;
-    for (let k = 0; k < S.sphere.length; k += 3) {
+    for (let k = 0; k < S.sphere.length; k += 2) {
       const p = S.sphere[k];
       const lon = inertial ? p.inertialLonDeg : p.lonDeg;
       const dLon = (((lon - cLon + 540) % 360) - 180) * DEG_TO_RAD;
-      const c = Math.sin(cLat * DEG_TO_RAD) * Math.sin(p.latDeg * DEG_TO_RAD) + Math.cos(cLat * DEG_TO_RAD) * Math.cos(p.latDeg * DEG_TO_RAD) * Math.cos(dLon);
+      const c =
+        Math.sin(cLat * DEG_TO_RAD) * Math.sin(p.latDeg * DEG_TO_RAD) +
+        Math.cos(cLat * DEG_TO_RAD) * Math.cos(p.latDeg * DEG_TO_RAD) * Math.cos(dLon);
       maxAng = Math.max(maxAng, Math.acos(Math.max(-1, Math.min(1, c))));
     }
-    const span = Math.max(0.1, Math.min(1.2, maxAng * 1.45));
-    R = Math.max(Math.min(w, h) * 0.41, Math.min((Math.min(w, h) * 0.42) / Math.sin(span), Math.min(w, h) * 1.05));
+    const span = Math.max(0.11, Math.min(1.15, maxAng * 1.55));
+    R = Math.max(
+      Math.min(w, h) * 0.41,
+      Math.min((Math.min(w, h) * 0.39) / Math.sin(span), Math.min(w, h) * 1.35)
+    );
   }
+
   const spinDeg = ((S.omegaRatioA * OMEGA_EARTH * cur.t) * 180) / Math.PI;
   const shift = inertial ? spinDeg : 0;
 
@@ -524,10 +516,51 @@ function drawGlobe(canvas, inertial) {
   for (let lon = -180; lon < 180; lon += 30) {
     const line = [];
     for (let lat = -88; lat <= 88; lat += 4) line.push(projectOrtho(lat, lon + shift, cLat, cLon, R, cx, cy));
-    drawGlobeLine(ctx, line, Math.abs(((lon - JASPER_LON_DEG + 540) % 360) - 180) < 1 ? "rgba(86, 180, 233, 0.45)" : PAL.grid, 1.2 * dpr, false, dpr);
+    drawGlobeLine(
+      ctx,
+      line,
+      Math.abs(((lon - JASPER_LON_DEG + 540) % 360) - 180) < 1 ? "rgba(86, 180, 233, 0.45)" : PAL.grid,
+      1.2 * dpr,
+      false,
+      dpr
+    );
   }
 
-  // Jasper marker
+  // Track placed label boxes so zero labels ever collide
+  const placedBoxes = [];
+  function placeLabelNoOverlap(text, x0, y0, col, sizePx, align = "left") {
+    const padX = 4 * dpr;
+    const estW = text.length * sizePx * 0.62 + padX * 2;
+    const estH = sizePx * 1.25;
+    let x = x0;
+    let y = y0;
+    const makeBox = (bx, by) => ({
+      x1: align === "right" ? bx - estW : align === "center" ? bx - estW / 2 : bx,
+      y1: by - estH * 0.85,
+      x2: align === "right" ? bx : align === "center" ? bx + estW / 2 : bx + estW,
+      y2: by + estH * 0.25,
+    });
+    const overlaps = (b) =>
+      placedBoxes.some((o) => !(b.x2 < o.x1 || b.x1 > o.x2 || b.y2 < o.y1 || b.y1 > o.y2));
+    const offsets = [
+      [0, 0], [0, -estH * 1.2], [0, estH * 1.25], [estW * 0.35, -estH * 1.3],
+      [-estW * 0.45, -estH * 1.2], [0, -estH * 2.4], [0, estH * 2.4],
+    ];
+    for (const [dx, dy] of offsets) {
+      const tx = Math.max(12 * dpr, Math.min(w - estW - 12 * dpr, x0 + dx));
+      const ty = Math.max(24 * dpr, Math.min(h - 32 * dpr, y0 + dy));
+      const box = makeBox(tx, ty);
+      if (!overlaps(box)) {
+        x = tx;
+        y = ty;
+        placedBoxes.push(box);
+        break;
+      }
+    }
+    label(ctx, text, x, y, col, sizePx, align);
+  }
+
+  // Jasper marker (place label cleanly to upper-left/right away from track)
   const jp = projectOrtho(JASPER_LAT_DEG, JASPER_LON_DEG + shift, cLat, cLon, R, cx, cy);
   if (jp.visible) {
     ctx.save();
@@ -536,7 +569,7 @@ function drawGlobe(canvas, inertial) {
     ctx.fillStyle = PAL.brass;
     ctx.fillRect(-5 * dpr, -5 * dpr, 10 * dpr, 10 * dpr);
     ctx.restore();
-    label(ctx, "Jasper, IN", jp.x + 10 * dpr, jp.y + 13 * dpr, PAL.brass, 12 * dpr);
+    placeLabelNoOverlap("Jasper, IN", jp.x + 12 * dpr, jp.y - 12 * dpr, PAL.brass, 12 * dpr);
   }
 
   // Tracks
@@ -548,55 +581,113 @@ function drawGlobe(canvas, inertial) {
     track.push(projectOrtho(S.sphere[k].latDeg, lon, cLat, cLon, R, cx, cy));
   }
   drawGlobeLine(ctx, track, col, 3.4 * dpr, inertial, dpr);
+
+  // Spec 4.2 multi-cue markers: directional arrowheads on NH curve, diamond arrowheads on SH curve, open circles on inertial
   for (let k = 12; k <= idx; k += 18) {
     const p = track[k];
-    if (!p.visible) continue;
-    ctx.beginPath();
+    const prev = track[Math.max(0, k - 2)];
+    if (!p.visible || !prev.visible) continue;
+    const ang = Math.atan2(p.y - prev.y, p.x - prev.x);
+    ctx.save();
+    ctx.translate(p.x, p.y);
     if (!inertial && sh) {
-      ctx.moveTo(p.x, p.y - 4.5 * dpr); ctx.lineTo(p.x + 4.5 * dpr, p.y); ctx.lineTo(p.x, p.y + 4.5 * dpr); ctx.lineTo(p.x - 4.5 * dpr, p.y); ctx.closePath();
-      ctx.fillStyle = col; ctx.fill();
+      ctx.rotate(ang);
+      ctx.beginPath();
+      ctx.moveTo(6.5 * dpr, 0);
+      ctx.lineTo(0, 4.2 * dpr);
+      ctx.lineTo(-5.5 * dpr, 0);
+      ctx.lineTo(0, -4.2 * dpr);
+      ctx.closePath();
+      ctx.fillStyle = col;
+      ctx.fill();
+    } else if (!inertial) {
+      ctx.rotate(ang);
+      ctx.beginPath();
+      ctx.moveTo(7 * dpr, 0);
+      ctx.lineTo(-4.5 * dpr, 4.5 * dpr);
+      ctx.lineTo(-2 * dpr, 0);
+      ctx.lineTo(-4.5 * dpr, -4.5 * dpr);
+      ctx.closePath();
+      ctx.fillStyle = col;
+      ctx.fill();
     } else {
-      ctx.arc(p.x, p.y, 3.6 * dpr, 0, Math.PI * 2);
-      ctx.fillStyle = inertial ? PAL.bg : col;
+      ctx.beginPath();
+      ctx.arc(0, 0, 3.6 * dpr, 0, Math.PI * 2);
+      ctx.fillStyle = PAL.bg;
       ctx.fill();
       ctx.strokeStyle = col;
       ctx.lineWidth = 2 * dpr;
       ctx.stroke();
     }
+    ctx.restore();
   }
 
+  // Parcel head + directional arrowhead at track tip
   const hp = track[track.length - 1];
+  const prevHp = track[Math.max(0, track.length - 4)];
   if (hp && hp.visible) {
-    ctx.fillStyle = col;
-    ctx.beginPath();
-    ctx.arc(hp.x, hp.y, 7 * dpr, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = PAL.bg;
-    ctx.lineWidth = 2 * dpr;
-    ctx.stroke();
+    if (prevHp && prevHp.visible && Math.hypot(hp.x - prevHp.x, hp.y - prevHp.y) > 4 * dpr) {
+      const headAng = Math.atan2(hp.y - prevHp.y, hp.x - prevHp.x);
+      ctx.save();
+      ctx.translate(hp.x, hp.y);
+      ctx.rotate(headAng);
+      ctx.beginPath();
+      ctx.moveTo(11 * dpr, 0);
+      ctx.lineTo(-5 * dpr, 6 * dpr);
+      ctx.lineTo(-2 * dpr, 0);
+      ctx.lineTo(-5 * dpr, -6 * dpr);
+      ctx.closePath();
+      ctx.fillStyle = col;
+      ctx.fill();
+      ctx.strokeStyle = PAL.bg;
+      ctx.lineWidth = 1.6 * dpr;
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(hp.x, hp.y, 6.5 * dpr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = PAL.bg;
+      ctx.lineWidth = 2 * dpr;
+      ctx.stroke();
+    }
 
     if (!inertial) {
-      const sc = 3400 * dpr;
-      const ax = hp.x + cur.aEast * sc;
-      const ay = hp.y - cur.aNorth * sc;
-      if (Math.hypot(ax - hp.x, ay - hp.y) > 6 * dpr) {
+      // Project physical local East & North tangent unit vectors at cur position on the globe
+      const curLon = cur.lonDeg;
+      const pEast = projectOrtho(cur.latDeg, curLon + 2.0, cLat, cLon, R, cx, cy);
+      const pNorth = projectOrtho(Math.min(89, cur.latDeg + 2.0), curLon, cLat, cLon, R, cx, cy);
+      const ex = pEast.x - hp.x;
+      const ey = pEast.y - hp.y;
+      const eLen = Math.hypot(ex, ey) || 1;
+      const uxE = ex / eLen;
+      const uyE = ey / eLen;
+      const nx = pNorth.x - hp.x;
+      const ny = pNorth.y - hp.y;
+      const nLen = Math.hypot(nx, ny) || 1;
+      const uxN = nx / nLen;
+      const uyN = ny / nLen;
+
+      // Coriolis apparent acceleration arrow projected onto local sphere tangent plane
+      const aMag = Math.hypot(cur.aEast, cur.aNorth);
+      const aPx = Math.min(54 * dpr, aMag * 3600 * dpr);
+      if (aPx > 8 * dpr) {
+        const ax = hp.x + ((cur.aEast * uxE + cur.aNorth * uxN) / (aMag || 1)) * aPx;
+        const ay = hp.y + ((cur.aEast * uyE + cur.aNorth * uyN) / (aMag || 1)) * aPx;
         drawArrow(ctx, hp.x, hp.y, ax, ay, PAL.violet, 3 * dpr, 10 * dpr);
-        label(ctx, "a_C (apparent)", ax + 6 * dpr, ay - 10 * dpr, PAL.violet, 12 * dpr);
+        placeLabelNoOverlap("a_C (apparent)", ax + 8 * dpr, ay - 6 * dpr, PAL.violet, 12 * dpr);
       }
+
+      // Physical PGF arrow along local projected eastward pressure gradient (H -> L)
       if (S.pgf) {
-        drawArrow(ctx, hp.x, hp.y, hp.x + 46 * dpr, hp.y, PAL.brass, 4 * dpr, 12 * dpr);
-        label(ctx, "PGF (H -> L)", hp.x + 50 * dpr, hp.y + 14 * dpr, PAL.brass, 12 * dpr);
+        const pgLen = 48 * dpr;
+        const pxEnd = hp.x + uxE * pgLen;
+        const pyEnd = hp.y + uyE * pgLen;
+        drawArrow(ctx, hp.x, hp.y, pxEnd, pyEnd, PAL.brass, 3.6 * dpr, 11 * dpr);
+        placeLabelNoOverlap("PGF (H -> L)", pxEnd + 8 * dpr, pyEnd + 14 * dpr, PAL.brass, 12 * dpr);
       }
     }
-  }
-  // Launch point ring
-  const lp = projectOrtho(S.latDeg, (inertial ? S.lonDeg : S.lonDeg) + 0, cLat, cLon, R, cx, cy);
-  if (S.subMode === "a2" && lp.visible && idx < 3) {
-    ctx.strokeStyle = PAL.ivory;
-    ctx.lineWidth = 2 * dpr;
-    ctx.beginPath();
-    ctx.arc(lp.x, lp.y, 9 * dpr, 0, Math.PI * 2);
-    ctx.stroke();
   }
 
   label(ctx, inertial ? "[SPACE] inertial path" : sh ? "[EARTH SH] ground track" : "[EARTH NH] ground track", 14 * dpr, h - 18 * dpr, col, 13 * dpr);
@@ -634,7 +725,7 @@ function ensureWinds() {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(40, w / h, 0.05, 80);
-  camera.position.set(0.12, 0.3, 0.98);
+  camera.position.set(0.10, 0.28, 1.34);
 
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
@@ -647,7 +738,7 @@ function ensureWinds() {
   dio.turntableAnchor.visible = false;
   dio.setParcelTrailsVisible(false);
   dio.dioramaGroup.children.forEach((c) => {
-    if (c !== dio.globeAnchor && c !== dio.turntableAnchor) c.visible = false; // pedestal
+    if (c !== dio.globeAnchor && c !== dio.turntableAnchor && !c.isLight) c.visible = false;
   });
 
   W3 = { renderer, scene, camera, controls, dio, host, phase: 0 };
@@ -656,7 +747,7 @@ function ensureWinds() {
 
 function applyLayers() {
   if (!W3) return;
-  W3.dio.setLayerVisibility({ winds: S.showWinds, cells: S.showCells, jets: S.showJets });
+  W3.dio.setLayerVisibility({ winds: S.showWinds, cells: S.showCells, jets: S.showJets, pressureBelts: S.showPressureBelts });
 }
 
 function signedB() {
@@ -775,17 +866,17 @@ function drawRossby(t) {
     ctx.stroke();
     label(ctx, e === 0 ? "Ro = 1" : "10^" + e, tx, gy + gh + 22 * dpr, e === 0 ? PAL.ivory : PAL.muted, fs(13), "center", 600);
   }
-  label(ctx, narrow ? "Ro < 1: rotation rules" : "CORIOLIS DOMINATES (Ro < 1)", (X(-2) + X(0)) / 2, gy - 18 * dpr, PAL.ice, fs(13.5), "center");
-  if (!narrow) label(ctx, "TRANSITIONAL", (X(0) + X(1)) / 2, gy - 18 * dpr, PAL.violet, fs(13.5), "center");
-  label(ctx, narrow ? "Ro > 10: local forces" : "CORIOLIS NEGLIGIBLE (Ro > 10: local forces win)", (X(1) + X(5)) / 2, gy - 18 * dpr, PAL.amber, fs(13.5), "center");
+  label(ctx, narrow ? "Ro < 1: rotation rules" : "CORIOLIS DOMINATES (Ro < 1)", (X(-2) + X(0)) / 2, gy - 26 * dpr, PAL.ice, fs(13), "center");
+  if (!narrow) label(ctx, "TRANSITIONAL", (X(0) + X(1)) / 2, gy - 26 * dpr, PAL.violet, fs(13), "center");
+  label(ctx, narrow ? "Ro > 10: local forces" : "CORIOLIS NEGLIGIBLE (Ro > 10: local forces win)", (X(1) + X(5)) / 2, gy - 26 * dpr, PAL.amber, fs(13), "center");
 
   if (Number.isFinite(a.Ro) && a.Ro > 0) {
     const mx = X(Math.log10(a.Ro));
     const mc = a.Ro < 1 ? PAL.cyan : a.Ro <= 10 ? PAL.violet : PAL.brass;
     ctx.beginPath();
-    ctx.moveTo(mx, gy - 4 * dpr);
-    ctx.lineTo(mx + 11 * dpr, gy - 18 * dpr + 2 * dpr);
-    ctx.lineTo(mx - 11 * dpr, gy - 18 * dpr + 2 * dpr);
+    ctx.moveTo(mx, gy - 2 * dpr);
+    ctx.lineTo(mx + 9 * dpr, gy - 12 * dpr);
+    ctx.lineTo(mx - 9 * dpr, gy - 12 * dpr);
     ctx.closePath();
     // marker pin: triangle above bar + circle on bar
     ctx.fillStyle = mc;
@@ -1070,10 +1161,20 @@ $("chkRetrograde").addEventListener("change", (e) => { S.retroB = e.target.check
 $("chkSurfaceWinds").addEventListener("change", (e) => { S.showWinds = e.target.checked; applyLayers(); });
 $("chkCells3D").addEventListener("change", (e) => { S.showCells = e.target.checked; applyLayers(); });
 $("chkJets").addEventListener("change", (e) => { S.showJets = e.target.checked; applyLayers(); });
+const chkPB = $("chkPressureBelts");
+if (chkPB) chkPB.addEventListener("change", (e) => { S.showPressureBelts = e.target.checked; applyLayers(); });
 
 $("slLen").addEventListener("input", (e) => { S.rossbyPresetId = ""; S.L = Math.pow(10, Number(e.target.value)); updateC(); });
 $("slVel").addEventListener("input", (e) => { S.rossbyPresetId = ""; S.U = Number(e.target.value); updateC(); });
 $("slLatC").addEventListener("input", (e) => { S.latC = Number(e.target.value); updateC(); });
+const btnJasperLat = $("btnJasperLat");
+if (btnJasperLat) {
+  btnJasperLat.addEventListener("click", () => {
+    S.latC = JASPER_LAT_DEG;
+    $("slLatC").value = String(JASPER_LAT_DEG);
+    updateC();
+  });
+}
 
 window.addEventListener("keydown", (e) => {
   if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
@@ -1106,7 +1207,7 @@ function tick(now) {
           holdEnd += dt;
           if (holdEnd > 1.4) { S.frac = 0; holdEnd = 0; }
         } else {
-          S.frac = Math.min(1, S.frac + dt * 0.2);
+          S.frac = Math.min(1, S.frac + dt * (S.calm ? 0.08 : 0.2));
         }
       }
       updateTelemetryA();
@@ -1118,7 +1219,7 @@ function tick(now) {
         drawGlobe($("canvasRotating"), false);
       }
     } else if (S.mode === "winds" && W3) {
-      W3.phase += dt * 0.6;
+      W3.phase += dt * (S.calm ? 0.15 : 0.6);
       const ratio = signedB();
       W3.dio.setSpinAngles(ratio * 0.22 * W3.phase, 0);
       W3.dio.updateCirculationVisuals(ratio, W3.phase);

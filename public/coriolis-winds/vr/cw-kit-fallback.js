@@ -12,6 +12,7 @@ export {
   createVRComfort,
   SNAP_TURN_DEG,
 } from "../../shared/vr-kit/index.js";
+export { isReducedMotion } from "../../shared/vr-kit/comfort.js";
 
 export const CW_VR_PALETTE = Object.freeze({
   bgHex: 0x060a14,
@@ -34,4 +35,7 @@ export const CW_VR_PALETTE = Object.freeze({
   iceCyanHex: 0x7ce8e0,
   darkInk: "#0B1130",
   slateHex: 0x162036,
+  obsidian: "#060A14",
+  ink: "#F3EAD6",
+  inkMuted: "#B8B2A6",
 });

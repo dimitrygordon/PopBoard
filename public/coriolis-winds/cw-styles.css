@@ -652,3 +652,139 @@ html, body {
     justify-content: flex-end;
   }
 }
+
+/* Round 2 Polish: Single-screen fit at 1280x800 & 1366x768, orchid badge, 44px mobile touch, reduced motion */
+.cw-badge-orchid {
+  background: rgba(204, 121, 167, 0.16);
+  border-color: rgba(204, 121, 167, 0.55);
+  color: #e2a4c6;
+}
+.cw-exit-card {
+  border-color: rgba(0, 153, 204, 0.45);
+}
+
+@media (min-width: 960px) {
+  .cw-header {
+    padding: 6px 14px;
+    gap: 8px;
+  }
+  .cw-main {
+    padding: 8px 14px 8px;
+    gap: 10px;
+    align-items: start;
+  }
+  .cw-stage-col {
+    gap: 6px;
+  }
+  .cw-stage-toolbar {
+    padding: 6px 10px;
+    gap: 6px;
+  }
+  .cw-split-frames {
+    margin-top: 6px;
+    gap: 8px;
+  }
+  .cw-frame-head {
+    padding: 5px 10px;
+  }
+  .cw-canvas-wrap {
+    aspect-ratio: auto;
+    height: clamp(270px, calc(100vh - 235px), 430px);
+  }
+  .cw-winds-globe-host {
+    height: clamp(340px, calc(100vh - 210px), 485px);
+  }
+  .cw-rossby-stage canvas {
+    height: clamp(330px, calc(100vh - 205px), 460px);
+  }
+  .cw-sidebar {
+    gap: 5px;
+    max-height: calc(100vh - 68px);
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+  .cw-side-panel {
+    gap: 5px;
+  }
+  .cw-card {
+    padding: 6px 9px;
+  }
+  .cw-card-title {
+    margin-bottom: 4px;
+    font-size: 0.71rem;
+  }
+  .cw-control-row {
+    margin-bottom: 2px;
+    gap: 1px;
+    font-size: 0.73rem;
+  }
+  .cw-control-row input[type="range"] {
+    height: 13px;
+  }
+  .cw-inline-actions {
+    gap: 4px;
+    margin-top: 2px;
+  }
+  .cw-toggle-stack {
+    gap: 2px;
+    margin-top: 3px;
+    font-size: 0.72rem;
+  }
+  .cw-metrics {
+    gap: 3px 6px;
+  }
+  .cw-metrics dt {
+    font-size: 0.63rem;
+  }
+  .cw-metrics dd {
+    font-size: 0.74rem;
+  }
+  .cw-preset-grid {
+    gap: 4px;
+  }
+  .cw-preset-btn {
+    padding: 3px 6px;
+    font-size: 0.70rem;
+  }
+  .cw-predict-q {
+    font-size: 0.71rem;
+    margin-bottom: 4px;
+    line-height: 1.28;
+  }
+  .cw-predict-btns {
+    gap: 4px;
+  }
+  .cw-btn-sm {
+    padding: 3px 7px;
+    font-size: 0.70rem;
+  }
+  .cw-callout-note {
+    padding: 5px 9px;
+    font-size: 0.74rem;
+    margin-top: 4px;
+  }
+  .cw-small-copy, .cw-regime-desc, .cw-disclaimer-box {
+    font-size: 0.71rem;
+    line-height: 1.28;
+  }
+  .cw-details-sum {
+    font-size: 0.72rem;
+  }
+}
+
+@media (max-width: 600px) {
+  .cw-header .cw-btn,
+  .cw-tabs .cw-tab {
+    min-height: 44px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

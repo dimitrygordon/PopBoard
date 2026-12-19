@@ -18,6 +18,7 @@ import {
   simulateFlatTurntable,
   simulateSphereParcel,
   geodesicPlaneError,
+  formatSpinRatio,
   geostrophicAndEkman,
   computeCirculationRegime,
   rossbyNumber,
@@ -216,4 +217,45 @@ test("Benchmark 8 & Mandatory Fix M4 & Q3-Q4: Planetary circulation regimes, cit
   assert.match(MODE_B_MODEL_BADGE, /Held 2000/i);
   assert.match(MODE_B_MODEL_BADGE, /Walker & Schneider 2006/i);
   assert.doesNotMatch(MODE_B_MODEL_BADGE, /Held-Hou|Held & Hou|1980/i);
+});
+
+test("Pole-crossing reflection: zero-spin poleward launch crosses North and South Poles onto opposite meridian", () => {
+  // North Pole transit from 89.5 N heading due North (0 deg)
+  const np = simulateSphereParcel({
+    latDeg: 89.5,
+    lonDeg: -86.93,
+    headingDeg: 0,
+    v0: 100,
+    omega: 0,
+    duration: 3600,
+    dt: 60,
+  });
+  const npEnd = np[np.length - 1];
+  assert.ok(npEnd.latDeg < 88.5, "Must cross North Pole and descend below 88.5 N (got " + npEnd.latDeg + ")");
+  assert.ok(Math.abs(npEnd.lonDeg - 93.07) < 0.1, "Must emerge on opposite meridian +93.07 E (got " + npEnd.lonDeg + ")");
+  assert.ok(npEnd.v < -95, "Must travel southward after crossing North Pole (got v=" + npEnd.v + ")");
+  const npErr = geodesicPlaneError(89.5, -86.93, 0, npEnd.latDeg, npEnd.lonDeg);
+  assert.ok(npErr < 1e-9, "North Pole transit stays on exact great circle (err=" + npErr + ")");
+
+  // South Pole transit from -89.5 S heading due South (180 deg)
+  const sp = simulateSphereParcel({
+    latDeg: -89.5,
+    lonDeg: 20,
+    headingDeg: 180,
+    v0: 100,
+    omega: 0,
+    duration: 3600,
+    dt: 60,
+  });
+  const spEnd = sp[sp.length - 1];
+  assert.ok(spEnd.latDeg > -88.5, "Must cross South Pole and ascend above -88.5 S (got " + spEnd.latDeg + ")");
+  assert.ok(Math.abs(spEnd.lonDeg - -160) < 0.1, "Must emerge on opposite meridian -160 deg (got " + spEnd.lonDeg + ")");
+  assert.ok(spEnd.v > 95, "Must travel northward after crossing South Pole (got v=" + spEnd.v + ")");
+});
+
+test("Spin ratio formatting preserves 4 decimals for slow rotators like Venus", () => {
+  assert.equal(formatSpinRatio(-0.0041), "-0.0041x");
+  assert.equal(formatSpinRatio(1.0), "+1.00x");
+  assert.equal(formatSpinRatio(2.41), "+2.41x");
+  assert.equal(formatSpinRatio(0), "+0.00x");
 });
