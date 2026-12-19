@@ -444,6 +444,237 @@ test("Round 4: lab dock CSS, labeled exit canvases, VR centroids, Geotherm legen
   assert.ok(460 + 490 + 140 < 1180);
 });
 
+function fullLabPath() {
+  let s = M.createState({
+    tempC: 180, depthKm: 8, composition: "felsic", water: true, cooling: "deep",
+    node: "Igneous", rockId: "granite", sedimentId: "lime",
+  });
+  s = M.runProcess(s, "melt");
+  s = M.setCooling(s, "deep");
+  s = M.runProcess(s, "cool");
+  s = M.runProcess(s, "melt");
+  s = M.setCooling(s, "quench");
+  s = M.runProcess(s, "cool");
+  s = M.runProcess(s, "melt");
+  s = M.setComposition(s, "mafic");
+  s = M.setCooling(s, "deep");
+  s = M.runProcess(s, "cool");
+  s = M.setSediment(s, "lime");
+  s = M.runProcess(s, "weather");
+  s = M.runProcess(s, "lithify");
+  s = M.setDepth(M.setTemp(s, 420), 16);
+  s = M.runProcess(s, "metamorphose");
+  s = M.runProcess(s, "weather");
+  s = M.runProcess(s, "lithify");
+  s = M.runProcess(s, "melt");
+  s = M.setComposition(s, "felsic");
+  s = M.setCooling(s, "deep");
+  s = M.runProcess(s, "cool");
+  s = M.runProcess(s, "weather");
+  s = M.runProcess(s, "lithify");
+  s.classicCircle = true;
+  return s;
+}
+
+test("Round 6: History Web dedupes edges and keeps labels off nodes", async () => {
+  const desk = await import("../public/rock-cycle/rc-desktop.js");
+  const s = fullLabPath();
+  const unique = desk.uniqueHistoryEdges(s);
+  const keys = unique.map((e) => e.fromNode + "|" + e.toNode + "|" + e.process);
+  assert.equal(keys.length, new Set(keys).size);
+  assert.ok(unique.length < s.edges.length);
+  const css = read("rock-cycle/rock-cycle-theme.css");
+  assert.match(css, /#webCanvas \{ height: 9[6-8]px/);
+  for (const [w, h] of [[677, 96], [740, 96], [700, 100]]) {
+    const layout = desk.layoutHistoryWeb(s, w, h, (t) => t.length * 7.2);
+    assert.equal(layout.labels.length, layout.edges.filter((e) => e.process).length);
+    const boxes = [
+      ...layout.nodeBoxes,
+      ...layout.labels.map((item) => item.rect),
+    ];
+    for (const box of boxes) {
+      assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.w <= w && box.y + box.h <= h, "box inside canvas");
+    }
+    for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) {
+        const a = boxes[i];
+        const b = boxes[j];
+        const overlap = a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+        const sameNode = (a.name && b.name && (a.name === b.name + " dot" || b.name === a.name + " dot"));
+        if (!sameNode) assert.equal(overlap, false, "history web collision at " + w + "x" + h);
+      }
+    }
+  }
+});
+
+test("Round 6: desktop layout CSS keeps History Web inside short viewports", () => {
+  const css = read("rock-cycle/rock-cycle-theme.css");
+  assert.match(css, /max-height: 800px/);
+  assert.match(css, /max-height: 768px/);
+  assert.match(css, /#webCanvas \{ height: 96px/);
+  const desk = read("rock-cycle/rc-desktop.js");
+  assert.match(desk, /uniqueHistoryEdges/);
+  assert.match(desk, /layoutHistoryWeb/);
+});
+
+test("Round 6: headless desktop layout and repeated xrsim loads", async (t) => {
+  const { existsSync } = await import("node:fs");
+  const { spawn } = await import("node:child_process");
+  const http = await import("node:http");
+  const { readFile } = await import("node:fs/promises");
+  const { extname } = await import("node:path");
+  const chrome = ["/usr/bin/google-chrome", "/usr/local/bin/google-chrome"].find((p) => existsSync(p));
+  if (!chrome || typeof WebSocket === "undefined") {
+    t.skip("headless Chrome is not available");
+    return;
+  }
+  const pub = fileURLToPath(new URL("../public/", import.meta.url));
+  const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".json": "application/json" };
+  const server = http.createServer(async (req, res) => {
+    try {
+      let p = decodeURIComponent(new URL(req.url, "http://127.0.0.1").pathname);
+      if (p.endsWith("/")) p += "index.html";
+      let file = join(pub, p);
+      if (!existsSync(file) && existsSync(file + ".html")) file += ".html";
+      const body = await readFile(file);
+      res.writeHead(200, { "content-type": types[extname(file)] || "application/octet-stream" });
+      res.end(body);
+    } catch {
+      res.writeHead(404);
+      res.end("nf");
+    }
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = server.address().port;
+  const debugPort = 9400 + Math.floor(Math.random() * 200);
+  const userDir = join("/tmp", "rc-r6-chrome-" + debugPort);
+  const proc = spawn(chrome, ["--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", `--remote-debugging-port=${debugPort}`, `--user-data-dir=${userDir}`, "about:blank"], { stdio: "ignore" });
+  const cleanup = () => { try { proc.kill("SIGKILL"); } catch {} server.close(); };
+  try {
+    let version = null;
+    for (let i = 0; i < 40 && !version; i++) {
+      try { version = await fetch(`http://127.0.0.1:${debugPort}/json/version`).then((r) => r.json()); } catch { await new Promise((r) => setTimeout(r, 150)); }
+    }
+    assert.ok(version, "chrome debug port");
+    const ws = new WebSocket(version.webSocketDebuggerUrl);
+    await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+    let id = 0;
+    const pending = new Map();
+    ws.onmessage = (ev) => {
+      const msg = JSON.parse(ev.data);
+      if (msg.id && pending.has(msg.id)) {
+        const wait = pending.get(msg.id);
+        pending.delete(msg.id);
+        if (msg.error) wait.rej(new Error(JSON.stringify(msg.error)));
+        else wait.res(msg.result);
+      }
+    };
+    const send = (method, params = {}, sessionId) => {
+      const n = ++id;
+      ws.send(JSON.stringify({ id: n, method, params, sessionId }));
+      return new Promise((res, rej) => pending.set(n, { res, rej }));
+    };
+    const target = await send("Target.createTarget", { url: "about:blank" });
+    const attached = await send("Target.attachToTarget", { targetId: target.targetId, flatten: true });
+    const sid = attached.sessionId;
+    await send("Page.enable", {}, sid);
+    await send("Runtime.enable", {}, sid);
+    const errors = [];
+    ws.addEventListener("message", (ev) => {
+      const msg = JSON.parse(ev.data);
+      if (msg.method === "Runtime.exceptionThrown") errors.push(msg.params.exceptionDetails?.text || "exception");
+    });
+    const evaluate = async (expression) => {
+      const r = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, sid);
+      if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
+      return r.result.value;
+    };
+    const open = async (url, w, h) => {
+      await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false }, sid);
+      await send("Page.navigate", { url }, sid);
+      for (let i = 0; i < 30; i++) {
+        if (await evaluate("!!document.getElementById('webCanvas') && !!document.querySelector('#labBody strong')")) break;
+        await new Promise((r) => setTimeout(r, 120));
+      }
+      await new Promise((r) => setTimeout(r, 200));
+    };
+    const layout = () => evaluate(`(() => {
+      const web = document.getElementById('webCanvas').getBoundingClientRect();
+      const card = document.getElementById('rockCard');
+      const how = [...card.querySelectorAll('p')].find((p) => p.textContent.startsWith('How it formed') && getComputedStyle(p).display !== 'none');
+      const shelf = document.querySelector('.rc-shelf').getBoundingClientRect();
+      const dock = document.getElementById('labModal');
+      const hint = document.getElementById('processHint').getBoundingClientRect();
+      const sliders = document.querySelector('.rc-sliders').getBoundingClientRect();
+      return {
+        scroll: document.documentElement.scrollHeight,
+        inner: window.innerHeight,
+        webBottom: web.bottom,
+        dockClip: dock.scrollHeight > dock.clientHeight + 1,
+        hintBelow: hint.top >= sliders.bottom - 1,
+        howBottom: how ? how.getBoundingClientRect().bottom : 0,
+        shelfTop: shelf.top,
+        lab: document.querySelector('#labBody strong').textContent,
+      };
+    })()`);
+    for (const [w, h] of [[1280, 800], [1366, 768]]) {
+      await open(`http://127.0.0.1:${port}/study-rock-cycle.html`, w, h);
+      const step1 = await layout();
+      assert.ok(step1.scroll <= step1.inner, w + " step1 scroll");
+      assert.ok(step1.webBottom <= step1.inner - 2, w + " step1 web " + step1.webBottom);
+      assert.equal(step1.dockClip, false, w + " step1 dock");
+      assert.equal(step1.hintBelow, true, w + " hint");
+      assert.ok(step1.howBottom <= step1.shelfTop + 1, w + " step1 card");
+      assert.match(step1.lab, /Predict/);
+      await evaluate(`document.querySelector('[data-predict="granite"]').click()`);
+      await evaluate(`(() => { const el = document.querySelector('#whySelect'); el.value = 'slow'; el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+      await evaluate(`document.querySelector('#labNext').click()`);
+      for (const sel of ['[data-process="melt"]', '[data-comp="felsic"]', '[data-cool="deep"]', '[data-process="cool"]', '[data-process="melt"]', '[data-cool="quench"]', '[data-process="cool"]', '[data-process="melt"]', '[data-comp="mafic"]', '[data-cool="deep"]', '[data-process="cool"]']) {
+        await evaluate(`document.querySelector(${JSON.stringify(sel)}).click()`);
+      }
+      await evaluate(`(() => { const el = document.querySelector('#sizeSelect'); el.value = 'cooling'; el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+      await evaluate(`(() => { const el = document.querySelector('#colorSelect'); el.value = 'composition'; el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+      await evaluate(`document.querySelector('#labNext').click()`);
+      await evaluate(`document.querySelector('[data-process="weather"]').click()`);
+      await evaluate(`document.querySelector('[data-sed="lime"]').click()`);
+      await evaluate(`document.querySelector('[data-process="lithify"]').click()`);
+      await evaluate(`(() => { const t = document.getElementById('tempSlider'); t.value = '420'; t.dispatchEvent(new Event('input', { bubbles: true })); const d = document.getElementById('depthSlider'); d.value = '16'; d.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+      await evaluate(`document.querySelector('[data-process="metamorphose"]').click()`);
+      await evaluate(`(() => { const el = document.querySelector('#marbleSelect'); el.value = 'no'; el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+      await evaluate(`document.querySelector('#labNext').click()`);
+      await evaluate(`document.querySelector('[data-process="weather"]').click()`);
+      await evaluate(`document.querySelector('[data-sed="lime"]').click()`);
+      await evaluate(`document.querySelector('[data-process="lithify"]').click()`);
+      await evaluate(`document.querySelector('[data-process="melt"]').click()`);
+      await evaluate(`document.querySelector('[data-comp="felsic"]').click()`);
+      await evaluate(`document.querySelector('[data-cool="deep"]').click()`);
+      await evaluate(`document.querySelector('[data-process="cool"]').click()`);
+      await evaluate(`document.querySelector('[data-process="weather"]').click()`);
+      await evaluate(`document.querySelector('[data-process="lithify"]').click()`);
+      await evaluate(`document.querySelector('#labNext').click()`);
+      await new Promise((r) => setTimeout(r, 200));
+      const step5 = await layout();
+      assert.match(step5.lab, /Exit Ticket/);
+      assert.ok(step5.scroll <= step5.inner, w + " step5 scroll");
+      assert.ok(step5.webBottom <= step5.inner - 2, w + " step5 web " + step5.webBottom);
+      assert.equal(step5.dockClip, false, w + " step5 dock");
+      assert.ok(step5.howBottom <= step5.shelfTop + 1, w + " step5 card");
+    }
+    for (let i = 0; i < 5; i++) {
+      await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false }, sid);
+      await send("Page.navigate", { url: `http://127.0.0.1:${port}/study-rock-cycle.html?xrsim=1` }, sid);
+      await new Promise((r) => setTimeout(r, 1800));
+      const info = await evaluate(`({ ready: !!(window.__rockCycleVR && window.__rockCycleVR.ready), canvases: document.querySelectorAll('canvas').length })`);
+      assert.equal(info.ready, true, "xrsim load " + (i + 1));
+      assert.ok(info.canvases >= 1, "xrsim canvas");
+    }
+    ws.close();
+    assert.equal(errors.length, 0);
+  } finally {
+    cleanup();
+  }
+});
+
 test("science doc lists all four Tesla Mandatory Fixes", () => {
   const doc = readFileSync(join(root, "docs/rock-cycle-science.md"), "utf8");
   assert.match(doc, /Fix 4/);

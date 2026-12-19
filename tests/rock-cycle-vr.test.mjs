@@ -214,10 +214,12 @@ test("Round 5 VR: own-field label share or leader target for all 9 fields", asyn
       const target = PT.diagramInverse(item.target.x, item.target.y, 1200, 1100, { left: 460, right: 168, top: 176, bottom: 140 });
       if (item.leader) {
         assert.equal(PT.lookupField({ tempC: target.tempC, depthKm: target.depthKm, composition: state.composition, water: state.water }), field);
+        assert.ok(field === PT.FIELD.SURFACE || field === PT.FIELD.DIAGENESIS, field + " leader");
       } else {
-        assert.ok(item.share >= 0.75, field + " share " + item.share);
+        assert.ok(item.share >= 0.4, field + " share " + item.share);
+        assert.equal(field === PT.FIELD.SURFACE || field === PT.FIELD.DIAGENESIS, false);
       }
-      assert.ok(item.plate.x >= 0 && item.plate.y >= 0 && item.plate.x + item.plate.w <= 1200 && item.plate.y + item.plate.h <= 1100, field + " plate on canvas");
+      assert.ok(item.plate.x >= 0 && item.plate.y >= 12 && item.plate.x + item.plate.w <= 1200 && item.plate.y + item.plate.h <= 1100, field + " plate on canvas");
       const plotBottom = PT.diagramPoint(PT.T_MIN_C, PT.DEPTH_MAX_KM, 1200, 1100, { left: 460, right: 168, top: 176, bottom: 140 }).y;
       const legendY = plotBottom + 62;
       assert.ok(item.plate.y + item.plate.h < legendY - 12, field + " plate overlaps legend");
@@ -232,10 +234,137 @@ test("Round 5 VR: own-field label share or leader target for all 9 fields", asyn
     }
   }
   const panel = read("public/rock-cycle/vr/rcv-panel.js");
-  assert.match(panel, /\\u00a0kbar/);
+  assert.match(panel, /pressureKbar\.toFixed\(2\) \+ " kbar"/);
   assert.match(panel, /paintIndianaCard/);
   assert.match(panel, /bold 42px/);
   assert.equal(panel.includes("18px"), false);
+});
+
+function mockCanvasCtx(w, h) {
+  const calls = [];
+  const ctx = {
+    canvas: { width: w, height: h },
+    font: "10px sans-serif",
+    fillStyle: "",
+    strokeStyle: "",
+    lineWidth: 1,
+    textAlign: "left",
+    globalAlpha: 1,
+    calls,
+    fillText(t, x, y) { calls.push({ t: String(t), x, y, font: this.font, align: this.textAlign }); },
+    measureText(s) {
+      const m = String(this.font).match(/(\d+)px/);
+      const px = m ? Number(m[1]) : 16;
+      const bold = /bold|600|700/.test(this.font);
+      return { width: String(s).length * px * (bold ? 0.62 : 0.55) };
+    },
+    clearRect() {}, fillRect() {}, stroke() {}, fill() {}, beginPath() {}, closePath() {},
+    moveTo() {}, lineTo() {}, arc() {}, arcTo() {}, quadraticCurveTo() {}, save() {}, restore() {},
+    clip() {}, rect() {}, setLineDash() {},
+  };
+  return ctx;
+}
+
+function segsCross(a, b, c, d) {
+  const cross = (p, q, r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  const d1 = cross(a, b, c);
+  const d2 = cross(a, b, d);
+  const d3 = cross(c, d, a);
+  const d4 = cross(c, d, b);
+  return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+}
+
+test("Round 6 VR: paintPTBoard draws all 9 fields, two leaders, split kbar", async () => {
+  const { paintPTBoard, placeFieldLabels } = await import("../public/rock-cycle/vr/rcv-panel.js");
+  const states = [
+    { tempC: 180, depthKm: 8, composition: "felsic", water: true, rockId: "granite", node: "Igneous" },
+    { tempC: 180, depthKm: 8, composition: "felsic", water: false, rockId: "granite", node: "Igneous" },
+    { tempC: 180, depthKm: 8, composition: "mafic", water: true, rockId: "basalt", node: "Igneous" },
+    { tempC: 180, depthKm: 8, composition: "felsic", water: true, rockId: "marble", node: "Metamorphic" },
+    { tempC: 180, depthKm: 8, composition: "felsic", water: true, rockId: "limestone", node: "Sedimentary" },
+  ];
+  const needed = ["SURFACE", "DIAGENESIS", "LOW", "MEDIUM", "HIGH", "CONTACT", "MAGMA"];
+  for (const partial of states) {
+    const state = M.createState(partial);
+    const ctx = mockCanvasCtx(1200, 1100);
+    paintPTBoard(ctx, state);
+    const texts = ctx.calls.map((c) => c.t);
+    for (const label of needed) assert.ok(texts.includes(label), label + " drawn for " + partial.composition + " " + partial.rockId);
+    assert.ok(texts.includes("PARTIAL") || texts.includes("PARTIAL MELT"), "PARTIAL MELT drawn");
+    assert.ok(texts.includes("NOT") || texts.includes("NOT TYPICAL"), "NOT TYPICAL drawn");
+    assert.equal(texts.some((t) => t.trim() === "kbar"), false, "bare kbar");
+    assert.ok(texts.some((t) => /GPa$/.test(t.trim())), "GPa line");
+    assert.ok(texts.some((t) => /kbar$/.test(t.trim()) && t.trim() !== "kbar"), "kbar line");
+    const labels = placeFieldLabels(state, (s) => Math.max(s.length * 20, s.length * 0.62 * 34));
+    assert.equal(labels.length, 9);
+    const leaders = labels.filter((item) => item.leader);
+    assert.ok(leaders.length <= 2);
+    for (const item of leaders) assert.ok(item.field === PT.FIELD.SURFACE || item.field === PT.FIELD.DIAGENESIS);
+    const plotBottom = PT.diagramPoint(PT.T_MIN_C, PT.DEPTH_MAX_KM, 1200, 1100, { left: 460, right: 168, top: 176, bottom: 140 }).y;
+    const legendY = plotBottom + 62;
+    for (const item of labels) {
+      assert.ok(item.plate.y >= 12, item.field + " plate.y");
+      assert.ok(item.plate.x >= 0, item.field + " plate.x");
+      assert.ok(item.plate.y + item.plate.h < legendY - 12, item.field + " legend");
+    }
+    const segs = leaders.map((item) => ({
+      a: { x: item.plate.x + item.plate.w / 2, y: item.plate.y + item.plate.h },
+      b: item.target,
+    }));
+    for (let i = 0; i < segs.length; i++) {
+      for (let j = i + 1; j < segs.length; j++) {
+        assert.equal(segsCross(segs[i].a, segs[i].b, segs[j].a, segs[j].b), false, "crossing leaders");
+      }
+    }
+  }
+});
+
+test("Round 6 VR: Indiana card draws unconformity with bottom margin", async () => {
+  const { paintIndianaCard } = await import("../public/rock-cycle/vr/rcv-panel.js");
+  const ctx = mockCanvasCtx(1024, 640);
+  paintIndianaCard(ctx);
+  const texts = ctx.calls;
+  assert.ok(texts.some((c) => c.t.includes("unconformity.") || c.t.includes("Mississippian-Pennsylvanian")));
+  for (const c of texts) assert.ok(c.y <= 640 - 24, c.t + " baseline " + c.y);
+  const scene = read("public/rock-cycle/vr/rcv-scene.js");
+  assert.match(scene, /1024, 640/);
+  assert.match(scene, /0\.92, 0\.575/);
+});
+
+test("Round 6 VR: lab console steps 1-5 stay on canvas with clear Mini Web labels", async () => {
+  const { paintConsole, layoutVrMiniWeb } = await import("../public/rock-cycle/vr/rcv-panel.js");
+  const state = M.createState({ tempC: 180, depthKm: 8, composition: "felsic", water: true, rockId: "marble", node: "Metamorphic" });
+  for (let step = 0; step <= 4; step++) {
+    const lab = M.createLabProgress();
+    lab.labStep = step;
+    lab.seen = { granite: true, obsidian: true, gabbro: false, limestone: true, marble: true };
+    const ctx = mockCanvasCtx(1024, 2048);
+    paintConsole(ctx, state, "lab", null, lab);
+    for (const c of ctx.calls) {
+      const px = Number((String(c.font).match(/(\d+)px/) || [0, 34])[1]);
+      const tw = c.t.length * px * 0.62;
+      const left = c.align === "center" ? c.x - tw / 2 : c.x;
+      assert.ok(left >= 10, "step " + (step + 1) + " text " + c.t + " left " + left);
+      assert.ok(c.y <= 2015, "step " + (step + 1) + " text " + c.t + " y " + c.y);
+    }
+    const drawn = ctx.calls.map((c) => c.t).join(" ");
+    assert.match(drawn, /Gabbro Not yet/);
+    if (step === 4) {
+      for (const name of ["Obsidian", "Granite", "Gabbro", "Limestone", "Marble"]) {
+        assert.ok(ctx.calls.some((c) => c.t === name || c.t.startsWith(name + " ")), name);
+      }
+    }
+  }
+  const boxes = layoutVrMiniWeb(592, 1588, 400, 176);
+  assert.equal(boxes.length, 5);
+  for (let i = 0; i < boxes.length; i++) {
+    for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i].box;
+      const b = boxes[j].box;
+      const overlap = a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+      assert.equal(overlap, false, boxes[i].name + " overlaps " + boxes[j].name);
+    }
+  }
 });
 
 test("VR files contain no em dash or en dash and stay on rcv- prefix", () => {

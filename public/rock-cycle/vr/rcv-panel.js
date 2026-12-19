@@ -92,34 +92,57 @@ export function paintConsole(ctx, state, page, hoverId, lab) {
   }
   if (page === "lab" && lab) {
     ctx.fillStyle = "#F8FAFC";
-    ctx.font = "bold 44px system-ui, sans-serif";
     const d = describeState(state);
     const st = breakCircleStatus(state);
-    const lines = [
-      "Step " + ((lab.labStep || 0) + 1) + ": " + (lab.labStep === 0 ? STRINGS.predictPrompt : lab.labStep === 1 ? STRINGS.raceStep1 : lab.labStep === 2 ? STRINGS.indianaStep : lab.labStep === 3 ? STRINGS.breakMeta : STRINGS.exitTicket),
-      "Granite " + (lab.seen.granite ? "Made" : "Not yet"),
-      "Obsidian " + (lab.seen.obsidian ? "Made" : "Not yet"),
-      "Gabbro " + (lab.seen.gabbro ? "Made" : "Not yet"),
-      "Limestone " + (lab.seen.limestone ? "Made" : "Not yet") + "  Marble " + (lab.seen.marble ? "Made" : "Not yet"),
-      "Shortcuts " + st.shortcutCount + (st.ok ? "  both paths done" : "  keep going"),
-      labStepReady(lab, state) ? "Ready for next step" : "Finish this step first",
-      lab.feedback || d.note || "",
-    ];
-    const wrapped = [];
-    lines.forEach((line) => {
-      const parts = wrapText(measure, line, 900);
-      for (let i = 0; i < parts.length; i++) wrapped.push(parts[i]);
-    });
-    let statusY = lab.labStep === 4 ? 1868 : 1688;
-    wrapped.forEach((line) => {
+    ctx.font = "bold 34px system-ui, sans-serif";
+    let statusY = lab.labStep === 4 ? 1776 : 1608;
+    const title = "Step " + ((lab.labStep || 0) + 1) + ": " + (lab.labStep === 0 ? STRINGS.predictPrompt : lab.labStep === 1 ? STRINGS.raceStep1 : lab.labStep === 2 ? STRINGS.indianaStep : lab.labStep === 3 ? STRINGS.breakMeta : STRINGS.exitTicket);
+    wrapText(measure, title, 960).forEach((line) => {
       ctx.fillText(line, 32, statusY);
-      statusY += 48;
+      statusY += 38;
     });
+    const rocks = [
+      ["Granite", lab.seen.granite],
+      ["Obsidian", lab.seen.obsidian],
+      ["Gabbro", lab.seen.gabbro],
+      ["Limestone", lab.seen.limestone],
+      ["Marble", lab.seen.marble],
+    ];
+    rocks.forEach((row, i) => {
+      const col = i % 2;
+      const line = Math.floor(i / 2);
+      ctx.fillText(row[0] + " " + (row[1] ? "Made" : "Not yet"), 32 + col * 480, statusY + line * 36);
+    });
+    statusY += 3 * 36;
+    ctx.fillText("Shortcuts " + st.shortcutCount + (st.ok ? "  both paths done" : "  keep going"), 32, statusY);
+    statusY += 36;
+    ctx.fillText(labStepReady(lab, state) ? "Ready for next step" : "Finish this step first", 32, statusY);
+    statusY += 36;
+    const note = lab.feedback || d.note || "";
+    const noteLines = wrapText(measure, note, 960);
+    for (let i = 0; i < noteLines.length && i < 2; i++) {
+      if (statusY <= 2008) ctx.fillText(noteLines[i], 32, statusY);
+      statusY += 34;
+    }
     if (lab.labStep === 4) {
-      drawExitThumbs(ctx, 24, 1596);
+      drawExitThumbs(ctx, 108, 1588);
     }
   }
   return layout;
+}
+
+export function layoutVrMiniWeb(wx, y, boxW = 400, boxH = 176) {
+  const nodes = [
+    { name: "Magma", nx: wx + 200, ny: y + 46, lx: wx + 200, ly: y + 26 },
+    { name: "Igneous", nx: wx + 352, ny: y + 78, lx: wx + 338, ly: y + 58 },
+    { name: "Sediment", nx: wx + 292, ny: y + 132, lx: wx + 318, ly: y + 164 },
+    { name: "Sedimentary", nx: wx + 108, ny: y + 132, lx: wx + 108, ly: y + 164 },
+    { name: "Metamorphic", nx: wx + 48, ny: y + 78, lx: wx + 118, ly: y + 58 },
+  ];
+  return nodes.map((n) => {
+    const tw = Math.max(48, n.name.length * 14);
+    return { ...n, box: { x: n.lx - tw / 2, y: n.ly - 22, w: tw, h: 26 } };
+  });
 }
 
 function drawExitThumbs(ctx, x, y) {
@@ -144,36 +167,46 @@ function drawExitThumbs(ctx, x, y) {
     }
   }
   specimen("obsidian", x);
-  specimen("granite", x + 210);
-  specimen("gabbro", x + 420);
-  const wx = x + 620;
+  specimen("granite", x + 148);
+  specimen("gabbro", x + 296);
+  const wx = 592;
+  const boxW = 400;
+  const boxH = 176;
   ctx.fillStyle = "#0b1220";
-  ctx.fillRect(wx, y, 300, 150);
-  const nodes = [["Magma", 150, 28], ["Igneous", 250, 58], ["Sediment", 220, 112], ["Sedimentary", 80, 112], ["Metamorphic", 48, 58]];
+  ctx.fillRect(wx, y, boxW, boxH);
+  const nodes = layoutVrMiniWeb(wx, y, boxW, boxH);
   ctx.strokeStyle = "#94A3B8";
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(wx + 150, y + 28); ctx.lineTo(wx + 250, y + 58); ctx.lineTo(wx + 220, y + 112); ctx.lineTo(wx + 80, y + 112); ctx.lineTo(wx + 48, y + 58); ctx.closePath();
+  nodes.forEach((n, i) => {
+    if (i === 0) ctx.moveTo(n.nx, n.ny); else ctx.lineTo(n.nx, n.ny);
+  });
+  ctx.closePath();
   ctx.stroke();
   ctx.strokeStyle = "#56B4E9";
   ctx.setLineDash([8, 6]);
   ctx.beginPath();
-  ctx.moveTo(wx + 48, y + 58); ctx.quadraticCurveTo(wx + 150, y + 86, wx + 220, y + 112); ctx.stroke();
+  ctx.moveTo(nodes[4].nx, nodes[4].ny);
+  ctx.quadraticCurveTo(wx + boxW * 0.50, y + 108, nodes[2].nx, nodes[2].ny);
+  ctx.stroke();
   ctx.setLineDash([]);
   ctx.fillStyle = "#E2E8F0";
-  ctx.font = "bold 42px system-ui, sans-serif";
+  ctx.font = "bold 36px system-ui, sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText("Obsidian", x + 42, y + 132);
-  ctx.fillText("Granite", x + 252, y + 132);
-  ctx.fillText("Gabbro", x + 462, y + 132);
-  ctx.font = "bold 34px system-ui, sans-serif";
-  nodes.forEach(([name, nx, ny]) => ctx.fillText(name, wx + nx, y + ny - 8));
+  const captions = [["Obsidian", x + 42], ["Granite", x + 190], ["Gabbro", x + 338]];
+  captions.forEach(([name, cx]) => {
+    const tw = ctx.measureText(name).width;
+    const left = Math.max(20, cx - tw / 2);
+    ctx.fillText(name, left + tw / 2, y + 122);
+  });
+  ctx.font = "bold 25px system-ui, sans-serif";
+  nodes.forEach((n) => ctx.fillText(n.name, n.lx, n.ly));
   ctx.textAlign = "left";
 }
 
 export function paintIndianaCard(ctx) {
   const w = 1024;
-  const h = 512;
+  const h = 640;
   ctx.clearRect(0, 0, w, h);
   ctx.fillStyle = "rgba(17,24,39,0.94)";
   ctx.fillRect(0, 0, w, h);
@@ -182,8 +215,9 @@ export function paintIndianaCard(ctx) {
   ctx.fillStyle = "#F8FAFC";
   ctx.font = "bold 40px system-ui, sans-serif";
   ctx.fillText("Indiana Field Card", 36, 60);
+  ctx.font = "bold 38px system-ui, sans-serif";
   const lines = wrapText((s) => ctx.measureText(s).width, INDIANA_FIELD_CARD, w - 72);
-  lines.forEach((line, i) => ctx.fillText(line, 36, 116 + i * 46));
+  lines.forEach((line, i) => ctx.fillText(line, 36, 112 + i * 44));
 }
 
 function hatchField(ctx, x, y, w, h, kind) {
@@ -237,6 +271,7 @@ function ownFieldShare(state, rect, field, w, h, pad) {
       const x = rect.x + ((col + 0.5) / 5) * rect.w;
       const y = rect.y + ((row + 0.5) / 3) * rect.h;
       total += 1;
+      if (x < pad.left || x > w - pad.right || y < pad.top || y > h - pad.bottom) continue;
       if (fieldAtPixel(state, x, y, w, h, pad) === field) hit += 1;
     }
   }
@@ -249,13 +284,15 @@ function labelLines(field) {
   return [FIELD_LABELS[field] || field];
 }
 
-function plateSize(lines, measure) {
+function plateSize(lines, measure, leader) {
   let tw = 0;
   for (const line of lines) tw = Math.max(tw, measure(line));
-  return { w: tw + 10, h: lines.length > 1 ? 84 : 46, tw };
+  const scale = leader ? 1.22 : 1;
+  const lineH = leader ? 40 : 32;
+  return { w: tw * scale + 8, h: lines.length * lineH + 6, tw: tw * scale };
 }
 
-function searchInterior(state, info, size, measure, marker, plot, placed, field, w, h, pad) {
+function fieldTarget(state, info, field, w, h, pad) {
   let cx = info.sumX / info.count;
   let cy = info.sumY / info.count;
   let target = { x: cx, y: cy };
@@ -267,19 +304,28 @@ function searchInterior(state, info, size, measure, marker, plot, placed, field,
       target = { x: s.x, y: s.y };
     }
   }
+  return target;
+}
+
+function searchInterior(state, size, marker, plot, placed, field, w, h, pad) {
   let best = null;
-  for (let y = info.minY; y <= info.maxY; y += 16) {
-    for (let x = info.minX; x <= info.maxX; x += 18) {
+  const stepX = 8;
+  const stepY = 8;
+  for (let y = plot.top + size.h / 2 + 4; y <= plot.bottom - size.h / 2 - 4; y += stepY) {
+    for (let x = plot.left + size.w / 2 + 4; x <= plot.right - size.w / 2 - 4; x += stepX) {
       const rect = { x: x - size.w / 2, y: y - size.h / 2, w: size.w, h: size.h };
-      if (rect.x < plot.left + 4 || rect.y < plot.top + 4 || rect.x + rect.w > plot.right - 4 || rect.y + rect.h > plot.bottom - 4) continue;
       if (marker.x >= rect.x - 8 && marker.x <= rect.x + rect.w + 8 && marker.y >= rect.y - 8 && marker.y <= rect.y + rect.h + 8) continue;
       if (placed.some((p) => rectsOverlap(rect, p))) continue;
       const share = ownFieldShare(state, rect, field, w, h, pad);
-      if (!best || share > best.share) best = { rect, share };
+      if (!best || share > best.share + 0.001 || (Math.abs(share - best.share) <= 0.001 && Math.hypot(x - (plot.left + plot.right) / 2, y - (plot.top + plot.bottom) / 2) < best.dist)) {
+        best = { rect, share, dist: Math.hypot(x - (plot.left + plot.right) / 2, y - (plot.top + plot.bottom) / 2) };
+      }
     }
   }
-  return { best, target };
+  return best;
 }
+
+const LEADER_FIELDS = new Set([FIELD.SURFACE, FIELD.DIAGENESIS]);
 
 export function placeFieldLabels(state, measure, w = BOARD_W, h = BOARD_H, pad = PT_PAD) {
   const fields = {};
@@ -301,56 +347,73 @@ export function placeFieldLabels(state, measure, w = BOARD_W, h = BOARD_H, pad =
   }
   const marker = diagramPoint(state.tempC, state.depthKm, w, h, pad);
   const plot = { left: pad.left, right: w - pad.right, top: pad.top, bottom: h - pad.bottom };
-  const order = Object.keys(fields).sort((a, b) => fields[b].count - fields[a].count);
   const placed = [];
   const labels = [];
-  for (const field of order) {
+  const interior = Object.keys(fields).filter((field) => !LEADER_FIELDS.has(field)).sort((a, b) => fields[b].count - fields[a].count);
+  for (const field of interior) {
     const info = fields[field];
+    const target = fieldTarget(state, info, field, w, h, pad);
     const lineOptions = [labelLines(field)];
     if (lineOptions[0].length > 1) lineOptions.push([FIELD_LABELS[field] || field]);
     let chosen = null;
-    let target = null;
     for (const lines of lineOptions) {
-      const size = plateSize(lines, measure);
-      const found = searchInterior(state, fields[field], size, measure, marker, plot, placed, field, w, h, pad);
-      if (!target) target = found.target;
-      if (found.best && found.best.share >= 0.75 && (!chosen || found.best.share > chosen.best.share)) {
-        chosen = { lines, size, best: found.best, target: found.target };
+      const size = plateSize(lines, measure, false);
+      const best = searchInterior(state, size, marker, plot, placed, field, w, h, pad);
+      if (best && (!chosen || best.share > chosen.best.share)) chosen = { lines, size, best, target };
+    }
+    if (!chosen) {
+      const lines = labelLines(field);
+      const size = plateSize(lines, measure, false);
+      const rect = {
+        x: Math.max(plot.left + 4, Math.min(target.x - size.w / 2, plot.right - size.w - 4)),
+        y: Math.max(plot.top + 4, Math.min(target.y - size.h / 2, plot.bottom - size.h - 4)),
+        w: size.w,
+        h: size.h,
+      };
+      chosen = { lines, size, best: { rect, share: ownFieldShare(state, rect, field, w, h, pad) }, target };
+    }
+    placed.push(chosen.best.rect);
+    labels.push({ field, text: chosen.lines.join(" "), lines: chosen.lines, plate: chosen.best.rect, share: chosen.best.share, leader: false, target: chosen.target });
+  }
+  const leaderItems = [FIELD.SURFACE, FIELD.DIAGENESIS].filter((field) => fields[field]).map((field) => {
+    const info = fields[field];
+    const target = fieldTarget(state, info, field, w, h, pad);
+    const lines = [FIELD_LABELS[field] || field];
+    const size = plateSize(lines, measure, true);
+    return { field, target, lines, size };
+  }).sort((a, b) => a.target.x - b.target.x);
+  const rowY = 18;
+  leaderItems.forEach((item) => {
+    item.x = Math.max(400, Math.min(item.target.x - item.size.w / 2, w - 8 - item.size.w));
+  });
+  for (let i = 1; i < leaderItems.length; i++) {
+    const prev = leaderItems[i - 1];
+    if (leaderItems[i].x < prev.x + prev.size.w + 16) leaderItems[i].x = prev.x + prev.size.w + 16;
+  }
+  if (leaderItems.length) {
+    const last = leaderItems[leaderItems.length - 1];
+    if (last.x + last.size.w > w - 8) {
+      let shift = last.x + last.size.w - (w - 8);
+      for (let i = leaderItems.length - 1; i >= 0; i--) {
+        leaderItems[i].x -= shift;
+        if (i > 0) {
+          const prev = leaderItems[i - 1];
+          shift = Math.max(0, prev.x + prev.size.w + 16 - leaderItems[i].x);
+        }
       }
     }
-    if (chosen) {
-      placed.push(chosen.best.rect);
-      labels.push({ field, text: chosen.lines.join(" "), lines: chosen.lines, plate: chosen.best.rect, share: chosen.best.share, leader: false, target: chosen.target });
-      continue;
-    }
-    const leaderLines = [FIELD_LABELS[field] || field];
-    const size = plateSize(leaderLines, measure);
-    const spots = [];
-    for (let y = 28; y <= plot.top - size.h / 2 - 2; y += 48) {
-      for (let x = 400 + size.w / 2; x <= w - 12 - size.w / 2; x += 16) spots.push({ x, y });
-    }
-    let leader = null;
-    for (const c of spots) {
-      const rect = { x: c.x - size.w / 2, y: c.y - size.h / 2, w: size.w, h: size.h };
-      if (rect.x < 396 || rect.y < 4 || rect.x + rect.w > w - 8 || rect.y + rect.h > plot.top - 2) continue;
-      if (placed.some((p) => rectsOverlap(rect, p))) continue;
-      leader = { rect, cx: c.x, cy: c.y };
-      break;
-    }
-    if (!leader) {
-      const rect = { x: 400, y: 8 + labels.filter((item) => item.leader).length * 50, w: size.w, h: size.h };
-      if (rect.y + rect.h <= plot.top - 2 && !placed.some((p) => rectsOverlap(rect, p))) leader = { rect };
-    }
-    if (!leader) continue;
-    placed.push(leader.rect);
+  }
+  for (const item of leaderItems) {
+    const rect = { x: Math.max(400, item.x), y: rowY, w: item.size.w, h: item.size.h };
+    placed.push(rect);
     labels.push({
-      field,
-      text: leaderLines.join(" "),
-      lines: leaderLines,
-      plate: leader.rect,
-      share: ownFieldShare(state, leader.rect, field, w, h, pad),
+      field: item.field,
+      text: item.lines.join(" "),
+      lines: item.lines,
+      plate: rect,
+      share: ownFieldShare(state, rect, item.field, w, h, pad),
       leader: true,
-      target,
+      target: item.target,
     });
   }
   return labels;
@@ -385,7 +448,8 @@ export function paintPTBoard(ctx, state) {
   const rawLeft = [
     DIAGRAM_LABEL,
     (d.rockName || d.node) + "  " + d.field,
-    d.pressureGPa.toFixed(3) + " GPa   " + d.pressureKbar.toFixed(2) + "\u00a0kbar",
+    d.pressureGPa.toFixed(3) + " GPa",
+    d.pressureKbar.toFixed(2) + " kbar",
     d.crystalSizeMm.toFixed(2) + " mm  " + (d.textureRock || d.texture),
     STRINGS.coolingSplit,
     STRINGS.compositionSplit,
@@ -406,7 +470,23 @@ export function paintPTBoard(ctx, state) {
   ctx.restore();
 
   const pad = PT_PAD;
-  const labels = placeFieldLabels(state, (s) => Math.max(ctx.measureText(s).width, s.length * 28), w, h, pad);
+  ctx.font = "bold 34px system-ui, sans-serif";
+  const labels = placeFieldLabels(state, (s) => Math.max(ctx.measureText(s).width, s.length * 20), w, h, pad);
+  const drawn = new Set(labels.map((item) => item.field));
+  for (const field of Object.values(FIELD)) {
+    if (drawn.has(field)) continue;
+    const lines = LEADER_FIELDS.has(field) ? [FIELD_LABELS[field] || field] : labelLines(field);
+    const size = plateSize(lines, (s) => Math.max(ctx.measureText(s).width, s.length * 20), LEADER_FIELDS.has(field));
+    labels.push({
+      field,
+      text: lines.join(" "),
+      lines,
+      plate: { x: LEADER_FIELDS.has(field) ? 400 : pad.left + 8, y: LEADER_FIELDS.has(field) ? 18 : pad.top + 8, w: size.w, h: size.h },
+      share: 0,
+      leader: LEADER_FIELDS.has(field),
+      target: diagramPoint(state.tempC, state.depthKm, w, h, pad),
+    });
+  }
   for (let z = 0; z < DEPTH_MAX_KM; z += 2) {
     for (let t = T_MIN_C; t < T_MAX_C; t += 40) {
       const field = lookupField({ tempC: t + 1, depthKm: z + 0.2, composition: state.composition, water: state.water });
@@ -437,10 +517,6 @@ export function paintPTBoard(ctx, state) {
   ctx.beginPath();
   ctx.arc(m.x, m.y, 12, 0, Math.PI * 2);
   ctx.fill();
-  ctx.font = "bold 44px system-ui, sans-serif";
-  const plotLeft = pad.left;
-  const plotRight = w - pad.right;
-  const plotTop = pad.top;
   const plotBottom = diagramPoint(T_MIN_C, DEPTH_MAX_KM, w, h, pad).y;
   labels.forEach((item) => {
     const rect = item.plate;
@@ -448,7 +524,7 @@ export function paintPTBoard(ctx, state) {
       ctx.strokeStyle = "#E2E8F0";
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.moveTo(rect.x + rect.w / 2, rect.y + rect.h / 2);
+      ctx.moveTo(rect.x + rect.w / 2, rect.y + rect.h);
       ctx.lineTo(item.target.x, item.target.y);
       ctx.stroke();
       ctx.fillStyle = "#F8FAFC";
@@ -456,11 +532,19 @@ export function paintPTBoard(ctx, state) {
       ctx.arc(item.target.x, item.target.y, 5, 0, Math.PI * 2);
       ctx.fill();
     }
+  });
+  labels.forEach((item) => {
+    const rect = item.plate;
     ctx.fillStyle = "rgba(11,16,32,0.82)";
     ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
     ctx.fillStyle = "#F8FAFC";
+    const fontPx = item.leader ? 42 : 34;
+    const lineH = item.leader ? 36 : 32;
+    ctx.font = item.leader ? "bold 42px system-ui, sans-serif" : "bold 34px system-ui, sans-serif";
+    ctx.textAlign = "center";
     const lines = item.lines || [item.text];
-    lines.forEach((line, i) => ctx.fillText(line, rect.x + 5, rect.y + 34 + i * 38));
+    lines.forEach((line, i) => ctx.fillText(line, rect.x + rect.w / 2, rect.y + fontPx + 2 + i * lineH));
+    ctx.textAlign = "left";
   });
   ctx.font = "600 28px system-ui, sans-serif";
   ctx.fillStyle = "#F8FAFC";

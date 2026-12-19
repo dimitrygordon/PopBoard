@@ -146,11 +146,11 @@ button:focus-visible, canvas:focus-visible, input:focus-visible, select:focus-vi
   display: grid;
   grid-template-columns: 1.2fr 1fr;
   gap: 8px;
-  min-height: 148px;
-  max-height: 156px;
+  min-height: 128px;
+  max-height: 136px;
 }
 .rc-strip .rc-col { overflow: hidden; }
-#webCanvas { height: 112px; min-height: 112px; aspect-ratio: 4 / 1; }
+#webCanvas { height: 100px; min-height: 100px; aspect-ratio: 4 / 1; }
 #processHint {
   position: static;
   margin-top: 4px;
@@ -223,14 +223,62 @@ body[data-mode="explore"] #coolDurationWrap { display: grid; }
   html, body, .rc-app { overflow: hidden; height: 100%; max-height: 100vh; }
 }
 @media (min-width: 1280px) and (max-height: 800px) {
-  .rc-app { padding: 4px 6px 4px; gap: 4px; }
-  .rc-hud { min-height: 40px; }
-  .rc-modes button, .rc-row button { min-height: 30px; max-height: 36px; }
-  .rc-left { grid-template-rows: minmax(0, 1.2fr) 68px 60px; }
-  .rc-strip { min-height: 140px; max-height: 148px; }
-  #webCanvas { height: 112px; }
+  .rc-app { padding: 2px 6px 2px; gap: 2px; }
+  .rc-hud { min-height: 32px; }
+  .rc-hud button, .study-back-btn { min-height: 32px; }
+  .rc-modes button, .rc-row button { min-height: 26px; max-height: 30px; }
+  .rc-left { grid-template-rows: minmax(0, 1.15fr) 52px 46px; }
+  .rc-right { gap: 3px; overflow: hidden; }
+  .rc-id { font-size: 13px; overflow: hidden; line-height: 1.25; }
+  .rc-id p { margin: 0 0 1px; }
+  .rc-id h2 { margin: 0 0 2px; }
+  .rc-shelf button { min-height: 28px; }
+  .rc-labdock { padding: 3px 8px; }
+  .rc-labdock button, .rc-labdock select, .rc-labdock input, .rc-labdock textarea { min-height: 30px; max-height: 30px; }
+  .rc-strip { min-height: 128px; max-height: 132px; }
+  .rc-strip .rc-col { padding: 4px; gap: 4px; }
+  .rc-strip .rc-row button { min-height: 26px; max-height: 28px; }
+  #webCanvas { height: 96px; min-height: 96px; }
   #diagramLabel { display: none; }
+  .rc-sliders { gap: 2px; }
   .rc-sliders label { font-size: 13px; }
+  #processHint { margin-top: 2px; min-height: 14px; }
+}
+@media (min-width: 1280px) and (max-height: 768px) {
+  .rc-app { padding: 0 6px 0; gap: 1px; }
+  .rc-hud { min-height: 28px; }
+  .rc-left { grid-template-rows: minmax(0, 1.1fr) 44px 40px; }
+  .rc-right .rc-row button { min-height: 24px; max-height: 26px; }
+  .rc-labdock button, .rc-labdock select, .rc-labdock input, .rc-labdock textarea { min-height: 26px; max-height: 26px; }
+  .rc-exit-row canvas { width: 28px; height: 28px; }
+  .rc-exit-row #thumbWeb { width: 132px; height: 40px; }
+  .rc-exit-item { gap: 0; }
+  .rc-labdock { padding: 1px 6px; }
+  .rc-strip { min-height: 134px; max-height: 136px; }
+  .rc-strip .rc-col { padding: 3px; }
+  #webCanvas { height: 96px; min-height: 96px; margin-top: 0; }
+  .rc-id { line-height: 1.18; }
+}
+@media (min-width: 1280px) and (max-height: 800px) {
+  .rc-exit-row { gap: 4px; }
+  .rc-exit-row canvas { width: 32px; height: 32px; }
+  .rc-exit-row #thumbWeb { width: 150px; height: 48px; }
+  .rc-labdock { padding: 2px 6px; gap: 2px 6px; }
+  .rc-lab-bar { gap: 3px 6px; }
+  .rc-right { gap: 2px; }
+  .rc-right .rc-row { gap: 2px; }
+  .rc-right .rc-row button { min-height: 20px; max-height: 22px; padding: 0 6px; font-size: 12px; }
+  .rc-shelf button { min-height: 22px; font-size: 12px; }
+  .rc-id { line-height: 1.15; }
+  .rc-id p { margin: 0; }
+}
+@media (min-width: 1280px) and (max-height: 768px) {
+  .rc-exit-row canvas { width: 28px; height: 28px; }
+  .rc-exit-row #thumbWeb { width: 132px; height: 40px; }
+  .rc-labdock { padding: 1px 6px; }
+  .rc-id { line-height: 1.12; }
+  #rockCard p:nth-of-type(7),
+  #rockCard p:nth-of-type(8) { display: none; }
 }
 #vrBtn .vr-short { display: none; }
 @media (max-width: 420px) {

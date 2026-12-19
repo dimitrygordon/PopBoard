@@ -16,10 +16,11 @@ import { OKABE, INDIANA_FIELD_CARD, SALEM_AGE, SALEM_NOTE, SIO2, ROCKS } from ".
 import { createDesktopScene } from "./rc-scene.js";
 import { sliderFromYears, yearsFromSlider, coolingYearsFor } from "./rc-crystals.js";
 
-const $ = (id) => document.getElementById(id);
+const HAS_DOM = typeof document !== "undefined" && typeof window !== "undefined" && typeof location !== "undefined";
+const $ = (id) => (HAS_DOM ? document.getElementById(id) : null);
 const THEME_KEY = "popboard.rock-cycle.theme";
-const calm = new URLSearchParams(location.search).get("calm") === "1"
-  || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+const calm = HAS_DOM && (new URLSearchParams(location.search).get("calm") === "1"
+  || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches));
 const PT_PAD = { left: 62, right: 68, top: 48, bottom: 42 };
 
 let state = createState({
@@ -323,19 +324,135 @@ function drawPT() {
   ctx.stroke();
 }
 
+function rectsOverlap(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+export function uniqueHistoryEdges(state) {
+  const classicKeys = new Set(CLASSIC_CIRCLE.map((e) => e.fromNode + "|" + e.process + "|" + e.toNode));
+  const seen = new Set();
+  const out = [];
+  const add = (e, traversed) => {
+    const key = e.fromNode + "|" + e.toNode + "|" + e.process;
+    if (seen.has(key)) {
+      const row = out.find((item) => item.fromNode + "|" + item.toNode + "|" + item.process === key);
+      if (row && traversed) {
+        row.traversed = true;
+        row.shortcut = !classicKeys.has(e.fromNode + "|" + e.process + "|" + e.toNode);
+      }
+      return;
+    }
+    seen.add(key);
+    out.push({
+      fromNode: e.fromNode,
+      process: e.process,
+      toNode: e.toNode,
+      traversed: !!traversed,
+      shortcut: traversed ? !classicKeys.has(e.fromNode + "|" + e.process + "|" + e.toNode) : false,
+    });
+  };
+  if (state.classicCircle) CLASSIC_CIRCLE.forEach((e) => add(e, false));
+  (state.edges || []).forEach((e) => add(e, true));
+  return out;
+}
+
+export function historyWebPositions(w, h) {
+  return {
+    Magma: { x: w * 0.50, y: 34 },
+    Igneous: { x: w * 0.86, y: h * 0.50 },
+    Sediment: { x: w * 0.72, y: h - 32 },
+    Sedimentary: { x: w * 0.28, y: h - 32 },
+    Metamorphic: { x: w * 0.14, y: h * 0.50 },
+  };
+}
+
+function nodeLabelAnchor(n, p, h) {
+  if (n === "Magma") return { x: p.x, y: 14 };
+  if (n === "Metamorphic") return { x: p.x - 4, y: p.y - 12 };
+  if (n === "Igneous") return { x: p.x + 4, y: p.y - 12 };
+  return { x: p.x, y: h - 4 };
+}
+
+export function layoutHistoryWeb(state, w, h, measure = (s) => String(s).length * 6.4) {
+  const pos = historyWebPositions(w, h);
+  const edges = uniqueHistoryEdges(state);
+  const nodeBoxes = [];
+  NODES.forEach((n) => {
+    const p = pos[n];
+    const tw = measure(n);
+    const anchor = nodeLabelAnchor(n, p, h);
+    nodeBoxes.push({ name: n, x: anchor.x - tw / 2 - 2, y: anchor.y - 11, w: tw + 4, h: 13, lx: anchor.x, ly: anchor.y });
+    nodeBoxes.push({ name: n + " dot", x: p.x - 9, y: p.y - 9, w: 18, h: 18, lx: anchor.x, ly: anchor.y });
+  });
+  const slotFor = (e) => {
+    const key = e.fromNode + "|" + e.process + "|" + e.toNode;
+    const slots = {
+      "Magma|cool|Igneous": [0.70, 0.22],
+      "Igneous|weather|Sediment": [0.90, 0.70],
+      "Sediment|lithify|Sedimentary": [0.50, 0.58],
+      "Sedimentary|metamorphose|Metamorphic": [0.16, 0.78],
+      "Metamorphic|melt|Magma": [0.30, 0.22],
+      "Igneous|melt|Magma": [0.66, 0.40],
+      "Sedimentary|melt|Magma": [0.38, 0.40],
+      "Sediment|melt|Magma": [0.60, 0.52],
+      "Metamorphic|weather|Sediment": [0.34, 0.62],
+      "Igneous|weather-lithify|Sedimentary": [0.50, 0.70],
+      "Metamorphic|weather-lithify|Sedimentary": [0.28, 0.62],
+    };
+    const hit = slots[key];
+    if (hit) return { x: w * hit[0], y: h * hit[1] };
+    const a = pos[e.fromNode];
+    const b = pos[e.toNode];
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - 10 };
+  };
+  const labels = [];
+  const placed = [];
+  const ordered = edges.slice().sort((a, b) => measure(b.process) - measure(a.process));
+  for (const e of ordered) {
+    if (!e.process) continue;
+    const a = pos[e.fromNode];
+    const b = pos[e.toNode];
+    if (!a || !b) continue;
+    const tw = measure(e.process);
+    const prefer = slotFor(e);
+    const candidates = [prefer];
+    for (let dy = -18; dy <= 18; dy += 6) {
+      for (let dx = -36; dx <= 36; dx += 12) candidates.push({ x: prefer.x + dx, y: prefer.y + dy });
+    }
+    let chosen = null;
+    for (const c of candidates) {
+      const rect = { x: c.x - tw / 2 - 2, y: c.y - 11, w: tw + 4, h: 13 };
+      if (rect.x < 2 || rect.y < 1 || rect.x + rect.w > w - 2 || rect.y + rect.h > h - 1) continue;
+      if (nodeBoxes.some((nb) => rectsOverlap(rect, nb))) continue;
+      if (placed.some((pb) => rectsOverlap(rect, pb))) continue;
+      chosen = { rect, cx: c.x, cy: c.y };
+      break;
+    }
+    if (!chosen) {
+      for (let gy = 12; gy <= h - 8 && !chosen; gy += 8) {
+        for (let gx = 8; gx <= w - tw - 8 && !chosen; gx += 8) {
+          const rect = { x: gx, y: gy - 11, w: tw + 4, h: 13 };
+          if (nodeBoxes.some((nb) => rectsOverlap(rect, nb))) continue;
+          if (placed.some((pb) => rectsOverlap(rect, pb))) continue;
+          chosen = { rect, cx: gx + tw / 2 + 2, cy: gy };
+        }
+      }
+    }
+    if (!chosen) continue;
+    placed.push(chosen.rect);
+    labels.push({ process: e.process, edge: e, rect: chosen.rect, cx: chosen.cx, cy: chosen.cy });
+  }
+  return { pos, edges, nodeBoxes, labels };
+}
+
 function drawWeb() {
   const canvas = $("webCanvas");
   const { ctx, w, h } = fitCanvas(canvas);
   const light = themeIsLight();
   ctx.fillStyle = light ? "#fffaf0" : "#0b1220";
   ctx.fillRect(0, 0, w, h);
-  const pos = {
-    Magma: { x: w * 0.50, y: 22 + (h - 40) * 0.18 },
-    Igneous: { x: w * 0.82, y: 22 + (h - 40) * 0.46 },
-    Sediment: { x: w * 0.68, y: h - 18 - (h - 40) * 0.08 },
-    Sedimentary: { x: w * 0.32, y: h - 18 - (h - 40) * 0.08 },
-    Metamorphic: { x: w * 0.18, y: 22 + (h - 40) * 0.46 },
-  };
+  const layout = layoutHistoryWeb(state, w, h, (s) => ctx.measureText(s).width);
+  const pos = layout.pos;
   function edge(e, color, width, dash) {
     const a = pos[e.fromNode];
     const b = pos[e.toNode];
@@ -346,9 +463,13 @@ function drawWeb() {
     ctx.setLineDash(dash || []);
     ctx.beginPath();
     const mx = (a.x + b.x) / 2;
-    const my = (a.y + b.y) / 2 - 10;
+    const my = (a.y + b.y) / 2 - 8;
     ctx.moveTo(a.x, a.y);
-    ctx.quadraticCurveTo(mx, my, b.x, b.y);
+    if (a === b || (a.x === b.x && a.y === b.y)) {
+      ctx.quadraticCurveTo(a.x + 18, a.y - 16, a.x, a.y);
+    } else {
+      ctx.quadraticCurveTo(mx, my, b.x, b.y);
+    }
     ctx.stroke();
     ctx.setLineDash([]);
     const ang = Math.atan2(b.y - my, b.x - mx);
@@ -358,24 +479,17 @@ function drawWeb() {
     ctx.lineTo(b.x - 8 * Math.cos(ang + 0.4), b.y - 8 * Math.sin(ang + 0.4));
     ctx.closePath();
     ctx.fill();
-    if (e.process) {
-      ctx.font = "12px system-ui, sans-serif";
-      ctx.fillStyle = light ? "#334155" : "#CBD5E1";
-      const tw = ctx.measureText(e.process).width;
-      const cx = w * 0.5;
-      const cy = h * 0.52;
-      const dx = mx - cx;
-      const dy = my - cy;
-      const len = Math.hypot(dx, dy) || 1;
-      ctx.fillText(e.process, mx + (dx / len) * 28 - tw / 2, my + (dy / len) * 28);
-      ctx.fillStyle = color;
-    }
   }
-  if (state.classicCircle) CLASSIC_CIRCLE.forEach((e) => edge(e, light ? "#a8a29e" : "#475569", 2, [5, 4]));
-  const classic = new Set(CLASSIC_CIRCLE.map((e) => e.fromNode + "|" + e.process + "|" + e.toNode));
-  state.edges.forEach((e) => {
-    const shortcut = !classic.has(e.fromNode + "|" + e.process + "|" + e.toNode);
-    edge(e, shortcut ? OKABE.cement : (light ? "#1c1917" : "#e8eef7"), shortcut ? 2.6 : 2, shortcut ? [2, 3] : []);
+  layout.edges.forEach((e) => {
+    const color = e.shortcut ? OKABE.cement : e.traversed ? (light ? "#1c1917" : "#e8eef7") : (light ? "#a8a29e" : "#475569");
+    edge(e, color, e.shortcut ? 2.6 : 2, e.shortcut ? [2, 3] : e.traversed ? [] : [5, 4]);
+  });
+  ctx.font = "12px system-ui, sans-serif";
+  layout.labels.forEach((item) => {
+    ctx.fillStyle = light ? "#334155" : "#CBD5E1";
+    ctx.textAlign = "center";
+    ctx.fillText(item.process, item.cx, item.cy);
+    ctx.textAlign = "left";
   });
   NODES.forEach((n) => {
     const p = pos[n];
@@ -386,7 +500,8 @@ function drawWeb() {
     ctx.fillStyle = light ? "#1c1917" : "#e8eef7";
     ctx.font = "11px system-ui, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(n, p.x + (n === "Metamorphic" ? -8 : n === "Igneous" ? 8 : 0), n === "Magma" ? p.y - 16 : p.y - 14);
+    const anchor = layout.nodeBoxes.find((box) => box.name === n);
+    ctx.fillText(n, anchor.lx, anchor.ly);
     ctx.textAlign = "left";
   });
 }
@@ -731,4 +846,4 @@ function boot() {
   else if (scene) scene.frame();
 }
 
-boot();
+if (HAS_DOM) boot();

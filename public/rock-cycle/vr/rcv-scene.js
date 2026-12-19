@@ -111,10 +111,10 @@ export function buildRockCycleScene(THREE) {
   webMesh.name = "webBoard";
   root.add(webMesh);
 
-  const indianaCanvas = makeCanvas(1024, 512);
+  const indianaCanvas = makeCanvas(1024, 640);
   const indianaTex = canvasTexture(THREE, indianaCanvas);
   const indianaMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.92, 0.46),
+    new THREE.PlaneGeometry(0.92, 0.575),
     new THREE.MeshBasicMaterial({ map: indianaTex })
   );
   indianaMesh.name = "indianaCard";
@@ -168,7 +168,7 @@ export function buildRockCycleScene(THREE) {
     consoleMesh.rotation.y = 0.45;
     ptMesh.position.set(-0.35, y + 0.85, -1.45);
     webMesh.position.set(0.7, y + 0.82, -1.45);
-    indianaMesh.position.set(0.72, y + 0.28, -1.42);
+    indianaMesh.position.set(0.72, y + 0.20, -1.42);
     for (let i = 0; i < 3; i++) {
       shelf[i].position.set(-0.48 + i * 0.48, y + 0.08, -0.18);
       labels[i].mesh.position.set(-0.48 + i * 0.48, y + 0.18, -0.04);
