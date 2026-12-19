@@ -859,3 +859,34 @@ input[type="range"] {
     padding: 3px 8px;
   }
 }
+
+/* Round 3: short mobile title hidden by default */
+.title-short { display: none; }
+
+/* Round 3 micro-fix 1: Chromebook / short viewports (height <= 780 px) keep all 3 tabs within 768 px */
+@media (min-width: 1025px) and (max-height: 780px) {
+  .app-shell { padding: 6px 14px 6px; gap: 6px; }
+  .topbar { padding: 5px 14px; }
+  .control-rail { gap: 5px; }
+  .panel-group { padding: 6px 10px; }
+  .group-head { margin-bottom: 4px; }
+  .challenge-list { gap: 4px; }
+  .challenge-card { padding: 4px 10px; }
+  .challenge-card strong { font-size: 0.76rem; line-height: 1.2; }
+  .challenge-card span { font-size: 0.7rem; line-height: 1.2; }
+  .challenge-result { margin-top: 5px; padding: 5px 9px; line-height: 1.25; font-size: 0.72rem; }
+  .info-note { margin-top: 4px; }
+  .tele-card { padding: 5px 9px; }
+}
+
+/* Round 3 micro-fix 2: narrow phones show the full short title "Buoyancy Lab" with zero ellipsis */
+@media (max-width: 520px) {
+  .title-full { display: none; }
+  .title-short { display: inline; }
+  .title-group h1 {
+    font-size: 0.86rem;
+    white-space: nowrap;
+    overflow: visible;
+    text-overflow: clip;
+  }
+}

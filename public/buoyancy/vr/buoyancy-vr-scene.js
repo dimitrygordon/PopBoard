@@ -438,7 +438,19 @@ export function createBuoyancyVRScene({ THREE, O_y = 1.05 } = {}) {
     vecFg.group.position.set(tankCenterX + 0.14, objCenterY, tankCenterZ);
     vecFg.setLength(fgL);
     badgeFg.sprite.visible = fgVisible;
-    badgeFg.sprite.position.set(tankCenterX + 0.22, objCenterY - fgL - 0.03, tankCenterZ + 0.04);
+    // Round 3: when the block rests on the floor, keep the F_g arrow tip and badge above the bench top
+    const fgMinTipY = benchY + 0.06;
+    let fgLenVis = fgL;
+    if (objCenterY - fgL < fgMinTipY) {
+      fgLenVis = Math.max(0.05, objCenterY - fgMinTipY);
+      vecFg.setLength(fgLenVis);
+    }
+    const fgBadgeBelowY = objCenterY - fgLenVis - 0.03;
+    if (fgBadgeBelowY - 0.035 < benchY + 0.012) {
+      badgeFg.sprite.position.set(tankCenterX + 0.26, objCenterY + 0.035, tankCenterZ + 0.04);
+    } else {
+      badgeFg.sprite.position.set(tankCenterX + 0.22, fgBadgeBelowY, tankCenterZ + 0.04);
+    }
 
     const supVal = vrState.heldOnScale ? evalData.WApp : evalData.NFloor;
     const supVisible = supVal > 0.05;
