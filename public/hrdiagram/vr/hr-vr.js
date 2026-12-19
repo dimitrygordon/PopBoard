@@ -172,25 +172,25 @@ function createTelemetryBoard() {
 
 function createTextSprite(text, color = HR_PALETTE.textPrimary) {
   const c = document.createElement("canvas");
-  c.width = 256;
-  c.height = 96;
+  c.width = 112;
+  c.height = 112;
   const ctx = c.getContext("2d");
   ctx.fillStyle = "rgba(17,24,39,0.88)";
-  ctx.fillRect(4, 4, 248, 88);
+  ctx.fillRect(4, 4, 104, 104);
   ctx.strokeStyle = HR_PALETTE.structuralCool;
   ctx.lineWidth = 4;
-  ctx.strokeRect(4, 4, 248, 88);
+  ctx.strokeRect(4, 4, 104, 104);
   ctx.fillStyle = color;
   ctx.font = "700 56px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(text, 128, 50);
+  ctx.fillText(text, 56, 58);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.generateMipmaps = false;
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
   const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(0.16, 0.06, 1);
+  sprite.scale.set(0.064, 0.064, 1);
   return sprite;
 }
 

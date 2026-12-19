@@ -459,9 +459,9 @@ export function getCircuitPanelButtons(state) {
     { id: "preset-series", label: "Series", active: state.presetId === "series" },
     { id: "preset-parallel", label: "Parallel", active: state.presetId === "parallel" },
     { id: "preset-bridge", label: "Bridge", active: state.presetId === "bridge" },
-    { id: "preset-lamp", label: "Switch & Lamp", active: state.presetId === "switchLamp" },
+    { id: "preset-lamp", label: "Lamp", active: state.presetId === "switchLamp" },
     { id: "preset-short", label: "Short 5A", active: state.presetId === "shortTest" },
-    { id: "preset-clear", label: "Clear Board", active: state.presetId === "clear" },
+    { id: "preset-clear", label: "Clear", active: state.presetId === "clear" },
     {
       id: "toggle-flow",
       label: state.flowMode === "conventional" ? "Conv +>-" : "Elec ->+",
