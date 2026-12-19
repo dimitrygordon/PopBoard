@@ -19,29 +19,37 @@ export const REQUEST_STATES = {
 export function createInitialState({ mode = "preview", nowMs = Date.now(), siteId = "MK", targetId = "M42" } = {}) {
   const site = SITE_BY_ID[siteId] || SITE_BY_ID.MK;
   const target = TARGET_BY_ID[targetId] || TARGET_BY_ID.M42;
-  // Default simulation clock to the next clear astronomical night window for immediate visual exploration
   const simMs = findBestWindowMs(site, target, nowMs);
   const filterId = site.filters.includes("Ha") ? "Ha" : site.filters[0];
 
   return {
-    mode, // "preview" (launch screen) | "sim" (open observatory sandbox)
+    mode, // "preview" | "sim"
+    viewMode: "exterior", // "exterior" | "interior"
+    vrSupported: false,
     siteId: site.id,
     targetId: target.id,
     simMs,
     useLiveTime: false,
     domeOpen: false,
-    weatherOverride: null, // null = site default, "clear", or "storm" (sandbox weather tester)
+    weatherOverride: null,
+    liveWeatherBySite: {},
     filterId,
     exptimeSec: 120,
     stackCount: 4,
     binning: "2x2",
-    mobileTab: "slew", // "slew" | "airmass" | "filter" | "expose"
+    mobileTab: "slew",
     targetPickerOpen: false,
+    visibilityOpen: false,
+    visibilityHours: 24,
     viewerFrameId: null,
     viewer: {
       stretch: "asinh", // "linear" | "log" | "asinh"
-      black: 0.08,
-      white: 0.92,
+      blackPct: 0.02,
+      whitePct: 0.995,
+      invert: false,
+      colormap: "gray", // "gray" | "heat" | "dusk"
+      compositeMode: "single", // "single" | "composite"
+      showHeader: false,
     },
     queue: [],
     nextReqNum: 1,
@@ -59,7 +67,7 @@ export function getActiveWeather(state) {
   if (state.weatherOverride === "clear") {
     return { cloudPct: 6, windMs: 3.2, humidityPct: 28, precipMm: 0, dewSpreadC: 12.0 };
   }
-  return site.defaultWeather;
+  return state.liveWeatherBySite[site.id]?.weather || site.defaultWeather;
 }
 
 export function reduceState(state, action) {
@@ -68,7 +76,29 @@ export function reduceState(state, action) {
       return { ...state, mode: "sim" };
 
     case "RETURN_PREVIEW":
-      return { ...state, mode: "preview", viewerFrameId: null, targetPickerOpen: false };
+      return { ...state, mode: "preview", viewMode: "exterior", viewerFrameId: null, targetPickerOpen: false, visibilityOpen: false };
+
+    case "SET_VIEW_MODE":
+      return { ...state, viewMode: action.viewMode === "interior" ? "interior" : "exterior" };
+
+    case "SET_VR_SUPPORTED":
+      return { ...state, vrSupported: !!action.supported };
+
+    case "TOGGLE_VISIBILITY":
+      return { ...state, visibilityOpen: action.open ?? !state.visibilityOpen, targetPickerOpen: false };
+
+    case "SET_VISIBILITY_HOURS":
+      return { ...state, visibilityHours: action.hours === 48 ? 48 : 24 };
+
+    case "SCRUB_TIME": {
+      const site = SITE_BY_ID[action.siteId || state.siteId];
+      if (!site) return state;
+      const filterId = site.filters.includes(state.filterId) ? state.filterId : site.filters[0];
+      return { ...state, siteId: site.id, filterId, simMs: Number(action.simMs) || state.simMs, useLiveTime: false };
+    }
+
+    case "SET_LIVE_WEATHER":
+      return { ...state, liveWeatherBySite: { ...state.liveWeatherBySite, ...(action.sites || {}) } };
 
     case "SELECT_SITE": {
       const site = SITE_BY_ID[action.siteId];
@@ -76,13 +106,7 @@ export function reduceState(state, action) {
       const target = TARGET_BY_ID[state.targetId];
       const filterId = site.filters.includes(state.filterId) ? state.filterId : site.filters[0];
       const simMs = state.useLiveTime ? state.simMs : findBestWindowMs(site, target, Date.now());
-      return {
-        ...state,
-        siteId: site.id,
-        filterId,
-        simMs,
-        slewedToTarget: false,
-      };
+      return { ...state, siteId: site.id, filterId, simMs, slewedToTarget: false };
     }
 
     case "SELECT_TARGET": {
@@ -90,17 +114,11 @@ export function reduceState(state, action) {
       if (!target) return state;
       const site = SITE_BY_ID[state.siteId];
       const simMs = state.useLiveTime ? state.simMs : findBestWindowMs(site, target, Date.now());
-      return {
-        ...state,
-        targetId: target.id,
-        simMs,
-        targetPickerOpen: false,
-        slewedToTarget: false,
-      };
+      return { ...state, targetId: target.id, simMs, targetPickerOpen: false, slewedToTarget: false };
     }
 
     case "TOGGLE_TARGET_PICKER":
-      return { ...state, targetPickerOpen: action.open ?? !state.targetPickerOpen };
+      return { ...state, targetPickerOpen: action.open ?? !state.targetPickerOpen, visibilityOpen: false };
 
     case "SET_DOME_OPEN": {
       const wx = evaluateWeather(getActiveWeather(state));
@@ -111,12 +129,7 @@ export function reduceState(state, action) {
     case "TRIGGER_SLEW": {
       const wx = evaluateWeather(getActiveWeather(state));
       if (wx.domeClosed) return state;
-      return {
-        ...state,
-        domeOpen: true,
-        slewNonce: state.slewNonce + 1,
-        slewedToTarget: true,
-      };
+      return { ...state, domeOpen: true, slewNonce: state.slewNonce + 1, slewedToTarget: true };
     }
 
     case "SET_FILTER": {
@@ -141,9 +154,6 @@ export function reduceState(state, action) {
       return next;
     }
 
-    case "SHIFT_SIM_TIME":
-      return { ...state, simMs: state.simMs + (action.deltaMs || 0), useLiveTime: false };
-
     case "JUMP_BEST_WINDOW": {
       const site = SITE_BY_ID[state.siteId];
       const target = TARGET_BY_ID[state.targetId];
@@ -161,7 +171,7 @@ export function reduceState(state, action) {
       const id = `PB-RTS-${String(state.nextReqNum).padStart(4, "0")}`;
 
       let reqState = REQUEST_STATES.EXPOSING;
-      let note = "Capturing frame...";
+      let note = "Capturing FITS frame...";
       if (wx.domeClosed) {
         reqState = REQUEST_STATES.WEATHERED_OUT;
         note = wx.label;
@@ -198,15 +208,15 @@ export function reduceState(state, action) {
 
     case "COMPLETE_OBSERVATION": {
       const queue = state.queue.map((item) =>
-        item.id === action.id
-          ? { ...item, state: REQUEST_STATES.COMPLETED, note: "Ready to stretch" }
-          : item
+        item.id === action.id ? { ...item, state: REQUEST_STATES.COMPLETED, note: "16-bit FITS ready" } : item
       );
       return {
         ...state,
         queue,
         viewerFrameId: action.openViewer ? action.id : state.viewerFrameId,
-        viewer: action.openViewer ? { stretch: "linear", black: 0.0, white: 1.0 } : state.viewer,
+        viewer: action.openViewer
+          ? { stretch: "linear", blackPct: 0.0, whitePct: 1.0, invert: false, colormap: "gray", compositeMode: "single", showHeader: false }
+          : state.viewer,
       };
     }
 
@@ -214,30 +224,17 @@ export function reduceState(state, action) {
       return {
         ...state,
         viewerFrameId: action.id,
-        viewer: { stretch: "linear", black: 0.0, white: 1.0 },
+        viewer: { stretch: "asinh", blackPct: 0.02, whitePct: 0.995, invert: false, colormap: "gray", compositeMode: "single", showHeader: false },
       };
 
     case "CLOSE_VIEWER":
       return { ...state, viewerFrameId: null };
 
     case "SET_VIEWER":
-      return {
-        ...state,
-        viewer: {
-          ...state.viewer,
-          ...action.patch,
-        },
-      };
+      return { ...state, viewer: { ...state.viewer, ...action.patch } };
 
     case "AUTO_STRETCH":
-      return {
-        ...state,
-        viewer: {
-          stretch: "asinh",
-          black: 0.09,
-          white: 0.86,
-        },
-      };
+      return { ...state, viewer: { ...state.viewer, stretch: "asinh", blackPct: 0.04, whitePct: 0.992 } };
 
     default:
       return state;

@@ -1,0 +1,8 @@
+name = "popboard-rts-api"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# Bindings to configure before production deploy (do NOT deploy without Dimitry's approval):
+# [[kv_namespaces]]
+# binding = "RTS_KV"
+# id = "<KV_NAMESPACE_ID>"
