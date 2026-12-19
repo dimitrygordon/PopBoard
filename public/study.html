@@ -769,6 +769,15 @@ var BUILTIN_MODULES = [
     icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 19h20"/><path d="M4 19a8 8 0 0 1 16 0"/><path d="M8 9.5l3-2.5 4 1.5 2.5 3"/><circle cx="8" cy="9.5" r="1" fill="currentColor" stroke="none"/><circle cx="11" cy="7" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="8.5" r="1" fill="currentColor" stroke="none"/><circle cx="17.5" cy="11.5" r="1" fill="currentColor" stroke="none"/></svg>'
     },
     {
+    id: "remote-telescope",
+    kind: "builtin",
+    name: "Remote Telescope Simulator",
+    description: "Open observatory sandbox with five real telescopes, live sky coordinates, optical filter wheel, and raw frame stretching.",
+    file: "study-remote-telescope.html",
+    unlisted: true,
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16"/><path d="M6 20v-4a6 6 0 0 1 12 0v4"/><path d="M12 10l5-6"/><circle cx="18" cy="3" r="1"/></svg>'
+    },
+    {
     id: "stellar-life",
     kind: "builtin",
     name: "Stellar Life Cycle VR",
@@ -1230,7 +1239,7 @@ function setupCoursesBand() {
 }
 
 function buildCombinedList() {
-  var builtins = BUILTIN_MODULES.filter(function(m) { return COURSE_IDS.indexOf(m.id) === -1; }).map(function(m) {
+  var builtins = BUILTIN_MODULES.filter(function(m) { return COURSE_IDS.indexOf(m.id) === -1 && !m.unlisted; }).map(function(m) {
     return { kind: "builtin", id: m.id, name: m.name, description: m.description, file: m.file, iconHtml: m.icon, cover: m.cover || null, vr: !!m.vr };
   });
   var custom = customLinks.map(function(link) {
