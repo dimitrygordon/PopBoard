@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="shared/layout/layout.css">
+<script type="module" src="shared/layout/layout.js"></script>
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0b1024">
+<title>Rock Clock Lab // PopBoard</title>
+<link rel="icon" type="image/png" href="popboard-logo.png">
+<link rel="stylesheet" href="radiometric-dating/rd-theme.css">
+<link rel="stylesheet" href="astro-study.css?v=20261021k">
+<script src="astro-study.js?v=20261129a"></script>
+<link rel="stylesheet" href="/shared/corners/corners.css?v=20261124a">
+<script defer src="/shared/corners/corners.js?v=20261124a"></script>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="PopBoard">
+<meta property="og:title" content="Rock Clock Lab">
+<meta property="og:description" content="Watch atoms decay, read a mass spectrometer, and bracket a T. rex fossil between dated ash beds.">
+</head>
+<body>
+<div class="rd-sky" aria-hidden="true"></div>
+<h1 class="sr-only">Rock Clock Lab: Radiometric Dating and Deep Time</h1>
+<p class="sr-only">A geology lab for exponential decay, carbon-14, potassium-argon, uranium-lead, mystery specimens, and a K-Pg stratigraphic cutaway.</p>
+
+<header class="rd-hud">
+  <button id="studyBackBtn" class="rd-back" type="button" data-study-back aria-label="Back to Study library">
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+    <span class="back-label">Back</span>
+  </button>
+  <h1>Rock Clock Lab</h1>
+  <button id="guideBtn" type="button" aria-expanded="false" aria-controls="labGuide">Guide</button>
+  <button id="themeBtn" type="button" aria-pressed="false">Paper</button>
+  <button id="helpBtn" class="rd-help" type="button" aria-haspopup="dialog" aria-label="About and science notes">?</button>
+  <button id="vrBtn" type="button" hidden>Enter VR</button>
+</header>
+
+<nav class="rd-tabs" role="tablist" aria-label="Lab modes">
+  <button type="button" role="tab" id="tabSandbox" data-mode="sandbox" aria-selected="true"><span class="tab-full">Mode 1: Decay Sandbox</span><span class="tab-short">1. Decay Sandbox</span></button>
+  <button type="button" role="tab" id="tabMystery" data-mode="mystery" aria-selected="false"><span class="tab-full">Mode 2: Mystery Specimens</span><span class="tab-short">2. Mystery Lab</span></button>
+  <button type="button" role="tab" id="tabWall" class="rd-tab-wall" data-mode="wall" aria-selected="false"><span class="tab-full">Deep Time Wall</span><span class="tab-short">3. Deep Time</span></button>
+</nav>
+
+<main class="rd-shell">
+  <section class="rd-card" id="sandboxPanel" aria-labelledby="sandboxTitle">
+    <h2 id="sandboxTitle">Decay Sandbox</h2>
+    <p class="rd-lead">Each atom flips on its own. A small sample looks noisy. A large sample follows N = N_0 e^(-lambda t).</p>
+    <div class="rd-clocks" role="group" aria-label="Clock system">
+      <button type="button" data-clock="C14" aria-pressed="true">C-14, 5,730 yr</button>
+      <button type="button" data-clock="K40" aria-pressed="false">K-40, 1.248 Gyr</button>
+      <button type="button" data-clock="U238" aria-pressed="false">U-238, 4.468 Gyr</button>
+    </div>
+    <div class="rd-actions">
+      <button type="button" id="n50Btn" aria-pressed="false">N_0 = 50 (Noisy)</button>
+      <button type="button" id="n400Btn" aria-pressed="true">N_0 = 400 (Smooth)</button>
+      <button type="button" id="compareBtn" aria-pressed="false">Compare 50 vs 400</button>
+    </div>
+    <div class="rd-stage">
+      <canvas id="latticeCanvas" class="rd-lattice" width="560" height="560" role="img" aria-label="Atom decay lattice"></canvas>
+      <div>
+        <canvas id="curveCanvas" class="rd-curve" width="640" height="220" role="img" aria-label="Stochastic and exact decay curves"></canvas>
+        <p class="rd-legend" id="latticeLegend"></p>
+        <div class="rd-slider">
+          <label for="timeSlider">Elapsed time: <strong id="timeLabel">0.00 half-lives</strong></label>
+          <input id="timeSlider" type="range" min="0" max="6" step="0.01" value="0">
+        </div>
+        <div class="rd-actions">
+          <button type="button" id="playBtn">Play</button>
+          <button type="button" id="halfLifeBtn">+1 Half-Life</button>
+          <button type="button" id="seedBtn">New Random Seed</button>
+          <button type="button" id="resetBtn">Reset lattice</button>
+        </div>
+        <dl class="rd-readouts" aria-live="polite">
+          <div><dt>Parent / Daughter / Total</dt><dd id="conserveReadout">400 / 0 / 400 (100% conserved)</dd></div>
+          <div><dt>Expected fraction</dt><dd id="expectReadout">1.000</dd></div>
+          <div><dt>Monte Carlo fraction</dt><dd id="mcReadout">1.000</dd></div>
+          <div><dt>Clock equation</dt><dd id="sandboxFormula">C-14 -&gt; N-14</dd></div>
+        </dl>
+        <div class="rd-kbar" id="kBar" hidden aria-label="K-40 Ar-40 Ca-40 conservation bar">
+          <span id="kParentBar"></span><span id="kArBar"></span><span id="kCaBar"></span>
+        </div>
+        <p class="rd-note">Mode 1 lattice keeps the nuclear change C-14 -&gt; N-14. Mode 2 AMS reports leftover C-14, not nitrogen.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="rd-card" id="mysteryPanel" hidden aria-labelledby="mysteryTitle">
+    <h2 id="mysteryTitle">Mass Spectrometer and Mystery Specimens</h2>
+    <p class="rd-lead">Pick a specimen, choose a clock, then run the spectrometer. A clock works only when the material and the age window both match.</p>
+    <div class="rd-specimens" id="specimenList" role="group" aria-label="Mystery specimens"></div>
+    <div class="rd-clocks" role="group" aria-label="Spectrometer clock">
+      <button type="button" data-spec-clock="C14" aria-pressed="true">C-14 AMS</button>
+      <button type="button" data-spec-clock="K40" aria-pressed="false">K-40 / Ar-40</button>
+      <button type="button" data-spec-clock="U238" aria-pressed="false">U-238 / Pb-206</button>
+    </div>
+    <p class="rd-status-pill" id="statusPill" data-status="WAITING" aria-live="polite">Select specimen and clock, then click Run Mass Spectrometer</p>
+    <div class="rd-meter" aria-hidden="true"><span id="meterFill"></span><i id="scanSweep" hidden></i></div>
+    <dl class="rd-readouts" aria-live="polite">
+      <div><dt id="obsLabel">C-14 Remaining (P / N_0)</dt><dd id="obsValue">n/a</dd></div>
+      <div><dt>% Parent</dt><dd id="parentPct">n/a</dd></div>
+      <div><dt id="daughterLabel">% Daughter</dt><dd id="daughterPct">n/a</dd></div>
+      <div id="decayedWrap" hidden><dt>% Decayed (Ar-40 + Ca-40)</dt><dd id="decayedPct">n/a</dd></div>
+      <div><dt id="ratioLabel">Ratio P / N_0</dt><dd id="ratioValue">n/a</dd></div>
+      <div><dt>Measured age</dt><dd id="ageValue">n/a</dd></div>
+      <div><dt>Formula</dt><dd id="formulaValue">t = -(t_half / ln 2) * ln(P / N_0)</dd></div>
+      <div><dt>Material</dt><dd id="materialValue">Organic bone collagen</dd></div>
+    </dl>
+    <p class="rd-formula" id="explainValue" aria-live="polite">Select specimen and clock, then click Run Mass Spectrometer</p>
+    <div class="rd-estimate">
+      <label for="ageGuess">Student age estimate</label>
+      <input id="ageGuess" type="text" inputmode="decimal" placeholder="e.g. 11460 yr">
+      <button type="button" id="calcBtn">Calculate Age from Formula</button>
+    </div>
+    <ol class="rd-steps" id="formulaSteps" aria-live="polite"></ol>
+    <div class="rd-actions">
+      <button type="button" id="measureBtn">Run Mass Spectrometer</button>
+    </div>
+  </section>
+
+  <aside class="rd-card rd-wall-wrap" id="wallPanel" aria-labelledby="wallTitle">
+    <h2 id="wallTitle">Deep Time Wall</h2>
+    <p class="rd-lead" id="wallLead">Three-layer K-Pg cutaway. Younger beds sit above older beds.</p>
+    <canvas id="wallCanvas" class="rd-wall" width="640" height="280" role="img" aria-label="Stratigraphic cutaway of the K-Pg boundary"></canvas>
+    <ol class="rd-note" id="wallLayers">
+      <li>Upper Ash (K-Pg Boundary Bentonite): 66.0 Ma</li>
+      <li>T. rex Sandstone (Hell Creek Formation): ~66.5 Ma</li>
+      <li>Lower Volcanic Ash Bed: 66.8 Ma</li>
+    </ol>
+    <div class="rd-timeline" id="timeline" aria-label="Deep time timeline"></div>
+    <p class="rd-progress" id="progressReadout" aria-live="polite">Core 0/3 · Bonus 0/2</p>
+    <p class="rd-note" id="wallNote"></p>
+  </aside>
+</main>
+
+<details class="rd-guide" id="labGuide">
+  <summary>5-minute Lab Guide and T. rex exit prompt</summary>
+  <ol>
+    <li>In Decay Sandbox, compare N_0 = 50 with N_0 = 400 and watch the noisy trace settle toward the exact curve.</li>
+    <li>In Mystery Lab, match each specimen to a clock. Date the 3 Core specimens and the 2 Bonus specimens.</li>
+    <li>Use the Deep Time Wall: ash beds bracket the T. rex sandstone. Do not date the sandstone grains themselves.</li>
+  </ol>
+  <p><strong>CER exit prompt:</strong> A classmate wants to date a T. rex bone with Carbon-14. Write a claim, cite the 66 Ma age and the C-14 half-life, and explain why that clock cannot work.</p>
+  <p><a id="xrsimLink" href="study-radiometric-dating.html?xrsim=1">Open the Quest 3S preview (?xrsim=1)</a></p>
+</details>
+
+<div class="rd-about" id="aboutModal" hidden>
+  <article role="dialog" aria-modal="true" aria-labelledby="aboutTitle">
+    <h2 id="aboutTitle">About the Rock Clock Lab</h2>
+    <p>Radioactive parents decay at a rate that heat, pressure, and chemistry do not change. A closed crystal or a once-living tissue keeps that clock. This page uses classroom constants from the science notes below.</p>
+    <div id="aboutBody"></div>
+    <p><a href="study-radiometric-dating.html?xrsim=1">Open the Quest 3S preview (?xrsim=1)</a></p>
+    <button type="button" id="aboutOk">Close</button>
+  </article>
+</div>
+
+<script type="module" src="radiometric-dating/rd-ui.js"></script>
+<script type="module" src="astro-course/story-return.js"></script>
+</body>
+</html>
