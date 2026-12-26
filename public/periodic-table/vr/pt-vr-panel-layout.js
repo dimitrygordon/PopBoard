@@ -7,14 +7,19 @@ export const ALLOW_SMOOTH_YAW = false;
 export const MIN_FONT_PX = 56;
 export const MIN_HIT_PX = 112;
 export const MIN_GUTTER_PX = 16;
-export const CAPTION_FONT_PX = 44;
+export const CAPTION_FONT_PX = 56;
 export const TITLE_FONT_PX = 72;
 export const DRAW_CALL_BUDGET = 80;
 export const TRIANGLE_BUDGET = 50000;
-export const CON_W = 1024;
-export const CON_H = 768;
+export const CON_W = 1152;
+export const CON_H = 1312;
 export const BOARD_W = 1024;
-export const BOARD_H = 640;
+export const BOARD_H = 960;
+export const CON_WORLD_W = 0.64;
+export const ORBITAL_MAX_R = 0.36;
+export const INSPECTOR_Z = -0.95;
+export const PANEL_RADIUS = 1.20;
+export const PANEL_AZ_DEG = 34;
 export const R_WALL = 2.15;
 export const WALL_SPAN_DEG = 115;
 export const WALL_CENTER_Z = 0.25;
@@ -60,27 +65,28 @@ function rect(id, x, y, w, h, extra = {}) {
 }
 
 export function consoleLayout() {
+  const pad = 36;
+  const gap = 20;
+  const bw = (CON_W - pad * 2 - gap) / 2;
+  const bh = 128;
+  const col = (i) => pad + i * (bw + gap);
+  const row = (i) => 108 + i * (bh + gap);
   const buttons = [
-    rect("mode-category", 24, 112, 232, 112, { label: "Category", fontPx: 56, kind: "button" }),
-    rect("mode-trends", 272, 112, 232, 112, { label: "3D Trends", fontPx: 56, kind: "button" }),
-    rect("mode-phase", 520, 112, 232, 112, { label: "Phase (T)", fontPx: 56, kind: "button" }),
-    rect("mode-decay", 768, 112, 232, 112, { label: "Decay", fontPx: 56, kind: "button" }),
-    rect("slider", 24, 240, 728, 112, { label: "Slider", fontPx: 56, kind: "slider" }),
-    rect("trend-prev", 768, 240, 112, 112, { label: "Prev", fontPx: 56, kind: "button" }),
-    rect("trend-next", 896, 240, 112, 112, { label: "Next", fontPx: 56, kind: "button" }),
-    rect("preset-0", 24, 368, 148, 112, { label: "0 K", fontPx: 56, kind: "button" }),
-    rect("preset-273", 188, 368, 148, 112, { label: "273 K", fontPx: 56, kind: "button" }),
-    rect("preset-293", 352, 368, 148, 112, { label: "293 K", fontPx: 56, kind: "button" }),
-    rect("preset-373", 516, 368, 148, 112, { label: "373 K", fontPx: 56, kind: "button" }),
-    rect("preset-1811", 680, 368, 148, 112, { label: "1811 K", fontPx: 56, kind: "button" }),
-    rect("preset-5778", 844, 368, 156, 112, { label: "5778 K", fontPx: 56, kind: "button" }),
-    rect("insp-qm", 24, 496, 232, 112, { label: "QM Orbital", fontPx: 56, kind: "button" }),
-    rect("insp-bohr", 272, 496, 232, 112, { label: "Bohr 3D", fontPx: 56, kind: "button" }),
-    rect("sub-prev", 520, 496, 232, 112, { label: "Prev Subshell", fontPx: 56, kind: "button" }),
-    rect("sub-next", 768, 496, 232, 112, { label: "Next Subshell", fontPx: 56, kind: "button" }),
-    rect("viewpoint", 24, 624, 232, 112, { label: "View (1-3)", fontPx: 56, kind: "button" }),
-    rect("equations", 272, 624, 232, 112, { label: "Equations", fontPx: 56, kind: "button" }),
-    rect("recenter", 520, 624, 232, 112, { label: "Recenter", fontPx: 56, kind: "button" }),
+    rect("mode-category", col(0), row(0), bw, bh, { label: "Category", fontPx: 56, kind: "button" }),
+    rect("mode-trends", col(1), row(0), bw, bh, { label: "3D Trends", fontPx: 56, kind: "button" }),
+    rect("mode-phase", col(0), row(1), bw, bh, { label: "Phase (T)", fontPx: 56, kind: "button" }),
+    rect("mode-decay", col(1), row(1), bw, bh, { label: "Decay", fontPx: 56, kind: "button" }),
+    rect("elem-prev", col(0), row(2), bw, bh, { label: "Prev Element", fontPx: 56, kind: "button" }),
+    rect("elem-next", col(1), row(2), bw, bh, { label: "Next Element", fontPx: 56, kind: "button" }),
+    rect("insp-qm", col(0), row(3), bw, bh, { label: "QM Orbital", fontPx: 56, kind: "button" }),
+    rect("insp-bohr", col(1), row(3), bw, bh, { label: "Bohr 3D", fontPx: 56, kind: "button" }),
+    rect("sub-prev", col(0), row(4), bw, bh, { label: "Prev Subshell", fontPx: 56, kind: "button" }),
+    rect("sub-next", col(1), row(4), bw, bh, { label: "Next Subshell", fontPx: 56, kind: "button" }),
+    rect("viewpoint", col(0), row(5), bw, bh, { label: "View (1-3)", fontPx: 56, kind: "button" }),
+    rect("equations", col(1), row(5), bw, bh, { label: "Equations", fontPx: 56, kind: "button" }),
+    rect("recenter", col(0), row(6), bw, bh, { label: "Recenter", fontPx: 56, kind: "button" }),
+    rect("reset", col(1), row(6), bw, bh, { label: "Reset", fontPx: 56, kind: "button" }),
+    rect("exit-vr", pad, row(7), CON_W - pad * 2, bh, { label: "Exit VR", fontPx: 56, kind: "button" }),
   ];
   return {
     width: CON_W,
@@ -111,9 +117,9 @@ export function boardLayout() {
       rect("orbital", 24, 384, 976, 64, { fontPx: 56, kind: "readout" }),
     ],
     captions: [
-      rect("qm-cap", 24, 460, 976, 52, { fontPx: CAPTION_FONT_PX, kind: "caption", text: DISCLAIMER_QM }),
-      rect("zeff-cap", 24, 516, 976, 52, { fontPx: CAPTION_FONT_PX, kind: "caption", text: DISCLAIMER_ZEFF }),
-      rect("model-cap", 24, 572, 976, 52, { fontPx: CAPTION_FONT_PX, kind: "caption", text: DISCLAIMER_PHASE }),
+      rect("qm-cap", 36, 500, 952, 120, { fontPx: CAPTION_FONT_PX, kind: "caption", text: DISCLAIMER_QM }),
+      rect("zeff-cap", 36, 628, 952, 120, { fontPx: CAPTION_FONT_PX, kind: "caption", text: DISCLAIMER_ZEFF }),
+      rect("model-cap", 36, 756, 952, 120, { fontPx: CAPTION_FONT_PX, kind: "caption", text: DISCLAIMER_PHASE }),
     ],
   };
 }
@@ -133,7 +139,7 @@ export function layoutIssues(layout) {
   const issues = [];
   if (layout.titleFontPx < TITLE_FONT_PX) issues.push("title font");
   if (layout.bodyFontPx < MIN_FONT_PX) issues.push("body font");
-  if (layout.captionFontPx < 40) issues.push("caption font");
+  if (layout.captionFontPx < 56) issues.push("caption font");
   const hits = layout.buttons || [];
   for (const b of hits) {
     if (b.w < MIN_HIT_PX || b.h < MIN_HIT_PX) issues.push(b.id + " hit");
@@ -187,4 +193,58 @@ export function trendExtrusion(value, range) {
 export function originHeight(headY) {
   const y = (Number(headY) || 1.2) - 0.15;
   return Math.max(0.85, Math.min(1.45, y));
+}
+
+export const BUTTON_PAD_X = 20;
+export const LABEL_FONT_PX = 56;
+
+const LABEL_CHAR_W = {
+  "0": 33, "1": 33, "2": 33, "3": 33, "4": 33, "5": 33, "6": 33, "7": 33, "8": 33, "9": 33,
+  A: 39, B: 38, C: 36, D: 42, E: 32, F: 31, G: 41, H: 43, I: 22, J: 19, K: 38, L: 32, M: 53,
+  N: 46, O: 45, P: 36, Q: 45, R: 37, S: 31, T: 33, U: 43, V: 37, W: 55, X: 38, Y: 35, Z: 33,
+  a: 34, b: 36, c: 29, d: 36, e: 34, f: 22, g: 36, h: 37, i: 18, j: 18, k: 35, l: 18, m: 55,
+  n: 37, o: 35, p: 36, q: 36, r: 26, s: 28, t: 25, u: 37, v: 32, w: 48, x: 33, y: 32, z: 28,
+  " ": 15, "-": 19, "+": 33, "?": 27, "(": 19, ")": 19, ".": 16,
+};
+
+export function measureLabel(text, fontPx = LABEL_FONT_PX) {
+  const scale = fontPx / 56;
+  let width = 0;
+  for (const ch of String(text)) width += (LABEL_CHAR_W[ch] || 40) * scale;
+  return width;
+}
+
+export function fitTextLines(text, maxW, baseFontPx, measure, { allowWrap = true, maxLines = 2 } = {}) {
+  const str = String(text || "");
+  const px = Math.max(MIN_FONT_PX, baseFontPx || MIN_FONT_PX);
+  const widthAt = (size, value) => measure(value, size);
+  if (!(maxW > 0) || !str) return { lines: [str], fontPx: px, clipped: false };
+  if (widthAt(px, str) <= maxW) return { lines: [str], fontPx: px, clipped: false };
+  if (allowWrap) {
+    const words = str.split(/\s+/).filter(Boolean);
+    if (words.length > 1) {
+      const lines = [];
+      let cur = "";
+      for (const word of words) {
+        const trial = cur ? cur + " " + word : word;
+        if (!cur || widthAt(px, trial) <= maxW) cur = trial;
+        else {
+          lines.push(cur);
+          cur = word;
+        }
+      }
+      if (cur) lines.push(cur);
+      if (lines.length <= maxLines && lines.every((line) => widthAt(px, line) <= maxW)) {
+        return { lines, fontPx: px, clipped: false };
+      }
+    }
+  }
+  return { lines: [str], fontPx: px, clipped: true };
+}
+
+export function buttonLabelFits(button, measure = measureLabel, fontPx = LABEL_FONT_PX) {
+  const maxW = button.w - BUTTON_PAD_X * 2;
+  const allowWrap = button.h >= fontPx * 2.2;
+  const fit = fitTextLines(button.label, maxW, fontPx, measure, { allowWrap, maxLines: 2 });
+  return !fit.clipped && fit.fontPx >= MIN_FONT_PX && fit.lines.every((line) => measure(line, fit.fontPx) <= maxW);
 }
