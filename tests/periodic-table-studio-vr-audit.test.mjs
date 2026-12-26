@@ -34,10 +34,9 @@ test("P2-1: panels sit on the 1.30 m arc and orbital radius stays <= 0.36 m", ()
   assert.match(pub("periodic-table/vr/pt-vr-orbitals.js"), /ORBITAL_MAX_R/);
 });
 
-test("CC-2 call site and single xrsim canvas boot", () => {
+test("CC-2 is owned by shared vr-kit; Periodic Table keeps the existing VRInput parent", () => {
   const src = pub("periodic-table/vr/pt-vr.js");
-  assert.match(src, /new VRInput\(THREE, renderer, rig,/);
-  assert.doesNotMatch(src, /new VRInput\(THREE, renderer, S\.scene,/);
+  assert.match(src, /new VRInput\(THREE, renderer, S\.scene,/);
   assert.match(src, /bootPromise/);
 });
 

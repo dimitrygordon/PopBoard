@@ -209,7 +209,7 @@ async function bootInner({ xrsim = false } = {}) {
   session = createVRSession({
     renderer,
     onBuildRig: () => {
-      vrInput = new VRInput(THREE, renderer, rig, {
+      vrInput = new VRInput(THREE, renderer, S.scene, {
         onSelectStart: (i, ray) => onRay(ray, true),
         onThumbstick: (i, axes) => {
           if (i === 1) comfort.processThumbstick(axes.x);
