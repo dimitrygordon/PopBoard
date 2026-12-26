@@ -203,7 +203,7 @@ export function mountSpaceSandboxVR({ search = "", xrsim = false } = {}) {
     }
     return [
       { id: "play_pause", label: state.paused ? "Play" : "Pause", active: !state.paused },
-      { id: "clear", label: "! Clear" },
+      { id: "clear", label: "Clear" },
       { id: "place_mode", label: "Mode: " + state.placeMode },
       { id: "spawn_now", label: "Spawn " + state.placeMode },
       { id: "scale_step", label: "Scale " + SCALE_STEPS[state.scaleIdx] + "x" },
@@ -212,16 +212,17 @@ export function mountSpaceSandboxVR({ search = "", xrsim = false } = {}) {
       { id: "page_extras", label: "Extras" },
       { id: "viewpoint", label: "Viewpoint" },
       { id: "self_check", label: state.selfCheck },
+      { id: "exit_vr", label: "Exit VR", danger: true },
     ];
   }
 
-  // Console height = 960 for up to 5 rows of 112px buttons -> generous bottom padding, zero clipping.
+  // Console height = 1096 for up to 6 rows of 112px buttons (including Exit VR) -> zero clipping.
   const consolePanel = createVRPanel({
     THREE,
     title: "Space Sandbox",
     width: 1024,
-    height: 960,
-    worldWidth: 0.66,
+    height: 1096,
+    worldWidth: 0.85,
     fontPx: 56,
     titleFontPx: 72,
     buttonHeight: 112,
@@ -231,7 +232,36 @@ export function mountSpaceSandboxVR({ search = "", xrsim = false } = {}) {
   });
   consolePanel.mesh.position.set(0.84, SEATED_TABLE_Y + 0.14, -1.04);
   consolePanel.mesh.rotation.set(-0.16, -0.36, 0);
+  function paintVermillionExit() {
+    const lay = consolePanel.getLayout && consolePanel.getLayout();
+    const exitBtn = lay && lay.buttons && lay.buttons.find((b) => b.id === "exit_vr");
+    const ctx = consolePanel.canvas && consolePanel.canvas.getContext("2d");
+    if (!exitBtn || !ctx) return;
+    const r = 22;
+    const { x, y, width: w, height: h } = exitBtn;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+    ctx.fillStyle = "#2A1B18";
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#D55E00";
+    ctx.stroke();
+    ctx.fillStyle = "#F4EFE6";
+    ctx.font = "700 56px system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(exitBtn.label, x + w / 2, y + h / 2);
+    ctx.restore();
+    if (consolePanel.texture) consolePanel.texture.needsUpdate = true;
+  }
   consolePanel.render();
+  paintVermillionExit();
   scene.add(consolePanel.mesh);
 
   const telemetryPanel = createVRPanel({
@@ -247,7 +277,7 @@ export function mountSpaceSandboxVR({ search = "", xrsim = false } = {}) {
     readouts: getSpaceSandboxTelemetry(state).readouts,
     palette: VR_HUD_PALETTE,
   });
-  telemetryPanel.mesh.position.set(0, 1.56, -1.78);
+  telemetryPanel.mesh.position.set(-0.22, 1.74, -1.78);
   telemetryPanel.render();
   scene.add(telemetryPanel.mesh);
 
@@ -260,13 +290,112 @@ export function mountSpaceSandboxVR({ search = "", xrsim = false } = {}) {
     consolePanel.setTitle(titles[state.consolePage] || "Space Sandbox");
     consolePanel.setButtons(buildConsoleButtons());
     consolePanel.render();
+    paintVermillionExit();
+  }
+
+  const previewCorner = new THREE.Vector3();
+  const previewCamHome = camera.position.clone();
+  const previewBack = new THREE.Vector3();
+
+  function previewPanelFits(mesh, margin = 0.96) {
+    mesh.updateWorldMatrix(true, false);
+    camera.updateWorldMatrix(true, false);
+    const pos = mesh.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      previewCorner.fromBufferAttribute(pos, i);
+      mesh.localToWorld(previewCorner);
+      previewCorner.project(camera);
+      if (Math.abs(previewCorner.x) > margin || Math.abs(previewCorner.y) > margin) return false;
+    }
+    return true;
+  }
+
+  function previewPanelsFit() {
+    return previewPanelFits(consolePanel.mesh) && previewPanelFits(telemetryPanel.mesh);
+  }
+
+  function setPreviewDolly(dist) {
+    camera.position.copy(previewCamHome);
+    camera.getWorldDirection(previewBack);
+    camera.position.addScaledVector(previewBack, -dist);
+    camera.updateWorldMatrix(true, false);
+  }
+
+  // ?xrsim=1 uses the window aspect. A tall or narrow preview clips the right console.
+  // Pull the preview camera back until both panels are inside the frame. Headset pose stays put.
+  function layoutXrsimPanels() {
+    if (!xrsim) return;
+    const w = window.innerWidth;
+    const h = Math.max(1, window.innerHeight);
+    renderer.setSize(w, h);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+
+    const y = state.standing ? STANDING_TABLE_Y : SEATED_TABLE_Y;
+    consolePanel.mesh.scale.setScalar(1);
+    consolePanel.mesh.position.set(0.84, y + 0.08, -1.04);
+    consolePanel.mesh.rotation.set(-0.16, -0.36, 0);
+    telemetryPanel.mesh.scale.setScalar(1);
+
+    setPreviewDolly(0);
+    if (consolePanel.mesh.material) {
+      consolePanel.mesh.material.depthTest = true;
+      consolePanel.mesh.renderOrder = 0;
+    }
+    if (previewPanelsFit()) return;
+
+    // Narrow portrait: stacking keeps the panel larger than pulling the camera far back.
+    if (camera.aspect < 0.75) {
+      consolePanel.mesh.position.set(0, y - 0.45, -1.04);
+      consolePanel.mesh.rotation.set(-0.16, 0, 0);
+      if (consolePanel.mesh.material) {
+        consolePanel.mesh.material.depthTest = false;
+        consolePanel.mesh.renderOrder = 2;
+      }
+      if (previewPanelFits(consolePanel.mesh) && previewPanelFits(telemetryPanel.mesh, 0.98)) return;
+      if (previewPanelFits(consolePanel.mesh)) {
+        let lo = 0.35;
+        let hi = 1;
+        for (let i = 0; i < 12; i++) {
+          const mid = (lo + hi) / 2;
+          telemetryPanel.mesh.scale.setScalar(mid);
+          if (previewPanelFits(telemetryPanel.mesh)) lo = mid;
+          else hi = mid;
+        }
+        telemetryPanel.mesh.scale.setScalar(lo);
+        if (previewPanelFits(consolePanel.mesh)) return;
+      }
+      consolePanel.mesh.position.set(0.84, y + 0.08, -1.04);
+      consolePanel.mesh.rotation.set(-0.16, -0.36, 0);
+      consolePanel.mesh.scale.setScalar(1);
+      telemetryPanel.mesh.scale.setScalar(1);
+      if (consolePanel.mesh.material) {
+        consolePanel.mesh.material.depthTest = true;
+        consolePanel.mesh.renderOrder = 0;
+      }
+    }
+    let lo = 0;
+    let hi = 0.5;
+    while (hi < 8) {
+      setPreviewDolly(hi);
+      if (previewPanelsFit()) break;
+      hi *= 1.6;
+    }
+    for (let i = 0; i < 14; i++) {
+      const mid = (lo + hi) / 2;
+      setPreviewDolly(mid);
+      if (previewPanelsFit()) hi = mid;
+      else lo = mid;
+    }
+    setPreviewDolly(hi);
   }
 
   function applyStandingPose() {
     const y = state.standing ? STANDING_TABLE_Y : SEATED_TABLE_Y;
     dioramaRoot.position.y = y;
     consolePanel.mesh.position.y = y + 0.08;
-    telemetryPanel.mesh.position.y = state.standing ? 1.86 : 1.56;
+    telemetryPanel.mesh.position.y = state.standing ? 2.04 : 1.74;
+    if (xrsim) layoutXrsimPanels();
   }
 
   function adjustSelectedOrTemplate(field, deltaPct) {
@@ -327,6 +456,9 @@ export function mountSpaceSandboxVR({ search = "", xrsim = false } = {}) {
     else if (id === "self_check") {
       const idx = (SELF_CHECK_LEVELS.indexOf(state.selfCheck) + 1) % SELF_CHECK_LEVELS.length;
       state.selfCheck = SELF_CHECK_LEVELS[idx];
+    } else if (id === "exit_vr") {
+      exitVR();
+      return;
     }
     refreshHUD();
   }
@@ -488,12 +620,45 @@ export function mountSpaceSandboxVR({ search = "", xrsim = false } = {}) {
     renderer.render(scene, camera);
   });
 
+  let exitPill = null;
+  let exitStyle = null;
+  function exitVR() {
+    if (sessionController && sessionController.isActive && sessionController.isActive()) {
+      sessionController.exitVR();
+      return;
+    }
+    renderer.setAnimationLoop(null);
+    if (exitPill) exitPill.remove();
+    if (exitStyle) exitStyle.remove();
+    container.remove();
+  }
+
   // Step a few frames immediately in xrsim preview so trails & vectors are visible on screenshot
   if (xrsim) {
+    exitStyle = document.createElement("style");
+    exitStyle.textContent =
+      ".sb-vr-exit-pill,.sb-vr-exit-pill:hover,.sb-vr-exit-pill:focus{" +
+      "background:#2A1B18!important;color:#F4EFE6!important;border:3px solid #D55E00!important;outline:none;}";
+    container.appendChild(exitStyle);
+    exitPill = document.createElement("button");
+    exitPill.type = "button";
+    exitPill.className = "sb-vr-exit-pill";
+    exitPill.textContent = "Exit VR Preview";
+    exitPill.style.cssText =
+      "position:fixed;top:12px;right:12px;z-index:9999;min-height:44px;padding:10px 18px;" +
+      "border-radius:999px;background:#2A1B18;border:3px solid #D55E00;color:#F4EFE6;" +
+      "font:600 14px/1.2 system-ui,sans-serif;cursor:pointer;";
+    exitPill.addEventListener("click", () => exitVR());
+    container.appendChild(exitPill);
     for (let i = 0; i < 40; i++) stepSpaceSandbox(state, 0.03);
     syncVisuals();
     refreshHUD();
+    layoutXrsimPanels();
     renderer.render(scene, camera);
+    window.addEventListener("resize", () => {
+      layoutXrsimPanels();
+      renderer.render(scene, camera);
+    });
   }
 
   const hook = {

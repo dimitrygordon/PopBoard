@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<link rel="icon" type="image/png" href="/popboard-logo.png">
 <link rel="stylesheet" href="shared/paper/paper.css">
 <script src="shared/paper/paper.js" data-module="sandbox"></script>
 <style data-paper-module>:root[data-theme="light"]{--amber:#8a5800;}</style>
@@ -24,13 +25,15 @@ button,input{font-family:inherit;}
   padding:14px 18px;pointer-events:none;z-index:50;}
 .bar-top{top:0;}
 .bar-bottom{bottom:0;}
-.bar button{pointer-events:auto;background:none;border:none;color:#0A84FF;font-size:15px;cursor:pointer;padding:4px 2px;}
+.bar button,.bar a{background:none;border:none;color:#56B4E9;font-size:15px;cursor:pointer;padding:8px 6px;min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;font-family:inherit}
 .bar button:active{opacity:0.6;}
 .bar-left{display:flex;align-items:center;gap:18px;}
 .bar button.study-back-btn{display:inline-flex;align-items:center;gap:2px;}
 /* Phones: chevron only, so the left buttons never run into the centered one. */
 @media (max-width:400px){.bar-left{gap:12px;}.bar button.study-back-btn .back-label{display:none;}.bar button.study-back-btn svg{width:20px;height:20px;}}
 .bar-top .bar-center{position:absolute;left:50%;transform:translateX(-50%);}
+.sandbox-title{position:fixed;top:58px;left:50%;transform:translateX(-50%);z-index:45;pointer-events:none;font:700 18px/1.2 'Inter',system-ui,sans-serif;color:#F4EFE6;text-align:center;max-width:calc(100vw - 32px);text-shadow:0 1px 6px rgba(0,0,0,0.85);}
+@media (max-width:480px){.bar-top .bar-center{left:58%;}}
 
 /* ---------- floating panels ---------- */
 .panel{
@@ -142,12 +145,13 @@ input[type="range"]::-moz-range-thumb{width:20px;height:20px;border-radius:50%; 
 
 <div class="bar bar-top">
   <div class="bar-left">
-    <button id="studyBackBtn" class="study-back-btn" type="button" data-study-back aria-label="Back to Study library"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span class="back-label">Back</span></button>
+    <a id="studyBackBtn" href="/study" class="study-back-btn" data-study-back aria-label="Back to Study library"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span class="back-label">Back</span></a>
     <button id="propertiesBtn">Properties</button>
   </div>
   <button id="pauseBtn" class="bar-center">Pause</button>
   <button id="clearBtn">Clear</button>
 </div>
+<h1 class="sandbox-title" style="margin:0;">Space Sandbox</h1>
 <div class="bar bar-bottom">
   <button id="tutorialBtn">Tutorial</button>
   <button id="extrasBtn">Extras</button>
@@ -325,7 +329,7 @@ var nextId = 1;
 // once here (canvasW/canvasH are already set by the resizeCanvas() call
 // above) rather than on every later resize, so rotating/resizing the
 // browser window never yanks the student's own zoom back.
-var camera = { x: 0, y: 0, zoom: clamp((Math.min(canvasW, canvasH) * 0.1) / DEFAULT_RADIUS, ZOOM_MIN, ZOOM_MAX), rotation: 0 };
+var camera = { x: 0, y: 0, zoom: clamp(Math.min(canvasW, canvasH) / 250, ZOOM_MIN, ZOOM_MAX), rotation: 0 };
 var paused = false;
 var selectedId = null;          // particle currently shown/edited in the Properties panel, or null -> edits the template
 var nextObjectTemplate = { mass: DEFAULT_MASS, radius: DEFAULT_RADIUS, color: { r: 90, g: 200, b: 120 } };
@@ -1252,6 +1256,7 @@ function frame(now) {
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, canvasW, canvasH);
   if (extras.starryBackground) { drawStarfield(); }
+  drawSandboxTable();
   if (extras.planetTrails) { drawTrails(); }
   for (var i = 0; i < particles.length; i++) { drawParticle(particles[i]); }
   if (extras.velocityVectors) {
@@ -1269,7 +1274,64 @@ function frame(now) {
   drawAimLine();
   updateDevStats(dt);
 
-  requestAnimationFrame(frame);
+  function drawSandboxTable() {
+  var center = worldToScreen(camera, canvasW, canvasH, 0, 0);
+  var r = 95 * camera.zoom;
+  if (r < 4 || r > Math.max(canvasW, canvasH) * 6) { return; }
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(center.x, center.y, r, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(19, 27, 38, 0.42)";
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "rgba(86, 180, 233, 0.45)";
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(center.x, center.y, 42 * camera.zoom, 0, Math.PI * 2);
+  ctx.strokeStyle = "rgba(86, 180, 233, 0.18)";
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4, 6]);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(center.x, center.y, 76 * camera.zoom, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function seedStarterSystem() {
+  var starMass = 50;
+  var r1 = 42;
+  var a1 = (G * starMass * r1) / Math.pow(r1 * r1 + SOFTENING * SOFTENING, 1.5);
+  var v1 = Math.sqrt(a1 * r1);
+  var r2 = 76;
+  var a2 = (G * starMass * r2) / Math.pow(r2 * r2 + SOFTENING * SOFTENING, 1.5);
+  var v2 = Math.sqrt(a2 * r2) * 0.92;
+  particles.push({
+    id: nextId++, x: 0, y: 0, vx: 0, vy: 0, ax: 0, ay: 0,
+    mass: starMass, radius: 8, color: { r: 245, g: 204, b: 82 },
+    isComet: false, wasBlackHole: false, trail: [{ x: 0, y: 0 }]
+  });
+  var p1 = {
+    id: nextId++, x: r1, y: 0, vx: 0, vy: v1, ax: 0, ay: 0,
+    mass: 1.5, radius: 2.2, color: { r: 86, g: 180, b: 233 },
+    isComet: false, wasBlackHole: false, trail: [{ x: r1, y: 0 }]
+  };
+  particles.push(p1);
+  particles.push({
+    id: nextId++, x: -r2, y: 0, vx: 0, vy: -v2, ax: 0, ay: 0,
+    mass: 2.5, radius: 2.8, color: { r: 0, g: 158, b: 115 },
+    isComet: false, wasBlackHole: false, trail: [{ x: -r2, y: 0 }]
+  });
+  for (var i = 0; i < 30; i++) {
+    stepPhysics(particles, 0.03, G, SOFTENING);
+    for (var j = 0; j < particles.length; j++) {
+      particles[j].trail.push({ x: particles[j].x, y: particles[j].y });
+    }
+  }
+}
+
+seedStarterSystem();
+requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 </script>
