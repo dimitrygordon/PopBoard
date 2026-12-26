@@ -181,7 +181,7 @@ export function arrow(ctx, x, y, dx, dy, color, width = 2.5, head = 9) {
   ctx.closePath(); ctx.fill(); ctx.restore();
 }
 // Text on a paper chip so it reads on sky, rock or ground in both themes.
-export function label(ctx, T, text, x, y, align = "center", color = null, size = 13) {
+export function label(ctx, T, text, x, y, align = "center", color = null, size = 14) {
   ctx.save(); ctx.font = `600 ${size}px Inter, system-ui, sans-serif`; ctx.textBaseline = "middle";
   const w = ctx.measureText(text).width + 10, h = size + 8;
   const x0 = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
@@ -190,7 +190,7 @@ export function label(ctx, T, text, x, y, align = "center", color = null, size =
 }
 export function ruler(ctx, V, T, xMax) {
   const step = niceCeil(xMax / 6), y = V.toY(0) + 30;
-  for (let x = 0; x <= xMax + 1e-9; x += step) label(ctx, T, `${+x.toPrecision(4)} m`, V.toX(x), y, "center", T.ink, 12);
+  for (let x = 0; x <= xMax + 1e-9; x += step) label(ctx, T, `${+x.toPrecision(4)} m`, V.toX(x), y, "center", T.ink, 13);
 }
 export function heightBar(ctx, V, T, x, y0, y1, text) {
   const X = V.toX(x);

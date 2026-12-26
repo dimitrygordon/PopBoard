@@ -42,7 +42,7 @@ function buildStarfield(count = 800) {
   return new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xf3ead6, size: 0.08 }));
 }
 
-export function mountProjectileVR({ container = document.body, search = window.location.search, xrsim = false } = {}) {
+export function mountProjectileVR({ container = document.body, search = window.location.search, xrsim = false, onPreviewEnd = null } = {}) {
   const params = new URLSearchParams(search);
   const calm = params.get("calm") === "1" || isReducedMotion(window);
   const state = createProjectileVRState(search, { calm });
@@ -59,10 +59,20 @@ export function mountProjectileVR({ container = document.body, search = window.l
   renderer.shadowMap.enabled = false;
   overlay.appendChild(renderer.domElement);
 
+  const exitBtn = document.createElement("button");
+  exitBtn.type = "button";
+  exitBtn.id = "pmVrExitBtn";
+  exitBtn.textContent = "Exit VR Preview";
+  exitBtn.style.cssText =
+    "position:absolute;top:12px;right:12px;z-index:2;min-height:44px;min-width:44px;padding:10px 16px;" +
+    "border-radius:8px;border:2px solid #D55E00;background:#1C2736;color:#F4EFE6;" +
+    "font:700 14px/1.2 system-ui,sans-serif;cursor:pointer;";
+  overlay.appendChild(exitBtn);
+
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x060a14);
 
-  const camera = new THREE.PerspectiveCamera(60, (window.innerWidth || 1280) / (window.innerHeight || 800), 0.05, 60);
+  const camera = new THREE.PerspectiveCamera(82, (window.innerWidth || 1280) / (window.innerHeight || 800), 0.05, 60);
   camera.position.set(0.18, 1.50, 0.72);
   camera.lookAt(0.16, 1.15, -0.90);
 
@@ -136,13 +146,13 @@ export function mountProjectileVR({ container = document.body, search = window.l
   function buildConsoleButtons() {
     return [
       { id: "fire", label: "Fire Shot", active: true },
-      { id: "mode_next", label: "Mode: " + state.mode },
+      { id: "mode_next", label: state.mode.charAt(0).toUpperCase() + state.mode.slice(1) },
       { id: "angle_down", label: "Angle -5" },
       { id: "angle_up", label: "Angle +5" },
       { id: "site_cycle", label: "Site: " + state.site },
       { id: "height_cycle", label: "h: " + (state.site === "ground" ? 0 : state.h) + " m" },
       { id: "world_next", label: "World: " + state.worldId },
-      { id: "ball_next", label: "Ball: " + state.ballId },
+      { id: "ball_next", label: state.ballId.charAt(0).toUpperCase() + state.ballId.slice(1) },
       { id: "toggle_drag", label: state.dragOn ? "Drag ON" : "Drag OFF", active: state.dragOn },
       { id: "self_check", label: state.selfCheck || "Got It" },
     ];
@@ -153,7 +163,7 @@ export function mountProjectileVR({ container = document.body, search = window.l
     title: "Projectile Motion",
     width: 1024,
     height: 912,
-    worldWidth: 0.72,
+    worldWidth: 0.62,
     fontPx: 56,
     titleFontPx: 72,
     buttonHeight: 112,
@@ -161,8 +171,6 @@ export function mountProjectileVR({ container = document.body, search = window.l
     buttons: buildConsoleButtons(),
     palette: VR_HUD_PALETTE,
   });
-  consolePanel.mesh.position.set(0.98, 1.02, -0.55);
-  consolePanel.mesh.rotation.set(-0.22, -0.42, 0);
   consolePanel.render();
   scene.add(consolePanel.mesh);
 
@@ -170,8 +178,8 @@ export function mountProjectileVR({ container = document.body, search = window.l
     THREE,
     title: "Projectile Telemetry",
     width: 1600,
-    height: 580,
-    worldWidth: 1.46,
+    height: 760,
+    worldWidth: 0.82,
     fontPx: 56,
     titleFontPx: 72,
     buttonHeight: 112,
@@ -179,9 +187,27 @@ export function mountProjectileVR({ container = document.body, search = window.l
     readouts: getProjectileTelemetry(state).readouts,
     palette: VR_HUD_PALETTE,
   });
-  telemetryPanel.mesh.position.set(0, 1.54, -1.80);
   telemetryPanel.render();
   scene.add(telemetryPanel.mesh);
+  placeHudPanels();
+
+  function placeHudPanels() {
+    const eye = new THREE.Vector3();
+    camera.getWorldPosition(eye);
+    const forward = new THREE.Vector3();
+    camera.getWorldDirection(forward);
+    const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+    const place = (mesh, azDeg) => {
+      const az = (azDeg * Math.PI) / 180;
+      mesh.position.copy(eye)
+        .addScaledVector(forward, Math.cos(az) * 1.20)
+        .addScaledVector(right, Math.sin(az) * 1.20);
+      mesh.position.y = eye.y - 0.15;
+      mesh.lookAt(eye);
+    };
+    place(telemetryPanel.mesh, -34);
+    place(consolePanel.mesh, 34);
+  }
 
   function refreshHUD() {
     const tel = getProjectileTelemetry(state);
@@ -341,7 +367,15 @@ export function mountProjectileVR({ container = document.body, search = window.l
     if (vrInput) vrInput.dispose();
     renderer.dispose();
     if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+    if (typeof onPreviewEnd === "function") onPreviewEnd();
   }
+
+  exitBtn.addEventListener("click", () => {
+    if (sessionController && sessionController.isActive()) {
+      sessionController.exitVR();
+    }
+    dispose();
+  });
 
   const api = {
     module: "projectile",

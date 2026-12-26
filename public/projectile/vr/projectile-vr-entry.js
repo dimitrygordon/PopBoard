@@ -14,15 +14,34 @@ btn.hidden = true;
 btn.style.cssText =
   "position:fixed;right:16px;bottom:76px;z-index:9999;padding:10px 16px;" +
   "border-radius:999px;border:2px solid #56B4E9;background:#111827;color:#F3EAD6;" +
-  "font:600 14px/1.2 system-ui,sans-serif;cursor:pointer;";
+  "font:600 14px/1.2 system-ui,sans-serif;cursor:pointer;min-height:44px;min-width:44px;";
 document.body.appendChild(btn);
 
 let mounted = null;
 
+function hideLaunchButton() {
+  btn.hidden = true;
+  btn.disabled = true;
+}
+
+function showLaunchButton() {
+  btn.hidden = false;
+  btn.disabled = false;
+}
+
 async function launchVR({ startSession = false } = {}) {
   if (!mounted) {
     const mod = await import("./projectile-vr.js");
-    mounted = mod.mountProjectileVR({ search: window.location.search, xrsim });
+    mounted = mod.mountProjectileVR({
+      search: window.location.search,
+      xrsim,
+      onPreviewEnd: () => {
+        mounted = null;
+        showLaunchButton();
+        if (xrsim) btn.textContent = "VR Preview";
+      },
+    });
+    hideLaunchButton();
   }
   if (startSession && mounted.sessionController && !mounted.sessionController.isActive()) {
     await mounted.sessionController.enterVR();
@@ -46,9 +65,8 @@ btn.addEventListener("click", () => {
 });
 
 if (xrsim) {
-  btn.hidden = false;
-  btn.disabled = false;
   btn.textContent = "VR Preview";
+  hideLaunchButton();
   launchVR({ startSession: false }).catch((err) => console.error("[projectile-vr]", err));
 } else {
   isWebXRSupported(navigator, "immersive-vr").then((res) => {
