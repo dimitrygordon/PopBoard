@@ -30,7 +30,7 @@ export class LabView {
     this.groups = {}; for (const k of ["pull", "mass", "weigh", "iss", "well", "sort"]) { const g = new THREE.Group(); g.name = k; g.visible = false; this.groups[k] = g; this.root.add(g); }
     this.common(); this.buildPull(); this.buildMass(); this.buildWeigh(); this.buildIss(); this.buildWell(); this.buildSort();
     paintTree(THREE, this.root, this.U);
-    this.swapGLB();
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => setTimeout(() => this.swapGLB(), 0)); else this.swapGLB();
   }
   // ---------------- helpers ----------------
   mat(color, o = {}) { return new this.T.MeshLambertMaterial({ color, ...o }); }
