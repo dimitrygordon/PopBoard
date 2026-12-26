@@ -86,7 +86,7 @@ export function glowCanvas(w = 128, inner = 0.0) {
   g.fillStyle = grd; g.fillRect(0, 0, w, w); return c;
 }
 /** A name label: rounded dark pill, light text. Returns { canvas, aspect }. */
-export function labelCanvas(text, px = 44) {
+export function labelCanvas(text, px = 56) {
   const c = canvas(8, 8); let g = c.getContext("2d"); const font = `600 ${px}px Inter, "Segoe UI", system-ui, sans-serif`;
   g.font = font; const tw = Math.ceil(g.measureText(text).width), pad = Math.round(px * 0.55), w = tw + pad * 2, h = Math.round(px * 1.6);
   c.width = w; c.height = h; g = c.getContext("2d"); g.font = font;
