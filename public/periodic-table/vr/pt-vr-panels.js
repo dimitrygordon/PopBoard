@@ -54,8 +54,8 @@ function paintButton(ctx, b, active, hover, fontPx) {
   ctx.stroke();
   ctx.fillStyle = active ? "#0B1018" : "#F4EFE6";
   const measure = canvasMeasure(ctx);
-  const fit = fitTextLines(b.label, b.w - BUTTON_PAD_X * 2, fontPx, measure, { allowWrap: b.h >= fontPx * 2.2, maxLines: 2 });
-  ctx.font = "700 " + fit.fontPx + "px system-ui, sans-serif";
+  const fit = fitTextLines(b.label, b.w - BUTTON_PAD_X * 2, 56, measure, { allowWrap: b.h >= 56 * 2.2, maxLines: 2 });
+  ctx.font = "700 56px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   const lineH = fit.fontPx * 1.12;
@@ -67,12 +67,11 @@ function paintButton(ctx, b, active, hover, fontPx) {
 
 function drawTelemetryRow(ctx, label, value, x, y, w) {
   const valueText = String(value);
+  ctx.font = "600 56px system-ui, sans-serif";
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
   ctx.fillText(label, x, y);
-  ctx.textAlign = "right";
-  ctx.fillText(valueText, x + w, y);
-  ctx.textAlign = "left";
+  ctx.fillText(valueText, x + ctx.measureText(label).width + 24, y);
   return ctx.measureText(label).width + 24 + ctx.measureText(valueText).width <= w;
 }
 
@@ -145,7 +144,7 @@ export function drawBoard(canvas, state) {
   ctx.fillStyle = "#F4EFE6";
   if (e) {
     drawTelemetryRow(ctx, "Mass", e.mass + " u", 36, 140, 952);
-    drawTelemetryRow(ctx, "Config", String(e.config || "").replace(/\s+/g, ""), 36, 204, 952);
+    drawTelemetryRow(ctx, "Config", String(e.config || "").replace(/\s+/g, " ").trim(), 36, 204, 952);
     drawTelemetryRow(ctx, "Shells", (e.shells || []).join(", "), 36, 268, 952);
     drawTelemetryRow(ctx, "Phase", state.phaseLabel + " at " + state.T + " K", 36, 332, 952);
     drawTelemetryRow(ctx, "Trend", state.trendLabel, 36, 396, 952);
