@@ -21,7 +21,7 @@ import {
 import { createMechanicsHUD } from "./mpv-vr-hud.js";
 
 const PRESET_SHORT = {
-  "friction": "Friction 35d",
+  "friction": "Friction 35 deg",
   "incline": "Incline 30d",
   "pulley": "Atwood 3v1",
   "lever-catapult": "Lever/Catap",
@@ -210,8 +210,57 @@ export function mountMechanicsVR({ xrsim = false, onExit = null } = {}) {
         camera.position.set(0, origin.y + 0.08, 1.32);
       }
       camera.lookAt(0, origin.y + 0.02, origin.z);
+      fitXrsimPreviewCamera();
     }
   }
+  const previewCorner = new THREE.Vector3();
+  const previewBack = new THREE.Vector3();
+  function hudMeshesFit(margin = 0.96) {
+    camera.updateWorldMatrix(true, false);
+    const meshes = [];
+    hud.group.traverse((obj) => {
+      if (obj.isMesh && obj.geometry && obj.geometry.attributes && obj.geometry.attributes.position) {
+        meshes.push(obj);
+      }
+    });
+    for (const mesh of meshes) {
+      mesh.updateWorldMatrix(true, false);
+      const pos = mesh.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        previewCorner.fromBufferAttribute(pos, i);
+        mesh.localToWorld(previewCorner);
+        previewCorner.project(camera);
+        if (Math.abs(previewCorner.x) > margin || Math.abs(previewCorner.y) > margin) return false;
+      }
+    }
+    return true;
+  }
+  function fitXrsimPreviewCamera() {
+    if (!xrsim) return;
+    const basePos = camera.position.clone();
+    const dolly = (dist) => {
+      camera.position.copy(basePos);
+      camera.getWorldDirection(previewBack);
+      camera.position.addScaledVector(previewBack, -dist);
+      camera.updateWorldMatrix(true, false);
+    };
+    if (hudMeshesFit()) return;
+    let lo = 0;
+    let hi = 0.5;
+    while (hi < 10) {
+      dolly(hi);
+      if (hudMeshesFit()) break;
+      hi *= 1.6;
+    }
+    for (let i = 0; i < 14; i++) {
+      const mid = (lo + hi) / 2;
+      dolly(mid);
+      if (hudMeshesFit()) hi = mid;
+      else lo = mid;
+    }
+    dolly(hi);
+  }
+
 
   function syncConsoleUI() {
     const snap = vrSim.snapshot();
@@ -320,14 +369,21 @@ export function mountMechanicsVR({ xrsim = false, onExit = null } = {}) {
     bar.style.cssText =
       "position:fixed;top:12px;left:12px;z-index:9998;display:flex;gap:8px;align-items:center;" +
       "background:#111827;border:2px solid #56B4E9;border-radius:999px;padding:6px 14px;" +
-      "color:#F3EAD6;font:600 13px/1.2 system-ui,sans-serif;";
-    bar.innerHTML = "<span>Mechanics Playground VR Preview (?xrsim=1)</span>";
+      "color:#F3EAD6;font:600 14px/1.2 system-ui,sans-serif;";
+    const exitStyle = document.createElement("style");
+    exitStyle.textContent =
+      ".vr-kit-exit-preview{display:none!important;}" +
+      ".mpv-vr-exit-btn,.mpv-vr-exit-btn:hover,.mpv-vr-exit-btn:focus{" +
+      "background:#2A1B18!important;color:#F4EFE6!important;border:3px solid #D55E00!important;outline:none;}";
+    overlay.appendChild(exitStyle);
+    bar.innerHTML = "<span>Mechanics Playground</span>";
     const closeBtn = document.createElement("button");
     closeBtn.type = "button";
-    closeBtn.textContent = "Exit";
+    closeBtn.className = "mpv-vr-exit-btn";
+    closeBtn.textContent = "Exit VR Preview";
     closeBtn.style.cssText =
-      "background:#1D2432;color:#E6B84C;border:1px solid #E6B84C;border-radius:999px;" +
-      "padding:4px 10px;font:600 12px/1 system-ui,sans-serif;cursor:pointer;";
+      "background:#2A1B18;color:#F4EFE6;border:3px solid #D55E00;border-radius:999px;" +
+      "min-height:44px;padding:10px 18px;font:600 14px/1.2 system-ui,sans-serif;cursor:pointer;";
     closeBtn.addEventListener("click", () => dispose());
     bar.appendChild(closeBtn);
     overlay.appendChild(bar);
@@ -569,6 +625,7 @@ export function mountMechanicsVR({ xrsim = false, onExit = null } = {}) {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
+    if (xrsim) applyOrigin();
   }
   window.addEventListener("resize", onResize);
 

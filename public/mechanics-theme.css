@@ -1,4 +1,4 @@
-/* Mechanics Playground — craft diorama theme.
+/* Mechanics Playground: craft diorama theme.
    Da Vinci owns every token below. The draw layer reads them from :root
    on every frame: colors, grain, crayon width, and the amounts for
    felt squash, paper flutter, and tape flap.
@@ -170,7 +170,7 @@ button:focus-visible {
   pointer-events: none;
 }
 .hud-play { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-.hud button {
+.hud button, .hud a {
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
@@ -184,6 +184,9 @@ button:focus-visible {
   font-family: var(--font-display);
   letter-spacing: 0.04em;
   text-transform: uppercase;
+  text-decoration: none;
+  min-height: 44px;
+  min-width: 44px;
   box-shadow: 0 6px 0 rgba(42, 33, 24, 0.28);
 }
 .hud button[aria-pressed="true"] {
@@ -206,7 +209,7 @@ button:focus-visible {
   background: rgba(36, 25, 16, 0.78);
   color: var(--mp-paper);
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: 14px;
   pointer-events: none;
   text-align: center;
 }
@@ -460,7 +463,7 @@ button:focus-visible {
   font-family: var(--font-display);
   letter-spacing: 0.03em;
   text-transform: uppercase;
-  font-size: 13px;
+  font-size: 14px;
   box-shadow: 0 5px 0 rgba(42, 33, 24, 0.28);
   white-space: nowrap;
 }
@@ -476,13 +479,21 @@ button:focus-visible {
     right: 0;
     transform: none;
     flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
     max-height: none;
-    overflow-x: auto;
-    overflow-y: hidden;
-    padding: 16px calc(8px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));
-    touch-action: pan-x;
+    overflow: visible;
+    padding: 10px calc(6px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(6px + env(safe-area-inset-left));
+    touch-action: manipulation;
   }
-  .tile { touch-action: none; }
+  .tile {
+    width: 54px;
+    height: 54px;
+    min-width: 54px;
+    min-height: 54px;
+    touch-action: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
