@@ -7,17 +7,21 @@ import {
   applyPreset,
   derivedStar,
   stefanBoltzmannL,
+  clearCatalogPreset,
   T_SUN,
 } from "./lum-vr-model.js";
-import { layoutConsole, hitTest, SNAP_TURN_DEG, ALLOW_SMOOTH_YAW, DRAW_CALL_BUDGET, TRIANGLE_BUDGET } from "./lum-vr-panel-layout.js";
+import { layoutConsole, hitTest, SNAP_TURN_DEG, ALLOW_SMOOTH_YAW, DRAW_CALL_BUDGET, TRIANGLE_BUDGET, CONSOLE_W, CONSOLE_H, BOARD_W, BOARD_H } from "./lum-vr-panel-layout.js";
 import { paintConsole, paintBoard } from "./lum-vr-panels.js";
 import { buildLuminosityScene, updateLuminosityScene, railDistanceFromX } from "./lum-vr-scene.js";
 import { updatePips } from "./lum-vr-shells.js";
 
 const EYE_SEATED = 1.05;
 const EYE_STANDING = 1.2;
-const CON_POSE = { x: -0.68, yOff: -0.08, z: -0.72, yaw: 0.42 };
-const BOARD_POSE = { x: 0.68, yOff: 0.02, z: -0.82, yaw: -0.42 };
+const ARC_R = 1.20;
+const ARC_YAW = 34 * Math.PI / 180;
+const PANEL_Y_OFF = -0.15;
+const CON_WORLD_H = 0.48;
+const BOARD_WORLD_H = 0.46 * (BOARD_H / 1152);
 
 let bootPromise = null;
 
@@ -89,8 +93,8 @@ async function boot() {
   const bits = buildLuminosityScene(THREE, state.eyeY);
   scene.add(bits.root);
 
-  const con = makePanel(1024, 768, 0.86);
-  const board = makePanel(1280, 800, 1.04);
+  const con = makePanel(CONSOLE_W, CONSOLE_H, CON_WORLD_H * (CONSOLE_W / CONSOLE_H));
+  const board = makePanel(BOARD_W, BOARD_H, BOARD_WORLD_H * (BOARD_W / BOARD_H));
   scene.add(con.mesh, board.mesh);
 
   const fade = new THREE.Mesh(
@@ -123,11 +127,29 @@ async function boot() {
   const raycaster = new THREE.Raycaster();
 
   function placePanels() {
-    const y = state.eyeY;
-    con.mesh.position.set(CON_POSE.x, y + CON_POSE.yOff, CON_POSE.z);
-    con.mesh.rotation.set(0, CON_POSE.yaw, 0);
-    board.mesh.position.set(BOARD_POSE.x, y + BOARD_POSE.yOff, BOARD_POSE.z);
-    board.mesh.rotation.set(0, BOARD_POSE.yaw, 0);
+    const eye = new THREE.Vector3();
+    camera.getWorldPosition(eye);
+    const panelY = eye.y + PANEL_Y_OFF;
+    const forward = new THREE.Vector3();
+    camera.getWorldDirection(forward);
+    forward.y = 0;
+    if (forward.lengthSq() < 1e-6) forward.set(0, 0, -1);
+    forward.normalize();
+    const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+    const ahead = ARC_R * Math.cos(ARC_YAW);
+    const side = ARC_R * Math.sin(ARC_YAW);
+    con.mesh.position.set(
+      eye.x + forward.x * ahead - right.x * side,
+      panelY,
+      eye.z + forward.z * ahead - right.z * side,
+    );
+    board.mesh.position.set(
+      eye.x + forward.x * ahead + right.x * side,
+      panelY,
+      eye.z + forward.z * ahead + right.z * side,
+    );
+    con.mesh.lookAt(eye.x, panelY, eye.z);
+    board.mesh.lookAt(eye.x, panelY, eye.z);
     con.mesh.visible = panelsVisible;
     board.mesh.visible = panelsVisible;
   }
@@ -155,20 +177,29 @@ async function boot() {
     else if (id === "dist-2x") state.starA.d = state.shellMode ? 2 * state.d0 : 2;
     else if (id === "dist-3x") state.starA.d = state.shellMode ? 3 * state.d0 : 3;
     else if (id === "dist-10pc") state.starA.d = 10;
-    else if (id === "L-down") state.starA.L = Math.max(0.01, state.starA.L / 1.4);
-    else if (id === "L-up") state.starA.L = Math.min(100000, state.starA.L * 1.4);
+    else if (id === "L-down") { state.starA.L = Math.max(0.01, state.starA.L / 1.4); clearCatalogPreset(state.starA); }
+    else if (id === "L-up") { state.starA.L = Math.min(100000, state.starA.L * 1.4); clearCatalogPreset(state.starA); }
     else if (id === "d-down") state.starA.d = Math.max(0.1, state.starA.d / 1.25);
     else if (id === "d-up") state.starA.d = Math.min(802, state.starA.d * 1.25);
     else if (id === "A-down") { state.starA.A = Math.max(0, (state.starA.A || 0) - 0.2); state.dustA = state.starA.A; }
     else if (id === "A-up") { state.starA.A = Math.min(2, (state.starA.A || 0) + 0.2); state.dustA = state.starA.A; }
-    else if (id === "R-down") { state.starA.R = Math.max(0.1, state.starA.R / 1.3); state.starA.L = stefanBoltzmannL(state.starA.R, state.starA.T); }
-    else if (id === "R-up") { state.starA.R = Math.min(100, state.starA.R * 1.3); state.starA.L = stefanBoltzmannL(state.starA.R, state.starA.T); }
-    else if (id === "T-down") { state.starA.T = Math.max(2800, state.starA.T - 200); state.starA.L = stefanBoltzmannL(state.starA.R, state.starA.T); }
-    else if (id === "T-up") { state.starA.T = Math.min(30000, state.starA.T + 200); state.starA.L = stefanBoltzmannL(state.starA.R, state.starA.T); }
+    else if (id === "R-down") { state.starA.R = Math.max(0.1, state.starA.R / 1.3); state.starA.L = stefanBoltzmannL(state.starA.R, state.starA.T); clearCatalogPreset(state.starA); }
+    else if (id === "R-up") { state.starA.R = Math.min(100, state.starA.R * 1.3); state.starA.L = stefanBoltzmannL(state.starA.R, state.starA.T); clearCatalogPreset(state.starA); }
+    else if (id === "T-down") { state.starA.T = Math.max(2800, state.starA.T - 200); state.starA.L = stefanBoltzmannL(state.starA.R, state.starA.T); clearCatalogPreset(state.starA); }
+    else if (id === "T-up") { state.starA.T = Math.min(30000, state.starA.T + 200); state.starA.L = stefanBoltzmannL(state.starA.R, state.starA.T); clearCatalogPreset(state.starA); }
     else if (id === "view-1") setView(0);
     else if (id === "view-2") setView(1);
     else if (id === "view-3") setView(2);
     else if (id === "graph-scale") state.graphLog = !state.graphLog;
+    else if (id === "reset") {
+      const fresh = defaultState();
+      state.starA = { ...fresh.starA };
+      state.starB = { ...fresh.starB };
+      state.mode = fresh.mode;
+      state.shellMode = fresh.shellMode;
+      state.compare = false;
+      state.consolePage = "main";
+    }
     else if (id && id.startsWith("preset-")) {
       const map = { sirius: "Sirius", vega: "Vega", sun: "Sun", proxima: "Proxima Centauri", betelgeuse: "Betelgeuse", rigel: "Rigel", deneb: "Deneb" };
       applyPreset(state, map[id.slice(7)]);
@@ -183,6 +214,7 @@ async function boot() {
     fadeT = 0.18;
     comfort.setViewpoint(viewpoints[i].id, { blink: false });
     if (sim) applySimCamera();
+    placePanels();
   }
 
   function applySimCamera() {
@@ -190,8 +222,8 @@ async function boot() {
     camera.fov = 72;
     camera.updateProjectionMatrix();
     if (state.viewIndex === 0) {
-      camera.position.set(0, y + 0.18, 0.55);
-      camera.lookAt(0, y - 0.18, -0.95);
+      camera.position.set(0, y, 0.72);
+      camera.lookAt(0, y - 0.15, -1.05);
     } else if (state.viewIndex === 1) {
       camera.position.set(0.62, y - 0.02, -0.95);
       camera.lookAt(bits.star.x, bits.star.y, bits.star.z);
@@ -224,12 +256,11 @@ async function boot() {
     if (!hits.length) return;
     if (hits[0].object === con.mesh || hits[0].object.parent === con.mesh) {
       const uv = hits[0].uv;
-      const b = hitTest(layoutConsole(state), uv.x * 1024, (1 - uv.y) * 768);
+      const b = hitTest(layoutConsole(state), uv.x * con.canvas.width, (1 - uv.y) * con.canvas.height);
       if (b) applyControl(b.id);
     }
   }
 
-  placePanels();
   updateLuminosityScene(bits, state);
   paintHud(true);
   resize();
@@ -238,6 +269,7 @@ async function boot() {
   if (sim) {
     camera.position.set(0, state.eyeY, 0);
     applySimCamera();
+    placePanels();
     canvas.style.display = "block";
     window.addEventListener("keydown", (e) => {
       if (e.key === "1") setView(0);
@@ -250,6 +282,7 @@ async function boot() {
         state.eyeY = state.standing ? EYE_STANDING : EYE_SEATED;
         placePanels();
         applySimCamera();
+        placePanels();
       }
     });
     canvas.addEventListener("pointerdown", (e) => {
@@ -291,7 +324,7 @@ async function boot() {
         onTogglePanel: () => { panelsVisible = !panelsVisible; placePanels(); },
       });
     },
-    onSessionStart: () => { canvas.style.display = "block"; },
+    onSessionStart: () => { canvas.style.display = "block"; placePanels(); },
     onSessionEnd: () => {
       canvas.style.display = sim ? "block" : "none";
       vrInput && vrInput.dispose();

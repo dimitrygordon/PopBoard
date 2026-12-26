@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 
 import * as M from "../public/luminosity/vr/lum-vr-model.js";
 import * as L from "../public/luminosity/vr/lum-vr-panel-layout.js";
+import { SHELL_RADII, TILE_COUNTS } from "../public/luminosity/vr/lum-vr-shells.js";
+import { paintBoard } from "../public/luminosity/vr/lum-vr-panels.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const pub = (f) => readFileSync(join(root, "public", f), "utf8");
@@ -25,17 +27,89 @@ test("desktop parity: fluxRel, absMagFromL, appMag, ratioFromDeltaM", () => {
   near(M.distanceModulus(10), 0, 1e-12);
 });
 
-test("starDerived preserves M = 4.83 - 2.5 log10(L) (Tesla Q1)", () => {
+test("starDerived uses catalog M_V for presets and total light otherwise", () => {
   const html = pub("study-luminosity.html");
-  assert.match(html, /function starDerived\(s\)\{ var M=absMagFromL\(s\.L\)/);
+  assert.match(html, /function starDerived\(s\)\{ var mag=magnitudeReadout\(s\)/);
+  assert.match(html, /catalogPreset/);
   for (const star of M.REAL_STARS) {
-    const d = M.starDerived({ L: star.L, d: star.d });
-    near(d.M, 4.83 - 2.5 * Math.log10(star.L), 1e-12, star.name);
-    near(d.m, d.M + 5 * Math.log10(star.d) - 5, 1e-12, star.name);
+    const custom = M.starDerived({ L: star.L, d: star.d });
+    near(custom.M, 4.83 - 2.5 * Math.log10(star.L), 1e-12, star.name);
+    near(custom.m, custom.M + 5 * Math.log10(star.d) - 5, 1e-12, star.name);
+    assert.equal(custom.catalog, false);
+    assert.equal(custom.magLabel, "Magnitude from total light");
+    const preset = M.derivedStar({ name: star.name, preset: star.name, L: star.L, d: star.d, A: 0 });
+    near(preset.M, star.M, 1e-12, star.name + " catalog M_V");
+    near(preset.m, star.M + 5 * Math.log10(star.d) - 5, 1e-12, star.name);
+    assert.equal(preset.catalog, true);
+    assert.equal(preset.magLabel, "M_V");
   }
-  near(M.absMagFromL(0.0017), 11.747, 0.01, "Proxima bolometric M");
-  near(M.absMagFromL(90000), -7.555, 0.01, "Betelgeuse bolometric M");
-  assert.match(M.BOLOMETRIC_CAPTION, /cool M-dwarfs and supergiants are fainter in visible V-band/);
+  near(M.absMagFromL(0.0017), 11.747, 0.01, "Proxima magnitude from total light");
+  near(M.absMagFromL(90000), -7.555, 0.01, "Betelgeuse magnitude from total light");
+  near(M.derivedStar({ name: "Proxima Centauri", preset: "Proxima Centauri", L: 0.0017, d: 1.3, A: 0 }).M, 15.60, 1e-12);
+  near(M.derivedStar({ name: "Betelgeuse", preset: "Betelgeuse", L: 90000, d: 168, A: 0 }).M, -5.85, 1e-12);
+  assert.match(M.BOLOMETRIC_CAPTION, /visible M_V is fainter/);
+  assert.match(M.BOLOMETRIC_CAPTION, /15\.60/);
+});
+
+test("presets use catalog temperature and R = sqrt(L) * (5772/T)^2", () => {
+  const state = M.defaultState();
+  for (const star of M.REAL_STARS) {
+    M.applyPreset(state, star.name);
+    assert.equal(state.starA.T, star.T, star.name);
+    near(state.starA.R, Math.sqrt(star.L) * Math.pow(5772 / star.T, 2), 1e-12, star.name);
+    assert.equal(state.starA.preset, star.name);
+  }
+  assert.notEqual(M.REAL_STARS.find((s) => s.name === "Proxima Centauri").T, 5772);
+  assert.notEqual(M.REAL_STARS.find((s) => s.name === "Betelgeuse").T, 5772);
+});
+
+test("shell radii stay in the 1:2:3 ratio and areas stay 1:4:9", () => {
+  assert.equal(SHELL_RADII.length, 3);
+  near(SHELL_RADII[1] / SHELL_RADII[0], 2, 1e-12);
+  near(SHELL_RADII[2] / SHELL_RADII[0], 3, 1e-12);
+  near((SHELL_RADII[1] * SHELL_RADII[1]) / (SHELL_RADII[0] * SHELL_RADII[0]), 4, 1e-12);
+  near((SHELL_RADII[2] * SHELL_RADII[2]) / (SHELL_RADII[0] * SHELL_RADII[0]), 9, 1e-12);
+  assert.deepEqual(TILE_COUNTS, [1, 4, 9]);
+});
+
+function stubBoardContext(calls) {
+  const ctx = {
+    font: "",
+    fillStyle: "",
+    strokeStyle: "",
+    lineWidth: 1,
+    textAlign: "left",
+    textBaseline: "alphabetic",
+    fillRect() {},
+    strokeRect() {},
+    beginPath() {},
+    moveTo() {},
+    lineTo() {},
+    stroke() {},
+    save() {},
+    restore() {},
+    setLineDash() {},
+    measureText(text) {
+      const px = Number((String(ctx.font).match(/([0-9.]+)px/) || [])[1] || 56);
+      return { width: String(text).length * px * 0.52 };
+    },
+    fillText(text) { calls.push(String(text)); },
+  };
+  return ctx;
+}
+
+test("VR board draws the cool star caveat with fillText", () => {
+  const calls = [];
+  paintBoard(stubBoardContext(calls), M.defaultState());
+  const drawn = calls.join(" ");
+  assert.match(drawn, /total light/);
+  assert.match(drawn, /infrared/);
+  assert.match(drawn, /15\.60/);
+  assert.match(drawn, /4\.74/);
+  const panels = pub("luminosity/vr/lum-vr-panels.js");
+  assert.match(panels, /fillText/);
+  assert.match(panels, /BOLOMETRIC_CAPTION/);
+  assert.match(panels, /wrapText\(ctx, BOLOMETRIC_CAPTION/);
 });
 
 test("IAU 2015 T_sun = 5772 K in Module 28 (Tesla Q2)", () => {
@@ -83,7 +157,7 @@ test("Stefan-Boltzmann L = 4 pi R^2 sigma T^4 to < 1e-9 relative", () => {
 
 test("REAL_STARS catalog matches desktop values", () => {
   const html = pub("study-luminosity.html");
-  assert.match(html, /name:"Sirius", L:25.4, d:2.64, M:1.42/);
+  assert.match(html, /name:"Sirius", L:25.4, d:2.64, M:1.42, T:9940/);
   assert.match(html, /name:"Deneb", L:200000, d:802, M:-8.5/);
   assert.equal(M.REAL_STARS.length, 7);
   assert.equal(M.REAL_STARS[0].L, 25.4);

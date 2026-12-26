@@ -1,13 +1,13 @@
-// Tabletop luminosity diorama: plinth, star, rail, photometer, dust, comparison star.
+// Tabletop luminosity diorama: star, rail, photometer, dust, comparison star.
 
 import { visualRadiusM, starColorRgb } from "./lum-vr-model.js";
 import { buildShells } from "./lum-vr-shells.js";
 
-export const TABLE_Y_OFFSET = -0.16;
-export const STAR_LOCAL = { x: -0.28, y: 0.14, z: 0 };
+export const TABLE_Y_OFFSET = -0.58;
+export const STAR_LOCAL = { x: 0, y: 0.14, z: 0 };
 
 export function tableCenter(eyeY) {
-  return { x: 0, y: eyeY + TABLE_Y_OFFSET, z: -0.95 };
+  return { x: 0, y: eyeY + TABLE_Y_OFFSET, z: -1.28 };
 }
 
 export function starWorld(eyeY) {
@@ -29,18 +29,11 @@ export function buildLuminosityScene(THREE, eyeY = 1.2) {
   floor.position.y = 0.002;
   root.add(floor);
 
-  const plinth = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.75, 0.75, 0.06, 48),
-    new THREE.MeshLambertMaterial({ color: 0x111827 })
-  );
-  plinth.position.set(c.x, c.y, c.z);
-  root.add(plinth);
-
   const rail = new THREE.Mesh(
-    new THREE.BoxGeometry(0.62, 0.012, 0.03),
+    new THREE.BoxGeometry(0.28, 0.012, 0.03),
     new THREE.MeshLambertMaterial({ color: 0xe6b84c })
   );
-  rail.position.set(star.x + 0.28, star.y - 0.08, star.z);
+  rail.position.set(star.x + 0.12, star.y - 0.08, star.z);
   root.add(rail);
 
   const starMesh = new THREE.Mesh(
@@ -52,7 +45,7 @@ export function buildLuminosityScene(THREE, eyeY = 1.2) {
   root.add(starMesh);
 
   const corona = new THREE.Mesh(
-    new THREE.SphereGeometry(0.11, 16, 12),
+    new THREE.SphereGeometry(0.09, 16, 12),
     new THREE.MeshBasicMaterial({ color: 0xe6b84c, transparent: true, opacity: 0.28 })
   );
   corona.position.copy(starMesh.position);
@@ -82,7 +75,7 @@ export function buildLuminosityScene(THREE, eyeY = 1.2) {
   );
   aperture.rotation.y = Math.PI / 2;
   sled.add(aperture);
-  sled.position.set(star.x + 0.22, star.y, star.z);
+  sled.position.set(star.x + 0.14, star.y, star.z);
   root.add(sled);
 
   const dust = new THREE.Mesh(
@@ -105,8 +98,8 @@ export function buildLuminosityScene(THREE, eyeY = 1.2) {
 export function updateLuminosityScene(sceneBits, state) {
   const { starMesh, corona, starB, sled, dust, star } = sceneBits;
   const r = visualRadiusM(state.starA.R || 1);
-  starMesh.scale.setScalar(r / 0.07);
-  corona.scale.setScalar(r / 0.07);
+  starMesh.scale.setScalar((r / 0.07) * 1.2);
+  corona.scale.setScalar((r / 0.07) * 1.2);
   const rgb = starColorRgb(state.starA.T || 5772);
   starMesh.material.color.setRGB(rgb.r / 255, rgb.g / 255, rgb.b / 255);
   starB.visible = !!state.compare;
@@ -114,14 +107,14 @@ export function updateLuminosityScene(sceneBits, state) {
   const t = state.shellMode
     ? Math.max(0, Math.min(1, (d / (state.d0 || 1) - 0.5) / 3.0))
     : Math.max(0, Math.min(1, Math.log10(Math.max(0.1, d) / 0.1) / Math.log10(200 / 0.1)));
-  sled.position.x = star.x + 0.08 + t * 0.50;
+  sled.position.x = star.x + 0.06 + t * 0.26;
   const A = state.starA.A || 0;
   dust.material.opacity = A > 0 ? 0.18 + 0.2 * (A / 2) : 0;
   dust.visible = A > 0;
 }
 
 export function railDistanceFromX(x, starX, state) {
-  const t = Math.max(0, Math.min(1, (x - (starX + 0.08)) / 0.50));
+  const t = Math.max(0, Math.min(1, (x - (starX + 0.06)) / 0.26));
   if (state.shellMode) return 0.5 * (state.d0 || 1) + t * 3.0 * (state.d0 || 1);
   return Math.pow(10, Math.log10(0.1) + t * Math.log10(200 / 0.1));
 }
