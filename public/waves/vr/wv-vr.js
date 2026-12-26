@@ -425,7 +425,9 @@ export function mountWavesVR({ search = "", xrsim = false } = {}) {
   }
 
   // 1024 x 960 console: 5 rows of 112px buttons -> generous bottom padding, zero clipping.
+  const WV_PALETTE = Object.freeze({ ...VR_HUD_PALETTE, panelBg: "#131B26", panelSurface: "#1C2736", panelBorder: "#56B4E9", textPrimary: "#F4EFE6", textMuted: "#B9C4D4", textOnAccent: "#0B1018", active: "#E6A82E", activeText: "#0B1018", hover: "#253447", danger: "#D55E00" });
   const consolePanel = createVRPanel({
+    palette: WV_PALETTE,
     THREE,
     title: "Waves & Interference",
     width: 1024,
@@ -438,7 +440,7 @@ export function mountWavesVR({ search = "", xrsim = false } = {}) {
     buttons: buildConsoleButtons(),
     palette: VR_HUD_PALETTE,
   });
-  consolePanel.mesh.position.set(0.88, SEATED_CENTER_Y + 0.08, -0.84);
+  consolePanel.mesh.position.set(1.02, SEATED_CENTER_Y + 0.08, -0.84);
   consolePanel.mesh.rotation.set(-0.08, -0.34, 0);
   consolePanel.render();
   scene.add(consolePanel.mesh);
@@ -455,6 +457,7 @@ export function mountWavesVR({ search = "", xrsim = false } = {}) {
   }
 
   const telemetryPanel = createVRPanel({
+    palette: WV_PALETTE,
     THREE,
     title: "Waves & Interference Telemetry",
     width: 2048,
