@@ -33,7 +33,7 @@ export const MPV_TELEMETRY_SPEC = Object.freeze({
 
 export function buildConsoleButtons(state = {}) {
   const paused = state.paused !== false;
-  const presetLabel = state.presetShort || "Friction 35d";
+  const presetLabel = state.presetShort || "Friction 35 deg";
   const gravLabel = state.gravityLabel || "Earth 9.81";
   const matLabel = state.materialLabel || "Ice";
   const dragOn = !!state.airDrag;
@@ -68,21 +68,30 @@ export function buildTelemetryReadouts(snap, meta = {}) {
 
   let benchNote = "F = m a | tau = I alpha | a_30d = 4.90 m/s^2";
   if (meta.presetId === "friction") {
-    benchNote = "35 deg (mu_r=1): Ice 4.49 | Wood 0.24 | Rubber 0";
+    benchNote = "35 deg (rolling friction on): Ice 4.49 | Wood 0.24 | Rubber 0";
   } else if (meta.presetId === "pulley") {
     benchNote = "Atwood 3v1: a = 4.90 m/s^2 | T = 14.71 N";
   } else if (meta.presetId === "lever-catapult") {
     benchNote = "Lever tau = F d | Catapult h0=0.8m R = 15.45 m";
   }
 
+  const formatBodyName = (b) => {
+    const matRaw = String(b.material || "").trim();
+    const mat = matRaw ? matRaw[0].toUpperCase() + matRaw.slice(1) : "";
+    const idLow = String(b.id || "").toLowerCase();
+    const shape = idLow.includes("ball") || idLow.includes("sphere") || b.shape === "circle" ? "ball" : idLow.includes("block") || idLow.includes("box") || b.shape === "box" ? "block" : "body";
+    return mat ? mat + " " + shape : shape[0].toUpperCase() + shape.slice(1);
+  };
+  const omegaVal = sel ? (Math.abs(sel.omega || 0) < 0.005 ? 0 : (sel.omega || 0)) : 0;
+
   return [
     { id: "preset",     label: "Preset",   value: presetName + " | " + dragText },
-    { id: "selected",   label: "Body",     value: sel ? (sel.id + " (" + sel.material + ") m=" + sel.mass.toFixed(2) + "kg I=" + sel.inertia.toFixed(3)) : "None" },
-    { id: "kinematics", label: "Motion",   value: sel ? ("v=" + speed.toFixed(2) + " m/s | w=" + (sel.omega || 0).toFixed(2) + " rad/s | g=" + (snap.gravity || 0).toFixed(2)) : ("g=" + (snap ? snap.gravity.toFixed(2) : "9.81") + " m/s^2") },
+    { id: "selected",   label: "Body",     value: sel ? (formatBodyName(sel) + " m=" + sel.mass.toFixed(2) + " kg I=" + sel.inertia.toFixed(3)) : "None" },
+    { id: "kinematics", label: "Motion",   value: sel ? ("v=" + speed.toFixed(2) + " m/s | w = " + omegaVal.toFixed(2) + " rad/s | g=" + (snap.gravity || 0).toFixed(2)) : ("g=" + (snap ? snap.gravity.toFixed(2) : "9.81") + " m/s²") },
     { id: "energy",     label: "Energy",   value: "K=" + energy.kinetic.toFixed(1) + "J | Ug=" + energy.gravitational.toFixed(1) + "J | E=" + totalE.toFixed(1) + "J" },
     { id: "bench",      label: "Lab Ref",  value: benchNote },
     { id: "counts",     label: "Limits",   value: "Bodies " + bodies.length + "/48 | Joints " + ((snap && snap.joints && snap.joints.length) || 0) + "/40" },
-    { id: "disclaimer", label: "Notice",   value: "2D PLANCK.JS EXTRUDED TO 3D (X-Y PLANE ONLY)" }
+    { id: "disclaimer", label: "Notice",   value: "Flat 2D physics shown in 3D" }
   ];
 }
 
