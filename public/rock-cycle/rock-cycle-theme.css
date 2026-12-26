@@ -377,3 +377,60 @@ button.is-disabled, button[aria-disabled="true"] { opacity: 0.5; }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
+
+/* VR Audit Polish (2SOC, 2LEO RC-3, Rehoboam mobile >= 14px) */
+body.is-xrsim .rc-app {
+  display: none !important;
+}
+.rc-predict-row {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--rc-border);
+}
+.rc-completion-line {
+  margin-top: 6px;
+  padding: 6px 10px;
+  border: 1px solid #E6A82E;
+  border-radius: 8px;
+  background: rgba(230, 168, 46, 0.14);
+}
+.rc-teacher-badge {
+  background: #E6A82E;
+  color: #0B1018;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-weight: 700;
+}
+@media (max-width: 640px) {
+  #ptCanvas {
+    min-height: 260px;
+  }
+  body,
+  .rc-hud .title,
+  .rc-modes button,
+  .rc-row button,
+  .rc-shelf button,
+  .rc-sliders label,
+  .rc-sliders output,
+  .rc-id,
+  #processHint,
+  #processHint.rc-id,
+  .rc-strip,
+  .rc-strip p,
+  .rc-strip a,
+  .rc-strip button,
+  .rc-strip strong,
+  .rc-labdock,
+  .rc-labdock button,
+  .rc-labdock select,
+  .rc-labdock input,
+  .rc-labdock textarea,
+  .rc-labdock span,
+  .rc-exit-item,
+  .rc-exit-item span,
+  #themeBtn,
+  #helpBtn,
+  #vrBtn {
+    font-size: max(14px, 0.875rem) !important;
+  }
+}

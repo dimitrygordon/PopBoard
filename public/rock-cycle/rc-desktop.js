@@ -697,8 +697,9 @@ function renderLab() {
   const steps = [
     {
       title: "1. Predict",
-      html: "<div class=\"rc-lab-bar\"><span class=\"rc-lab-thumbs\">" + thumb("#E6B84C", "Granite") + thumb("#3F4A57", "Basalt") + "</span>" +
-        "<span>" + STRINGS.predictPrompt + "</span>" +
+      html: "<div class=\"rc-lab-bar\"><span class=\"rc-lab-thumbs\">" + thumb("#E6A82E", "Granite") + thumb("#3F4A57", "Basalt") + "</span>" +
+        "<span>" + STRINGS.predictPrompt + "</span></div>" +
+        "<div class=\"rc-lab-bar rc-predict-row\">" +
         "<button type=\"button\" data-predict=\"granite\">" + STRINGS.predictGranite + "</button>" +
         "<button type=\"button\" data-predict=\"basalt\">" + STRINGS.predictBasalt + "</button>" +
         "<label>Why? <select id=\"whySelect\"><option value=\"\">Choose a reason</option>" +
@@ -746,7 +747,10 @@ function renderLab() {
         "<label>" + STRINGS.confusing + " <textarea id=\"confuseBox\" rows=\"1\"></textarea></label>" +
         "<button type=\"button\" data-exit=\"got\">" + STRINGS.gotIt + "</button>" +
         "<button type=\"button\" data-exit=\"there\">" + STRINGS.gettingThere + "</button>" +
-        "<button type=\"button\" data-exit=\"stuck\">" + STRINGS.gotStuck + "</button></div>",
+        "<button type=\"button\" data-exit=\"stuck\">" + STRINGS.gotStuck + "</button></div>" +
+        (lab.exitChoice ? "<div class=\"rc-lab-bar rc-completion-line\"><strong>Lab Complete: Steps 5/5 | Rating: " +
+          (lab.exitChoice === "got" ? STRINGS.gotIt : lab.exitChoice === "there" ? STRINGS.gettingThere : STRINGS.gotStuck) +
+          "</strong> <span class=\"rc-teacher-badge\">Show teacher</span></div>" : ""),
     },
   ];
   const step = steps[lab.labStep] || steps[0];

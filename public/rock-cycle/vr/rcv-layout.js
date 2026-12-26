@@ -52,7 +52,7 @@ function rect(x, y, w, h) {
   return { x, y, w, h };
 }
 
-export function consoleButtons(page = "forge") {
+export function consoleButtons(page = "forge", labStep = 0) {
   const items = [];
   const pad = GUTTER_PX;
   const inner = CONSOLE_W - pad * 2;
@@ -67,23 +67,42 @@ export function consoleButtons(page = "forge") {
   y += BUTTON_PX + GUTTER_PX;
 
   if (page === "lab") {
-    const rows = [
-      [{ id: "lab:predict:granite", label: "Granite slower" }, { id: "lab:predict:basalt", label: "Basalt slower" }],
-      [{ id: "lab:why:slow", label: "Cooled slowly" }, { id: "lab:why:fast", label: "Cooled quickly" }],
-      [{ id: "lab:size:cooling", label: "Size: cooling" }, { id: "lab:size:color", label: "Size: color" }],
-      [{ id: "lab:color:composition", label: "Color: composition" }, { id: "lab:color:cooling", label: "Color: cooling" }],
-      [{ id: "lab:marble:yes", label: "Marble: Yes" }, { id: "lab:marble:no", label: "Marble: No" }],
-      [{ id: "lab:next", label: "Next lab step" }, { id: "circle", label: "Classic circle" }],
-      [{ id: "exit:got", label: "Got It" }, { id: "exit:there", label: "Getting There" }],
-      [{ id: "exit:stuck", label: "Got Stuck" }, { id: "lab:status", label: "Lab status" }],
-      [{ id: "shelf:0", label: "Save shelf 1" }, { id: "shelf:1", label: "Save shelf 2" }],
-    ];
+    const step = Math.max(0, Math.min(4, Math.trunc(Number(labStep) || 0)));
+    let rows;
+    if (step === 0) {
+      rows = [
+        [{ id: "lab:predict:granite", label: "Granite slower" }, { id: "lab:predict:basalt", label: "Basalt slower" }],
+        [{ id: "lab:why:slow", label: "Cooled slowly" }, { id: "lab:why:fast", label: "Cooled quickly" }],
+        [{ id: "lab:next", label: "Next lab step" }, { id: "page:forge", label: "Open Forge" }],
+      ];
+    } else if (step === 1) {
+      rows = [
+        [{ id: "lab:size:cooling", label: "Size: cooling" }, { id: "lab:size:color", label: "Size: color" }],
+        [{ id: "lab:color:composition", label: "Color: composition" }, { id: "lab:color:cooling", label: "Color: cooling" }],
+        [{ id: "lab:next", label: "Next lab step" }, { id: "page:forge", label: "Open Forge" }],
+      ];
+    } else if (step === 2) {
+      rows = [
+        [{ id: "lab:marble:yes", label: "Marble: Yes" }, { id: "lab:marble:no", label: "Marble: No" }],
+        [{ id: "lab:next", label: "Next lab step" }, { id: "page:forge", label: "Open Forge" }],
+      ];
+    } else if (step === 3) {
+      rows = [
+        [{ id: "circle", label: "Classic circle" }, { id: "lab:next", label: "Next lab step" }],
+        [{ id: "shelf:0", label: "Save shelf 1" }, { id: "shelf:1", label: "Save shelf 2" }],
+      ];
+    } else {
+      rows = [
+        [{ id: "exit:got", label: "Got It" }, { id: "exit:there", label: "Getting There" }],
+        [{ id: "exit:stuck", label: "Got Stuck" }, { id: "lab:status", label: "Lab status" }],
+      ];
+    }
     for (const row of rows) {
       items.push({ kind: "button", id: row[0].id, label: row[0].label, rect: rect(pad, y, colW, BUTTON_PX) });
       items.push({ kind: "button", id: row[1].id, label: row[1].label, rect: rect(pad + colW + GUTTER_PX, y, colW, BUTTON_PX) });
       y += BUTTON_PX + GUTTER_PX;
     }
-    return { width: CONSOLE_W, height: CONSOLE_H, items, page };
+    return { width: CONSOLE_W, height: CONSOLE_H, items, page, labStep: step };
   }
 
   if (page === "comfort") {
