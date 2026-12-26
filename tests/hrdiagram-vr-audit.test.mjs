@@ -13,7 +13,7 @@ test("H-R VR canvas text stays at least 56 px", () => {
   assert.doesNotMatch(vr, /(?:^|[^\d])(22|24)px system-ui/);
   assert.match(vr, /700 56px Inter/);
   assert.match(vr, /600 56px Inter/);
-  assert.match(vr, /sprite\.scale\.set\(0\.055, 0\.055, 1\)/);
+  assert.match(vr, /sprite\.scale\.set\(0\.11, 0\.11, 1\)/);
 });
 
 test("H-R preview hides the desktop Enter VR button", () => {
@@ -140,8 +140,10 @@ test("H-R VR buttons keep a 16 px gap and never overlap", async () => {
     }
   }
   const vr = read("public/hrdiagram/vr/hr-vr.js");
-  assert.match(vr, /panel\.mesh\.position\.set\(arcR \* Math\.sin\(arcYaw\), panelY, -arcR \* Math\.cos\(arcYaw\)\)/);
-  assert.match(vr, /telemetry\.mesh\.position\.set\(-arcR \* Math\.sin\(arcYaw\), panelY, -arcR \* Math\.cos\(arcYaw\)\)/);
+  assert.match(vr, /panel\.mesh\.lookAt\(camera\.position\.x, panelY, camera\.position\.z\)/);
+  assert.match(vr, /telemetry\.mesh\.lookAt\(camera\.position\.x, panelY, camera\.position\.z\)/);
+  assert.match(vr, /sprite\.scale\.set\(0\.11, 0\.11, 1\)/);
+  assert.match(vr, /const x = -0\.42 \+ i \* 0\.14/);
 });
 
 test("H-R mobile CSS and canvas text stay at least 12 px", () => {

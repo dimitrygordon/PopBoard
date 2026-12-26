@@ -109,7 +109,7 @@ function createTelemetryBoard() {
   tex.magFilter = THREE.LinearFilter;
 
   const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.78), mat);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.45), mat);
 
   function draw(state) {
     const star = HERO_STARS.find((s) => s.id === state.selectedId) || HERO_STARS[0];
@@ -198,7 +198,7 @@ function createTextSprite(text, color = HR_PALETTE.textPrimary) {
   tex.generateMipmaps = false;
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
   const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(0.055, 0.055, 1);
+  sprite.scale.set(0.11, 0.11, 1);
   return sprite;
 }
 
@@ -256,10 +256,10 @@ export function initHRDiagramVR() {
     // Spectral axis labels (O B A F G K M) along bottom front rail
     const tickGroup = new THREE.Group();
     for (const tick of SPECTRAL_TICKS) {
-      const p = mapStarTo3D(tick.T, 1e-4, 1, 0);
       const sp = createTextSprite(tick.label, tick.T >= 7500 ? HR_PALETTE.accentCool : HR_PALETTE.accentWarm);
-      const stagger = tickGroup.children.length % 2 === 0 ? 0 : -0.08;
-      sp.position.set(p.x, HR_DIORAMA.originY - HR_DIORAMA.height / 2 - 0.10 + stagger, HR_DIORAMA.originZ + HR_DIORAMA.depth / 2);
+      const i = tickGroup.children.length;
+      const x = -0.42 + i * 0.14;
+      sp.position.set(x, HR_DIORAMA.originY - HR_DIORAMA.height / 2 - 0.16, HR_DIORAMA.originZ + HR_DIORAMA.depth / 2 + 0.04);
       tickGroup.add(sp);
     }
     scene.add(tickGroup);
@@ -381,24 +381,26 @@ export function initHRDiagramVR() {
       title: "3D H-R Controls",
       width: 1024,
       height: 1024,
-      worldWidth: 0.62,
+      worldWidth: 0.40,
       columns: 2,
       buttons: getHRPanelButtons(state),
       THREE,
     });
     const arcR = 1.20;
     const arcYaw = 34 * Math.PI / 180;
-    const eyeY = 1.44;
+    const eyeY = camera.position.y;
     const panelY = eyeY - 0.15;
-    panel.mesh.position.set(arcR * Math.sin(arcYaw), panelY, -arcR * Math.cos(arcYaw));
-    panel.mesh.lookAt(0, eyeY, 0.92);
+    const ahead = arcR * Math.cos(arcYaw);
+    const side = arcR * Math.sin(arcYaw);
+    panel.mesh.position.set(camera.position.x + side, panelY, camera.position.z - ahead);
+    panel.mesh.lookAt(camera.position.x, panelY, camera.position.z);
     panel.mesh.userData.isControlPanel = true;
     scene.add(panel.mesh);
 
     // World-space Star Telemetry & SB Board
     telemetry = createTelemetryBoard();
-    telemetry.mesh.position.set(-arcR * Math.sin(arcYaw), panelY, -arcR * Math.cos(arcYaw));
-    telemetry.mesh.lookAt(0, eyeY, 0.92);
+    telemetry.mesh.position.set(camera.position.x - side, panelY, camera.position.z - ahead);
+    telemetry.mesh.lookAt(camera.position.x, panelY, camera.position.z);
     scene.add(telemetry.mesh);
 
     comfort = createVRComfort({
