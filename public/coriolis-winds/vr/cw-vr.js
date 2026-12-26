@@ -26,7 +26,7 @@ import {
   simulateSphereParcel,
 } from "../cw-physics.js";
 import { createCoriolisVRScene, localVec3ToLatLon } from "./cw-vr-scene.js";
-import { createCoriolisVRHud, hitTestConsoleUV, VR_ROSSBY_PRESET_IDS } from "./cw-vr-hud.js";
+import { createCoriolisVRHud, hitTestConsoleUV, hitTestPromptUV, VR_ROSSBY_PRESET_IDS } from "./cw-vr-hud.js";
 
 export const VIEWPOINTS = Object.freeze([
   { id: "vp1", number: 1, label: "VP1 Desk", position: [0.0, 0.0, 0.36], yawDeg: 0 },
@@ -39,6 +39,72 @@ export function normalizeViewpointNumber(vpNum) {
   const n = Math.trunc(Number(vpNum));
   const clamped = Number.isFinite(n) && n >= 1 && n <= VIEWPOINTS.length ? n : 1;
   return { number: clamped, index: clamped - 1 };
+}
+
+/** Pure helper: Recenter NEVER toggles seated/standing state (2SOC-P1-1). */
+export function applyRecenterState(st) {
+  return { ...st, seated: Boolean(st && st.seated), recenterCount: ((st && st.recenterCount) || 0) + 1 };
+}
+
+/** Pure helper: compute VR lab step completion & quiz score for teacher completion card. */
+export function evaluateVrLabProgress(st) {
+  const launched = Boolean(st && st.launchedInVr);
+  const predicted = st && st.predictAnswer != null;
+  const sinkDone = st && st.sinkCerAnswer != null;
+  const stepsDone = (launched ? 1 : 0) + (predicted ? 1 : 0) + (sinkDone ? 1 : 0);
+  const quizScore = (st && st.predictAnswer === "right" ? 1 : 0) + (st && st.sinkCerAnswer === "no" ? 1 : 0);
+  const vrCompleted = stepsDone >= 3;
+  return { stepsDone, quizScore, vrCompleted };
+}
+
+/** Zero-dependency procedural RoomEnvironment for PBR metallic reflections (2ANG). */
+function createProceduralRoomEnvironment(THREE) {
+  const envScene = new THREE.Scene();
+  const geometry = new THREE.BoxGeometry();
+  geometry.deleteAttribute("uv");
+  const roomMaterial = new THREE.MeshStandardMaterial({ side: THREE.BackSide });
+  const boxMaterial = new THREE.MeshStandardMaterial();
+  const mainLight = new THREE.PointLight(0xffffff, 5.0, 28, 2);
+  mainLight.position.set(0.418, 16.199, 0.3);
+  envScene.add(mainLight);
+  const room = new THREE.Mesh(geometry, roomMaterial);
+  room.position.set(-0.757, 13.219, 0.717);
+  room.scale.set(31.713, 28.305, 28.591);
+  envScene.add(room);
+  const boxes = [
+    { pos: [-10.906, 2.009, 1.846], rot: [0, -0.195, 0], scale: [2.328, 7.905, 4.651] },
+    { pos: [6.167, 0.857, 7.803], rot: [0, 0.561, 0], scale: [3.927, 6.285, 3.687] },
+    { pos: [-2.193, -0.369, -5.547], rot: [0, 0.516, 0], scale: [3.875, 3.487, 2.986] },
+  ];
+  for (const b of boxes) {
+    const m = new THREE.Mesh(geometry, boxMaterial);
+    m.position.set(b.pos[0], b.pos[1], b.pos[2]);
+    m.rotation.set(b.rot[0], b.rot[1], b.rot[2]);
+    m.scale.set(b.scale[0], b.scale[1], b.scale[2]);
+    envScene.add(m);
+  }
+  const areaLights = [
+    { color: 0xffffff, intensity: 17, pos: [-16.116, 14.37, 8.208], scale: [0.1, 2.428, 2.739] },
+    { color: 0xffd2a1, intensity: 50, pos: [-16.109, 18.021, -8.207], scale: [0.1, 2.425, 2.751] },
+    { color: 0xaad4ff, intensity: 17, pos: [14.904, 12.198, -1.832], scale: [0.15, 4.265, 6.331] },
+    { color: 0xffffff, intensity: 100, pos: [0.0, 20.0, 0.0], scale: [1.0, 0.1, 1.0] },
+  ];
+  const createdMats = [roomMaterial, boxMaterial];
+  for (const al of areaLights) {
+    const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(al.color).multiplyScalar(al.intensity) });
+    createdMats.push(mat);
+    const mesh = new THREE.Mesh(geometry, mat);
+    mesh.position.set(al.pos[0], al.pos[1], al.pos[2]);
+    mesh.scale.set(al.scale[0], al.scale[1], al.scale[2]);
+    envScene.add(mesh);
+  }
+  return {
+    scene: envScene,
+    dispose() {
+      geometry.dispose();
+      for (const m of createdMats) m.dispose();
+    },
+  };
 }
 
 export function detectCalmMode(search = typeof window !== "undefined" ? window.location.search : "") {
@@ -74,6 +140,7 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
   let animTime = 0;
   let lastFrameMs = 0;
   let hoveredBtnId = null;
+  let hoveredPromptId = null;
   let xrHeightDetected = false;
   let blinkCount = 0;
   let hapticCount = 0;
@@ -188,7 +255,8 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
     renderer.setPixelRatio(1);
     renderer.setSize((_canvasHost && _canvasHost.clientWidth) || 1280, (_canvasHost && _canvasHost.clientHeight) || 800, false);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
     renderer.shadowMap.enabled = false;
     renderer.xr.enabled = true;
     if (_canvasHost) {
@@ -198,6 +266,18 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
 
     scene = new THREE.Scene();
     scene.background = new THREE.Color(CW_VR_PALETTE.obsidian);
+
+    // RoomEnvironment IBL via PMREMGenerator for brushed brass & machined steel PBR assets (2ANG)
+    try {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      const roomEnv = createProceduralRoomEnvironment(THREE);
+      scene.environment = pmrem.fromScene(roomEnv.scene, 0.04).texture;
+      scene.environmentIntensity = 0.75;
+      roomEnv.dispose();
+      pmrem.dispose();
+    } catch {
+      // Fallback safely if PMREM unavailable in headless software context
+    }
 
     camera = new THREE.PerspectiveCamera(
       56,
@@ -242,19 +322,29 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
     scene.add(diorama.root);
 
     hud = createCoriolisVRHud(THREE);
-    // Exact spec scale = 1.0 (zero shrink) and clean world-space placement clear of globe & turntable
-    hud.consoleMesh.position.set(-0.78, 0.90, -0.55);
-    hud.consoleMesh.rotation.set(-35 * (Math.PI / 180), 0, 0);
+    // Expanded cockpit arc (CW-1): zero overlap with globe (-0.38, 1.18, -1.25) or turntable (0.48, 1.02, -1.18)
+    hud.consoleMesh.position.set(-1.22, 1.04, -0.88);
+    hud.consoleMesh.rotation.set(-0.18, 0.56, 0);
     hud.consoleMesh.scale.setScalar(1.0);
     scene.add(hud.consoleMesh);
 
-    // Telemetry Board placed right of the globe at x = 0.86 so it NEVER overlaps globe limb or cell arrows
-    hud.telemetryMesh.position.set(0.86, 1.72, -1.75);
+    hud.telemetryMesh.position.set(1.30, 1.38, -1.36);
+    hud.telemetryMesh.rotation.set(0, -0.48, 0);
     hud.telemetryMesh.scale.setScalar(1.0);
     scene.add(hud.telemetryMesh);
 
+    hud.promptMesh.position.set(-0.24, 2.02, -1.48);
+    hud.promptMesh.rotation.set(0.12, 0, 0);
+    hud.promptMesh.scale.setScalar(1.0);
+    scene.add(hud.promptMesh);
+
     // Wire real Quest 3S VRInput callbacks (onSelectStart, onTogglePanel for B/Y, onThumbstick)
     vrInput = new VRInput(THREE, renderer, playerRig, {
+      onConnect: (handIdx) => {
+        if (vrInput && vrInput.ctrl && vrInput.ctrl[handIdx] && vrInput.ctrl[handIdx].ray) {
+          vrInput.ctrl[handIdx].ray.visible = true;
+        }
+      },
       onSelectStart: (handIdx) => handleXRSelect(handIdx),
       onTogglePanel: () => toggleConsole(),
       onThumbstick: (_handIdx, stick) => {
@@ -291,20 +381,70 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
       ndc.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
       ndc.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(ndc, camera);
-      const hits = raycaster.intersectObjects([hud.consoleMesh, diorama.globeMesh], false);
+      const hits = raycaster.intersectObjects([hud.consoleMesh, hud.promptMesh, diorama.globeMesh], false);
       if (hits.length > 0) handleHit(hits[0], 0);
     });
   }
 
-  function recenter(toggleSeated = true) {
-    if (toggleSeated) {
-      state.seated = !state.seated;
+  function syncLabProgress() {
+    const p = evaluateVrLabProgress(state);
+    state.stepsDone = p.stepsDone;
+    state.quizScore = p.quizScore;
+    state.vrCompleted = p.vrCompleted;
+  }
+
+  function recenter() {
+    // 2SOC-P1-1: Recenter ONLY recenters position/yaw; NEVER toggles seated/standing
+    const next = applyRecenterState(state);
+    state.recenterCount = next.recenterCount;
+    if (playerRig) {
+      playerRig.position.x = 0;
+      playerRig.position.z = 0;
+      playerRig.rotation.y = 0;
     }
     if (comfort) {
       comfort.setHeightOffset(state.seated ? -0.15 : 0);
     }
     triggerBlink();
     if (hud) hud.renderConsole(state, hoveredBtnId);
+  }
+
+  function handlePromptButton(btnId, handIdx = 0) {
+    pulseHaptic(handIdx, 0.25, 20);
+    if (btnId === "start_lab") {
+      state.vrStarted = true;
+    } else if (btnId === "launch_now") {
+      state.vrStarted = true;
+      state.launchedInVr = true;
+      animTime = 0;
+      state.playing = true;
+    } else if (btnId === "pred_right" || btnId === "pred_left" || btnId === "pred_none") {
+      state.vrStarted = true;
+      state.predictAnswer = btnId.replace("pred_", "");
+      state.launchedInVr = true;
+      animTime = 0;
+      state.playing = true;
+    } else if (btnId === "check_sink") {
+      state.vrStarted = true;
+      state.rossbyPreset = "sink";
+      recomputePhysics();
+    } else if (btnId === "cer_no" || btnId === "cer_yes") {
+      state.vrStarted = true;
+      state.sinkCerAnswer = btnId === "cer_no" ? "no" : "yes";
+    } else if (btnId === "review_lab") {
+      state.reviewingPrompt = true;
+    } else if (btnId === "reset_lab") {
+      state.predictAnswer = null;
+      state.sinkCerAnswer = null;
+      state.launchedInVr = false;
+      state.reviewingPrompt = false;
+    }
+    syncLabProgress();
+    if (hud) {
+      hud.renderPrompt(state, hoveredPromptId);
+      hud.renderConsole(state, hoveredBtnId);
+      hud.renderTelemetry(state, performance.now() + 200);
+    }
   }
 
   function handleConsoleButton(btnId, handIdx = 0) {
@@ -326,7 +466,7 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
       state.rossbyPreset = nextId;
       recomputePhysics();
     } else if (btnId === "recenter") {
-      recenter(true);
+      recenter();
     } else if (btnId === "play") {
       state.playing = !state.playing;
     } else if (btnId === "reset") {
@@ -379,13 +519,15 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
 
     if (camera) {
       if (number === 1) {
-        // VP1: Tabletop overview - Globe left, Turntable right-front, Console centered below, Telemetry far-right clear of globe
-        camera.position.set(0.05, 1.62, 1.05);
-        camera.lookAt(0.05, 1.10, -1.25);
+        // VP1: Expanded cockpit arc (CW-1) - zero overlap between Console, Globe, Turntable, Telemetry, Prompt
+        camera.position.set(0.04, 1.50, 1.42);
+        camera.lookAt(0.04, 1.30, -1.25);
         if (hud) {
-          hud.telemetryMesh.position.set(0.86, 1.72, -1.75);
+          hud.telemetryMesh.position.set(1.30, 1.38, -1.36);
+          hud.telemetryMesh.rotation.set(0, -0.48, 0);
           hud.telemetryMesh.visible = true;
           hud.consoleMesh.visible = state.consoleVisible;
+          hud.promptMesh.visible = true;
         }
       } else if (number === 2) {
         // VP2: Clean top-down view of Flat Polar Turntable showing full straight vs curved trails (NH right / SH left)
@@ -395,15 +537,18 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
         if (hud) {
           hud.telemetryMesh.visible = false;
           hud.consoleMesh.visible = false;
+          hud.promptMesh.visible = false;
         }
       } else {
-        // VP3: 3D Meridional Cutaway Cells on left + full Telemetry Board clear to the right (zero globe overlap!)
+        // VP3: 3D Meridional Cutaway Cells on left + full Telemetry Board clear to the right
         camera.position.set(0.24, 1.44, 0.48);
         camera.lookAt(0.18, 1.34, -1.35);
         if (hud) {
-          hud.telemetryMesh.position.set(0.88, 1.68, -1.75);
+          hud.telemetryMesh.position.set(1.02, 1.62, -1.62);
+          hud.telemetryMesh.rotation.set(0, -0.35, 0);
           hud.telemetryMesh.visible = true;
           hud.consoleMesh.visible = false;
+          hud.promptMesh.visible = false;
         }
       }
     }
@@ -416,21 +561,34 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
       if (btn) handleConsoleButton(btn.id, handIdx);
       return;
     }
+    if (hit.object === hud.promptMesh && hit.uv) {
+      const btn = hitTestPromptUV(hit.uv.x, hit.uv.y, state);
+      if (btn) handlePromptButton(btn.id, handIdx);
+      return;
+    }
     if (hit.object === diorama.globeMesh) {
       const localPt = diorama.globeMesh.worldToLocal(hit.point.clone());
       const { latDeg, lonDeg } = localVec3ToLatLon(localPt);
       state.latDeg = Math.max(-85, Math.min(85, latDeg));
       state.lonDeg = lonDeg;
+      state.vrStarted = true;
+      state.launchedInVr = true;
+      syncLabProgress();
       recomputePhysics();
       animTime = 0;
       pulseHaptic(handIdx, 0.25, 20);
-      if (hud) hud.renderTelemetry(state, performance.now() + 200);
+      if (hud) {
+        hud.renderPrompt(state, hoveredPromptId);
+        hud.renderTelemetry(state, performance.now() + 200);
+      }
     }
   }
 
   function handleXRSelect(handIndex = 0) {
     if (!vrInput || !hud || !diorama) return;
-    const targets = hud.consoleMesh.visible ? [hud.consoleMesh, diorama.globeMesh] : [diorama.globeMesh];
+    const targets = [diorama.globeMesh];
+    if (hud.consoleMesh.visible) targets.unshift(hud.consoleMesh);
+    if (hud.promptMesh.visible) targets.unshift(hud.promptMesh);
     const ray = vrInput.rayOf(handIndex);
     const hits = ray ? vrInput.hitTest(ray, targets) : [];
     if (hits && hits.length > 0) handleHit(hits[0], handIndex);
@@ -488,6 +646,12 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
     // Poll VR input, hover, and A/X primary button (index 4) for Recenter
     if (vrInput && renderer.xr.isPresenting) {
       vrInput.update(dt);
+      // Local CC-1 fix: keep hand-tracking aim ray visible whenever input source is connected
+      if (vrInput.ctrl) {
+        for (const st of vrInput.ctrl) {
+          if (st && st.source && st.ray) st.ray.visible = true;
+        }
+      }
       let newHover = null;
       if (hud.consoleMesh.visible) {
         for (const hIdx of [0, 1]) {
@@ -514,7 +678,7 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
           const gp = srcs[i]?.gamepad;
           const aPressed = !!(gp?.buttons?.[4]?.pressed);
           if (aPressed && !primaryBtnWas[i]) {
-            recenter(true);
+            recenter();
             pulseHaptic(i, 0.25, 20);
           }
           primaryBtnWas[i] = aPressed;
@@ -523,6 +687,7 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
     }
 
     hud.renderConsole(state, hoveredBtnId);
+    hud.renderPrompt(state, hoveredPromptId);
     hud.renderTelemetry(state, nowMs);
     renderer.render(scene, camera);
   }
@@ -535,6 +700,7 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
     diorama.updateCirculationVisuals(state.omegaRatio, 0);
     setViewpoint(1);
     active = true;
+    if (typeof document !== "undefined" && document.body) document.body.classList.add("is-xrsim");
     if (_stageEl) _stageEl.hidden = false;
     setStatus("VR Preview (?xrsim=1) active - Stationary Quest 3S Diorama");
     renderFrame(performance.now());
@@ -553,6 +719,7 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
 
   function stopPreviewMode() {
     active = false;
+    if (typeof document !== "undefined" && document.body) document.body.classList.remove("is-xrsim");
     if (renderer) renderer.setAnimationLoop(null);
     if (_stageEl) _stageEl.hidden = true;
     setStatus("Desktop Mode");
@@ -565,6 +732,16 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
       startPreview: startPreviewMode,
       stopPreview: stopPreviewMode,
       toggleConsole,
+      recenter,
+      pressConsoleButton: (btnId) => {
+        handleConsoleButton(btnId, 0);
+        if (renderer && scene && camera) renderFrame(performance.now() + 200);
+      },
+      pressPromptButton: (btnId) => {
+        handlePromptButton(btnId, 0);
+        if (renderer && scene && camera) renderFrame(performance.now() + 200);
+      },
+      getAssetsLoaded: () => (diorama && diorama.getAssetsLoaded ? diorama.getAssetsLoaded() : null),
       setViewpoint: (vpNum) => {
         setViewpoint(vpNum);
         if (renderer && scene && camera) renderFrame(performance.now() + 200);
