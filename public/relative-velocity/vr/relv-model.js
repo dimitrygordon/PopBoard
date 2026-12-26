@@ -626,7 +626,7 @@ export function getRelvConsoleButtons(state) {
     { id: "scene:river", label: "River Lab", x: 32, y: 24, w: 226, h: 112, active: state.scene === "river" },
     { id: "scene:truck", label: "Truck", x: 274, y: 24, w: 226, h: 112, active: state.scene === "truck" },
     { id: "scene:walkway", label: "Walkway", x: 516, y: 24, w: 226, h: 112, active: state.scene === "walkway" },
-    { id: "scene:kart", label: "Kart Road", x: 758, y: 24, w: 234, h: 112, active: state.scene === "kart" },
+    { id: "scene:kart", label: "Kart", x: 758, y: 24, w: 234, h: 112, active: state.scene === "kart" },
   ];
 
   // Row 2: Watch from (3 frames for active scene)
@@ -665,7 +665,7 @@ export function getRelvConsoleButtons(state) {
   buttons.push(
     { id: "action:playPause", label: state.paused ? "Play" : "Pause", x: 32, y: 280, w: 308, h: 112, active: !state.paused },
     { id: actionId, label: actionLabel, x: 358, y: 280, w: 308, h: 112, active: false },
-    { id: "view:next", label: "View: " + RELV_VIEWPOINTS[state.viewpointIndex].label, x: 684, y: 280, w: 308, h: 112, active: false }
+    { id: "view:next", label: RELV_VIEWPOINTS[state.viewpointIndex].label, x: 684, y: 280, w: 308, h: 112, active: false }
   );
 
   // Row 4 & 5: Scene-specific controls
@@ -676,7 +676,7 @@ export function getRelvConsoleButtons(state) {
       { id: "river:headingUp", label: "Upstream", x: 358, y: 408, w: 308, h: 112, active: r.heading < 0 },
       {
         id: "river:valve",
-        label: r.valveOn ? "Valve: On" : "Valve: Off",
+        label: (state.lab.step < 3 && !state.lab.freeRunUnlocked) ? "Valve: Locked" : (r.valveOn ? "Valve: On" : "Valve: Off"),
         x: 684,
         y: 408,
         w: 308,
@@ -684,7 +684,7 @@ export function getRelvConsoleButtons(state) {
         active: r.valveOn,
         disabled: state.lab.step < 3 && !state.lab.freeRunUnlocked,
       },
-      { id: "river:nextStep", label: "Lab Step " + state.lab.step + "/4", x: 32, y: 536, w: 308, h: 112, active: false },
+      { id: "river:nextStep", label: "Step " + state.lab.step + "/4", x: 32, y: 536, w: 308, h: 112, active: false },
       { id: "river:undo", label: "Undo Trial", x: 358, y: 536, w: 308, h: 112, active: false },
       { id: "river:clear", label: "Clear Data", x: 684, y: 536, w: 308, h: 112, active: false }
     );

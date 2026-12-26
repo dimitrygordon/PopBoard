@@ -93,7 +93,7 @@ function createOverlay() {
     border: "1px solid #56B4E9",
     borderRadius: "8px",
     padding: "8px 12px",
-    font: "600 13px/1.3 " + FONT_STACK,
+    font: "600 14px/1.3 " + FONT_STACK,
     pointerEvents: "auto",
   });
 
@@ -106,8 +106,10 @@ function createOverlay() {
     color: "#F3EAD6",
     border: "2px solid #E6B84C",
     borderRadius: "8px",
-    padding: "8px 14px",
-    font: "700 13px/1.2 " + FONT_STACK,
+    padding: "10px 16px",
+    minHeight: "44px",
+    minWidth: "44px",
+    font: "700 14px/1.2 " + FONT_STACK,
     cursor: "pointer",
     pointerEvents: "auto",
   });
@@ -142,27 +144,60 @@ function drawButton(ctx, b, hovered) {
   }
   ctx.fill();
   ctx.lineWidth = hovered && !b.disabled ? 5 : 3;
+  const destructive = /clear|undo|reset|exit/i.test(b.id + " " + b.label);
   ctx.strokeStyle = b.disabled
     ? "#475569"
-    : hovered
-      ? "#56B4E9"
-      : b.active
-        ? "#F3EAD6"
-        : "#94A3B8";
+    : destructive
+      ? "#D55E00"
+      : hovered
+        ? "#56B4E9"
+        : b.active
+          ? "#F3EAD6"
+          : "#94A3B8";
   ctx.stroke();
 
   ctx.fillStyle = b.disabled ? "#64748B" : b.active ? "#0B1130" : "#F3EAD6";
   ctx.font = "700 56px " + FONT_STACK;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  const prefix = hovered && !b.disabled ? "> " : "";
-  ctx.fillText(prefix + b.label, b.x + b.w / 2, b.y + b.h / 2 + 2, b.w - 20);
+  const label = b.label;
+  ctx.fillText(label, b.x + b.w / 2, b.y + b.h / 2 + 2);
 }
 
-function makeLabelSprite(text, bgHex, borderHex, textHex, widthM = 0.16, heightM = 0.045) {
+function fitPanelFont(ctx, labels, maxW, startPx) {
+  let px = startPx;
+  while (px > 56) {
+    ctx.font = "700 " + px + "px " + FONT_STACK;
+    if (labels.every((label) => ctx.measureText(label).width <= maxW)) return px;
+    px -= 2;
+  }
+  return 56;
+}
+
+function wrapFillText(ctx, text, x, y, maxW, lineH) {
+  ctx.textBaseline = "top";
+  ctx.textAlign = "left";
+  const words = String(text).split(/\s+/);
+  let line = "";
+  let yy = y;
+  for (const word of words) {
+    const trial = line ? line + " " + word : word;
+    if (ctx.measureText(trial).width <= maxW) {
+      line = trial;
+    } else {
+      if (line) ctx.fillText(line, x, yy);
+      line = word;
+      yy += lineH;
+    }
+  }
+  if (line) ctx.fillText(line, x, yy);
+  return yy + lineH;
+}
+
+function makeLabelSprite(text, bgHex, borderHex, textHex, widthM = 0.22, heightM = 0.062) {
   const c = document.createElement("canvas");
-  c.width = 256;
-  c.height = 72;
+  c.width = 640;
+  c.height = 112;
   const ctx = c.getContext("2d");
   ctx.fillStyle = bgHex;
   ctx.fillRect(0, 0, c.width, c.height);
@@ -170,10 +205,10 @@ function makeLabelSprite(text, bgHex, borderHex, textHex, widthM = 0.16, heightM
   ctx.lineWidth = 6;
   ctx.strokeRect(3, 3, c.width - 6, c.height - 6);
   ctx.fillStyle = textHex;
-  ctx.font = "700 40px " + FONT_STACK;
+  ctx.font = "700 56px " + FONT_STACK;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(text, 128, 37, 236);
+  ctx.fillText(text, 320, 58);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   const mesh = new THREE.Mesh(
@@ -217,9 +252,9 @@ export async function initRelativeVelocityVR() {
   let lastTickMs = performance.now();
 
   const BOARD_BUTTONS = [
-    { id: "self:got-it", label: "Got It", x: 32, y: 388, w: 300, h: 108 },
-    { id: "self:getting-there", label: "Getting There", x: 356, y: 388, w: 312, h: 108 },
-    { id: "self:got-stuck", label: "Got Stuck", x: 692, y: 388, w: 300, h: 108 },
+    { id: "self:got-it", label: "Got It", x: 36, y: 628, w: 300, h: 112 },
+    { id: "self:getting-there", label: "Almost", x: 360, y: 628, w: 304, h: 112 },
+    { id: "self:got-stuck", label: "Stuck", x: 688, y: 628, w: 300, h: 112 },
   ];
 
   function worldToTableX(worldX, sceneName) {
@@ -233,21 +268,41 @@ export async function initRelativeVelocityVR() {
     const hOffset = state.heightMode === "standing" ? 0.30 : 0.0;
     camera.position.set(vp.pos[0], vp.pos[1] + hOffset, vp.pos[2]);
     camera.lookAt(vp.lookAt[0], vp.lookAt[1] + hOffset, vp.lookAt[2]);
+    placeHudPanels();
+  }
+
+  function placeHudPanels() {
+    if (!consolePanel || !boardPanel || !camera) return;
+    const eye = new THREE.Vector3();
+    camera.getWorldPosition(eye);
+    const forward = new THREE.Vector3();
+    camera.getWorldDirection(forward);
+    const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+    const place = (mesh, azDeg) => {
+      const az = (azDeg * Math.PI) / 180;
+      mesh.position.copy(eye)
+        .addScaledVector(forward, Math.cos(az) * 1.20)
+        .addScaledVector(right, Math.sin(az) * 1.20);
+      mesh.position.y = eye.y - 0.02;
+      mesh.lookAt(eye);
+    };
+    place(boardPanel.mesh, -34);
+    place(consolePanel.mesh, 34);
   }
 
   function updateViewerBadge() {
     const frameName = FRAME_LABELS[currentFrame(state)] || currentFrame(state);
     const ctx = viewerBadge.canvas.getContext("2d");
     ctx.fillStyle = "#111827";
-    ctx.fillRect(0, 0, 256, 72);
+    ctx.fillRect(0, 0, 640, 112);
     ctx.strokeStyle = "#E6B84C";
     ctx.lineWidth = 6;
-    ctx.strokeRect(3, 3, 250, 66);
+    ctx.strokeRect(3, 3, 634, 106);
     ctx.fillStyle = "#E6B84C";
-    ctx.font = "700 34px " + FONT_STACK;
+    ctx.font = "700 56px " + FONT_STACK;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("Watching: " + frameName, 128, 37, 236);
+    ctx.fillText("Watching: " + frameName, 320, 58);
     viewerBadge.texture.needsUpdate = true;
   }
 
@@ -276,10 +331,10 @@ export async function initRelativeVelocityVR() {
         ctx.beginPath();
         ctx.arc(xStart, y, 10, 0, Math.PI * 2);
         ctx.fill();
-        ctx.font = "700 28px " + FONT_STACK;
+        ctx.font = "700 56px " + FONT_STACK;
         ctx.textAlign = "center";
         ctx.textBaseline = "bottom";
-        ctx.fillText(entry.label + ": 0", xStart, y - 14, W - 40);
+        ctx.fillText(entry.label + ": 0", xStart, y - 18);
       } else {
         const xEnd = xStart + lenPx;
         if (dashed) ctx.setLineDash([14, 8]);
@@ -295,23 +350,22 @@ export async function initRelativeVelocityVR() {
         ctx.lineTo(xEnd - dir * 18, y + 10);
         ctx.closePath();
         ctx.fill();
-        ctx.font = "700 26px " + FONT_STACK;
+        ctx.font = "700 56px " + FONT_STACK;
         ctx.textAlign = "center";
         ctx.textBaseline = "bottom";
         ctx.fillText(
           entry.label + " (" + entry.valueText + ")",
           (xStart + xEnd) / 2,
-          y - 12,
-          W - 36
+          y - 16
         );
       }
       ctx.restore();
       return xStart + lenPx;
     }
 
-    const tip1 = draw1DArrow(originX, 66, stack.object, false, 7);
-    draw1DArrow(tip1, 130, stack.medium, true, 7);
-    draw1DArrow(originX, 204, stack.sum, false, 11);
+    const tip1 = draw1DArrow(originX, 120, stack.object, false, 7);
+    draw1DArrow(tip1, 260, stack.medium, true, 7);
+    draw1DArrow(originX, 420, stack.sum, false, 11);
 
     vectorTex.needsUpdate = true;
   }
@@ -441,7 +495,7 @@ export async function initRelativeVelocityVR() {
 
     // Bottom status bar (y = 674..748)
     ctx.fillStyle = "#E6B84C";
-    ctx.font = "600 42px " + FONT_STACK;
+    ctx.font = "600 56px " + FONT_STACK;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     let statusLine = "";
@@ -460,7 +514,7 @@ export async function initRelativeVelocityVR() {
       statusLine = "Kart " + k.kartSpeedMph + " | Boost " + (k.boostOn ? k.boostSpeedMph : 0) + " | Rival " + k.rivalSpeedMph + " mph";
     }
     if (state.calm) statusLine = CALM_CAPTION + " | " + statusLine;
-    ctx.fillText(statusLine, 34, 708, W - 68);
+    wrapFillText(ctx, statusLine, 34, 690, W - 68, 58);
 
     consolePanel.texture.needsUpdate = true;
     consoleDirty = false;
@@ -482,10 +536,10 @@ export async function initRelativeVelocityVR() {
 
     // Header
     ctx.fillStyle = "#F3EAD6";
-    ctx.font = "700 64px " + FONT_STACK;
+    ctx.font = "700 68px " + FONT_STACK;
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
-    ctx.fillText(SCENE_LABELS[state.scene] + " | Watch: " + FRAME_LABELS[f], 32, 18, W - 64);
+    let y = wrapFillText(ctx, SCENE_LABELS[state.scene] + " | " + FRAME_LABELS[f], 36, 28, W - 72, 74) + 8;
 
     // Vector addition equation line
     const eqLine =
@@ -494,42 +548,45 @@ export async function initRelativeVelocityVR() {
       formatVelocityShort(r.mediumViewer, r.unit) + " = " +
       formatVelocityValue(r.objViewer, r.unit);
     ctx.fillStyle = "#56B4E9";
-    ctx.font = "700 44px " + FONT_STACK;
-    ctx.fillText(eqLine, 32, 98, W - 64);
+    ctx.font = "700 56px " + FONT_STACK;
+    y = wrapFillText(ctx, eqLine, 36, y, W - 72, 62) + 14;
 
     // Seen by all 3 frames
     const seenParts = FRAMES[state.scene].map(
       (fr) => FRAME_LABELS[fr] + ": " + formatVelocityShort(r.viewers[fr], r.unit)
     );
     ctx.fillStyle = "#E6B84C";
-    ctx.font = "600 42px " + FONT_STACK;
-    ctx.fillText("Seen by " + FRAME_LABELS[f] + " -> " + seenParts.join("  |  "), 32, 160, W - 64);
+    ctx.font = "600 56px " + FONT_STACK;
+    y = wrapFillText(ctx, seenParts.join("   "), 36, y, W - 72, 62) + 14;
 
     // Scene prompt / River Lab clipboard summary
     ctx.fillStyle = "#F3EAD6";
-    ctx.font = "500 38px " + FONT_STACK;
+    ctx.font = "600 56px " + FONT_STACK;
     if (state.scene === "river") {
       const sum = computeRiverSummary(state);
-      const stillTxt = Number.isFinite(sum.still.measured) ? sum.still.measured.toFixed(2) : "--";
-      const downTxt = Number.isFinite(sum.down.measured) ? sum.down.measured.toFixed(2) : "--";
-      const upTxt = Number.isFinite(sum.up.measured) ? sum.up.measured.toFixed(2) : "--";
-      ctx.fillText(
-        "Lab Step " + state.lab.step + " | Still: " + stillTxt + " | Down: " + downTxt + " | Up: " + upTxt + " m/s (Exact 0.50, 0.70, 0.30)",
-        32,
-        222,
-        W - 64
-      );
+      const stillTxt = Number.isFinite(sum.still.measured) ? sum.still.measured.toFixed(2) : "n/a";
+      const downTxt = Number.isFinite(sum.down.measured) ? sum.down.measured.toFixed(2) : "n/a";
+      const upTxt = Number.isFinite(sum.up.measured) ? sum.up.measured.toFixed(2) : "n/a";
+      y = wrapFillText(
+        ctx,
+        "Step " + state.lab.step + "  Still " + stillTxt + "  Down " + downTxt + "  Up " + upTxt,
+        36,
+        y,
+        W - 72,
+        62
+      ) + 12;
       ctx.fillStyle = "#B8B2A6";
-      ctx.fillText(STRINGS.lab.leafQuestion, 32, 272, W - 64);
+      y = wrapFillText(ctx, "Leaf view: boat speed vs leaf.", 36, y, W - 72, 62) + 12;
     } else {
       const promptStr = STRINGS[state.scene] ? STRINGS[state.scene].prompt : STRINGS.intro;
-      ctx.fillText(promptStr, 32, 226, W - 64);
+      y = wrapFillText(ctx, promptStr, 36, y, W - 72, 62) + 12;
     }
 
-    // Exit check line
-    ctx.fillStyle = "#56B4E9";
-    ctx.font = "600 38px " + FONT_STACK;
-    ctx.fillText("Exit check: " + CONFUSING_PROMPT, 32, 330, W - 64);
+    // Disclaimer stays on its own footer line above the self-check buttons.
+    ctx.fillStyle = "#B9C4D4";
+    ctx.font = "600 56px " + FONT_STACK;
+    ctx.textBaseline = "top";
+    ctx.fillText("Stationary 1D frames. Speeds add.", 36, 548);
 
     // Self-check buttons
     for (const b of BOARD_BUTTONS) {
@@ -748,7 +805,7 @@ export async function initRelativeVelocityVR() {
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0x060a14);
 
-    camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.05, 80);
+    camera = new THREE.PerspectiveCamera(82, window.innerWidth / window.innerHeight, 0.05, 80);
     rig = new THREE.Group();
     rig.add(camera);
     scene.add(rig);
@@ -791,21 +848,21 @@ export async function initRelativeVelocityVR() {
     viewerRing.position.set(0, 0.008, -0.56);
     dioramaGroup.add(viewerRing);
 
-    viewerBadge = makeLabelSprite("Watching: Shore", "#111827", "#E6B84C", "#E6B84C", 0.24, 0.058);
-    viewerBadge.mesh.position.set(0, 0.048, -0.52);
+    viewerBadge = makeLabelSprite("Watching: Shore", "#111827", "#E6B84C", "#E6B84C", 0.42, 0.074);
+    viewerBadge.mesh.position.set(-0.42, 0.048, -0.48);
     dioramaGroup.add(viewerBadge.mesh);
 
     // Floating 1D vector stack canvas above the scene lane
     vectorCanvas = document.createElement("canvas");
-    vectorCanvas.width = 768;
-    vectorCanvas.height = 240;
+    vectorCanvas.width = 1024;
+    vectorCanvas.height = 512;
     vectorTex = new THREE.CanvasTexture(vectorCanvas);
     vectorTex.colorSpace = THREE.SRGBColorSpace;
     const vectorMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.76, 0.235),
+      new THREE.PlaneGeometry(0.72, 0.36),
       new THREE.MeshBasicMaterial({ map: vectorTex })
     );
-    vectorMesh.position.set(-0.12, 0.27, -0.92);
+    vectorMesh.position.set(-0.08, 0.28, -0.78);
     dioramaGroup.add(vectorMesh);
 
     // Lane fade overlay for frame/scene switch (100 ms / 200 ms)
@@ -997,7 +1054,7 @@ export async function initRelativeVelocityVR() {
     );
     kartBody.position.y = 0.03;
     kartMesh.add(kartBody);
-    const kartLbl = makeLabelSprite("kart", "#111827", "#56B4E9", "#F3EAD6", 0.10, 0.032);
+    const kartLbl = makeLabelSprite("kart", "#111827", "#56B4E9", "#F3EAD6", 0.18, 0.050);
     kartLbl.mesh.position.set(0, 0.08, 0);
     kartMesh.add(kartLbl.mesh);
     kartMesh.position.set(-0.2, 0, -0.70);
@@ -1010,34 +1067,29 @@ export async function initRelativeVelocityVR() {
     );
     rivalBody.position.y = 0.03;
     rivalMesh.add(rivalBody);
-    const rivalLbl = makeLabelSprite("rival", "#111827", "#E69F00", "#F3EAD6", 0.10, 0.032);
+    const rivalLbl = makeLabelSprite("rival", "#111827", "#E69F00", "#F3EAD6", 0.18, 0.050);
     rivalLbl.mesh.position.set(0, 0.08, 0);
     rivalMesh.add(rivalLbl.mesh);
     rivalMesh.position.set(-0.2, 0, -0.80);
     kartGroup.add(rivalMesh);
 
-    // Console Panel (1024 x 768) & Telemetry Board (1024 x 512)
+    // Console Panel (1024 x 768) & Telemetry Board (1024 x 768)
     consolePanel = createVRPanel({
       THREE,
       width: 1024,
       height: 768,
-      worldWidth: 0.78,
-      worldHeight: 0.585,
+      worldWidth: 0.66,
     });
-    consolePanel.mesh.position.set(0.84, 1.28, -0.78);
-    consolePanel.mesh.rotation.x = (-10 * Math.PI) / 180;
-    consolePanel.mesh.rotation.y = (-26 * Math.PI) / 180;
     scene.add(consolePanel.mesh);
 
     boardPanel = createVRPanel({
       THREE,
       width: 1024,
-      height: 512,
-      worldWidth: 1.38,
-      worldHeight: 0.69,
+      height: 768,
+      worldWidth: 0.78,
     });
-    boardPanel.mesh.position.set(-0.14, 1.78, -1.68);
     scene.add(boardPanel.mesh);
+    placeHudPanels();
 
     // Comfort (30-deg snap turn only) & VRInput built strictly before setSession
     comfort = createVRComfort({ rig, snapTurnDeg: 30 });
@@ -1072,7 +1124,7 @@ export async function initRelativeVelocityVR() {
                 }
               } else if (hit.object === boardPanel.mesh) {
                 const px = hit.uv.x * 1024;
-                const py = (1 - hit.uv.y) * 512;
+                const py = (1 - hit.uv.y) * 768;
                 for (const b of BOARD_BUTTONS) {
                   if (px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) {
                     handleAction(b.id);
@@ -1091,6 +1143,10 @@ export async function initRelativeVelocityVR() {
       },
       onSessionStart: () => {
         overlay.style.display = "flex";
+        if (enterBtn) {
+          enterBtn.hidden = true;
+          enterBtn.style.display = "none";
+        }
         running = true;
         renderer.setAnimationLoop(renderFrame);
       },
@@ -1098,6 +1154,10 @@ export async function initRelativeVelocityVR() {
         renderer.setAnimationLoop(null);
         running = false;
         overlay.style.display = "none";
+        if (enterBtn) {
+          enterBtn.hidden = false;
+          enterBtn.style.display = "inline-flex";
+        }
       },
     });
 
@@ -1123,7 +1183,7 @@ export async function initRelativeVelocityVR() {
           }
         } else if (hit.object === boardPanel.mesh) {
           const px = hit.uv.x * 1024;
-          const py = (1 - hit.uv.y) * 512;
+          const py = (1 - hit.uv.y) * 768;
           for (const b of BOARD_BUTTONS) {
             if (px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) {
               handleAction(b.id);
@@ -1159,6 +1219,7 @@ export async function initRelativeVelocityVR() {
       }),
       getBudget: () => ({
         calls: renderer.info.render.calls,
+        drawCalls: renderer.info.render.calls,
         triangles: renderer.info.render.triangles,
       }),
       getRigPose: () => ({
@@ -1198,6 +1259,10 @@ export async function initRelativeVelocityVR() {
   function startPreview() {
     buildScene();
     overlay.style.display = "flex";
+    if (enterBtn) {
+      enterBtn.hidden = true;
+      enterBtn.style.display = "none";
+    }
     running = true;
     lastTickMs = performance.now();
     const loop = () => {
@@ -1212,6 +1277,10 @@ export async function initRelativeVelocityVR() {
     running = false;
     if (rafId) cancelAnimationFrame(rafId);
     overlay.style.display = "none";
+    if (enterBtn) {
+      enterBtn.hidden = false;
+      enterBtn.style.display = "inline-flex";
+    }
   }
 
   exitBtn.addEventListener("click", stopPreview);
