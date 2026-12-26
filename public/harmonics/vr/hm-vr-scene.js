@@ -22,9 +22,9 @@ export function buildHarmonicsScene(THREE, renderer) {
   scene.add(key);
 
   const bench = new THREE.Group();
-  bench.position.set(0, 0.70, -1.12);
+  bench.position.set(0, 0.48, -1.05);
   root.add(bench);
-  bench.add(new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.05, 0.36), mat(THREE, 0x1D2432)));
+  bench.add(new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.06, 0.38), mat(THREE, 0x1D2432)));
 
   const wave = createWaveBank(THREE);
   bench.add(wave.line);

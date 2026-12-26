@@ -16,10 +16,10 @@ export function createWaveBank(THREE) {
 
 export function updateString(bank, state, t) {
   const n = state.n;
-  const span = 0.28 + (state.L - 0.4) * (0.36 / 1.6);
+  const span = 0.40 + (state.L - 0.4) * (0.30 / 1.6);
   for (let i = 0; i <= STRING_SEGS; i++) {
     const xf = i / STRING_SEGS;
-    const y = 0.04 * Math.sin(n * Math.PI * xf) * Math.cos(2 * Math.PI * VISUAL_HZ * t);
+    const y = 0.07 * Math.sin(n * Math.PI * xf) * Math.cos(2 * Math.PI * VISUAL_HZ * t);
     bank.positions[i * 3] = -span / 2 + xf * span;
     bank.positions[i * 3 + 1] = y;
     bank.positions[i * 3 + 2] = 0;

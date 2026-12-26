@@ -69,11 +69,11 @@ export async function startHarmonicsVR({ xrsim = false } = {}) {
     mesh.lookAt(eye);
   }
   const consoleP = makePanel(scene, CON_W, CON_H, CON_WLD);
-  const conPose = panelPose(40);
+  const conPose = panelPose(34);
   consoleP.mesh.position.set(conPose.x, conPose.y, conPose.z);
   faceEye(consoleP.mesh);
   const boardP = makePanel(scene, BOARD_W, BOARD_H, CON_WLD);
-  const boardPose = panelPose(-40);
+  const boardPose = panelPose(-34);
   boardP.mesh.position.set(boardPose.x, boardPose.y, boardPose.z);
   faceEye(boardP.mesh);
 
@@ -127,21 +127,35 @@ export async function startHarmonicsVR({ xrsim = false } = {}) {
     dirty = true;
   }
 
-  function telemetryLines() {
+  function telemetryRows() {
     if (state.mode === "air") {
       const fn = airFrequency(state.airType, state.airMode, state.airL, state.airTemp);
-      return ["f_n = " + fn.toFixed(1) + " Hz", "L = " + state.airL.toFixed(2) + " m", state.airType];
+      return [
+        { label: "Frequency", value: fn.toFixed(1) + " Hz" },
+        { label: "Length", value: state.airL.toFixed(2) + " m" },
+        { label: "Tube", value: state.airType === "openclosed" ? "Open-Closed" : "Open-Open" }
+      ];
     }
-    if (state.mode === "timbre") return ["f1 = " + state.timF + " Hz", "partials A1..A6", state.audioMuted ? "AUDIO MUTED" : "AUDIO ON"];
+    if (state.mode === "timbre") {
+      return [
+        { label: "Fundamental", value: state.timF + " Hz" },
+        { label: "Partials", value: "A1 to A6" },
+        { label: "Audio", value: state.audioMuted ? "Muted" : "On" }
+      ];
+    }
     const v = stringSpeed(state.T, state.mu);
     const f1 = stringFundamental(state.L, state.T, state.mu);
-    return ["v = " + v.toFixed(1) + " m/s", "f_n = " + (state.n * f1).toFixed(1) + " Hz", "lambda = " + stringWavelength(state.n, state.L).toFixed(2) + " m"];
+    return [
+      { label: "Wave speed", value: v.toFixed(1) + " m/s" },
+      { label: "Frequency", value: (state.n * f1).toFixed(1) + " Hz" },
+      { label: "Wavelength", value: stringWavelength(state.n, state.L).toFixed(2) + " m" }
+    ];
   }
 
   function redraw() {
     paintLayout(consoleP.canvas, harmonicsConsoleLayout(state));
     paintLayout(boardP.canvas, harmonicsBoardLayout(state), {
-      lines: telemetryLines(),
+      rows: telemetryRows(),
       equations: ["v = sqrt(T/mu)", "f_n = n v / 2L"],
       disclaimer: ["Slow-motion visual: motion slowed to 0.9 Hz"]
     });

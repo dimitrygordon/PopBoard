@@ -30,17 +30,19 @@ test("disclaimer and titles meet the 56 px Quest floor", () => {
   assert.match(note.label, /0\.9 Hz/);
 });
 
-test("panels sit on the X-5 arc and the bench is shortened", () => {
-  const left = L.panelPose(-40);
-  const right = L.panelPose(40);
-  assert.ok(Math.abs(Math.hypot(left.x, left.z) - 1.25) < 1e-9);
-  assert.ok(Math.abs(Math.hypot(right.x, right.z) - 1.25) < 1e-9);
-  assert.equal(L.BENCH_SIZE[0], 0.76);
+test("panels sit on the 1.20 m arc at plus and minus 34 deg", () => {
+  const left = L.panelPose(-34);
+  const right = L.panelPose(34);
+  assert.ok(Math.abs(Math.hypot(left.x, left.z) - 1.20) < 1e-9);
+  assert.ok(Math.abs(Math.hypot(right.x, right.z) - 1.20) < 1e-9);
+  assert.equal(left.y, right.y);
+  assert.equal(L.BENCH_SIZE[0], 0.78);
   const scene = read("harmonics/vr/hm-vr-scene.js");
-  assert.match(scene, /BoxGeometry\(0\.76, 0\.05, 0\.36\)/);
+  assert.match(scene, /BoxGeometry\(0\.78, 0\.06, 0\.38\)/);
   const vr = read("harmonics/vr/hm-vr.js");
-  assert.match(vr, /panelPose\(40\)/);
-  assert.match(vr, /panelPose\(-40\)/);
+  assert.match(vr, /panelPose\(34\)/);
+  assert.match(vr, /panelPose\(-34\)/);
+  assert.match(vr, /telemetryRows/);
 });
 
 test("console layouts still fit and keep 112 px hits", () => {
@@ -56,7 +58,9 @@ test("console layouts still fit and keep 112 px hits", () => {
 
 test("mobile CSS raises labels and touch targets", () => {
   const html = read("study-harmonics.html");
-  assert.match(html, /\.tile \.l\{[^}]*font-size:13px/);
+  assert.match(html, /#resetBtn\{border-color:#D55E00\}/);
+  assert.match(html, /rgba\(19,27,38,\.94\)/);
+  assert.match(html, /\.tile \.l\{[^}]*font-size:14px/);
   assert.match(html, /\.chip\{[^}]*min-height:44px/);
   assert.match(html, /\.chip\{[^}]*font-size:14px/);
   assert.doesNotMatch(html, /font-size:9px/);

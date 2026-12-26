@@ -3,7 +3,8 @@ import { MIN_TEXT, TITLE_PX, READOUT_PX, DISCLAIMER_PX } from "./hm-vr-panel-lay
 
 const PAL = {
   bg: "#131B26", surface: "#1C2736", text: "#F4EFE6", muted: "#B9C4D4",
-  gold: "#E6A82E", cyan: "#56B4E9", border: "#33465E", activeText: "#0B1018"
+  gold: "#E6A82E", cyan: "#56B4E9", border: "#33465E", activeText: "#0B1018",
+  danger: "#D55E00"
 };
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -17,29 +18,18 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function fitLabel(ctx, text, maxW) {
-  const raw = String(text || "");
-  if (ctx.measureText(raw).width <= maxW) return raw;
-  let out = raw;
-  while (out.length > 1 && ctx.measureText(out).width > maxW) out = out.slice(0, -1);
-  return out;
-}
-
-function wrapLines(ctx, raw, maxW, maxLines) {
-  const lines = [];
-  for (const line of raw) {
-    const words = String(line).split(" ");
-    let cur = "";
-    for (const w of words) {
-      const next = cur ? cur + " " + w : w;
-      if (ctx.measureText(next).width > maxW && cur) {
-        lines.push(cur);
-        cur = w;
-      } else cur = next;
+function panelFontPx(ctx, layout) {
+  const buttons = layout.items.filter((it) => it.kind === "button" || it.kind === "slider");
+  let px = 64;
+  for (const it of buttons) {
+    const maxW = Math.max(40, it.rect.w - 28);
+    ctx.font = "700 " + px + "px Inter, system-ui, sans-serif";
+    while (px > MIN_TEXT && ctx.measureText(String(it.label || "")).width > maxW) {
+      px -= 1;
+      ctx.font = "700 " + px + "px Inter, system-ui, sans-serif";
     }
-    if (cur) lines.push(cur);
   }
-  return lines.slice(0, maxLines);
+  return Math.max(MIN_TEXT, px);
 }
 
 export function paintLayout(canvas, layout, extras = {}) {
@@ -52,6 +42,7 @@ export function paintLayout(canvas, layout, extras = {}) {
   ctx.lineWidth = 4;
   ctx.strokeStyle = PAL.border;
   ctx.stroke();
+  const labelPx = panelFontPx(ctx, layout);
   for (const it of layout.items) {
     const r = it.rect;
     if (it.kind === "title") {
@@ -59,19 +50,19 @@ export function paintLayout(canvas, layout, extras = {}) {
       ctx.fillStyle = PAL.text;
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
-      ctx.fillText(fitLabel(ctx, it.label, r.w), r.x, r.y + r.h / 2);
+      ctx.fillText(it.label, r.x, r.y + r.h / 2, r.w);
     } else if (it.kind === "button") {
       roundRect(ctx, r.x, r.y, r.w, r.h, 24);
       ctx.fillStyle = it.on ? PAL.gold : PAL.surface;
       ctx.fill();
-      ctx.strokeStyle = it.on ? PAL.gold : PAL.border;
-      ctx.lineWidth = it.on ? 5 : 3;
+      ctx.strokeStyle = it.danger ? PAL.danger : it.on ? PAL.gold : PAL.border;
+      ctx.lineWidth = it.danger || it.on ? 5 : 3;
       ctx.stroke();
-      ctx.font = "700 " + MIN_TEXT + "px Inter, system-ui, sans-serif";
+      ctx.font = "700 " + labelPx + "px Inter, system-ui, sans-serif";
       ctx.fillStyle = it.on ? PAL.activeText : PAL.text;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(fitLabel(ctx, it.label, r.w - 24), r.x + r.w / 2, r.y + r.h / 2);
+      ctx.fillText(it.label, r.x + r.w / 2, r.y + r.h / 2, r.w - 24);
     } else if (it.kind === "slider") {
       roundRect(ctx, r.x, r.y, r.w, r.h, 24);
       ctx.fillStyle = PAL.surface;
@@ -79,20 +70,29 @@ export function paintLayout(canvas, layout, extras = {}) {
       ctx.strokeStyle = PAL.border;
       ctx.lineWidth = 3;
       ctx.stroke();
-      ctx.font = "700 " + MIN_TEXT + "px Inter, system-ui, sans-serif";
+      ctx.font = "700 " + labelPx + "px Inter, system-ui, sans-serif";
       ctx.fillStyle = PAL.text;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(it.label, r.x + r.w / 2, r.y + 32);
+      ctx.fillText(it.label, r.x + r.w / 2, r.y + 32, r.w - 16);
       const u = (it.value - it.min) / Math.max(1e-9, it.max - it.min);
       ctx.fillStyle = PAL.cyan;
       ctx.fillRect(r.x + 10, r.y + 72, Math.max(8, (r.w - 20) * u), 20);
     } else if (it.kind === "readout") {
+      const rows = extras.rows || [];
       ctx.font = "700 " + READOUT_PX + "px ui-monospace, monospace";
-      ctx.fillStyle = PAL.text;
-      ctx.textAlign = "left";
-      ctx.textBaseline = "top";
-      (extras.lines || []).slice(0, 4).forEach((line, i) => ctx.fillText(fitLabel(ctx, line, r.w), r.x, r.y + i * 68));
+      ctx.textBaseline = "middle";
+      rows.slice(0, 4).forEach((row, i) => {
+        const y = r.y + 28 + i * 64;
+        const valueW = r.w * 0.48;
+        const labelW = r.w - valueW - 24;
+        ctx.fillStyle = PAL.muted;
+        ctx.textAlign = "left";
+        ctx.fillText(row.label, r.x, y, labelW);
+        ctx.fillStyle = PAL.text;
+        ctx.textAlign = "right";
+        ctx.fillText(row.value, r.x + r.w, y, valueW);
+      });
     } else if (it.kind === "note") {
       const px = Math.max(MIN_TEXT, it.fontPx || DISCLAIMER_PX);
       ctx.font = "600 " + px + "px Inter, system-ui, sans-serif";
@@ -100,7 +100,7 @@ export function paintLayout(canvas, layout, extras = {}) {
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
       const raw = extras[it.id] || [it.label];
-      wrapLines(ctx, raw, r.w, 2).forEach((line, i) => ctx.fillText(line, r.x, r.y + i * (px + 8)));
+      ctx.fillText(String(raw[0] || it.label), r.x, r.y, r.w);
     }
   }
 }
