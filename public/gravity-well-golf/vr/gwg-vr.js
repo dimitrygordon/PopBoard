@@ -253,16 +253,16 @@ export function initGwgVR() {
       ],
     });
     consolePanel.mesh.position.set(0.88, model.getDioramaCenterY() + 0.24, -0.92);
-    consolePanel.mesh.rotation.y = -0.28;
+    consolePanel.mesh.quaternion.copy(camera.quaternion);
     scene.add(consolePanel.mesh);
 
     infoPanel = createVRPanel({
       THREE,
       title: "Model Caveat & Lab",
       width: 1280,
-      height: 920,
+      height: 740,
       worldWidth: 0.72,
-      worldHeight: 0.54,
+      worldHeight: 0.42,
       readouts: [],
       buttons: [
         { id: "predict_yes", label: "Sink: Yes" },
@@ -272,7 +272,7 @@ export function initGwgVR() {
       ],
     });
     infoPanel.mesh.position.set(-0.88, model.getDioramaCenterY() + 0.24, -0.92);
-    infoPanel.mesh.rotation.y = 0.28;
+    infoPanel.mesh.quaternion.copy(camera.quaternion);
     scene.add(infoPanel.mesh);
 
     vrSession = createVRSession({

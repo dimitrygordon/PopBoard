@@ -56,3 +56,9 @@ test("Gravity Well Golf caveat prompt is plain language and Reset is labeled", (
 test("Gravity Well Golf VRInput still receives the moving rig", () => {
   assert.match(pub("gravity-well-golf/vr/gwg-vr.js"), /new VRInput\(THREE, renderer, rig,/);
 });
+
+test("Gravity Well Golf info panel faces the eye and fits its content", () => {
+  const vr = pub("gravity-well-golf/vr/gwg-vr.js");
+  assert.match(vr, /height: 740/);
+  assert.match(vr, /infoPanel\.mesh\.quaternion\.copy\(camera\.quaternion\)/);
+});
