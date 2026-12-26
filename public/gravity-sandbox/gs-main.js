@@ -32,7 +32,9 @@ if (xrSim) {
   const hint = document.createElement("div"); hint.className = "gs-xrsim-hint";
   hint.textContent = UI.xrHint;
   document.body.appendChild(hint);
-  setTimeout(() => { hint.style.opacity = "0"; }, 12000);
+  const hideHint = () => { hint.style.opacity = "0"; };
+  window.addEventListener("pointerdown", hideHint, { once: true });
+  window.addEventListener("keydown", hideHint, { once: true });
 }
 
 const canvas = $("gsCanvas");
