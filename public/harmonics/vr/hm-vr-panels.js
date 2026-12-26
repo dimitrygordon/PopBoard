@@ -1,9 +1,13 @@
 // Harmonics VR CanvasTexture painters.
-import { MIN_TEXT, TITLE_PX, READOUT_PX, DISCLAIMER_PX } from "./hm-vr-panel-layout.js";
+import {
+  MIN_TEXT, TITLE_PX, READOUT_PX, DISCLAIMER_PX, LABEL_PAD,
+  wrapLabelWords, measureLabelWidth, panelLabelPx, buttonTextWidth, telemetryRowFit
+} from "./hm-vr-panel-layout.js";
 
 const PAL = {
-  bg: "#111827", surface: "#1D2432", text: "#F3EAD6", muted: "#B8B2A6",
-  gold: "#E6B84C", cyan: "#56B4E9", border: "#94A3B8", activeText: "#0B1130"
+  bg: "#131B26", surface: "#1C2736", text: "#F4EFE6", muted: "#B9C4D4",
+  gold: "#E6A82E", cyan: "#56B4E9", border: "#33465E", activeText: "#0B1018",
+  danger: "#D55E00"
 };
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -17,71 +21,116 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+function wrapWithCanvas(ctx, text, maxW, px) {
+  const prev = ctx.font;
+  ctx.font = "700 " + px + "px Inter, system-ui, sans-serif";
+  const words = String(text || "").trim().split(/\s+/).filter(Boolean);
+  const lines = [];
+  let cur = "";
+  for (const word of words) {
+    const wordW = Math.max(ctx.measureText(word).width, measureLabelWidth(word, px));
+    if (wordW > maxW) {
+      ctx.font = prev;
+      return wrapLabelWords(text, maxW, px);
+    }
+    const next = cur ? cur + " " + word : word;
+    const nextW = Math.max(ctx.measureText(next).width, measureLabelWidth(next, px));
+    if (!cur || nextW <= maxW) cur = next;
+    else {
+      lines.push(cur);
+      cur = word;
+    }
+  }
+  if (cur) lines.push(cur);
+  ctx.font = prev;
+  return { ok: lines.join(" ") === words.join(" "), lines };
+}
+
+function drawWrapped(ctx, lines, cx, cy, lineH) {
+  const total = lines.length * lineH;
+  let y = cy - total / 2 + lineH / 2;
+  for (const line of lines) {
+    ctx.fillText(line, cx, y);
+    y += lineH;
+  }
+}
+
 export function paintLayout(canvas, layout, extras = {}) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  roundRect(ctx, 4, 4, canvas.width - 8, canvas.height - 8, 24);
+  roundRect(ctx, 4, 4, canvas.width - 8, canvas.height - 8, 44);
   ctx.fillStyle = PAL.bg;
   ctx.fill();
   ctx.lineWidth = 4;
   ctx.strokeStyle = PAL.border;
   ctx.stroke();
+  const labelPx = panelLabelPx(layout);
   for (const it of layout.items) {
     const r = it.rect;
     if (it.kind === "title") {
-      ctx.font = "700 " + TITLE_PX + "px system-ui, sans-serif";
+      ctx.font = "700 " + TITLE_PX + "px Inter, system-ui, sans-serif";
       ctx.fillStyle = PAL.text;
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
-      ctx.fillText(it.label, r.x, r.y + r.h / 2);
+      const wrapped = wrapWithCanvas(ctx, it.label, r.w, TITLE_PX);
+      wrapped.lines.forEach((line, i) => ctx.fillText(line, r.x, r.y + r.h / 2 + i * (TITLE_PX + 6)));
     } else if (it.kind === "button") {
-      roundRect(ctx, r.x, r.y, r.w, r.h, 18);
+      roundRect(ctx, r.x, r.y, r.w, r.h, 24);
       ctx.fillStyle = it.on ? PAL.gold : PAL.surface;
       ctx.fill();
-      ctx.strokeStyle = it.on ? PAL.text : PAL.border;
-      ctx.lineWidth = it.on ? 5 : 3;
+      ctx.strokeStyle = it.danger ? PAL.danger : it.on ? PAL.gold : PAL.border;
+      ctx.lineWidth = it.danger || it.on ? 5 : 3;
       ctx.stroke();
-      ctx.font = "700 " + MIN_TEXT + "px system-ui, sans-serif";
+      ctx.font = "700 " + labelPx + "px Inter, system-ui, sans-serif";
       ctx.fillStyle = it.on ? PAL.activeText : PAL.text;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(it.label, r.x + r.w / 2, r.y + r.h / 2);
+      const wrapped = wrapWithCanvas(ctx, it.label, buttonTextWidth(r), labelPx);
+      drawWrapped(ctx, wrapped.lines, r.x + r.w / 2, r.y + r.h / 2, labelPx + 6);
     } else if (it.kind === "slider") {
-      roundRect(ctx, r.x, r.y, r.w, r.h, 18);
+      roundRect(ctx, r.x, r.y, r.w, r.h, 24);
       ctx.fillStyle = PAL.surface;
       ctx.fill();
       ctx.strokeStyle = PAL.border;
+      ctx.lineWidth = 3;
       ctx.stroke();
-      ctx.font = "700 " + Math.max(MIN_TEXT, 40) + "px system-ui, sans-serif";
+      ctx.font = "700 " + labelPx + "px Inter, system-ui, sans-serif";
       ctx.fillStyle = PAL.text;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(it.label, r.x + r.w / 2, r.y + r.h / 2);
+      const wrapped = wrapWithCanvas(ctx, it.label, buttonTextWidth(r), labelPx);
+      ctx.fillText(wrapped.lines[0], r.x + r.w / 2, r.y + 32);
+      const u = (it.value - it.min) / Math.max(1e-9, it.max - it.min);
+      ctx.fillStyle = PAL.cyan;
+      ctx.fillRect(r.x + 10, r.y + 72, Math.max(8, (r.w - 20) * u), 20);
     } else if (it.kind === "readout") {
-      ctx.font = "700 " + READOUT_PX + "px ui-monospace, monospace";
-      ctx.fillStyle = PAL.text;
-      ctx.textAlign = "left";
-      ctx.textBaseline = "top";
-      (extras.lines || []).slice(0, 4).forEach((line, i) => ctx.fillText(line, r.x, r.y + i * 68));
+      const rows = extras.rows || [];
+      const px = Math.max(MIN_TEXT, READOUT_PX);
+      ctx.font = "700 " + px + "px Inter, system-ui, sans-serif";
+      ctx.textBaseline = "middle";
+      rows.forEach((row, i) => {
+        const y = r.y + 36 + i * 80;
+        const fit = telemetryRowFit(row.label, row.value, r.w, px);
+        ctx.font = "700 " + fit.labelPx + "px Inter, system-ui, sans-serif";
+        ctx.fillStyle = PAL.muted;
+        ctx.textAlign = "left";
+        ctx.fillText(fit.labelWrap.lines[0] || row.label, r.x, y);
+        ctx.font = "700 " + fit.valuePx + "px Inter, system-ui, sans-serif";
+        ctx.fillStyle = PAL.text;
+        ctx.textAlign = "right";
+        ctx.fillText(fit.valueWrap.lines[0] || row.value, r.x + r.w, y);
+      });
     } else if (it.kind === "note") {
-      ctx.font = "400 " + (it.fontPx || DISCLAIMER_PX) + "px system-ui, sans-serif";
+      const px = Math.max(MIN_TEXT, it.fontPx || DISCLAIMER_PX);
+      ctx.font = "600 " + px + "px Inter, system-ui, sans-serif";
       ctx.fillStyle = PAL.muted;
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
       const raw = extras[it.id] || [it.label];
       const lines = [];
-      for (const line of raw) {
-        const words = String(line).split(" ");
-        let cur = "";
-        for (const w of words) {
-          const next = cur ? cur + " " + w : w;
-          if (next.length > 46 && cur) { lines.push(cur); cur = w; }
-          else cur = next;
-        }
-        if (cur) lines.push(cur);
-      }
-      lines.slice(0, 3).forEach((line, i) => ctx.fillText(line, r.x, r.y + i * 40));
+      for (const line of raw) lines.push(...wrapWithCanvas(ctx, line, r.w, px).lines);
+      lines.forEach((line, i) => ctx.fillText(line, r.x, r.y + i * (px + 8)));
     }
   }
 }
