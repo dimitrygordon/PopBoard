@@ -6,7 +6,8 @@ import {
 import { shown, imageDistance } from "../optics-physics.js";
 import { defaultOpticsState, signedF, DISCLAIMERS, imageReadout } from "./op-vr-bench.js";
 import {
-  opticsConsoleLayout, opticsBoardLayout, hitItem, sliderValueAt, CON_W, CON_H, BOARD_W, BOARD_H
+  opticsConsoleLayout, opticsBoardLayout, hitItem, sliderValueAt, CON_W, CON_H, BOARD_W, BOARD_H,
+  panelPose, EYE_Y
 } from "./op-vr-panel-layout.js";
 import { paintLayout, configureTexture } from "./op-vr-panels.js";
 import { buildOpticsScene, VIEWPOINTS } from "./op-vr-scene.js";
@@ -58,12 +59,15 @@ export async function startOpticsVR({ xrsim = false } = {}) {
   scene.add(rig);
   rig.add(camera);
 
+  const eye = new THREE.Vector3(0, EYE_Y, xrsim ? 0.42 : 0);
   const consoleP = makePanel(scene, CON_W, CON_H, CON_WLD);
-  consoleP.mesh.position.set(0.66, 1.08, -0.76);
-  consoleP.mesh.rotation.y = -0.42;
+  const conPose = panelPose(42);
+  consoleP.mesh.position.set(conPose.x, conPose.y, conPose.z);
+  consoleP.mesh.lookAt(eye);
   const boardP = makePanel(scene, BOARD_W, BOARD_H, BOARD_WLD);
-  boardP.mesh.position.set(-0.66, 1.18, -0.76);
-  boardP.mesh.rotation.y = 0.42;
+  const boardPose = panelPose(-42);
+  boardP.mesh.position.set(boardPose.x, boardPose.y, boardPose.z);
+  boardP.mesh.lookAt(eye);
 
   const comfort = createVRComfort({ rig, viewpoints: VIEWPOINTS });
   let panelsVisible = true;
@@ -127,7 +131,7 @@ export async function startOpticsVR({ xrsim = false } = {}) {
     paintLayout(boardP.canvas, opticsBoardLayout(state), {
       lines: telemetryLines(),
       equations: ["1/f = 1/d_o + 1/d_i", "m = -d_i / d_o"],
-      disclaimer: DISCLAIMERS
+      disclaimer: ["Paraxial Thin-Element Model"]
     });
     consoleP.tex.needsUpdate = true;
     boardP.tex.needsUpdate = true;

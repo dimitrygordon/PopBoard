@@ -47,7 +47,7 @@ export function line(ctx, V, a, b, color, width = 2, dash = null, alpha = 1) {
   if (dash) ctx.setLineDash(dash);
   ctx.beginPath(); ctx.moveTo(V.X(a[0]), V.Y(a[1])); ctx.lineTo(V.X(b[0]), V.Y(b[1])); ctx.stroke(); ctx.restore();
 }
-export function text(ctx, s, x, y, color, align = "left", size = 13, weight = 500) {
+export function text(ctx, s, x, y, color, align = "left", size = 14, weight = 500) {
   ctx.save(); ctx.fillStyle = color; ctx.font = `${weight} ${size}px Inter, system-ui, sans-serif`;
   ctx.textAlign = align; ctx.textBaseline = "middle"; ctx.fillText(s, x, y); ctx.restore();
 }
@@ -58,7 +58,7 @@ export function angleArc(ctx, V, c, a0, a1, rPx, color, label) {
   ctx.arc(V.X(c[0]), V.Y(c[1]), rPx, -hi * Math.PI / 180, -lo * Math.PI / 180); ctx.stroke(); ctx.restore();
   if (label) {
     const m = ((lo + hi) / 2) * Math.PI / 180, r = rPx + 16;
-    text(ctx, label, V.X(c[0]) + r * Math.cos(m), V.Y(c[1]) - r * Math.sin(m), color, "center", 13, 600);
+    text(ctx, label, V.X(c[0]) + r * Math.cos(m), V.Y(c[1]) - r * Math.sin(m), color, "center", 14, 600);
   }
 }
 // Arrow tip on a ray, to show its direction.
