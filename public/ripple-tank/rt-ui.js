@@ -256,13 +256,14 @@ window.__rt = {
 // The headset steps this page's own sim object; while it runs, the frame loop above stops stepping (external).
 const vrBtn = $("vrBtn"), vrMsg = $("vrMsg");
 const xrSim = new URLSearchParams(location.search).get("xrsim") === "1";
+if (xrSim) document.documentElement.classList.add("rv-vr-sim");
 const vrApi = {
   sim, reducedMotion: reduced,
   get mode() { return mode; }, get sceneId() { return sceneId; }, get tool() { return tool; }, get guess() { return guess; },
   setMode: (m) => setMode(m), applyScene: (id) => applyScene(id), setTool(t) { tool = t; renderMode(); },
   predict, resolvePrediction, clearTank, configChanged, readout, report, earned: () => engine.earned(),
   refresh() { renderMode(); },
-  setExternal(on) { external = on; last = performance.now(); if (!on) report(); },
+  setExternal(on) { external = on; document.documentElement.classList.toggle("rv-vr-sim", !!on); last = performance.now(); if (!on) report(); },
   locked: () => mpLock.on, lockReason: () => mpLock.reason || "Teacher is demoing",
   mp: null, // Class Session boot (set only when a class context is present)
   say(text) { vrMsg.textContent = text || ""; vrMsg.hidden = !text; },
