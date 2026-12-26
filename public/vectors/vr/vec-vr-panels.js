@@ -1,6 +1,6 @@
 // Vectors VR canvas painters for the world-space console and telemetry board.
 
-import { derived, formatN, formatDeg } from "./vec-vr-model.js";
+import { PRESETS, derived, formatN, formatDeg } from "./vec-vr-model.js";
 import { layoutConsole, layoutBoard, MIN_TEXT } from "./vec-vr-panel-layout.js";
 
 const PAL = {
@@ -54,13 +54,14 @@ function roundRect(ctx, x, y, w, h, r) {
 }
 
 function drawButton(ctx, b, active, hover) {
+  const isExit = b.id === "exit";
   roundRect(ctx, b.x, b.y, b.w, b.h, 16);
-  ctx.fillStyle = active ? PAL.orange : hover ? "#243447" : PAL.surface;
+  ctx.fillStyle = isExit ? "#2A1B18" : active ? PAL.orange : hover ? "#243447" : PAL.surface;
   ctx.fill();
-  ctx.lineWidth = hover || active ? 5 : 3;
-  ctx.strokeStyle = active ? PAL.text : hover ? PAL.yellow : PAL.sky;
+  ctx.lineWidth = isExit ? 3 : hover || active ? 5 : 3;
+  ctx.strokeStyle = isExit ? PAL.vermillion : active ? PAL.text : hover ? PAL.yellow : PAL.sky;
   ctx.stroke();
-  ctx.fillStyle = active ? "#0E141B" : PAL.text;
+  ctx.fillStyle = isExit ? PAL.text : active ? "#0E141B" : PAL.text;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   const fitted = fitWrappedText(ctx, b.label, b.w - 24, MIN_TEXT, "700");
@@ -111,7 +112,7 @@ export function paintConsole(ctx, state, hoverId) {
   ctx.textAlign = "left";
   const hintMax = layout.width - 48;
   let hintY = 372;
-  const hints = ["Point + trigger preset or Lock", "Lock tol max(0.2 N, 0.005 max F)"];
+  const hints = ["Point + trigger preset or Lock", "Locks when net force is near zero"];
   if (state.equationsOpen) hints.push("|A x B| = |A||B|sin(phi)");
   for (const hint of hints) {
     const fitted = fitWrappedText(ctx, hint, hintMax, MIN_TEXT, "600");
@@ -137,15 +138,18 @@ export function paintBoard(ctx, state) {
   ctx.font = "700 64px system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText("Telemetry  " + state.preset, 28, 52);
+  const presetLabel = (PRESETS[state.preset] && PRESETS[state.preset].label) || state.preset;
+  ctx.fillText("Telemetry: " + presetLabel, 28, 52);
 
+  const crossAbs = Math.abs(d.cross);
+  const crossStr = Math.abs(crossAbs - Math.round(crossAbs)) < 0.005 ? String(Math.round(crossAbs)) : formatN(crossAbs, 2);
   ctx.font = "600 56px ui-monospace, monospace";
   const lines = [
-    "|R| " + formatN(d.sum.mag) + " N @ " + formatDeg(d.sum.deg) + " deg",
-    "Equilibrant " + formatN(d.equilibrant.mag) + " N @ " + formatDeg(d.equilibrant.deg) + " deg",
-    "A dot B = " + formatN(d.dot),
-    "|A x B| = " + formatN(Math.abs(d.cross)) + "   area pedestal",
-    "Lock tol " + formatN(d.tolerance, 3) + " N   " + (d.locked ? "LOCKED square" : "OPEN circle"),
+    "|R| " + formatN(d.sum.mag, 2) + " N @ " + formatDeg(d.sum.deg) + " deg",
+    "Equilibrant " + formatN(d.equilibrant.mag, 2) + " N @ " + formatDeg(d.equilibrant.deg) + " deg",
+    "A dot B = " + formatN(d.dot, 2),
+    "|A x B| = " + crossStr + "   area pedestal",
+    "Lock tol " + formatN(d.tolerance, 2) + " N   " + (d.locked ? "Locked" : "Not locked"),
     "Right-hand: A x B " + (d.cross >= 0 ? "UP +Y" : "DOWN -Y"),
   ];
   lines.forEach((t, i) => {

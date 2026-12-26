@@ -82,7 +82,7 @@ async function boot() {
   scene.add(bits.root);
 
   const con = makePanel(1024, 768, 0.86);
-  const board = makePanel(1280, 800, 1.04);
+  const board = makePanel(1280, 800, 1.07);
   scene.add(con.mesh, board.mesh);
 
   const fade = new THREE.Mesh(
@@ -145,6 +145,7 @@ async function boot() {
     else if (id === "view-1") setView(0);
     else if (id === "view-2") setView(1);
     else if (id === "view-3") setView(2);
+    else if (id === "exit") exitVR();
     dirty = true;
     updateVectorsScene(bits, state);
   }
@@ -249,9 +250,41 @@ async function boot() {
   resize();
   window.addEventListener("resize", resize);
 
+  let exitPill = null;
+  let exitStyle = null;
+  function exitVR() {
+    const active = renderer.xr.getSession && renderer.xr.getSession();
+    if (active) {
+      active.end().catch(() => {});
+      return;
+    }
+    if (sim) {
+      canvas.style.display = "none";
+      if (exitPill) exitPill.remove();
+      if (exitStyle) exitStyle.remove();
+      renderer.setAnimationLoop(null);
+      bootPromise = null;
+    }
+  }
+
   if (sim) {
     frameXrsimPreview();
     canvas.style.display = "block";
+    exitStyle = document.createElement("style");
+    exitStyle.textContent =
+      ".vec-vr-exit-pill,.vec-vr-exit-pill:hover,.vec-vr-exit-pill:focus{" +
+      "background:#2A1B18!important;color:#F4EFE6!important;border:3px solid #D55E00!important;outline:none;}";
+    document.head.appendChild(exitStyle);
+    exitPill = document.createElement("button");
+    exitPill.type = "button";
+    exitPill.className = "vec-vr-exit-pill";
+    exitPill.textContent = "Exit VR Preview";
+    exitPill.style.cssText =
+      "position:fixed;top:12px;right:12px;z-index:9999;min-height:44px;padding:10px 18px;" +
+      "border-radius:999px;background:#2A1B18;border:3px solid #D55E00;color:#F4EFE6;" +
+      "font:600 14px/1.2 system-ui,sans-serif;cursor:pointer;";
+    exitPill.addEventListener("click", () => exitVR());
+    document.body.appendChild(exitPill);
     window.addEventListener("keydown", (e) => {
       if (e.key === "1") setView(0);
       if (e.key === "2") setView(1);

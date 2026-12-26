@@ -39,18 +39,19 @@ function btn(id, label, x, y, w = 180, h = 112) {
 
 export function layoutConsole(state = {}) {
   const buttons = [];
-  buttons.push(btn("preset-345", "345", 24, 88, 160, 112));
-  buttons.push(btn("preset-120", "120", 200, 88, 160, 112));
-  buttons.push(btn("preset-asym", "Asym", 376, 88, 180, 112));
-  buttons.push(btn("eq-toggle", state.equationsOpen ? "Hide" : "Eq", 804, 88, 196, 112));
+  buttons.push(btn("preset-345", "3-4-5", 24, 88, 220, 112));
+  buttons.push(btn("preset-120", "120 deg", 260, 88, 260, 112));
+  buttons.push(btn("preset-asym", "Asymmetric", 536, 88, 360, 112));
 
   buttons.push(btn("lock", "Lock", 24, 216, 180, 112));
   buttons.push(btn("unlock", "Clear", 220, 216, 180, 112));
   buttons.push(btn("reset", "Reset", 416, 216, 180, 112));
+  buttons.push(btn("eq-toggle", state.equationsOpen ? "Hide" : "Equations", 612, 216, 388, 112));
 
   buttons.push(btn("view-1", "View 1", 24, 600, 220, 112));
   buttons.push(btn("view-2", "View 2", 260, 600, 220, 112));
   buttons.push(btn("view-3", "View 3", 496, 600, 220, 112));
+  buttons.push(btn("exit", "Exit VR", 732, 600, 268, 112));
 
   return {
     width: CONSOLE_W,
