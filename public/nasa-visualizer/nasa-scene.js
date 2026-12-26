@@ -236,10 +236,149 @@ const NV_VR_PALETTE = Object.freeze({
   danger: "#D55E00",
 });
 
-function truncateLabel(str, maxLen = 22) {
-  const s = String(str || "").replace(/[\u2013\u2014]/g, "-").trim();
-  if (s.length <= maxLen) return s;
-  return s.slice(0, Math.max(1, maxLen - 3)).trim() + "...";
+function sanitizeVrText(str) {
+  return String(str || "").replace(/[\u2013\u2014]/g, "-").replace(/\s+/g, " ").trim();
+}
+
+function wrapCanvasText(ctx, text, maxWidth) {
+  const clean = sanitizeVrText(text);
+  if (!clean) return [""];
+  const words = clean.split(" ");
+  const lines = [];
+  let line = "";
+  for (const word of words) {
+    const test = line ? line + " " + word : word;
+    if (ctx.measureText(test).width <= maxWidth) {
+      line = test;
+    } else if (!line) {
+      // Single word wider than maxWidth: break cleanly by character without ellipsis
+      let chunk = "";
+      for (const ch of word) {
+        if (chunk && ctx.measureText(chunk + ch).width > maxWidth) {
+          lines.push(chunk);
+          chunk = ch;
+        } else {
+          chunk += ch;
+        }
+      }
+      line = chunk;
+    } else {
+      lines.push(line);
+      line = word;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function createVrMetaBoard(THREE, palette) {
+  const W = 1200;
+  const PAD = 52;
+  const innerW = W - PAD * 2;
+  const titleFont = "700 68px Inter, system-ui, -apple-system, sans-serif";
+  const labelFont = "600 56px Inter, system-ui, -apple-system, sans-serif";
+  const valueFont = "600 56px Inter, system-ui, -apple-system, sans-serif";
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = 1080;
+  const ctx = canvas.getContext("2d");
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+
+  const worldWidth = 0.66;
+  const geo = new THREE.PlaneGeometry(worldWidth, worldWidth * (canvas.height / W));
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, toneMapped: false });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.renderOrder = 40;
+
+  let rows = [
+    { label: "Target", value: "Loading" },
+    { label: "Observatory", value: "NASA" },
+    { label: "Wavelength", value: "Multi-band" },
+    { label: "Credit", value: "NASA / STScI" },
+  ];
+  let dirty = true;
+
+  function drawRoundedRect(x, y, w, h, r) {
+    const rad = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+  }
+
+  function render() {
+    if (!dirty) return;
+    dirty = false;
+    ctx.font = valueFont;
+    const measured = rows.map((r) => ({
+      label: sanitizeVrText(r.label),
+      lines: wrapCanvasText(ctx, r.value, innerW),
+    }));
+
+    const titleH = 84;
+    const labelLineH = 64;
+    const valueLineH = 68;
+    const rowGap = 28;
+    let totalH = PAD + titleH + 24;
+    for (const m of measured) {
+      totalH += labelLineH + m.lines.length * valueLineH + rowGap;
+    }
+    totalH = Math.max(920, totalH + PAD - rowGap);
+    if (canvas.height !== totalH) {
+      canvas.height = totalH;
+      mesh.geometry.dispose();
+      mesh.geometry = new THREE.PlaneGeometry(worldWidth, worldWidth * (totalH / W));
+    }
+
+    ctx.clearRect(0, 0, W, canvas.height);
+    drawRoundedRect(6, 6, W - 12, canvas.height - 12, 28);
+    ctx.fillStyle = palette.bg || "#0D1524";
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = palette.border || "#273A58";
+    ctx.stroke();
+
+    let y = PAD;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.font = titleFont;
+    ctx.fillStyle = palette.textPrimary || "#F4EFE6";
+    ctx.fillText("Image Metadata", PAD, y);
+    y += titleH + 24;
+
+    for (const m of measured) {
+      ctx.font = labelFont;
+      ctx.fillStyle = palette.textMuted || "#8EA3BF";
+      ctx.fillText(m.label, PAD, y);
+      y += labelLineH;
+
+      ctx.font = valueFont;
+      ctx.fillStyle = palette.textPrimary || "#F4EFE6";
+      for (const line of m.lines) {
+        ctx.fillText(line, PAD, y);
+        y += valueLineH;
+      }
+      y += rowGap;
+    }
+    tex.needsUpdate = true;
+  }
+
+  return {
+    mesh,
+    setReadouts(nextRows) {
+      rows = (nextRows || []).map((r) => ({ label: r.label, value: r.value }));
+      dirty = true;
+      render();
+    },
+    render,
+  };
 }
 
 function makeVrOnboardBanner(THREE) {
@@ -429,24 +568,7 @@ export class NasaGalleryScene {
     const arcR = 1.32;
     const az = (26 * Math.PI) / 180;
 
-    this.vrMetaPanel = createVRPanel({
-      THREE,
-      title: "Image Metadata",
-      width: 1024,
-      height: 768,
-      worldWidth: 0.62,
-      fontPx: 56,
-      titleFontPx: 68,
-      buttonHeight: 112,
-      columns: 1,
-      palette: NV_VR_PALETTE,
-      readouts: [
-        { label: "Target", value: "Loading..." },
-        { label: "Observatory", value: "NASA" },
-        { label: "Wavelength", value: "Multi-band" },
-        { label: "Credit", value: "NASA / STScI" },
-      ],
-    });
+    this.vrMetaPanel = createVrMetaBoard(THREE, NV_VR_PALETTE);
     if (this.vrMetaPanel.mesh) {
       this.vrMetaPanel.mesh.position.set(-Math.sin(az) * arcR, EYE_HEIGHT_M - 0.16, -Math.cos(az) * arcR);
       this.vrMetaPanel.mesh.lookAt(eye);
@@ -526,10 +648,10 @@ export class NasaGalleryScene {
   setVrMetadata({ title, mission, band, credit } = {}) {
     if (!this.vrMetaPanel) return;
     this.vrMetaPanel.setReadouts([
-      { label: "Target", value: truncateLabel(title || "NASA Image", 17) },
-      { label: "Scope", value: truncateLabel(mission || "NASA", 17) },
-      { label: "Band", value: truncateLabel(band || "Optical", 17) },
-      { label: "Credit", value: truncateLabel(credit || "NASA", 17) },
+      { label: "Target", value: sanitizeVrText(title || "NASA Image") },
+      { label: "Observatory", value: sanitizeVrText(mission || "NASA") },
+      { label: "Wavelength", value: sanitizeVrText(band || "Optical") },
+      { label: "Credit", value: sanitizeVrText(credit || "NASA") },
     ]);
   }
 
