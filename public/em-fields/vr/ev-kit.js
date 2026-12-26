@@ -6,8 +6,8 @@
 import { BENCH, PLANE_Y, POLE_GAP, POLE_R, POLE_T, KNOBS } from "./ev-geom.js";
 
 export const HEX = Object.freeze({
-  bench: 0x0b0c0f, grid: 0x1b1e26, room: 0x050608, copper: 0xb87333, red: 0xa3252b, blue: 0x1f4f9e,
-  B: 0x19d3ff, I: 0xffc21a, F: 0xff4f7b, E: 0xb6ff3b, pos: 0xff6b57, neg: 0x4aa3ff, ghost: 0xdff6ff, text: 0xe8edf3
+  bench: 0x0b1018, grid: 0x1c2736, room: 0x060a10, copper: 0xe6a82e, red: 0xd55e00, blue: 0x0072b2,
+  B: 0xcc79a7, I: 0x56b4e9, F: 0xf4efe6, E: 0xe6a82e, pos: 0xe6a82e, neg: 0x56b4e9, ghost: 0xdff6ff, text: 0xf4efe6
 });
 const FONT = (px, w = 800) => w + " " + px + "px system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
 
@@ -23,8 +23,8 @@ export function createKit(THREE, own, mergeGeometries) {
   // crisp rim ring, so the neon vectors stay clean; the lower pole is solid matte ceramic
   const ghost = (c, o) => std(c, { roughness: 0.62, transparent: true, opacity: o, depthWrite: false });
   M.redT = ghost(HEX.red, 0.12); M.blueT = ghost(HEX.blue, 0.12); M.copperT = ghost(HEX.copper, 0.15);
-  M.rimRed = own(new THREE.MeshBasicMaterial({ color: 0xff6b6b, transparent: true, opacity: 0.7, depthWrite: false }));
-  M.rimBlue = own(new THREE.MeshBasicMaterial({ color: 0x6fa8ff, transparent: true, opacity: 0.7, depthWrite: false }));
+  M.rimRed = own(new THREE.MeshBasicMaterial({ color: 0xd55e00, transparent: true, opacity: 0.7, depthWrite: false }));
+  M.rimBlue = own(new THREE.MeshBasicMaterial({ color: 0x56b4e9, transparent: true, opacity: 0.7, depthWrite: false }));
   // ---------- light: one soft overhead key, a cool fill, no shadows ----------
   const key = new THREE.DirectionalLight(0xffffff, 1.2); key.position.set(0.3, 3, 0.8); root.add(key);
   root.add(new THREE.HemisphereLight(0x9fb4d8, 0x050608, 0.25));
