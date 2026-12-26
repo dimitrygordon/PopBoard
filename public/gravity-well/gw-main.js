@@ -23,7 +23,15 @@ const S = P.createSim({ sun: url.sun }); P.setWedges(S, url.wedges);
 const xrSim = q.get("xrsim") === "1", xrMono = q.get("xr_mono") === "1";
 const num = (k, d) => (q.get(k) != null && Number.isFinite(+q.get(k)) ? +q.get(k) : d);
 const SIM = { eye: num("xr_eye", 1.55), fov: num("xr_fov", 90), x: num("xr_x", 0), z: num("xr_z", 0.05), pitch: num("xr_pitch", 34), yaw: num("xr_yaw", 0) };
-if (xrSim) document.body.classList.add("gw-xrsim", "gw-noui");
+if (xrSim) {
+  document.body.classList.add("gw-xrsim", "gw-noui");
+  const ex = document.createElement("button"); ex.type = "button"; ex.className = "gw-xrsim-exit"; ex.textContent = UI.exitPreview;
+  ex.addEventListener("click", () => { document.body.classList.remove("gw-xrsim", "gw-noui"); ex.remove(); hint.remove(); });
+  document.body.appendChild(ex);
+  const hint = document.createElement("div"); hint.className = "gw-xrsim-hint"; hint.textContent = UI.xrHint;
+  document.body.appendChild(hint);
+  setTimeout(() => { hint.style.opacity = "0"; }, 12000);
+}
 if (!url.ui) document.body.classList.add("gw-noui");
 
 const canvas = $("gwCanvas");
@@ -103,7 +111,7 @@ function drawBar() {
   const b = (actId, label, svg, pressed) => `<button type="button" class="gw-ib" data-act="${actId}" aria-label="${label}" title="${label}"${pressed == null ? "" : ` aria-pressed="${pressed}"`}>${svg}</button>`;
   bar.innerHTML = `<div class="gw-group suns" role="group">${SUN_ORDER.map((id) => b("sun:" + id, SUN_UI[id], dot(SUNS[id].color, 4 + SUN_ORDER.indexOf(id) * 1.6), S.sun.id === id)).join("")}</div>`
     + `<div class="gw-group">${b("lighter", UI.lighter, SVG.lighter)}${b("heavier", UI.heavier, SVG.heavier)}</div>`
-    + `<div class="gw-group">${b("wedges", UI.wedges, SVG.wedges, S.wedgesOn)}${b("reset", UI.reset, SVG.reset)}${b("pause", S.paused ? UI.resume : UI.pause, S.paused ? SVG.play : SVG.pause, S.paused)}</div>`;
+    + `<div class="gw-group">${b("wedges", UI.wedges, SVG.wedges, S.wedgesOn)}${b("reset", UI.reset, SVG.reset + '<span class="nm">' + UI.resetShort + '</span>')}${b("pause", S.paused ? UI.resume : UI.pause, S.paused ? SVG.play : SVG.pause, S.paused)}</div>`;
 }
 if (bar) bar.addEventListener("click", (e) => { const t = e.target.closest("[data-act]"); if (t && !t.disabled) act(t.dataset.act); });
 

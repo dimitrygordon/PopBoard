@@ -42,7 +42,7 @@
       "url": "https://astrogeology.usgs.gov/search/map/pluto_new_horizons_lorri_mvic_global_mosaic_300m",
       "file": "Pluto_NewHorizons_Global_Mosaic_300m_Jul2017_8bit.tif",
       "license": "Public domain",
-      "credit": "NASA / Johns Hopkins University Applied Physics Laboratory / Southwest Research Institute / Lunar and Planetary Institute / USGS Astrogeology. Pluto New Horizons LORRI–MVIC Global Mosaic 300 m (July 2017)."
+      "credit": "NASA / Johns Hopkins University Applied Physics Laboratory / Southwest Research Institute / Lunar and Planetary Institute / USGS Astrogeology. Pluto New Horizons LORRI-MVIC Global Mosaic 300 m (July 2017)."
     },
     {
       "asset": "sun_light, sun_medium, sun_heavy albedos and emissive (procedural granulation and spots; no baked limb darkening or bloom)",
@@ -50,7 +50,7 @@
       "license": "same as the lab assets"
     },
     {
-      "asset": "tray, side_pedestal, reset_control wooden parts — dark wood PBR",
+      "asset": "tray, side_pedestal, reset_control wooden parts - dark wood PBR",
       "source": "Poly Haven, Dark Wood (dark_wood)",
       "authors": "Dario Barresi, Dimitrios Savva, Rico Cilliers",
       "url": "https://polyhaven.com/a/dark_wood",
@@ -58,14 +58,14 @@
       "credit": "Textures from Poly Haven (https://polyhaven.com/), CC0 1.0. Credit is optional but appreciated."
     },
     {
-      "asset": "tray felt and catch_bin liner — suede normal/roughness, recoloured to forest green",
+      "asset": "tray felt and catch_bin liner - suede normal/roughness, recoloured to forest green",
       "source": "Poly Haven, Scuba Suede (scuba_suede)",
       "authors": "colormass, Rico Cilliers",
       "url": "https://polyhaven.com/a/scuba_suede",
       "license": "CC0 1.0"
     },
     {
-      "asset": "sun_stand, glow_toggle bezel/base, catch_bin shell — brushed aluminium PBR",
+      "asset": "sun_stand, glow_toggle bezel/base, catch_bin shell - brushed aluminium PBR",
       "source": "TextureCan, metal_0058 polished brushed aluminium",
       "url": "https://www.texturecan.com/details/475/",
       "license": "CC0 1.0",
