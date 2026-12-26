@@ -83,6 +83,23 @@ export function mountOrbitsVR({ container = document.body, search = window.locat
   renderer.shadowMap.enabled = false;
   overlay.appendChild(renderer.domElement);
 
+  if (xrsim) {
+    const exitBtn = document.createElement("button");
+    exitBtn.type = "button";
+    exitBtn.id = "omVrExitBtn";
+    exitBtn.textContent = "Exit VR Preview";
+    exitBtn.style.cssText =
+      "position:fixed;top:12px;right:12px;z-index:9995;min-height:44px;min-width:44px;padding:10px 16px;" +
+      "border-radius:8px;border:2px solid #E6A82E;background:#1C2736;color:#F4EFE6;" +
+      "font:700 14px/1.2 system-ui,sans-serif;cursor:pointer;";
+    exitBtn.addEventListener("click", () => {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("xrsim");
+      window.location.href = url.pathname + url.search + url.hash;
+    });
+    document.body.appendChild(exitBtn);
+  }
+
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x060a14);
 
@@ -224,7 +241,7 @@ export function mountOrbitsVR({ container = document.body, search = window.locat
     title: "Telemetry",
     width: 1536,
     height: 580,
-    worldWidth: 1.42,
+    worldWidth: 1.56,
     fontPx: 56,
     titleFontPx: 72,
     buttonHeight: 112,
@@ -232,7 +249,8 @@ export function mountOrbitsVR({ container = document.body, search = window.locat
     readouts: getOrbitsTelemetry(state).readouts,
     palette: VR_HUD_PALETTE,
   });
-  telemetryPanel.mesh.position.set(0, 1.52, -1.78);
+  telemetryPanel.mesh.position.set(0, 1.50, -1.52);
+  telemetryPanel.mesh.lookAt(0.18, 1.52, 0.72);
   telemetryPanel.render();
   scene.add(telemetryPanel.mesh);
 
@@ -249,7 +267,8 @@ export function mountOrbitsVR({ container = document.body, search = window.locat
     const y = state.standing ? STANDING_TABLE_Y : SEATED_TABLE_Y;
     dioramaRoot.position.y = y;
     consolePanel.mesh.position.y = y + 0.08;
-    telemetryPanel.mesh.position.y = state.standing ? 1.85 : 1.55;
+    telemetryPanel.mesh.position.y = state.standing ? 1.82 : 1.50;
+    telemetryPanel.mesh.lookAt(0.18, state.standing ? 1.70 : 1.52, 0.72);
   }
 
   function handleAction(id) {

@@ -14,7 +14,7 @@ btn.hidden = true;
 btn.style.cssText =
   "position:fixed;right:16px;bottom:76px;z-index:9999;padding:10px 16px;" +
   "border-radius:999px;border:2px solid #56B4E9;background:#111827;color:#F3EAD6;" +
-  "font:600 14px/1.2 system-ui,sans-serif;cursor:pointer;";
+  "font:600 14px/1.2 system-ui,sans-serif;cursor:pointer;min-height:44px;min-width:44px;";
 document.body.appendChild(btn);
 
 let mounted = null;
@@ -46,9 +46,9 @@ btn.addEventListener("click", () => {
 });
 
 if (xrsim) {
-  btn.hidden = false;
-  btn.disabled = false;
-  btn.textContent = "VR Preview";
+  btn.hidden = true;
+  btn.disabled = true;
+  btn.setAttribute("aria-hidden", "true");
   launchVR({ startSession: false }).catch((err) => console.error("[orbits-vr]", err));
 } else {
   isWebXRSupported(navigator, "immersive-vr").then((res) => {
