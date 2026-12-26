@@ -151,7 +151,7 @@ export const MOTION_BADGES = Object.freeze({
   speeding: { state: "speeding", icon: ">>", label: "Speeding up", text: ">> Speeding up" },
   slowing: { state: "slowing", icon: "||", label: "Slowing down", text: "|| Slowing down" },
   starting: { state: "starting", icon: "o", label: "Starting", text: "o Starting" },
-  steady: { state: "steady", icon: "=", label: "Steady", text: "= Steady" },
+  steady: { state: "steady", icon: "=", label: "Steady", text: "Steady" },
 });
 
 export const REGIME_BADGES = Object.freeze({
@@ -455,9 +455,9 @@ export function getFrictionTelemetry(state) {
 
   const lines = [
     regimeBanner + "  |  " + badge.text + "  |  " + objName + " on " + surfName,
-    "F_N = " + phys.normalForce.toFixed(1) + " N  |  max static = " + fsMax.toFixed(1) + " N  |  kinetic = " + fk.toFixed(1) + " N",
-    "F_app = " + state.appliedForce.toFixed(1) + " N  |  F_f = " + res.frictionForce.toFixed(1) + " N  |  F_net = " + res.netForce.toFixed(1) + " N",
-    "v = " + state.velocity.toFixed(2) + " m/s  |  a = " + res.acceleration.toFixed(2) + " m/s^2  |  mu_s=" + phys.mus.toFixed(2) + " mu_k=" + phys.muk.toFixed(2),
+    "Normal F = " + phys.normalForce.toFixed(1) + " N  |  max static = " + fsMax.toFixed(1) + " N  |  kinetic = " + fk.toFixed(1) + " N",
+    "Applied F = " + state.appliedForce.toFixed(1) + " N  |  Friction = " + res.frictionForce.toFixed(1) + " N  |  Net F = " + res.netForce.toFixed(1) + " N",
+    "v = " + state.velocity.toFixed(2) + " m/s  |  a = " + res.acceleration.toFixed(2) + " m/s²  |  static μ " + phys.mus.toFixed(2) + ", kinetic μ " + phys.muk.toFixed(2),
   ];
 
   if (phys.liftedOff) {
@@ -471,7 +471,7 @@ export function getFrictionTelemetry(state) {
       " (fit " + (muK !== null ? muK.toFixed(2) : "none") + ")"
     );
   } else if (state.scenario === "flat") {
-    lines.push("Flat bench (+/- 0.45 m)  |  m = " + state.mass + " kg  |  pull angle = " + state.pullAngleDeg + " deg");
+    lines.push("Flat bench (plus or minus 0.45 m)  |  m = " + state.mass + " kg  |  pull angle = " + state.pullAngleDeg + " deg");
   } else {
     const slipDeg = (Math.atan(phys.mus) * 180) / Math.PI;
     lines.push("Incline = " + state.angleDeg + " deg  |  m = " + state.mass + " kg  |  slip angle = " + slipDeg.toFixed(1) + " deg");
