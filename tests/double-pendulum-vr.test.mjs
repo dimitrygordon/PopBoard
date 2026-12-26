@@ -74,3 +74,12 @@ test("Zero em dashes in public/double-pendulum/vr/", () => {
     assert.ok(!text.includes("\u2014"), "Em dash found in " + f);
   }
 });
+
+test("Double Pendulum VR: Exit VR button present and all VR canvas fonts >= 56px", () => {
+  const btns = getDoublePendulumPanelButtons(createDoublePendulumVRState());
+  assert.ok(btns.some((b) => b.id === "exit" && b.label === "Exit VR"));
+  const vrSrc = fs.readFileSync(path.join(vrDir, "dpv-vr.js"), "utf8");
+  const ctxFonts = [...vrSrc.matchAll(/ctx\.font\s*=\s*"[^"]*?(\d+)px/g)].map((m) => Number(m[1]));
+  assert.ok(ctxFonts.length > 0);
+  for (const px of ctxFonts) assert.ok(px >= 56, "VR canvas font below 56px: " + px);
+});
