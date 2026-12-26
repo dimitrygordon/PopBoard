@@ -4,9 +4,18 @@ import {
   visualDotCount, spawnParticles, particleRadius, isDiatomic, speedTierColor,
   MAX_DOTS, FLASH_POOL,
 } from "./gt-vr-particles.js";
-import { VIEWPOINTS, originHeight, consoleLayout, boardLayout } from "./gt-vr-panel-layout.js";
+import {
+  VIEWPOINTS, originHeight, consoleLayout, boardLayout, panelPose,
+  PANEL_WORLD_H, CHAMBER_SCALE
+} from "./gt-vr-panel-layout.js";
 import { drawConsole, drawBoard, makeCanvas, applyCanvasTexture } from "./gt-vr-panels.js";
 import { vRms, speedOf, L } from "../gas-physics.js";
+
+function faceEyeYaw(mesh, eyeX, eyeZ) {
+  mesh.lookAt(eyeX, mesh.position.y, eyeZ);
+  mesh.rotation.x = 0;
+  mesh.rotation.z = 0;
+}
 
 export function buildScene(THREE) {
   const scene = new THREE.Scene();
@@ -25,7 +34,7 @@ export function buildScene(THREE) {
   scene.add(floor);
 
   const bench = new THREE.Mesh(
-    new THREE.BoxGeometry(1.15, 0.04, 0.55),
+    new THREE.BoxGeometry(0.62, 0.04, 0.40),
     new THREE.MeshBasicMaterial({ color: 0x1D2432, toneMapped: false })
   );
   scene.add(bench);
@@ -67,12 +76,14 @@ export function buildScene(THREE) {
   const brdCv = makeCanvas(brdLay.width, brdLay.height);
   const conTex = applyCanvasTexture(THREE, conCv);
   const brdTex = applyCanvasTexture(THREE, brdCv);
+  const conWorldW = PANEL_WORLD_H * conLay.width / conLay.height;
+  const brdWorldW = PANEL_WORLD_H * brdLay.width / brdLay.height;
   const consoleMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.86, 0.86 * conLay.height / conLay.width),
+    new THREE.PlaneGeometry(conWorldW, PANEL_WORLD_H),
     new THREE.MeshBasicMaterial({ map: conTex, transparent: true, toneMapped: false })
   );
   const boardMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.98, 0.98 * brdLay.height / brdLay.width),
+    new THREE.PlaneGeometry(brdWorldW, PANEL_WORLD_H),
     new THREE.MeshBasicMaterial({ map: brdTex, transparent: true, toneMapped: false })
   );
   scene.add(consoleMesh, boardMesh);
@@ -89,12 +100,16 @@ export function buildScene(THREE) {
   let flashHead = 0;
 
   function placeDiorama(Oy) {
-    bench.position.set(0, Oy - 0.14, -0.95);
-    chamber.root.position.set(0, Oy - 0.12, -0.95);
-    consoleMesh.position.set(0.62, Oy - 0.08, -0.78);
-    consoleMesh.rotation.set(-24 * Math.PI / 180, -0.35, 0);
-    boardMesh.position.set(-0.72, Oy + 0.16, -1.12);
-    boardMesh.rotation.set(0, 24 * Math.PI / 180, 0);
+    const eyeZ = 0.35;
+    const conPose = panelPose(34);
+    const brdPose = panelPose(-34);
+    bench.position.set(0, 0.42, -1.28);
+    chamber.root.position.set(0, 0.46, -1.28);
+    chamber.root.scale.setScalar(CHAMBER_SCALE);
+    consoleMesh.position.set(conPose.x, conPose.y, conPose.z);
+    boardMesh.position.set(brdPose.x, brdPose.y, brdPose.z);
+    faceEyeYaw(consoleMesh, 0, eyeZ);
+    faceEyeYaw(boardMesh, 0, eyeZ);
   }
 
   function syncParticles(parts, gas) {
@@ -154,6 +169,7 @@ export function buildScene(THREE) {
 
   return {
     scene, chamber, particles, flashes, consoleMesh, boardMesh, fade, bench,
+    conCv, brdCv,
     placeDiorama, redraw, syncParticles, spawnFlash, tickFlashes,
     VIEWPOINTS, originHeight, visualDotCount, spawnParticles, L,
   };

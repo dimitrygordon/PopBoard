@@ -373,7 +373,7 @@ function drawGraph(ctx, w, h, cur) {
   if (st.mode === "kinetic") {
     const Pk = kineticPressure(cur.n * NA, moleculeMass(g), meanSquare(parts), cur.V);
     bars(ctx, w, h, T, [{ label: "nRT/V", value: cur.P / 1000, color: T.iso }, { label: "From the dots", value: Pk / 1000, color: T.accent }], "kPa", { min: 0, max: 900 });
-    ctx.fillStyle = T.ink; ctx.font = "13px system-ui, sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "top";
+    ctx.fillStyle = T.ink; ctx.font = "14px system-ui, sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "top";
     ctx.fillText("Pressure two ways (kPa)", 10, 8);
   } else if (st.mode === "laws") {
     const lw = st.law;

@@ -1,6 +1,8 @@
-// World-space CanvasTexture console and telemetry board for Gases and Thermodynamics VR.
+// World-space CanvasTexture console and telemetry board for Gas Lab VR.
 import {
-  PALETTE, consoleLayout, boardLayout, DISCLAIMER_IDEAL, QUASI_STATIC_CAPTION, DIATOMIC_CAPTION,
+  PALETTE, consoleLayout, boardLayout, DISCLAIMER_IDEAL, QUASI_STATIC_CAPTION,
+  CONSOLE_TITLE, BOARD_TITLE, MIN_FONT_PX, TITLE_FONT_PX,
+  wrapLabelWords, measureLabelWidth, panelLabelPx, buttonTextWidth, telemetryRowFit
 } from "./gt-vr-panel-layout.js";
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -17,7 +19,7 @@ function roundRect(ctx, x, y, w, h, r) {
 function paintChrome(ctx, w, h) {
   ctx.clearRect(0, 0, w, h);
   roundRect(ctx, 4, 4, w - 8, h - 8, 24);
-  ctx.fillStyle = "rgba(17,24,39,0.94)";
+  ctx.fillStyle = "rgba(19,27,38,0.94)";
   ctx.fill();
   ctx.lineWidth = 4;
   ctx.strokeStyle = PALETTE.slate;
@@ -26,18 +28,58 @@ function paintChrome(ctx, w, h) {
   ctx.fillRect(24, 12, w - 48, 6);
 }
 
-function paintButton(ctx, b, active, hover) {
+function wrapWithCanvas(ctx, text, maxW, px) {
+  const prev = ctx.font;
+  ctx.font = "700 " + px + "px Inter, system-ui, sans-serif";
+  const words = String(text || "").trim().split(/\s+/).filter(Boolean);
+  const lines = [];
+  let cur = "";
+  for (const word of words) {
+    const wordW = Math.max(ctx.measureText(word).width, measureLabelWidth(word, px));
+    if (wordW > maxW) {
+      ctx.font = prev;
+      return wrapLabelWords(text, maxW, px);
+    }
+    const next = cur ? cur + " " + word : word;
+    const nextW = Math.max(ctx.measureText(next).width, measureLabelWidth(next, px));
+    if (!cur || nextW <= maxW) cur = next;
+    else {
+      lines.push(cur);
+      cur = word;
+    }
+  }
+  if (cur) lines.push(cur);
+  ctx.font = prev;
+  return { ok: lines.join(" ") === words.join(" "), lines };
+}
+
+function paintButton(ctx, b, active, hover, labelPx) {
   roundRect(ctx, b.x, b.y, b.w, b.h, 16);
   ctx.fillStyle = active ? PALETTE.gold : hover ? "#24344D" : PALETTE.raised;
   ctx.fill();
-  ctx.lineWidth = hover || active ? 5 : 3;
-  ctx.strokeStyle = hover ? PALETTE.cyan : active ? PALETTE.text : PALETTE.slate;
+  ctx.lineWidth = hover || active || b.danger ? 5 : 3;
+  ctx.strokeStyle = b.danger ? PALETTE.danger : hover ? PALETTE.cyan : active ? PALETTE.text : PALETTE.slate;
   ctx.stroke();
   ctx.fillStyle = active ? "#0B1130" : PALETTE.text;
-  ctx.font = "700 56px system-ui, sans-serif";
+  ctx.font = "700 " + labelPx + "px Inter, system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2, b.w - 10);
+  const wrapped = wrapWithCanvas(ctx, b.label, buttonTextWidth(b), labelPx);
+  const lineH = labelPx + 6;
+  let y = b.y + b.h / 2 - ((wrapped.lines.length - 1) * lineH) / 2;
+  for (const line of wrapped.lines) {
+    ctx.fillText(line, b.x + b.w / 2, y);
+    y += lineH;
+  }
+}
+
+function paintTitle(ctx, text, x, y, maxW) {
+  ctx.fillStyle = PALETTE.text;
+  ctx.font = "700 " + TITLE_FONT_PX + "px Inter, system-ui, sans-serif";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  const wrapped = wrapWithCanvas(ctx, text, maxW, TITLE_FONT_PX);
+  wrapped.lines.forEach((line, i) => ctx.fillText(line, x, y + i * (TITLE_FONT_PX + 6)));
 }
 
 export function makeCanvas(w, h) {
@@ -51,11 +93,8 @@ export function drawConsole(canvas, state, hoverId) {
   const layout = consoleLayout();
   const ctx = canvas.getContext("2d");
   paintChrome(ctx, layout.width, layout.height);
-  ctx.fillStyle = PALETTE.text;
-  ctx.font = "700 72px system-ui, sans-serif";
-  ctx.textAlign = "left";
-  ctx.textBaseline = "middle";
-  ctx.fillText("Gases and Thermodynamics", 28, 60);
+  paintTitle(ctx, CONSOLE_TITLE, 28, 60, layout.width - 56);
+  const labelPx = panelLabelPx(layout);
   const active = {
     ["gas-" + state.gasId]: true,
     "mode-iso": state.piston === "isothermal",
@@ -66,42 +105,68 @@ export function drawConsole(canvas, state, hoverId) {
     equations: !!state.eqOpen,
     "high-n": !!state.highN,
   };
-  for (const b of layout.buttons) paintButton(ctx, b, !!active[b.id], hoverId === b.id);
-  if (state.eqOpen) {
-    ctx.fillStyle = PALETTE.muted;
-    ctx.font = "44px system-ui, sans-serif";
-    ctx.textAlign = "left";
-    ctx.fillText("P V = n R T     dU = Q - W     T2 = T1 (V1/V2)^(gamma-1)", 28, 748);
-  }
+  for (const b of layout.buttons) paintButton(ctx, b, !!active[b.id], hoverId === b.id, labelPx);
   return layout;
+}
+
+function paintHistogram(ctx, layout, state) {
+  const plot = layout.histogram;
+  const bins = state.bins || [];
+  const maxB = Math.max(1, ...bins);
+  ctx.strokeStyle = PALETTE.muted;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(plot.x, plot.y);
+  ctx.lineTo(plot.x, plot.y + plot.h);
+  ctx.lineTo(plot.x + plot.w, plot.y + plot.h);
+  ctx.stroke();
+  const barW = Math.max(8, (plot.w - 16) / Math.max(1, bins.length) - 6);
+  bins.forEach((c, i) => {
+    const h = (c / maxB) * (plot.h - 12);
+    ctx.fillStyle = PALETTE.cyan;
+    ctx.fillRect(plot.x + 10 + i * (barW + 6), plot.y + plot.h - h, barW, h);
+  });
+  ctx.fillStyle = PALETTE.text;
+  ctx.font = "700 56px Inter, system-ui, sans-serif";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText("Count", plot.x, plot.y - 40);
+  ctx.textAlign = "center";
+  ctx.fillText("Speed m/s", plot.x + plot.w / 2, plot.y + plot.h + 36);
 }
 
 export function drawBoard(canvas, state) {
   const layout = boardLayout();
   const ctx = canvas.getContext("2d");
   paintChrome(ctx, layout.width, layout.height);
-  ctx.fillStyle = PALETTE.text;
-  ctx.font = "700 72px system-ui, sans-serif";
-  ctx.textAlign = "left";
-  ctx.textBaseline = "middle";
-  ctx.fillText("Live telemetry", 28, 52);
-  ctx.font = "600 56px ui-monospace, monospace";
+  paintTitle(ctx, BOARD_TITLE, 28, 52, layout.width - 56);
+  const px = MIN_FONT_PX;
   const rows = state.rows || [];
-  rows.forEach((t, i) => ctx.fillText(t, 28, 118 + i * 58, 960));
-  ctx.font = "44px system-ui, sans-serif";
-  ctx.fillStyle = PALETTE.muted;
-  ctx.fillText(DISCLAIMER_IDEAL, 28, 500, 960);
-  if (state.quasi) ctx.fillText(QUASI_STATIC_CAPTION, 28, 544, 960);
-  if (state.diatomic) ctx.fillText(DIATOMIC_CAPTION, 28, 544, 960);
-  for (const b of layout.buttons) paintButton(ctx, b, (b.id === "plot-mb") === (state.plot !== "pv"), false);
-
-  const bins = state.bins || [];
-  const maxB = Math.max(1, ...bins);
-  bins.forEach((c, i) => {
-    const h = (c / maxB) * 70;
-    ctx.fillStyle = PALETTE.cyan;
-    ctx.fillRect(40 + i * 28, 430 - h, 22, h);
+  const rowW = layout.width - 56;
+  rows.forEach((row, i) => {
+    const y = 128 + i * 72;
+    const label = typeof row === "string" ? row : row.label;
+    const value = typeof row === "string" ? "" : row.value;
+    const fit = telemetryRowFit(label, value, rowW, px);
+    ctx.font = "700 " + fit.labelPx + "px Inter, system-ui, sans-serif";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = PALETTE.muted;
+    ctx.textAlign = "left";
+    ctx.fillText(fit.labelWrap.lines[0] || label, 28, y);
+    ctx.font = "700 " + fit.valuePx + "px Inter, system-ui, sans-serif";
+    ctx.fillStyle = PALETTE.text;
+    ctx.textAlign = "right";
+    ctx.fillText(fit.valueWrap.lines[0] || value, layout.width - 28, y);
   });
+  ctx.font = "600 56px Inter, system-ui, sans-serif";
+  ctx.fillStyle = PALETTE.muted;
+  ctx.textAlign = "left";
+  ctx.fillText(DISCLAIMER_IDEAL, 28, 712);
+  if (state.quasi) ctx.fillText(QUASI_STATIC_CAPTION, 28, 776);
+  if (state.diatomic) ctx.fillText("Diatomic f = 5", 28, 776);
+  paintHistogram(ctx, layout, state);
+  const labelPx = panelLabelPx(layout);
+  for (const b of layout.buttons) paintButton(ctx, b, (b.id === "plot-mb") === (state.plot !== "pv"), false, labelPx);
   return layout;
 }
 
