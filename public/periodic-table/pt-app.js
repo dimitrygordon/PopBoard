@@ -40,7 +40,11 @@ export async function mountPeriodicTable(root, opts = {}) {
     grid.append(t); return t;
   });
   const scroller = h("div", { className: "pt-scroll" }, grid);
-  root.append(tabs, panel, scroller, legend, flyout, scrim, drawer);
+  const hint = h("p", { className: "pt-scroll-hint", textContent: "Swipe sideways to reach every element. Tap a cell for the large detail view." });
+  const resetBtn = h("button", { type: "button", textContent: "Reset", onclick: () => { S.mode = "category"; S.T = 293; S.trend = "en"; S.year = 1763; S.sel = null; S.filter = { cat: "", block: "", phase: "" }; closeDrawer(); setMode("category"); scroller.scrollLeft = 0; } });
+  const tools = h("div", { className: "pt-tools" }, resetBtn);
+  root.append(tabs, tools, hint, panel, scroller, legend, flyout, scrim, drawer);
+  scroller.scrollLeft = 0;
   // Phones: the table scrolls sideways, so the inspector sits above it instead of inside the gap.
   const phone = matchMedia("(max-width: 700px)");
   const place = () => (phone.matches ? root.insertBefore(insp, scroller) : grid.prepend(insp));

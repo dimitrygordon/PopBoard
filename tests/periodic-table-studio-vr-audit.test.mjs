@@ -1,0 +1,74 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { join, dirname } from "node:path";
+import * as L from "../public/periodic-table/vr/pt-vr-panel-layout.js";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const pub = (f) => readFileSync(join(root, "public", f), "utf8");
+
+test("P2-1: two-column 1152x1024 console with shortened labels and Exit VR", () => {
+  const con = L.consoleLayout();
+  assert.equal(con.width, 1152);
+  assert.equal(con.height, 1024);
+  assert.deepEqual(L.layoutIssues(con), []);
+  const labels = con.buttons.map((b) => b.label);
+  for (const need of ["Category", "3D Trends", "Phase (T)", "Prev Elem", "Next Elem", "QM Orbital", "Bohr 3D", "Subshell -", "Subshell +", "Recenter", "Exit VR"]) {
+    assert.ok(labels.includes(need), need);
+  }
+  assert.equal(L.CON_WORLD_W, 0.90);
+  assert.ok(con.captionFontPx >= 56);
+});
+
+test("P2-1: panels sit on the 1.30 m arc and orbital radius stays <= 0.36 m", () => {
+  const scene = pub("periodic-table/vr/pt-vr-scene.js");
+  assert.match(scene, /PANEL_RADIUS/);
+  assert.match(scene, /PANEL_AZ_DEG/);
+  assert.match(scene, /lookAt/);
+  assert.match(scene, /INSPECTOR_Z/);
+  assert.equal(L.PANEL_RADIUS, 1.30);
+  assert.equal(L.PANEL_AZ_DEG, 42);
+  assert.equal(L.ORBITAL_MAX_R, 0.36);
+  assert.equal(L.INSPECTOR_Z, -0.95);
+  assert.match(pub("periodic-table/vr/pt-vr-orbitals.js"), /ORBITAL_MAX_R/);
+});
+
+test("CC-2 call site and single xrsim canvas boot", () => {
+  const src = pub("periodic-table/vr/pt-vr.js");
+  assert.match(src, /new VRInput\(THREE, renderer, rig,/);
+  assert.doesNotMatch(src, /new VRInput\(THREE, renderer, S\.scene,/);
+  assert.match(src, /bootPromise/);
+});
+
+test("mobile CSS keeps the table in a left-aligned scroller with 44 px tools", () => {
+  const css = pub("periodic-table/pt.css");
+  assert.match(css, /overflow-x:\s*auto/);
+  assert.match(css, /repeat\(18, 44px\)/);
+  assert.match(css, /min-height: 44px/);
+  assert.match(pub("periodic-table/pt-app.js"), /Reset/);
+  assert.match(pub("periodic-table/pt-app.js"), /scrollLeft = 0/);
+  assert.match(pub("periodic-table/vr/pt-vr-wall.js"), /700 56px/);
+});
+
+test("dash hygiene: no em dash, en dash, or dash entities in owned Periodic Table files", () => {
+  const files = [
+    "study-periodic-table-studio.html",
+    "periodic-table/pt-app.js",
+    "periodic-table/pt-core.js",
+    "periodic-table/pt-three.js",
+    "periodic-table/pt-ui.js",
+    "periodic-table/pt.css",
+    "periodic-table/pts-skin.css",
+    "periodic-table/vr/pt-vr-orbitals.js",
+    "periodic-table/vr/pt-vr-panel-layout.js",
+    "periodic-table/vr/pt-vr-panels.js",
+    "periodic-table/vr/pt-vr-scene.js",
+    "periodic-table/vr/pt-vr-wall.js",
+    "periodic-table/vr/pt-vr.js",
+  ];
+  const dashChars = [String.fromCharCode(0x2014), String.fromCharCode(0x2013)];
+  const dashEnts = ["&" + "mdash;", "&" + "ndash;", "&#" + "8212;", "&#" + "8211;", "&#x" + "2014;", "&#x" + "2013;"];
+  const hit = (src) => dashChars.some((c) => src.includes(c)) || dashEnts.some((e) => src.toLowerCase().includes(e));
+  for (const f of files) assert.equal(hit(pub(f)), false, f);
+});

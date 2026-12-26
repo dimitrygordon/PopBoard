@@ -3,7 +3,7 @@ import { buildWall } from "./pt-vr-wall.js";
 import { buildInspector, orbitalAt } from "./pt-vr-orbitals.js";
 import { VIEWPOINTS, originHeight } from "./pt-vr-panel-layout.js";
 import { drawConsole, drawBoard, makeCanvas, applyCanvasTexture } from "./pt-vr-panels.js";
-import { consoleLayout, boardLayout } from "./pt-vr-panel-layout.js";
+import { consoleLayout, boardLayout, CON_WORLD_W, PANEL_RADIUS, PANEL_AZ_DEG, INSPECTOR_Z } from "./pt-vr-panel-layout.js";
 
 export function buildScene(THREE, elements) {
   const scene = new THREE.Scene();
@@ -34,11 +34,11 @@ export function buildScene(THREE, elements) {
   const conTex = applyCanvasTexture(THREE, conCv);
   const brdTex = applyCanvasTexture(THREE, brdCv);
   const consoleMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.86, 0.86 * conLay.height / conLay.width),
+    new THREE.PlaneGeometry(CON_WORLD_W, CON_WORLD_W * conLay.height / conLay.width),
     new THREE.MeshBasicMaterial({ map: conTex, transparent: true, toneMapped: false })
   );
   const boardMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.92, 0.92 * brdLay.height / brdLay.width),
+    new THREE.PlaneGeometry(0.88, 0.88 * brdLay.height / brdLay.width),
     new THREE.MeshBasicMaterial({ map: brdTex, transparent: true, toneMapped: false })
   );
   scene.add(consoleMesh, boardMesh);
@@ -49,12 +49,16 @@ export function buildScene(THREE, elements) {
   );
   fade.renderOrder = 99;
 
-  function placeDiorama(Oy) {
-    inspector.root.position.set(0, Oy + 0.06, -1.05);
-    consoleMesh.position.set(0.58, Oy - 0.14, -0.78);
-    consoleMesh.rotation.set(-24 * Math.PI / 180, -0.35, 0);
-    boardMesh.position.set(-0.68, Oy + 0.14, -1.18);
-    boardMesh.rotation.set(0, 22 * Math.PI / 180, 0);
+  function placeDiorama(Oy, eye) {
+    const eyeY = (eye && eye.y) || (Oy + 0.15);
+    const eyeX = (eye && eye.x) || 0;
+    const eyeZ = (eye && eye.z) || 0;
+    inspector.root.position.set(0, Oy + 0.06, INSPECTOR_Z);
+    const az = PANEL_AZ_DEG * Math.PI / 180;
+    consoleMesh.position.set(PANEL_RADIUS * Math.sin(az), eyeY - 0.18, -PANEL_RADIUS * Math.cos(az));
+    consoleMesh.lookAt(eyeX, eyeY, eyeZ);
+    boardMesh.position.set(PANEL_RADIUS * Math.sin(-az), eyeY - 0.18, -PANEL_RADIUS * Math.cos(-az));
+    boardMesh.lookAt(eyeX, eyeY, eyeZ);
   }
 
   function redraw(state, hoverId) {

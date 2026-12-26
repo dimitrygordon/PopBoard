@@ -7,14 +7,19 @@ export const ALLOW_SMOOTH_YAW = false;
 export const MIN_FONT_PX = 56;
 export const MIN_HIT_PX = 112;
 export const MIN_GUTTER_PX = 16;
-export const CAPTION_FONT_PX = 44;
+export const CAPTION_FONT_PX = 56;
 export const TITLE_FONT_PX = 72;
 export const DRAW_CALL_BUDGET = 80;
 export const TRIANGLE_BUDGET = 50000;
-export const CON_W = 1024;
-export const CON_H = 768;
+export const CON_W = 1152;
+export const CON_H = 1024;
 export const BOARD_W = 1024;
-export const BOARD_H = 640;
+export const BOARD_H = 896;
+export const CON_WORLD_W = 0.90;
+export const ORBITAL_MAX_R = 0.36;
+export const INSPECTOR_Z = -0.95;
+export const PANEL_RADIUS = 1.30;
+export const PANEL_AZ_DEG = 42;
 export const R_WALL = 2.15;
 export const WALL_SPAN_DEG = 115;
 export const WALL_CENTER_Z = 0.25;
@@ -60,27 +65,27 @@ function rect(id, x, y, w, h, extra = {}) {
 }
 
 export function consoleLayout() {
+  const pad = 36;
+  const gap = 20;
+  const bw = (CON_W - pad * 2 - gap) / 2;
+  const bh = 112;
+  const col = (i) => pad + i * (bw + gap);
+  const row = (i) => 108 + i * (bh + gap);
   const buttons = [
-    rect("mode-category", 24, 112, 232, 112, { label: "Category", fontPx: 56, kind: "button" }),
-    rect("mode-trends", 272, 112, 232, 112, { label: "3D Trends", fontPx: 56, kind: "button" }),
-    rect("mode-phase", 520, 112, 232, 112, { label: "Phase (T)", fontPx: 56, kind: "button" }),
-    rect("mode-decay", 768, 112, 232, 112, { label: "Decay", fontPx: 56, kind: "button" }),
-    rect("slider", 24, 240, 728, 112, { label: "Slider", fontPx: 56, kind: "slider" }),
-    rect("trend-prev", 768, 240, 112, 112, { label: "Prev", fontPx: 56, kind: "button" }),
-    rect("trend-next", 896, 240, 112, 112, { label: "Next", fontPx: 56, kind: "button" }),
-    rect("preset-0", 24, 368, 148, 112, { label: "0 K", fontPx: 56, kind: "button" }),
-    rect("preset-273", 188, 368, 148, 112, { label: "273 K", fontPx: 56, kind: "button" }),
-    rect("preset-293", 352, 368, 148, 112, { label: "293 K", fontPx: 56, kind: "button" }),
-    rect("preset-373", 516, 368, 148, 112, { label: "373 K", fontPx: 56, kind: "button" }),
-    rect("preset-1811", 680, 368, 148, 112, { label: "1811 K", fontPx: 56, kind: "button" }),
-    rect("preset-5778", 844, 368, 156, 112, { label: "5778 K", fontPx: 56, kind: "button" }),
-    rect("insp-qm", 24, 496, 232, 112, { label: "QM Orbital", fontPx: 56, kind: "button" }),
-    rect("insp-bohr", 272, 496, 232, 112, { label: "Bohr 3D", fontPx: 56, kind: "button" }),
-    rect("sub-prev", 520, 496, 232, 112, { label: "Prev Subshell", fontPx: 56, kind: "button" }),
-    rect("sub-next", 768, 496, 232, 112, { label: "Next Subshell", fontPx: 56, kind: "button" }),
-    rect("viewpoint", 24, 624, 232, 112, { label: "View (1-3)", fontPx: 56, kind: "button" }),
-    rect("equations", 272, 624, 232, 112, { label: "Equations", fontPx: 56, kind: "button" }),
-    rect("recenter", 520, 624, 232, 112, { label: "Recenter", fontPx: 56, kind: "button" }),
+    rect("mode-category", col(0), row(0), bw, bh, { label: "Category", fontPx: 56, kind: "button" }),
+    rect("mode-trends", col(1), row(0), bw, bh, { label: "3D Trends", fontPx: 56, kind: "button" }),
+    rect("mode-phase", col(0), row(1), bw, bh, { label: "Phase (T)", fontPx: 56, kind: "button" }),
+    rect("mode-decay", col(1), row(1), bw, bh, { label: "Decay", fontPx: 56, kind: "button" }),
+    rect("elem-prev", col(0), row(2), bw, bh, { label: "Prev Elem", fontPx: 56, kind: "button" }),
+    rect("elem-next", col(1), row(2), bw, bh, { label: "Next Elem", fontPx: 56, kind: "button" }),
+    rect("insp-qm", col(0), row(3), bw, bh, { label: "QM Orbital", fontPx: 56, kind: "button" }),
+    rect("insp-bohr", col(1), row(3), bw, bh, { label: "Bohr 3D", fontPx: 56, kind: "button" }),
+    rect("sub-prev", col(0), row(4), bw, bh, { label: "Subshell -", fontPx: 56, kind: "button" }),
+    rect("sub-next", col(1), row(4), bw, bh, { label: "Subshell +", fontPx: 56, kind: "button" }),
+    rect("viewpoint", col(0), row(5), bw, bh, { label: "View (1-3)", fontPx: 56, kind: "button" }),
+    rect("equations", col(1), row(5), bw, bh, { label: "Equations", fontPx: 56, kind: "button" }),
+    rect("recenter", col(0), row(6), bw, bh, { label: "Recenter", fontPx: 56, kind: "button" }),
+    rect("exit-vr", col(1), row(6), bw, bh, { label: "Exit VR", fontPx: 56, kind: "button" }),
   ];
   return {
     width: CON_W,
@@ -111,9 +116,9 @@ export function boardLayout() {
       rect("orbital", 24, 384, 976, 64, { fontPx: 56, kind: "readout" }),
     ],
     captions: [
-      rect("qm-cap", 24, 460, 976, 52, { fontPx: CAPTION_FONT_PX, kind: "caption", text: DISCLAIMER_QM }),
-      rect("zeff-cap", 24, 516, 976, 52, { fontPx: CAPTION_FONT_PX, kind: "caption", text: DISCLAIMER_ZEFF }),
-      rect("model-cap", 24, 572, 976, 52, { fontPx: CAPTION_FONT_PX, kind: "caption", text: DISCLAIMER_PHASE }),
+      rect("qm-cap", 36, 500, 952, 120, { fontPx: CAPTION_FONT_PX, kind: "caption", text: DISCLAIMER_QM }),
+      rect("zeff-cap", 36, 628, 952, 120, { fontPx: CAPTION_FONT_PX, kind: "caption", text: DISCLAIMER_ZEFF }),
+      rect("model-cap", 36, 756, 952, 120, { fontPx: CAPTION_FONT_PX, kind: "caption", text: DISCLAIMER_PHASE }),
     ],
   };
 }
@@ -133,7 +138,7 @@ export function layoutIssues(layout) {
   const issues = [];
   if (layout.titleFontPx < TITLE_FONT_PX) issues.push("title font");
   if (layout.bodyFontPx < MIN_FONT_PX) issues.push("body font");
-  if (layout.captionFontPx < 40) issues.push("caption font");
+  if (layout.captionFontPx < 56) issues.push("caption font");
   const hits = layout.buttons || [];
   for (const b of hits) {
     if (b.w < MIN_HIT_PX || b.h < MIN_HIT_PX) issues.push(b.id + " hit");

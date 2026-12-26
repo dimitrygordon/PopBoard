@@ -35,7 +35,26 @@ function paintButton(ctx, b, active, hover) {
   ctx.font = "700 56px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2);
+  ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2, b.w - 24);
+}
+
+function wrapLines(ctx, text, maxW) {
+  const words = String(text).split(" ");
+  const lines = [];
+  let line = "";
+  for (const w of words) {
+    const test = line ? line + " " + w : w;
+    if (line && ctx.measureText(test).width > maxW) {
+      lines.push(line);
+      line = w;
+    } else line = test;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function fillWrapped(ctx, text, x, y, maxW, lineH) {
+  wrapLines(ctx, text, maxW).forEach((ln, i) => ctx.fillText(ln, x, y + i * lineH, maxW));
 }
 
 export function makeCanvas(w, h) {
@@ -66,9 +85,9 @@ export function drawConsole(canvas, state, hoverId) {
   for (const b of layout.buttons) paintButton(ctx, b, !!active[b.id], hoverId === b.id);
   if (state.eqOpen) {
     ctx.fillStyle = PALETTE.muted;
-    ctx.font = "44px system-ui, sans-serif";
+    ctx.font = "600 56px system-ui, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText("Z_eff = Z - S    phase at 1 atm    orbitalCloud angular only", 520, 680);
+    ctx.fillText("Equations on", 700, 60, 400);
   }
   return layout;
 }
@@ -82,21 +101,22 @@ export function drawBoard(canvas, state) {
   ctx.font = "700 76px system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText(e ? (e.z + "  " + e.sym + "  -  " + e.name) : "Select an element", 28, 58);
+  ctx.fillText(e ? (e.z + "  " + e.sym + "  -  " + e.name) : "Select an element", 36, 58, 952);
   ctx.font = "600 56px system-ui, sans-serif";
   const lines = e ? [
     "Mass: " + e.mass + " u     Config: " + e.config,
     "Shells: " + (e.shells || []).join(", ") + "     Phase @ " + state.T + " K: " + state.phaseLabel,
     "Trend: " + state.trendLabel,
-    "Viewing: " + state.orbitalLabel + "  |  + Gold / - Cyan = wave phase",
+    "Viewing: " + state.orbitalLabel,
     state.inspector === "qm" ? DISCLAIMER_QM : DISCLAIMER_BOHR,
   ] : ["Point at a tile on the curved wall."];
-  lines.forEach((t, i) => ctx.fillText(t, 28, 140 + i * 64, 960));
+  lines.forEach((t, i) => ctx.fillText(t, 36, 140 + i * 64, 952));
   ctx.fillStyle = PALETTE.muted;
-  ctx.font = "44px system-ui, sans-serif";
-  ctx.fillText("Z_eff = Z - S (qualitative): radius shrinks across a period.", 28, 500, 960);
-  ctx.fillText("QM: Angular shape only (radial nodes omitted).", 28, 548, 960);
-  ctx.fillText("Phases at 1 atm. Missing EA is never shown as 0.", 28, 596, 960);
+  ctx.font = "600 56px system-ui, sans-serif";
+  ctx.textBaseline = "top";
+  fillWrapped(ctx, "Z_eff = Z - S: radius shrinks across a period.", 36, 500, 952, 62);
+  fillWrapped(ctx, "QM: Angular shape only (radial nodes omitted).", 36, 628, 952, 62);
+  fillWrapped(ctx, "Phases at 1 atm. Missing EA is never shown as 0.", 36, 756, 952, 62);
   return layout;
 }
 
