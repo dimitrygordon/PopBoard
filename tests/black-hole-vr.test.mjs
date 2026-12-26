@@ -99,3 +99,12 @@ test("BH VR: zero em dashes and vendored Three.js only", () => {
     assert.equal(/https?:\/\/cdn|unpkg\.com|esm\.sh/.test(src), false, "External CDN in " + rel);
   }
 });
+
+test("Black Hole VR audit: Exit VR button, Reset control, Study Hub link, zero em dashes", () => {
+  const vrSrc = fs.readFileSync(path.resolve("public/black-hole/vr/bh-vr.js"), "utf8");
+  assert.match(vrSrc, /id: "exit_vr"/);
+  const htmlSrc = fs.readFileSync(path.resolve("public/study-black-hole.html"), "utf8");
+  assert.match(htmlSrc, /id="resetBtn"/);
+  assert.ok(htmlSrc.includes('<a id="studyBackBtn" href="/study"'));
+  assert.ok(!htmlSrc.includes("\u2014") && !htmlSrc.includes("\u2013"));
+});
