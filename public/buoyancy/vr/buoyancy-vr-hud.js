@@ -45,7 +45,7 @@ export function buildConsoleButtons(vrState) {
 export function getGuidedPromptText(vrState) {
   const step = vrState.guidedStep || 0;
   const stepsDone = vrState.stepsDone || 0;
-  if (step === 0) return "Step 1/4: Will this pine block float? Predict, then press Drop Block";
+  if (step === 0) return "Will this pine block float? Predict, then press Drop Block.";
   if (step === 1) return "Step 2/4: Compare 5 kg at 10 L vs 2 L. Same mass, same fate?";
   if (step === 2) return "Step 3/4: Submerge Al deeper. Does buoyant force grow?";
   if (step === 3) return "Step 4/4: Switch Earth g to Titan g. Does ice float higher?";
@@ -96,13 +96,13 @@ function drawGuidedBanner(panel, vrState) {
   if (!ctx) return;
   const w = panel.canvas.width;
   const h = panel.canvas.height;
-  const y0 = h - 388;
+  const y0 = h - 418;
   ctx.save();
   ctx.fillStyle = "rgba(28, 39, 54, 0.96)";
   ctx.strokeStyle = "#E6A82E";
   ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.roundRect(36, y0, w - 72, 224, 20);
+  ctx.roundRect(36, y0, w - 72, 260, 20);
   ctx.fill();
   ctx.stroke();
 
