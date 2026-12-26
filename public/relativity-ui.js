@@ -158,7 +158,7 @@ function shipLength() { return world.lengthLs * C; }
 function primary() { return world.bodies[0]; }
 
 function fmt(n, d = 3) {
-  if (n == null || !Number.isFinite(n)) return "—";
+  if (n == null || !Number.isFinite(n)) return "--";
   const a = Math.abs(n);
   if (a !== 0 && (a < 0.001 || a >= 1e6)) return n.toExponential(2);
   return n.toFixed(d);

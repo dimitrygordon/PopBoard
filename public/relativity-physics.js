@@ -1,5 +1,5 @@
 /**
- * PopBoard relativity study module — pure physics, SI units.
+ * PopBoard relativity study module : pure physics, SI units.
  *
  * Special relativity uses an invariant mass m. E = γ m c² is the total
  * energy. There is no relativistic mass. Momentum is p = γ m v.
