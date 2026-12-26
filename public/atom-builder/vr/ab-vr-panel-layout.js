@@ -11,7 +11,7 @@ export const TITLE_FONT_PX = 72;
 export const DRAW_CALL_BUDGET = 80;
 export const TRIANGLE_BUDGET = 50000;
 export const CON_W = 1024;
-export const CON_H = 1152;
+export const CON_H = 1408;
 export const BOARD_W = 1024;
 export const BOARD_H = 896;
 export const EQ_DRAWER_DEFAULT_OPEN = false;
@@ -55,23 +55,26 @@ function rect(id, x, y, w, h, extra = {}) {
 export function consoleLayout() {
   const pad = 24;
   const gap = 16;
-  const cols = 3;
+  const cols = 2;
   const bw = (CON_W - pad * 2 - gap * (cols - 1)) / cols;
   const bh = 112;
   const items = [
-    ["p-minus", "Proton -"], ["p-plus", "Proton +"], ["n-minus", "Neutron -"],
-    ["n-plus", "Neutron +"], ["e-minus", "Electron -"], ["e-plus", "Electron +"],
-    ["tgt-h1", "H-1"], ["tgt-he4", "He-4"], ["tgt-c12", "C-12"],
-    ["tgt-c14", "C-14"], ["decay", "Allow Decay"], ["step-back", "Step Back"],
-    ["predict", "Predict"], ["clear", "Clear Atom"], ["next-challenge", "Next Challenge"],
-    ["viewpoint", "View (1-3)"], ["equations", "Equations"], ["recenter", "Recenter"],
+    ["p-minus", "Proton -"], ["p-plus", "Proton +"],
+    ["n-minus", "Neutron -"], ["n-plus", "Neutron +"],
+    ["e-minus", "Electron -"], ["e-plus", "Electron +"],
+    ["tgt-h1", "H-1"], ["tgt-he4", "He-4"],
+    ["tgt-c12", "C-12"], ["tgt-c14", "C-14 (Decay)"],
+    ["decay", "Allow Decay"], ["step-back", "Step Back"],
+    ["predict", "Predict Stable?"], ["clear", "Clear Atom"],
+    ["next-challenge", "Next Challenge"], ["viewpoint", "View (1-3)"],
+    ["equations", "Equations"], ["recenter", "Recenter"],
   ];
   const buttons = items.map((it, i) => {
     const c = i % cols;
     const r = Math.floor(i / cols);
     return rect(it[0], pad + c * (bw + gap), 108 + r * (bh + gap), bw, bh, { label: it[1], fontPx: 56, kind: "button" });
   });
-  buttons.push(rect("exit-vr", pad, 108 + 6 * (bh + gap), CON_W - pad * 2, bh, { label: "Exit VR", fontPx: 56, kind: "button" }));
+  buttons.push(rect("exit-vr", pad, 108 + 9 * (bh + gap), CON_W - pad * 2, bh, { label: "Exit VR", fontPx: 56, kind: "button" }));
   return {
     width: CON_W,
     height: CON_H,
@@ -146,6 +149,60 @@ export function layoutIssues(layout) {
 export function originHeight(headY) {
   const y = (Number(headY) || 1.2) - 0.15;
   return Math.max(0.85, Math.min(1.45, y));
+}
+
+export const BUTTON_PAD_X = 20;
+export const LABEL_FONT_PX = 56;
+
+const LABEL_CHAR_W = {
+  "0": 33, "1": 33, "2": 33, "3": 33, "4": 33, "5": 33, "6": 33, "7": 33, "8": 33, "9": 33,
+  A: 39, B: 38, C: 36, D: 42, E: 32, F: 31, G: 41, H: 43, I: 22, J: 19, K: 38, L: 32, M: 53,
+  N: 46, O: 45, P: 36, Q: 45, R: 37, S: 31, T: 33, U: 43, V: 37, W: 55, X: 38, Y: 35, Z: 33,
+  a: 34, b: 36, c: 29, d: 36, e: 34, f: 22, g: 36, h: 37, i: 18, j: 18, k: 35, l: 18, m: 55,
+  n: 37, o: 35, p: 36, q: 36, r: 26, s: 28, t: 25, u: 37, v: 32, w: 48, x: 33, y: 32, z: 28,
+  " ": 15, "-": 19, "+": 33, "?": 27, "(": 19, ")": 19, ".": 16,
+};
+
+export function measureLabel(text, fontPx = LABEL_FONT_PX) {
+  const scale = fontPx / 56;
+  let width = 0;
+  for (const ch of String(text)) width += (LABEL_CHAR_W[ch] || 40) * scale;
+  return width;
+}
+
+export function fitTextLines(text, maxW, baseFontPx, measure, { allowWrap = true, maxLines = 2 } = {}) {
+  const str = String(text || "");
+  const px = Math.max(MIN_FONT_PX, baseFontPx || MIN_FONT_PX);
+  const widthAt = (size, value) => measure(value, size);
+  if (!(maxW > 0) || !str) return { lines: [str], fontPx: px, clipped: false };
+  if (widthAt(px, str) <= maxW) return { lines: [str], fontPx: px, clipped: false };
+  if (allowWrap) {
+    const words = str.split(/\s+/).filter(Boolean);
+    if (words.length > 1) {
+      const lines = [];
+      let cur = "";
+      for (const word of words) {
+        const trial = cur ? cur + " " + word : word;
+        if (!cur || widthAt(px, trial) <= maxW) cur = trial;
+        else {
+          lines.push(cur);
+          cur = word;
+        }
+      }
+      if (cur) lines.push(cur);
+      if (lines.length <= maxLines && lines.every((line) => widthAt(px, line) <= maxW)) {
+        return { lines, fontPx: px, clipped: false };
+      }
+    }
+  }
+  return { lines: [str], fontPx: px, clipped: true };
+}
+
+export function buttonLabelFits(button, measure = measureLabel, fontPx = LABEL_FONT_PX) {
+  const maxW = button.w - BUTTON_PAD_X * 2;
+  const allowWrap = button.h >= fontPx * 2.2;
+  const fit = fitTextLines(button.label, maxW, fontPx, measure, { allowWrap, maxLines: 2 });
+  return !fit.clipped && fit.fontPx >= MIN_FONT_PX && fit.lines.every((line) => measure(line, fit.fontPx) <= maxW);
 }
 
 export function packNucleons(count) {

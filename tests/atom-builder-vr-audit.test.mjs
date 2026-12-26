@@ -60,6 +60,25 @@ test("mobile CSS raises locator cells, help, and type to the audit floors", () =
   assert.match(html, /if \(xrsim && btn\) btn\.hidden = true/);
 });
 
+test("every Atom Builder VR button label fits inside its button with padding", () => {
+  const con = L.consoleLayout();
+  for (const b of con.buttons) {
+    const maxW = b.w - L.BUTTON_PAD_X * 2;
+    assert.ok(maxW > 0, b.id);
+    assert.equal(L.buttonLabelFits(b), true, b.label + " width " + L.measureLabel(b.label) + " max " + maxW);
+    const fit = L.fitTextLines(b.label, maxW, 56, L.measureLabel, { allowWrap: b.h >= 56 * 2.2, maxLines: 2 });
+    assert.equal(fit.clipped, false, b.label);
+    assert.ok(fit.fontPx >= 56, b.label);
+    for (const line of fit.lines) {
+      assert.ok(L.measureLabel(line, fit.fontPx) <= maxW, b.label + " line " + line);
+      for (const word of line.split(" ")) assert.ok(b.label.split(" ").includes(word), word);
+    }
+  }
+  const panels = pub("atom-builder/vr/ab-vr-panels.js");
+  assert.match(panels, /fitTextLines/);
+  assert.doesNotMatch(panels, /fillText\(b\.label/);
+});
+
 test("dash hygiene: no em dash, en dash, or dash entities in owned Atom Builder files", () => {
   const files = [
     "study-atom-builder.html",

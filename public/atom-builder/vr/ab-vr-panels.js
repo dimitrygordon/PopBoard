@@ -1,6 +1,7 @@
 // World-space CanvasTexture console and valley-of-stability board for Atom Builder VR.
 import {
   PALETTE, consoleLayout, boardLayout, UNBOUND_TEXT, SCALE_CALLOUT, SHELL_CALLOUT, CAPTION_FONT_PX,
+  BUTTON_PAD_X, fitTextLines,
 } from "./ab-vr-panel-layout.js";
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -28,10 +29,21 @@ function paintChrome(ctx, w, h) {
 
 const DANGER_IDS = new Set(["exit-vr", "clear", "reset"]);
 
-function fitPanelFont(ctx, labels, maxW) {
-  for (let px = 64; px >= 56; px -= 2) {
+function canvasMeasure(ctx) {
+  return (text, px) => {
     ctx.font = "700 " + px + "px system-ui, sans-serif";
-    if (labels.every((label) => ctx.measureText(label).width <= maxW)) return px;
+    return ctx.measureText(text).width;
+  };
+}
+
+function fitPanelFont(ctx, buttons) {
+  const measure = canvasMeasure(ctx);
+  for (let px = 64; px >= 56; px -= 2) {
+    const ok = buttons.every((b) => {
+      const fit = fitTextLines(b.label, b.w - BUTTON_PAD_X * 2, px, measure, { allowWrap: b.h >= px * 2.2, maxLines: 2 });
+      return !fit.clipped;
+    });
+    if (ok) return px;
   }
   return 56;
 }
@@ -44,10 +56,16 @@ function paintButton(ctx, b, active, hover, fontPx) {
   ctx.strokeStyle = DANGER_IDS.has(b.id) ? "#D55E00" : hover ? "#56B4E9" : active ? "#F0E442" : "#33465E";
   ctx.stroke();
   ctx.fillStyle = active ? "#0B1018" : "#F4EFE6";
-  ctx.font = "700 " + fontPx + "px system-ui, sans-serif";
+  const measure = canvasMeasure(ctx);
+  const fit = fitTextLines(b.label, b.w - BUTTON_PAD_X * 2, fontPx, measure, { allowWrap: b.h >= fontPx * 2.2, maxLines: 2 });
+  ctx.font = "700 " + fit.fontPx + "px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2, b.w - 24);
+  const lineH = fit.fontPx * 1.12;
+  fit.lines.forEach((line, i) => {
+    const y = b.y + b.h / 2 + (i - (fit.lines.length - 1) / 2) * lineH;
+    ctx.fillText(line, b.x + b.w / 2, y);
+  });
 }
 
 function drawTelemetryRow(ctx, label, value, x, y, w) {
@@ -98,7 +116,7 @@ export function drawConsole(canvas, state, hoverId) {
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   ctx.fillText("Atom Builder", 28, 60);
-  const fontPx = fitPanelFont(ctx, layout.buttons.map((b) => b.label), Math.min(...layout.buttons.map((b) => b.w)) - 24);
+  const fontPx = fitPanelFont(ctx, layout.buttons);
   for (const b of layout.buttons) paintButton(ctx, b, b.id === "equations" && state.eqOpen, hoverId === b.id, fontPx);
   return layout;
 }
