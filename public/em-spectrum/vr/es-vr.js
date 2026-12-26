@@ -271,7 +271,7 @@ export function mountEMSpectrumVR({ search = "", xrsim = false } = {}) {
     title: "EM Spectrum Explorer",
     width: 1024,
     height: 960,
-    worldWidth: 0.66,
+    worldWidth: 0.85,
     fontPx: 56,
     titleFontPx: 72,
     buttonHeight: 112,
@@ -298,7 +298,7 @@ export function mountEMSpectrumVR({ search = "", xrsim = false } = {}) {
   const telemetryPanel = createVRPanel({
     THREE,
     title: "EM Spectrum Explorer Telemetry",
-    width: 2048,
+    width: 1024,
     height: 720,
     worldWidth: 0.96,
     fontPx: 56,
@@ -308,7 +308,7 @@ export function mountEMSpectrumVR({ search = "", xrsim = false } = {}) {
     readouts: toPanelReadouts(getEMSpectrumTelemetry(state).readouts),
     palette: VR_HUD_PALETTE,
   });
-  telemetryPanel.mesh.position.set(-0.78, 1.54, -1.05);
+  telemetryPanel.mesh.position.set(-0.78, 1.98, -1.05);
   telemetryPanel.mesh.rotation.set(0, 0.50, 0);
   telemetryPanel.render();
   scene.add(telemetryPanel.mesh);
@@ -327,7 +327,7 @@ export function mountEMSpectrumVR({ search = "", xrsim = false } = {}) {
     const y = state.standing ? STANDING_CENTER_Y : SEATED_CENTER_Y;
     dioramaRoot.position.y = y;
     consolePanel.mesh.position.y = y + 0.04;
-    telemetryPanel.mesh.position.set(-0.78, state.standing ? 1.84 : 1.54, -1.05);
+    telemetryPanel.mesh.position.set(-0.78, state.standing ? 2.28 : 1.98, -1.05);
     telemetryPanel.mesh.rotation.set(0, 0.50, 0);
   }
 
