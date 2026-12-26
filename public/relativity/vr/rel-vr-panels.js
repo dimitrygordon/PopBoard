@@ -51,7 +51,7 @@ function drawButton(ctx, b, active, hover) {
   ctx.font = "700 " + MIN_TEXT + "px Inter, system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2, b.w - 24);
+  ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2);
 }
 
 function wrapText(ctx, text, x, y, maxW, lh) {
@@ -97,7 +97,7 @@ export function paintConsole(ctx, state, hoverId) {
   ctx.fillText("\u03b2 " + formatFixed(state.beta, 3) + "   \u03b3 " + formatFixed(derived(state).gamma, 3), 24, 372);
   ctx.fillText("No Lightspeed Ride in VR", 24, 432);
   if (state.equationsOpen) {
-    wrapText(ctx, "\u03b3, time interval = \u03b3 \u00d7 proper time, L = L0/\u03b3, tan(alpha) = \u03b2", 24, 492, 976, 56);
+    wrapText(ctx, "\u03b3, time interval = \u03b3 \u00d7 proper time, L = L0/\u03b3, tan \u03b1 = \u03b2", 24, 492, 1312, 56);
   }
   return layout;
 }
@@ -124,9 +124,9 @@ export function paintBoard(ctx, state) {
     "length along motion = L0/\u03b3",
     "length across motion = L0",
     "u' / c = " + formatFixed(d.uPrimeBeta, 3),
-    "tan(alpha) = \u03b2 = " + formatFixed(d.tanAlpha, 3),
+    "tan \u03b1 = \u03b2 = " + formatFixed(d.tanAlpha, 3),
     "Twin 0.8c: 10.00 yr to " + formatFixed(d.twin.travelerYears, 2) + " yr",
-    "s^2 = (c t)^2 - x^2   invariant",
+    "s\u00b2 = (c t)\u00b2 - x\u00b2   invariant",
   ];
   lines.forEach((t, i) => {
     ctx.fillStyle = i === 7 ? PAL.yellow : PAL.text;
@@ -136,6 +136,9 @@ export function paintBoard(ctx, state) {
   ctx.fillStyle = PAL.muted;
   ctx.font = "56px system-ui, sans-serif";
   ctx.font = "58px system-ui, sans-serif";
-  ctx.fillText(TEACHER_NOTE, 28, 640, 1236);
+  // Two lines, no maxWidth squeeze. Top of the first line sits below the invariant line.
+  const noteLines = [TEACHER_NOTE.replace(/ in the lab frame\.$/, ""), "in the lab frame."];
+  ctx.fillText(noteLines[0], 28, 656);
+  ctx.fillText(noteLines[1], 28, 720);
   return layout;
 }

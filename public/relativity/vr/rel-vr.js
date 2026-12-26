@@ -83,7 +83,7 @@ async function boot() {
   const bits = buildRelativityScene(THREE, state.eyeY);
   scene.add(bits.root);
 
-  const con = makePanel(1024, 768, 0.86);
+  const con = makePanel(1360, 768, 1.1422);
   const board = makePanel(1280, 800, 1.04);
   scene.add(con.mesh, board.mesh);
 
@@ -254,7 +254,7 @@ async function boot() {
     const hits = raycaster.intersectObject(con.mesh, false);
     if (!hits.length || !hits[0].uv) return;
     const uv = hits[0].uv;
-    const b = hitTest(layoutConsole(state), uv.x * 1024, (1 - uv.y) * 768);
+    const b = hitTest(layoutConsole(state), (uv.x * con.canvas.width), (1 - uv.y) * 768);
     if (b) applyControl(b.id);
   }
 
