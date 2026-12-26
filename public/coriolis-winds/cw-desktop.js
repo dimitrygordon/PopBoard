@@ -795,12 +795,12 @@ function updateB() {
   $("telCells").textContent = String(g.nCells);
   $("telHadley").textContent = g.hadleyEdgeDeg.toFixed(1) + " deg";
   $("windsRegimeDesc").textContent =
-    g.regimeLabel + ". Hadley edge = 30 x |Omega/Omega_E|^(-0.5), spanning 24.5-40.5 deg over the 0.55-1.50x 3-cell range (baroclinic eddy-terminated Hadley scaling: Held 2000; Walker & Schneider 2006; Rhines 1975).";
+    g.regimeLabel + ". Faster planetary spin splits the atmosphere into narrower wind cells; slower spin merges them toward one wide cell per hemisphere. See Physics Details for scaling formulas and citations.";
   const preset = PLANET_PRESETS[S.planetPresetId];
   $("windsPlanetDisclaimer").textContent = preset
     ? preset.name + ": " + preset.disclaimer
     : "Custom spin ratio. Slide from slow-rotator Venus (1 cell) through Earth (3 cells) to fast-rotator Jupiter (7 bands per hemisphere).";
-  $("windsModelBadge").textContent = MODE_B_MODEL_BADGE + ". Scaling: " + g.scalingCitation + ".";
+  $("windsModelBadge").textContent = MODE_B_MODEL_BADGE + ".";
   document.querySelectorAll("[data-planet]").forEach((b) => b.classList.toggle("is-active", b.dataset.planet === S.planetPresetId));
   if (W3) W3.dio.updateCirculationVisuals(ratio, W3.phase);
   applyLayers();
@@ -1155,9 +1155,49 @@ $("timeScrub").addEventListener("input", (e) => {
   S.frac = Number(e.target.value) / 100;
 });
 
+
+// Teacher Completion Card tracker (2SOC global + P3-7)
+const cwProgress = { launched: false, predicted: null, sinkCer: null };
+function updateCompletionCard() {
+  const steps = (cwProgress.launched ? 1 : 0) + (cwProgress.predicted ? 1 : 0) + (cwProgress.sinkCer ? 1 : 0);
+  const score = (cwProgress.predicted === "right" ? 1 : 0) + (cwProgress.sinkCer === "no" ? 1 : 0);
+  const stepsEl = document.getElementById("cwStepsDone");
+  const scoreEl = document.getElementById("cwQuizScore");
+  const badgeEl = document.getElementById("cwShowTeacherBadge");
+  const cardEl = document.getElementById("cwCompletionCard");
+  if (stepsEl) stepsEl.textContent = "Steps: " + steps + "/3";
+  if (scoreEl) scoreEl.textContent = "Checks: " + score + "/2";
+  if (badgeEl) badgeEl.hidden = steps < 3;
+  if (cardEl) cardEl.classList.toggle("is-complete", steps >= 3);
+}
+const btnPlayEl = document.getElementById("btnPlayPause");
+if (btnPlayEl) btnPlayEl.addEventListener("click", () => { cwProgress.launched = true; updateCompletionCard(); });
+const btnResetEl = document.getElementById("btnReset");
+if (btnResetEl) btnResetEl.addEventListener("click", () => { cwProgress.launched = true; updateCompletionCard(); });
+document.querySelectorAll("[data-sink-cer]").forEach((btn) =>
+  btn.addEventListener("click", () => {
+    const c = btn.dataset.sinkCer;
+    cwProgress.sinkCer = c;
+    const fb = document.getElementById("sinkCerFeedback");
+    if (fb) {
+      if (c === "no") {
+        fb.textContent = "[OK] Correct! Ro ~ 18,400 >> 1 means basin shape and initial swirl beat Earth's rotation.";
+        fb.style.color = "var(--cw-ice)";
+      } else {
+        fb.textContent = "[!] Check Ro = 18,400 >> 1: Earth's rotation is far too weak at 0.3 m sink scale.";
+        fb.style.color = "var(--cw-amber)";
+      }
+    }
+    updateCompletionCard();
+  })
+);
+
 document.querySelectorAll("[data-predict]").forEach((btn) =>
   btn.addEventListener("click", () => {
     const c = btn.dataset.predict;
+    cwProgress.predicted = c;
+    cwProgress.launched = true;
+    updateCompletionCard();
     const fb = $("predictFeedback");
     if (c === "right") {
       fb.textContent = "Correct! Even purely Eastward motion at 38.4 deg N feels a_north = -f u < 0, so it deflects South (to the right). Try the 'Jasper East' preset to watch it live.";

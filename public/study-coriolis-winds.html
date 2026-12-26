@@ -60,9 +60,9 @@
   <div class="cw-xrsim-overlay">
     <div class="cw-xrsim-pill">Quest 3S WebXR Preview (<code>?xrsim=1</code>) | Stationary <code>local-floor</code> | 30 deg Snap Turn</div>
     <div class="cw-xrsim-actions">
-      <button class="cw-btn cw-btn-ghost" type="button" data-xr-vp="1">VP1 Tabletop</button>
-      <button class="cw-btn cw-btn-ghost" type="button" data-xr-vp="2">VP2 N Pole</button>
-      <button class="cw-btn cw-btn-ghost" type="button" data-xr-vp="3">VP3 Cells</button>
+      <button class="cw-btn cw-btn-ghost" type="button" data-xr-vp="1">Turntable</button>
+      <button class="cw-btn cw-btn-ghost" type="button" data-xr-vp="2">North Pole</button>
+      <button class="cw-btn cw-btn-ghost" type="button" data-xr-vp="3">Wind Cells</button>
       <button class="cw-btn cw-btn-ghost" type="button" data-xr-planet="venus">Venus</button>
       <button class="cw-btn cw-btn-ghost" type="button" data-xr-planet="earth">Earth</button>
       <button class="cw-btn cw-btn-ghost" type="button" data-xr-planet="jupiter">Jupiter</button>
@@ -304,6 +304,23 @@
     </div>
 
     <!-- Collapsible Misconceptions & Physics Details Drawer (Shared) -->
+    <section class="cw-card cw-completion-card" id="cwCompletionCard" aria-live="polite">
+      <h2 class="cw-card-title">Lab Progress &amp; Completion</h2>
+      <div class="cw-completion-row">
+        <span id="cwStepsDone">Steps: 0/3</span>
+        <span id="cwQuizScore">Checks: 0/2</span>
+        <span id="cwShowTeacherBadge" class="cw-teacher-badge" hidden>Show teacher</span>
+      </div>
+      <div class="cw-sink-cer-row">
+        <span class="cw-small-copy">Sink drain CER (Ro ~ 18,400): Does Earth's spin control it?</span>
+        <div class="cw-predict-btns">
+          <button class="cw-btn cw-btn-ghost cw-btn-sm" type="button" data-sink-cer="no">No: Local Flow</button>
+          <button class="cw-btn cw-btn-ghost cw-btn-sm" type="button" data-sink-cer="yes">Yes: Earth Spin</button>
+        </div>
+        <p class="cw-predict-feedback" id="sinkCerFeedback"></p>
+      </div>
+    </section>
+
     <details class="cw-card cw-details">
       <summary class="cw-details-sum">Physics Details &amp; Misconceptions Crushed</summary>
       <div class="cw-details-body">

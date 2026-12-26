@@ -16,6 +16,10 @@ import {
   CONSOLE_BUTTONS,
   VR_ROSSBY_PRESET_IDS,
   hitTestConsoleUV,
+  getPromptButtons,
+  hitTestPromptUV,
+  PROMPT_WIDTH_PX,
+  PROMPT_HEIGHT_PX,
 } from "../public/coriolis-winds/vr/cw-vr-hud.js";
 import {
   GLOBE_RADIUS,
@@ -28,7 +32,7 @@ import {
 } from "../public/coriolis-winds/vr/cw-vr-scene.js";
 import { createVRComfort, SNAP_TURN_DEG } from "../public/shared/vr-kit/comfort.js";
 import { OMEGA_EARTH, analyzeRossbyScale, formatSpinRatio } from "../public/coriolis-winds/cw-physics.js";
-import { detectCalmMode, normalizeViewpointNumber } from "../public/coriolis-winds/vr/cw-vr.js";
+import { detectCalmMode, normalizeViewpointNumber, applyRecenterState, evaluateVrLabProgress } from "../public/coriolis-winds/vr/cw-vr.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
@@ -210,4 +214,62 @@ test("Zero em-dashes (U+2014) and zero en-dashes (U+2013) across all 10 Sim 4 fi
     assert.ok(!content.includes("\u2014"), "Em-dash found in " + rel);
     assert.ok(!content.includes("\u2013"), "En-dash found in " + rel);
   }
+});
+
+test("2SOC-P1-1: Recenter never toggles seated/standing state", () => {
+  const sStanding = applyRecenterState({ seated: false, recenterCount: 0 });
+  assert.equal(sStanding.seated, false);
+  assert.equal(sStanding.recenterCount, 1);
+
+  const sSeated = applyRecenterState({ seated: true, recenterCount: 1 });
+  assert.equal(sSeated.seated, true);
+  assert.equal(sSeated.recenterCount, 2);
+
+  const vrSrc = fs.readFileSync(path.join(repoRoot, "public/coriolis-winds/vr/cw-vr.js"), "utf8");
+  assert.ok(!vrSrc.includes("recenter(true)"), "recenter(true) must not be called");
+  const recIdx = vrSrc.indexOf("function recenter()");
+  assert.ok(recIdx >= 0, "recenter() should take no toggleSeated parameter");
+  const recBlock = vrSrc.slice(recIdx, recIdx + 420);
+  assert.ok(!recBlock.includes("!state.seated"), "recenter() must never flip state.seated");
+});
+
+test("2SOC-P1-2 & 2SOC-P3-7: Renamed plain-English VR buttons and >= 56 px HUD font floor", () => {
+  const labels = Object.fromEntries(CONSOLE_BUTTONS.map((b) => [b.id, b.label]));
+  assert.equal(labels.vp1, "Turntable");
+  assert.equal(labels.vp2, "North Pole");
+  assert.equal(labels.vp3, "Wind Cells");
+  assert.equal(labels.ghost, "Space View");
+  assert.equal(labels.pgf, "Pressure");
+  assert.equal(labels.ro_next, "Rossby: Sink");
+
+  const hudSrc = fs.readFileSync(path.join(repoRoot, "public/coriolis-winds/vr/cw-vr-hud.js"), "utf8");
+  const fonts = [...hudSrc.matchAll(/(\d+)px/g)].map((m) => Number(m[1]));
+  assert.ok(fonts.every((px) => px >= 56), "All Coriolis VR HUD fonts including footer must be >= 56 px");
+});
+
+test("2SOC-P1-3 & Teacher Completion Card: Start -> Predict -> Sink CER -> Completion gating", () => {
+  const startBtns = getPromptButtons({ vrStarted: false });
+  assert.ok(startBtns.some((b) => b.id === "start_lab"));
+  for (const b of startBtns) {
+    assert.ok(b.h >= MIN_BUTTON_PX, b.id + " height >= 112 px");
+  }
+
+  const predBtns = getPromptButtons({ vrStarted: true, viewpoint: 1, predictAnswer: null, rossbyPreset: "trade_winds" });
+  assert.equal(predBtns.length, 3);
+  const hitPred = hitTestPromptUV((predBtns[0].x + 20) / PROMPT_WIDTH_PX, 1 - (predBtns[0].y + 20) / PROMPT_HEIGHT_PX, {
+    vrStarted: true, viewpoint: 1, predictAnswer: null, rossbyPreset: "trade_winds",
+  });
+  assert.equal(hitPred && hitPred.id, "pred_right");
+
+  const cerBtns = getPromptButtons({ vrStarted: true, rossbyPreset: "sink", sinkCerAnswer: null });
+  assert.ok(cerBtns.some((b) => b.id === "cer_no"));
+
+  const p0 = evaluateVrLabProgress({ launchedInVr: false, predictAnswer: null, sinkCerAnswer: null });
+  assert.equal(p0.stepsDone, 0);
+  assert.equal(p0.vrCompleted, false);
+
+  const p3 = evaluateVrLabProgress({ launchedInVr: true, predictAnswer: "right", sinkCerAnswer: "no" });
+  assert.equal(p3.stepsDone, 3);
+  assert.equal(p3.quizScore, 2);
+  assert.equal(p3.vrCompleted, true);
 });

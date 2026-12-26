@@ -405,21 +405,23 @@ export function createCoriolisVRScene(THREE, sceneOrOpts = {}) {
   globeMesh.name = "CW_Globe_Mesh";
   globeSpinGroup.add(globeMesh);
 
-  // Brass pedestal column under globe
+  // Brass pedestal column under globe (fallback until armillary_globe_pedestal.glb loads)
+  const procGlobePedGroup = new THREE.Group();
+  procGlobePedGroup.name = "CW_Proc_Globe_Pedestal";
   if (includePedestalRoom) {
     const pedGeo = new THREE.CylinderGeometry(0.055, 0.14, 0.74, 16);
     const pedMat = new THREE.MeshStandardMaterial({ color: 0x3b352c, metalness: 0.55, roughness: 0.45 });
     const ped = new THREE.Mesh(pedGeo, pedMat);
     ped.position.y = -0.80;
-    globeGroup.add(ped);
+    procGlobePedGroup.add(ped);
 
-    // Subtle brass base collar
     const collarGeo = new THREE.TorusGeometry(0.145, 0.012, 8, 24);
     const collarMat = new THREE.MeshStandardMaterial({ color: 0xb69458, metalness: 0.6, roughness: 0.35 });
     const collar = new THREE.Mesh(collarGeo, collarMat);
     collar.rotation.x = Math.PI / 2;
     collar.position.y = -0.44;
-    globeGroup.add(collar);
+    procGlobePedGroup.add(collar);
+    globeGroup.add(procGlobePedGroup);
   }
 
   // Instanced SHAFTED surface wind arrows (single merged BufferGeometry, 1 draw call)
@@ -513,19 +515,19 @@ export function createCoriolisVRScene(THREE, sceneOrOpts = {}) {
 
   const inertialLine = new THREE.Line(
     inertialGeo,
-    new THREE.LineBasicMaterial({ color: 0xf4f0e8, transparent: true, opacity: 0.85, toneMapped: false })
+    new THREE.LineDashedMaterial({ color: 0xf4efe6, dashSize: 0.025, gapSize: 0.015, transparent: true, opacity: 0.9, toneMapped: false })
   );
   const rotatingLine = new THREE.Line(
     rotatingGeo,
-    new THREE.LineBasicMaterial({ color: 0x0099cc, toneMapped: false })
+    new THREE.LineBasicMaterial({ color: 0xe6a82e, toneMapped: false })
   );
   globeGroup.add(inertialLine);
   globeSpinGroup.add(rotatingLine);
 
   // Parcel head spheres (world-space inertial + rotating-frame)
   const headGeo = new THREE.SphereGeometry(0.015, 10, 8);
-  const inertialHead = new THREE.Mesh(headGeo, new THREE.MeshBasicMaterial({ color: 0xf4f0e8, toneMapped: false }));
-  const rotatingHead = new THREE.Mesh(headGeo, new THREE.MeshBasicMaterial({ color: 0x0099cc, toneMapped: false }));
+  const inertialHead = new THREE.Mesh(headGeo, new THREE.MeshBasicMaterial({ color: 0xf4efe6, toneMapped: false }));
+  const rotatingHead = new THREE.Mesh(headGeo, new THREE.MeshBasicMaterial({ color: 0xe6a82e, toneMapped: false }));
   globeGroup.add(inertialHead);
   globeSpinGroup.add(rotatingHead);
 
@@ -544,18 +546,66 @@ export function createCoriolisVRScene(THREE, sceneOrOpts = {}) {
   const discMatTop = new THREE.MeshStandardMaterial({ map: ttTex, roughness: 0.65, metalness: 0.08 });
   const discMesh = new THREE.Mesh(discGeo, [discMatSide, discMatTop, discMatSide]);
   discMesh.rotation.y = Math.PI / 2;
+  discMesh.position.y = 0.017;
   turntableSpinGroup.add(discMesh);
 
+  const procTtPedGroup = new THREE.Group();
+  procTtPedGroup.name = "CW_Proc_Turntable_Pedestal";
   if (includePedestalRoom && includeTurntable) {
     const ttPed = new THREE.Mesh(
       new THREE.CylinderGeometry(0.045, 0.12, 0.98, 16),
       new THREE.MeshStandardMaterial({ color: 0x3b352c, metalness: 0.5, roughness: 0.5 })
     );
     ttPed.position.y = -0.51;
-    turntableGroup.add(ttPed);
+    procTtPedGroup.add(ttPed);
+    turntableGroup.add(procTtPedGroup);
   }
 
-  // Flat turntable pre-allocated inertial (straight ivory) & rotating (curved cyan/amber) trails
+  // Load 2ANG sculpted Meshopt GLBs (armillary_globe_pedestal.glb + coriolis_turntable.glb) in browser
+  let assetsLoaded = { pedestal: false, turntable: false };
+  if (includePedestalRoom && typeof window !== "undefined") {
+    Promise.all([
+      import("../../vendor/three/GLTFLoader.js"),
+      import("../../vendor/three/meshopt_decoder.mjs"),
+    ]).then(([{ GLTFLoader }, { MeshoptDecoder }]) => {
+      const loader = new GLTFLoader();
+      loader.setMeshoptDecoder(MeshoptDecoder);
+
+      const pedUrl = new URL("../models/armillary_globe_pedestal.glb", import.meta.url).href;
+      loader.load(
+        pedUrl,
+        (gltf) => {
+          const model = gltf.scene;
+          model.name = "CW_Armillary_Globe_Pedestal";
+          model.position.set(0, 0, 0);
+          globeGroup.add(model);
+          procGlobePedGroup.visible = false;
+          assetsLoaded.pedestal = true;
+        },
+        undefined,
+        () => {}
+      );
+
+      if (includeTurntable) {
+        const ttUrl = new URL("../models/coriolis_turntable.glb", import.meta.url).href;
+        loader.load(
+          ttUrl,
+          (gltf) => {
+            const model = gltf.scene;
+            model.name = "CW_Coriolis_Turntable_Model";
+            model.position.set(0, 0, 0);
+            turntableGroup.add(model);
+            procTtPedGroup.visible = false;
+            assetsLoaded.turntable = true;
+          },
+          undefined,
+          () => {}
+        );
+      }
+    }).catch(() => {});
+  }
+
+  // Flat turntable pre-allocated inertial (straight parchment dashed) & rotating (curved Dune Gold solid) trails
   const ttInertialPos = new Float32Array(TRAIL_SEGMENTS * 3);
   const ttRotatingPos = new Float32Array(TRAIL_SEGMENTS * 3);
   const ttInertialGeo = new THREE.BufferGeometry();
@@ -565,11 +615,11 @@ export function createCoriolisVRScene(THREE, sceneOrOpts = {}) {
 
   const ttInertialLine = new THREE.Line(
     ttInertialGeo,
-    new THREE.LineBasicMaterial({ color: 0xf4f0e8, toneMapped: false })
+    new THREE.LineDashedMaterial({ color: 0xf4efe6, dashSize: 0.025, gapSize: 0.015, toneMapped: false })
   );
   const ttRotatingLine = new THREE.Line(
     ttRotatingGeo,
-    new THREE.LineBasicMaterial({ color: 0x0099cc, toneMapped: false })
+    new THREE.LineBasicMaterial({ color: 0xe6a82e, toneMapped: false })
   );
   const ttInertialGroup = new THREE.Group();
   ttInertialGroup.name = "CW_TT_Inertial_Group";
@@ -577,8 +627,8 @@ export function createCoriolisVRScene(THREE, sceneOrOpts = {}) {
   ttInertialGroup.add(ttInertialLine);
   turntableSpinGroup.add(ttRotatingLine);
 
-  const ttHeadI = new THREE.Mesh(headGeo, new THREE.MeshBasicMaterial({ color: 0xf4f0e8, toneMapped: false }));
-  const ttHeadR = new THREE.Mesh(headGeo, new THREE.MeshBasicMaterial({ color: 0x0099cc, toneMapped: false }));
+  const ttHeadI = new THREE.Mesh(headGeo, new THREE.MeshBasicMaterial({ color: 0xf4efe6, toneMapped: false }));
+  const ttHeadR = new THREE.Mesh(headGeo, new THREE.MeshBasicMaterial({ color: 0xe6a82e, toneMapped: false }));
   ttInertialGroup.add(ttHeadI);
   turntableSpinGroup.add(ttHeadR);
 
@@ -808,7 +858,7 @@ export function createCoriolisVRScene(THREE, sceneOrOpts = {}) {
     const stride = Math.max(1, Math.floor(maxIdx / (TRAIL_SEGMENTS - 1)));
     const isSouth = lat0Deg < 0;
     const hemiSign = isSouth ? -1 : 1;
-    const trailHex = isSouth ? 0xe69f00 : 0x0099cc;
+    const trailHex = 0xe6a82e;
     rotatingLine.material.color.setHex(trailHex);
     rotatingHead.material.color.setHex(trailHex);
     ttRotatingLine.material.color.setHex(trailHex);
@@ -834,6 +884,7 @@ export function createCoriolisVRScene(THREE, sceneOrOpts = {}) {
 
     inertialGeo.setDrawRange(0, count);
     inertialGeo.attributes.position.needsUpdate = true;
+    if (typeof inertialLine.computeLineDistances === "function") inertialLine.computeLineDistances();
     rotatingGeo.setDrawRange(0, count);
     rotatingGeo.attributes.position.needsUpdate = true;
 
@@ -855,17 +906,17 @@ export function createCoriolisVRScene(THREE, sceneOrOpts = {}) {
       const p = evaluateFlatTurntable({ x0: 0, y0: 0, headingDeg: 0, speed: 0.24, omegaEff, t });
       const scale = TURNTABLE_RADIUS * 0.92;
       ttInertialPos[i * 3] = p.xI * scale;
-      ttInertialPos[i * 3 + 1] = 0.024;
+      ttInertialPos[i * 3 + 1] = 0.041;
       ttInertialPos[i * 3 + 2] = -p.yI * scale;
 
       ttRotatingPos[i * 3] = p.xR * scale;
-      ttRotatingPos[i * 3 + 1] = 0.028;
+      ttRotatingPos[i * 3 + 1] = 0.045;
       ttRotatingPos[i * 3 + 2] = -p.yR * scale;
       tCount++;
       if (i === TRAIL_SEGMENTS - 1) {
         curDiscAngleRad = p.discAngleRad;
-        ttHeadI.position.set(p.xI * scale, 0.032, -p.yI * scale);
-        ttHeadR.position.set(p.xR * scale, 0.034, -p.yR * scale);
+        ttHeadI.position.set(p.xI * scale, 0.049, -p.yI * scale);
+        ttHeadR.position.set(p.xR * scale, 0.051, -p.yR * scale);
       }
     }
     // Render VR turntable in rotating disc frame (matching Desktop Mode A1):
@@ -876,6 +927,7 @@ export function createCoriolisVRScene(THREE, sceneOrOpts = {}) {
 
     ttInertialGeo.setDrawRange(0, tCount);
     ttInertialGeo.attributes.position.needsUpdate = true;
+    if (typeof ttInertialLine.computeLineDistances === "function") ttInertialLine.computeLineDistances();
     ttRotatingGeo.setDrawRange(0, tCount);
     ttRotatingGeo.attributes.position.needsUpdate = true;
     ttInertialLine.visible = showGhost;
@@ -934,6 +986,9 @@ export function createCoriolisVRScene(THREE, sceneOrOpts = {}) {
     },
     getCurrentPlanet() {
       return currentPlanet;
+    },
+    getAssetsLoaded() {
+      return { ...assetsLoaded };
     },
     dispose() {
       Object.values(textures).forEach((t) => t.dispose());
