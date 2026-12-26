@@ -34,8 +34,116 @@ export const CBV_DISCLAIMERS = Object.freeze({
     "VISUAL CURRENT SCALED: Animated chevron speed increases with branch current I (compressed logarithmically for clarity). Real copper electron drift velocity is ~0.1 mm/s while the electric field signal propagates near the speed of light c.",
   lampOhmicNote:
     "Lamp is modeled as constant 50 ohm for Ohm's Law clarity; real tungsten filaments increase resistance ~10x when hot.",
-  fuseBanner: "! SHORT CIRCUIT: FUSE TRIPPED (> 5.0 A)",
+  fuseBanner: "SHORT CIRCUIT: FUSE TRIPPED (over 5.0 A)",
 });
+
+export const CBV_PANEL = Object.freeze({
+  width: 1024,
+  height: 1024,
+  pad: 48,
+  gap: 20,
+  cols: 2,
+  minText: 56,
+  titlePx: 68,
+  labelPad: 20,
+  labelGap: 24,
+  eyeY: 1.48,
+  radius: 1.20,
+  azimuthDeg: 34,
+  y: 1.48 - 0.15,
+});
+
+const INTER_BOLD_UNITS = 2048;
+const INTER_BOLD_ADV = Object.freeze({
+  " ": 485, "!": 620, "%": 2080, "'": 694, "(": 772, ")": 772, "+": 1390, ",": 684, "-": 958,
+  ".": 684, "/": 795, "0": 1381, "1": 883, "2": 1290, "3": 1322, "4": 1385, "5": 1274,
+  "6": 1330, "7": 1191, "8": 1333, "9": 1330, ":": 684, "=": 1390, "?": 1146, ">": 1390,
+  A: 1529, B: 1355, C: 1515, D: 1479, E: 1244, F: 1202, G: 1537, H: 1530, I: 575,
+  J: 1197, K: 1473, L: 1158, M: 1908, N: 1561, O: 1578, P: 1327, Q: 1591, R: 1345,
+  S: 1341, T: 1367, U: 1499, V: 1529, W: 2125, X: 1512, Y: 1497, Z: 1360,
+  a: 1189, b: 1291, c: 1205, d: 1291, e: 1220, f: 815, g: 1294, h: 1275, i: 555,
+  j: 555, k: 1188, l: 555, m: 1869, n: 1275, o: 1256, p: 1291, q: 1291, r: 834,
+  s: 1147, t: 750, u: 1275, v: 1228, w: 1741, x: 1188, y: 1233, z: 1173,
+  "|": 761, _: 975
+});
+
+export function measureLabelWidth(text, px = CBV_PANEL.minText) {
+  let units = 0;
+  for (const ch of String(text || "")) {
+    units += INTER_BOLD_ADV[ch] ?? Math.round(INTER_BOLD_UNITS * 0.72);
+  }
+  return (units * px) / INTER_BOLD_UNITS;
+}
+
+export function wrapLabelWords(text, maxW, px = CBV_PANEL.minText) {
+  const words = String(text || "").trim().split(/\s+/).filter(Boolean);
+  const lines = [];
+  let cur = "";
+  for (const word of words) {
+    if (measureLabelWidth(word, px) > maxW) {
+      return { ok: false, lines: cur ? [...lines, cur, word] : [...lines, word] };
+    }
+    const next = cur ? cur + " " + word : word;
+    if (!cur || measureLabelWidth(next, px) <= maxW) cur = next;
+    else {
+      lines.push(cur);
+      cur = word;
+    }
+  }
+  if (cur) lines.push(cur);
+  const joined = lines.join(" ");
+  const original = words.join(" ");
+  return {
+    ok: lines.length > 0 && joined === original && lines.every((line) => measureLabelWidth(line, px) <= maxW),
+    lines
+  };
+}
+
+export function circuitButtonLayout(buttons) {
+  const inner = CBV_PANEL.width - 2 * CBV_PANEL.pad;
+  const colW = Math.floor((inner - CBV_PANEL.gap * (CBV_PANEL.cols - 1)) / CBV_PANEL.cols);
+  return buttons.map((btn, i) => ({
+    ...btn,
+    x: CBV_PANEL.pad + (i % CBV_PANEL.cols) * (colW + CBV_PANEL.gap),
+    y: 0,
+    width: colW,
+    height: 112
+  }));
+}
+
+export function unfitCircuitLabels(buttons, px = CBV_PANEL.minText) {
+  const layout = circuitButtonLayout(buttons);
+  const maxW = layout[0].width - 2 * CBV_PANEL.labelPad;
+  return layout.filter((btn) => {
+    const wrapped = wrapLabelWords(btn.label, maxW, px);
+    return !wrapped.ok || wrapped.lines.join(" ") !== String(btn.label).trim().replace(/\s+/g, " ");
+  });
+}
+
+export function telemetryRowFit(label, value, rowW, px = CBV_PANEL.minText) {
+  const size = Math.max(CBV_PANEL.minText, px);
+  const valueMax = rowW * 0.48;
+  const labelMax = rowW - valueMax - CBV_PANEL.labelGap;
+  const labelWrap = wrapLabelWords(label, labelMax, size);
+  const valueWrap = wrapLabelWords(String(value), valueMax, size);
+  return {
+    px: size,
+    labelPx: size,
+    valuePx: size,
+    labelWrap,
+    valueWrap,
+    fits: labelWrap.ok && valueWrap.ok
+  };
+}
+
+export function panelPose(azimuthDeg, radius = CBV_PANEL.radius) {
+  const az = azimuthDeg * Math.PI / 180;
+  return {
+    x: Math.sin(az) * radius,
+    y: CBV_PANEL.y,
+    z: -Math.cos(az) * radius
+  };
+}
 
 export function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
@@ -464,17 +572,17 @@ export function getCircuitPanelButtons(state) {
     { id: "preset-clear", label: "Clear", active: state.presetId === "clear" },
     {
       id: "toggle-flow",
-      label: state.flowMode === "conventional" ? "Conv +>-" : "Elec ->+",
+      label: state.flowMode === "conventional" ? "Conventional" : "Electron",
       active: state.flowMode === "electron",
     },
     { id: "toggle-switch", label: "Switch", active: false },
     {
       id: "reset-fuse",
-      label: state.solution.fuseTripped ? "! Reset 5A" : "Fuse OK",
+      label: state.solution.fuseTripped ? "Reset 5A" : "Fuse OK",
       active: state.solution.fuseTripped,
     },
     { id: "cycle-probe", label: "Probe V", active: false },
-    { id: "toggle-eq", label: state.showEquations ? "Eq: OPEN" : "Equations", active: state.showEquations },
+    { id: "toggle-eq", label: state.showEquations ? "Hide equations" : "Equations", active: state.showEquations },
     { id: "cycle-view", label: "View", active: false },
     { id: "recenter", label: state.seated ? "Seated" : "Standing", active: false },
     { id: "exit-vr", label: "Exit VR", active: false },

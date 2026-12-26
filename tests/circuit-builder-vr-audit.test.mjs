@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createCircuitVRState, getCircuitPanelButtons } from "../public/circuit-builder/vr/cbv-vr-model.js";
+import {
+  createCircuitVRState, getCircuitPanelButtons, unfitCircuitLabels, circuitButtonLayout,
+  telemetryRowFit, wrapLabelWords, measureLabelWidth, panelPose, CBV_PANEL
+} from "../public/circuit-builder/vr/cbv-vr-model.js";
 
 const read = (n) => readFileSync(new URL("../public/" + n, import.meta.url), "utf8");
 const DASH = new RegExp("[\\u2013\\u2014]|&" + "mdash;|&" + "ndash;|&#" + "8212;|&#" + "8211;|&#x" + "2014;|&#x" + "2013;", "i");
@@ -39,4 +42,55 @@ test("preview hides the desktop Enter VR button", () => {
   const src = read("circuit-builder/vr/cbv-vr.js");
   assert.match(src, /enterBtn\.hidden = true/);
   assert.match(read("study-circuit-builder.html"), /id="resetBtn"/);
+});
+
+test("every button label fits inside its button with padding and whole words", () => {
+  const states = [
+    createCircuitVRState("series"),
+    { ...createCircuitVRState("series"), flowMode: "electron", showEquations: true, seated: true },
+    { ...createCircuitVRState("shortTest"), solution: { ...createCircuitVRState("shortTest").solution, fuseTripped: true } }
+  ];
+  for (const state of states) {
+    const buttons = getCircuitPanelButtons(state);
+    const layout = circuitButtonLayout(buttons);
+    const widths = new Set(layout.map((btn) => btn.width));
+    assert.equal(widths.size, 1);
+    assert.equal(unfitCircuitLabels(buttons).length, 0, JSON.stringify(unfitCircuitLabels(buttons)));
+    for (const btn of layout) {
+      const maxW = btn.width - 2 * CBV_PANEL.labelPad;
+      const wrapped = wrapLabelWords(btn.label, maxW, CBV_PANEL.minText);
+      assert.equal(wrapped.lines.join(" "), btn.label);
+      assert.ok(measureLabelWidth(btn.label, 56) <= maxW, btn.label);
+      assert.doesNotMatch(btn.label, /^!/);
+    }
+  }
+});
+
+test("telemetry labels and values share 56 px and fit with padding", () => {
+  const rowW = 1024 - 72;
+  const rows = [
+    { label: "Voltmeter", value: "8.997 V" },
+    { label: "Voltage drop", value: "2.812 V" },
+    { label: "Source power", value: "0.253 W" },
+    { label: "KCL residual", value: "8.2e-15 A" },
+    { label: "Flow", value: "Conventional" }
+  ];
+  for (const row of rows) {
+    const fit = telemetryRowFit(row.label, row.value, rowW, 56);
+    assert.equal(fit.labelPx, fit.valuePx);
+    assert.ok(fit.px >= 56);
+    assert.ok(fit.fits, JSON.stringify(fit));
+  }
+  const src = read("circuit-builder/vr/cbv-vr.js");
+  assert.match(src, /telemetryRowFit/);
+  assert.match(src, /panelPose/);
+});
+
+test("both panel centers share the same y on the 1.20 m arc", () => {
+  const left = panelPose(-34);
+  const right = panelPose(34);
+  assert.equal(left.y, right.y);
+  assert.ok(Math.abs(Math.hypot(left.x, left.z) - 1.20) < 1e-9);
+  assert.match(read("circuit-builder/vr/cbv-vr.js"), /panelPose\(CBV_PANEL\.azimuthDeg\)/);
+  assert.match(read("circuit-builder/vr/cbv-vr.js"), /panelPose\(-CBV_PANEL\.azimuthDeg\)/);
 });
