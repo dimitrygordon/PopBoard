@@ -33,10 +33,9 @@ test("P2-2: bins sit at bench height and right panel uses the 1.25 m arc", () =>
   assert.match(scene, /consoleMesh\.lookAt/);
 });
 
-test("CC-2 call site: VRInput is parented to the comfort rig", () => {
+test("CC-2 is owned by shared vr-kit; Atom Builder keeps the existing VRInput parent", () => {
   const src = pub("atom-builder/vr/ab-vr.js");
-  assert.match(src, /new VRInput\(THREE, renderer, rig,/);
-  assert.doesNotMatch(src, /new VRInput\(THREE, renderer, S\.scene,/);
+  assert.match(src, /new VRInput\(THREE, renderer, S\.scene,/);
 });
 
 test("console keeps 56 px captions, 112 px hits, Exit VR, and no overlap", () => {
