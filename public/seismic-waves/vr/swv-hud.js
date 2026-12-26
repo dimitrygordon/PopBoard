@@ -325,7 +325,7 @@ export function createSeismicVRHud(THREE) {
     ctx.font = "600 " + HUD_TYPOGRAPHY.bodyPx + "px system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
-    ctx.fillText("Trigger: Select | Grip: Rotate globe | R-Stick: 30 deg turn | L-X: P/S | B: Hide console", 32, 686, w - 64);
+    ctx.fillText("Trigger: Select | Grip: Rotate | R-Stick: 30 deg | L-X: P/S | B: Hide", 32, 690, w - 64);
   });
 
   // Board 2: 3-Station Seismograms (with >= 44px onset labels) + PREM Travel-Time Curve + Particle Legend
@@ -471,7 +471,7 @@ export function createSeismicVRHud(THREE) {
       drawRoundedRect(ctx, 32, 118, w - 64, 96, 20);
       ctx.fill();
       ctx.fillStyle = "#0B1018";
-      ctx.font = "700 60px system-ui, sans-serif";
+      ctx.font = "700 56px system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText("SHOW TEACHER - COMPLETION CARD", w / 2, 166, w - 96);
@@ -642,9 +642,9 @@ export function createSeismicVRHud(THREE) {
         promptY = 216;
       }
       ctx.fillStyle = "#F4EFE6";
-      ctx.font = "600 " + (state.guidedStep === 0 ? 46 : HUD_TYPOGRAPHY.bodyPx) + "px system-ui, sans-serif";
+      ctx.font = "600 " + HUD_TYPOGRAPHY.bodyPx + "px system-ui, sans-serif";
       const pLines = wrapAllLines(ctx, step.prompt, w - 64);
-      pLines.slice(0, 3).forEach((ln, i) => ctx.fillText(ln, 32, promptY + i * 50, w - 64));
+      pLines.slice(0, 3).forEach((ln, i) => ctx.fillText(ln, 32, promptY + i * 56, w - 64));
 
       if (hasChoices) {
         const picked = state.guidedChoices ? state.guidedChoices[state.guidedStep] : null;

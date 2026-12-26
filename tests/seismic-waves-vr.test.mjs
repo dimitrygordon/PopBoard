@@ -453,7 +453,7 @@ test("Audit fixes: Recenter button on row 4, completion card on Exit submit, Ste
   const hudCode = readFileSync("public/seismic-waves/vr/swv-hud.js", "utf8");
   assert.ok(hudCode.includes("SHOW TEACHER - COMPLETION CARD"));
   assert.ok(hudCode.includes("Goal: find out what seismic waves reveal about Earth's layers."));
-  assert.ok(hudCode.includes("Trigger: Select | Grip: Rotate globe | R-Stick: 30 deg turn | L-X: P/S | B: Hide console"));
+  assert.ok(hudCode.includes("Trigger: Select | Grip: Rotate | R-Stick: 30 deg | L-X: P/S | B: Hide"));
 
   const sceneCode = readFileSync("public/seismic-waves/vr/swv-scene.js", "utf8");
   assert.ok(sceneCode.includes("Press B to show console"));

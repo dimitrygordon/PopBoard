@@ -10,7 +10,7 @@ export const HUD_TYPOGRAPHY = Object.freeze({
   titlePx: 72,
   bodyPx: 56,
   buttonPx: 56,
-  captionPx: 44,
+  captionPx: 56,
   minButtonWidthPx: 112,
   minButtonHeightPx: 112,
   gutterPx: 16,

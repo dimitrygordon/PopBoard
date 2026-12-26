@@ -189,7 +189,7 @@ export async function startSeismicVR({ xrSim = false, calm = false, initialState
     const exitBtn = document.createElement("button");
     exitBtn.textContent = "Exit VR Preview";
     exitBtn.style.cssText =
-      "position:fixed;top:10px;right:12px;z-index:210;background:#E69F00;color:#0B1220;border:none;border-radius:6px;padding:8px 14px;min-height:44px;font-weight:700;cursor:pointer;";
+      "position:fixed;top:10px;right:12px;z-index:210;background:#2A1B18;color:#F4EFE6;border:2px solid #D55E00;border-radius:8px;padding:8px 16px;min-height:44px;font-weight:700;cursor:pointer;";
     exitBtn.onclick = cleanup;
     overlay.appendChild(exitBtn);
   } else {
