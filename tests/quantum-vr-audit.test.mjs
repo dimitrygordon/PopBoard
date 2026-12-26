@@ -1,0 +1,51 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { join, dirname } from "node:path";
+import * as L from "../public/quantum/vr/q-vr-panel-layout.js";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const pub = (f) => readFileSync(join(root, "public", f), "utf8");
+
+test("CC-2 is owned by shared vr-kit; Quantum keeps the existing VRInput parent", () => {
+  const src = pub("quantum/vr/q-vr.js");
+  assert.match(src, /new VRInput\(THREE, renderer, scene,/);
+});
+
+test("VR console uses full labels, 56 px text, 112 px hits, Reset, and Exit VR", () => {
+  const layout = L.layoutConsole({ equationsOpen: false, watched: false, playing: true });
+  assert.ok(L.layoutMeetsFloors(layout));
+  const labels = layout.buttons.map((b) => b.label);
+  for (const need of ["Double Slit", "Energy Well", "Barrier", "Equations", "Open Path", "Energy Down", "Energy Up", "Next View", "Reset", "Exit VR"]) {
+    assert.ok(labels.includes(need), need);
+  }
+  assert.ok(layout.titlePx >= 68);
+  assert.ok(layout.captionPx >= 56);
+  assert.doesNotMatch(labels.join(" "), /\bEq\b/);
+});
+
+test("desktop Reset is labeled and mobile type stays at least 14 px", () => {
+  assert.match(pub("quantum/quantum-ui.js"), /quantumResetBtn/);
+  assert.match(pub("quantum/quantum-theme.css"), /\.group-label \{[^}]*font-size: 14px/);
+  assert.match(pub("quantum/quantum-theme.css"), /\.toolbar \.tool \{[^}]*font-size: 14px/);
+});
+
+test("dash hygiene: no em dash, en dash, or dash entities in owned Quantum files", () => {
+  const files = [
+    "study-quantum.html",
+    "quantum/quantum-physics.js",
+    "quantum/quantum-render.js",
+    "quantum/quantum-theme.css",
+    "quantum/quantum-ui.js",
+    "quantum/vr/q-vr-model.js",
+    "quantum/vr/q-vr-panel-layout.js",
+    "quantum/vr/q-vr-panels.js",
+    "quantum/vr/q-vr-scene.js",
+    "quantum/vr/q-vr.js",
+  ];
+  const dashChars = [String.fromCharCode(0x2014), String.fromCharCode(0x2013)];
+  const dashEnts = ["&" + "mdash;", "&" + "ndash;", "&#" + "8212;", "&#" + "8211;", "&#x" + "2014;", "&#x" + "2013;"];
+  const hit = (src) => dashChars.some((c) => src.includes(c)) || dashEnts.some((e) => src.toLowerCase().includes(e));
+  for (const f of files) assert.equal(hit(pub(f)), false, f);
+});

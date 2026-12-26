@@ -3,9 +3,9 @@
 export const MIN_TEXT = 56;
 export const MIN_HIT = 112;
 export const CONSOLE_W = 1024;
-export const CONSOLE_H = 768;
+export const CONSOLE_H = 1216;
 export const BOARD_W = 1280;
-export const BOARD_H = 800;
+export const BOARD_H = 896;
 export const DRAW_CALL_BUDGET = 80;
 export const TRIANGLE_BUDGET = 50000;
 export const SNAP_TURN_DEG = 30;
@@ -38,32 +38,35 @@ function btn(id, label, x, y, w = 180, h = 112) {
 }
 
 export function layoutConsole(state = {}) {
-  const buttons = [];
-  buttons.push(btn("bench-slit", "Slit", 24, 88, 160, 112));
-  buttons.push(btn("bench-well", "Well", 200, 88, 160, 112));
-  buttons.push(btn("bench-bar", "Barrier", 376, 88, 220, 112));
-  buttons.push(btn("eq-toggle", state.equationsOpen ? "Hide" : "Eq", 804, 88, 196, 112));
-
-  buttons.push(btn("watch", state.watched ? "Watch" : "Open", 24, 216, 180, 112));
-  buttons.push(btn("E-down", "E-", 220, 216, 140, 112));
-  buttons.push(btn("E-up", "E+", 376, 216, 140, 112));
-  buttons.push(btn("preset-eq", "E=V0", 532, 216, 160, 112));
-  buttons.push(btn("preset-rt", "RT", 708, 216, 140, 112));
-
-  buttons.push(btn("n-down", "n -", 24, 344, 140, 112));
-  buttons.push(btn("n-up", "n +", 180, 344, 140, 112));
-  buttons.push(btn("play", state.playing ? "Pause" : "Play", 336, 344, 180, 112));
-
-  buttons.push(btn("view-1", "View 1", 24, 600, 180, 112));
-  buttons.push(btn("view-2", "View 2", 220, 600, 180, 112));
-  buttons.push(btn("view-3", "View 3", 416, 600, 180, 112));
-  buttons.push(btn("reset", "Reset", 612, 600, 180, 112));
+  const pad = 36;
+  const gap = 20;
+  const bw = (CONSOLE_W - pad * 2 - gap) / 2;
+  const bh = 112;
+  const col = (i) => pad + i * (bw + gap);
+  const row = (i) => 100 + i * (bh + gap);
+  const buttons = [
+    btn("bench-slit", "Double Slit", col(0), row(0), bw, bh),
+    btn("bench-well", "Energy Well", col(1), row(0), bw, bh),
+    btn("bench-bar", "Barrier", col(0), row(1), bw, bh),
+    btn("eq-toggle", state.equationsOpen ? "Hide Equations" : "Equations", col(1), row(1), bw, bh),
+    btn("watch", state.watched ? "Watched Path" : "Open Path", col(0), row(2), bw, bh),
+    btn("play", state.playing ? "Pause" : "Play", col(1), row(2), bw, bh),
+    btn("E-down", "Energy Down", col(0), row(3), bw, bh),
+    btn("E-up", "Energy Up", col(1), row(3), bw, bh),
+    btn("preset-eq", "E equals V0", col(0), row(4), bw, bh),
+    btn("preset-rt", "Ramsauer", col(1), row(4), bw, bh),
+    btn("n-down", "n Down", col(0), row(5), bw, bh),
+    btn("n-up", "n Up", col(1), row(5), bw, bh),
+    btn("view-next", "Next View", col(0), row(6), bw, bh),
+    btn("reset", "Reset", col(1), row(6), bw, bh),
+    btn("exit-vr", "Exit VR", pad, row(7), CONSOLE_W - pad * 2, bh),
+  ];
 
   return {
     width: CONSOLE_W,
     height: CONSOLE_H,
     fontPx: MIN_TEXT,
-    titlePx: 64,
+    titlePx: 68,
     captionPx: 56,
     buttons,
     equationsOpen: !!state.equationsOpen,
@@ -75,7 +78,7 @@ export function layoutBoard() {
     width: BOARD_W,
     height: BOARD_H,
     fontPx: MIN_TEXT,
-    titlePx: 64,
+    titlePx: 68,
     captionPx: 56,
     buttons: [],
   };

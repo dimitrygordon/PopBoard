@@ -38,7 +38,7 @@ function drawButton(ctx, b, active, hover) {
   ctx.font = "700 " + MIN_TEXT + "px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2);
+  ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2, b.w - 24);
 }
 
 function wrapText(ctx, text, x, y, maxW, lh) {
@@ -65,10 +65,10 @@ export function paintConsole(ctx, state, hoverId) {
   ctx.lineWidth = 6;
   ctx.strokeRect(8, 8, layout.width - 16, layout.height - 16);
   ctx.fillStyle = PAL.text;
-  ctx.font = "700 64px system-ui, sans-serif";
+  ctx.font = "700 68px system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText("Quantum Console", 24, 48);
+  ctx.fillText("Quantum Console", 36, 52);
   const active = {
     "bench-slit": state.bench === "slit",
     "bench-well": state.bench === "well",
@@ -78,12 +78,11 @@ export function paintConsole(ctx, state, hoverId) {
     play: !!state.playing,
   };
   for (const b of layout.buttons) drawButton(ctx, b, !!active[b.id], hoverId === b.id);
-  ctx.fillStyle = PAL.muted;
-  ctx.font = "56px system-ui, sans-serif";
-  ctx.textAlign = "left";
-  ctx.fillText(state.watched ? "Watched square marker" : "Open circle marker", 24, 488);
   if (state.equationsOpen) {
-    ctx.fillText("T + R = 1", 24, 544);
+    ctx.fillStyle = PAL.muted;
+    ctx.font = "600 56px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("T + R = 1", 700, 52);
   }
   return layout;
 }
@@ -97,10 +96,10 @@ export function paintBoard(ctx, state) {
   ctx.lineWidth = 6;
   ctx.strokeRect(8, 8, layout.width - 16, layout.height - 16);
   ctx.fillStyle = PAL.text;
-  ctx.font = "700 64px system-ui, sans-serif";
+  ctx.font = "700 68px system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText("Telemetry  " + state.bench, 28, 52);
+  ctx.fillText("Telemetry  " + state.bench, 36, 56, 1208);
 
   ctx.font = "600 56px ui-monospace, monospace";
   const lines = [
@@ -114,12 +113,13 @@ export function paintBoard(ctx, state) {
   ];
   lines.forEach((t, i) => {
     ctx.fillStyle = i === 5 ? PAL.yellow : PAL.text;
-    ctx.fillText(t, 28, 118 + i * 58);
+    ctx.fillText(t, 36, 130 + i * 64, 1208);
   });
 
   ctx.fillStyle = PAL.muted;
-  ctx.font = "56px system-ui, sans-serif";
-  ctx.fillText("E=V0 preset T=0.108670    RT preset T=1.000000", 28, 540);
-  ctx.fillText("Barrier V0=" + state.V0_eV.toFixed(2) + " eV   E=" + state.E_eV.toFixed(4) + " eV", 28, 604);
+  ctx.font = "600 56px system-ui, sans-serif";
+  ctx.textBaseline = "top";
+  wrapText(ctx, "E=V0 preset T=0.108670. Ramsauer T=1.000000.", 48, 600, 1184, 64);
+  ctx.fillText("Barrier V0=" + state.V0_eV.toFixed(2) + " eV   E=" + state.E_eV.toFixed(4) + " eV", 48, 760, 1184);
   return layout;
 }
