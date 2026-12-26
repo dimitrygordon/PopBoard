@@ -28,7 +28,7 @@ export function createConsole() {
   const group = new THREE.Group();
   const SCALE = 1.75;
   const CW = Math.round(CON_W * SCALE), CH = Math.round(CON_H * SCALE);
-  const EXIT_RECT = { x: CW - 316, y: 12, w: 280, h: 112 };
+  const EXIT_RECT = { x: CW - 420, y: 10, w: 384, h: 112 };
   const canvas = document.createElement("canvas"); canvas.width = CW; canvas.height = CH;
   const g = canvas.getContext("2d");
   const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
@@ -57,15 +57,15 @@ export function createConsole() {
     if (key === last) return false; last = key;
     g.clearRect(0, 0, CW, CH);
     rr(g, 0, 0, CW, CH, 44); g.fillStyle = "#131B26"; g.fill(); g.lineWidth = 8; g.strokeStyle = "#56B4E9"; g.stroke();
-    g.fillStyle = "#F4EFE6"; g.font = "700 68px system-ui, sans-serif"; g.textAlign = "left"; g.textBaseline = "middle";
-    g.fillText("Moving-Front Tank", 44, 68);
+    g.fillStyle = "#F4EFE6"; g.font = "700 119px system-ui, sans-serif"; g.textAlign = "left"; g.textBaseline = "middle";
+    g.fillText("Moving-Front Tank", 44, 68, EXIT_RECT.x - 64);
     // Vermillion Exit VR button in console header
     const exFlash = pressed === "exit" && now - pressedAt < 220;
     rr(g, EXIT_RECT.x, EXIT_RECT.y + (exFlash ? 5 : 0), EXIT_RECT.w, EXIT_RECT.h - (exFlash ? 5 : 0), 24);
     g.fillStyle = exFlash ? "#D55E00" : "#2A1B18"; g.fill();
     g.lineWidth = hover === "exit" ? 6 : 4; g.strokeStyle = hover === "exit" ? "#F0E442" : "#D55E00"; g.stroke();
-    g.fillStyle = "#F4EFE6"; g.font = "700 56px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
-    g.fillText("Exit VR", EXIT_RECT.x + EXIT_RECT.w / 2, EXIT_RECT.y + EXIT_RECT.h / 2 + 2);
+    g.fillStyle = "#F4EFE6"; g.font = "700 98px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText("Exit VR", EXIT_RECT.x + EXIT_RECT.w / 2, EXIT_RECT.y + EXIT_RECT.h / 2 + 4, EXIT_RECT.w - 24);
     for (const b of CONSOLE_BUTTONS) {
       const br = consoleRect(b);
       const r = { x: br.x * SCALE, y: br.y * SCALE, w: br.w * SCALE, h: br.h * SCALE };
@@ -79,14 +79,14 @@ export function createConsole() {
       g.textAlign = "center"; g.textBaseline = "middle";
       const label = b.id === "exag" ? `Vertical exaggeration ${v.exag}x` : b.label;
       const room = r.w - 48;
-      const size = 56; g.font = `700 ${size}px system-ui, sans-serif`;
+      const size = 98; g.font = `700 ${size}px system-ui, sans-serif`;
       if (g.measureText(label).width <= room) g.fillText(label, r.x + r.w / 2, r.y + r.h / 2 + 2);
       else {
         const words = label.split(" ");
         let best = 1, gap = Infinity;
         for (let k = 1; k < words.length; k++) { const d = Math.abs(g.measureText(words.slice(0, k).join(" ")).width - g.measureText(words.slice(k).join(" ")).width); if (d < gap) { gap = d; best = k; } }
         const l1 = words.slice(0, best).join(" "), l2 = words.slice(best).join(" ");
-        g.fillText(l1, r.x + r.w / 2, r.y + r.h / 2 - size * 0.62); g.fillText(l2, r.x + r.w / 2, r.y + r.h / 2 + size * 0.62);
+        g.fillText(l1, r.x + r.w / 2, r.y + r.h / 2 - size * 0.56, room); g.fillText(l2, r.x + r.w / 2, r.y + r.h / 2 + size * 0.56, room);
       }
     }
     tex.needsUpdate = true; return true;
