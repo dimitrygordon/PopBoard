@@ -4,7 +4,7 @@
 export const MIN_TEXT = 56;
 export const MIN_HIT = 112;
 export const CONSOLE_W = 1280;
-export const CONSOLE_H = 1536;
+export const CONSOLE_H = 1448;
 export const BOARD_W = 1280;
 export const BOARD_H = 1152;
 export const DRAW_CALL_BUDGET = 80;
@@ -153,7 +153,7 @@ export function layoutConsole(state = {}) {
     captionPx: 56,
     buttons,
     equationsOpen: !!state.equationsOpen,
-    footerY: last.y + last.h + 48,
+    footerY: last.y + last.h + 56,
   };
 }
 

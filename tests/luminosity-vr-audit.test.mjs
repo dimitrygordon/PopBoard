@@ -162,9 +162,11 @@ test("2LEO grid, telemetry rows, reset outline, and arc placement", () => {
   const vr = pub("luminosity/vr/lum-vr.js");
   assert.match(vr, /ARC_R = 1\.20/);
   assert.match(vr, /34 \* Math\.PI \/ 180/);
-  assert.match(vr, /yOff: -0\.15/);
-  assert.match(vr, /con\.mesh\.position\.set\(CON_POSE\.x, panelY, CON_POSE\.z\)/);
-  assert.match(vr, /board\.mesh\.position\.set\(BOARD_POSE\.x, panelY, BOARD_POSE\.z\)/);
+  assert.match(vr, /PANEL_Y_OFF = -0\.15/);
+  assert.match(vr, /ARC_R = 1\.20/);
+  assert.match(vr, /con\.mesh\.lookAt\(eye\.x, panelY, eye\.z\)/);
+  assert.match(vr, /board\.mesh\.lookAt\(eye\.x, panelY, eye\.z\)/);
+  assert.match(vr, /CON_WORLD_H = 0\.48/);
   const panelsSrc = pub("luminosity/vr/lum-vr-panels.js");
   assert.match(panelsSrc, /600 56px Inter/);
   assert.doesNotMatch(panelsSrc, /slice\(0, -1\)/);

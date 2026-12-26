@@ -187,21 +187,32 @@ function drawFluxPlot(ctx, state, x, y, w, h) {
   ctx.strokeStyle = PAL.slate;
   ctx.lineWidth = 3;
   ctx.strokeRect(x, y, w, h);
-  ctx.fillStyle = PAL.muted;
-  ctx.font = "600 56px Inter, system-ui, sans-serif";
-  ctx.textAlign = "left";
-  ctx.fillText("F(d)", x + 16, y + 60);
-  const plot = (star, color, dash) => {
+  const left = x + 120;
+  const right = x + w - 28;
+  const top = y + 28;
+  const bottom = y + h - 72;
+  const samples = [];
+  const stars = state.compare ? [state.starA, state.starB] : [state.starA];
+  for (const star of stars) {
+    for (let i = 0; i <= 40; i++) {
+      const d = 0.2 + (i / 40) * 19.8;
+      samples.push(Math.log10(star.L / Math.pow(d / 10, 2) + 1e-9));
+    }
+  }
+  const lo = Math.min(...samples);
+  const hi = Math.max(...samples);
+  const span = Math.max(0.4, hi - lo);
+  const plot = (star, color, dashed) => {
     ctx.save();
     ctx.strokeStyle = color;
-    ctx.lineWidth = 3;
-    if (dash) ctx.setLineDash([8, 6]);
+    ctx.lineWidth = 7;
+    if (dashed) ctx.setLineDash([10, 8]);
     ctx.beginPath();
     for (let i = 0; i <= 40; i++) {
-      const d = 0.2 + (i / 40) * 20;
-      const F = star.L / Math.pow(d / 10, 2);
-      const px = x + 16 + (i / 40) * (w - 32);
-      const py = y + h - 20 - Math.min(1, Math.log10(F + 1e-6) / 6) * (h - 88);
+      const d = 0.2 + (i / 40) * 19.8;
+      const F = Math.log10(star.L / Math.pow(d / 10, 2) + 1e-9);
+      const px = left + (i / 40) * (right - left);
+      const py = bottom - ((F - lo) / span) * (bottom - top);
       if (i === 0) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
     }
@@ -210,4 +221,12 @@ function drawFluxPlot(ctx, state, x, y, w, h) {
   };
   plot(state.starA, PAL.brass, false);
   if (state.compare) plot(state.starB, PAL.orchid, true);
+  ctx.fillStyle = PAL.text;
+  ctx.font = "600 56px Inter, system-ui, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText("F", x + 16, y + 64);
+  ctx.fillText("0.2 pc", left, y + h - 16);
+  ctx.textAlign = "right";
+  ctx.fillText("20 pc", right, y + h - 16);
+  ctx.textAlign = "left";
 }

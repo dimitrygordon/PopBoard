@@ -18,8 +18,9 @@ const EYE_SEATED = 1.05;
 const EYE_STANDING = 1.2;
 const ARC_R = 1.20;
 const ARC_YAW = 34 * Math.PI / 180;
-const CON_POSE = { x: -ARC_R * Math.sin(ARC_YAW), yOff: -0.15, z: -ARC_R * Math.cos(ARC_YAW), yaw: ARC_YAW };
-const BOARD_POSE = { x: ARC_R * Math.sin(ARC_YAW), yOff: -0.15, z: -ARC_R * Math.cos(ARC_YAW), yaw: -ARC_YAW };
+const PANEL_Y_OFF = -0.15;
+const CON_WORLD_H = 0.48;
+const BOARD_WORLD_H = 0.46;
 
 let bootPromise = null;
 
@@ -91,8 +92,8 @@ async function boot() {
   const bits = buildLuminosityScene(THREE, state.eyeY);
   scene.add(bits.root);
 
-  const con = makePanel(CONSOLE_W, CONSOLE_H, 0.78);
-  const board = makePanel(BOARD_W, BOARD_H, 0.58);
+  const con = makePanel(CONSOLE_W, CONSOLE_H, CON_WORLD_H * (CONSOLE_W / CONSOLE_H));
+  const board = makePanel(BOARD_W, BOARD_H, BOARD_WORLD_H * (BOARD_W / BOARD_H));
   scene.add(con.mesh, board.mesh);
 
   const fade = new THREE.Mesh(
@@ -125,12 +126,29 @@ async function boot() {
   const raycaster = new THREE.Raycaster();
 
   function placePanels() {
-    const y = state.eyeY;
-    const panelY = y - 0.15;
-    con.mesh.position.set(CON_POSE.x, panelY, CON_POSE.z);
-    board.mesh.position.set(BOARD_POSE.x, panelY, BOARD_POSE.z);
-    con.mesh.lookAt(0, y, 0);
-    board.mesh.lookAt(0, y, 0);
+    const eye = new THREE.Vector3();
+    camera.getWorldPosition(eye);
+    const panelY = eye.y + PANEL_Y_OFF;
+    const forward = new THREE.Vector3();
+    camera.getWorldDirection(forward);
+    forward.y = 0;
+    if (forward.lengthSq() < 1e-6) forward.set(0, 0, -1);
+    forward.normalize();
+    const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+    const ahead = ARC_R * Math.cos(ARC_YAW);
+    const side = ARC_R * Math.sin(ARC_YAW);
+    con.mesh.position.set(
+      eye.x + forward.x * ahead - right.x * side,
+      panelY,
+      eye.z + forward.z * ahead - right.z * side,
+    );
+    board.mesh.position.set(
+      eye.x + forward.x * ahead + right.x * side,
+      panelY,
+      eye.z + forward.z * ahead + right.z * side,
+    );
+    con.mesh.lookAt(eye.x, panelY, eye.z);
+    board.mesh.lookAt(eye.x, panelY, eye.z);
     con.mesh.visible = panelsVisible;
     board.mesh.visible = panelsVisible;
   }
@@ -195,6 +213,7 @@ async function boot() {
     fadeT = 0.18;
     comfort.setViewpoint(viewpoints[i].id, { blink: false });
     if (sim) applySimCamera();
+    placePanels();
   }
 
   function applySimCamera() {
@@ -241,7 +260,6 @@ async function boot() {
     }
   }
 
-  placePanels();
   updateLuminosityScene(bits, state);
   paintHud(true);
   resize();
@@ -250,6 +268,7 @@ async function boot() {
   if (sim) {
     camera.position.set(0, state.eyeY, 0);
     applySimCamera();
+    placePanels();
     canvas.style.display = "block";
     window.addEventListener("keydown", (e) => {
       if (e.key === "1") setView(0);
@@ -262,6 +281,7 @@ async function boot() {
         state.eyeY = state.standing ? EYE_STANDING : EYE_SEATED;
         placePanels();
         applySimCamera();
+        placePanels();
       }
     });
     canvas.addEventListener("pointerdown", (e) => {
@@ -303,7 +323,7 @@ async function boot() {
         onTogglePanel: () => { panelsVisible = !panelsVisible; placePanels(); },
       });
     },
-    onSessionStart: () => { canvas.style.display = "block"; },
+    onSessionStart: () => { canvas.style.display = "block"; placePanels(); },
     onSessionEnd: () => {
       canvas.style.display = sim ? "block" : "none";
       vrInput && vrInput.dispose();
