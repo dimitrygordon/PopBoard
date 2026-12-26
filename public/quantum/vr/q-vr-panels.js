@@ -27,18 +27,39 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function drawButton(ctx, b, active, hover) {
-  roundRect(ctx, b.x, b.y, b.w, b.h, 16);
-  ctx.fillStyle = active ? PAL.orange : hover ? "#243447" : PAL.surface;
+const DANGER_IDS = new Set(["reset", "exit-vr"]);
+
+function fitPanelFont(ctx, labels, maxW) {
+  for (let px = 64; px >= 56; px -= 2) {
+    ctx.font = "700 " + px + "px system-ui, sans-serif";
+    if (labels.every((label) => ctx.measureText(label).width <= maxW)) return px;
+  }
+  return 56;
+}
+
+function drawButton(ctx, b, active, hover, fontPx) {
+  roundRect(ctx, b.x, b.y, b.w, b.h, 22);
+  ctx.fillStyle = active ? PAL.orange : hover ? "#243447" : "#1C2736";
   ctx.fill();
-  ctx.lineWidth = hover || active ? 5 : 3;
-  ctx.strokeStyle = active ? PAL.text : hover ? PAL.yellow : PAL.sky;
+  ctx.lineWidth = hover || active || DANGER_IDS.has(b.id) ? 4 : 3;
+  ctx.strokeStyle = DANGER_IDS.has(b.id) ? "#D55E00" : hover ? "#56B4E9" : active ? "#F0E442" : "#33465E";
   ctx.stroke();
-  ctx.fillStyle = active ? "#0E141B" : PAL.text;
-  ctx.font = "700 " + MIN_TEXT + "px system-ui, sans-serif";
+  ctx.fillStyle = active ? "#0B1018" : "#F4EFE6";
+  ctx.font = "700 " + fontPx + "px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2, b.w - 24);
+}
+
+function drawTelemetryRow(ctx, label, value, x, y, w) {
+  const valueW = w * 0.48;
+  const labelW = w - valueW - 24;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText(label, x, y, labelW);
+  ctx.textAlign = "right";
+  ctx.fillText(String(value), x + w, y, valueW);
+  ctx.textAlign = "left";
 }
 
 function wrapText(ctx, text, x, y, maxW, lh) {
@@ -77,7 +98,8 @@ export function paintConsole(ctx, state, hoverId) {
     watch: !!state.watched,
     play: !!state.playing,
   };
-  for (const b of layout.buttons) drawButton(ctx, b, !!active[b.id], hoverId === b.id);
+  const fontPx = fitPanelFont(ctx, layout.buttons.map((b) => b.label), Math.min(...layout.buttons.map((b) => b.w)) - 24);
+  for (const b of layout.buttons) drawButton(ctx, b, !!active[b.id], hoverId === b.id, fontPx);
   if (state.equationsOpen) {
     ctx.fillStyle = PAL.muted;
     ctx.font = "600 56px system-ui, sans-serif";
@@ -102,24 +124,22 @@ export function paintBoard(ctx, state) {
   ctx.fillText("Telemetry  " + state.bench, 36, 56, 1208);
 
   ctx.font = "600 56px ui-monospace, monospace";
-  const lines = [
-    "h = 6.62607015e-34 J s",
-    "q_e = 1.602176634e-19 C",
-    "m_e = 9.1093837139e-31 kg",
-    "Well n=" + state.wellN + "   E=" + d.wellE.toFixed(4) + " eV",
-    "T=" + d.barrier.T.toFixed(6) + "   R=" + d.barrier.R.toFixed(6),
-    "T+R=" + d.barrier.unitarity.toFixed(6) + "   diamond unitary",
-    state.watched ? "WATCHED square  I=0.5 I0 sinc^2" : "OPEN circle  interference on",
-  ];
-  lines.forEach((t, i) => {
-    ctx.fillStyle = i === 5 ? PAL.yellow : PAL.text;
-    ctx.fillText(t, 36, 130 + i * 64, 1208);
-  });
+  ctx.fillStyle = "#F4EFE6";
+  drawTelemetryRow(ctx, "h", "6.62607015e-34 J s", 36, 130, 1208);
+  drawTelemetryRow(ctx, "q_e", "1.602176634e-19 C", 36, 194, 1208);
+  drawTelemetryRow(ctx, "m_e", "9.1093837139e-31 kg", 36, 258, 1208);
+  drawTelemetryRow(ctx, "Well n", String(state.wellN), 36, 322, 1208);
+  drawTelemetryRow(ctx, "Well E", d.wellE.toFixed(4) + " eV", 36, 386, 1208);
+  drawTelemetryRow(ctx, "T", d.barrier.T.toFixed(6), 36, 450, 1208);
+  drawTelemetryRow(ctx, "R", d.barrier.R.toFixed(6), 36, 514, 1208);
+  drawTelemetryRow(ctx, "T+R", d.barrier.unitarity.toFixed(6), 36, 578, 1208);
+  drawTelemetryRow(ctx, "Path", state.watched ? "Watched" : "Open", 36, 642, 1208);
+  drawTelemetryRow(ctx, "Barrier V0", state.V0_eV.toFixed(2) + " eV", 36, 706, 1208);
+  drawTelemetryRow(ctx, "Energy E", state.E_eV.toFixed(4) + " eV", 36, 770, 1208);
 
   ctx.fillStyle = PAL.muted;
   ctx.font = "600 56px system-ui, sans-serif";
   ctx.textBaseline = "top";
-  wrapText(ctx, "E=V0 preset T=0.108670. Ramsauer T=1.000000.", 48, 600, 1184, 64);
-  ctx.fillText("Barrier V0=" + state.V0_eV.toFixed(2) + " eV   E=" + state.E_eV.toFixed(4) + " eV", 48, 760, 1184);
+  ctx.fillText("E equals V0 gives T=0.108670. Ramsauer gives T=1.000000.", 36, 830, 1208);
   return layout;
 }

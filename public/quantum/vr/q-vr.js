@@ -9,8 +9,8 @@ import { buildQuantumScene, updateQuantumScene } from "./q-vr-scene.js";
 
 const EYE_SEATED = 1.05;
 const EYE_STANDING = 1.2;
-const CON_POSE = { x: -0.62, yOff: 0.28, z: -0.82, yaw: 0.42 };
-const BOARD_POSE = { x: 0.78, yOff: 0.22, z: -0.92, yaw: -0.42 };
+const PANEL_RADIUS = 1.20;
+const PANEL_AZ = 34 * Math.PI / 180;
 
 let bootPromise = null;
 
@@ -115,10 +115,12 @@ async function boot() {
 
   function placePanels() {
     const y = state.eyeY;
-    con.mesh.position.set(CON_POSE.x, y + CON_POSE.yOff, CON_POSE.z);
-    con.mesh.lookAt(0, y, sim ? 1.18 : 0);
-    board.mesh.position.set(BOARD_POSE.x, y + BOARD_POSE.yOff, BOARD_POSE.z);
-    board.mesh.lookAt(0, y, sim ? 1.18 : 0);
+    const eyeZ = sim ? 1.18 : 0;
+    const panelY = y - 0.15;
+    con.mesh.position.set(PANEL_RADIUS * Math.sin(-PANEL_AZ), panelY, eyeZ - PANEL_RADIUS * Math.cos(PANEL_AZ));
+    con.mesh.lookAt(0, y, eyeZ);
+    board.mesh.position.set(PANEL_RADIUS * Math.sin(PANEL_AZ), panelY, eyeZ - PANEL_RADIUS * Math.cos(PANEL_AZ));
+    board.mesh.lookAt(0, y, eyeZ);
     con.mesh.visible = panelsVisible;
     board.mesh.visible = panelsVisible;
   }
