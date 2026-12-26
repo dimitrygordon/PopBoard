@@ -82,7 +82,7 @@ class Layer {
     for (let i = 0; i < n; i++) { pos[i * 3] = this.p[i * 4]; pos[i * 3 + 1] = this.p[i * 4 + 1]; pos[i * 3 + 2] = this.p[i * 4 + 2]; scl[i] = this.p[i * 4 + 3] || this.size; }
     for (let i = 0; i < col.length; i++) col[i] = Math.max(0, Math.min(255, Math.round(this.c[i])));
     const out = { id: this.id, n, pos, scl, col, size: this.size };
-    for (const k of ["key", "overlay", "quat", "frame"]) if (this[k] !== undefined) out[k] = this[k];
+    for (const k of ["key", "overlay", "quat", "frame", "labels"]) if (this[k] !== undefined) out[k] = this[k];
     return out;
   }
 }

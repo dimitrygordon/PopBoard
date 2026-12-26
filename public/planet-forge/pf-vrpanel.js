@@ -514,13 +514,13 @@ export function paint(g, items, hoverId = null) {
       if (it.label) {
         g.fillStyle = it.disabled ? C.dim : primary ? C.void : it.on ? C.gold : warn ? C.pink : C.text;
         g.textAlign = "center"; const label = fit(it.label, it.short, bw, PANEL.FONT);
-        g.font = font(PANEL.FONT); g.fillText(label, bx + bw / 2 + (it.swatch ? 10 : 0), by + bh / 2 + 2, bw - 16);
+        g.font = font(PANEL.FONT); g.fillText(label, bx + bw / 2 + (it.swatch ? 10 : 0), by + bh / 2 + 2);
       }
       if (it.on && it.swatch && !it.label) { g.strokeStyle = "#FFFFFF"; g.lineWidth = 6; g.strokeRect(bx + 9, by + 9, bw - 18, bh - 18); }
     } else if (it.kind === "text") {
       g.textAlign = "left";
       const lh = it.lineH || (it.lines.length > 1 ? 62 : it.h);
-      it.lines.forEach((l, i) => { g.font = font((it.fonts && it.fonts[i]) || it.font); g.fillStyle = (it.colors && it.colors[i]) || it.color; g.fillText(l, it.x, it.y + (it.lines.length > 1 || it.info ? lh / 2 + i * lh : it.h / 2) + 2, it.w); });
+      it.lines.forEach((l, i) => { g.font = font((it.fonts && it.fonts[i]) || it.font); g.fillStyle = (it.colors && it.colors[i]) || it.color; g.fillText(l, it.x, it.y + (it.lines.length > 1 || it.info ? lh / 2 + i * lh : it.h / 2) + 2); });
     } else if (it.kind === "meter") {
       const steps = PALETTE.step_bar, bw = (it.w - (it.n - 1) * 8) / it.n;
       for (let i = 0; i < it.n; i++) { const on = i < it.lit; g.fillStyle = on ? steps[Math.min(steps.length - 1, Math.floor((i / it.n) * steps.length))] : C.hi; g.fillRect(it.x + i * (bw + 8), it.y + 20, bw, it.h - 40); g.strokeStyle = C.hair2; g.lineWidth = 2; g.strokeRect(it.x + i * (bw + 8), it.y + 20, bw, it.h - 40); }

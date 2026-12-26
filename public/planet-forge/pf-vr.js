@@ -16,7 +16,7 @@ const PLANET_POS = new THREE.Vector3(0, 1.45, -1.9);
 // well to the right of the planet and a little nearer, turned gently in toward the viewer: clear of rings, moon tracks and the black hole disk
 const PANEL_POS = new THREE.Vector3(1.1, 1.3, -0.86);
 const HOST_OFF = new THREE.Vector3(-0.55, 0.38, 0.3); // up and to the left of the planet, as in 2D; scaled by star distance
-const PANEL_W = 0.56, PANEL_H = PANEL_W * PANEL.H / PANEL.W;
+const PANEL_W = 0.85, PANEL_H = PANEL_W * PANEL.H / PANEL.W;
 const STEP_MS = 100; // SCENE.fps = 10: the voxel world steps like the 2D scene
 const SLICE_MS = 3; // planet shell colors are filled in slices of at most this much time per frame
 const SLICE_SYNC_MS = 6; // after a press the new body gets a bigger slice, still never the whole job in one frame
@@ -128,7 +128,7 @@ export function createForgeVR(api) {
       g.fillText(text, 48, 48);
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false }));
-      const s = 0.075 / VOX.size; sp.scale.set(s, s, 1); sp.renderOrder = 30; sp.visible = false; overG.add(sp); return sp;
+      const s = 0.082 / VOX.size; sp.scale.set(s, s, 1); sp.renderOrder = 30; sp.visible = false; overG.add(sp); return sp;
     };
     altSprites = { R: makeAltSprite("R", "#56B4E9"), h: makeAltSprite("h", "#E6A82E") };
     pools = { body: makePool(body, geo, mats), over: makePool(overG, geo, mats), host: makePool(hostG, geo, mats), sky: makePool(skyG, geo, mats) };
