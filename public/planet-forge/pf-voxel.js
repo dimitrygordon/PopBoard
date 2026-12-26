@@ -16,7 +16,7 @@ import { nebulaField } from "./pf-fx.js?v=20261211c";
 
 export const VOX = {
   size: 0.009,        // meters per base-grid px: Earth (r 28.5 px) is 0.51 m across
-  maxShellR: 38,      // bodies wider than this are built on a coarser grid with bigger cubes (same size in meters)
+  maxShellR: 24,      // bodies wider than this are built on a coarser grid with bigger cubes (same size in meters)
   budget: 50000,      // hard ceiling for all instances in the scene (Quest: 72-90 fps)
   caps: { halo: 8000, rings: 10000, corona: 6000, field: 2500, beam: 3000, disk: 3600, tail: 2600, fluff: 9000, sky: 4200, host: 3500, fx: 4000 },
   moonOrbitMax: 100   // px; the 2D picture allows 150, which would swing a moon past the student's face
