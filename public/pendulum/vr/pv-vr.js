@@ -28,6 +28,50 @@ import {
   getPendulumPanelButtons,
 } from "./pv-vr-model.js";
 
+
+// Exit controls use the shared destructive tokens in idle and hover: fill #2A1B18, 3 px #D55E00 border, #F4EFE6 text.
+const EXIT_STYLE = Object.freeze({ fill: "#2A1B18", border: "#D55E00", text: "#F4EFE6" });
+
+function styleExitOverlayButton(btn) {
+  if (!btn) return;
+  const apply = () => {
+    btn.style.background = EXIT_STYLE.fill;
+    btn.style.border = "3px solid " + EXIT_STYLE.border;
+    btn.style.color = EXIT_STYLE.text;
+  };
+  apply();
+  for (const ev of ["mouseenter", "mouseleave", "focus", "blur", "pointerdown", "pointerup"]) btn.addEventListener(ev, apply);
+}
+
+function paintExitPanelButton(panel, id) {
+  if (!panel || !panel.canvas || !panel.getLayout) return;
+  const b = panel.getLayout().buttons.find((x) => x.id === id);
+  if (!b) return;
+  const ctx = panel.canvas.getContext("2d");
+  const r = Math.min(22, b.width / 2, b.height / 2);
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(b.x + r, b.y);
+  ctx.arcTo(b.x + b.width, b.y, b.x + b.width, b.y + b.height, r);
+  ctx.arcTo(b.x + b.width, b.y + b.height, b.x, b.y + b.height, r);
+  ctx.arcTo(b.x, b.y + b.height, b.x, b.y, r);
+  ctx.arcTo(b.x, b.y, b.x + b.width, b.y, r);
+  ctx.closePath();
+  ctx.fillStyle = EXIT_STYLE.fill;
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = EXIT_STYLE.border;
+  ctx.stroke();
+  ctx.fillStyle = EXIT_STYLE.text;
+  ctx.font = "700 56px Inter, system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(b.label, b.x + b.width / 2, b.y + b.height / 2, b.width - 24);
+  ctx.restore();
+  const map = panel.mesh && panel.mesh.material && panel.mesh.material.map;
+  if (map) map.needsUpdate = true;
+}
+
 function isSimFlag() {
   return new URLSearchParams(window.location.search).get("xrsim") === "1";
 }
@@ -77,9 +121,9 @@ function createOverlay() {
   exitBtn.id = "pvVrExitBtn";
   exitBtn.textContent = "Exit VR Preview";
   Object.assign(exitBtn.style, {
-    background: "#1D2432",
-    color: "#F3EAD6",
-    border: "2px solid #E6B84C",
+    background: "#2A1B18",
+    color: "#F4EFE6",
+    border: "3px solid #D55E00",
     borderRadius: "8px",
     padding: "8px 14px",
     font: "700 13px/1.2 system-ui, sans-serif",
@@ -200,6 +244,7 @@ export function initPendulumVR() {
     camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.05, 40);
     camera.position.set(0, 1.44, 0.88);
     camera.lookAt(0, originY + 0.05, originZ);
+
 
     rig = new THREE.Group();
     rig.add(camera);
@@ -380,6 +425,7 @@ export function initPendulumVR() {
   function refreshHUD() {
     panel.setButtons(getPendulumPanelButtons(state));
     panel.render();
+    paintExitPanelButton(panel, "exit");
     telemetry.draw(state);
     panel.mesh.visible = state.hudVisible;
     telemetry.mesh.visible = state.hudVisible;
@@ -457,6 +503,7 @@ export function initPendulumVR() {
   function ensureRenderer() {
     if (renderer) return;
     overlayRefs = createOverlay();
+    styleExitOverlayButton(overlayRefs.exitBtn);
     renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
