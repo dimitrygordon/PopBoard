@@ -211,7 +211,7 @@ function drawButton(ctx, b, hovered) {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   const prefix = "";
-  ctx.fillText(prefix + b.label, b.x + b.w / 2, b.y + b.h / 2 + 2, b.w - 22);
+  ctx.fillText(prefix + b.label, b.x + b.w / 2, b.y + b.h / 2 + 2);
 }
 
 export async function initPowersOfTenVR() {
@@ -274,7 +274,7 @@ export async function initPowersOfTenVR() {
     const radius = 1.20;
     consolePanel.mesh.position.set(radius * Math.sin(az), eyeY - 0.15, -radius * Math.cos(az));
     consolePanel.mesh.lookAt(0, eyeY, 0);
-    boardPanel.mesh.position.set(radius * Math.sin(-az), eyeY - 0.02, -radius * Math.cos(-az));
+    boardPanel.mesh.position.set(radius * Math.sin(-az), eyeY - 0.15, -radius * Math.cos(-az));
     boardPanel.mesh.lookAt(0, eyeY, 0);
     applyViewpoint(state.viewpointIndex);
   }
@@ -375,7 +375,7 @@ export async function initPowersOfTenVR() {
     ctx.font = "700 88px " + FONT_STACK;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(formatPower(state.power), 512, 217, 332);
+    ctx.fillText(formatPower(state.power), 512, 217);
 
     // Mode body text (y = 414..486)
     ctx.textAlign = "left";
@@ -490,9 +490,9 @@ export async function initPowersOfTenVR() {
     const row = (label, value, y) => {
       const valueW = (W - 64) * 0.48;
       ctx.textAlign = "left";
-      ctx.fillText(label, 32, y, (W - 64) - valueW - 24);
+      ctx.fillText(label, 32, y);
       ctx.textAlign = "right";
-      ctx.fillText(value, W - 32, y, valueW);
+      ctx.fillText(value, W - 32, y);
       ctx.textAlign = "left";
     };
     ctx.fillStyle = "#F4EFE6";
@@ -842,7 +842,7 @@ export async function initPowersOfTenVR() {
       worldWidth: 0.48,
       worldHeight: 0.360,
     });
-    boardPanel.mesh.position.set(1.20 * Math.sin(-34 * Math.PI / 180), 1.18, -1.20 * Math.cos(-34 * Math.PI / 180));
+    boardPanel.mesh.position.set(1.20 * Math.sin(-34 * Math.PI / 180), 1.05, -1.20 * Math.cos(-34 * Math.PI / 180));
     boardPanel.mesh.lookAt(0, 1.20, 0);
     scene.add(boardPanel.mesh);
 
