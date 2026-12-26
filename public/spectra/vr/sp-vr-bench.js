@@ -4,8 +4,8 @@ import { wavelengthColor, dispersionAngle } from "./sp-vr-model.js";
 
 export function buildBench(THREE, eyeY = 1.2) {
   const root = new THREE.Group();
-  const y = eyeY - 0.16;
-  const z = -0.95;
+  const y = eyeY - 0.50;
+  const z = -1.36;
 
   const floor = new THREE.Mesh(
     new THREE.RingGeometry(2.15, 2.2, 64),
@@ -15,14 +15,14 @@ export function buildBench(THREE, eyeY = 1.2) {
   root.add(floor);
 
   const table = new THREE.Mesh(
-    new THREE.BoxGeometry(1.56, 0.05, 0.78),
+    new THREE.BoxGeometry(0.52, 0.05, 0.32),
     new THREE.MeshLambertMaterial({ color: 0x111827 })
   );
   table.position.set(0, y, z);
   root.add(table);
 
   const rail = new THREE.Mesh(
-    new THREE.BoxGeometry(1.4, 0.012, 0.03),
+    new THREE.BoxGeometry(0.46, 0.012, 0.03),
     new THREE.MeshLambertMaterial({ color: 0xe6b84c })
   );
   rail.position.set(0, y + 0.04, z);
@@ -32,7 +32,7 @@ export function buildBench(THREE, eyeY = 1.2) {
     new THREE.SphereGeometry(0.045, 16, 12),
     new THREE.MeshBasicMaterial({ color: 0xfff3d6 })
   );
-  lamp.position.set(-0.56, y + 0.12, z);
+  lamp.position.set(-0.10, y + 0.12, z);
   lamp.name = "lamp";
   root.add(lamp);
 
@@ -40,7 +40,7 @@ export function buildBench(THREE, eyeY = 1.2) {
     new THREE.CylinderGeometry(0.025, 0.025, 0.22, 12),
     new THREE.MeshBasicMaterial({ color: 0x7ce8e0, transparent: true, opacity: 0.7 })
   );
-  tube.position.set(-0.56, y + 0.16, z);
+  tube.position.set(-0.10, y + 0.16, z);
   tube.name = "tube";
   tube.visible = false;
   root.add(tube);
@@ -52,7 +52,7 @@ export function buildBench(THREE, eyeY = 1.2) {
   );
   const dummy = new THREE.Object3D();
   for (let i = 0; i < 7; i++) {
-    dummy.position.set(-0.56 + (i - 3) * 0.05, y + 0.1, z + 0.27);
+    dummy.position.set(-0.02 + (i - 3) * 0.022, y + 0.1, z - 0.08);
     dummy.updateMatrix();
     rack.setMatrixAt(i, dummy.matrix);
   }
@@ -64,7 +64,7 @@ export function buildBench(THREE, eyeY = 1.2) {
     new THREE.CylinderGeometry(0.1, 0.1, 0.18, 20),
     new THREE.MeshBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.22 })
   );
-  chamber.position.set(-0.26, y + 0.14, z);
+  chamber.position.set(-0.10, y + 0.14, z);
   chamber.name = "chamber";
   root.add(chamber);
 
@@ -80,14 +80,14 @@ export function buildBench(THREE, eyeY = 1.2) {
     new THREE.BoxGeometry(0.02, 0.16, 0.12),
     new THREE.MeshLambertMaterial({ color: 0xe6b84c })
   );
-  slit.position.set(-0.02, y + 0.14, z);
+  slit.position.set(0.02, y + 0.14, z);
   root.add(slit);
 
   const grating = new THREE.Mesh(
     new THREE.BoxGeometry(0.01, 0.12, 0.12),
     new THREE.MeshBasicMaterial({ color: 0x7ce8e0, transparent: true, opacity: 0.55 })
   );
-  grating.position.set(0.16, y + 0.14, z);
+  grating.position.set(0.12, y + 0.14, z);
   grating.name = "grating";
   root.add(grating);
 
@@ -95,7 +95,7 @@ export function buildBench(THREE, eyeY = 1.2) {
     new THREE.CylinderGeometry(0.0, 0.07, 0.12, 3),
     new THREE.MeshBasicMaterial({ color: 0xcc79a7, transparent: true, opacity: 0.55 })
   );
-  prism.position.set(0.16, y + 0.14, z);
+  prism.position.set(0.12, y + 0.14, z);
   prism.name = "prism";
   prism.visible = false;
   root.add(prism);
@@ -127,13 +127,13 @@ export function updateBench(bits, state, t) {
 
   const pos = bits.fan.geometry.attributes.position;
   const col = bits.fan.geometry.attributes.color;
-  const origin = { x: 0.16, y: bits.y + 0.14, z: bits.z };
+  const origin = { x: 0.12, y: bits.y + 0.14, z: bits.z };
   for (let i = 0; i < 24; i++) {
     const nm = 380 + (i / 23) * 370;
     const ang = (dispersionAngle(nm, state.opticType) * Math.PI) / 180;
     const c = wavelengthColor(nm);
-    const x1 = origin.x + Math.cos(ang) * 0.40;
-    const z1 = origin.z + Math.sin(ang) * 0.40;
+    const x1 = origin.x + Math.cos(ang) * 0.20;
+    const z1 = origin.z + Math.sin(ang) * 0.20;
     const i0 = i * 9;
     pos.array[i0] = origin.x; pos.array[i0 + 1] = origin.y - 0.04; pos.array[i0 + 2] = origin.z;
     pos.array[i0 + 3] = origin.x; pos.array[i0 + 4] = origin.y + 0.04; pos.array[i0 + 5] = origin.z;
@@ -152,7 +152,7 @@ export function updateBench(bits, state, t) {
   for (let i = 0; i < 36; i++) {
     const a = (i / 36) * Math.PI * 2 + t * 0.4;
     const r = 0.11 + 0.04 * ((i % 5) / 5);
-    dummy.position.set(-0.26 + Math.cos(a) * r, bits.y + 0.14 + ((i % 3) - 1) * 0.03, bits.z + Math.sin(a) * r);
+    dummy.position.set(-0.10 + Math.cos(a) * r, bits.y + 0.14 + ((i % 3) - 1) * 0.03, bits.z + Math.sin(a) * r);
     dummy.scale.setScalar(showPips ? 1 : 0);
     dummy.updateMatrix();
     bits.pips.setMatrixAt(i, dummy.matrix);

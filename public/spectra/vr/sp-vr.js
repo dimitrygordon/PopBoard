@@ -10,12 +10,17 @@ import {
   newMystery,
   T_SUN,
 } from "./sp-vr-model.js";
-import { layoutConsole, hitTest, SNAP_TURN_DEG, ALLOW_SMOOTH_YAW, DRAW_CALL_BUDGET, TRIANGLE_BUDGET } from "./sp-vr-panel-layout.js";
+import { layoutConsole, hitTest, SNAP_TURN_DEG, ALLOW_SMOOTH_YAW, DRAW_CALL_BUDGET, TRIANGLE_BUDGET, CONSOLE_W, CONSOLE_H, BOARD_W, BOARD_H } from "./sp-vr-panel-layout.js";
 import { paintConsole, paintBoard } from "./sp-vr-panels.js";
 import { buildSpectraScene, updateSpectraScene } from "./sp-vr-scene.js";
 
 const EYE_SEATED = 1.05;
 const EYE_STANDING = 1.2;
+const ARC_R = 1.20;
+const ARC_YAW = 34 * Math.PI / 180;
+const PANEL_Y_OFF = -0.15;
+const CON_WORLD_H = 0.48;
+const BOARD_WORLD_H = 0.44;
 
 let bootPromise = null;
 
@@ -76,8 +81,8 @@ async function boot() {
 
   const bits = buildSpectraScene(THREE, state.eyeY);
   scene.add(bits.root);
-  const con = makePanel(1024, 768, 0.86);
-  const board = makePanel(1280, 800, 1.04);
+  const con = makePanel(CONSOLE_W, CONSOLE_H, CON_WORLD_H * (CONSOLE_W / CONSOLE_H));
+  const board = makePanel(BOARD_W, BOARD_H, BOARD_WORLD_H * (BOARD_W / BOARD_H));
   scene.add(con.mesh, board.mesh);
 
   const viewpoints = [
@@ -95,11 +100,29 @@ async function boot() {
   const raycaster = new THREE.Raycaster();
 
   function placePanels() {
-    const y = state.eyeY;
-    con.mesh.position.set(-0.68, y - 0.08, -0.72);
-    con.mesh.rotation.y = 0.42;
-    board.mesh.position.set(0.68, y + 0.02, -0.82);
-    board.mesh.rotation.y = -0.42;
+    const eye = new THREE.Vector3();
+    camera.getWorldPosition(eye);
+    const panelY = eye.y + PANEL_Y_OFF;
+    const forward = new THREE.Vector3();
+    camera.getWorldDirection(forward);
+    forward.y = 0;
+    if (forward.lengthSq() < 1e-6) forward.set(0, 0, -1);
+    forward.normalize();
+    const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+    const ahead = ARC_R * Math.cos(ARC_YAW);
+    const side = ARC_R * Math.sin(ARC_YAW);
+    con.mesh.position.set(
+      eye.x + forward.x * ahead - right.x * side,
+      panelY,
+      eye.z + forward.z * ahead - right.z * side,
+    );
+    board.mesh.position.set(
+      eye.x + forward.x * ahead + right.x * side,
+      panelY,
+      eye.z + forward.z * ahead + right.z * side,
+    );
+    con.mesh.lookAt(eye.x, panelY, eye.z);
+    board.mesh.lookAt(eye.x, panelY, eye.z);
     con.mesh.visible = panelsVisible;
     board.mesh.visible = panelsVisible;
   }
@@ -119,6 +142,7 @@ async function boot() {
     state.viewIndex = i;
     comfort.setViewpoint(viewpoints[i].id, { blink: false });
     if (sim) applySimCamera();
+    placePanels();
   }
 
   function applySimCamera() {
@@ -126,11 +150,11 @@ async function boot() {
     camera.fov = 72;
     camera.updateProjectionMatrix();
     if (state.viewIndex === 0) {
-      camera.position.set(0, y + 0.18, 0.55);
-      camera.lookAt(0, y - 0.18, -0.95);
+      camera.position.set(0, y, 0.72);
+      camera.lookAt(0, y - 0.15, -1.05);
     } else if (state.viewIndex === 1) {
       camera.position.set(0.14, y - 0.04, -0.52);
-      camera.lookAt(0.58, y - 0.02, -0.95);
+      camera.lookAt(0.18, y - 0.08, -1.32);
     } else {
       camera.position.set(-0.34, y - 0.02, -0.48);
       camera.lookAt(-0.4, y - 0.02, -1.15);
@@ -163,13 +187,19 @@ async function boot() {
     else if (id === "check") {
       if (state.mystery) {
         const tErr = Math.abs(state.guessT - state.mystery.T) / state.mystery.T;
-        state.checkMsg = tErr <= 0.2 ? "[OK] temperature close" : "[!] check Wien peak";
+        state.checkMsg = tErr <= 0.2 ? "Temperature close" : "Check Wien peak";
       }
     } else if (id && id.startsWith("balmer-")) state.bohrN = Number(id.slice(7));
     else if (id && id.startsWith("el-")) state.element1 = id.slice(3);
     else if (id === "zoom-full") state.zoom = "full";
     else if (id === "axis-nm") state.axis = "nm";
     else if (id === "axis-ev") state.axis = "ev";
+    else if (id === "reset") {
+      const fresh = defaultState();
+      Object.assign(state, fresh);
+      state.consolePage = "main";
+      state.checkMsg = "";
+    }
     dirty = true;
   }
 
@@ -187,17 +217,17 @@ async function boot() {
     raycaster.setFromCamera(ndc, camera);
     const hit = raycaster.intersectObject(con.mesh, false)[0];
     if (!hit || !hit.uv) return;
-    const b = hitTest(layoutConsole(state), hit.uv.x * 1024, (1 - hit.uv.y) * 768);
+    const b = hitTest(layoutConsole(state), hit.uv.x * con.canvas.width, (1 - hit.uv.y) * con.canvas.height);
     if (b) applyControl(b.id);
   }
 
-  placePanels();
   paintHud(true);
   resize();
   addEventListener("resize", resize);
 
   if (sim) {
     applySimCamera();
+    placePanels();
     addEventListener("keydown", (e) => {
       if (e.key === "1") setView(0);
       if (e.key === "2") setView(1);
@@ -207,8 +237,8 @@ async function boot() {
       if (e.key === "r" || e.key === "R") {
         state.standing = !state.standing;
         state.eyeY = state.standing ? EYE_STANDING : EYE_SEATED;
-        placePanels();
         applySimCamera();
+        placePanels();
       }
     });
     canvas.addEventListener("pointerdown", (e) => selectAt(e.clientX, e.clientY));
@@ -222,7 +252,7 @@ async function boot() {
           raycaster.set(ray.origin, ray.dir);
           const hit = raycaster.intersectObject(con.mesh, false)[0];
           if (hit && hit.uv) {
-            const b = hitTest(layoutConsole(state), hit.uv.x * 1024, (1 - hit.uv.y) * 768);
+            const b = hitTest(layoutConsole(state), hit.uv.x * con.canvas.width, (1 - hit.uv.y) * con.canvas.height);
             if (b) applyControl(b.id);
           }
         },
@@ -236,7 +266,7 @@ async function boot() {
         onTogglePanel: () => { panelsVisible = !panelsVisible; placePanels(); },
       });
     },
-    onSessionStart: () => { canvas.style.display = "block"; },
+    onSessionStart: () => { canvas.style.display = "block"; placePanels(); },
     onSessionEnd: () => { canvas.style.display = sim ? "block" : "none"; vrInput && vrInput.dispose(); vrInput = null; },
   });
 
