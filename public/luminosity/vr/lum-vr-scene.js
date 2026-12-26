@@ -1,4 +1,4 @@
-// Tabletop luminosity diorama: plinth, star, rail, photometer, dust, comparison star.
+// Tabletop luminosity diorama: star, rail, photometer, dust, comparison star.
 
 import { visualRadiusM, starColorRgb } from "./lum-vr-model.js";
 import { buildShells } from "./lum-vr-shells.js";
@@ -28,13 +28,6 @@ export function buildLuminosityScene(THREE, eyeY = 1.2) {
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = 0.002;
   root.add(floor);
-
-  const plinth = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.40, 0.40, 0.06, 48),
-    new THREE.MeshLambertMaterial({ color: 0x111827 })
-  );
-  plinth.position.set(c.x, c.y, c.z);
-  root.add(plinth);
 
   const rail = new THREE.Mesh(
     new THREE.BoxGeometry(0.28, 0.012, 0.03),

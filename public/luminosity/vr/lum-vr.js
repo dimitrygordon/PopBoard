@@ -91,8 +91,8 @@ async function boot() {
   const bits = buildLuminosityScene(THREE, state.eyeY);
   scene.add(bits.root);
 
-  const con = makePanel(1024, 896, 0.70);
-  const board = makePanel(1280, 1152, 0.64);
+  const con = makePanel(1024, 896, 0.62);
+  const board = makePanel(1280, 1152, 0.58);
   scene.add(con.mesh, board.mesh);
 
   const fade = new THREE.Mesh(

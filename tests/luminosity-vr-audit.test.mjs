@@ -63,6 +63,8 @@ test("2LEO grid, telemetry rows, reset outline, and arc placement", () => {
   assert.match(vr, /ARC_R = 1\.20/);
   assert.match(vr, /34 \* Math\.PI \/ 180/);
   assert.match(vr, /yOff: -0\.15/);
+  const scene = pub("luminosity/vr/lum-vr-scene.js");
+  assert.doesNotMatch(scene, /plinth/);
   const html = pub("study-luminosity.html");
   assert.match(html, /rgba\(19,27,38,\.94\)/);
   assert.match(html, /#D55E00/);
