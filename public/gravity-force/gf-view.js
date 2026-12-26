@@ -30,7 +30,7 @@ export class LabView {
     this.groups = {}; for (const k of ["pull", "mass", "weigh", "iss", "well", "sort"]) { const g = new THREE.Group(); g.name = k; g.visible = false; this.groups[k] = g; this.root.add(g); }
     this.common(); this.buildPull(); this.buildMass(); this.buildWeigh(); this.buildIss(); this.buildWell(); this.buildSort();
     paintTree(THREE, this.root, this.U);
-    this.swapGLB();
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => setTimeout(() => this.swapGLB(), 0)); else this.swapGLB();
   }
   // ---------------- helpers ----------------
   mat(color, o = {}) { return new this.T.MeshLambertMaterial({ color, ...o }); }
@@ -120,21 +120,21 @@ export class LabView {
     const aE = this.arrow(), aM = this.arrow(), gE = this.arrow(ARROW.ghost, true), gM = this.arrow(ARROW.ghost, true);
     aM.rotation.y = Math.PI; gM.rotation.y = Math.PI; g.add(aE, aM, gE, gM);
     const lE = this.label("Pull on Earth", { size: 0.028 }), lM = this.label("Pull on the Moon", { size: 0.028 }); g.add(lE, lM);
-    const lPull = this.label("Pull: the same as the start", { size: 0.036, color: "#FFE3A6" }); lPull.position.set(0.1, 1.28, z - 0.05); g.add(lPull);
+    const lPull = this.label("Pull: the same as the start", { size: 0.036, color: "#FFE3A6" }); lPull.position.set(-0.28, 1.38, z - 0.05); g.add(lPull);
     // Pin it graph
-    const gc = document.createElement("canvas"); gc.width = 640; gc.height = 440; const gtex = new T.CanvasTexture(gc); gtex.colorSpace = T.SRGBColorSpace;
+    const gc = document.createElement("canvas"); gc.width = 1600; gc.height = 1100; const gtex = new T.CanvasTexture(gc); gtex.colorSpace = T.SRGBColorSpace;
     const graph = new T.Mesh(new T.PlaneGeometry(0.46, 0.316), new T.MeshBasicMaterial({ map: gtex, transparent: true, toneMapped: false })); graph.position.set(0.54, 1.06, z - 0.1); graph.rotation.y = -0.22; g.add(graph);
     this.s1 = { earth, moon, aE, aM, gE, gM, lE, lM, lPull, pegM, gc, gtex, graph, x0, y, z, pinsKey: "" };
   }
   drawPins(pins) {
     const c = this.s1.gc, g = c.getContext("2d"); const W = c.width, H = c.height;
-    g.clearRect(0, 0, W, H); g.fillStyle = "#F3E9D2"; g.beginPath(); g.roundRect ? g.roundRect(0, 0, W, H, 26) : g.rect(0, 0, W, H); g.fill();
-    g.fillStyle = "#2A2420"; g.font = FONT(30, 650); g.fillText("Pin it", 24, 44);
-    const L = 70, B = H - 70, R = W - 30, Tp = 70; g.strokeStyle = "#6B6158"; g.lineWidth = 3; g.beginPath(); g.moveTo(L, Tp); g.lineTo(L, B); g.lineTo(R, B); g.stroke();
-    g.fillStyle = "#2A2420"; g.font = FONT(22, 500);
-    for (let i = 0; i <= 4; i++) { const x = L + (R - L) * i / 4; g.fillText(String(i), x - 6, B + 28); const yy = B - (B - Tp) * i / 4; g.fillText(String(i), L - 28, yy + 8); }
-    g.fillText("distance (times the start)", L + 120, H - 12); g.save(); g.translate(26, B - 60); g.rotate(-Math.PI / 2); g.fillText("pull", 0, 0); g.restore();
-    pins.forEach((p, i) => { const x = L + (R - L) * p.dist / 4, yy = B - (B - Tp) * Math.min(4, p.pull) / 4; g.fillStyle = "#E8A85A"; g.beginPath(); g.arc(x, yy, 13, 0, 7); g.fill(); g.fillStyle = "#2A2420"; g.font = FONT(16, 700); g.textAlign = "center"; g.fillText(String(i + 1), x, yy + 6); g.textAlign = "left"; });
+    g.clearRect(0, 0, W, H); g.fillStyle = "#F3E9D2"; g.beginPath(); g.roundRect ? g.roundRect(0, 0, W, H, 65) : g.rect(0, 0, W, H); g.fill();
+    g.fillStyle = "#2A2420"; g.font = FONT(68, 700); g.fillText("Pin it", 60, 108);
+    const L = 190, B = H - 175, R = W - 75, Tp = 175; g.strokeStyle = "#6B6158"; g.lineWidth = 8; g.beginPath(); g.moveTo(L, Tp); g.lineTo(L, B); g.lineTo(R, B); g.stroke();
+    g.fillStyle = "#2A2420"; g.font = FONT(56, 600);
+    for (let i = 0; i <= 4; i++) { const x = L + (R - L) * i / 4; g.fillText(String(i), x - 16, B + 68); const yy = B - (B - Tp) * i / 4; g.fillText(String(i), L - 68, yy + 20); }
+    g.fillText("distance (times the start)", L + 220, H - 30); g.save(); g.translate(72, B - 150); g.rotate(-Math.PI / 2); g.fillText("pull", 0, 0); g.restore();
+    pins.forEach((p, i) => { const x = L + (R - L) * p.dist / 4, yy = B - (B - Tp) * Math.min(4, p.pull) / 4; g.fillStyle = "#E8A85A"; g.beginPath(); g.arc(x, yy, 36, 0, 7); g.fill(); g.fillStyle = "#2A2420"; g.font = FONT(56, 700); g.textAlign = "center"; g.fillText(String(i + 1), x, yy + 18); g.textAlign = "left"; });
     this.s1.gtex.needsUpdate = true;
   }
   updatePull(m, lab) {
@@ -155,18 +155,18 @@ export class LabView {
     const lA = this.label("A", { size: 0.04 }), lB = this.label("B", { size: 0.04 }); g.add(lA, lB);
     const same = this.label("Same size on both", { size: 0.032, color: "#FFE3A6" }); same.position.set(0, 1.3, z); g.add(same);
     // power-of-ten meter
-    const mc = document.createElement("canvas"); mc.width = 1200; mc.height = 220; const mtex = new T.CanvasTexture(mc); mtex.colorSpace = T.SRGBColorSpace;
+    const mc = document.createElement("canvas"); mc.width = 2400; mc.height = 440; const mtex = new T.CanvasTexture(mc); mtex.colorSpace = T.SRGBColorSpace;
     const meter = new T.Mesh(new T.PlaneGeometry(1.0, 0.183), new T.MeshBasicMaterial({ map: mtex, transparent: true, toneMapped: false })); meter.position.set(0, 1.5, z - 0.12); g.add(meter);
     this.s2 = { A, B, aA, aB, lA, lB, same, mc, mtex, meter, y, z, key: "" };
   }
   drawMeter(pos) {
     const c = this.s2.mc, g = c.getContext("2d"); const W = c.width, H = c.height;
-    g.clearRect(0, 0, W, H); g.fillStyle = "#F3E9D2"; g.beginPath(); g.roundRect ? g.roundRect(0, 0, W, H, 26) : g.rect(0, 0, W, H); g.fill();
-    g.fillStyle = "#2A2420"; g.font = FONT(30, 650); g.fillText("This meter counts in powers of ten. Each step is 10 times as strong.", 28, 44);
-    const L = 60, R = W - 60, Y = 130; g.strokeStyle = "#6B6158"; g.lineWidth = 4; g.beginPath(); g.moveTo(L, Y); g.lineTo(R, Y); g.stroke();
+    g.clearRect(0, 0, W, H); g.fillStyle = "#F3E9D2"; g.beginPath(); g.roundRect ? g.roundRect(0, 0, W, H, 52) : g.rect(0, 0, W, H); g.fill();
+    g.fillStyle = "#2A2420"; g.font = FONT(60, 650); g.fillText("This meter counts in powers of ten. Each step is 10 times as strong.", 56, 88);
+    const L = 120, R = W - 120, Y = 260; g.strokeStyle = "#6B6158"; g.lineWidth = 8; g.beginPath(); g.moveTo(L, Y); g.lineTo(R, Y); g.stroke();
     const n = S2.meterMax - S2.meterMin;
-    for (let i = 0; i <= n; i++) { const x = L + (R - L) * i / n; const big = (S2.meterMin + i) % 10 === 0; g.lineWidth = big ? 4 : 2; g.beginPath(); g.moveTo(x, Y - (big ? 18 : 8)); g.lineTo(x, Y + (big ? 18 : 8)); g.stroke(); if (big) { g.fillStyle = "#2A2420"; g.font = FONT(24, 600); g.textAlign = "center"; g.fillText(i === 0 ? "step 0" : String(i), x, Y + 52); g.textAlign = "left"; } }
-    const x = L + (R - L) * pos; g.fillStyle = "#E8A85A"; g.beginPath(); g.moveTo(x, Y - 6); g.lineTo(x - 16, Y - 40); g.lineTo(x + 16, Y - 40); g.closePath(); g.fill();
+    for (let i = 0; i <= n; i++) { const x = L + (R - L) * i / n; const big = (S2.meterMin + i) % 10 === 0; g.lineWidth = big ? 8 : 4; g.beginPath(); g.moveTo(x, Y - (big ? 36 : 16)); g.lineTo(x, Y + (big ? 36 : 16)); g.stroke(); if (big) { g.fillStyle = "#2A2420"; g.font = FONT(56, 600); g.textAlign = "center"; g.fillText(i === 0 ? "step 0" : String(i), x, Y + 104); g.textAlign = "left"; } }
+    const x = L + (R - L) * pos; g.fillStyle = "#E8A85A"; g.beginPath(); g.moveTo(x, Y - 12); g.lineTo(x - 32, Y - 80); g.lineTo(x + 32, Y - 80); g.closePath(); g.fill();
     this.s2.mtex.needsUpdate = true;
   }
   updateMass(m, lab) {
@@ -351,10 +351,10 @@ export class LabView {
     const cards = {};
     {
       SORT_CARDS.forEach((c, i) => {
-        const cv = document.createElement("canvas"); cv.width = 512; cv.height = 192; const cg = cv.getContext("2d");
-        cg.fillStyle = CREAM; cg.beginPath(); cg.roundRect ? cg.roundRect(2, 2, 508, 188, 24) : cg.rect(2, 2, 508, 188); cg.fill(); cg.strokeStyle = "rgba(42,36,32,0.45)"; cg.lineWidth = 4; cg.stroke();
-        cg.fillStyle = INK; cg.font = FONT(38, 600); cg.textBaseline = "top";
-        const words = c.text.split(" "); let line = "", yy = 22; for (const wd of words) { const t = line ? line + " " + wd : wd; if (cg.measureText(t).width > 460) { cg.fillText(line, 26, yy); yy += 48; line = wd; } else line = t; } cg.fillText(line, 26, yy);
+        const cv = document.createElement("canvas"); cv.width = 1024; cv.height = 384; const cg = cv.getContext("2d");
+        cg.fillStyle = CREAM; cg.beginPath(); cg.roundRect ? cg.roundRect(4, 4, 1016, 376, 48) : cg.rect(4, 4, 1016, 376); cg.fill(); cg.strokeStyle = "rgba(42,36,32,0.45)"; cg.lineWidth = 8; cg.stroke();
+        cg.fillStyle = INK; cg.font = FONT(68, 600); cg.textBaseline = "top";
+        const words = c.text.split(" "); let line = "", yy = 44; for (const wd of words) { const t = line ? line + " " + wd : wd; if (cg.measureText(t).width > 920) { cg.fillText(line, 52, yy); yy += 88; line = wd; } else line = t; } cg.fillText(line, 52, yy);
         const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4;
         const cardW = 0.2, cardH = 0.155, gap = 0.024, n = SORT_CARDS.length;
         const card = new T.Mesh(new T.PlaneGeometry(cardW, cardH), new T.MeshBasicMaterial({ map: tex, toneMapped: false, side: T.DoubleSide }));
