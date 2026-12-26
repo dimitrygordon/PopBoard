@@ -14,6 +14,7 @@ test("owned Powers of Ten VR canvas fonts are at least 56 px", () => {
   assert.ok(fonts.length >= 10);
   assert.match(src, /700 56px/);
   assert.match(src, /captionCanvas\.height = 256/);
+  assert.match(src, /height: 1344/);
   assert.match(src, /height: 896/);
 });
 

@@ -243,10 +243,10 @@ export async function initPowersOfTenVR() {
   let lastTickMs = performance.now();
 
   const BOARD_BUTTONS = [
-    { id: "self:got-it", label: "Got It", x: 32, y: 620, w: 304, h: 112 },
-    { id: "self:getting-there", label: "Getting There", x: 360, y: 620, w: 304, h: 112 },
-    { id: "self:got-stuck", label: "Got Stuck", x: 688, y: 620, w: 304, h: 112 },
-    { id: "reset:power", label: "Reset", x: 32, y: 748, w: 960, h: 112 },
+    { id: "self:got-it", label: "Got It", x: 32, y: 560, w: 304, h: 112 },
+    { id: "self:getting-there", label: "Getting There", x: 360, y: 560, w: 304, h: 112 },
+    { id: "self:got-stuck", label: "Got Stuck", x: 688, y: 560, w: 304, h: 112 },
+    { id: "reset:power", label: "Reset", x: 32, y: 688, w: 960, h: 112 },
   ];
 
   function getStorage() {
@@ -272,10 +272,15 @@ export async function initPowersOfTenVR() {
     const eyeY = 1.20 + hOffset;
     const az = 34 * Math.PI / 180;
     const radius = 1.20;
-    consolePanel.mesh.position.set(radius * Math.sin(az), eyeY - 0.15, -radius * Math.cos(az));
-    consolePanel.mesh.lookAt(0, eyeY, 0);
-    boardPanel.mesh.position.set(radius * Math.sin(-az), eyeY - 0.15, -radius * Math.cos(-az));
-    boardPanel.mesh.lookAt(0, eyeY, 0);
+    const platformTop = DIORAMA_HEIGHTS[state.heightMode] + 0.02;
+    const place = (mesh) => {
+      const half = (mesh.geometry.parameters.height || 0.5) / 2;
+      const y = Math.max(eyeY - 0.15, platformTop + 0.06 + half);
+      mesh.position.set(radius * Math.sin(mesh === consolePanel.mesh ? az : -az), y, -radius * Math.cos(az));
+      mesh.lookAt(0, eyeY, 0);
+    };
+    place(consolePanel.mesh);
+    place(boardPanel.mesh);
     applyViewpoint(state.viewpointIndex);
   }
 
@@ -329,6 +334,8 @@ export async function initPowersOfTenVR() {
     // Rail marker X position across 1.10 m rail (-0.55 .. +0.55)
     const frac = (state.power - Z_MIN) / (Z_MAX - Z_MIN);
     railMarker.position.x = -0.55 + frac * 1.10;
+    railMarker.position.z = -0.48;
+    railMarker.position.y = 0.028;
 
     // Update instanced stamp marks
     const dummy = new THREE.Object3D();
@@ -363,8 +370,7 @@ export async function initPowersOfTenVR() {
     ctx.lineWidth = 6;
     ctx.strokeRect(4, 4, W - 8, H - 8);
 
-    // Big power readout in Row 2 center (between Smaller - and Bigger +)
-    drawRoundedRect(ctx, 336, 158, 352, 114, 14);
+    drawRoundedRect(ctx, 286, 16, 452, 92, 14);
     ctx.fillStyle = "#0B1120";
     ctx.fill();
     ctx.strokeStyle = "#E6B84C";
@@ -372,77 +378,50 @@ export async function initPowersOfTenVR() {
     ctx.stroke();
 
     ctx.fillStyle = "#F3EAD6";
-    ctx.font = "700 88px " + FONT_STACK;
+    ctx.font = "700 64px " + FONT_STACK;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(formatPower(state.power), 512, 217);
+    ctx.fillText(formatPower(state.power), 512, 62);
 
-    // Mode body text (y = 414..486)
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    if (state.mode === "zoom") {
-      ctx.fillStyle = "#F3EAD6";
-      ctx.font = "600 56px " + FONT_STACK;
-      ctx.fillText("Each whole power of ten is a stop.", 36, 452, W - 72);
-    } else if (state.mode === "hunt") {
-      const targetName = state.hunt.target ? state.hunt.target.name : "";
-      ctx.fillStyle = "#E6B84C";
-      ctx.font = "700 56px " + FONT_STACK;
-      ctx.fillText("Find: " + targetName, 36, 446, 620);
-      ctx.fillStyle = state.hunt.foundThisCard ? "#009E73" : "#F3EAD6";
-      ctx.font = "600 56px " + FONT_STACK;
-      // Mandatory Fix M1 verbatim prompt
-      ctx.fillText(formatSizeHuntPrompt(state.hunt.finds), 36, 640, W - 72);
-    } else if (state.mode === "predict") {
-      const pred = PREDICTIONS[state.predict.index];
-      ctx.fillStyle = "#F3EAD6";
-      ctx.font = "600 56px " + FONT_STACK;
-      ctx.fillText(pred.q, 36, 442, W - 72);
-
-      if (state.predict.guess !== null) {
-        const msg = state.predict.correct
-          ? "Yes: " + pred.answer + " powers of ten."
-          : "It was " + pred.answer + ". You said " + state.predict.guess + ".";
-        const status = state.predict.running
-          ? "Powers so far: " + state.predict.powersSoFar
-          : msg;
-        ctx.fillStyle = state.predict.correct ? "#56B4E9" : "#E69F00";
-        ctx.font = "700 56px " + FONT_STACK;
-        ctx.fillText(status, 36, 646, W - 72);
-      }
-    } else if (state.mode === "sandbox") {
-      const pA = byId(state.sandbox.aId);
-      const pB = byId(state.sandbox.bId);
-      ctx.fillStyle = "#56B4E9";
-      ctx.font = "600 56px " + FONT_STACK;
-      ctx.fillText(formatSandboxComparison(pA, pB), 36, 700, W - 72);
-    }
-
-    // Draw buttons
     const buttons = getP10ConsoleButtons(state);
     for (const b of buttons) {
       drawButton(ctx, b, b.id === hoveredConsoleId);
     }
 
-    // Row 5 status bar (Stamps count)
-    if (state.mode !== "sandbox") {
-      ctx.fillStyle = "#B8B2A6";
-      ctx.font = "600 56px " + FONT_STACK;
-      ctx.textAlign = "left";
-      ctx.fillText(
-        "Stamps: " + state.stampCount + " of " + POWERS.length + " powers visited",
-        36,
-        820,
-        W - 72
-      );
-    } else {
+    const hintY = Math.max(...buttons.map((b) => b.y + b.h)) + 48;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.font = "600 56px " + FONT_STACK;
+    if (state.mode === "zoom") {
+      ctx.fillStyle = "#F3EAD6";
+      ctx.fillText("Each whole power of ten is a stop.", 36, hintY, W - 72);
+    } else if (state.mode === "hunt") {
+      const targetName = state.hunt.target ? state.hunt.target.name : "";
+      ctx.fillStyle = "#E6B84C";
+      ctx.fillText("Find: " + targetName, 36, hintY, W - 72);
+      ctx.fillStyle = state.hunt.foundThisCard ? "#009E73" : "#F3EAD6";
+      ctx.fillText(formatSizeHuntPrompt(state.hunt.finds), 36, hintY + 64, W - 72);
+    } else if (state.mode === "predict") {
+      const pred = PREDICTIONS[state.predict.index];
+      ctx.fillStyle = "#F3EAD6";
+      ctx.fillText(pred.q, 36, hintY, W - 72);
+    } else if (state.mode === "sandbox") {
       const pA = byId(state.sandbox.aId);
       const pB = byId(state.sandbox.bId);
-      ctx.fillStyle = "#B8B2A6";
-      ctx.font = "600 56px " + FONT_STACK;
-      ctx.textAlign = "left";
-      ctx.fillText("A: " + pA.name + "  |  B: " + pB.name, 36, 820, W - 72);
+      ctx.fillStyle = "#56B4E9";
+      ctx.fillText(formatSandboxComparison(pA, pB), 36, hintY, W - 72);
     }
+
+    ctx.fillStyle = "#B8B2A6";
+    ctx.font = "600 56px " + FONT_STACK;
+    ctx.fillText(
+      state.mode === "sandbox"
+        ? "A: " + byId(state.sandbox.aId).name + "  |  B: " + byId(state.sandbox.bId).name
+        : "Stamps: " + state.stampCount + " of " + POWERS.length + " powers visited",
+      36,
+      hintY + 128,
+      W - 72
+    );
 
     consolePanel.texture.needsUpdate = true;
     consoleDirty = false;
@@ -778,7 +757,7 @@ export async function initPowersOfTenVR() {
       new THREE.PlaneGeometry(0.86, 0.215),
       new THREE.MeshBasicMaterial({ map: captionTex })
     );
-    captionMesh.position.set(0, 0.0, -0.40);
+    captionMesh.position.set(0, 0.06, -0.22);
     captionMesh.rotation.x = -Math.PI / 2 + 0.3;
     dioramaGroup.add(captionMesh);
 
@@ -819,7 +798,7 @@ export async function initPowersOfTenVR() {
       new THREE.ConeGeometry(0.014, 0.032, 3),
       new THREE.MeshBasicMaterial({ color: 0xe6b84c })
     );
-    railMarker.position.set(0, 0.036, -0.40);
+    railMarker.position.set(0, 0.028, -0.48);
     railMarker.rotation.x = Math.PI;
     dioramaGroup.add(railMarker);
 
@@ -827,11 +806,11 @@ export async function initPowersOfTenVR() {
     consolePanel = createVRPanel({
       THREE,
       width: 1024,
-      height: 896,
-      worldWidth: 0.46,
-      worldHeight: 0.402,
+      height: 1344,
+      worldWidth: 0.72,
+      worldHeight: 0.94,
     });
-    consolePanel.mesh.position.set(1.20 * Math.sin(34 * Math.PI / 180), 1.05, -1.20 * Math.cos(34 * Math.PI / 180));
+    consolePanel.mesh.position.set(1.20 * Math.sin(34 * Math.PI / 180), 1.48, -1.20 * Math.cos(34 * Math.PI / 180));
     consolePanel.mesh.lookAt(0, 1.20, 0);
     scene.add(consolePanel.mesh);
 
@@ -839,10 +818,10 @@ export async function initPowersOfTenVR() {
       THREE,
       width: 1024,
       height: 896,
-      worldWidth: 0.48,
-      worldHeight: 0.360,
+      worldWidth: 0.78,
+      worldHeight: 0.68,
     });
-    boardPanel.mesh.position.set(1.20 * Math.sin(-34 * Math.PI / 180), 1.05, -1.20 * Math.cos(-34 * Math.PI / 180));
+    boardPanel.mesh.position.set(1.20 * Math.sin(-34 * Math.PI / 180), 1.37, -1.20 * Math.cos(-34 * Math.PI / 180));
     boardPanel.mesh.lookAt(0, 1.20, 0);
     scene.add(boardPanel.mesh);
 

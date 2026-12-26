@@ -485,69 +485,45 @@ export function pickNewHuntCard(state, rand = Math.random) {
  * Labels kept concise so zero text overflows or collides.
  */
 export function getP10ConsoleButtons(state) {
-  const buttons = [
-    // Row 1: Mode tabs (4 x 226 x 112)
-    { id: "mode:zoom", label: "Zoom", x: 32, y: 28, w: 228, h: 112, active: state.mode === "zoom" },
-    { id: "mode:hunt", label: "Size Hunt", x: 276, y: 28, w: 228, h: 112, active: state.mode === "hunt" },
-    { id: "mode:predict", label: "Predict", x: 520, y: 28, w: 228, h: 112, active: state.mode === "predict" },
-    { id: "mode:sandbox", label: "Sandbox", x: 764, y: 28, w: 228, h: 112, active: state.mode === "sandbox" },
-
-    // Row 2: Smaller (-) | [10^n m readout] | Bigger (+)
-    { id: "step:down", label: "Smaller -", x: 32, y: 158, w: 290, h: 114, active: false },
-    { id: "step:up", label: "Bigger +", x: 702, y: 158, w: 290, h: 114, active: false },
-
-    // Row 3: Smaller object | Bigger object
-    { id: "obj:down", label: "Smaller Obj", x: 32, y: 288, w: 472, h: 112, active: false },
-    { id: "obj:up", label: "Bigger Obj", x: 520, y: 288, w: 472, h: 112, active: false },
+  const pad = 32;
+  const gap = 16;
+  const cols = 2;
+  const bw = (1024 - pad * 2 - gap) / cols;
+  const bh = 112;
+  const col = (i) => pad + (i % cols) * (bw + gap);
+  const row = (i) => 124 + Math.floor(i / cols) * (bh + gap);
+  const items = [
+    ["mode:zoom", "Zoom", state.mode === "zoom"],
+    ["mode:hunt", "Size Hunt", state.mode === "hunt"],
+    ["mode:predict", "Predict", state.mode === "predict"],
+    ["mode:sandbox", "Sandbox", state.mode === "sandbox"],
+    ["step:down", "Smaller -", false],
+    ["step:up", "Bigger +", false],
+    ["obj:down", "Smaller object", false],
+    ["obj:up", "Bigger object", false],
   ];
-
-  // Row 4: Mode-specific controls (y = 418..624)
   if (state.mode === "zoom") {
-    buttons.push(
-      { id: "toggle:nested", label: state.showNestedFrame ? "Frame: On" : "Frame: Off", x: 32, y: 498, w: 310, h: 112, active: state.showNestedFrame },
-      { id: "view:next", label: "View: " + P10_VIEWPOINTS[state.viewpointIndex].label, x: 358, y: 498, w: 310, h: 112, active: false },
-      { id: "height:toggle", label: state.heightMode === "seated" ? "Seated" : "Standing", x: 684, y: 498, w: 308, h: 112, active: false }
+    items.push(
+      ["toggle:nested", state.showNestedFrame ? "Frame: On" : "Frame: Off", state.showNestedFrame],
+      ["view:next", "View: " + P10_VIEWPOINTS[state.viewpointIndex].label, false],
+      ["height:toggle", state.heightMode === "seated" ? "Seated" : "Standing", false],
     );
   } else if (state.mode === "hunt") {
-    buttons.push(
-      { id: "hunt:new", label: "New Card", x: 676, y: 498, w: 316, h: 112, active: false }
-    );
+    items.push(["hunt:new", "New Card", false]);
   } else if (state.mode === "predict") {
     const pred = PREDICTIONS[state.predict.index];
-    const choices = choicesFor(pred);
-    choices.forEach((val, idx) => {
-      buttons.push({
-        id: "predict:choice:" + val,
-        label: String(val),
-        x: 32 + idx * 176,
-        y: 498,
-        w: 160,
-        h: 112,
-        active: state.predict.guess === val,
-      });
-    });
-    buttons.push({
-      id: "predict:next",
-      label: "Next Q",
-      x: 740,
-      y: 498,
-      w: 252,
-      h: 112,
-      active: false,
-    });
+    for (const val of choicesFor(pred)) items.push(["predict:choice:" + val, String(val), state.predict.guess === val]);
+    items.push(["predict:next", "Next Q", false]);
   } else if (state.mode === "sandbox") {
-    buttons.push(
-      { id: "sandbox:prevA", label: "A Prev", x: 32, y: 422, w: 226, h: 112, active: false },
-      { id: "sandbox:nextA", label: "A Next", x: 274, y: 422, w: 226, h: 112, active: false },
-      { id: "sandbox:prevB", label: "B Prev", x: 520, y: 422, w: 226, h: 112, active: false },
-      { id: "sandbox:nextB", label: "B Next", x: 762, y: 422, w: 230, h: 112, active: false },
-      { id: "sandbox:goA", label: "Go First", x: 32, y: 546, w: 310, h: 112, active: false },
-      { id: "sandbox:goB", label: "Go Second", x: 358, y: 546, w: 310, h: 112, active: false },
-      { id: "toggle:nested", label: state.showNestedFrame ? "Frame: On" : "Frame: Off", x: 684, y: 546, w: 308, h: 112, active: state.showNestedFrame }
+    items.push(
+      ["sandbox:prevA", "A Prev", false],
+      ["sandbox:nextA", "A Next", false],
+      ["sandbox:prevB", "B Prev", false],
+      ["sandbox:nextB", "B Next", false],
+      ["sandbox:goA", "Go First", false],
+      ["sandbox:goB", "Go Second", false],
+      ["toggle:nested", state.showNestedFrame ? "Frame: On" : "Frame: Off", state.showNestedFrame],
     );
   }
-
-  // Row 5 (y = 670..750) is drawn as status/stamps bar on Console,
-  // while Got It / Getting There / Got Stuck sit cleanly on the Telemetry Board bottom row.
-  return buttons;
+  return items.map((it, i) => ({ id: it[0], label: it[1], x: col(i), y: row(i), w: bw, h: bh, active: !!it[2] }));
 }
