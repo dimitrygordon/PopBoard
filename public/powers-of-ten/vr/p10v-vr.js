@@ -828,8 +828,8 @@ export async function initPowersOfTenVR() {
       THREE,
       width: 1024,
       height: 896,
-      worldWidth: 0.78,
-      worldHeight: 0.683,
+      worldWidth: 0.56,
+      worldHeight: 0.490,
     });
     consolePanel.mesh.position.set(1.20 * Math.sin(34 * Math.PI / 180), 1.05, -1.20 * Math.cos(34 * Math.PI / 180));
     consolePanel.mesh.lookAt(0, 1.20, 0);
@@ -839,8 +839,8 @@ export async function initPowersOfTenVR() {
       THREE,
       width: 1024,
       height: 896,
-      worldWidth: 1.38,
-      worldHeight: 1.207,
+      worldWidth: 0.62,
+      worldHeight: 0.543,
     });
     boardPanel.mesh.position.set(1.20 * Math.sin(-34 * Math.PI / 180), 1.05, -1.20 * Math.cos(-34 * Math.PI / 180));
     boardPanel.mesh.lookAt(0, 1.20, 0);

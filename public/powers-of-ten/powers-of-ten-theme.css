@@ -35,11 +35,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, canvas:focus-vi
 .hud .title { margin: 0 auto 0 4px; font-weight: 700; font-size: 1.05rem; letter-spacing: -0.02em; line-height: 1.05; }
 .study-back-btn { display: inline-flex; gap: 4px; align-items: center; }
 
-.readout { position: fixed; z-index: 4; top: calc(max(8px, env(safe-area-inset-top)) + 56px); left: 16px; pointer-events: none; }
+.readout { position: fixed; z-index: 4; top: calc(max(8px, env(safe-area-inset-top)) + 88px); left: 16px; pointer-events: none; }
 .readout p { margin: 0; }
 .readout .power { font-size: 3rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.05; font-variant-numeric: tabular-nums; }
-.readout .about { font-size: 0.95rem; color: var(--pt-dim); }
-.readout .scale-note { font-size: 14px; color: var(--pt-dim); max-width: 280px; margin-top: 4px; line-height: 1.3; }
+.readout .about { font-size: 14px; color: #F4EFE6; }
+.readout .scale-note { font-size: 14px; color: #F4EFE6; max-width: 280px; margin-top: 4px; line-height: 1.3; }
 
 .stage { position: fixed; inset: 0; }
 #scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
@@ -79,6 +79,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, canvas:focus-vi
 @media (max-width: 600px) {
   .hud .title { font-size: 0.95rem; }
   .hud { flex-wrap: wrap; }
+  .readout { top: calc(max(8px, env(safe-area-inset-top)) + 148px); }
   .hud button { padding: 0 8px; font-size: 14px; white-space: nowrap; }
   .tabs button { font-size: 14px; }
   .hud .back-label { display: none; }
