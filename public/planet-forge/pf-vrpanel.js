@@ -15,7 +15,7 @@ export const PANEL = {
   FONT: 56,              // smallest text on the panel
   BIG: 72,               // headline numbers
   HIT: 112,              // smallest button edge
-  CH: 0.5,               // VT323 advance, in em, for layout wrapping (paint() measures for real)
+  CH: 0.5,               // Inter advance, in em, for layout wrapping (paint() measures for real)
   REPAINT_MS: 333,       // about 3 repaints a second while nothing is pressed
   HEADER_Y: 0, TAB_Y: 120, BODY_Y: 248, PITCH: 132, ROWS: 7, INFO_Y: 1176, INSET: 6 /* buttons are drawn this much smaller than their hit area: air between them */
 };
@@ -28,7 +28,7 @@ export const NAME_CHIPS = ["NOVA PRIME", "KEPLER-X", "TERRA NOVA", "FORGE-1"];
 const CONS_SHORT = { "no-star": "NO STAR OR BLACK HOLE", "denser-than-water": "DENSER THAN WATER", rocky: "MUST BE ROCKY", "altitude-earth": "EARTH, CHANGE ONLY h" };
 const ATM_SHORT = { None: "NONE", Thin: "THIN", "Earth-like": "EARTH", Thick: "THICK" };
 const RING_SHORT = { none: "NONE", faint: "FAINT", saturn: "SATURN", tilted: "TILTED" };
-const C = { panel: "#0B1220", hi: "#101D33", hair: "#1B2C47", hair2: "#2A4166", text: "#F4F6FA", label: "#A9BEDD", gold: "#FFD166", cyan: "#4DE3FF", dim: "#5A6B88", void: "#050A14", pink: "#FF5D8F", ok: "#7DEAFF" };
+const C = { panel: "#131B26", hi: "#1C2736", hair: "#33465E", hair2: "#4A607A", text: "#F4EFE6", label: "#B9C4D4", gold: "#E6A82E", cyan: "#56B4E9", dim: "#6E7B8B", void: "#0B1018", pink: "#D55E00", ok: "#009E73" };
 
 // ---------- scientific-notation keypad ----------
 export const KEYPAD = [["7", "8", "9", "back"], ["4", "5", "6", "e"], ["1", "2", "3", "x10^"], ["sign", "0", ".", "clear"], ["cancel", "apply"]];
@@ -100,7 +100,7 @@ const kC = (T) => `${Math.round(T)} K (${Math.round(T - 273.15)} \u00b0C)`;
 // Text width in canvas px. In a browser this is ctx.measureText with the panel's own font; Node (tests) can inject a measurer.
 let measurer = null;
 export function setMeasure(fn) { measurer = fn; }
-export const fontOf = (px) => px + 'px "VT323", ui-monospace, monospace';
+export const fontOf = (px) => px + 'px "Inter", ui-monospace, monospace';
 function measure(text, px) {
   if (!measurer && typeof document !== "undefined") {
     const g = document.createElement("canvas").getContext("2d");
@@ -488,7 +488,7 @@ export function paint(g, items, hoverId = null) {
   g.strokeStyle = C.hair2; g.lineWidth = 6; g.strokeRect(3, 3, W - 6, PH - 6);
   g.fillStyle = C.hair; g.fillRect(16, PANEL.INFO_Y - 10, W - 32, 3);
   g.textBaseline = "middle";
-  const font = (px) => `${px}px "VT323", ui-monospace, monospace`;
+  const font = (px) => `${px}px "Inter", ui-monospace, monospace`;
   const fit = (label, short, w, px) => { g.font = font(px); if (g.measureText(label).width <= w - 20 || !short) return label; return short; };
   for (const it of items) {
     const hov = it.id === hoverId;

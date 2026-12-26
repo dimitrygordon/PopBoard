@@ -101,6 +101,7 @@ $("hPresets").addEventListener("click", (e) => { const b = e.target.closest("[da
 $("refSel").addEventListener("change", (e) => { const w = REFERENCE_WORLDS.find((x) => x.id === e.target.value); if (w) apply(setPhys(S, { M: w.M, R: w.R })); });
 document.querySelector(".pf-units").addEventListener("click", (e) => { const b = e.target.closest("[data-units]"); if (b) apply({ ...S, units: b.dataset.units }); });
 $("shrinkBtn").addEventListener("click", () => apply(shrinkToBlackHole(S)));
+  const resetBtn = $("resetBtn"); if (resetBtn) resetBtn.addEventListener("click", () => { S = setPhys(S, { M: CONST.M_E, R: CONST.R_E, altitudeOn: false, h: 0 }); sync(); });
 $("insideBtn").addEventListener("click", () => { const n = $("insideNote"); n.textContent = CHALLENGE.insideNote; n.hidden = !n.hidden; });
 
 // ---------- events: modes and challenge ----------

@@ -92,7 +92,7 @@ export function createForgeVR(api) {
 
   const canvas = document.createElement("canvas");
   canvas.className = "pf-vrcanvas"; canvas.setAttribute("aria-label", "Planet Forge voxel preview. Drag to orbit, click the console.");
-  const simBar = document.createElement("div"); simBar.className = "pf-vrbar"; simBar.hidden = true;
+  const simBar = document.createElement("div"); simBar.className = "pf-vrbar"; simBar.hidden = true; document.body.classList.remove("pf-xrsim");
   const simExit = document.createElement("button"); simExit.type = "button"; simExit.className = "pf-btn"; simExit.textContent = "EXIT PREVIEW";
   const simTip = document.createElement("span"); simTip.className = "pf-vrtip"; simTip.textContent = "Drag: orbit. Shift or right drag: turn the planet. Click the console.";
   simBar.append(simExit, simTip);
@@ -339,7 +339,7 @@ export function createForgeVR(api) {
   function startSim() {
     setup(); ensureMp();
     if (mode) return;
-    canvas.classList.add("is-on"); simBar.hidden = false; document.documentElement.classList.add("pf-vr-sim");
+    canvas.classList.add("is-on"); simBar.hidden = false; document.body.classList.add("pf-xrsim"); document.documentElement.classList.add("pf-vr-sim");
     camera.position.copy(SIM_CAM.pos);
     if (!controls) {
       canvas.addEventListener("pointerdown", onDown, { capture: true }); // before OrbitControls sees it

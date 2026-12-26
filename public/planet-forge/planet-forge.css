@@ -1,11 +1,10 @@
 /* Planet Forge: Colorful Space-Age Bitmap HUD (spec 15). Square corners, 1 px hairlines, no gradients, no shadows, no blur. */
-@font-face { font-family: "VT323"; src: url("../fonts/vt323-latin.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
-@font-face { font-family: "Press Start 2P"; src: url("../fonts/press-start-2p-latin.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("../night-sky/ui/fonts/inter-latin-var.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
 @font-face { font-family: "JetBrains Mono"; src: url("../fonts/jetbrains-mono-latin.woff2") format("woff2"); font-weight: 100 800; font-style: normal; font-display: swap; }
 :root {
-  --void: #050A14; --panel: #0B1220; --panel2: #101D33; --hair: #1B2C47; --hair2: #2A4166;
-  --text: #F4F6FA; --label: #A9BEDD; --gold: #FFD166; --gold2: #FFE08A; --cyan: #4DE3FF; --orange: #FF9F43; --pink: #FF5D8F; --ok: #7DEAFF;
-  --px: "VT323", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --void: #0B1018; --panel: #131B26; --panel2: #1C2736; --hair: #33465E; --hair2: #4A607A;
+  --text: #F4EFE6; --label: #B9C4D4; --gold: #E6A82E; --gold2: #F0E442; --cyan: #56B4E9; --orange: #D55E00; --pink: #CC79A7; --ok: #009E73;
+  --px: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: "JetBrains Mono", "Space Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
 }
 * { box-sizing: border-box; }
@@ -21,22 +20,22 @@ body.pf { font-family: var(--mono); font-size: 14px; line-height: 1.4; min-heigh
 .pf-title { font-family: var(--px); font-size: 30px; letter-spacing: 2px; margin: 0; flex: 1; line-height: 1; }
 .pf-title b, .pf-h b { color: var(--gold); font-weight: 400; }
 .pf-sub { font-size: 18px; color: var(--label); letter-spacing: 1px; margin-left: 8px; }
-.pf-tag, .pf-tagv { font-family: var(--mono); font-size: 13px; color: var(--label); letter-spacing: 1px; white-space: nowrap; }
+.pf-tag, .pf-tagv { font-family: var(--mono); font-size: 14px; color: var(--label); letter-spacing: 1px; white-space: nowrap; }
 .pf-gold { color: var(--gold) !important; }
 
 /* ---- buttons, segments ---- */
-.pf-btn { font: 20px/1 var(--px); color: var(--text); background: var(--panel); border: 1px solid var(--hair2); border-radius: 0; corner-shape: round; --sq: 0; padding: 6px 12px; cursor: pointer; letter-spacing: 1px; }
+.pf-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; min-width: 44px; text-decoration: none; font: 600 15px/1.1 var(--px); color: var(--text); background: var(--panel2); border: 1px solid var(--hair2); border-radius: 8px; padding: 8px 14px; cursor: pointer; letter-spacing: 0.03em; }
 .pf-btn:hover { border-color: var(--cyan); }
 .pf-primary { border-color: var(--gold); color: var(--gold); }
-.pf-link { border: 0; background: none; color: var(--cyan); padding: 4px 0; font-size: 18px; text-decoration: underline; text-underline-offset: 3px; }
+.pf-link { border: 0; background: none; color: var(--cyan); padding: 8px 4px; min-height: 44px; font-size: 15px; text-decoration: underline; text-underline-offset: 3px; }
 .pf-seg { display: inline-flex; border: 1px solid var(--hair2); }
-.pf-seg button { font: 20px/1 var(--px); color: var(--label); background: var(--panel); border: 0; border-right: 1px solid var(--hair2); border-radius: 0; corner-shape: round; --sq: 0; padding: 6px 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; letter-spacing: 1px; }
+.pf-seg button { min-height: 44px; min-width: 44px; font: 600 15px/1.1 var(--px); color: var(--label); background: var(--panel2); border: 0; border-right: 1px solid var(--hair2); padding: 8px 12px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; letter-spacing: 0.02em; }
 .pf-seg button:last-child { border-right: 0; }
 .pf-seg button[aria-checked="true"] { color: var(--void); background: var(--gold); }
 .pf-seg button[aria-checked="true"]::before { content: ">"; }
-.pf-seg-s button { font-size: 18px; padding: 5px 9px; }
+.pf-seg-s button { font-size: 14px; padding: 8px 10px; min-height: 44px; min-width: 44px; }
 .pf-wrap { flex-wrap: wrap; }
-.pf-stars button { min-width: 38px; justify-content: center; }
+.pf-stars button { min-width: 44px; min-height: 44px; justify-content: center; }
 .pf-stars button[aria-checked="true"]::before { content: none; }
 :focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; border-radius: 0; corner-shape: round; --sq: 0; }
 
@@ -69,20 +68,23 @@ body:not(.mode-target) .pf-grid { grid-template-areas: "phys view read" "phys st
 .pf-h { font: 24px/1 var(--px); letter-spacing: 2px; margin: 0 0 10px; color: var(--text); font-weight: 400; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .pf-only { margin-left: auto; display: inline-flex; }
 .pf-lbl, .pf-flabel, .pf-field > label, .pf-hand label, .pf-cons legend { font: 18px/1.1 var(--px); color: var(--label); letter-spacing: 1px; display: block; }
-.pf-small { font-size: 13px; color: var(--label); margin: 6px 0 0; }
+.pf-small { font-size: 14px; color: var(--label); margin: 6px 0 0; }
 .pf-warn { color: var(--orange); }
 .pf-field { margin: 0 0 12px; }
 .pf-field > label { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
 .pf-check { font: 18px/1.1 var(--px); color: var(--label); display: flex; align-items: center; gap: 8px; letter-spacing: 1px; cursor: pointer; margin-bottom: 6px; }
-.pf-check input { accent-color: var(--gold); width: 16px; height: 16px; }
+.pf-check input { appearance: none; -webkit-appearance: none; position: relative; width: 44px; height: 44px; min-width: 44px; min-height: 44px; margin: 0; cursor: pointer; background: transparent; border: 0; flex: 0 0 auto; }
+.pf-check input::after { content: ""; position: absolute; inset: 12px; border: 2px solid var(--hair2); border-radius: 4px; background: var(--void); }
+.pf-check input:checked::after { background: var(--gold); border-color: var(--gold); }
+.pf-check input:checked::before { content: "\2713"; position: absolute; inset: 0; display: grid; place-items: center; z-index: 1; color: var(--void); font: 700 15px var(--px); }
 
 /* inputs */
-input[type="text"], select, textarea { font: 14px var(--mono); color: var(--text); background: var(--void); border: 1px solid var(--hair2); border-radius: 0; corner-shape: round; --sq: 0; padding: 6px 8px; width: 100%; }
+input[type="text"], select, textarea { min-height: 44px; font: 500 14px var(--mono); font-variant-numeric: tabular-nums; color: var(--text); background: var(--void); border: 1px solid var(--hair2); border-radius: 6px; padding: 8px 10px; width: 100%; }
 input[type="text"]:focus, select:focus, textarea:focus { border-color: var(--cyan); }
 .pf-typed { display: flex; align-items: stretch; margin-top: 4px; }
 .pf-typed input { flex: 1; min-width: 0; }
-.pf-unit { font: 13px var(--mono); color: var(--label); border: 1px solid var(--hair2); border-left: 0; padding: 7px 8px; white-space: nowrap; }
-input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 14px; background: transparent; margin: 4px 0; cursor: pointer; }
+.pf-unit { font: 14px var(--mono); color: var(--label); border: 1px solid var(--hair2); border-left: 0; padding: 7px 8px; white-space: nowrap; }
+input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; min-height: 44px; height: 44px; background: transparent; margin: 2px 0; cursor: pointer; }
 input[type="range"]::-webkit-slider-runnable-track { height: 6px; border: 1px solid var(--hair2);
   background: repeating-linear-gradient(90deg, var(--hair2) 0 1px, transparent 1px 10%); }
 input[type="range"]::-moz-range-track { height: 6px; border: 1px solid var(--hair2); background: repeating-linear-gradient(90deg, var(--hair2) 0 1px, transparent 1px 10%); }
@@ -115,7 +117,7 @@ input[type="color"] { width: 30px; height: 26px; border: 1px solid var(--hair2);
 .pf-bar i.on { background: var(--cyan); border-color: var(--cyan); }
 .pf-bar i.on.hot { background: var(--orange); border-color: var(--orange); }
 .pf-bar i.on.cur { background: var(--gold); border-color: var(--gold); }
-.pf-marks { position: relative; height: 34px; margin-top: 2px; font-size: 13px; color: var(--label); }
+.pf-marks { position: relative; height: 34px; margin-top: 2px; font-size: 14px; color: var(--label); }
 .pf-marks { height: 22px; }
 .pf-marks i { position: absolute; top: -4px; width: 1px; height: 6px; background: var(--label); }
 .pf-marks span { position: absolute; top: 4px; transform: translateX(-30%); white-space: nowrap; line-height: 1.1; }
@@ -124,7 +126,7 @@ input[type="color"] { width: 30px; height: 26px; border: 1px solid var(--hair2);
 .pf-classrow .pf-tagv { font: 22px/1.1 var(--px); white-space: normal; }
 .pf-badge { display: inline-flex; flex: none; }
 .pf-eq summary { font: 18px var(--px); color: var(--label); letter-spacing: 1px; cursor: pointer; }
-.pf-eq code { display: block; font: 13px/1.5 var(--mono); color: var(--text); background: var(--void); border: 1px solid var(--hair); padding: 8px; margin-top: 6px; overflow-wrap: anywhere; }
+.pf-eq code { display: block; font: 14px/1.5 var(--mono); color: var(--text); background: var(--void); border: 1px solid var(--hair); padding: 8px; margin-top: 6px; overflow-wrap: anywhere; }
 
 /* ---- challenge ---- */
 .pf-cons { border: 1px dashed var(--hair2); margin: 0 0 12px; padding: 6px 10px 2px; }
@@ -144,7 +146,7 @@ input[type="color"] { width: 30px; height: 26px; border: 1px solid var(--hair2);
 /* ---- style panel (visually separate: dashed orange frame, spec 9 / 15.4) ---- */
 .pf-style { border: 1px dashed var(--orange); background: #0D1424; }
 .pf-sgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0 16px; margin-top: 10px; }
-.pf-colrow { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-size: 13px; color: var(--label); }
+.pf-colrow { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-size: 14px; color: var(--label); }
 .pf-colrow > span { width: 66px; flex: none; }
 .pf-swatches { display: flex; flex-wrap: wrap; gap: 3px; flex: 1; }
 .pf-swatches button { width: 20px; height: 20px; border: 1px solid var(--void); border-radius: 0; corner-shape: round; --sq: 0; padding: 0; cursor: pointer; }
@@ -230,7 +232,7 @@ textarea { resize: vertical; }
 .pf-tbar { height: 10px; margin-bottom: 8px; }
 .pf-envdl { margin-top: 4px; }
 .pf-envdl dd.warn { color: var(--orange); } .pf-envdl dd.gold { color: var(--gold); }
-.pf-envnotes { list-style: none; margin: 6px 0 0; padding: 0; font-size: 13px; color: var(--label); }
+.pf-envnotes { list-style: none; margin: 6px 0 0; padding: 0; font-size: 14px; color: var(--label); }
 .pf-envnotes li { margin: 3px 0; padding-left: 14px; text-indent: -14px; }
 .pf-envnotes li::before { content: "> "; color: var(--cyan); font-family: var(--mono); }
 .pf-envnotes li.warn { color: var(--orange); } .pf-envnotes li.warn::before { color: var(--orange); }
@@ -248,5 +250,12 @@ input[type="range"]:disabled { opacity: 0.35; cursor: not-allowed; }
 .pf-vrcanvas { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 60; display: none; background: #050A14; touch-action: none; }
 .pf-vrcanvas.is-on { display: block; }
 .pf-vrbar { position: fixed; top: 8px; left: 8px; z-index: 61; display: flex; gap: 10px; align-items: center; }
-.pf-vrtip { font-family: var(--mono); font-size: 12px; color: var(--label); background: rgba(5, 10, 20, 0.8); padding: 4px 6px; }
+.pf-vrtip { font-family: var(--mono); font-size: 14px; color: var(--label); background: rgba(5, 10, 20, 0.8); padding: 4px 6px; }
 html.pf-vr-sim, html.pf-vr-sim body { overflow: hidden; }
+
+/* ?xrsim=1 VR preview: hide 2D desktop chrome so Exit VR Preview has zero overlap */
+body.pf-xrsim .pf-top, body.pf-xrsim .pf-modes, body.pf-xrsim .pf-grid { display: none !important; }
+.pf-vrbar { position: fixed; top: 14px; right: 14px; left: auto; z-index: 999; display: flex; flex-direction: row-reverse; align-items: center; gap: 12px; }
+.pf-vrbar .pf-btn { border: 2px solid #D55E00; background: #2A1B18; color: #F4EFE6; min-height: 44px; }
+.pf-vrbar .pf-btn:hover { background: #42261E; border-color: #E6A82E; }
+.pf-vrtip { padding: 10px 14px; border-radius: 10px; border: 1px solid #E6A82E; background: rgba(19, 27, 38, 0.92); color: #F4EFE6; font: 600 14px var(--px); }
