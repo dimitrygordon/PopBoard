@@ -146,13 +146,13 @@ export function mountProjectileVR({ container = document.body, search = window.l
   function buildConsoleButtons() {
     return [
       { id: "fire", label: "Fire Shot", active: true },
-      { id: "mode_next", label: "Mode: " + state.mode },
+      { id: "mode_next", label: state.mode.charAt(0).toUpperCase() + state.mode.slice(1) },
       { id: "angle_down", label: "Angle -5" },
       { id: "angle_up", label: "Angle +5" },
       { id: "site_cycle", label: "Site: " + state.site },
       { id: "height_cycle", label: "h: " + (state.site === "ground" ? 0 : state.h) + " m" },
       { id: "world_next", label: "World: " + state.worldId },
-      { id: "ball_next", label: "Ball: " + state.ballId },
+      { id: "ball_next", label: state.ballId.charAt(0).toUpperCase() + state.ballId.slice(1) },
       { id: "toggle_drag", label: state.dragOn ? "Drag ON" : "Drag OFF", active: state.dragOn },
       { id: "self_check", label: state.selfCheck || "Got It" },
     ];
