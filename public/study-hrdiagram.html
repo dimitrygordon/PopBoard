@@ -42,7 +42,10 @@ button,input{font-family:inherit;}
   padding:14px 18px;pointer-events:none;z-index:50;}
 .bar-top{top:0;}
 .bar-bottom{bottom:0;}
-.bar button{pointer-events:auto;background:none;border:none;color:#0A84FF;font-size:15px;cursor:pointer;padding:8px 10px;min-width:44px;min-height:44px;}
+.bar{background:rgba(19,27,38,.94);}
+.bar button{pointer-events:auto;background:#1C2736;border:1px solid #33465E;border-radius:999px;color:#F4EFE6;font-size:15px;cursor:pointer;padding:8px 14px;min-width:44px;min-height:44px;}
+.bar button:hover{border-color:#56B4E9;color:#F4EFE6;}
+.bar button#clearBtn{border-color:#D55E00;}
 .bar button:active{opacity:0.6;}
 .bar-left{display:flex;align-items:center;gap:18px;}
 .bar button.study-back-btn{display:inline-flex;align-items:center;gap:2px;}
@@ -50,30 +53,34 @@ button,input{font-family:inherit;}
 @media (max-width:400px){.bar-left{gap:8px;}.bar button.study-back-btn .back-label{display:none;}.bar button.study-back-btn svg{width:20px;height:20px;}}
 .bar-top .bar-center, .bar-bottom .bar-center{position:absolute;left:50%;transform:translateX(-50%);}
 @media (max-width:520px){
-  .bar-top{flex-wrap:wrap;gap:8px;padding:8px 10px;}
-  .bar-top .bar-center{position:static;transform:none;margin-left:auto;}
-  .bar-left{flex-wrap:wrap;}
+  .bar-top{flex-wrap:wrap;gap:8px;padding:12px;align-items:center;}
+  .bar-top .bar-center{position:static;transform:none;margin-left:0;}
+  .bar-left{flex:1 1 auto;flex-wrap:wrap;gap:8px;min-width:0;}
+  .bar-top #pauseBtn{margin-left:auto;}
+  .bar-top #clearBtn{flex:0 0 auto;}
 }
 
 /* ---------- status banner ---------- */
 #statusBanner{
   position:fixed;top:54px;left:50%;transform:translateX(-50%);z-index:45;
-  background:rgba(15,18,22,0.78);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
-  border:1px solid var(--border-lit);border-radius:calc(var(--r-14, 14px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;padding:10px 22px;text-align:center;
+  background:rgba(19,27,38,.94);
+  border:1px solid var(--border-lit);border-radius:calc(var(--r-14, 14px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;padding:12px;text-align:center;
   max-width:min(92vw,620px);pointer-events:none;transition:border-color 0.3s ease, box-shadow 0.3s ease;
 }
-#statusBanner .status-type{font-family:'Oswald',sans-serif;font-size:15px;letter-spacing:0.06em;text-transform:uppercase;color:var(--text);}
-#statusBanner .status-reason{font-size:13px;color:var(--text-dim);margin-top:3px;font-family:'JetBrains Mono',monospace;}
+#statusBanner .status-type{font-family:'Oswald',sans-serif;font-size:15px;letter-spacing:0.06em;text-transform:uppercase;color:#F4EFE6;}
+#statusBanner .status-reason{font-size:14px;color:#F4EFE6;margin-top:3px;font-family:'JetBrains Mono',monospace;}
+@media (max-width:520px){#statusBanner{top:108px;}#statusBanner .status-reason{font-size:13px;}}
 #statusBanner.terminal{border-color:#8a2f2f;box-shadow:0 0 24px rgba(255,80,80,0.18);}
 #statusBanner.terminal .status-type{color:#ff6b6b;}
 
 /* ---------- big digital readout HUD ---------- */
 #starHud{position:fixed;top:108px;left:50%;transform:translateX(-50%);z-index:44;display:flex;gap:10px;pointer-events:none;}
-.hud-tile{background:rgba(15,18,22,0.78);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
-  border:1px solid var(--border-lit);border-radius:calc(var(--r-14, 14px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;padding:8px 16px 10px;text-align:center;min-width:108px;}
-.hud-tile .hud-label{font-family:'Oswald',sans-serif;font-size:13px;letter-spacing:0.08em;text-transform:uppercase;color:var(--text-dim);}
-.hud-tile .hud-value{font-family:'JetBrains Mono',monospace;font-size:28px;font-weight:700;line-height:1.15;color:var(--text);}
-.hud-tile .hud-unit{font-size:13px;color:var(--text-dim);margin-left:3px;}
+.hud-tile{background:rgba(19,27,38,.94);
+  border:1px solid var(--border-lit);border-radius:calc(var(--r-14, 14px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;padding:12px;text-align:center;min-width:108px;}
+.hud-tile .hud-label{font-family:'Oswald',sans-serif;font-size:14px;letter-spacing:0.08em;text-transform:uppercase;color:#F4EFE6;}
+.hud-tile .hud-value{font-family:'JetBrains Mono',monospace;font-size:28px;font-weight:700;line-height:1.15;color:#F4EFE6;}
+.hud-tile .hud-unit{font-size:14px;color:#F4EFE6;margin-left:3px;}
+@media (max-width:520px){.hud-tile .hud-label,.hud-tile .hud-unit{font-size:13px;}}
 
 /* ---------- per-star lifespan scrub ---------- */
 @media (max-width:400px){
@@ -83,18 +90,19 @@ button,input{font-family:inherit;}
 }
 #starScrubBar{
   position:fixed;top:176px;left:50%;transform:translateX(-50%);z-index:44;
-  background:rgba(15,18,22,0.78);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
-  border:1px solid var(--border-lit);border-radius:calc(var(--r-14, 14px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;padding:8px 16px;
+  background:rgba(19,27,38,.94);
+  border:1px solid var(--border-lit);border-radius:calc(var(--r-14, 14px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;padding:12px;
   display:flex;align-items:center;gap:10px;width:min(90vw,340px);
 }
 #starScrubBar.hidden{display:none;}
-#starScrubBar .scrub-readout{font-family:'JetBrains Mono',monospace;font-size:13px;color:var(--text-dim);white-space:nowrap;}
+#starScrubBar .scrub-readout{font-family:'JetBrains Mono',monospace;font-size:14px;color:#F4EFE6;white-space:nowrap;}
+@media (max-width:520px){#starScrubBar .scrub-readout{font-size:13px;}}
 #starScrubBar input[type="range"]{width:100%;}
 
 /* ---------- floating panels ---------- */
 .panel{
   position:fixed;z-index:60;width:320px;max-width:calc(100vw - 32px);
-  background:rgba(22,24,28,0.88);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  background:rgba(19,27,38,.94);
   border:1px solid rgba(255,255,255,0.1);border-radius:calc(var(--r-16, 16px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;padding:18px;
   box-shadow:0 12px 32px rgba(0,0,0,0.5);
   max-height:calc(100vh - 110px);overflow-y:auto;
@@ -104,12 +112,13 @@ button,input{font-family:inherit;}
 .panel h3{margin:0 0 14px 0;text-align:center;font-size:14px;font-weight:600;letter-spacing:0.04em;text-transform:uppercase;color:#fff;}
 .panel-row{margin-bottom:14px;}
 .panel-row:last-child{margin-bottom:0;}
-.panel-label{font-size:13px;color:#e5e5e7;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;}
+.panel-label{font-size:14px;color:#F4EFE6;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;}
 .panel-hint{font-size:14px;color:#8e8e93;line-height:1.5;margin-top:10px;}
-.panel-link{display:block;text-align:center;color:#0A84FF;font-size:14px;margin-top:12px;cursor:pointer;background:none;border:none;width:100%;padding:10px;min-height:44px;}
+.panel-link{display:block;text-align:center;color:#F4EFE6;font-size:14px;margin-top:12px;cursor:pointer;background:#1C2736;border:1px solid #33465E;border-radius:999px;width:100%;padding:10px;min-height:44px;}
+.panel-link:hover{border-color:#56B4E9;}
 .panel-link:active{opacity:0.6;}
 .panel-link[disabled]{opacity:0.4;cursor:default;}
-.panel-section-title{text-align:center;font-size:13px;letter-spacing:0.06em;text-transform:uppercase;color:#6e6e73;margin:16px 0 8px;}
+.panel-section-title{text-align:center;font-size:14px;letter-spacing:0.06em;text-transform:uppercase;color:#F4EFE6;margin:16px 0 8px;}
 
 input[type="range"]{
   -webkit-appearance:none;appearance:none;width:100%;height:44px;border-radius:2px; corner-shape: round; --sq: 0;background:transparent;outline:none;margin:0;
@@ -161,11 +170,11 @@ canvas.cross-section-canvas{width:100%;height:180px;display:block;border-radius:
 /* ---------- time control strip ---------- */
 #timeControl{
   position:fixed;left:50%;bottom:54px;transform:translateX(-50%);z-index:54;
-  background:rgba(15,18,22,0.78);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
-  border:1px solid var(--border-lit);border-radius:calc(var(--r-14, 14px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;padding:8px 16px;
+  background:rgba(19,27,38,.94);
+  border:1px solid var(--border-lit);border-radius:calc(var(--r-14, 14px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;padding:12px;
   display:flex;align-items:center;gap:10px;width:min(90vw,380px);
 }
-#timeControl .time-readout{font-family:'JetBrains Mono',monospace;font-size:13px;color:var(--text-dim);white-space:nowrap;min-width:92px;text-align:right;}
+#timeControl .time-readout{font-family:'JetBrains Mono',monospace;font-size:14px;color:#F4EFE6;white-space:nowrap;min-width:92px;text-align:right;}
 #timeControl input[type="range"]{width:150px;}
 </style>
 <link rel="stylesheet" href="astro-study.css?v=20261021k">
@@ -792,7 +801,7 @@ function drawAxes() {
   ctx.save();
   ctx.strokeStyle = "rgba(255,255,255,0.14)";
   ctx.fillStyle = "rgba(255,255,255,0.4)";
-  ctx.font = "13px 'JetBrains Mono', monospace";
+  ctx.font = "14px 'JetBrains Mono', monospace";
   ctx.lineWidth = 1;
 
   // Temperature gridlines (log-spaced, decade + half-decade), decreasing left->right.
@@ -821,7 +830,7 @@ function drawAxes() {
 
   ctx.textAlign = "center";
   ctx.fillStyle = "rgba(255,255,255,0.55)";
-  ctx.font = "13px 'Oswald', sans-serif";
+  ctx.font = "14px 'Oswald', sans-serif";
   ctx.fillText("SURFACE TEMPERATURE (K), HOT TO COOL", r.x + r.w / 2, r.y + r.h + 36);
   ctx.save();
   ctx.translate(18, r.y + r.h / 2);
@@ -840,7 +849,7 @@ function drawAxes() {
 function drawSpectralClassStrip(r) {
   var boundaries = SPECTRAL_BOUNDARIES.slice().reverse(); // ascending by min T: M,K,G,F,A,B,O
   ctx.save();
-  ctx.font = "600 13px 'Oswald', sans-serif";
+  ctx.font = "600 14px 'Oswald', sans-serif";
   ctx.textAlign = "center";
   for (var i = 0; i < boundaries.length; i++) {
     var lo = boundaries[i].min === -Infinity ? T_MIN : boundaries[i].min;
@@ -893,7 +902,7 @@ function drawMainSequenceBand() {
 
   ctx.save();
   ctx.fillStyle = "rgba(255,255,255,0.5)";
-  ctx.font = "13px 'Oswald', sans-serif";
+  ctx.font = "14px 'Oswald', sans-serif";
   ctx.textAlign = "left";
   var labelPt = hrToScreen(9000, 30);
   ctx.save();
@@ -908,7 +917,7 @@ function drawRegionLabel(tKelvin, lSolar, text, color) {
   var p = hrToScreen(tKelvin, lSolar);
   ctx.save();
   ctx.fillStyle = color;
-  ctx.font = "13px 'Oswald', sans-serif";
+  ctx.font = "14px 'Oswald', sans-serif";
   ctx.textAlign = "center";
   ctx.globalAlpha = 0.5;
   ctx.fillText(text, p.x, p.y);
@@ -1451,7 +1460,7 @@ function drawCrossSection() {
   els.legendEl.innerHTML = "";
   schema.layers.slice().reverse().forEach(function (layer) {
     var row = document.createElement("div");
-    row.style.cssText = "display:flex;align-items:center;gap:6px;font-size:13px;color:#c7c7cc;margin-bottom:3px;";
+    row.style.cssText = "display:flex;align-items:center;gap:6px;font-size:14px;color:#F4EFE6;margin-bottom:3px;";
     var swatch = document.createElement("span");
     swatch.style.cssText = "width:10px;height:10px;border-radius:50%;background:" + layer.color + ";flex-shrink:0;display:inline-block;";
     var text = document.createElement("span");
@@ -1639,7 +1648,7 @@ function drawReferenceSun() {
   ctx.arc(p.x, p.y, 10, 0, Math.PI * 2);
   ctx.stroke();
   ctx.fillStyle = "rgba(255,233,176,0.75)";
-  ctx.font = "13px 'JetBrains Mono', monospace";
+  ctx.font = "14px 'JetBrains Mono', monospace";
   ctx.textAlign = "left";
   ctx.fillText("☉ Sun", p.x + 14, p.y + 3);
   ctx.restore();
@@ -1656,7 +1665,7 @@ function drawOverlayTracks() {
     ctx.save();
     ctx.setLineDash([]);
     ctx.fillStyle = "rgba(200,210,255,0.85)";
-    ctx.font = "13px 'JetBrains Mono', monospace";
+    ctx.font = "14px 'JetBrains Mono', monospace";
     ctx.textAlign = "left";
     ctx.fillText(ov.massSolar.toFixed(1) + " M☉ track", midP.x + 6, midP.y - 6);
     ctx.restore();
@@ -1911,7 +1920,7 @@ function drawStars() {
       ctx.arc(p.x, p.y, 10, 0, Math.PI * 2);
       ctx.stroke();
       ctx.fillStyle = "rgba(176,124,255,0.85)";
-      ctx.font = "13px 'JetBrains Mono', monospace";
+      ctx.font = "14px 'JetBrains Mono', monospace";
       ctx.textAlign = "right";
       ctx.fillText(star.label, p.x - 14, p.y + 3);
       ctx.restore();
