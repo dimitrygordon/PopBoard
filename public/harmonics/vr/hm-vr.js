@@ -15,7 +15,7 @@ import { paintLayout, configureTexture } from "./hm-vr-panels.js";
 import { buildHarmonicsScene, VIEWPOINTS } from "./hm-vr-scene.js";
 import { createHarmonicsAudio } from "./hm-vr-audio.js";
 
-const CON_WLD = 0.86;
+const CON_WLD = 0.70;
 
 function makePanel(scene, w, h, worldW) {
   const canvas = document.createElement("canvas");
