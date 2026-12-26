@@ -261,6 +261,7 @@ export function mountEMSpectrumVR({ search = "", xrsim = false } = {}) {
       { id: "band_gamma", label: BAND_SHORT_LABELS.gamma, active: curBand === "gamma" },
       { id: "viewpoint", label: "Viewpoint" },
       { id: "self_check", label: state.selfCheck },
+      { id: "exit_vr", label: "Exit VR", danger: true },
     ];
   }
 
@@ -270,7 +271,7 @@ export function mountEMSpectrumVR({ search = "", xrsim = false } = {}) {
     title: "EM Spectrum Explorer",
     width: 1024,
     height: 960,
-    worldWidth: 0.66,
+    worldWidth: 0.85,
     fontPx: 56,
     titleFontPx: 72,
     buttonHeight: 112,
@@ -297,9 +298,9 @@ export function mountEMSpectrumVR({ search = "", xrsim = false } = {}) {
   const telemetryPanel = createVRPanel({
     THREE,
     title: "EM Spectrum Explorer Telemetry",
-    width: 2048,
+    width: 1024,
     height: 720,
-    worldWidth: 1.74,
+    worldWidth: 0.96,
     fontPx: 56,
     titleFontPx: 72,
     buttonHeight: 112,
@@ -307,7 +308,8 @@ export function mountEMSpectrumVR({ search = "", xrsim = false } = {}) {
     readouts: toPanelReadouts(getEMSpectrumTelemetry(state).readouts),
     palette: VR_HUD_PALETTE,
   });
-  telemetryPanel.mesh.position.set(0, 1.54, -1.78);
+  telemetryPanel.mesh.position.set(-0.78, 1.98, -1.05);
+  telemetryPanel.mesh.rotation.set(0, 0.50, 0);
   telemetryPanel.render();
   scene.add(telemetryPanel.mesh);
 
@@ -325,7 +327,8 @@ export function mountEMSpectrumVR({ search = "", xrsim = false } = {}) {
     const y = state.standing ? STANDING_CENTER_Y : SEATED_CENTER_Y;
     dioramaRoot.position.y = y;
     consolePanel.mesh.position.y = y + 0.04;
-    telemetryPanel.mesh.position.y = state.standing ? 1.96 : 1.66;
+    telemetryPanel.mesh.position.set(-0.78, state.standing ? 2.28 : 1.98, -1.05);
+    telemetryPanel.mesh.rotation.set(0, 0.50, 0);
   }
 
   function handleAction(id) {
@@ -348,6 +351,9 @@ export function mountEMSpectrumVR({ search = "", xrsim = false } = {}) {
     } else if (id === "self_check") {
       const idx = (SELF_CHECK_LEVELS.indexOf(state.selfCheck) + 1) % SELF_CHECK_LEVELS.length;
       state.selfCheck = SELF_CHECK_LEVELS[idx];
+    } else if (id === "exit_vr") {
+      exitVR();
+      return;
     }
     refreshHUD();
   }
@@ -397,6 +403,86 @@ export function mountEMSpectrumVR({ search = "", xrsim = false } = {}) {
       }
     },
   });
+
+  let exitPill = null;
+  let exitStyle = null;
+  function exitVR() {
+    if (sessionController && sessionController.isActive && sessionController.isActive()) {
+      sessionController.exitVR();
+      return;
+    }
+    renderer.setAnimationLoop(null);
+    if (exitPill) exitPill.remove();
+    if (exitStyle) exitStyle.remove();
+    container.remove();
+  }
+
+  const previewCamHome = camera.position.clone();
+  const previewCorner = new THREE.Vector3();
+  const previewBack = new THREE.Vector3();
+  function previewPanelFits(mesh, margin = 0.96) {
+    mesh.updateWorldMatrix(true, false);
+    camera.updateWorldMatrix(true, false);
+    const pos = mesh.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      previewCorner.fromBufferAttribute(pos, i);
+      mesh.localToWorld(previewCorner);
+      previewCorner.project(camera);
+      if (Math.abs(previewCorner.x) > margin || Math.abs(previewCorner.y) > margin) return false;
+    }
+    return true;
+  }
+  function setPreviewDolly(dist) {
+    camera.position.copy(previewCamHome);
+    camera.getWorldDirection(previewBack);
+    camera.position.addScaledVector(previewBack, -dist);
+    camera.updateWorldMatrix(true, false);
+  }
+  function frameXrsimPreview() {
+    if (!xrsim) return;
+    const w = window.innerWidth;
+    const h = Math.max(1, window.innerHeight);
+    renderer.setSize(w, h);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    setPreviewDolly(0);
+    if (previewPanelFits(consolePanel.mesh) && previewPanelFits(telemetryPanel.mesh)) return;
+    let lo = 0;
+    let hi = 0.5;
+    while (hi < 8) {
+      setPreviewDolly(hi);
+      if (previewPanelFits(consolePanel.mesh) && previewPanelFits(telemetryPanel.mesh)) break;
+      hi *= 1.6;
+    }
+    for (let i = 0; i < 14; i++) {
+      const mid = (lo + hi) / 2;
+      setPreviewDolly(mid);
+      if (previewPanelFits(consolePanel.mesh) && previewPanelFits(telemetryPanel.mesh)) hi = mid;
+      else lo = mid;
+    }
+    setPreviewDolly(hi);
+  }
+
+  if (xrsim) {
+    exitStyle = document.createElement("style");
+    exitStyle.textContent =
+      ".vr-kit-exit-preview{display:none!important;}" +
+      ".es-vr-exit-pill,.es-vr-exit-pill:hover,.es-vr-exit-pill:focus{" +
+      "background:#2A1B18!important;color:#F4EFE6!important;border:3px solid #D55E00!important;outline:none;}";
+    container.appendChild(exitStyle);
+    exitPill = document.createElement("button");
+    exitPill.type = "button";
+    exitPill.className = "es-vr-exit-pill";
+    exitPill.textContent = "Exit VR Preview";
+    exitPill.style.cssText =
+      "position:fixed;top:12px;right:12px;z-index:9999;min-height:44px;padding:10px 18px;" +
+      "border-radius:999px;background:#2A1B18;border:3px solid #D55E00;color:#F4EFE6;" +
+      "font:600 14px/1.2 system-ui,sans-serif;cursor:pointer;";
+    exitPill.addEventListener("click", () => exitVR());
+    container.appendChild(exitPill);
+    frameXrsimPreview();
+    window.addEventListener("resize", () => frameXrsimPreview());
+  }
 
   updateWaveAndAtmosphere();
   let lastT = performance.now();
