@@ -126,9 +126,10 @@ function setAtom(a) { clearAll(); const s = sanitizeAtom(a); const g = scene.geo
 // ---------- readout, challenges, table ----------
 function changed(nucleusChanged) {
   const a = counts(), d = describe(a);
-  $("symbol").textContent = d.el ? d.el.symbol : "?";
+  $("symbol").textContent = d.el ? d.el.symbol : "H";
   $("name").textContent = d.el ? `${d.nuclide}` : d.kind;
-  $("facts").textContent = `Protons ${a.p}, neutrons ${a.n}, electrons ${a.e}. Mass number ${d.A}, charge ${d.chargeText}.`;
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  $("facts").textContent = `${plural(a.p, "proton", "protons")}, ${plural(a.n, "neutron", "neutrons")}, ${plural(a.e, "electron", "electrons")}. Mass number ${d.A}, charge ${d.chargeText}.`;
   $("stab").textContent = d.el ? `${d.kind}. ${d.stability.replace(/\.$/, "")}.` : d.kind === "Empty" && !a.e ? "Drag a proton onto the atom to start." : "Add a proton to make an element.";
   $("stab").dataset.stable = String(d.stable);
   living(a);
@@ -261,7 +262,7 @@ function frame(now) {
 scene.resize(); layoutUI(); fit();
 const share = sanitizeState(decodeState(location.hash), SHARE_SCHEMA);
 renderMode();
-if (Object.keys(share).length) { setMode("sandbox"); setAtom(share); } else changed(false);
+if (Object.keys(share).length) { setMode("sandbox"); setAtom(share); } else { setAtom({ p: 1, n: 0, e: 1 }); }
 requestAnimationFrame(frame);
 window.__ab = { allowDecay, stepBack, decay, get chain() { return decayChain.map((x) => SYMBOLS[x.p] + "-" + (x.p + x.n)); }, counts, setAtom, setTarget(i) { targetIdx = i; renderMode(); }, get target() { return TARGETS[targetIdx].id; }, add, remove, setMode, get geo() { return scene.geo; }, get table() { return table; }, CAPTION_GAP, get mode() { return mode; } };
 // Re-fit the stage whenever the readout or the sheet changes height.

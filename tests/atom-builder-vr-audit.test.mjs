@@ -23,13 +23,13 @@ test("P2-2: concise wrapped callouts replace clipped left-panel lines", () => {
   assert.match(panels, /fillWrapped/);
 });
 
-test("P2-2: bins sit at bench height and right panel uses the 1.25 m arc", () => {
+test("P2-2: bins sit at bench height and panels use the 1.20 m arc", () => {
   const scene = pub("atom-builder/vr/ab-vr-scene.js");
   assert.match(scene, /eyeY - 0\.52/);
   assert.match(scene, /-0\.78/);
-  assert.match(scene, /40 \* Math\.PI \/ 180/);
-  assert.match(scene, /radius = 1\.25/);
-  assert.match(scene, /eyeY - 0\.14/);
+  assert.match(scene, /34 \* Math\.PI \/ 180/);
+  assert.match(scene, /radius = 1\.20/);
+  assert.match(scene, /eyeY - 0\.15/);
   assert.match(scene, /consoleMesh\.lookAt/);
 });
 

@@ -79,12 +79,14 @@ export function buildScene(THREE) {
     const eyeZ = (eye && eye.z) || 0;
     atom.position.set(0, Oy + 0.14, -1.00);
     trays.forEach((g, i) => g.position.set(traySpec[i].x, eyeY - 0.52, -0.78));
-    const az = 40 * Math.PI / 180;
-    const radius = 1.25;
-    consoleMesh.position.set(radius * Math.sin(az), eyeY - 0.14, -radius * Math.cos(az));
+    const az = 34 * Math.PI / 180;
+    const radius = 1.20;
+    const panelY = eyeY - 0.15;
+    consoleMesh.position.set(eyeX + radius * Math.sin(az), panelY, eyeZ - radius * Math.cos(az));
     consoleMesh.lookAt(eyeX, eyeY, eyeZ);
-    boardMesh.position.set(-0.68, Oy + 0.16, -1.10);
+    boardMesh.position.set(eyeX + radius * Math.sin(-az), panelY, eyeZ - radius * Math.cos(-az));
     boardMesh.lookAt(eyeX, eyeY, eyeZ);
+    atom.position.set(0, Oy + 0.10, -0.95);
   }
 
   function redraw(state, hoverId) {

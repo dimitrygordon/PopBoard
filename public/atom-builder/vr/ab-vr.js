@@ -51,7 +51,7 @@ async function boot({ xrsim = false } = {}) {
   S.fade.position.set(0, 0, -0.2);
 
   const state = {
-    atom: { p: 6, n: 6, e: 6 },
+    atom: { p: 1, n: 0, e: 1 },
     history: [],
     eqOpen: false,
     hoverId: null,
@@ -76,7 +76,7 @@ async function boot({ xrsim = false } = {}) {
     const info = decay.decayOf(a.p, a.n);
     const unbound = !!(info && info.unbound);
     const badge = chargeBadge(a.p, a.e);
-    let stabilityLine = d.el ? (d.stable ? "[STABLE] Stable nucleus" : "! [UNSTABLE] " + (info && info.mode ? info.mode.label : "radioactive")) : "";
+    let stabilityLine = d.el ? (d.stable ? "Stable nucleus" : "Unstable: " + (info && info.mode ? info.mode.label : "radioactive")) : "Add a proton to start";
     if (unbound) stabilityLine = UNBOUND_TEXT;
     return {
       ...state,

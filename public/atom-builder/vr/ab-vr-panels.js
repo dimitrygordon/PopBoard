@@ -26,18 +26,39 @@ function paintChrome(ctx, w, h) {
   ctx.fillRect(24, 12, w - 48, 6);
 }
 
-function paintButton(ctx, b, active, hover) {
-  roundRect(ctx, b.x, b.y, b.w, b.h, 16);
-  ctx.fillStyle = active ? PALETTE.gold : hover ? "#24344D" : PALETTE.raised;
+const DANGER_IDS = new Set(["exit-vr", "clear", "reset"]);
+
+function fitPanelFont(ctx, labels, maxW) {
+  for (let px = 64; px >= 56; px -= 2) {
+    ctx.font = "700 " + px + "px system-ui, sans-serif";
+    if (labels.every((label) => ctx.measureText(label).width <= maxW)) return px;
+  }
+  return 56;
+}
+
+function paintButton(ctx, b, active, hover, fontPx) {
+  roundRect(ctx, b.x, b.y, b.w, b.h, 22);
+  ctx.fillStyle = active ? PALETTE.gold : hover ? "#243447" : "#1C2736";
   ctx.fill();
-  ctx.lineWidth = hover || active ? 5 : 3;
-  ctx.strokeStyle = hover ? PALETTE.cyan : active ? PALETTE.text : PALETTE.slate;
+  ctx.lineWidth = hover || active || DANGER_IDS.has(b.id) ? 4 : 3;
+  ctx.strokeStyle = DANGER_IDS.has(b.id) ? "#D55E00" : hover ? "#56B4E9" : active ? "#F0E442" : "#33465E";
   ctx.stroke();
-  ctx.fillStyle = active ? "#0B1130" : PALETTE.text;
-  ctx.font = "700 56px system-ui, sans-serif";
+  ctx.fillStyle = active ? "#0B1018" : "#F4EFE6";
+  ctx.font = "700 " + fontPx + "px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2, b.w - 24);
+}
+
+function drawTelemetryRow(ctx, label, value, x, y, w) {
+  const valueW = Math.min(w * 0.48, Math.max(80, ctx.measureText(String(value)).width));
+  const labelW = w - valueW - 24;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText(label, x, y, labelW);
+  ctx.textAlign = "right";
+  ctx.fillText(String(value), x + w, y, valueW);
+  ctx.textAlign = "left";
 }
 
 function wrapLines(ctx, text, maxW) {
@@ -77,14 +98,8 @@ export function drawConsole(canvas, state, hoverId) {
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   ctx.fillText("Atom Builder", 28, 60);
-  for (const b of layout.buttons) paintButton(ctx, b, b.id === "equations" && state.eqOpen, hoverId === b.id);
-  if (state.eqOpen) {
-    ctx.fillStyle = PALETTE.muted;
-    ctx.font = "600 56px system-ui, sans-serif";
-    ctx.textAlign = "left";
-    ctx.fillText("A = p + n     q = p - e", 28, 640, 968);
-    ctx.fillText("m_e ~ (1/1836) m_p", 28, 700, 968);
-  }
+  const fontPx = fitPanelFont(ctx, layout.buttons.map((b) => b.label), Math.min(...layout.buttons.map((b) => b.w)) - 24);
+  for (const b of layout.buttons) paintButton(ctx, b, b.id === "equations" && state.eqOpen, hoverId === b.id, fontPx);
   return layout;
 }
 
@@ -96,16 +111,19 @@ export function drawBoard(canvas, state) {
   ctx.font = "700 76px system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText(state.header || "Empty atom", 28, 58);
+  ctx.fillText(state.header || "Hydrogen-1", 28, 58, 968);
   ctx.font = "600 56px system-ui, sans-serif";
-  ctx.fillText(state.chargeLine || "Charge: 0", 28, 140);
+  ctx.fillStyle = "#F4EFE6";
+  drawTelemetryRow(ctx, "Charge", state.chargeLine || "0", 28, 140, 968);
+  drawTelemetryRow(ctx, "Mass number", String(state.A || 0), 28, 204, 968);
+  drawTelemetryRow(ctx, "Protons", String(state.p || 0), 28, 268, 968);
+  drawTelemetryRow(ctx, "Neutrons", String(state.n || 0), 28, 332, 968);
+  drawTelemetryRow(ctx, "Electrons", String(state.e || 0), 28, 396, 968);
   ctx.fillStyle = state.stable ? PALETTE.cyan : PALETTE.amber;
-  ctx.fillText(state.stabilityLine || "", 28, 204);
-  ctx.fillStyle = PALETTE.text;
-  ctx.fillText("A = " + (state.A || 0) + "     p=" + state.p + "  n=" + state.n + "  e=" + state.e, 28, 268);
+  ctx.fillText(state.stabilityLine || "Add a proton to start", 28, 460, 968);
 
   // Valley mini-plot: Z 1..20, N 0..30
-  const ox = 48, oy = 310, cw = 28, ch = 8;
+  const ox = 48, oy = 500, cw = 28, ch = 6;
   ctx.strokeStyle = PALETTE.slate;
   ctx.setLineDash([8, 8]);
   ctx.beginPath();

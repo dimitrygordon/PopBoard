@@ -11,7 +11,7 @@ export const TITLE_FONT_PX = 72;
 export const DRAW_CALL_BUDGET = 80;
 export const TRIANGLE_BUDGET = 50000;
 export const CON_W = 1024;
-export const CON_H = 896;
+export const CON_H = 1152;
 export const BOARD_W = 1024;
 export const BOARD_H = 896;
 export const EQ_DRAWER_DEFAULT_OPEN = false;
@@ -53,27 +53,25 @@ function rect(id, x, y, w, h, extra = {}) {
 }
 
 export function consoleLayout() {
-  const buttons = [
-    rect("p-minus", 24, 112, 148, 112, { label: "-p", fontPx: 56, kind: "button" }),
-    rect("p-plus", 188, 112, 148, 112, { label: "+p", fontPx: 56, kind: "button" }),
-    rect("n-minus", 352, 112, 148, 112, { label: "-n", fontPx: 56, kind: "button" }),
-    rect("n-plus", 516, 112, 148, 112, { label: "+n", fontPx: 56, kind: "button" }),
-    rect("e-minus", 680, 112, 148, 112, { label: "-e", fontPx: 56, kind: "button" }),
-    rect("e-plus", 844, 112, 156, 112, { label: "+e", fontPx: 56, kind: "button" }),
-    rect("tgt-h1", 24, 240, 232, 112, { label: "H-1", fontPx: 56, kind: "button" }),
-    rect("tgt-he4", 272, 240, 232, 112, { label: "He-4", fontPx: 56, kind: "button" }),
-    rect("tgt-c12", 520, 240, 232, 112, { label: "C-12", fontPx: 56, kind: "button" }),
-    rect("tgt-c14", 768, 240, 232, 112, { label: "C-14 (Decay)", fontPx: 56, kind: "button" }),
-    rect("decay", 24, 368, 232, 112, { label: "Allow Decay", fontPx: 56, kind: "button" }),
-    rect("step-back", 272, 368, 232, 112, { label: "Step Back", fontPx: 56, kind: "button" }),
-    rect("predict", 520, 368, 232, 112, { label: "Predict Stable?", fontPx: 56, kind: "button" }),
-    rect("clear", 768, 368, 232, 112, { label: "Clear Atom", fontPx: 56, kind: "button" }),
-    rect("next-challenge", 24, 496, 232, 112, { label: "Next Challenge", fontPx: 56, kind: "button" }),
-    rect("viewpoint", 272, 496, 232, 112, { label: "View (1-3)", fontPx: 56, kind: "button" }),
-    rect("equations", 520, 496, 232, 112, { label: "Equations", fontPx: 56, kind: "button" }),
-    rect("recenter", 768, 496, 232, 112, { label: "Recenter", fontPx: 56, kind: "button" }),
-    rect("exit-vr", 24, 752, 976, 112, { label: "Exit VR", fontPx: 56, kind: "button" }),
+  const pad = 24;
+  const gap = 16;
+  const cols = 3;
+  const bw = (CON_W - pad * 2 - gap * (cols - 1)) / cols;
+  const bh = 112;
+  const items = [
+    ["p-minus", "Proton -"], ["p-plus", "Proton +"], ["n-minus", "Neutron -"],
+    ["n-plus", "Neutron +"], ["e-minus", "Electron -"], ["e-plus", "Electron +"],
+    ["tgt-h1", "H-1"], ["tgt-he4", "He-4"], ["tgt-c12", "C-12"],
+    ["tgt-c14", "C-14"], ["decay", "Allow Decay"], ["step-back", "Step Back"],
+    ["predict", "Predict"], ["clear", "Clear Atom"], ["next-challenge", "Next Challenge"],
+    ["viewpoint", "View (1-3)"], ["equations", "Equations"], ["recenter", "Recenter"],
   ];
+  const buttons = items.map((it, i) => {
+    const c = i % cols;
+    const r = Math.floor(i / cols);
+    return rect(it[0], pad + c * (bw + gap), 108 + r * (bh + gap), bw, bh, { label: it[1], fontPx: 56, kind: "button" });
+  });
+  buttons.push(rect("exit-vr", pad, 108 + 6 * (bh + gap), CON_W - pad * 2, bh, { label: "Exit VR", fontPx: 56, kind: "button" }));
   return {
     width: CON_W,
     height: CON_H,
