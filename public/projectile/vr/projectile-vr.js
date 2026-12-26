@@ -42,7 +42,7 @@ function buildStarfield(count = 800) {
   return new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xf3ead6, size: 0.08 }));
 }
 
-export function mountProjectileVR({ container = document.body, search = window.location.search, xrsim = false } = {}) {
+export function mountProjectileVR({ container = document.body, search = window.location.search, xrsim = false, onPreviewEnd = null } = {}) {
   const params = new URLSearchParams(search);
   const calm = params.get("calm") === "1" || isReducedMotion(window);
   const state = createProjectileVRState(search, { calm });
@@ -58,6 +58,16 @@ export function mountProjectileVR({ container = document.body, search = window.l
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.shadowMap.enabled = false;
   overlay.appendChild(renderer.domElement);
+
+  const exitBtn = document.createElement("button");
+  exitBtn.type = "button";
+  exitBtn.id = "pmVrExitBtn";
+  exitBtn.textContent = "Exit VR Preview";
+  exitBtn.style.cssText =
+    "position:absolute;top:12px;right:12px;z-index:2;min-height:44px;min-width:44px;padding:10px 16px;" +
+    "border-radius:8px;border:2px solid #E6A82E;background:#1C2736;color:#F4EFE6;" +
+    "font:700 14px/1.2 system-ui,sans-serif;cursor:pointer;";
+  overlay.appendChild(exitBtn);
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x060a14);
@@ -341,7 +351,15 @@ export function mountProjectileVR({ container = document.body, search = window.l
     if (vrInput) vrInput.dispose();
     renderer.dispose();
     if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+    if (typeof onPreviewEnd === "function") onPreviewEnd();
   }
+
+  exitBtn.addEventListener("click", () => {
+    if (sessionController && sessionController.isActive()) {
+      sessionController.exitVR();
+    }
+    dispose();
+  });
 
   const api = {
     module: "projectile",

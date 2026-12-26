@@ -73,7 +73,8 @@ button:focus-visible, input:focus-visible, canvas:focus-visible { outline: 2px s
 :root[data-theme="dark"] .paper { border: 1px solid #343846; }
 .canvas-box { position: relative; min-height: 360px; overflow: hidden; }
 .canvas-box canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.canvas-hint { position: absolute; left: 10px; right: 10px; bottom: 8px; margin: 0; font-size: 13px; color: var(--pj-ink-dim); pointer-events: none; }
+.canvas-hint { position: absolute; left: 10px; right: 10px; bottom: 8px; margin: 0; font-size: 14px; color: var(--pj-ink-dim); pointer-events: none; }
+#funChip.fun-chip { min-height: 44px; min-width: 44px; font-size: 14px; padding: 8px 14px; }
 .controls { padding: 14px; overflow: auto; }
 .panel { display: flex; flex-direction: column; gap: 10px; }
 .row { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -90,6 +91,7 @@ input[type="range"] { width: 100%; min-height: var(--pj-hit); margin: 0; accent-
 .readout dd { margin: 0; }
 .result { margin: 0; font-weight: 600; font-size: 15px; }
 .formula { margin: 0; font: 14px/1.5 ui-monospace, Menlo, monospace; white-space: pre-line; }
+.formula sub, .readout sub, .caption sub { font-size: 13px; }
 .caption { margin: 0; font-size: 14px; line-height: 1.45; color: var(--pj-ink-dim); }
 .slider .unit { display: flex; justify-content: space-between; }
 .toolbar { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; background: var(--pj-chrome);
@@ -100,7 +102,7 @@ input[type="range"] { width: 100%; min-height: var(--pj-hit); margin: 0; accent-
   .stage { overflow: visible; grid-template-columns: 1fr; }
   .canvas-box { min-height: 380px; }
   .toolbar { position: sticky; bottom: 0; z-index: 5; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
-  .toolbar .tool { padding: 6px 2px; font-size: 13px; min-width: 0; }
+  .toolbar .tool { padding: 6px 2px; font-size: 14px; min-width: 0; min-height: var(--pj-hit); }
   .title { font-size: 15px; }
   .hud button { padding: 8px 10px; }
 }
@@ -127,7 +129,7 @@ input[type="range"] { width: 100%; min-height: var(--pj-hit); margin: 0; accent-
   .controls.fun-sheet-on .panel { gap: 8px; }
   .controls.fun-sheet-on [data-group="actions"] { order: -2; }
   .controls.fun-sheet-on [data-sliders] { order: -1; gap: 4px; }
-  .controls.fun-sheet-on input[type="range"] { min-height: 30px; }
+  .controls.fun-sheet-on input[type="range"] { min-height: 44px; }
   .toolbar { position: fixed; left: 0; right: 0; bottom: 0; }
   /* The header stays above the sheet; the sheet's scroll area starts below it when fully open. */
   .hud { position: relative; z-index: 6; }
