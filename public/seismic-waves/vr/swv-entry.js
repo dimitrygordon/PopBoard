@@ -24,6 +24,8 @@ export async function startSeismicVR({ xrSim = false, calm = false, initialState
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
   renderer.xr.enabled = !xrSim;
   overlay.appendChild(renderer.domElement);
 
@@ -63,7 +65,7 @@ export async function startSeismicVR({ xrSim = false, calm = false, initialState
   const reduced = calm || isReducedMotion();
   const state = createVRState({ ...initialState, calm: reduced });
   const hud = createSeismicVRHud(THREE);
-  const diorama = buildSeismicVRDiorama(THREE, scene, hud);
+  const diorama = buildSeismicVRDiorama(THREE, scene, hud, renderer);
 
   const comfort = createVRComfort({
     snapAngleDeg: 30,
@@ -79,6 +81,18 @@ export async function startSeismicVR({ xrSim = false, calm = false, initialState
   });
 
   let inputCtrl = null;
+  const doRecenter = () => {
+    rig.position.set(0, 0, 0);
+    rig.rotation.set(0, 0, 0);
+    if (comfort && typeof comfort.setViewpoint === "function") {
+      comfort.setViewpoint(state.heightMode, { blink: false });
+    }
+    if (diorama && diorama.globeGroup) {
+      diorama.globeGroup.rotation.set(0, 0, 0);
+    }
+    if (xrSim) positionPreviewCamera();
+  };
+
   const refreshHud = (hoveredId = null) => {
     hud.updateAll(state, hoveredId);
     diorama.updateFrame(state);
@@ -94,6 +108,7 @@ export async function startSeismicVR({ xrSim = false, calm = false, initialState
         state,
         hud,
         diorama,
+        onRecenter: doRecenter,
         onStateChanged: (hoveredId) => refreshHud(hoveredId),
       });
     }
@@ -121,7 +136,8 @@ export async function startSeismicVR({ xrSim = false, calm = false, initialState
           const btn = hitTestConsoleUV(hits[0].uv.x, hits[0].uv.y);
           if (btn) {
             applyVRAction(state, btn.id, performance.now());
-            if (btn.id === "toggle_height") comfort.setViewpoint(state.heightMode, { blink: true });
+            if (btn.id === "toggle_height") comfort.setViewpoint(state.heightMode, { blink: !state.calm });
+            if (btn.id === "recenter") doRecenter();
             refreshHud(btn.id);
             return;
           }
@@ -163,6 +179,8 @@ export async function startSeismicVR({ xrSim = false, calm = false, initialState
     keyHandler = (e) => {
       if (e.key === "q" || e.key === "Q") comfort.snapTurn(-1);
       if (e.key === "e" || e.key === "E") comfort.snapTurn(1);
+      if (e.key === "r" || e.key === "R") { applyVRAction(state, "recenter", performance.now()); doRecenter(); refreshHud(null); }
+      if (e.key === "b" || e.key === "B") { state.consoleVisible = !state.consoleVisible; refreshHud(null); }
     };
     window.addEventListener("keydown", keyHandler);
     resizeHandler = positionPreviewCamera;
@@ -171,7 +189,7 @@ export async function startSeismicVR({ xrSim = false, calm = false, initialState
     const exitBtn = document.createElement("button");
     exitBtn.textContent = "Exit VR Preview";
     exitBtn.style.cssText =
-      "position:fixed;top:10px;right:12px;z-index:210;background:#E69F00;color:#0B1220;border:none;border-radius:6px;padding:8px 14px;min-height:44px;font-weight:700;cursor:pointer;";
+      "position:fixed;top:10px;right:12px;z-index:210;background:#2A1B18;color:#F4EFE6;border:2px solid #D55E00;border-radius:8px;padding:8px 16px;min-height:44px;font-weight:700;cursor:pointer;";
     exitBtn.onclick = cleanup;
     overlay.appendChild(exitBtn);
   } else {
@@ -238,7 +256,8 @@ export async function startSeismicVR({ xrSim = false, calm = false, initialState
     },
     applyAction: (actionId) => {
       applyVRAction(state, actionId, performance.now());
-      if (actionId === "toggle_height") comfort.setViewpoint(state.heightMode, { blink: true });
+      if (actionId === "toggle_height") comfort.setViewpoint(state.heightMode, { blink: !state.calm });
+      if (actionId === "recenter") doRecenter();
       refreshHud(null);
       return window.__seismicVR.getState();
     },
