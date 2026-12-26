@@ -70,7 +70,7 @@ function createOverlay() {
     border: "1px solid " + HR_PALETTE.accentCool,
     borderRadius: "8px",
     padding: "8px 12px",
-    font: "600 13px/1.3 system-ui, sans-serif",
+    font: "600 14px/1.3 system-ui, sans-serif",
     pointerEvents: "auto",
   });
 
@@ -84,7 +84,8 @@ function createOverlay() {
     border: "2px solid " + HR_PALETTE.accentWarm,
     borderRadius: "8px",
     padding: "8px 14px",
-    font: "700 13px/1.2 system-ui, sans-serif",
+    font: "700 14px/1.2 system-ui, sans-serif",
+    minHeight: "44px",
     cursor: "pointer",
     pointerEvents: "auto",
   });
@@ -99,7 +100,7 @@ function createOverlay() {
 function createTelemetryBoard() {
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
-  canvas.height = 768;
+  canvas.height = 1280;
   const ctx = canvas.getContext("2d");
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -108,7 +109,7 @@ function createTelemetryBoard() {
   tex.magFilter = THREE.LinearFilter;
 
   const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 0.66), mat);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 1.10), mat);
 
   function draw(state) {
     const star = HERO_STARS.find((s) => s.id === state.selectedId) || HERO_STARS[0];
@@ -117,52 +118,51 @@ function createTelemetryBoard() {
     const enc = starVisualEncoding(star);
 
     ctx.fillStyle = HR_PALETTE.hudBg;
-    ctx.fillRect(0, 0, 1024, 768);
+    ctx.fillRect(0, 0, 1024, 1280);
     ctx.strokeStyle = HR_PALETTE.accentCool;
     ctx.lineWidth = 6;
-    ctx.strokeRect(10, 10, 1004, 748);
+    ctx.strokeRect(10, 10, 1004, 1260);
 
-    // Header
     ctx.fillStyle = HR_PALETTE.accentWarm;
-    ctx.font = "700 58px system-ui, sans-serif";
-    ctx.fillText(star.name + " [" + enc.badge + "]", 36, 76);
+    ctx.font = "700 68px Inter, system-ui, sans-serif";
+    ctx.fillText(star.name, 36, 88);
+    ctx.font = "700 56px Inter, system-ui, sans-serif";
+    ctx.fillText("[" + enc.badge + "]", 36, 156);
 
     ctx.fillStyle = HR_PALETTE.accentCool;
-    ctx.font = "600 56px system-ui, sans-serif";
-    ctx.fillText(star.spectral + " | " + star.branch, 36, 144);
+    ctx.font = "600 56px Inter, system-ui, sans-serif";
+    ctx.fillText(star.spectral + " | " + star.branch, 36, 228);
 
-    // Core metrics (>= 56 px)
     ctx.fillStyle = HR_PALETTE.textPrimary;
-    ctx.font = "600 56px system-ui, sans-serif";
-    ctx.fillText("T_eff: " + star.T.toLocaleString() + " K", 36, 224);
-    ctx.fillText("L / L_sun: " + formatLum(star.L), 36, 294);
-    ctx.fillText("R / R_sun: " + star.R, 36, 364);
+    ctx.font = "600 56px Inter, system-ui, sans-serif";
+    ctx.fillText("T_eff: " + star.T.toLocaleString() + " K", 36, 304);
+    ctx.fillText("L / L_sun: " + formatLum(star.L), 36, 372);
+    ctx.fillText("R / R_sun: " + star.R, 36, 440);
 
-    // Stefan-Boltzmann check
     ctx.fillStyle = HR_PALETTE.hudCard;
-    ctx.fillRect(32, 394, 960, 126);
+    ctx.fillRect(32, 468, 960, 150);
     ctx.fillStyle = HR_PALETTE.iceCyan;
-    ctx.font = "600 56px system-ui, sans-serif";
-    ctx.fillText("SB: R^2*(T/5772)^4 = " + formatLum(lCalc), 48, 458);
+    ctx.font = "600 56px Inter, system-ui, sans-serif";
+    ctx.fillText("SB L = " + formatLum(lCalc), 48, 532);
     ctx.fillStyle = HR_PALETTE.textSecondary;
-    ctx.font = "500 56px system-ui, sans-serif";
-    ctx.fillText("Residual: " + resPct + "% (< 2%)", 48, 512);
+    ctx.fillText("Residual: " + resPct + "%", 48, 596);
 
-    // Disclaimers & Tesla M-star colorblind note
     ctx.fillStyle = HR_PALETTE.accentWarm;
-    ctx.font = "700 24px system-ui, sans-serif";
-    ctx.fillText(HR_DISCLAIMERS.banner, 36, 566);
+    ctx.font = "700 56px Inter, system-ui, sans-serif";
+    ctx.fillText("Radius compressed, log scale.", 36, 680);
     ctx.fillStyle = HR_PALETTE.textSecondary;
-    ctx.font = "500 22px system-ui, sans-serif";
-    ctx.fillText(HR_DISCLAIMERS.logRadius, 36, 604);
+    ctx.font = "600 56px Inter, system-ui, sans-serif";
+    ctx.fillText("Not a 3D galaxy map.", 36, 748);
+    ctx.fillText("Betelgeuse is ~91,000x wider", 36, 816);
+    ctx.fillText("than Sirius B.", 36, 884);
     ctx.fillStyle = HR_PALETTE.accentCool;
-    ctx.fillText("Colorblind-safe spectral ramp: M-stars appear orange-red to human eyes", 36, 640);
-    ctx.fillText("in space (shown here in high-contrast Amber-Gold).", 36, 668);
+    ctx.fillText("M-stars shown Amber-Gold.", 36, 952);
+    ctx.fillText("Orange-red to human eyes.", 36, 1020);
 
-    // Legend strip: 0.01, 1, 100 R_sun
     ctx.fillStyle = HR_PALETTE.textPrimary;
-    ctx.font = "600 24px system-ui, sans-serif";
-    ctx.fillText("Log-R Legend:  [o] 0.01 R_sun    (O) 1 R_sun    ((O)) 100 R_sun", 36, 706);
+    ctx.font = "600 56px Inter, system-ui, sans-serif";
+    ctx.fillText("Log-R: small, mid, large.", 36, 1100);
+    ctx.fillText("[o] 0.01   (O) 1   ((O)) 100", 36, 1168);
 
     tex.needsUpdate = true;
   }
@@ -190,7 +190,7 @@ function createTextSprite(text, color = HR_PALETTE.textPrimary) {
   tex.generateMipmaps = false;
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
   const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(0.064, 0.064, 1);
+  sprite.scale.set(0.11, 0.11, 1);
   return sprite;
 }
 
@@ -554,6 +554,8 @@ export function initHRDiagramVR() {
       simActive = false;
       active = false;
       overlayRefs.overlay.style.display = "none";
+      enterBtn.hidden = false;
+      document.querySelectorAll(".bar").forEach((el) => { el.style.display = ""; });
       renderer.setAnimationLoop(null);
       if (sessionCtrl.isActive()) sessionCtrl.exitVR();
     });
@@ -616,11 +618,15 @@ export function initHRDiagramVR() {
     } else {
       simActive = true;
       active = true;
+      enterBtn.hidden = true;
+      document.querySelectorAll(".bar").forEach((el) => { el.style.display = "none"; });
       overlayRefs.overlay.style.display = "flex";
     }
   });
 
   if (isSimFlag()) {
+    enterBtn.hidden = true;
+    document.querySelectorAll(".bar").forEach((el) => { el.style.display = "none"; });
     ensureRenderer();
     simActive = true;
     active = true;

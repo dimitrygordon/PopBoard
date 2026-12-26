@@ -42,13 +42,18 @@ button,input{font-family:inherit;}
   padding:14px 18px;pointer-events:none;z-index:50;}
 .bar-top{top:0;}
 .bar-bottom{bottom:0;}
-.bar button{pointer-events:auto;background:none;border:none;color:#0A84FF;font-size:15px;cursor:pointer;padding:4px 2px;}
+.bar button{pointer-events:auto;background:none;border:none;color:#0A84FF;font-size:15px;cursor:pointer;padding:8px 10px;min-width:44px;min-height:44px;}
 .bar button:active{opacity:0.6;}
 .bar-left{display:flex;align-items:center;gap:18px;}
 .bar button.study-back-btn{display:inline-flex;align-items:center;gap:2px;}
 /* Phones: chevron only, so the left buttons never run into the centered one. */
-@media (max-width:400px){.bar-left{gap:12px;}.bar button.study-back-btn .back-label{display:none;}.bar button.study-back-btn svg{width:20px;height:20px;}}
+@media (max-width:400px){.bar-left{gap:8px;}.bar button.study-back-btn .back-label{display:none;}.bar button.study-back-btn svg{width:20px;height:20px;}}
 .bar-top .bar-center, .bar-bottom .bar-center{position:absolute;left:50%;transform:translateX(-50%);}
+@media (max-width:520px){
+  .bar-top{flex-wrap:wrap;gap:8px;padding:8px 10px;}
+  .bar-top .bar-center{position:static;transform:none;margin-left:auto;}
+  .bar-left{flex-wrap:wrap;}
+}
 
 /* ---------- status banner ---------- */
 #statusBanner{
@@ -58,7 +63,7 @@ button,input{font-family:inherit;}
   max-width:min(92vw,620px);pointer-events:none;transition:border-color 0.3s ease, box-shadow 0.3s ease;
 }
 #statusBanner .status-type{font-family:'Oswald',sans-serif;font-size:15px;letter-spacing:0.06em;text-transform:uppercase;color:var(--text);}
-#statusBanner .status-reason{font-size:11.5px;color:var(--text-dim);margin-top:3px;font-family:'JetBrains Mono',monospace;}
+#statusBanner .status-reason{font-size:13px;color:var(--text-dim);margin-top:3px;font-family:'JetBrains Mono',monospace;}
 #statusBanner.terminal{border-color:#8a2f2f;box-shadow:0 0 24px rgba(255,80,80,0.18);}
 #statusBanner.terminal .status-type{color:#ff6b6b;}
 
@@ -66,9 +71,9 @@ button,input{font-family:inherit;}
 #starHud{position:fixed;top:108px;left:50%;transform:translateX(-50%);z-index:44;display:flex;gap:10px;pointer-events:none;}
 .hud-tile{background:rgba(15,18,22,0.78);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
   border:1px solid var(--border-lit);border-radius:calc(var(--r-14, 14px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;padding:8px 16px 10px;text-align:center;min-width:108px;}
-.hud-tile .hud-label{font-family:'Oswald',sans-serif;font-size:10px;letter-spacing:0.08em;text-transform:uppercase;color:var(--text-dim);}
+.hud-tile .hud-label{font-family:'Oswald',sans-serif;font-size:13px;letter-spacing:0.08em;text-transform:uppercase;color:var(--text-dim);}
 .hud-tile .hud-value{font-family:'JetBrains Mono',monospace;font-size:28px;font-weight:700;line-height:1.15;color:var(--text);}
-.hud-tile .hud-unit{font-size:11px;color:var(--text-dim);margin-left:3px;}
+.hud-tile .hud-unit{font-size:13px;color:var(--text-dim);margin-left:3px;}
 
 /* ---------- per-star lifespan scrub ---------- */
 @media (max-width:400px){
@@ -83,7 +88,7 @@ button,input{font-family:inherit;}
   display:flex;align-items:center;gap:10px;width:min(90vw,340px);
 }
 #starScrubBar.hidden{display:none;}
-#starScrubBar .scrub-readout{font-family:'JetBrains Mono',monospace;font-size:10.5px;color:var(--text-dim);white-space:nowrap;}
+#starScrubBar .scrub-readout{font-family:'JetBrains Mono',monospace;font-size:13px;color:var(--text-dim);white-space:nowrap;}
 #starScrubBar input[type="range"]{width:100%;}
 
 /* ---------- floating panels ---------- */
@@ -100,15 +105,17 @@ button,input{font-family:inherit;}
 .panel-row{margin-bottom:14px;}
 .panel-row:last-child{margin-bottom:0;}
 .panel-label{font-size:13px;color:#e5e5e7;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;}
-.panel-hint{font-size:11.5px;color:#8e8e93;line-height:1.5;margin-top:10px;}
-.panel-link{display:block;text-align:center;color:#0A84FF;font-size:13px;margin-top:12px;cursor:pointer;background:none;border:none;width:100%;padding:4px;}
+.panel-hint{font-size:14px;color:#8e8e93;line-height:1.5;margin-top:10px;}
+.panel-link{display:block;text-align:center;color:#0A84FF;font-size:14px;margin-top:12px;cursor:pointer;background:none;border:none;width:100%;padding:10px;min-height:44px;}
 .panel-link:active{opacity:0.6;}
 .panel-link[disabled]{opacity:0.4;cursor:default;}
-.panel-section-title{text-align:center;font-size:11px;letter-spacing:0.06em;text-transform:uppercase;color:#6e6e73;margin:16px 0 8px;}
+.panel-section-title{text-align:center;font-size:13px;letter-spacing:0.06em;text-transform:uppercase;color:#6e6e73;margin:16px 0 8px;}
 
 input[type="range"]{
-  -webkit-appearance:none;appearance:none;width:100%;height:4px;border-radius:2px; corner-shape: round; --sq: 0;background:#48484a;outline:none;margin:0;
+  -webkit-appearance:none;appearance:none;width:100%;height:44px;border-radius:2px; corner-shape: round; --sq: 0;background:transparent;outline:none;margin:0;
 }
+input[type="range"]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:#48484a;}
+input[type="range"]::-moz-range-track{height:4px;border-radius:2px;background:#48484a;}
 input[type="range"]::-webkit-slider-thumb{
   -webkit-appearance:none;appearance:none;width:20px;height:20px;border-radius:50%; corner-shape: round; --sq: 0;background:#fff;cursor:pointer;
   box-shadow:0 1px 4px rgba(0,0,0,0.4);
@@ -118,10 +125,10 @@ input[type="range"]::-moz-range-thumb{width:20px;height:20px;border-radius:50%; 
 /* ---------- segmented control / toggles ---------- */
 .seg-row{display:flex;gap:6px;margin-bottom:16px;}
 .seg-btn{flex:1;padding:8px 4px;border-radius:calc(var(--r-8, 8px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;border:1px solid var(--border-lit);background:var(--panel-2);
-  color:var(--text-dim);font-size:11.5px;text-align:center;cursor:pointer;}
+  color:var(--text-dim);font-size:14px;text-align:center;cursor:pointer;min-height:44px;}
 .seg-btn.active{background:var(--amber-dim);color:#fff;border-color:var(--amber);}
 .seg-btn:active{opacity:0.7;}
-.toggle-row{display:flex;align-items:center;justify-content:space-between;padding:6px 0;font-size:12.5px;color:#e5e5e7;}
+.toggle-row{display:flex;align-items:center;justify-content:space-between;padding:6px 0;font-size:14px;color:#e5e5e7;}
 .toggle-switch{width:40px;height:24px;border-radius:calc(var(--r-12, 12px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;background:#3a3a3c;position:relative;cursor:pointer;flex-shrink:0;}
 .toggle-switch .knob{position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%; corner-shape: round; --sq: 0;background:#fff;transition:left 0.15s ease;}
 .toggle-switch.on{background:var(--violet-dim);}
@@ -130,7 +137,7 @@ input[type="range"]::-moz-range-thumb{width:20px;height:20px;border-radius:50%; 
 /* ---------- zoom / mode buttons ---------- */
 #stageControls{position:fixed;right:18px;bottom:64px;z-index:55;display:flex;flex-direction:column;gap:8px;}
 .round-btn{
-  width:40px;height:40px;border-radius:50%; corner-shape: round; --sq: 0;background:rgba(28,28,30,0.8);border:1px solid rgba(255,255,255,0.15);
+  width:44px;height:44px;border-radius:50%; corner-shape: round; --sq: 0;background:rgba(28,28,30,0.8);border:1px solid rgba(255,255,255,0.15);
   color:#fff;font-size:18px;display:flex;align-items:center;justify-content:center;cursor:pointer;line-height:1;
   backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
 }
@@ -158,7 +165,7 @@ canvas.cross-section-canvas{width:100%;height:180px;display:block;border-radius:
   border:1px solid var(--border-lit);border-radius:calc(var(--r-14, 14px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;padding:8px 16px;
   display:flex;align-items:center;gap:10px;width:min(90vw,380px);
 }
-#timeControl .time-readout{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--text-dim);white-space:nowrap;min-width:92px;text-align:right;}
+#timeControl .time-readout{font-family:'JetBrains Mono',monospace;font-size:13px;color:var(--text-dim);white-space:nowrap;min-width:92px;text-align:right;}
 #timeControl input[type="range"]{width:150px;}
 </style>
 <link rel="stylesheet" href="astro-study.css?v=20261021k">
@@ -200,28 +207,28 @@ canvas.cross-section-canvas{width:100%;height:180px;display:block;border-radius:
 </div>
 
 <div id="statusBanner">
-  <div class="status-type" id="statusType">&mdash;</div>
-  <div class="status-reason" id="statusReason">&mdash;</div>
+  <div class="status-type" id="statusType">--</div>
+  <div class="status-reason" id="statusReason">--</div>
 </div>
 
 <div id="starHud">
   <div class="hud-tile">
     <div class="hud-label">Temp</div>
-    <div><span class="hud-value" id="hudTemp">&mdash;</span><span class="hud-unit">K</span></div>
+    <div><span class="hud-value" id="hudTemp">--</span><span class="hud-unit">K</span></div>
   </div>
   <div class="hud-tile">
     <div class="hud-label">Luminosity</div>
-    <div><span class="hud-value" id="hudLum">&mdash;</span><span class="hud-unit">L&#9737;</span></div>
+    <div><span class="hud-value" id="hudLum">--</span><span class="hud-unit">L&#9737;</span></div>
   </div>
   <div class="hud-tile">
     <div class="hud-label">Age</div>
-    <div><span class="hud-value" id="hudAge">&mdash;</span><span class="hud-unit">Myr</span></div>
+    <div><span class="hud-value" id="hudAge">--</span><span class="hud-unit">Myr</span></div>
   </div>
 </div>
 
 <div id="starScrubBar" class="hidden">
   <input type="range" id="starScrubInput" min="0" max="100" step="0.01" value="0">
-  <div class="scrub-readout mono" id="starScrubReadout">&mdash;</div>
+  <div class="scrub-readout mono" id="starScrubReadout">--</div>
 </div>
 
 <div id="stageControls">
@@ -785,7 +792,7 @@ function drawAxes() {
   ctx.save();
   ctx.strokeStyle = "rgba(255,255,255,0.14)";
   ctx.fillStyle = "rgba(255,255,255,0.4)";
-  ctx.font = "10px 'JetBrains Mono', monospace";
+  ctx.font = "13px 'JetBrains Mono', monospace";
   ctx.lineWidth = 1;
 
   // Temperature gridlines (log-spaced, decade + half-decade), decreasing left->right.
@@ -814,8 +821,8 @@ function drawAxes() {
 
   ctx.textAlign = "center";
   ctx.fillStyle = "rgba(255,255,255,0.55)";
-  ctx.font = "11px 'Oswald', sans-serif";
-  ctx.fillText("SURFACE TEMPERATURE (K) — HOT → COOL", r.x + r.w / 2, r.y + r.h + 36);
+  ctx.font = "13px 'Oswald', sans-serif";
+  ctx.fillText("SURFACE TEMPERATURE (K), HOT TO COOL", r.x + r.w / 2, r.y + r.h + 36);
   ctx.save();
   ctx.translate(18, r.y + r.h / 2);
   ctx.rotate(-Math.PI / 2);
@@ -833,7 +840,7 @@ function drawAxes() {
 function drawSpectralClassStrip(r) {
   var boundaries = SPECTRAL_BOUNDARIES.slice().reverse(); // ascending by min T: M,K,G,F,A,B,O
   ctx.save();
-  ctx.font = "600 11px 'Oswald', sans-serif";
+  ctx.font = "600 13px 'Oswald', sans-serif";
   ctx.textAlign = "center";
   for (var i = 0; i < boundaries.length; i++) {
     var lo = boundaries[i].min === -Infinity ? T_MIN : boundaries[i].min;
@@ -886,7 +893,7 @@ function drawMainSequenceBand() {
 
   ctx.save();
   ctx.fillStyle = "rgba(255,255,255,0.5)";
-  ctx.font = "11px 'Oswald', sans-serif";
+  ctx.font = "13px 'Oswald', sans-serif";
   ctx.textAlign = "left";
   var labelPt = hrToScreen(9000, 30);
   ctx.save();
@@ -901,7 +908,7 @@ function drawRegionLabel(tKelvin, lSolar, text, color) {
   var p = hrToScreen(tKelvin, lSolar);
   ctx.save();
   ctx.fillStyle = color;
-  ctx.font = "11px 'Oswald', sans-serif";
+  ctx.font = "13px 'Oswald', sans-serif";
   ctx.textAlign = "center";
   ctx.globalAlpha = 0.5;
   ctx.fillText(text, p.x, p.y);
@@ -1076,7 +1083,7 @@ function previewSpectralHint(massSolar) {
   var cls = spectralClassForT(T);
   var fate = fateForMass(massSolar);
   var fateLabel = fate === "white_dwarf" ? "white dwarf" : fate === "neutron_star" ? "neutron star" : "black hole";
-  return "ZAMS: class " + cls + ", " + Math.round(T) + "K, " + L.toFixed(2) + " L☉ — ends as a " + fateLabel + ".";
+  return "ZAMS: class " + cls + ", " + Math.round(T) + "K, " + L.toFixed(2) + " L☉, ends as a " + fateLabel + ".";
 }
 document.getElementById("newStarBtn").addEventListener("click", function () {
   newStarOpen = !newStarOpen;
@@ -1138,8 +1145,8 @@ function refreshPropertiesPanel() {
     // A bare black hole radiates nothing classical -- no spectral class or
     // meaningful surface temperature applies, so this says so plainly
     // instead of showing the fallback "M" the boundary lookup defaults to.
-    ["Spectral class", isBlackHole ? "— (none)" : spectralClassForT(T)],
-    ["Temperature", isBlackHole ? "— (no photosphere)" : Math.round(T) + " K"],
+    ["Spectral class", isBlackHole ? "-- (none)" : spectralClassForT(T)],
+    ["Temperature", isBlackHole ? "-- (no photosphere)" : Math.round(T) + " K"],
     ["Luminosity", state.L < 0.01 ? state.L.toExponential(2) + " L☉" : state.L.toFixed(2) + " L☉"],
     ["Radius", state.R < 0.01 ? state.R.toExponential(2) + " R☉" : state.R.toFixed(2) + " R☉"],
     ["Time to fate", remainingText],
@@ -1206,7 +1213,7 @@ function scrubMaxAgeMyr(star) {
 function scrubReadoutText(star, ageMyr) {
   var state = luminosityRadiusAt(star.massSolar, ageMyr);
   var ageText = ageMyr < 10 ? ageMyr.toFixed(2) : (ageMyr < 10000 ? Math.round(ageMyr) : (ageMyr / 1000).toFixed(1) + "k") + " Myr";
-  return ageText + " — " + classifyStarLabel(state, temperatureFromLR(state.L, state.R));
+  return ageText + ", " + classifyStarLabel(state, temperatureFromLR(state.L, state.R));
 }
 function updateStarScrubBar() {
   var star = selectedStar();
@@ -1444,7 +1451,7 @@ function drawCrossSection() {
   els.legendEl.innerHTML = "";
   schema.layers.slice().reverse().forEach(function (layer) {
     var row = document.createElement("div");
-    row.style.cssText = "display:flex;align-items:center;gap:6px;font-size:11px;color:#c7c7cc;margin-bottom:3px;";
+    row.style.cssText = "display:flex;align-items:center;gap:6px;font-size:13px;color:#c7c7cc;margin-bottom:3px;";
     var swatch = document.createElement("span");
     swatch.style.cssText = "width:10px;height:10px;border-radius:50%;background:" + layer.color + ";flex-shrink:0;display:inline-block;";
     var text = document.createElement("span");
@@ -1632,7 +1639,7 @@ function drawReferenceSun() {
   ctx.arc(p.x, p.y, 10, 0, Math.PI * 2);
   ctx.stroke();
   ctx.fillStyle = "rgba(255,233,176,0.75)";
-  ctx.font = "10px 'JetBrains Mono', monospace";
+  ctx.font = "13px 'JetBrains Mono', monospace";
   ctx.textAlign = "left";
   ctx.fillText("☉ Sun", p.x + 14, p.y + 3);
   ctx.restore();
@@ -1649,7 +1656,7 @@ function drawOverlayTracks() {
     ctx.save();
     ctx.setLineDash([]);
     ctx.fillStyle = "rgba(200,210,255,0.85)";
-    ctx.font = "10px 'JetBrains Mono', monospace";
+    ctx.font = "13px 'JetBrains Mono', monospace";
     ctx.textAlign = "left";
     ctx.fillText(ov.massSolar.toFixed(1) + " M☉ track", midP.x + 6, midP.y - 6);
     ctx.restore();
@@ -1904,7 +1911,7 @@ function drawStars() {
       ctx.arc(p.x, p.y, 10, 0, Math.PI * 2);
       ctx.stroke();
       ctx.fillStyle = "rgba(176,124,255,0.85)";
-      ctx.font = "9px 'JetBrains Mono', monospace";
+      ctx.font = "13px 'JetBrains Mono', monospace";
       ctx.textAlign = "right";
       ctx.fillText(star.label, p.x - 14, p.y + 3);
       ctx.restore();
@@ -1942,7 +1949,7 @@ function updateStarHud() {
   var banner = document.getElementById("statusBanner");
   var typeEl = document.getElementById("statusType"), reasonEl = document.getElementById("statusReason");
   if (!star) {
-    tempEl.textContent = "—"; lumEl.textContent = "—"; ageEl.textContent = "—";
+    tempEl.textContent = "--"; lumEl.textContent = "--"; ageEl.textContent = "--";
     typeEl.textContent = "No Star Selected";
     reasonEl.textContent = "Place a star, or tap one on the diagram";
     banner.classList.remove("terminal");
@@ -1951,8 +1958,8 @@ function updateStarHud() {
   var state = luminosityRadiusAt(star.massSolar, star.ageMyr);
   var T = temperatureFromLR(state.L, state.R);
   var isBlackHole = state.stage === "BLACK_HOLE";
-  tempEl.textContent = isBlackHole ? "—" : String(Math.round(T));
-  lumEl.textContent = isBlackHole ? "—" : (state.L < 0.01 ? state.L.toExponential(1) : state.L.toFixed(state.L < 10 ? 2 : 0));
+  tempEl.textContent = isBlackHole ? "--" : String(Math.round(T));
+  lumEl.textContent = isBlackHole ? "--" : (state.L < 0.01 ? state.L.toExponential(1) : state.L.toFixed(state.L < 10 ? 2 : 0));
   ageEl.textContent = star.ageMyr < 10 ? star.ageMyr.toFixed(2) : String(Math.round(star.ageMyr));
 
   typeEl.textContent = classifyStarLabel(state, T);
