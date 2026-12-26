@@ -12,7 +12,7 @@ import {
 import { paintLayout, configureTexture } from "./op-vr-panels.js";
 import { buildOpticsScene, VIEWPOINTS } from "./op-vr-scene.js";
 
-const CON_WLD = 0.86, BOARD_WLD = 0.86;
+const CON_WLD = 0.70, BOARD_WLD = 0.70;
 
 function makePanel(scene, w, h, worldW) {
   const canvas = document.createElement("canvas");
@@ -61,11 +61,11 @@ export async function startOpticsVR({ xrsim = false } = {}) {
 
   const eye = new THREE.Vector3(0, EYE_Y, xrsim ? 0.42 : 0);
   const consoleP = makePanel(scene, CON_W, CON_H, CON_WLD);
-  const conPose = panelPose(42);
+  const conPose = panelPose(34);
   consoleP.mesh.position.set(conPose.x, conPose.y, conPose.z);
   consoleP.mesh.lookAt(eye);
   const boardP = makePanel(scene, BOARD_W, BOARD_H, BOARD_WLD);
-  const boardPose = panelPose(-42);
+  const boardPose = panelPose(-34);
   boardP.mesh.position.set(boardPose.x, boardPose.y, boardPose.z);
   boardP.mesh.lookAt(eye);
 
@@ -106,30 +106,37 @@ export async function startOpticsVR({ xrsim = false } = {}) {
     dirty = true;
   }
 
-  function telemetryLines() {
+  function telemetryRows() {
     if (state.mode === "lenses" || state.mode === "mirrors") {
       const f = signedF(state.kind, state.f);
       const im = imageReadout(f, state.dObj);
-      const di = im.far ? "very far away" : im.di.toFixed(1) + " cm";
+      const di = im.far ? "very far" : im.di.toFixed(1) + " cm";
       const m = im.far ? "n/a" : im.m.toFixed(2);
       return [
-        "d_i = " + di,
-        "m = " + m,
-        (im.real ? "REAL" : "VIRTUAL") + "  " + (im.upright ? "UPRIGHT" : "INVERTED")
+        { label: "Image distance", value: di },
+        { label: "Magnification", value: m },
+        { label: "Image type", value: (im.real ? "Real" : "Virtual") + ", " + (im.upright ? "upright" : "inverted") }
       ];
     }
     const s = shown(state.mode === "dispersion" ? "dispersion" : state.mode, {
       angle: state.angle, mat: state.mat, top: state.top, bottom: state.bottom, dObj: state.dObj, f: state.f, kind: state.kind
     });
-    if (state.mode === "tir") return ["theta_c = " + (s.critical || 0).toFixed(1) + " deg", s.theta2 == null ? "TIR 100%" : "theta2 = " + s.theta2.toFixed(1)];
-    if (state.mode === "dispersion") return ["spread = " + (s.spread == null ? "TIR trap" : s.spread.toFixed(2) + " deg")];
-    return ["theta = " + state.angle.toFixed(1) + " deg"];
+    if (state.mode === "tir") {
+      return [
+        { label: "Critical angle", value: (s.critical || 0).toFixed(1) + " deg" },
+        { label: "Exit angle", value: s.theta2 == null ? "TIR" : s.theta2.toFixed(1) + " deg" }
+      ];
+    }
+    if (state.mode === "dispersion") {
+      return [{ label: "Spread", value: s.spread == null ? "TIR trap" : s.spread.toFixed(2) + " deg" }];
+    }
+    return [{ label: "Angle", value: state.angle.toFixed(1) + " deg" }];
   }
 
   function redraw() {
     paintLayout(consoleP.canvas, opticsConsoleLayout(state));
     paintLayout(boardP.canvas, opticsBoardLayout(state), {
-      lines: telemetryLines(),
+      rows: telemetryRows(),
       equations: ["1/f = 1/d_o + 1/d_i", "m = -d_i / d_o"],
       disclaimer: ["Paraxial Thin-Element Model"]
     });
