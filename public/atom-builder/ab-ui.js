@@ -84,7 +84,7 @@ function toast(msg) {
   t.textContent = msg; t.hidden = false;
   const narrow = window.innerWidth <= 600;
   Object.assign(t.style, { left: (narrow ? window.innerWidth / 2 : (left + right) / 2) + "px", transform: "translateX(-50%)", maxWidth: (narrow ? window.innerWidth - 32 : Math.max(80, right - left)) + "px", top: hud.top + "px", minHeight: (narrow ? 44 : hud.height) + "px" });
-  if (narrow) t.style.top = hud.bottom + 8 + "px";
+  if (narrow) t.style.top = hud.bottom + 16 + "px";
   title.style.visibility = "hidden";
   clearTimeout(toast._t); toast._t = setTimeout(() => { t.hidden = true; title.style.visibility = ""; }, 2200);
 }

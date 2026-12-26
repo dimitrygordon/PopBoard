@@ -49,6 +49,18 @@ test("console keeps 56 px captions, 112 px hits, Exit VR, and no overlap", () =>
   }
 });
 
+test("telemetry charge value is drawn once, at label size, on the label baseline", () => {
+  const panels = pub("atom-builder/vr/ab-vr-panels.js");
+  const vr = pub("atom-builder/vr/ab-vr.js");
+  assert.match(panels, /drawTelemetryRow\(ctx, "Charge", state\.chargeLine \|\| "0 H"/);
+  assert.match(panels, /600 56px/);
+  assert.doesNotMatch(vr, /chargeLine: badge\.text/);
+  assert.match(vr, /badge\.ion \|\| "neutral"/);
+  const scene = pub("atom-builder/vr/ab-vr-scene.js");
+  assert.match(scene, /conLay\.height \/ conLay\.width/);
+  assert.match(scene, /panelY/);
+});
+
 test("mobile CSS raises locator cells, help, and type to the audit floors", () => {
   const living = pub("atom-builder/ab-living.css");
   const theme = pub("atom-builder/atom-builder-theme.css");

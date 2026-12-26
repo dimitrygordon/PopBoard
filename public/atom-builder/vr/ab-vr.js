@@ -83,7 +83,7 @@ async function boot({ xrsim = false } = {}) {
       p: a.p, n: a.n, e: a.e,
       A: massNumber(a),
       header: d.el ? (d.el.symbol + "-" + d.A + "  (" + d.el.name + ")") : "Empty atom",
-      chargeLine: badge.text + "  " + (badge.ion || "neutral"),
+      chargeLine: (badge.q > 0 ? "+" + badge.q : String(badge.q)) + " " + (badge.ion || "neutral"),
       stabilityLine,
       stable: d.stable,
       unbound,

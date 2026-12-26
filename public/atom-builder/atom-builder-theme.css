@@ -102,8 +102,8 @@ button:focus-visible, canvas:focus-visible { outline: 3px solid var(--ab-accent)
   .hud .back-label { display: none; }
   .status .name { font-size: 1.1rem; }
   .status .symbol { font-size: 1.8rem; }
-  .status { right: 164px; top: calc(max(8px, env(safe-area-inset-top)) + 128px); }
-  .canvas-box .fun-chip { top: calc(max(8px, env(safe-area-inset-top)) + 128px); }
+  .status { right: 164px; top: calc(max(8px, env(safe-area-inset-top)) + 148px); }
+  .canvas-box .fun-chip { top: calc(max(8px, env(safe-area-inset-top)) + 148px); }
   .status .facts { font-size: 0.85rem; line-height: 1.3; }
   .model-label { font-size: 0.82rem; line-height: 1.3; }
   .controls.fun-sheet-on { left: 0; right: 0; bottom: 0; transform: none; width: auto; border-radius: calc(var(--r-16, 16px) * var(--sq-fit, 1)) calc(var(--r-16, 16px) * var(--sq-fit, 1)) 0 0; corner-shape: squircle; --sq: 1; padding-bottom: max(12px, env(safe-area-inset-bottom)); align-content: start; overflow: hidden; }

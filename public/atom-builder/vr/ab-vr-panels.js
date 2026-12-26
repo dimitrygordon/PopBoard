@@ -57,8 +57,8 @@ function paintButton(ctx, b, active, hover, fontPx) {
   ctx.stroke();
   ctx.fillStyle = active ? "#0B1018" : "#F4EFE6";
   const measure = canvasMeasure(ctx);
-  const fit = fitTextLines(b.label, b.w - BUTTON_PAD_X * 2, 56, measure, { allowWrap: b.h >= 56 * 2.2, maxLines: 2 });
-  ctx.font = "700 56px system-ui, sans-serif";
+  const fit = fitTextLines(b.label, b.w - BUTTON_PAD_X * 2, fontPx, measure, { allowWrap: b.h >= fontPx * 2.2, maxLines: 2 });
+  ctx.font = "700 " + fontPx + "px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   const lineH = fit.fontPx * 1.12;
@@ -131,7 +131,7 @@ export function drawBoard(canvas, state) {
   ctx.fillText(state.header || "Hydrogen-1", 28, 58, 968);
   ctx.font = "600 56px system-ui, sans-serif";
   ctx.fillStyle = "#F4EFE6";
-  drawTelemetryRow(ctx, "Charge", state.chargeLine || "0", 28, 140, 968);
+  drawTelemetryRow(ctx, "Charge", state.chargeLine || "0 H", 28, 140, 968);
   drawTelemetryRow(ctx, "Mass number", String(state.A || 0), 28, 204, 968);
   drawTelemetryRow(ctx, "Protons", String(state.p || 0), 28, 268, 968);
   drawTelemetryRow(ctx, "Neutrons", String(state.n || 0), 28, 332, 968);
