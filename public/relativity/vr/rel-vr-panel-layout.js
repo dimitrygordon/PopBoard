@@ -55,6 +55,7 @@ export function layoutConsole(state = {}) {
   buttons.push(btn("view-2", "View 2", 220, 600, 180, 112));
   buttons.push(btn("view-3", "View 3", 416, 600, 180, 112));
   buttons.push(btn("reset", "Reset", 612, 600, 180, 112));
+  buttons.push(btn("exit-vr", "Exit VR", 808, 600, 192, 112));
 
   return {
     width: CONSOLE_W,

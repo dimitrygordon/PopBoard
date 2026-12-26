@@ -91,3 +91,11 @@ test("hygiene: zero em dashes in Track L relativity VR files and HTML hook", () 
   const testSrc = readFileSync(fileURLToPath(import.meta.url), "utf8");
   assert.doesNotMatch(testSrc, /\u2014/);
 });
+
+test("VRInput attaches to locomotion rig (CC-2) and console includes Exit VR", () => {
+  const vr = pub("relativity/vr/rel-vr.js");
+  assert.match(vr, /new VRInput\(THREE, renderer, rig,/);
+  const layout = L.layoutConsole({ equationsOpen: false });
+  assert.ok(layout.buttons.some((b) => b.id === "exit-vr"), "exit-vr button present");
+  assert.ok(L.layoutMeetsFloors(layout));
+});

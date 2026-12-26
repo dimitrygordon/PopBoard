@@ -10,8 +10,8 @@ import { buildRelativityScene, updateRelativityScene } from "./rel-vr-scene.js";
 
 const EYE_SEATED = 1.05;
 const EYE_STANDING = 1.2;
-const CON_POSE = { x: -0.68, yOff: -0.08, z: -0.72, yaw: 0.42 };
-const BOARD_POSE = { x: 0.68, yOff: 0.02, z: -0.82, yaw: -0.42 };
+const CON_POSE = { x: -0.94, yOff: -0.06, z: -0.82, yaw: 0.46 };
+const BOARD_POSE = { x: 0.96, yOff: 0.0, z: -0.88, yaw: -0.46 };
 
 let bootPromise = null;
 
@@ -58,14 +58,15 @@ async function boot() {
   canvas.className = "rel-xr-canvas";
   canvas.setAttribute("aria-label", "Relativity VR diorama");
   canvas.style.cssText = sim
-    ? "position:fixed;inset:0;width:100%;height:100%;z-index:80;background:#060A14"
-    : "position:fixed;inset:0;width:100%;height:100%;z-index:80;display:none;background:#060A14";
+    ? "position:fixed;inset:0;width:100%;height:100%;z-index:80;background:#0B1018"
+    : "position:fixed;inset:0;width:100%;height:100%;z-index:80;display:none;background:#0B1018";
   document.body.appendChild(canvas);
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.NoToneMapping;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = false;
   renderer.xr.enabled = true;
   renderer.xr.setReferenceSpaceType("local-floor");
@@ -73,7 +74,7 @@ async function boot() {
   try { renderer.xr.setFoveation?.(1); } catch { /* optional */ }
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x060a14);
+  scene.background = new THREE.Color(0x0b1018);
   const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 20);
   const rig = new THREE.Group();
   scene.add(rig);
@@ -149,6 +150,11 @@ async function boot() {
     else if (id === "view-2") setView(1);
     else if (id === "view-3") setView(2);
     else if (id === "reset") Object.assign(state, defaultState(), { eyeY: state.eyeY, standing: state.standing });
+    else if (id === "exit-vr") {
+      if (session && session.exitVR) session.exitVR();
+      if (sim) canvas.style.display = "none";
+      return;
+    }
     dirty = true;
     updateRelativityScene(bits, state, 0);
   }
@@ -222,7 +228,7 @@ async function boot() {
   const session = createVRSession({
     renderer,
     onBuildRig: () => {
-      vrInput = new VRInput(THREE, renderer, scene, {
+      vrInput = new VRInput(THREE, renderer, rig, {
         onSelectStart: (i, ray) => {
           const b = hitPanel(con.mesh, ray.origin, ray.dir, con);
           if (b) applyControl(b.id);

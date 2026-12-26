@@ -4,12 +4,15 @@ import { derived, TEACHER_NOTE, formatFixed } from "./rel-vr-model.js";
 import { layoutConsole, layoutBoard, MIN_TEXT } from "./rel-vr-panel-layout.js";
 
 const PAL = {
-  bg: "#0E141B",
-  surface: "#18222E",
+  bg: "#131B26",
+  surface: "#1C2736",
+  borderIdle: "#33465E",
+  hoverBg: "#243447",
+  exitBg: "#2A1B18",
   text: "#F4EFE6",
-  muted: "#C9D3DF",
+  muted: "#B9C4D4",
   sky: "#56B4E9",
-  orange: "#E69F00",
+  orange: "#E6A82E",
   green: "#009E73",
   yellow: "#F0E442",
   vermillion: "#D55E00",
@@ -28,17 +31,27 @@ function roundRect(ctx, x, y, w, h, r) {
 }
 
 function drawButton(ctx, b, active, hover) {
-  roundRect(ctx, b.x, b.y, b.w, b.h, 16);
-  ctx.fillStyle = active ? PAL.orange : hover ? "#243447" : PAL.surface;
-  ctx.fill();
-  ctx.lineWidth = hover || active ? 5 : 3;
-  ctx.strokeStyle = active ? PAL.text : hover ? PAL.yellow : PAL.sky;
-  ctx.stroke();
-  ctx.fillStyle = active ? "#0E141B" : PAL.text;
-  ctx.font = "700 " + MIN_TEXT + "px system-ui, sans-serif";
+  const isExit = b.id === "exit-vr";
+  roundRect(ctx, b.x, b.y, b.w, b.h, 20);
+  if (isExit) {
+    ctx.fillStyle = hover ? "#42261E" : PAL.exitBg;
+    ctx.fill();
+    ctx.lineWidth = hover ? 4 : 3;
+    ctx.strokeStyle = hover ? PAL.orange : PAL.vermillion;
+    ctx.stroke();
+    ctx.fillStyle = PAL.text;
+  } else {
+    ctx.fillStyle = active ? PAL.orange : hover ? PAL.hoverBg : PAL.surface;
+    ctx.fill();
+    ctx.lineWidth = hover || active ? 4 : 2;
+    ctx.strokeStyle = active ? PAL.yellow : hover ? PAL.sky : PAL.borderIdle;
+    ctx.stroke();
+    ctx.fillStyle = active ? "#0B1018" : PAL.text;
+  }
+  ctx.font = "700 " + MIN_TEXT + "px Inter, system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2);
+  ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2, b.w - 24);
 }
 
 function wrapText(ctx, text, x, y, maxW, lh) {
