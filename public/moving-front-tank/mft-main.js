@@ -199,10 +199,10 @@ function readoutLines() {
     ["Reservoir left", `${fmt(resLeft(), 1)} of ${RESERVOIR_L} L`],
     ["Entry plume", plume],
     ["Port mixing m", fmt(st.mix, 2)],
-    ["Current depth h", showCur ? `${fmt(c.h * 100, 1)} cm` : "\u2013"],
-    ["\u221a(g\u2032h)", showCur ? `${fmt(c.c * 100, 2)} cm/s` : "\u2013"],
-    ["Front speed U", showCur ? `${fmt(c.U * 100, 2)} cm/s` : "\u2013"],
-    ["Fr = U/\u221a(g\u2032h)", showCur ? fmt(c.Fr, 2) + (c.forced ? " (pushed by inflow)" : "") : "\u2013"],
+    ["Current depth h", showCur ? `${fmt(c.h * 100, 1)} cm` : "-"],
+    ["\u221a(g\u2032h)", showCur ? `${fmt(c.c * 100, 2)} cm/s` : "-"],
+    ["Front speed U", showCur ? `${fmt(c.U * 100, 2)} cm/s` : "-"],
+    ["Fr = U/\u221a(g\u2032h)", showCur ? fmt(c.Fr, 2) + (c.forced ? " (pushed by inflow)" : "") : "-"],
     ...warmRows(),
     ["Front position", run.arrived ? "at the far wall" : `${fmt(run.xf * 100, 1)} cm`],
     ["Time", `${fmt(run.t, 1)} s`],
@@ -250,7 +250,7 @@ function drawVrFurniture() {
   layoutBoard();
 }
 function drawGraph() {
-  const cv = ui.graph; if (!cv || cv.offsetParent === null) return;
+  const cv = ui.graph; if (!cv || cv.offsetParent === null || vrActive() || params.get("xrsim") === "1") return;
   const g = cv.getContext("2d"), W = cv.width, H = cv.height, m = { l: 46, r: 10, t: 10, b: 30 };
   g.clearRect(0, 0, W, H);
   const tMax = Math.max(60, Math.ceil((run.t + 5) / 20) * 20);
@@ -517,8 +517,30 @@ function selectWith(hit) {
   if (hit.object === app.fluid) { setPrediction(app.toTank(hit.point)); return "tank"; }
   return null;
 }
+function exitVrPreview() {
+  const sess = renderer.xr.getSession();
+  if (sess) { sess.end().catch(() => {}); return; }
+  const q = new URLSearchParams(location.search);
+  q.delete("xrsim");
+  const qs = q.toString();
+  location.href = location.pathname + (qs ? "?" + qs : "");
+}
+function ensureVrExitPill() {
+  let btn = document.getElementById("mftVrExitPill");
+  if (!btn) {
+    btn = document.createElement("button");
+    btn.id = "mftVrExitPill";
+    btn.type = "button";
+    btn.className = "mft-vr-exit";
+    btn.textContent = "Exit VR";
+    btn.addEventListener("click", exitVrPreview);
+    document.body.appendChild(btn);
+  }
+  btn.hidden = false;
+}
 function pressConsole(id) {
   if (!id) return;
+  if (id === "exit") { con.flash(id); exitVrPreview(); return; }
   if (mpLock.on) { mpBlocked(); con.flash(id); drawVrFurniture(); return; }
   switch (id) {
     case "cold": case "warm": setMode(id); break;
@@ -776,7 +798,7 @@ window.__mft = {
   vrLayout(eye = [0, 1.45, 0], look = [0.5, 1.1, -0.85]) {   // standing at the front, looking along the tank to its open right end
     placeForHeadset(); controls.enabled = false; camera.clearViewOffset(); camera.fov = 90; camera.updateProjectionMatrix();
     camera.position.set(...eye); camera.lookAt(...look); document.body.classList.add("rec", "nocap"); vrPreview = true;   // the page captions are hidden: only what a headset shows is left
-    setVrFurniture(true); drawVrFurniture(); ensureMpXr();
+    setVrFurniture(true); drawVrFurniture(); ensureMpXr(); ensureVrExitPill();
     vr.debug.forEach((m) => scene.remove(m)); vr.debug = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.014, 14, 10), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, opacity: 0.9 })); m.renderOrder = 70; m.visible = false; scene.add(m); return m; });
   },
   /** Feed hand or controller samples ([{ id, grab:[x,y,z], tip:[x,y,z], squeeze, pinch, fist, pinchDist, curl }], world coordinates) to the
