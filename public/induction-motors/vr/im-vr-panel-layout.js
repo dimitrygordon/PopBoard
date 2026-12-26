@@ -6,11 +6,13 @@ export const BOARD_W = 1024;
 export const BOARD_H = 768;
 export const MIN_TEXT = 56;
 export const MIN_HIT = 112;
-export const TITLE_PX = 64;
+export const TITLE_PX = 68;
 export const READOUT_PX = 64;
-export const DISCLAIMER_PX = 44;
-export const PAD = 20;
-export const GAP = 8;
+export const DISCLAIMER_PX = 56;
+export const PAD = 28;
+export const GAP = 12;
+export const EYE_Y = 1.22;
+export const PANEL_RADIUS = 1.25;
 export const DRAW_CALL_BUDGET = 80;
 export const TRIANGLE_BUDGET = 50000;
 export const ALLOW_SMOOTH_YAW = false;
@@ -101,8 +103,17 @@ export function inductionBoardLayout(state) {
   if (state.equationsOpen) {
     items.push({ id: "equations", kind: "note", label: "Equations", rect: R(PAD, 512, BOARD_W - 2 * PAD, 100), fontPx: MIN_TEXT });
   }
-  items.push({ id: "disclaimer", kind: "note", label: "Disclaimer", rect: R(PAD, 628, BOARD_W - 2 * PAD, 124), fontPx: DISCLAIMER_PX });
+  items.push({ id: "disclaimer", kind: "note", label: "Point-dipole magnet model", rect: R(PAD, 628, BOARD_W - 2 * PAD, 112), fontPx: DISCLAIMER_PX });
   return { w: BOARD_W, h: BOARD_H, items, minText: MIN_TEXT, minHit: MIN_HIT };
+}
+
+export function panelPose(azimuthDeg, radius = PANEL_RADIUS, eyeY = EYE_Y) {
+  const az = azimuthDeg * Math.PI / 180;
+  return {
+    x: Math.sin(az) * radius,
+    y: eyeY - 0.18,
+    z: -Math.cos(az) * radius
+  };
 }
 
 export function hitItem(layout, px, py) {

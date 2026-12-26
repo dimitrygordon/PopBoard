@@ -11,7 +11,8 @@ import {
 } from "./im-vr-faraday.js";
 import { stepMotor, motorReadouts } from "./im-vr-motor.js";
 import {
-  inductionConsoleLayout, inductionBoardLayout, hitItem, sliderValueAt, CON_W, CON_H, BOARD_W, BOARD_H
+  inductionConsoleLayout, inductionBoardLayout, hitItem, sliderValueAt, CON_W, CON_H, BOARD_W, BOARD_H,
+  panelPose, EYE_Y
 } from "./im-vr-panel-layout.js";
 import { paintLayout, configureTexture } from "./im-vr-panels.js";
 import { buildInductionScene, VIEWPOINTS } from "./im-vr-scene.js";
@@ -64,12 +65,15 @@ export async function startInductionVR({ xrsim = false } = {}) {
   scene.add(rig);
   rig.add(camera);
 
+  const eye = new THREE.Vector3(0, EYE_Y, xrsim ? 0.42 : 0);
   const consoleP = makePanel(scene, CON_W, CON_H, CON_WLD);
-  consoleP.mesh.position.set(0.66, 1.08, -0.76);
-  consoleP.mesh.rotation.y = -0.42;
+  const conPose = panelPose(40);
+  consoleP.mesh.position.set(conPose.x, conPose.y, conPose.z);
+  consoleP.mesh.lookAt(eye);
   const boardP = makePanel(scene, BOARD_W, BOARD_H, CON_WLD);
-  boardP.mesh.position.set(-0.66, 1.18, -0.76);
-  boardP.mesh.rotation.y = 0.42;
+  const boardPose = panelPose(-40);
+  boardP.mesh.position.set(boardPose.x, boardPose.y, boardPose.z);
+  boardP.mesh.lookAt(eye);
 
   const comfort = createVRComfort({ rig, viewpoints: VIEWPOINTS });
   let panelsVisible = true;
@@ -137,7 +141,7 @@ export async function startInductionVR({ xrsim = false } = {}) {
     paintLayout(boardP.canvas, inductionBoardLayout(state), {
       lines: telemetryLines(),
       equations: ["emf = -d(N Phi)/dt", "tau = N I A B sin(theta)"],
-      disclaimer: DISCLAIMERS
+      disclaimer: ["Point-dipole magnet model"]
     });
     consoleP.tex.needsUpdate = true;
     boardP.tex.needsUpdate = true;

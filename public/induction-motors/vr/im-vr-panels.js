@@ -2,8 +2,8 @@
 import { MIN_TEXT, TITLE_PX, READOUT_PX, DISCLAIMER_PX } from "./im-vr-panel-layout.js";
 
 const PAL = {
-  bg: "#111827", surface: "#1D2432", text: "#F3EAD6", muted: "#B8B2A6",
-  gold: "#E6B84C", cyan: "#56B4E9", border: "#94A3B8", activeText: "#0B1130"
+  bg: "#131B26", surface: "#1C2736", text: "#F4EFE6", muted: "#B9C4D4",
+  gold: "#E6A82E", cyan: "#56B4E9", border: "#33465E", activeText: "#0B1018"
 };
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -17,11 +17,19 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+function fitLabel(ctx, text, maxW) {
+  const raw = String(text || "");
+  if (ctx.measureText(raw).width <= maxW) return raw;
+  let out = raw;
+  while (out.length > 1 && ctx.measureText(out).width > maxW) out = out.slice(0, -1);
+  return out;
+}
+
 export function paintLayout(canvas, layout, extras = {}) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  roundRect(ctx, 4, 4, canvas.width - 8, canvas.height - 8, 24);
+  roundRect(ctx, 4, 4, canvas.width - 8, canvas.height - 8, 44);
   ctx.fillStyle = PAL.bg;
   ctx.fill();
   ctx.lineWidth = 4;
@@ -30,58 +38,52 @@ export function paintLayout(canvas, layout, extras = {}) {
   for (const it of layout.items) {
     const r = it.rect;
     if (it.kind === "title") {
-      ctx.font = "700 " + TITLE_PX + "px system-ui, sans-serif";
+      ctx.font = "700 " + TITLE_PX + "px Inter, system-ui, sans-serif";
       ctx.fillStyle = PAL.text;
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
-      ctx.fillText(it.label, r.x, r.y + r.h / 2);
+      ctx.fillText(fitLabel(ctx, it.label, r.w), r.x, r.y + r.h / 2);
     } else if (it.kind === "button") {
-      roundRect(ctx, r.x, r.y, r.w, r.h, 18);
+      roundRect(ctx, r.x, r.y, r.w, r.h, 24);
       ctx.fillStyle = it.on ? PAL.gold : PAL.surface;
       ctx.fill();
-      ctx.strokeStyle = it.on ? PAL.text : PAL.border;
+      ctx.strokeStyle = it.on ? PAL.gold : PAL.border;
       ctx.lineWidth = it.on ? 5 : 3;
       ctx.stroke();
-      ctx.font = "700 " + MIN_TEXT + "px system-ui, sans-serif";
+      ctx.font = "700 " + MIN_TEXT + "px Inter, system-ui, sans-serif";
       ctx.fillStyle = it.on ? PAL.activeText : PAL.text;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(it.label, r.x + r.w / 2, r.y + r.h / 2);
+      ctx.fillText(fitLabel(ctx, it.label, r.w - 20), r.x + r.w / 2, r.y + r.h / 2);
     } else if (it.kind === "slider") {
-      roundRect(ctx, r.x, r.y, r.w, r.h, 18);
+      roundRect(ctx, r.x, r.y, r.w, r.h, 24);
       ctx.fillStyle = PAL.surface;
       ctx.fill();
       ctx.strokeStyle = PAL.border;
+      ctx.lineWidth = 3;
       ctx.stroke();
-      ctx.font = "700 " + MIN_TEXT + "px system-ui, sans-serif";
+      ctx.font = "700 " + MIN_TEXT + "px Inter, system-ui, sans-serif";
       ctx.fillStyle = PAL.text;
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
-      ctx.fillText(it.label + " " + Number(it.value).toFixed(2), r.x + 20, r.y + r.h / 2);
+      ctx.fillText(it.label + " " + Number(it.value).toFixed(2), r.x + 16, r.y + 32);
+      const u = (it.value - it.min) / Math.max(1e-9, it.max - it.min);
+      ctx.fillStyle = PAL.cyan;
+      ctx.fillRect(r.x + 16, r.y + 72, Math.max(8, (r.w - 32) * u), 20);
     } else if (it.kind === "readout") {
       ctx.font = "700 " + READOUT_PX + "px ui-monospace, monospace";
       ctx.fillStyle = PAL.text;
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
-      (extras.lines || []).slice(0, 4).forEach((line, i) => ctx.fillText(line, r.x, r.y + i * 68));
+      (extras.lines || []).slice(0, 4).forEach((line, i) => ctx.fillText(fitLabel(ctx, line, r.w), r.x, r.y + i * 68));
     } else if (it.kind === "note") {
-      ctx.font = "400 " + (it.fontPx || DISCLAIMER_PX) + "px system-ui, sans-serif";
+      const px = Math.max(MIN_TEXT, it.fontPx || DISCLAIMER_PX);
+      ctx.font = "600 " + px + "px Inter, system-ui, sans-serif";
       ctx.fillStyle = PAL.muted;
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
       const raw = extras[it.id] || [it.label];
-      const lines = [];
-      for (const line of raw) {
-        const words = String(line).split(" ");
-        let cur = "";
-        for (const w of words) {
-          const next = cur ? cur + " " + w : w;
-          if (next.length > 46 && cur) { lines.push(cur); cur = w; }
-          else cur = next;
-        }
-        if (cur) lines.push(cur);
-      }
-      lines.slice(0, 3).forEach((line, i) => ctx.fillText(line, r.x, r.y + i * 40));
+      raw.slice(0, 2).forEach((line, i) => ctx.fillText(fitLabel(ctx, line, r.w), r.x, r.y + i * (px + 8)));
     }
   }
 }
