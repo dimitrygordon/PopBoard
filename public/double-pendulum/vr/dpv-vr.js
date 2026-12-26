@@ -41,7 +41,7 @@ function createOverlay() {
     position: "fixed",
     inset: "0",
     zIndex: "9999",
-    background: "#060A14",
+    background: "#0B1018",
     display: "none",
     flexDirection: "column",
   });
@@ -112,7 +112,7 @@ function createTelemetryBoard() {
     const en = doublePendulumEnergy(state.rigA, state);
     const sep = state.twinEnabled ? butterflySeparation(state.rigA, state.rigB) : 0;
 
-    ctx.fillStyle = "#111827";
+    ctx.fillStyle = "#131B26";
     ctx.fillRect(0, 0, 1024, 768);
     ctx.strokeStyle = "#56B4E9";
     ctx.lineWidth = 6;
@@ -152,28 +152,25 @@ function createTelemetryBoard() {
     ctx.fillRect(36, 434, Math.min(952, (sep / Math.PI) * 952), 38);
 
     if (state.showEquations) {
-      ctx.fillStyle = "#1D2432";
-      ctx.fillRect(32, 496, 960, 140);
-      ctx.fillStyle = "#7CE8E0";
-      ctx.font = "600 24px system-ui, sans-serif";
-      ctx.fillText("Coupled Lagrangian RK4 (dt = 1/480 s)  |  E = T + V", 46, 534);
-      ctx.fillStyle = "#E6B84C";
-      ctx.font = "500 21px system-ui, sans-serif";
-      ctx.fillText(DPV_DISCLAIMERS.dampingNote, 46, 576);
-      ctx.fillStyle = "#F3EAD6";
-      ctx.fillText("Presets: +0.01 rad diverges ~3.14 s | +0.1 deg diverges ~4.98 s", 46, 616);
+      ctx.fillStyle = "#1C2736";
+      ctx.fillRect(32, 496, 960, 146);
+      ctx.fillStyle = "#56B4E9";
+      ctx.font = "600 56px Inter, system-ui, sans-serif";
+      ctx.fillText("RK4 dt=1/480s | E = T + V", 44, 558, 936);
+      ctx.fillStyle = "#E6A82E";
+      ctx.font = "600 56px Inter, system-ui, sans-serif";
+      ctx.fillText("Twin div: ~3.1s (+0.01 rad)", 44, 622, 936);
     } else {
-      ctx.fillStyle = "#B8B2A6";
-      ctx.font = "500 22px system-ui, sans-serif";
-      ctx.fillText(DPV_DISCLAIMERS.idealRig, 36, 536);
-      ctx.fillText(DPV_DISCLAIMERS.tabletopScale, 36, 576);
-      ctx.fillStyle = "#E6B84C";
-      ctx.fillText("Rig A: Cyan Spheres (Solid)  |  Rig B Twin: Amber Octahedrons (Dashed)", 36, 624);
+      ctx.fillStyle = "#B9C4D4";
+      ctx.font = "600 56px Inter, system-ui, sans-serif";
+      ctx.fillText("IDEAL MASSLESS RIG MODEL", 36, 556, 952);
+      ctx.fillStyle = "#E6A82E";
+      ctx.fillText("Blue=Rig A | Gold=Twin B", 36, 624, 952);
     }
 
     ctx.fillStyle = "#56B4E9";
-    ctx.font = "600 24px system-ui, sans-serif";
-    ctx.fillText("Preset: " + state.presetId + "  |  30-deg Snap Turn Only", 36, 714);
+    ctx.font = "600 56px Inter, system-ui, sans-serif";
+    ctx.fillText("Preset: " + state.presetId, 36, 720, 952);
 
     tex.needsUpdate = true;
   }
@@ -226,7 +223,7 @@ export function initDoublePendulumVR() {
 
   function buildScene() {
     scene = new THREE.Scene();
-    scene.background = new THREE.Color("#060A14");
+    scene.background = new THREE.Color("#0B1018");
 
     camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.05, 40);
     camera.position.set(0, 1.44, 0.90);
@@ -428,15 +425,37 @@ export function initDoublePendulumVR() {
     } else if (id === "recenter") {
       state.seated = !state.seated;
       comfort.setHeightOffset(state.seated ? -0.35 : 0);
+    } else if (id === "exit") {
+      simActive = false;
+      setOverlayVisible(false);
+      if (sessionCtrl && sessionCtrl.isActive()) sessionCtrl.exitVR();
+      return;
     }
     dirtyHUD = true;
+  }
+
+  function setOverlayVisible(show) {
+    if (!overlayRefs) return;
+    overlayRefs.overlay.style.display = show ? "flex" : "none";
+    for (const child of document.body.children) {
+      if (child === overlayRefs.overlay) continue;
+      if (show) {
+        if (child.dataset.dpPrevVis === undefined) child.dataset.dpPrevVis = child.style.visibility || "";
+        child.style.visibility = "hidden";
+      } else if (child.dataset.dpPrevVis !== undefined) {
+        child.style.visibility = child.dataset.dpPrevVis;
+        delete child.dataset.dpPrevVis;
+      }
+    }
   }
 
   function ensureRenderer() {
     if (renderer) return;
     overlayRefs = createOverlay();
     renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.xr.enabled = true;
     overlayRefs.overlay.appendChild(renderer.domElement);
@@ -459,6 +478,9 @@ export function initDoublePendulumVR() {
 
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
+    let dragging = false;
+    let dragStartX = 0;
+    let dragStartTh1 = 0;
     renderer.domElement.addEventListener("pointerdown", (ev) => {
       if (!simActive) return;
       const rect = renderer.domElement.getBoundingClientRect();
@@ -468,20 +490,39 @@ export function initDoublePendulumVR() {
       const hits = raycaster.intersectObjects([panel.mesh], false);
       if (hits.length && hits[0].uv) {
         const btn = panel.hitTestUV(hits[0].uv.x, hits[0].uv.y);
-        if (btn) handleAction(btn.id);
+        if (btn) { handleAction(btn.id); return; }
       }
+      dragging = true;
+      dragStartX = ev.clientX;
+      dragStartTh1 = state.theta1;
     });
+    window.addEventListener("pointermove", (ev) => {
+      if (!dragging || !simActive) return;
+      const dx = (ev.clientX - dragStartX) / Math.max(180, window.innerWidth);
+      state.theta1 = Math.max(-2.8, Math.min(2.8, dragStartTh1 + dx * 3.0));
+      state.omega1 = 0;
+      state.omega2 = 0;
+      if (state.twin) {
+        state.twin.theta1 = state.theta1 + 0.01;
+        state.twin.omega1 = 0;
+        state.twin.omega2 = 0;
+      }
+      syncVisuals(false);
+      telemetry.draw(state);
+    });
+    window.addEventListener("pointerup", () => { dragging = false; });
+    window.addEventListener("pointercancel", () => { dragging = false; });
 
     sessionCtrl = createVRSession({
       renderer,
       onBuildRig: () => { if (!rig.parent) scene.add(rig); },
-      onSessionStart: () => { overlayRefs.overlay.style.display = "flex"; },
-      onSessionEnd: () => { if (!simActive) overlayRefs.overlay.style.display = "none"; },
+      onSessionStart: () => { setOverlayVisible(true); },
+      onSessionEnd: () => { if (!simActive) setOverlayVisible(false); },
     });
 
     overlayRefs.exitBtn.addEventListener("click", () => {
       simActive = false;
-      overlayRefs.overlay.style.display = "none";
+      setOverlayVisible(false);
       renderer.setAnimationLoop(null);
       if (sessionCtrl.isActive()) sessionCtrl.exitVR();
     });
@@ -537,14 +578,18 @@ export function initDoublePendulumVR() {
       await sessionCtrl.enterVR();
     } else {
       simActive = true;
-      overlayRefs.overlay.style.display = "flex";
+      setOverlayVisible(true);
     }
   });
 
   if (isSimFlag()) {
-    ensureRenderer();
-    simActive = true;
-    overlayRefs.overlay.style.display = "flex";
+    const startSim = () => {
+      ensureRenderer();
+      simActive = true;
+      setOverlayVisible(true);
+    };
+    if (document.readyState === "complete") setTimeout(startSim, 0);
+    else window.addEventListener("load", () => setTimeout(startSim, 0), { once: true });
   }
 
   return { state };
