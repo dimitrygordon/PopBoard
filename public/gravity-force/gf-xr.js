@@ -94,8 +94,8 @@ export class XRPanel {
     const key = JSON.stringify([M.title, M.lines, M.cards, M.predict, M.reveal, M.result, M.readout, controls, tabs, helps, this.hover, M.sort, M.wrongOpen, M.whyOpen, M.log]);
     if (!force && key === this.key) return; this.key = key;
     const g = this.g, W = XRP.W, H = XRP.H, hy = H - 92; g.clearRect(0, 0, W, H); this.hits = [];
-    g.fillStyle = "rgba(10,13,32,0.93)"; g.beginPath(); g.roundRect ? g.roundRect(0, 0, W, H, 40) : g.rect(0, 0, W, H); g.fill();
-    g.strokeStyle = "rgba(255,255,255,0.18)"; g.lineWidth = 3; g.stroke();
+    g.fillStyle = "rgba(19,27,38,0.96)"; g.beginPath(); g.roundRect ? g.roundRect(0, 0, W, H, 40) : g.rect(0, 0, W, H); g.fill();
+    g.strokeStyle = "#33465E"; g.lineWidth = 3; g.stroke();
     let y = 24;
     // scene tabs
     let x = 32; const tw = (W - 64 - (tabs.length - 1) * 6) / tabs.length; for (const t of tabs) { this.btn(t.id, t.label, x, y, tw, 64, t.on, t.disabled); x += tw + 6; } y += 84;
@@ -214,7 +214,7 @@ export class XRPanel {
     const g = this.g; const hov = this.hover === id;
     g.fillStyle = disabled ? "rgba(255,255,255,0.05)" : on ? "rgba(127,178,255,0.42)" : hov ? "rgba(255,255,255,0.22)" : "rgba(255,255,255,0.12)";
     g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, h / 2) : g.rect(x, y, w, h); g.fill(); if (on || hov) { g.strokeStyle = "rgba(170,205,255,0.9)"; g.lineWidth = 3; g.stroke(); }
-    g.fillStyle = disabled ? "#7A809E" : "#FFFFFF"; g.font = FONT(Math.min(56, Math.max(30, Math.round(h * 0.7))), 650); g.textAlign = "center"; g.fillText(label, x + w / 2, y + h * 0.66, w - 20); g.textAlign = "left";
+    g.fillStyle = disabled ? "#6E7B8B" : on ? "#0B1018" : "#F4EFE6"; g.font = FONT(Math.min(56, Math.max(30, Math.round(h * 0.7))), 650); g.textAlign = "center"; g.fillText(label, x + w / 2, y + h * 0.66, w - 20); g.textAlign = "left";
     if (!disabled) this.hits.push({ id, x, y, w, h });
   }
 }

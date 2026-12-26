@@ -326,11 +326,23 @@ function frame(now) {
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
   const presenting = renderer.xr.isPresenting; let camPos;
   xrDt = dt;
-  if (presenting) camPos = xrFrame(); else { lab.s3.teleport = null; walkFrame(dt); flatCamera(dt); camPos = camera.position; }
+  if (presenting) camPos = xrFrame(); else {
+    lab.s3.teleport = null; walkFrame(dt); flatCamera(dt); camPos = camera.position;
+    if (xrsimOn) {
+      const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+      const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+      panel.mesh.position.copy(camera.position).addScaledVector(fwd, 1.75).addScaledVector(right, 0.55);
+      panel.mesh.position.y -= 0.02;
+      panel.mesh.lookAt(camera.position);
+      panel.mesh.visible = true;
+      const Mx = sceneModel(lab); Mx.whyOpen = lab.whyCard; Mx.wrongOpen = lab.wrongCard;
+      panel.draw(Mx, controlsFor(lab), tabsOf(), helpsOf());
+    }
+  }
   if (xin) xin.update(dt);
   let cam;
   if (presenting) { const xc = renderer.xr.getCamera(); cam = { pos: camPos, quat: xc.getWorldQuaternion(new THREE.Quaternion()), fov: 90, xr: true }; view.U.uRes.value.set(1700, 1700); }
-  else { const pr2 = !layout.phone ? panelEl.getBoundingClientRect() : null; cam = { pos: camera.position, quat: camera.quaternion, fov: camera.fov, hCss: layout.h, wCss: layout.w, visibleW: pr2 && pr2.width ? pr2.left : layout.w, phone: layout.phone, camera }; view.U.uRes.value.set(layout.w, layout.h); }
+  else { const pr2 = (!layout.phone && !xrsimOn) ? panelEl.getBoundingClientRect() : null; cam = { pos: camera.position, quat: camera.quaternion, fov: camera.fov, hCss: layout.h, wCss: layout.w, visibleW: pr2 && pr2.width ? pr2.left : layout.w, phone: layout.phone, camera }; view.U.uRes.value.set(layout.w, layout.h); }
   const M = sceneModel(lab); view.update(M, lab, dt, cam);
   if (!presenting && lab.url.scene === "well" && !lab.view && lab.marbles.some((m) => !m.done)) renderPanelDom();
   if (mpLayer) { const g = scene.getObjectByName("vr-mp"), on = presenting || MP_PREVIEW; if (g) g.visible = on; if (on) mpLayer.frame(dt, presenting ? renderer.xr.getCamera() : camera); } // classmates only in the headset (or the class preview)
@@ -338,6 +350,51 @@ function frame(now) {
 }
 if (statusEl) statusEl.hidden = true;
 renderPanelDom(true); checkXr(); resize();
+
+// ?xrsim=1 desktop VR cockpit preview: mount 3D VR panel in view and hide 2D desktop overlays
+let xrsimOn = new URLSearchParams(location.search).get("xrsim") === "1";
+let xrsimExitBtn = null, xrsimHintEl = null;
+function setXrsim(on) {
+  xrsimOn = !!on;
+  document.documentElement.classList.toggle("gf-xrsim", xrsimOn);
+  if (xrsimOn) {
+    if (!xrsimExitBtn) {
+      xrsimExitBtn = document.createElement("button");
+      xrsimExitBtn.type = "button";
+      xrsimExitBtn.className = "gf-xrsim-exit";
+      xrsimExitBtn.textContent = "Exit VR Preview";
+      xrsimExitBtn.addEventListener("click", () => setXrsim(false));
+      document.body.appendChild(xrsimExitBtn);
+    }
+    if (!xrsimHintEl) {
+      xrsimHintEl = document.createElement("div");
+      xrsimHintEl.className = "gf-xrsim-hint";
+      xrsimHintEl.textContent = "Grab either sphere or click the 3D console to test Newton's inverse-square law";
+      document.body.appendChild(xrsimHintEl);
+      setTimeout(() => { if (xrsimHintEl) xrsimHintEl.style.opacity = "0"; }, 12000);
+    }
+    panel.mesh.visible = true;
+  } else {
+    if (xrsimExitBtn) { xrsimExitBtn.remove(); xrsimExitBtn = null; }
+    if (xrsimHintEl) { xrsimHintEl.remove(); xrsimHintEl = null; }
+    if (!renderer.xr.isPresenting) panel.mesh.visible = false;
+  }
+  resize();
+}
+if (xrsimOn && renderer) {
+  setXrsim(true);
+  canvas.addEventListener("pointerdown", (e) => {
+    if (!xrsimOn || renderer.xr.isPresenting) return;
+    if (xrsimHintEl) xrsimHintEl.style.opacity = "0";
+    const r = canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    const rc = new THREE.Raycaster();
+    rc.setFromCamera(ndc, camera);
+    const ev = panelInputAt(panel, rc.ray.origin, rc.ray.direction, null, "select");
+    if (ev.click) { doAct(ev.click); e.stopImmediatePropagation(); }
+  }, true);
+}
+
 if (renderer) renderer.setAnimationLoop(frame);
 // ---------- Class Session (multiplayer): loads only with ?board=, ?teacher=, ?mp=, ?mplocal=1 or ?mplite=1 ----------
 let gfXrMode = "immersive-vr";
