@@ -165,7 +165,8 @@ export function drawReaction(g, W, H, fusionKind, cnoShare, onload, dpr) {
   const label = fusionKind === "helium" ? "Triple-alpha: 3 \u2074He \u2192 \u00b9\u00b2C + \u03b3"
     : fusionKind === "none" ? "No fusion"
     : cnoShare > 0.5 ? "CNO cycle: 4 \u00b9H \u2192 \u2074He (C, N, O as catalysts)" : "Proton-proton chain (ppI only, the main branch in the Sun): 4 \u00b9H \u2192 \u2074He";
-  text(g, label, name ? H * 1.6 + 10 : 0, H / 2, { size: 14, weight: 600, base: "middle" });
+  const x0 = name ? H * 1.6 + 10 : 0;
+  wrap(g, label, x0, 22, Math.max(40, W - x0 - 8), 18, 14);
 }
 
 // ---------- detail panels ----------
@@ -177,14 +178,14 @@ export function drawHR(g, W, H, d) {
   const X = (t) => L + (Math.log10(t) - lt0) / (lt1 - lt0) * (R - L);
   const Y = (l) => B - (Math.log10(l) - ll0) / (ll1 - ll0) * (B - T);
   g.strokeStyle = INK; g.lineWidth = 1.5; g.strokeRect(L, T, R - L, B - T);
-  for (const e of [-4, -2, 0, 2, 4, 6]) { text(g, e === 0 ? "1" : "10" + sup(e), L - 6, Y(Math.pow(10, e)) + 4, { size: 11, align: "right", color: INK2 }); }
-  for (const t of [40000, 20000, 10000, 5000, 3000]) { text(g, (t / 1000) + "k", X(t), B + 15, { size: 11, align: "center", color: INK2 }); }
-  text(g, "Surface temperature (K), hotter to the left", (L + R) / 2, H - 3, { size: 11, align: "center", color: INK2 });
-  g.save(); g.translate(11, (T + B) / 2); g.rotate(-Math.PI / 2); text(g, "L (L\u2609)", 0, 0, { size: 11, align: "center", color: INK2 }); g.restore();
+  for (const e of [-4, -2, 0, 2, 4, 6]) { text(g, e === 0 ? "1" : "10" + sup(e), L - 6, Y(Math.pow(10, e)) + 4, { size: 13, align: "right", color: INK2 }); }
+  for (const t of [40000, 20000, 10000, 5000, 3000]) { text(g, (t / 1000) + "k", X(t), B + 15, { size: 13, align: "center", color: INK2 }); }
+  text(g, "Surface temperature (K), hotter to the left", (L + R) / 2, H - 3, { size: 13, align: "center", color: INK2 });
+  g.save(); g.translate(11, (T + B) / 2); g.rotate(-Math.PI / 2); text(g, "L (L\u2609)", 0, 0, { size: 13, align: "center", color: INK2 }); g.restore();
   g.save(); g.beginPath(); g.rect(L, T, R - L, B - T); g.clip();
   g.strokeStyle = INK3; g.lineWidth = 6; g.lineCap = "round"; g.globalAlpha = 0.35; g.beginPath();
   d.msLine.forEach((p, i) => (i ? g.lineTo(X(p.teff), Y(p.L)) : g.moveTo(X(p.teff), Y(p.L)))); g.stroke(); g.globalAlpha = 1;
-  text(g, "main sequence", X(d.msLine[2].teff) + 10, Y(d.msLine[2].L) + 4, { size: 11, color: INK3 });
+  text(g, "main sequence", X(d.msLine[2].teff) + 10, Y(d.msLine[2].L) + 4, { size: 13, color: INK3 });
   g.setLineDash([4, 4]); g.strokeStyle = INK2; g.lineWidth = 1.2; g.beginPath();
   d.track.forEach((p, i) => (i ? g.lineTo(X(p.teff), Y(p.L)) : g.moveTo(X(p.teff), Y(p.L)))); g.stroke(); g.setLineDash([]);
   if (d.here) {
@@ -226,7 +227,7 @@ export function drawEquilibrium(g, W, H, d) {
   g.beginPath(); g.moveTo(nx + nw / 2, ny - 6); g.lineTo(nx + nw / 2, ny + 6); g.stroke();
   const k = Math.max(-1, Math.min(1, Math.log(ratio) * 3));
   g.beginPath(); g.arc(nx + nw / 2 + k * nw / 2, ny, 6, 0, Math.PI * 2); g.fillStyle = INK; g.fill();
-  text(g, "gravity", nx, ny + 18, { size: 11, color: INK2 }); text(g, "pressure", nx + nw, ny + 18, { size: 11, color: INK2, align: "right" });
+  text(g, "gravity", nx, ny + 18, { size: 13, color: INK2 }); text(g, "pressure", nx + nw, ny + 18, { size: 13, color: INK2, align: "right" });
 }
 
 /** pp vs CNO split bar plus the reaction steps, labeled in code. */
@@ -260,7 +261,10 @@ const pct = (f) => (f < 0.001 ? "<0.1" : f > 0.999 ? ">99.9" : (f * 100).toFixed
 function drawSteps(g, W, H, y, steps, art, onload, dpr) {
   const aw = Math.min(W * 0.4, H - y - 4);
   contain(g, tinted(art, null, Math.min(512, aw * dpr), onload), W - aw - 6, y, aw, aw);
-  steps.forEach((s, i) => text(g, s, 10, y + 16 + i * 22, { size: 14, weight: i === steps.length - 1 && /Net|Needs|ppI/.test(s) ? 700 : 500 }));
+  steps.forEach((s, i) => {
+    const label = s.length > 28 && W < 420 ? s.replace("ppI only, the main branch in the Sun", "ppI only: main branch in the Sun") : s;
+    text(g, label, 10, y + 16 + i * 22, { size: 14, weight: i === steps.length - 1 && /Net|Needs|ppI/.test(s) ? 700 : 500 });
+  });
 }
 
 /** Zone diagram: radius from center to surface with each zone labeled. */
@@ -271,16 +275,16 @@ export function drawTransport(g, W, H, d, onload, dpr) {
     const a = x0 + z.from * (x1 - x0), b = x0 + z.to * (x1 - x0);
     g.fillStyle = ZONE[z.kind] || ZONE.core;
     g.fillRect(a, y, b - a, h); g.strokeStyle = INK; g.lineWidth = 1.5; g.strokeRect(a, y, b - a, h);
-    if (b - a > 60) text(g, z.label, (a + b) / 2, y + h / 2 + 1, { size: 12, weight: 600, align: "center", base: "middle" });
+    if (b - a > 60) text(g, z.label, (a + b) / 2, y + h / 2 + 1, { size: 13, weight: 600, align: "center", base: "middle" });
   }
-  text(g, "center", x0, y - 8, { size: 11, color: INK2 }); text(g, "surface", x1, y - 8, { size: 11, color: INK2, align: "right" });
+  text(g, "center", x0, y - 8, { size: 13, color: INK2 }); text(g, "surface", x1, y - 8, { size: 13, color: INK2, align: "right" });
   const show = [];
   if (zones.some((z) => z.kind === "radiative")) show.push(["energy-photon-random-walk", "Radiative zone: photons random-walk outward, absorbed and re-emitted countless times."]);
   if (zones.some((z) => z.kind === "convective")) show.push(["energy-convection-loop", "Convective zone: hot gas rises, cools, and sinks, like a boiling pot."]);
   const cw = (W - 12) / show.length, top = y + h + 12, ah = H - top - 46;
   show.forEach(([art, cap], i) => {
     contain(g, tinted(art, null, Math.min(512, ah * dpr * 1.6), onload), 6 + i * cw, top, cw - 6, ah);
-    wrap(g, cap, 10 + i * cw, top + ah + 14, cw - 16, 15, 12);
+    wrap(g, cap, 10 + i * cw, top + ah + 14, cw - 16, 16, 13);
   });
 }
 function wrap(g, s, x, y, w, lh, size) {
@@ -318,7 +322,7 @@ export function drawHourglass(g, W, H, d) {
     const yy = ty + i * 22, on = i === d.index;
     g.beginPath(); g.arc(tx + 6, yy - 4, 5, 0, Math.PI * 2); g.fillStyle = on ? col : i < d.index ? INK3 : PAPER; g.fill(); g.strokeStyle = INK; g.lineWidth = 1.5; g.stroke();
     text(g, s.name, tx + 18, yy, { size: 13, weight: on ? 700 : 500, color: on ? INK : INK2 });
-    text(g, s.dur, W - 10, yy, { size: 12, align: "right", color: INK2 });
+    text(g, s.dur, W - 10, yy, { size: 13, align: "right", color: INK2 });
   });
 }
 
@@ -333,8 +337,8 @@ export function drawFateMap(g, W, H, d) {
     g.fillStyle = fills[i]; g.fillRect(a, y, c - a, h); g.strokeStyle = INK; g.lineWidth = 1.5; g.strokeRect(a, y, c - a, h);
     wrap(g, b.label, a + 4, y + h + 16, Math.max(40, c - a - 6), 14, 11);
   });
-  for (const t of d.ticks) { g.strokeStyle = INK; g.beginPath(); g.moveTo(X(t), y - 4); g.lineTo(X(t), y); g.stroke(); text(g, String(t), X(t), y - 8, { size: 11, align: "center", color: INK2 }); }
-  text(g, "Initial mass (M\u2609)", x0, 14, { size: 12, weight: 700 });
+  for (const t of d.ticks) { g.strokeStyle = INK; g.beginPath(); g.moveTo(X(t), y - 4); g.lineTo(X(t), y); g.stroke(); text(g, String(t), X(t), y - 8, { size: 13, align: "center", color: INK2 }); }
+  text(g, "Initial mass (M\u2609)", x0, 14, { size: 13, weight: 700 });
   const mx = X(d.mass);
   g.beginPath(); g.moveTo(mx, y + 2); g.lineTo(mx - 8, y - 12 + 2); g.lineTo(mx + 8, y - 12 + 2); g.closePath();
   g.beginPath(); g.arc(mx, y + h / 2, 9, 0, Math.PI * 2); g.fillStyle = rgb(d.color); g.fill(); g.lineWidth = 2; g.strokeStyle = INK; g.stroke();

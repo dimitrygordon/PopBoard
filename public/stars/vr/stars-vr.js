@@ -69,7 +69,7 @@ function createOverlayContainer() {
     border: "1px solid #56B4E9",
     borderRadius: "8px",
     padding: "8px 12px",
-    font: "600 13px/1.3 system-ui, sans-serif",
+    font: "600 14px/1.3 system-ui, sans-serif",
     pointerEvents: "auto",
   });
 
@@ -83,7 +83,8 @@ function createOverlayContainer() {
     border: "2px solid #E6B84C",
     borderRadius: "8px",
     padding: "8px 14px",
-    font: "700 13px/1.2 system-ui, sans-serif",
+    font: "700 14px/1.2 system-ui, sans-serif",
+    minHeight: "44px",
     cursor: "pointer",
     pointerEvents: "auto",
   });
@@ -97,8 +98,8 @@ function createOverlayContainer() {
 
 function createHRMiniPlotMesh() {
   const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 512;
+  canvas.width = 1024;
+  canvas.height = 1024;
   const ctx = canvas.getContext("2d");
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -106,23 +107,23 @@ function createHRMiniPlotMesh() {
   tex.minFilter = THREE.LinearFilter;
   tex.magFilter = THREE.LinearFilter;
   const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.42), mat);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.56), mat);
 
   function redraw(snap) {
     ctx.fillStyle = "#0B1220";
     ctx.fillRect(0, 0, 512, 512);
     ctx.strokeStyle = "#94A3B8";
     ctx.lineWidth = 3;
-    ctx.strokeRect(44, 60, 430, 390);
+    ctx.strokeRect(88, 120, 860, 780);
 
     // Spectral class letters O B A F G K M along the top
     const classes = ["O", "B", "A", "F", "G", "K", "M"];
     ctx.fillStyle = "#F3EAD6";
-    ctx.font = "700 28px system-ui, sans-serif";
+    ctx.font = "700 56px Inter, system-ui, sans-serif";
     ctx.textAlign = "center";
     classes.forEach((cls, i) => {
-      const px = 72 + (i / (classes.length - 1)) * 374;
-      ctx.fillText(cls, px, 42);
+      const px = 144 + (i / (classes.length - 1)) * 748;
+      ctx.fillText(cls, px, 84);
     });
 
     // Main sequence band
@@ -134,16 +135,16 @@ function createHRMiniPlotMesh() {
     masses.forEach((m, i) => {
       const ms = mainSequence(m);
       const pt = hrPlotCoords(ms.L, ms.teff);
-      const px = 44 + pt.x * 430;
-      const py = 450 - pt.y * 390;
+      const px = 88 + pt.x * 860;
+      const py = 900 - pt.y * 780;
       if (i === 0) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
     });
     ctx.stroke();
 
     // Current star crosshair (Ice Cyan)
-    const cx = 44 + snap.hr.x * 430;
-    const cy = 450 - snap.hr.y * 390;
+    const cx = 88 + snap.hr.x * 860;
+    const cy = 900 - snap.hr.y * 780;
     ctx.strokeStyle = STARS_PALETTE.hrCrosshair;
     ctx.lineWidth = 4;
     ctx.beginPath();
@@ -157,9 +158,9 @@ function createHRMiniPlotMesh() {
     ctx.stroke();
 
     ctx.fillStyle = "#B8B2A6";
-    ctx.font = "600 22px system-ui, sans-serif";
+    ctx.font = "600 56px Inter, system-ui, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText("H-R Diagram (log L vs T_eff)", 46, 492);
+    ctx.fillText("H-R: log L vs T", 88, 980);
     tex.needsUpdate = true;
   }
 
@@ -492,6 +493,9 @@ export function initStarsVR() {
   function enterPreview() {
     buildScene();
     previewActive = true;
+    if (enterBtn) enterBtn.hidden = true;
+    const bar = document.querySelector(".bar");
+    if (bar) bar.style.display = "none";
     overlay.style.display = "flex";
     lastTs = 0;
     renderer.setAnimationLoop(tick);
@@ -504,6 +508,9 @@ export function initStarsVR() {
       vrSession.exitVR().catch(() => {});
     }
     overlay.style.display = "none";
+    if (enterBtn) enterBtn.hidden = false;
+    const bar = document.querySelector(".bar");
+    if (bar) bar.style.display = "";
   }
 
   async function handleEnterClick() {
