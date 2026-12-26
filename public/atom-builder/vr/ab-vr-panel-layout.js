@@ -11,7 +11,7 @@ export const TITLE_FONT_PX = 72;
 export const DRAW_CALL_BUDGET = 80;
 export const TRIANGLE_BUDGET = 50000;
 export const CON_W = 1024;
-export const CON_H = 1408;
+export const CON_H = 1568;
 export const BOARD_W = 1024;
 export const BOARD_H = 896;
 export const EQ_DRAWER_DEFAULT_OPEN = false;
@@ -57,7 +57,7 @@ export function consoleLayout() {
   const gap = 16;
   const cols = 2;
   const bw = (CON_W - pad * 2 - gap * (cols - 1)) / cols;
-  const bh = 112;
+  const bh = 128;
   const items = [
     ["p-minus", "Proton -"], ["p-plus", "Proton +"],
     ["n-minus", "Neutron -"], ["n-plus", "Neutron +"],
