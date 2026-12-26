@@ -236,7 +236,7 @@ export function initStarsVR() {
 
     // World-space H-R Diagram mini-plot
     hrPlot = createHRMiniPlotMesh();
-    hrPlot.mesh.position.set(0, model.getDioramaCenterY() + 0.56, -1.35);
+    hrPlot.mesh.position.set(0, model.getDioramaCenterY() + 0.56, DIORAMA_Z - 0.25);
     scene.add(hrPlot.mesh);
 
     // Console HUD

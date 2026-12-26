@@ -105,7 +105,7 @@ export const MAX_SHELL_EXPLODE_M = 0.15;
 
 export const SEATED_CENTER_Y = 1.10;
 export const STANDING_CENTER_Y = 1.30;
-export const DIORAMA_Z = -1.10;
+export const DIORAMA_Z = -1.90;
 
 export const SIZE_CLAMPED_LABEL = "Size clamped for display";
 export const GIANT_COMPRESSED_LABEL = "Giant sizes compressed";
