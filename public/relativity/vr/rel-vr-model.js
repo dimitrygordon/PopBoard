@@ -3,7 +3,7 @@
 
 export const C = 299792458;
 export const TEACHER_NOTE =
-  "Teacher note: train length is Lorentz L = L_0 / gamma, measured simultaneously in the lab frame, not Terrell-Penrose optical rotation.";
+  "Length is measured at the same moment in the lab frame.";
 
 export const BENCHES = Object.freeze(["clock", "length", "simultaneity", "minkowski"]);
 

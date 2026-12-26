@@ -94,10 +94,10 @@ export function paintConsole(ctx, state, hoverId) {
   ctx.fillStyle = PAL.muted;
   ctx.font = "56px system-ui, sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText("beta " + formatFixed(state.beta, 2) + "   gamma " + formatFixed(derived(state).gamma, 4), 24, 372);
+  ctx.fillText("\u03b2 " + formatFixed(state.beta, 3) + "   \u03b3 " + formatFixed(derived(state).gamma, 3), 24, 372);
   ctx.fillText("No Lightspeed Ride in VR", 24, 432);
   if (state.equationsOpen) {
-    wrapText(ctx, "gamma, Dt = gamma Dtau, L = L0/gamma, tan(alpha)=beta", 24, 492, 976, 56);
+    wrapText(ctx, "\u03b3, time interval = \u03b3 \u00d7 proper time, L = L0/\u03b3, tan(alpha) = \u03b2", 24, 492, 976, 56);
   }
   return layout;
 }
@@ -119,20 +119,22 @@ export function paintBoard(ctx, state) {
   ctx.font = "600 56px ui-monospace, monospace";
   const lines = [
     "c = 299,792,458 m/s",
-    "beta " + formatFixed(d.beta, 4) + "    gamma " + formatFixed(d.gamma, 6),
-    "Dt = gamma Dtau     L_par = L0/gamma",
-    "L_perp = L0     u'/(c) = " + formatFixed(d.uPrimeBeta, 4),
-    "tan(alpha) = beta = " + formatFixed(d.tanAlpha, 4),
+    "\u03b2 " + formatFixed(d.beta, 3) + "    \u03b3 " + formatFixed(d.gamma, 3),
+    "time interval = \u03b3 \u00d7 proper time",
+    "length along motion = L0/\u03b3",
+    "length across motion = L0",
+    "u' / c = " + formatFixed(d.uPrimeBeta, 3),
+    "tan(alpha) = \u03b2 = " + formatFixed(d.tanAlpha, 3),
     "Twin 0.8c: 10.00 yr to " + formatFixed(d.twin.travelerYears, 2) + " yr",
     "s^2 = (c t)^2 - x^2   invariant",
   ];
   lines.forEach((t, i) => {
-    ctx.fillStyle = i === 5 ? PAL.yellow : PAL.text;
-    ctx.fillText(t, 28, 112 + i * 58);
+    ctx.fillStyle = i === 7 ? PAL.yellow : PAL.text;
+    ctx.fillText(t, 28, 112 + i * 54);
   });
 
   ctx.fillStyle = PAL.muted;
   ctx.font = "56px system-ui, sans-serif";
-  wrapText(ctx, TEACHER_NOTE, 28, 530, 1224, 58);
+  ctx.fillText(TEACHER_NOTE, 28, 640, 1236);
   return layout;
 }

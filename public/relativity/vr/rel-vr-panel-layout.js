@@ -39,16 +39,16 @@ function btn(id, label, x, y, w = 180, h = 112) {
 
 export function layoutConsole(state = {}) {
   const buttons = [];
-  buttons.push(btn("bench-clock", "Clock", 24, 88, 180, 112));
-  buttons.push(btn("bench-length", "Length", 220, 88, 196, 112));
-  buttons.push(btn("bench-simul", "Flash", 432, 88, 180, 112));
-  buttons.push(btn("bench-mink", "Mink", 628, 88, 160, 112));
-  buttons.push(btn("eq-toggle", state.equationsOpen ? "Hide" : "Eq", 804, 88, 196, 112));
+  buttons.push(btn("bench-clock", "Clock", 24, 88, 150, 112));
+  buttons.push(btn("bench-length", "Length", 186, 88, 164, 112));
+  buttons.push(btn("bench-simul", "Flash", 362, 88, 140, 112));
+  buttons.push(btn("bench-mink", "Minkowski", 514, 88, 236, 112));
+  buttons.push(btn("eq-toggle", state.equationsOpen ? "Hide" : "Equations", 762, 88, 238, 112));
 
-  buttons.push(btn("beta-down", "b-", 24, 216, 140, 112));
-  buttons.push(btn("beta-up", "b+", 180, 216, 140, 112));
-  buttons.push(btn("beta-08", "0.80", 336, 216, 160, 112));
-  buttons.push(btn("twin", "Twin", 512, 216, 160, 112));
+  buttons.push(btn("beta-down", "Slower", 24, 216, 170, 112));
+  buttons.push(btn("beta-up", "Faster", 206, 216, 170, 112));
+  buttons.push(btn("beta-08", "0.80", 388, 216, 140, 112));
+  buttons.push(btn("twin", "Twin", 540, 216, 140, 112));
   buttons.push(btn("play", state.playing ? "Pause" : "Play", 760, 216, 200, 112));
 
   buttons.push(btn("view-1", "View 1", 24, 600, 180, 112));

@@ -34,9 +34,8 @@ test("Twin Paradox beta = 0.8 maps 10.00 yr to 6.00 yr", () => {
 });
 
 test("teacher note: Lorentz coordinate length, not Terrell-Penrose", () => {
-  assert.match(M.TEACHER_NOTE, /Lorentz L = L_0 \/ gamma/);
-  assert.match(M.TEACHER_NOTE, /simultaneously in the lab frame/);
-  assert.match(M.TEACHER_NOTE, /Terrell-Penrose/);
+  assert.equal(M.TEACHER_NOTE, "Length is measured at the same moment in the lab frame.");
+  assert.doesNotMatch(M.TEACHER_NOTE, /Teacher note/);
   const panels = pub("relativity/vr/rel-vr-panels.js");
   assert.match(panels, /TEACHER_NOTE/);
 });
