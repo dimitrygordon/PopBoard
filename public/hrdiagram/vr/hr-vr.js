@@ -65,12 +65,12 @@ function createOverlay() {
   const badge = document.createElement("div");
   badge.textContent = "3D H-R Diagram VR (Quest 3S WebXR | 30-deg snap turn)";
   Object.assign(badge.style, {
-    background: "rgba(17,24,39,0.92)",
+    background: "rgba(19,27,38,0.94)",
     color: HR_PALETTE.textPrimary,
     border: "1px solid " + HR_PALETTE.accentCool,
-    borderRadius: "8px",
-    padding: "8px 12px",
-    font: "600 13px/1.3 system-ui, sans-serif",
+    borderRadius: "12px",
+    padding: "12px",
+    font: "600 14px/1.3 system-ui, sans-serif",
     pointerEvents: "auto",
   });
 
@@ -81,10 +81,11 @@ function createOverlay() {
   Object.assign(exitBtn.style, {
     background: HR_PALETTE.hudCard,
     color: HR_PALETTE.textPrimary,
-    border: "2px solid " + HR_PALETTE.accentWarm,
-    borderRadius: "8px",
+    border: "2px solid #D55E00",
+    borderRadius: "999px",
     padding: "8px 14px",
-    font: "700 13px/1.2 system-ui, sans-serif",
+    font: "700 14px/1.2 system-ui, sans-serif",
+    minHeight: "44px",
     cursor: "pointer",
     pointerEvents: "auto",
   });
@@ -99,7 +100,7 @@ function createOverlay() {
 function createTelemetryBoard() {
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
-  canvas.height = 768;
+  canvas.height = 1280;
   const ctx = canvas.getContext("2d");
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -108,61 +109,68 @@ function createTelemetryBoard() {
   tex.magFilter = THREE.LinearFilter;
 
   const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 0.66), mat);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.45), mat);
 
   function draw(state) {
     const star = HERO_STARS.find((s) => s.id === state.selectedId) || HERO_STARS[0];
     const lCalc = computeSBLuminosity(star.T, star.R);
     const resPct = (computeSBResidual(star) * 100).toFixed(2);
-    const enc = starVisualEncoding(star);
 
     ctx.fillStyle = HR_PALETTE.hudBg;
-    ctx.fillRect(0, 0, 1024, 768);
+    ctx.fillRect(0, 0, 1024, 1280);
     ctx.strokeStyle = HR_PALETTE.accentCool;
     ctx.lineWidth = 6;
-    ctx.strokeRect(10, 10, 1004, 748);
+    ctx.strokeRect(10, 10, 1004, 1260);
 
-    // Header
     ctx.fillStyle = HR_PALETTE.accentWarm;
-    ctx.font = "700 58px system-ui, sans-serif";
-    ctx.fillText(star.name + " [" + enc.badge + "]", 36, 76);
+    ctx.font = "700 68px Inter, system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(star.name, 36, 88);
 
-    ctx.fillStyle = HR_PALETTE.accentCool;
-    ctx.font = "600 56px system-ui, sans-serif";
-    ctx.fillText(star.spectral + " | " + star.branch, 36, 144);
+    const rows = [
+      ["Class", star.spectral],
+      ["Branch", star.branch],
+      ["T_eff", star.T.toLocaleString() + " K"],
+      ["L", formatLum(star.L) + " Lsun"],
+      ["R", String(star.R) + " Rsun"],
+      ["SB L", formatLum(lCalc)],
+      ["Residual", resPct + "%"],
+    ];
+    const rowW = 952;
+    const valueMax = rowW * 0.48;
+    let rowY = 168;
+    rows.forEach((row) => {
+      ctx.font = "600 56px Inter, system-ui, sans-serif";
+      ctx.fillStyle = HR_PALETTE.textSecondary;
+      ctx.textAlign = "left";
+      ctx.fillText(row[0], 36, rowY);
+      ctx.fillStyle = HR_PALETTE.textPrimary;
+      ctx.textAlign = "right";
+      const words = String(row[1]).split(/\s+/);
+      const lines = [];
+      let line = "";
+      for (const word of words) {
+        const next = line ? line + " " + word : word;
+        if (line && ctx.measureText(next).width > valueMax) {
+          lines.push(line);
+          line = word;
+        } else line = next;
+      }
+      if (line) lines.push(line);
+      lines.forEach((text, li) => ctx.fillText(text, 36 + rowW, rowY + li * 60));
+      rowY += Math.max(68, lines.length * 60 + 8);
+    });
+    ctx.textAlign = "left";
 
-    // Core metrics (>= 56 px)
-    ctx.fillStyle = HR_PALETTE.textPrimary;
-    ctx.font = "600 56px system-ui, sans-serif";
-    ctx.fillText("T_eff: " + star.T.toLocaleString() + " K", 36, 224);
-    ctx.fillText("L / L_sun: " + formatLum(star.L), 36, 294);
-    ctx.fillText("R / R_sun: " + star.R, 36, 364);
-
-    // Stefan-Boltzmann check
-    ctx.fillStyle = HR_PALETTE.hudCard;
-    ctx.fillRect(32, 394, 960, 126);
-    ctx.fillStyle = HR_PALETTE.iceCyan;
-    ctx.font = "600 56px system-ui, sans-serif";
-    ctx.fillText("SB: R^2*(T/5772)^4 = " + formatLum(lCalc), 48, 458);
-    ctx.fillStyle = HR_PALETTE.textSecondary;
-    ctx.font = "500 56px system-ui, sans-serif";
-    ctx.fillText("Residual: " + resPct + "% (< 2%)", 48, 512);
-
-    // Disclaimers & Tesla M-star colorblind note
     ctx.fillStyle = HR_PALETTE.accentWarm;
-    ctx.font = "700 24px system-ui, sans-serif";
-    ctx.fillText(HR_DISCLAIMERS.banner, 36, 566);
+    ctx.font = "700 56px Inter, system-ui, sans-serif";
+    ctx.fillText("Radius compressed, log scale.", 36, 720);
     ctx.fillStyle = HR_PALETTE.textSecondary;
-    ctx.font = "500 22px system-ui, sans-serif";
-    ctx.fillText(HR_DISCLAIMERS.logRadius, 36, 604);
-    ctx.fillStyle = HR_PALETTE.accentCool;
-    ctx.fillText("Colorblind-safe spectral ramp: M-stars appear orange-red to human eyes", 36, 640);
-    ctx.fillText("in space (shown here in high-contrast Amber-Gold).", 36, 668);
-
-    // Legend strip: 0.01, 1, 100 R_sun
-    ctx.fillStyle = HR_PALETTE.textPrimary;
-    ctx.font = "600 24px system-ui, sans-serif";
-    ctx.fillText("Log-R Legend:  [o] 0.01 R_sun    (O) 1 R_sun    ((O)) 100 R_sun", 36, 706);
+    ctx.font = "600 56px Inter, system-ui, sans-serif";
+    ctx.fillText("Not a 3D galaxy map.", 36, 800);
+    ctx.fillText("Betelgeuse is wider than Sirius B.", 36, 880);
+    ctx.fillText("M stars shown amber gold.", 36, 960);
+    ctx.fillText("Size marks: small, mid, large.", 36, 1040);
 
     tex.needsUpdate = true;
   }
@@ -190,7 +198,7 @@ function createTextSprite(text, color = HR_PALETTE.textPrimary) {
   tex.generateMipmaps = false;
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
   const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(0.064, 0.064, 1);
+  sprite.scale.set(0.11, 0.11, 1);
   return sprite;
 }
 
@@ -248,9 +256,10 @@ export function initHRDiagramVR() {
     // Spectral axis labels (O B A F G K M) along bottom front rail
     const tickGroup = new THREE.Group();
     for (const tick of SPECTRAL_TICKS) {
-      const p = mapStarTo3D(tick.T, 1e-4, 1, 0);
       const sp = createTextSprite(tick.label, tick.T >= 7500 ? HR_PALETTE.accentCool : HR_PALETTE.accentWarm);
-      sp.position.set(p.x, HR_DIORAMA.originY - HR_DIORAMA.height / 2 - 0.055, HR_DIORAMA.originZ + HR_DIORAMA.depth / 2);
+      const i = tickGroup.children.length;
+      const x = -0.42 + i * 0.14;
+      sp.position.set(x, HR_DIORAMA.originY - HR_DIORAMA.height / 2 - 0.16, HR_DIORAMA.originZ + HR_DIORAMA.depth / 2 + 0.04);
       tickGroup.add(sp);
     }
     scene.add(tickGroup);
@@ -372,20 +381,26 @@ export function initHRDiagramVR() {
       title: "3D H-R Controls",
       width: 1024,
       height: 1024,
-      worldWidth: 0.78,
+      worldWidth: 0.40,
       columns: 2,
       buttons: getHRPanelButtons(state),
       THREE,
     });
-    panel.mesh.position.set(1.06, HR_DIORAMA.originY + 0.02, -0.96);
-    panel.mesh.rotation.y = -26 * (Math.PI / 180);
+    const arcR = 1.20;
+    const arcYaw = 34 * Math.PI / 180;
+    const eyeY = camera.position.y;
+    const panelY = eyeY - 0.15;
+    const ahead = arcR * Math.cos(arcYaw);
+    const side = arcR * Math.sin(arcYaw);
+    panel.mesh.position.set(camera.position.x + side, panelY, camera.position.z - ahead);
+    panel.mesh.lookAt(camera.position.x, panelY, camera.position.z);
     panel.mesh.userData.isControlPanel = true;
     scene.add(panel.mesh);
 
     // World-space Star Telemetry & SB Board
     telemetry = createTelemetryBoard();
-    telemetry.mesh.position.set(-1.08, HR_DIORAMA.originY + 0.08, -1.04);
-    telemetry.mesh.rotation.y = 26 * (Math.PI / 180);
+    telemetry.mesh.position.set(camera.position.x - side, panelY, camera.position.z - ahead);
+    telemetry.mesh.lookAt(camera.position.x, panelY, camera.position.z);
     scene.add(telemetry.mesh);
 
     comfort = createVRComfort({
@@ -554,6 +569,8 @@ export function initHRDiagramVR() {
       simActive = false;
       active = false;
       overlayRefs.overlay.style.display = "none";
+      enterBtn.hidden = false;
+      document.querySelectorAll(".bar").forEach((el) => { el.style.display = ""; });
       renderer.setAnimationLoop(null);
       if (sessionCtrl.isActive()) sessionCtrl.exitVR();
     });
@@ -616,11 +633,15 @@ export function initHRDiagramVR() {
     } else {
       simActive = true;
       active = true;
+      enterBtn.hidden = true;
+      document.querySelectorAll(".bar").forEach((el) => { el.style.display = "none"; });
       overlayRefs.overlay.style.display = "flex";
     }
   });
 
   if (isSimFlag()) {
+    enterBtn.hidden = true;
+    document.querySelectorAll(".bar").forEach((el) => { el.style.display = "none"; });
     ensureRenderer();
     simActive = true;
     active = true;
