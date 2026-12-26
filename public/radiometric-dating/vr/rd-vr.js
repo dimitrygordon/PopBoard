@@ -82,6 +82,10 @@ function makePanel(w, h, worldW) {
   return { canvas, ctx: canvas.getContext("2d"), tex, mesh, buttons: [] };
 }
 
+function studentNotation(str) {
+  return String(str).replace(/(-?\d+(?:\.\d+)?)e([+-]?\d+)/gi, (_m, mant, exp) => mant + " x 10^" + Number(exp));
+}
+
 function roundRect(ctx, x, y, w, h, r) {
   const radius = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
@@ -667,11 +671,11 @@ async function boot(opts = {}) {
       ctx.fillText(spec ? spec.name : "No specimen", 48, 160);
       if (clock.id === "C14") {
         ctx.fillText("C-14 Remaining (P / N_0)", 48, 220);
-        ctx.fillText(m.trap ? "n/a" : formatRatio(m.observable.value), 48, 280);
+        ctx.fillText(m.trap ? "n/a" : studentNotation(formatRatio(m.observable.value)), 48, 280);
         wrapText(ctx, "t = -(t_half / ln 2) * ln(P / N_0)", 48, 340, w - 96, 60);
       } else {
         wrapText(ctx, clock.observableLabel, 48, 220, w - 96, 60);
-        ctx.fillText(m.trap ? m.ratioDisplay : formatRatio(m.observable.value), 48, 280);
+        ctx.fillText(m.trap ? m.ratioDisplay : studentNotation(formatRatio(m.observable.value)), 48, 280);
         wrapText(ctx, clock.formula, 48, 340, w - 96, 60);
       }
       if (clock.id === "K40") {
@@ -975,7 +979,9 @@ async function boot(opts = {}) {
     canvas.style.display = "block";
     const bar = document.createElement("div");
     bar.className = "rd-xr-bar";
-    bar.innerHTML = "<span>Quest 3S preview. Q/E snap turn. Click rocks and the HUD.</span>";
+    bar.innerHTML = '<span>VR Preview: Q/E turn, click rocks and buttons.</span> <button id="rdExitPreview" type="button" style="margin-left:12px;background:#2A1B18;color:#F4EFE6;border:2px solid #D55E00;border-radius:8px;padding:6px 14px;min-height:44px;font-weight:700;cursor:pointer;">Exit VR Preview</button>';
+    const exitPreviewBtn = bar.querySelector("#rdExitPreview");
+    if (exitPreviewBtn) exitPreviewBtn.addEventListener("click", () => { location.href = location.pathname; });
     document.body.appendChild(bar);
     window.addEventListener("keydown", (e) => {
       if (e.key === "q" || e.key === "Q") comfort.snapTurn(1);
