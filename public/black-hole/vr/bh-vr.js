@@ -434,7 +434,7 @@ export function initBhVR() {
       title: "Black Hole Explorer",
       width: 1280,
       height: 1240,
-      worldWidth: 0.74,
+      worldWidth: 1.08,
       worldHeight: 0.72,
       readouts: [],
       buttons: [
@@ -460,7 +460,7 @@ export function initBhVR() {
       title: "Relativity Readouts",
       width: 1280,
       height: 980,
-      worldWidth: 0.74,
+      worldWidth: 1.08,
       worldHeight: 0.58,
       readouts: [],
       buttons: [
