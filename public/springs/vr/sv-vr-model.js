@@ -202,20 +202,21 @@ export function createSpringsVRState() {
 
 export function getSpringsPanelButtons(state) {
   return [
-    { id: "mode:playground", label: "Hooke", active: state.mode === "playground" },
-    { id: "mode:equilibrium", label: "Vert", active: state.mode === "equilibrium" },
+    { id: "mode:playground", label: "Hooke's Law", height: 140, active: state.mode === "playground" },
+    { id: "mode:equilibrium", label: "Vertical", height: 140, active: state.mode === "equilibrium" },
     { id: "mode:shm", label: "SHM", active: state.mode === "shm" },
     { id: "mode:elasticity", label: "Limits", active: state.mode === "elasticity" },
-    { id: "mode:series", label: "Ser/Par", active: state.mode === "series" },
+    { id: "mode:series", label: "Series / Parallel", height: 140, active: state.mode === "series" },
     { id: "mode:damping", label: "Damping", active: state.mode === "damping" },
-    { id: "orient", label: state.vertical ? "Vert ON" : "Horiz", active: state.vertical },
+    { id: "orient", label: state.vertical ? "Vertical on" : "Horizontal", height: 140, colSpan: 2, active: state.vertical },
     { id: "play", label: state.playing ? "Pause" : "Play", active: state.playing },
     { id: "reset", label: "Reset", active: false },
     { id: "k+", label: "k +50", active: false },
     { id: "m+", label: "m +0.5", active: false },
-    { id: "cCrit", label: state.mode === "elasticity" ? "Mat " + state.materialId : "c_crit", active: state.c > 0 },
+    { id: "cCrit", label: state.mode === "elasticity" ? "Material " + state.materialId : "Critical damping", height: 140, active: state.c > 0 },
     { id: "slow", label: state.timeScale < 1 ? "0.25x" : "1.0x", active: state.timeScale < 1 },
     { id: "view", label: state.viewpointId === "front" ? "Graph" : "Stand", active: state.viewpointId !== "front" },
-    { id: "recenter", label: state.seated ? "Stand" : "Seat", active: state.seated },
+    { id: "recenter", label: state.seated ? "Standing" : "Seated", height: 140, active: state.seated },
+    { id: "exit", label: "Exit VR", active: false },
   ];
 }

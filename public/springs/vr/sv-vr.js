@@ -13,7 +13,6 @@ import {
   G,
   RK4_DT,
   SV_VIEWPOINTS,
-  SV_DISCLAIMER,
   ELASTIC_CAPTION,
   staticEquilibrium,
   naturalFrequency,
@@ -22,7 +21,6 @@ import {
   parallelStiffness,
   criticalDamping,
   dampingRatio,
-  dampingRegime,
   fitKThroughOrigin,
   evaluateMaterialForce,
   springEnergy,
@@ -30,6 +28,89 @@ import {
   createSpringsVRState,
   getSpringsPanelButtons,
 } from "./sv-vr-model.js";
+
+
+// Exit controls use the shared destructive tokens in idle and hover: fill #2A1B18, 3 px #D55E00 border, #F4EFE6 text.
+const EXIT_STYLE = Object.freeze({ fill: "#2A1B18", border: "#D55E00", text: "#F4EFE6" });
+
+function styleExitOverlayButton(btn) {
+  if (!btn) return;
+  const apply = () => {
+    btn.style.background = EXIT_STYLE.fill;
+    btn.style.border = "3px solid " + EXIT_STYLE.border;
+    btn.style.color = EXIT_STYLE.text;
+  };
+  apply();
+  for (const ev of ["mouseenter", "mouseleave", "focus", "blur", "pointerdown", "pointerup"]) btn.addEventListener(ev, apply);
+}
+
+function paintExitPanelButton(panel, id) {
+  if (!panel || !panel.canvas || !panel.getLayout) return;
+  const b = panel.getLayout().buttons.find((x) => x.id === id);
+  if (!b) return;
+  const ctx = panel.canvas.getContext("2d");
+  const r = Math.min(22, b.width / 2, b.height / 2);
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(b.x + r, b.y);
+  ctx.arcTo(b.x + b.width, b.y, b.x + b.width, b.y + b.height, r);
+  ctx.arcTo(b.x + b.width, b.y + b.height, b.x, b.y + b.height, r);
+  ctx.arcTo(b.x, b.y + b.height, b.x, b.y, r);
+  ctx.arcTo(b.x, b.y, b.x + b.width, b.y, r);
+  ctx.closePath();
+  ctx.fillStyle = EXIT_STYLE.fill;
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = EXIT_STYLE.border;
+  ctx.stroke();
+  ctx.fillStyle = EXIT_STYLE.text;
+  ctx.font = "700 62px Inter, system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(b.label, b.x + b.width / 2, b.y + b.height / 2, b.width - 24);
+  ctx.restore();
+  const map = panel.mesh && panel.mesh.material && panel.mesh.material.map;
+  if (map) map.needsUpdate = true;
+}
+
+
+
+const WRAP_IDS = new Set(["mode:playground", "mode:equilibrium", "mode:series", "orient", "cCrit", "recenter"]);
+
+// Spelled-out console labels can be wider than one button column. Draw them at 56 px,
+// wrapped onto two lines when a single line does not fit inside the button.
+function paintWrappedConsoleLabels(panel, buttons) {
+  if (!panel || !panel.canvas || !panel.getLayout) return;
+  const ctx = panel.canvas.getContext("2d");
+  const labels = new Map(buttons.map((b) => [b.id, String(b.label)]));
+  for (const b of panel.getLayout().buttons) {
+    if (!WRAP_IDS.has(b.id)) continue;
+    const label = labels.get(b.id) || "";
+    const words = label.split(" ");
+    ctx.save();
+    ctx.font = "700 62px system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
+    ctx.fillStyle = b.active ? "#0E141B" : "#F4EFE6";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const cx = b.x + b.width / 2;
+    const cy = b.y + b.height / 2;
+    if (words.length > 1 && ctx.measureText(label).width > b.width - 20) {
+      let best = 1;
+      let bestW = Infinity;
+      for (let i = 1; i < words.length; i++) {
+        const w = Math.max(ctx.measureText(words.slice(0, i).join(" ")).width, ctx.measureText(words.slice(i).join(" ")).width);
+        if (w < bestW) { bestW = w; best = i; }
+      }
+      ctx.fillText(words.slice(0, best).join(" "), cx, cy - 34);
+      ctx.fillText(words.slice(best).join(" "), cx, cy + 34);
+    } else {
+      ctx.fillText(label, cx, cy);
+    }
+    ctx.restore();
+  }
+  const map = panel.mesh && panel.mesh.material && panel.mesh.material.map;
+  if (map) map.needsUpdate = true;
+}
 
 function isSimFlag() {
   return new URLSearchParams(window.location.search).get("xrsim") === "1";
@@ -44,7 +125,7 @@ function createOverlay() {
     position: "fixed",
     inset: "0",
     zIndex: "9999",
-    background: "#060A14",
+    background: "#0B1018",
     display: "none",
     flexDirection: "column",
   });
@@ -64,7 +145,7 @@ function createOverlay() {
   });
 
   const badge = document.createElement("div");
-  badge.textContent = "Hooke's Law & Springs VR (Quest 3S WebXR | RK4 dt=1/240s)";
+  badge.textContent = "Hooke's Law and Springs";
   Object.assign(badge.style, {
     background: "rgba(17,24,39,0.92)",
     color: "#F3EAD6",
@@ -80,12 +161,13 @@ function createOverlay() {
   exitBtn.id = "svVrExitBtn";
   exitBtn.textContent = "Exit VR Preview";
   Object.assign(exitBtn.style, {
-    background: "#1D2432",
-    color: "#F3EAD6",
-    border: "2px solid #E6B84C",
+    background: "#2A1B18",
+    color: "#F4EFE6",
+    border: "3px solid #D55E00",
     borderRadius: "8px",
     padding: "8px 14px",
-    font: "700 13px/1.2 system-ui, sans-serif",
+    font: "700 16px/1.2 system-ui, sans-serif",
+    minHeight: "44px",
     cursor: "pointer",
     pointerEvents: "auto",
   });
@@ -93,6 +175,7 @@ function createOverlay() {
   bar.appendChild(badge);
   bar.appendChild(exitBtn);
   overlay.appendChild(bar);
+
   document.body.appendChild(overlay);
   return { overlay, exitBtn };
 }
@@ -114,7 +197,7 @@ function createTelemetryBoard() {
   );
 
   function draw(state) {
-    ctx.fillStyle = "#111827";
+    ctx.fillStyle = "#131B26";
     ctx.fillRect(0, 0, 1024, 768);
     ctx.strokeStyle = "#56B4E9";
     ctx.lineWidth = 6;
@@ -124,7 +207,6 @@ function createTelemetryBoard() {
     const w0 = naturalFrequency(state.k, state.m);
     const T = harmonicPeriod(state.m, state.k);
     const zeta = dampingRatio(state.c, state.m, state.k);
-    const regime = dampingRegime(zeta);
     const en = springEnergy(state);
     const Fs = -state.k * state.x;
 
@@ -151,50 +233,58 @@ function createTelemetryBoard() {
       const kPar = parallelStiffness(state.k1, state.k2);
       ctx.fillStyle = "#56B4E9";
       ctx.font = "bold 56px system-ui, sans-serif";
-      ctx.fillText("k1=" + state.k1 + "  k2=" + state.k2 + " N/m", 40, 156);
+      ctx.fillText("k1 = " + state.k1 + "   k2 = " + state.k2 + " N/m", 40, 156);
       ctx.fillStyle = "#E6B84C";
-      ctx.fillText("Series k_eq = " + kSer.toFixed(1) + " N/m", 40, 238);
+      ctx.fillText("Series k = " + kSer.toFixed(1) + " N/m", 40, 238);
       ctx.fillStyle = "#7CE8E0";
-      ctx.fillText("Parallel k_eq = " + kPar.toFixed(1) + " N/m", 40, 320);
+      ctx.fillText("Parallel k = " + kPar.toFixed(1) + " N/m", 40, 320);
       ctx.fillStyle = "#F3EAD6";
-      ctx.fillText("x_ser = " + staticEquilibrium(state.m, kSer).toFixed(3) + " m", 40, 402);
-      ctx.fillText("x_par = " + staticEquilibrium(state.m, kPar).toFixed(3) + " m", 40, 480);
+      ctx.fillText("Series x = " + staticEquilibrium(state.m, kSer).toFixed(3) + " m", 40, 402);
+      ctx.fillText("Parallel x = " + staticEquilibrium(state.m, kPar).toFixed(3) + " m", 40, 480);
     } else {
       ctx.fillStyle = "#56B4E9";
       ctx.font = "bold 56px system-ui, sans-serif";
       ctx.fillText("x = " + state.x.toFixed(3) + " m   Fs = " + Fs.toFixed(1) + " N", 40, 156);
       ctx.fillStyle = "#F3EAD6";
       ctx.font = "600 56px system-ui, sans-serif";
-      ctx.fillText("w0=" + w0.toFixed(2) + " rad/s  T=" + T.toFixed(3) + "s", 40, 232);
+      ctx.fillText("\u03c9\u2080 = " + w0.toFixed(2) + " rad/s    T = " + T.toFixed(3) + " s", 40, 232);
       ctx.fillStyle = "#E6B84C";
-      ctx.fillText("x_eq=" + xEq.toFixed(3) + "m  z=" + zeta.toFixed(3), 40, 308);
-      ctx.fillStyle = zeta >= 1 ? "#E69F00" : "#7CE8E0";
-      ctx.fillText(regime, 40, 384);
+      ctx.fillText("x at balance = " + xEq.toFixed(3) + " m", 40, 308);
+      ctx.fillText("damping ratio = " + zeta.toFixed(3), 40, 384);
 
       // Energy bars: K (Cyan), Us (Brass), E (Ivory outline)
       const maxE = Math.max(0.5, en.E * 1.15);
-      const barW = 860;
+      const barW = 640;
       ctx.fillStyle = "#1D2432";
-      ctx.fillRect(40, 418, barW, 40);
+      ctx.fillRect(40, 430, barW, 40);
       ctx.fillStyle = "#56B4E9";
-      ctx.fillRect(40, 418, Math.min(barW, (en.K / maxE) * barW), 40);
+      ctx.fillRect(40, 430, Math.min(barW, (en.K / maxE) * barW), 40);
 
       ctx.fillStyle = "#1D2432";
-      ctx.fillRect(40, 472, barW, 40);
+      ctx.fillRect(40, 484, barW, 40);
       ctx.fillStyle = "#E6B84C";
-      ctx.fillRect(40, 472, Math.min(barW, (en.Us / maxE) * barW), 40);
+      ctx.fillRect(40, 484, Math.min(barW, (en.Us / maxE) * barW), 40);
+
+      // Bar labels beside each energy bar.
+      ctx.save();
+      ctx.fillStyle = "#F4EFE6";
+      ctx.font = "600 56px system-ui, sans-serif";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText("KE", 40 + barW + 24, 450);
+      ctx.fillText("Spring PE", 40 + barW + 24, 504);
+      ctx.restore();
 
       ctx.fillStyle = "#F3EAD6";
       ctx.font = "600 56px system-ui, sans-serif";
       const kFit = fitKThroughOrigin(state.recordedPoints);
-      ctx.fillText("K=" + en.K.toFixed(2) + "J Us=" + en.Us.toFixed(2) + "J E=" + en.E.toFixed(2) + "J", 40, 580);
+      ctx.fillText("KE " + en.K.toFixed(2) + " J, Spring PE " + en.Us.toFixed(2) + " J", 40, 580);
+      ctx.fillText("Total E " + en.E.toFixed(2) + " J", 40, 650);
       ctx.fillStyle = "#B8B2A6";
-      ctx.fillText("Fit k=" + kFit.toFixed(1) + " N/m (" + state.mode + ")", 40, 654);
+      ctx.fillText("Fit k = " + kFit.toFixed(1) + " N/m" + (state.mode === "shm" ? " (from graph)" : ""), 40, 720);
     }
 
-    ctx.fillStyle = "#94A3B8";
-    ctx.font = "600 20px system-ui, sans-serif";
-    ctx.fillText(SV_DISCLAIMER, 40, 732);
+    // Disclaimer moved off the board into the preview overlay.
 
     tex.needsUpdate = true;
   }
@@ -236,11 +326,22 @@ export function initSpringsVR() {
 
   function buildScene() {
     scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x060a14);
+    scene.background = new THREE.Color(0x0b1018);
 
     camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.05, 40);
     camera.position.set(0, 1.42, 1.06);
     camera.lookAt(0, originY + 0.04, originZ);
+    // The ?xrsim=1 preview can be a tall per-eye view (1832x1920). Pull the preview camera
+    // back along its view axis so both side panels sit fully inside that view. Headset poses are unaffected.
+    if (isSimFlag()) {
+      const target = new THREE.Vector3(0, originY + 0.04, originZ);
+      const dir = camera.position.clone().sub(target).normalize();
+      const dist = camera.position.distanceTo(target);
+      const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+      const back = aspect < 1.2 ? 1.35 : 0;
+      camera.position.copy(target).addScaledVector(dir, dist + back);
+      camera.lookAt(target);
+    }
 
     rig = new THREE.Group();
     rig.add(camera);
@@ -302,8 +403,9 @@ export function initSpringsVR() {
     panel = createVRPanel({
       title: "Springs & SHM",
       width: 1024,
-      height: 1024,
+      height: 1180,
       worldWidth: 0.78,
+      fontPx: 62,
       columns: 3,
       buttons: getSpringsPanelButtons(state),
       THREE,
@@ -383,8 +485,13 @@ export function initSpringsVR() {
     dirtyHUD = false;
     panel.mesh.visible = state.hudVisible;
     telemetry.mesh.visible = state.hudVisible;
-    panel.setButtons(getSpringsPanelButtons(state));
+    const buttons = getSpringsPanelButtons(state);
+    // Blank the long labels so the kit does not draw them past the button edge;
+    // paintWrappedConsoleLabels redraws them wrapped at 56 px.
+    panel.setButtons(buttons.map((b) => (WRAP_IDS.has(b.id) ? { ...b, label: " " } : b)));
     panel.render();
+    paintWrappedConsoleLabels(panel, buttons);
+    paintExitPanelButton(panel, "exit");
     telemetry.draw(state);
   }
 
@@ -432,16 +539,40 @@ export function initSpringsVR() {
       comfort.setHeightOffset(state.seated ? -0.35 : 0);
     }
     syncVisuals();
+    if (id === "exit") {
+      simActive = false;
+      setOverlayVisible(false);
+      if (sessionCtrl && sessionCtrl.isActive()) sessionCtrl.exitVR();
+      return;
+    }
     dirtyHUD = true;
+  }
+
+  function setOverlayVisible(show) {
+    if (!overlayRefs) return;
+    overlayRefs.overlay.style.display = show ? "flex" : "none";
+    for (const child of document.body.children) {
+      if (child === overlayRefs.overlay) continue;
+      if (show) {
+        if (child.dataset.svPrevVis === undefined) child.dataset.svPrevVis = child.style.visibility || "";
+        child.style.visibility = "hidden";
+      } else if (child.dataset.svPrevVis !== undefined) {
+        child.style.visibility = child.dataset.svPrevVis;
+        delete child.dataset.svPrevVis;
+      }
+    }
   }
 
   function ensureRenderer() {
     if (renderer) return;
     overlayRefs = createOverlay();
+    styleExitOverlayButton(overlayRefs.exitBtn);
     renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.xr.enabled = true;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
     overlayRefs.overlay.appendChild(renderer.domElement);
 
     buildScene();
@@ -462,6 +593,10 @@ export function initSpringsVR() {
 
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
+    let dragging = false;
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let dragStartDisp = 0;
     renderer.domElement.addEventListener("pointerdown", (ev) => {
       if (!simActive) return;
       const rect = renderer.domElement.getBoundingClientRect();
@@ -471,20 +606,36 @@ export function initSpringsVR() {
       const hits = raycaster.intersectObjects([panel.mesh], false);
       if (hits.length && hits[0].uv) {
         const btn = panel.hitTestUV(hits[0].uv.x, hits[0].uv.y);
-        if (btn) handleAction(btn.id);
+        if (btn) { handleAction(btn.id); return; }
       }
+      dragging = true;
+      dragStartX = ev.clientX;
+      dragStartY = ev.clientY;
+      dragStartDisp = state.x;
     });
+    window.addEventListener("pointermove", (ev) => {
+      if (!dragging || !simActive) return;
+      const dx = (ev.clientX - dragStartX) / Math.max(200, window.innerWidth);
+      const dy = (ev.clientY - dragStartY) / Math.max(200, window.innerHeight);
+      const delta = state.vertical ? dy * 0.6 : dx * 0.6;
+      state.x = Math.max(-0.35, Math.min(0.35, dragStartDisp + delta));
+      state.v = 0;
+      syncVisuals();
+      telemetry.draw(state);
+    });
+    window.addEventListener("pointerup", () => { dragging = false; });
+    window.addEventListener("pointercancel", () => { dragging = false; });
 
     sessionCtrl = createVRSession({
       renderer,
       onBuildRig: () => { if (!rig.parent) scene.add(rig); },
-      onSessionStart: () => { overlayRefs.overlay.style.display = "flex"; },
-      onSessionEnd: () => { if (!simActive) overlayRefs.overlay.style.display = "none"; },
+      onSessionStart: () => { setOverlayVisible(true); },
+      onSessionEnd: () => { if (!simActive) setOverlayVisible(false); },
     });
 
     overlayRefs.exitBtn.addEventListener("click", () => {
       simActive = false;
-      overlayRefs.overlay.style.display = "none";
+      setOverlayVisible(false);
       renderer.setAnimationLoop(null);
       if (sessionCtrl.isActive()) sessionCtrl.exitVR();
     });
@@ -540,14 +691,14 @@ export function initSpringsVR() {
       await sessionCtrl.enterVR();
     } else {
       simActive = true;
-      overlayRefs.overlay.style.display = "flex";
+      setOverlayVisible(true);
     }
   });
 
   if (isSimFlag()) {
     ensureRenderer();
     simActive = true;
-    overlayRefs.overlay.style.display = "flex";
+    setOverlayVisible(true);
   }
 
   return { state };
