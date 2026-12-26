@@ -173,7 +173,7 @@ export function buildScene(renderer, { seed = 7, mapUrl } = {}) {
   const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.16, G.S.TABLE_Y - 0.04, 24), brass); leg.position.y = (G.S.TABLE_Y - 0.04) / 2; app.add(leg);
   const top = new THREE.Mesh(new THREE.CircleGeometry(G.S.TABLE_R * 0.995, 128), new THREE.MeshStandardMaterial({ color: 0x111a4a, roughness: 0.92, metalness: 0, envMapIntensity: 0.04 }));
   top.rotation.x = -Math.PI / 2; top.position.y = G.S.TABLE_Y + 0.0008; app.add(top);
-  const rim = new THREE.Mesh(polarRing(0.44, 0.63, 256), new THREE.MeshStandardMaterial({ map: rimTexture(), roughness: 0.38, metalness: 0.55, transparent: true, depthWrite: false }));
+  const rim = new THREE.Mesh(polarRing(0.44, 0.72, 256), new THREE.MeshStandardMaterial({ map: rimTexture(), roughness: 0.38, metalness: 0.55, transparent: true, depthWrite: false }));
   rim.position.y = G.S.TABLE_Y + 0.0016; rim.renderOrder = 1; app.add(rim);
   const studs = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.009, 0.009, 0.012, 16), brassGlow, 4);
   G.SEASON_DAYS.forEach((d, i) => { const lon = P.sunAt(d + 0.5).lon + 180, v = G.eclToScene(G.sph(lon, 0)); studs.setMatrixAt(i, new THREE.Matrix4().makeTranslation(v[0] * 0.475, G.S.TABLE_Y + 0.006, v[2] * 0.475)); });
@@ -521,7 +521,8 @@ function polarRing(r0, r1, seg) {
 /** Rim engraving strip: brass inlay band (0.45 to 0.50 m) with day ticks every 5 days, then month names outside it. */
 function rimTexture() {
   const W = 1024, H = 192, cv = document.createElement("canvas"); cv.width = W; cv.height = H; const c = cv.getContext("2d");
-  const y = (r) => (r - 0.44) / (0.63 - 0.44) * H, x = (lon) => P.norm360(lon) / 360 * W;
+  const r0 = 0.44, r1 = 0.72, span = r1 - r0;
+  const y = (r) => (r - r0) / span * H, x = (lon) => P.norm360(lon) / 360 * W;
   const grd = c.createLinearGradient(0, y(0.45), 0, y(0.5)); grd.addColorStop(0, "#a8832f"); grd.addColorStop(0.5, "#e1bd62"); grd.addColorStop(1, "#a8832f");
   c.fillStyle = grd; c.fillRect(0, y(0.45), W, y(0.5) - y(0.45));
   c.fillStyle = "#0a0f2a";
@@ -531,8 +532,8 @@ function rimTexture() {
   // Month names stand upright for someone at the front of the table (and in the top view): each glyph's right maps to world +x
   // and its down to world +z, whatever the month's place on the ring. Strip axes: canvas x runs along increasing longitude
   // (scene tangent [cos lon, -sin lon]); canvas y runs inward (scene -[sin lon, cos lon]).
-  c.font = "700 56px system-ui, sans-serif";
-  const yc = (y(0.52) + H) / 2, rMid = 0.63 - yc / H * 0.19, kx = W / (2 * Math.PI * rMid) / (H / 0.19);
+  c.font = "700 84px system-ui, sans-serif";
+  const yc = (y(0.52) + H) / 2, rMid = r0 + yc / H * span, kx = W / (2 * Math.PI * rMid) / (H / span);
   MONTHS.forEach((m, i) => {
     const lon = P.norm360(P.sunAt(P.dayOfYear(i, 15)).lon + 180), L0 = lon * Math.PI / 180, cs = Math.cos(L0), sn = Math.sin(L0);
     c.setTransform(cs * kx, -sn, -sn * kx, -cs, x(lon), yc); c.fillText(m, 0, 0);
