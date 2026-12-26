@@ -368,19 +368,17 @@ export async function mountBuoyancyVR({ buttonContainer, simContainer, desktopSh
 
   function startXrSimPreview() {
     if (desktopShell) desktopShell.classList.add("hidden");
-    if (simContainer) {
-      simContainer.classList.remove("hidden");
-      if (!document.getElementById("buoyancyExitPreview")) {
-        const exitBtn = document.createElement("button");
-        exitBtn.id = "buoyancyExitPreview";
-        exitBtn.type = "button";
-        exitBtn.textContent = "Exit VR Preview";
-        exitBtn.style.cssText = "position:fixed;top:12px;right:14px;z-index:9999;background:#2A1B18;color:#F4EFE6;border:2px solid #D55E00;border-radius:8px;padding:8px 16px;min-height:44px;font-weight:700;cursor:pointer;";
-        exitBtn.addEventListener("click", () => { location.href = location.pathname; });
-        simContainer.appendChild(exitBtn);
-      }
-    }
+    if (simContainer) simContainer.classList.remove("hidden");
     ensureRenderer(simContainer);
+    if (simContainer && !document.getElementById("buoyancyExitPreview")) {
+      const exitBtn = document.createElement("button");
+      exitBtn.id = "buoyancyExitPreview";
+      exitBtn.type = "button";
+      exitBtn.textContent = "Exit VR Preview";
+      exitBtn.style.cssText = "position:fixed;top:12px;right:14px;z-index:9999;background:#2A1B18;color:#F4EFE6;border:2px solid #D55E00;border-radius:8px;padding:8px 16px;min-height:44px;font-weight:700;cursor:pointer;";
+      exitBtn.addEventListener("click", () => { location.href = location.pathname; });
+      simContainer.appendChild(exitBtn);
+    }
     buildSceneAndRig();
     camera.position.set(0.0, O_y + 0.18, 0.88);
     camera.lookAt(0.0, O_y + 0.04, -0.90);
