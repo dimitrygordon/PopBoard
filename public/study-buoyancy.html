@@ -4,13 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Buoyancy &amp; Fluid Pressure Lab | PopBoard</title>
+  <link rel="icon" href="data:," />
   <link rel="stylesheet" href="/buoyancy/buoyancy.css" />
 </head>
 <body>
   <div id="app" class="app-shell">
     <header class="topbar">
       <div class="topbar-left">
-        <a class="back-link" href="/study.html" aria-label="Back to PopBoard Study Hub">&larr; PopBoard</a>
+        <a class="back-link" href="/study" aria-label="Back to PopBoard Study Hub">&larr; Back</a>
         <div class="title-group">
           <h1><span class="title-full">Buoyancy &amp; Fluid Pressure</span><span class="title-short">Buoyancy Lab</span></h1>
           <span class="subtitle">Archimedes Overflow &amp; Ballast Submersible Lab</span>
@@ -102,6 +103,14 @@
 
         <!-- Mode 1: Blocks & Overflow -->
         <section id="panel-blocks" class="panel-group mode-panel">
+          <div id="guided-predict-box" style="margin-bottom:10px;padding:10px 12px;border-radius:10px;background:#131B26;border:1px solid #56B4E9;">
+            <div style="font-weight:700;color:#E6A82E;margin-bottom:6px;">Guided Start (Step 1/4)</div>
+            <p id="guided-predict-prompt" style="margin:0 0 8px;color:#F4EFE6;">Will this pine block float? Predict, then press Drop Block.</p>
+            <div class="btn-grid-2">
+              <button type="button" class="choice-btn" data-predict="float">Predict: Float</button>
+              <button type="button" class="choice-btn" data-predict="sink">Predict: Sink</button>
+            </div>
+          </div>
           <div class="group-head">
             <h2>Material Presets (8.0 L)</h2>
             <span id="obj-rho-badge" class="mono-badge">550 kg/m^3</span>
@@ -123,9 +132,10 @@
             <input id="slider-vol" type="range" min="1" max="20" step="0.5" value="8" />
           </div>
 
-          <div class="btn-grid-2 mt-10">
-            <button type="button" id="btn-drop" class="action-btn primary">Drop in Tank</button>
+          <div class="btn-grid-3 mt-10">
+            <button type="button" id="btn-drop" class="action-btn primary">Drop Block</button>
             <button type="button" id="btn-hook" class="action-btn">Hold on Scale</button>
+            <button type="button" id="btn-reset" class="action-btn">Reset</button>
           </div>
 
           <div id="depth-control-wrap" class="slider-block mt-10">
@@ -176,22 +186,34 @@
           <div class="challenge-list">
             <button type="button" class="challenge-card" data-challenge="same-mass">
               <strong>1. Heavy vs. Light? (Same 5 kg Mass)</strong>
-              <span>Compare 5 kg at 10 L (floats 50%) vs 5 kg at 2 L (sinks). Click to toggle pair.</span>
+              <span>Both blocks have 5 kg mass (10 L vs 2 L). Do they both float, both sink, or split? Click to test.</span>
             </button>
             <button type="button" class="challenge-card" data-challenge="same-vol">
               <strong>2. Same Volume (8 L), Different Mass</strong>
-              <span>Compare 8 L Pine (4.4 kg, floats) vs 8 L Aluminum (21.6 kg, sinks).</span>
+              <span>Pine (4.4 kg) and Aluminum (21.6 kg) share an 8 L volume. How do their buoyant forces compare? Click to test.</span>
             </button>
             <button type="button" class="challenge-card" data-challenge="depth-proof">
               <strong>3. Does F_b Grow Deeper Underwater?</strong>
-              <span>Hooks 8 L Aluminum at 0.5 m vs 1.5 m depth with Pressure Arrows ON: Delta P stays constant!</span>
+              <span>Hold 8 L Aluminum at 0.5 m vs 1.5 m with Pressure Arrows ON. Does buoyant force change with depth?</span>
             </button>
             <button type="button" class="challenge-card" data-challenge="gravity-proof">
               <strong>4. Lower Gravity = Float Higher?</strong>
-              <span>Toggles Ice in Fresh Water between Earth g and Titan g: f_sub stays locked at 91.7%!</span>
+              <span>Switch Ice in Fresh Water from Earth g to Titan g. Does lower gravity make the block float higher?</span>
             </button>
           </div>
-          <p id="challenge-result" class="challenge-result">Pick a challenge above to run a live proof in the tank.</p>
+          <p id="challenge-result" class="challenge-result">Pick a challenge above to test your prediction in the tank.</p>
+          <div id="buoyancy-exit-cer" style="margin-top:12px;padding:12px;border-radius:10px;background:#131B26;border:1px solid #33465E;">
+            <div style="font-weight:700;color:#E6A82E;margin-bottom:6px;">Exit Ticket CER (After Challenge 4)</div>
+            <label for="buoyancy-cer-input" style="display:block;margin-bottom:6px;color:#F4EFE6;">Why does a steel ship float? (Claim, Evidence, Reasoning)</label>
+            <textarea id="buoyancy-cer-input" rows="2" placeholder="Write your Claim, Evidence, and Reasoning..." style="width:100%;box-sizing:border-box;padding:8px;border-radius:8px;background:#0B1018;color:#F4EFE6;border:1px solid #33465E;font-size:14px;"></textarea>
+            <div class="btn-grid-3 mt-8" id="buoyancy-self-rating">
+              <button type="button" class="choice-btn" data-self="Got It">Got It</button>
+              <button type="button" class="choice-btn" data-self="Getting There">Getting There</button>
+              <button type="button" class="choice-btn" data-self="Got Stuck">Got Stuck</button>
+            </div>
+            <button type="button" id="btn-submit-cer" class="action-btn primary mt-8" style="width:100%;">Submit Exit Ticket</button>
+            <div id="buoyancy-completion-card" hidden style="margin-top:10px;padding:10px 12px;border-radius:10px;background:#0B1018;border:2px solid #E6A82E;color:#F4EFE6;"></div>
+          </div>
         </section>
 
         <section class="panel-group">
