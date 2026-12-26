@@ -137,6 +137,7 @@ bindSlider($("zoom"), (v) => { Z.target = null; Z.run = null; anchor = null; set
 $("zoom").addEventListener("change", () => snapTo(Math.round(Z.z)));
 $("zoomIn").addEventListener("click", () => snapTo(Math.round(Z.target ?? Z.z) - 1));
 $("zoomOut").addEventListener("click", () => snapTo(Math.round(Z.target ?? Z.z) + 1));
+$("p10ResetBtn")?.addEventListener("click", () => { setMode("zoom"); snapTo(0); });
 
 // ---------- modes ----------
 let mode = "zoom";

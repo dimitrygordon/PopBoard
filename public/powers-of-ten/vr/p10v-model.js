@@ -487,10 +487,10 @@ export function pickNewHuntCard(state, rand = Math.random) {
 export function getP10ConsoleButtons(state) {
   const buttons = [
     // Row 1: Mode tabs (4 x 226 x 112)
-    { id: "mode:zoom", label: "Zoom", x: 32, y: 28, w: 226, h: 112, active: state.mode === "zoom" },
-    { id: "mode:hunt", label: "Size Hunt", x: 274, y: 28, w: 226, h: 112, active: state.mode === "hunt" },
-    { id: "mode:predict", label: "Predict", x: 516, y: 28, w: 226, h: 112, active: state.mode === "predict" },
-    { id: "mode:sandbox", label: "Sandbox", x: 758, y: 28, w: 234, h: 112, active: state.mode === "sandbox" },
+    { id: "mode:zoom", label: "Zoom", x: 32, y: 28, w: 228, h: 112, active: state.mode === "zoom" },
+    { id: "mode:hunt", label: "Size Hunt", x: 276, y: 28, w: 228, h: 112, active: state.mode === "hunt" },
+    { id: "mode:predict", label: "Predict", x: 520, y: 28, w: 228, h: 112, active: state.mode === "predict" },
+    { id: "mode:sandbox", label: "Sandbox", x: 764, y: 28, w: 228, h: 112, active: state.mode === "sandbox" },
 
     // Row 2: Smaller (-) | [10^n m readout] | Bigger (+)
     { id: "step:down", label: "Smaller -", x: 32, y: 158, w: 290, h: 114, active: false },
