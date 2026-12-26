@@ -449,7 +449,7 @@ export function drawWorldGlyph(g, world, cx, cy, R) {
 function nameTexture(THREE, name, locked) {
   const [c, g] = canvas2d(320, 96);
   g.fillStyle = locked ? "#7f86a3" : "#F2F4FF"; g.textAlign = "center"; g.textBaseline = "middle";
-  g.font = "600 56px Inter, system-ui, sans-serif"; g.fillText(name, 160, 50, 304);
+  g.font = "600 56px Inter, system-ui, sans-serif"; g.fillText(name, 160, 50);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 /** Reset glyph: a tray with a return arrow, no word mark (spec 3.4). Shared with the flat bar as a fallback. */
@@ -694,7 +694,7 @@ export class SandboxView {
         const holder = new T.Group(); holder.position.set(...switcherIconPos(side, i)); holder.rotation.x = SW.tilt; holder.add(plate);
         const face = new T.Mesh(new T.PlaneGeometry(SW.size * 0.78, SW.size * 0.78), basic(T, 0xffffff, { side: T.FrontSide })); face.position.z = 0.007; plate.add(face);
         const nameTex = nameTexture(T, WORLD_NAMES[w], locked);
-        const label = new T.Mesh(new T.PlaneGeometry(SW.size * 3.3, SW.size * 1.05), basic(T, 0xffffff, { map: nameTex, transparent: true, side: T.FrontSide })); label.position.set(0, -SW.size * 1.18, 0.012); holder.add(label);
+        const label = new T.Mesh(new T.PlaneGeometry(0.272, 0.0816), basic(T, 0xffffff, { map: nameTex, transparent: true, side: T.FrontSide })); label.position.set(0, -SW.size * 1.18, 0.012); holder.add(label);
         // Ring is a child of the tile, coplanar with the icon, 1.5 mm along the tile normal past the front face. Nothing else positions it.
         const ring = new T.Mesh(new T.TorusGeometry(SW.size * 0.58, 0.004, 6, 32), basic(T, 0xffffff)); ring.position.set(0, 0, 0.0075); plate.add(ring);
         const back = new T.Mesh(new T.PlaneGeometry(SW.size * 0.86, SW.size * 0.86), lam(T, 0x07091a, { side: T.FrontSide }));
