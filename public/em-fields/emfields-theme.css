@@ -15,10 +15,10 @@
   --ef-ink-dim: #555555;
   --ef-chip: #ffffff;
   --ef-chip-border: #9a9a9a;
-  --ef-pos: #c0392b;
-  --ef-neg: #2463c9;
+  --ef-pos: #b36b00;
+  --ef-neg: #0072b2;
   --ef-efield: #444444;
-  --ef-bfield: #1f7a4d;
+  --ef-bfield: #8c3b73;
   --ef-equip: #8a5a00;
   --ef-path: #b5179e;
   --ef-edge: rgba(0, 0, 0, 0);
@@ -30,10 +30,10 @@
   --ef-ink-dim: #b9bcc6;
   --ef-chip: #2a2e3b;
   --ef-chip-border: #5a5f73;
-  --ef-pos: #ff7a6b;
-  --ef-neg: #7fb0ff;
+  --ef-pos: #e6a82e;
+  --ef-neg: #56b4e9;
   --ef-efield: #c9cbd3;
-  --ef-bfield: #5fd39a;
+  --ef-bfield: #cc79a7;
   --ef-equip: #ffc45c;
   --ef-path: #ff79e0;
   --ef-edge: rgba(255, 255, 255, 0.85);
@@ -50,7 +50,8 @@ button:focus-visible, input:focus-visible, canvas:focus-visible { outline: 2px s
 .hud { display: flex; align-items: center; gap: 12px; background: var(--ef-chrome);
   padding: calc(6px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 6px calc(12px + env(safe-area-inset-left)); }
 .title { margin: 0; font-size: 18px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
-.hud button, .toolbar .tool {
+.hud button, .hud a.study-back-btn, .toolbar .tool {
+  text-decoration: none;
   min-width: var(--ef-hit); min-height: var(--ef-hit); display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   padding: 8px 14px; border-radius: calc(var(--r-8, 8px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; border: 1px solid var(--ef-btn-border); background: var(--ef-btn); color: var(--ef-text);
   font-size: 14px; cursor: pointer; touch-action: manipulation; }
@@ -61,7 +62,7 @@ button:focus-visible, input:focus-visible, canvas:focus-visible { outline: 2px s
 :root[data-theme="dark"] .paper { border: 1px solid #343846; }
 .canvas-box { position: relative; min-height: 360px; overflow: hidden; }
 .canvas-box canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-.canvas-hint { position: absolute; left: 10px; right: 10px; bottom: 8px; margin: 0; font-size: 13px; color: var(--ef-ink-dim); pointer-events: none; }
+.canvas-hint { position: absolute; left: 10px; right: 10px; bottom: 8px; margin: 0; font-size: 14px; color: var(--ef-ink-dim); pointer-events: none; }
 .controls { padding: 14px; overflow: auto; }
 .panel { display: flex; flex-direction: column; gap: 10px; }
 .row { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -71,21 +72,22 @@ button:focus-visible, input:focus-visible, canvas:focus-visible { outline: 2px s
 .controls button:disabled { opacity: 0.45; cursor: default; }
 .slider { display: grid; grid-template-columns: 1fr; gap: 2px; font-size: 14px; }
 .slider span { font-weight: 600; }
-.slider output { font: 14px ui-monospace, Menlo, monospace; }
+.slider output { font: 14px ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums; }
 input[type="range"] { width: 100%; min-height: var(--ef-hit); margin: 0; accent-color: var(--ef-ink); touch-action: pan-y; }
-.formula { margin: 0; font: 14px/1.5 ui-monospace, Menlo, monospace; white-space: pre-line; }
+.formula { margin: 0; font: 14px/1.5 ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums; white-space: pre-line; }
 .caption { margin: 0; font-size: 14px; line-height: 1.45; color: var(--ef-ink-dim); }
 .toolbar { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; background: var(--ef-chrome);
   padding: 8px calc(12px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
 
 @media (max-width: 760px) {
-  html, body { height: auto; }
-  .stage { overflow: visible; grid-template-columns: 1fr; }
-  .canvas-box { min-height: 380px; }
-  .toolbar { position: sticky; bottom: 0; z-index: 5; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
-  .toolbar .tool { padding: 6px 2px; font-size: 13px; min-width: 0; }
-  .title { font-size: 15px; }
-  .hud button { padding: 8px 10px; }
+  html, body { height: 100dvh; overflow: hidden; }
+  .stage { flex: 1; min-height: 0; overflow-y: auto; grid-template-columns: 1fr; align-content: start; }
+  .canvas-box { min-height: 320px; }
+  .controls { overflow: visible; }
+  .toolbar { flex-shrink: 0; z-index: 5; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+  .toolbar .tool { padding: 6px 2px; font-size: 14px; min-width: 0; }
+  .title { font-size: 15px; white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.15; }
+  .hud button, .hud a.study-back-btn { padding: 8px 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
@@ -98,8 +100,16 @@ input[type="range"] { width: 100%; min-height: var(--ef-hit); margin: 0; accent-
 .ev-vrcanvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 8; display: block; touch-action: none; background: #050608; }
 .ev-vrcanvas[hidden] { display: none !important; }
 .ev-vrbar { position: fixed; z-index: 9; right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); display: flex; gap: 8px; }
-.ev-vrbar button { font: 700 15px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #e8edf3; background: #0d0f13; border: 2px solid #b87333; border-radius: calc(var(--r-12, 12px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; padding: 12px 18px; min-height: 44px; cursor: pointer; }
-.ev-vrbar button:hover, .ev-vrbar button:focus-visible { background: #b87333; color: #14100a; outline: none; }
+.ev-vrbar button { font: 700 15px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #e8edf3; background: #2A1B18; border: 2px solid #D55E00; border-radius: calc(var(--r-12, 12px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; padding: 12px 18px; min-height: 44px; cursor: pointer; }
+.ev-vrbar button:hover, .ev-vrbar button:focus-visible { background: #E6A82E; color: #0B1018; outline: none; }
 .ev-vrbar[hidden] { display: none !important; }
 html.ev-vr-sim .stage, html.ev-vr-sim .toolbar { visibility: hidden; }
 html.ev-vr-sim .hud { display: none; }   /* the desktop header would cover the bench; Exit preview is the way back */
+
+.ev-vr-onboard { display: none; }
+html.ev-vr-sim .ev-vr-onboard {
+  display: block; position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 9;
+  padding: 10px 18px; border-radius: 999px; background: rgba(19, 27, 38, 0.94); color: #F4EFE6;
+  border: 1.5px solid #56B4E9; font: 600 14px/1.3 system-ui, -apple-system, sans-serif;
+  max-width: calc(100vw - 32px); text-align: center; pointer-events: none;
+}

@@ -15,7 +15,7 @@ import * as IN from "./ev-input.js";
 const MP_HUD_POSE = { pos: [-0.6, 1.84, -0.75], yaw: 0.67, pitch: 0.2 }; // Class Session strip (room frame): upper left, clear of the bench, board and console
 const EYE = 1.6, SLOW_MS = 1000 / 60, SLOW_FRAMES = 60, BOARD_MS = 150;
 // The console hangs from a fixed top edge, so its lowest possible edge stays above 0.95 m (clear of the bench corner)
-const CON = { x: 1.16, top: 1.92, z: -0.34, w: 0.58 }, BRD = { x: 0, y: 1.38, z: -1.32, w: 0.95 };
+const CON = { x: 1.02, top: 1.92, z: -0.34, w: 0.86 }, BRD = { x: 0, y: 1.38, z: -1.32, w: 0.95 };
 CON.y = CON.top - CON.w * PANEL.HMAX / PANEL.W / 2;
 // Canvas textures are stored at 5/8 resolution (drawn in logical pixels through a scaled context): keeps GPU texture memory under 12 MiB.
 const TEX_SCALE = 0.625;
