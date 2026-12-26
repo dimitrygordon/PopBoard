@@ -1,4 +1,6 @@
 import { shouldHideVRGuidedDataSpoilers } from "./swv-core.js";
+import { GLTFLoader } from "/vendor/three/GLTFLoader.js";
+import { MeshoptDecoder } from "/vendor/three/meshopt_decoder.mjs";
 // Stationary Quest 3S 3D Tabletop Earth Cutaway & Mystery Globe Diorama (Round 2).
 // <= 45 draw calls, <= 20,000 triangles (well under 80 / 50,000 budget).
 // Encodes dashed S-rays and dash-dot PKP/PKIKP directly in merged LineSegments buffers,
@@ -25,31 +27,55 @@ const GLOBE_R = 0.24;
 const KOLA_LABEL_POS = [-0.80, -0.20, 0.30];
 const KM_TO_M = GLOBE_R / EARTH_RADIUS_KM;
 
-function makeWorldLabel(THREE, text, borderHex = "#56B4E9", widthM = 0.26) {
+function makeWorldLabel(THREE, text, borderHex = "#56B4E9", widthM = 0.30) {
   const c = document.createElement("canvas");
-  c.width = 640;
-  c.height = 128;
+  c.width = 768;
+  c.height = 144;
   const ctx = c.getContext("2d");
-  ctx.fillStyle = "rgba(17, 24, 39, 0.94)";
+  ctx.fillStyle = "rgba(19, 27, 38, 0.94)";
   ctx.strokeStyle = borderHex;
   ctx.lineWidth = 6;
   ctx.beginPath();
-  ctx.roundRect(6, 6, 628, 116, 22);
+  ctx.roundRect(6, 6, 756, 132, 24);
   ctx.fill();
   ctx.stroke();
 
   ctx.fillStyle = "#F4EFE6";
-  ctx.font = "700 50px system-ui, -apple-system, sans-serif";
+  ctx.font = "700 60px system-ui, -apple-system, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(text, 320, 66, 596);
+  ctx.fillText(text, 384, 74, 720);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.generateMipmaps = false;
   tex.minFilter = THREE.LinearFilter;
   const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide });
-  return new THREE.Mesh(new THREE.PlaneGeometry(widthM, widthM * (128 / 640)), mat);
+  return new THREE.Mesh(new THREE.PlaneGeometry(widthM, widthM * (144 / 768)), mat);
+}
+
+function attachLabEnvironment(THREE, scene, renderer) {
+  if (!renderer || typeof THREE.PMREMGenerator !== "function") return;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0x0b1018);
+  const addPanel = (col, pos, scale) => {
+    const m = new THREE.Mesh(
+      new THREE.BoxGeometry(1, 1, 1),
+      new THREE.MeshBasicMaterial({ color: col })
+    );
+    m.position.set(pos[0], pos[1], pos[2]);
+    m.scale.set(scale[0], scale[1], scale[2]);
+    envScene.add(m);
+  };
+  addPanel(0xfff3dc, [0, 6, 2], [8, 0.2, 8]);
+  addPanel(0x8ab4e8, [-6, 3, -2], [0.2, 6, 8]);
+  addPanel(0xe6a82e, [6, 2.5, 1], [0.2, 5, 6]);
+  addPanel(0x1c2736, [0, -2, 0], [12, 0.2, 12]);
+  const rt = pmrem.fromScene(envScene, 0.04);
+  scene.environment = rt.texture;
+  scene.environmentIntensity = 0.75;
+  pmrem.dispose();
 }
 
 // Ring tag placement (Round 5): reject candidates whose projected label rectangle overlaps any
@@ -215,20 +241,34 @@ function appendPatternedSegments(verts, pts3, pattern) {
   }
 }
 
-export function buildSeismicVRDiorama(THREE, scene, hud) {
-  scene.background = new THREE.Color(0x0b1220);
+export function buildSeismicVRDiorama(THREE, scene, hud, renderer = null) {
+  scene.background = new THREE.Color(0x0b1018);
+  attachLabEnvironment(THREE, scene, renderer);
 
-  scene.add(new THREE.HemisphereLight(0xe2e8f0, 0x1e293b, 1.15));
-  const dir = new THREE.DirectionalLight(0xffffff, 1.0);
-  dir.position.set(2, 4, 3);
+  scene.add(new THREE.HemisphereLight(0xdce6f5, 0x1a2230, 0.85));
+  const dir = new THREE.DirectionalLight(0xfff3dc, 2.0);
+  dir.position.set(2.2, 4.0, 2.8);
   scene.add(dir);
+  const rim = new THREE.DirectionalLight(0x8ab4e8, 0.8);
+  rim.position.set(-2.5, 2.5, -2.5);
+  scene.add(rim);
 
   const floor = new THREE.Mesh(
-    new THREE.CircleGeometry(3.2, 32),
-    new THREE.MeshStandardMaterial({ color: 0x101929, roughness: 0.92 })
+    new THREE.CircleGeometry(4.5, 48),
+    new THREE.MeshStandardMaterial({ color: 0x0e1522, roughness: 0.92 })
   );
   floor.rotation.x = -Math.PI / 2;
   scene.add(floor);
+  // Subtle radial degree rings on observatory floor
+  for (const rRing of [1.2, 2.4, 3.6]) {
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(rRing - 0.008, rRing + 0.008, 64),
+      new THREE.MeshBasicMaterial({ color: 0x56b4e9, transparent: true, opacity: 0.14, side: THREE.DoubleSide })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.002;
+    scene.add(ring);
+  }
 
   const tableGroup = new THREE.Group();
   tableGroup.position.set(0, SEATED_TABLE_HEIGHT_M, -0.78);
@@ -297,16 +337,16 @@ export function buildSeismicVRDiorama(THREE, scene, hud) {
   const lblKolaNeutral = makeWorldLabel(THREE, "Kola Borehole (?)", "#F8FAFC", 0.24);
   lblKolaNeutral.position.set(KOLA_LABEL_POS[0], KOLA_LABEL_POS[1], KOLA_LABEL_POS[2]);
   lblKolaNeutral.visible = false;
-  const lblCrust = makeWorldLabel(THREE, "CRUST", "#94A3B8", 0.14);
-  lblCrust.position.set(0.24, GLOBE_R - 0.02, 0.02);
-  const lblMantle = makeWorldLabel(THREE, "MANTLE (SOLID)", "#C28554", 0.21);
-  lblMantle.position.set(-0.18, 0.08, 0.02);
-  const lblOuter = makeWorldLabel(THREE, "OUTER CORE (LIQUID)", "#E69F00", 0.24);
-  lblOuter.position.set(0, -0.09, 0.018);
-  const lblOuterNeutral = makeWorldLabel(THREE, "OUTER CORE", "#E69F00", 0.22);
-  lblOuterNeutral.position.set(0, -0.09, 0.018);
+  const lblCrust = makeWorldLabel(THREE, "CRUST", "#94A3B8", 0.19);
+  lblCrust.position.set(0.24, GLOBE_R - 0.01, 0.02);
+  const lblMantle = makeWorldLabel(THREE, "MANTLE (SOLID)", "#C28554", 0.26);
+  lblMantle.position.set(-0.20, 0.10, 0.02);
+  const lblOuter = makeWorldLabel(THREE, "OUTER CORE (LIQUID)", "#E6A82E", 0.29);
+  lblOuter.position.set(0, -0.10, 0.018);
+  const lblOuterNeutral = makeWorldLabel(THREE, "OUTER CORE", "#E6A82E", 0.26);
+  lblOuterNeutral.position.set(0, -0.10, 0.018);
   lblOuterNeutral.visible = false;
-  const lblInner = makeWorldLabel(THREE, "INNER CORE (SOLID)", "#F0E442", 0.20);
+  const lblInner = makeWorldLabel(THREE, "INNER CORE (SOLID)", "#F0E442", 0.25);
   lblInner.position.set(0, 0.0, 0.020);
   cutawaySub.add(lblKola, lblKolaNeutral, lblCrust, lblMantle, lblOuter, lblOuterNeutral, lblInner);
 
@@ -384,6 +424,55 @@ export function buildSeismicVRDiorama(THREE, scene, hud) {
     p.userData.stationIdx = idx;
     globeGroup.add(p, stationLabels[idx]);
   });
+
+  // Always-visible hint while console is hidden via B/Y (2SOC P1 #2)
+  const consoleHiddenHint = makeWorldLabel(THREE, "Press B to show console", "#E6A82E", 0.44);
+  consoleHiddenHint.position.set(-0.78, 0.34, 0.02);
+  consoleHiddenHint.rotation.set(-0.14, 0.32, 0);
+  consoleHiddenHint.visible = false;
+  tableGroup.add(consoleHiddenHint);
+
+  // Load 2ANG PBR Meshopt GLBs (seismic_pedestal.glb & seismometer_station.glb)
+  const stationGlbHolders = [];
+  if (typeof window !== "undefined" && typeof GLTFLoader === "function") {
+    const loader = new GLTFLoader();
+    const ready = MeshoptDecoder && MeshoptDecoder.ready ? MeshoptDecoder.ready : Promise.resolve();
+    ready.then(() => {
+      if (MeshoptDecoder) loader.setMeshoptDecoder(MeshoptDecoder);
+      loader.load(
+        "/seismic-waves/models/seismic_pedestal.glb",
+        (gltf) => {
+          const model = gltf.scene;
+          model.position.set(0, 0, 0);
+          tableGroup.add(model);
+          tabletop.visible = false;
+          pedestal.visible = false;
+        },
+        undefined,
+        () => {}
+      );
+      loader.load(
+        "/seismic-waves/models/seismometer_station.glb",
+        (gltf) => {
+          stationPins.forEach((pin, idx) => {
+            const inst = gltf.scene.clone(true);
+            inst.scale.setScalar(0.85);
+            inst.userData.stationIdx = idx;
+            pin.add(inst);
+            // Hide fallback primitive geometry while keeping pin as raycast/position anchor
+            if (pin.material) {
+              pin.material = pin.material.clone();
+              pin.material.transparent = true;
+              pin.material.opacity = 0;
+            }
+            stationGlbHolders[idx] = inst;
+          });
+        },
+        undefined,
+        () => {}
+      );
+    }).catch(() => {});
+  }
 
   // World-space CanvasTexture HUD boards cleanly framed with zero overlap
   if (hud.consoleBoard.mesh) {
@@ -622,6 +711,7 @@ export function buildSeismicVRDiorama(THREE, scene, hud) {
     tableGroup.position.y =
       state.heightMode === "standing" ? STANDING_TABLE_HEIGHT_M : SEATED_TABLE_HEIGHT_M;
     if (hud.consoleBoard.mesh) hud.consoleBoard.mesh.visible = state.consoleVisible;
+    consoleHiddenHint.visible = !state.consoleVisible;
 
     const isMystery = state.mode === "mystery";
     cutawaySub.visible = !isMystery;
@@ -673,7 +763,11 @@ export function buildSeismicVRDiorama(THREE, scene, hud) {
       rebuildMysteryRings(state);
       state.stations.forEach((st, idx) => {
         const v = latLonToVec3(st.lat, st.lon);
-        stationPins[idx].position.set(v[0] * (GLOBE_R + 0.01), v[1] * (GLOBE_R + 0.01), v[2] * (GLOBE_R + 0.01));
+        stationPins[idx].position.set(v[0] * GLOBE_R, v[1] * GLOBE_R, v[2] * GLOBE_R);
+        stationPins[idx].quaternion.setFromUnitVectors(
+          new THREE.Vector3(0, 1, 0),
+          new THREE.Vector3(v[0], v[1], v[2]).normalize()
+        );
         stationLabels[idx].position.set(v[0] * (GLOBE_R + 0.055), v[1] * (GLOBE_R + 0.055), v[2] * (GLOBE_R + 0.055));
       });
       if (state.guess) {

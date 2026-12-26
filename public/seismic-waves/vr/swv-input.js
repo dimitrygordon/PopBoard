@@ -19,6 +19,7 @@ export function createSeismicVRInput({
   state,
   hud,
   diorama,
+  onRecenter,
   onStateChanged,
 }) {
   let hoveredButtonId = null;
@@ -26,6 +27,7 @@ export function createSeismicVRInput({
   let grabbingStationIdx = -1;
   let lastGrabX = 0;
   let leftXWas = false;
+  let rightAWas = false;
 
   // Console ray targets are ONLY the console board. Seismogram and telemetry boards are routed
   // to their own pick / choice handlers below so a trigger on them never fires a console button.
@@ -51,6 +53,11 @@ export function createSeismicVRInput({
   }
 
   const callbacks = {
+    onConnect: (i) => {
+      // CC-1 workaround: keep aim ray visible for Quest 3S hand-tracking
+      const st = vrInput && vrInput.ctrl ? vrInput.ctrl[i] : null;
+      if (st && st.ray) st.ray.visible = true;
+    },
     onHover: (_idx, ray) => {
       const btn = checkConsoleHit(vrInput, ray);
       const nextId = btn ? btn.id : null;
@@ -84,7 +91,10 @@ export function createSeismicVRInput({
         if (btn) {
           applyVRAction(state, btn.id, performance.now());
           if (btn.id === "toggle_height" && comfort) {
-            comfort.setViewpoint(state.heightMode, { blink: true });
+            comfort.setViewpoint(state.heightMode, { blink: !state.calm });
+          }
+          if (btn.id === "recenter" && onRecenter) {
+            onRecenter();
           }
         }
         if (onStateChanged) onStateChanged(hoveredButtonId);
@@ -155,6 +165,17 @@ export function createSeismicVRInput({
         leftXWas = xPressed;
         return; // Left thumbstick NEVER snap-turns!
       }
+      // Poll Right A button (buttons[4]) to Recenter globe and boards
+      if (handedness === "right" && source && source.gamepad && source.gamepad.buttons) {
+        const aBtn = source.gamepad.buttons[PRIMARY_BUTTON_INDEX];
+        const aPressed = !!(aBtn && aBtn.pressed);
+        if (aPressed && !rightAWas) {
+          applyVRAction(state, "recenter", performance.now());
+          if (onRecenter) onRecenter();
+          if (onStateChanged) onStateChanged(hoveredButtonId);
+        }
+        rightAWas = aPressed;
+      }
       if (comfort && typeof comfort.processThumbstick === "function") {
         comfort.processThumbstick(axes.rawX, performance.now());
       }
@@ -179,6 +200,12 @@ export function createSeismicVRInput({
     getHoveredId: () => hoveredButtonId,
     update(dt) {
       vrInput.update(dt);
+      // CC-1 workaround: keep aim ray visible during Quest 3S hand tracking
+      if (vrInput && vrInput.ctrl) {
+        for (const st of vrInput.ctrl) {
+          if (st && st.connected && st.ray && !st.ray.visible) st.ray.visible = true;
+        }
+      }
     },
     dispose() {
       if (typeof vrInput.dispose === "function") vrInput.dispose();

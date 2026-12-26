@@ -110,9 +110,9 @@ function createDirtyBoard(THREE, widthPx, heightPx, worldW, worldH, drawFn) {
 }
 
 function drawChrome(ctx, w, h, title) {
-  ctx.fillStyle = VR_HUD_PALETTE.panelBg;
+  ctx.fillStyle = "rgba(19, 27, 38, 0.94)";
   ctx.fillRect(0, 0, w, h);
-  ctx.strokeStyle = VR_HUD_PALETTE.panelBorder;
+  ctx.strokeStyle = "#56B4E9";
   ctx.lineWidth = 6;
   ctx.strokeRect(4, 4, w - 8, h - 8);
   ctx.fillStyle = VR_HUD_PALETTE.textPrimary;
@@ -301,31 +301,31 @@ export function createSeismicVRHud(THREE) {
       const hovered = hoveredId === btn.id;
 
       ctx.fillStyle = primary
-        ? OKABE_ITO.orange
+        ? "#E6A82E"
         : active
-          ? OKABE_ITO.skyBlue
+          ? "#E6A82E"
           : hovered
-            ? "#334155"
-            : "#1E293B";
+            ? "#243447"
+            : "#1C2736";
       drawRoundedRect(ctx, btn.x, btn.y, btn.w, btn.h, 16);
       ctx.fill();
 
-      ctx.lineWidth = hovered ? 6 : 3;
-      ctx.strokeStyle = hovered ? OKABE_ITO.yellow : VR_HUD_PALETTE.panelBorder;
+      ctx.lineWidth = hovered || active ? 4 : 2;
+      ctx.strokeStyle = hovered ? "#56B4E9" : active ? "#F0E442" : "#33465E";
       ctx.stroke();
 
-      ctx.fillStyle = primary || active ? "#0B1220" : VR_HUD_PALETTE.textPrimary;
+      ctx.fillStyle = primary || active ? "#0B1018" : "#F4EFE6";
       ctx.font = "700 " + HUD_TYPOGRAPHY.buttonPx + "px system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(label, btn.x + btn.w / 2, btn.y + btn.h / 2 + 2, btn.w - 18);
     }
 
-    ctx.fillStyle = VR_HUD_PALETTE.textMuted;
-    ctx.font = "600 " + HUD_TYPOGRAPHY.captionPx + "px system-ui, sans-serif";
+    ctx.fillStyle = "#B9C4D4";
+    ctx.font = "600 " + HUD_TYPOGRAPHY.bodyPx + "px system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
-    ctx.fillText("R-Stick: 30 deg Snap | L-X: P/S | Grip: Rotate", 32, 692, w - 64);
+    ctx.fillText("Trigger: Select | Grip: Rotate globe | R-Stick: 30 deg turn | L-X: P/S | B: Hide console", 32, 686, w - 64);
   });
 
   // Board 2: 3-Station Seismograms (with >= 44px onset labels) + PREM Travel-Time Curve + Particle Legend
@@ -400,9 +400,9 @@ export function createSeismicVRHud(THREE) {
         ctx.lineTo(bx, cy + 36);
         ctx.stroke();
         ctx.fillStyle = col;
-        ctx.font = "700 " + HUD_TYPOGRAPHY.captionPx + "px system-ui, sans-serif";
+        ctx.font = "700 " + HUD_TYPOGRAPHY.bodyPx + "px system-ui, sans-serif";
         ctx.textAlign = "left";
-        ctx.fillText(tag, Math.min(w - 90, bx + 8), cy - 42);
+        ctx.fillText(tag, Math.min(w - 90, bx + 8), cy - 48);
       };
 
       if (isMystery) {
@@ -444,14 +444,14 @@ export function createSeismicVRHud(THREE) {
     drawCurve(model.envelopes ? model.envelopes.S : model.sEnvelope, OKABE_ITO.orange, true);
     drawCurve(model.envelopes ? model.envelopes.PKP : model.pkpEnvelope, OKABE_ITO.bluishGreen, true);
 
-    // Particle-motion legend (>= 44 px caption floor)
-    ctx.font = "700 " + HUD_TYPOGRAPHY.captionPx + "px system-ui, sans-serif";
+    // Particle-motion legend (>= 56 px body floor)
+    ctx.font = "700 " + HUD_TYPOGRAPHY.bodyPx + "px system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
-    ctx.fillStyle = OKABE_ITO.skyBlue;
-    ctx.fillText("P: push-pull (solid/liq)", 32, 704, 460);
-    ctx.fillStyle = OKABE_ITO.orange;
-    ctx.fillText("S: side-side (solid only)", 510, 704, 480);
+    ctx.fillStyle = "#56B4E9";
+    ctx.fillText("P: push-pull (solid/liq)", 32, 696, 460);
+    ctx.fillStyle = "#E6A82E";
+    ctx.fillText("S: side-side (solid only)", 510, 696, 480);
   });
 
   // Board 3: Telemetry / Guided Lab with clickable choices / Mystery Status / Visual Exit Ticket
@@ -459,6 +459,49 @@ export function createSeismicVRHud(THREE) {
     const { state, model } = p;
     const e = model.shadowEdges;
     const hideSpoilers = shouldHideVRShadowSpoilers(state);
+
+    if (state.exitOpen && state.exitSubmitted) {
+      drawChrome(ctx, w, h, "LAB COMPLETE");
+      const correct = EXIT_TICKET_ITEMS.filter((it) => state.exitAnswers && state.exitAnswers[it.id] === it.correctId).length;
+      const rubric = correct === 3 ? "Got It" : correct === 2 ? "Getting There" : "Got Stuck";
+      const stepsDone = state.guidedStepsSeen ? state.guidedStepsSeen.length : 1;
+
+      // Show teacher badge
+      ctx.fillStyle = "#E6A82E";
+      drawRoundedRect(ctx, 32, 118, w - 64, 96, 20);
+      ctx.fill();
+      ctx.fillStyle = "#0B1018";
+      ctx.font = "700 60px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("SHOW TEACHER - COMPLETION CARD", w / 2, 166, w - 96);
+
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.font = "700 56px system-ui, sans-serif";
+      ctx.fillStyle = "#F4EFE6";
+      ctx.fillText("Exit Ticket: " + correct + "/3 (" + rubric + ")", 40, 248, w - 80);
+      ctx.fillStyle = "#56B4E9";
+      ctx.fillText("Guided Steps Done: " + stepsDone + "/5", 40, 328, w - 80);
+      ctx.fillStyle = "#E6A82E";
+      ctx.fillText("Mystery Rings: " + (state.mysteryRingCount || 0) + "/3", 40, 408, w - 80);
+      ctx.fillStyle = "#F0E442";
+      ctx.fillText("Self-Rating: " + (state.exitSelfRating || "Press Rate"), 40, 488, w - 80);
+
+      const sb = VR_EXIT_SUBMIT_RECT;
+      ctx.fillStyle = "#1C2736";
+      drawRoundedRect(ctx, sb.x, 608, sb.w, sb.h, 16);
+      ctx.fill();
+      ctx.strokeStyle = "#56B4E9";
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.fillStyle = "#F4EFE6";
+      ctx.font = "700 " + HUD_TYPOGRAPHY.buttonPx + "px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("Review", sb.x + sb.w / 2, 608 + sb.h / 2);
+      return;
+    }
 
     if (state.exitOpen) {
       drawChrome(ctx, w, h, "EXIT TICKET");
@@ -591,10 +634,17 @@ export function createSeismicVRHud(THREE) {
       ctx.fillStyle = OKABE_ITO.yellow;
       ctx.fillText(step.title, 32, 112, w - 64);
 
-      ctx.fillStyle = VR_HUD_PALETTE.textPrimary;
-      ctx.font = "600 " + HUD_TYPOGRAPHY.bodyPx + "px system-ui, sans-serif";
+      let promptY = 172;
+      if (state.guidedStep === 0) {
+        ctx.fillStyle = "#56B4E9";
+        ctx.font = "700 " + HUD_TYPOGRAPHY.captionPx + "px system-ui, sans-serif";
+        ctx.fillText("Goal: find out what seismic waves reveal about Earth's layers.", 32, 166, w - 64);
+        promptY = 216;
+      }
+      ctx.fillStyle = "#F4EFE6";
+      ctx.font = "600 " + (state.guidedStep === 0 ? 46 : HUD_TYPOGRAPHY.bodyPx) + "px system-ui, sans-serif";
       const pLines = wrapAllLines(ctx, step.prompt, w - 64);
-      pLines.forEach((ln, i) => ctx.fillText(ln, 32, 174 + i * 54, w - 64));
+      pLines.slice(0, 3).forEach((ln, i) => ctx.fillText(ln, 32, promptY + i * 50, w - 64));
 
       if (hasChoices) {
         const picked = state.guidedChoices ? state.guidedChoices[state.guidedStep] : null;
@@ -750,6 +800,10 @@ export function createSeismicVRHud(THREE) {
       state.guidedChoices ? state.guidedChoices[state.guidedStep] : "",
       state.exitOpen,
       state.exitSubmitted,
+      state.hasTriggeredQuake,
+      state.recenterCount,
+      state.consoleVisible,
+      state.guidedStepsSeen ? state.guidedStepsSeen.length : 1,
       state.exitSelfRating,
       JSON.stringify(state.exitAnswers || {}),
       state.mysteryRingCount,

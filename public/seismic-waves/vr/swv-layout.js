@@ -34,11 +34,12 @@ export const CONSOLE_BUTTONS = Object.freeze([
   Object.freeze({ id: "play_pause", label: "Play", x: 358, y: 412, w: 308, h: 116 }),
   Object.freeze({ id: "drill", label: "Drill", x: 684, y: 412, w: 308, h: 116 }),
 
-  // Row 4: Mode, Next/Ring, Height, Exit Ticket (y = 546..662, h = 116)
-  Object.freeze({ id: "cycle_mode", label: "Mode", x: 32, y: 546, w: 226, h: 116 }),
-  Object.freeze({ id: "step_next", label: "Next", x: 276, y: 546, w: 226, h: 116 }),
-  Object.freeze({ id: "toggle_height", label: "Seat", x: 520, y: 546, w: 226, h: 116 }),
-  Object.freeze({ id: "toggle_exit", label: "Exit", x: 764, y: 546, w: 228, h: 116 }),
+  // Row 4: Mode, Next/Ring, Height, Recenter, Exit Ticket (y = 546..662, h = 116)
+  Object.freeze({ id: "cycle_mode", label: "Mode", x: 32, y: 546, w: 179, h: 116 }),
+  Object.freeze({ id: "step_next", label: "Next", x: 227, y: 546, w: 179, h: 116 }),
+  Object.freeze({ id: "toggle_height", label: "Seat", x: 422, y: 546, w: 179, h: 116 }),
+  Object.freeze({ id: "recenter", label: "Center", x: 617, y: 546, w: 179, h: 116 }),
+  Object.freeze({ id: "toggle_exit", label: "Exit", x: 812, y: 546, w: 180, h: 116 }),
 ]);
 
 export function hitTestConsoleUV(u, v) {

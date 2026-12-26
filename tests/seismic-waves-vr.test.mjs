@@ -432,3 +432,37 @@ test("Round 4: Quest controller trigger routes seismogram picks, telemetry choic
   assert.ok(!testedTargets.some((names) => names.includes("console") && (names.includes("seismogram") || names.includes("telemetry"))));
   input.dispose();
 });
+
+test("Audit fixes: Recenter button on row 4, completion card on Exit submit, Step 1 goal, B/Y hint, GLB & CC-1 wiring", () => {
+  const recBtn = CONSOLE_BUTTONS.find((b) => b.id === "recenter");
+  assert.ok(recBtn, "Recenter button must exist in CONSOLE_BUTTONS");
+  assert.ok(recBtn.w >= 112 && recBtn.h >= 112, "Recenter button must be >= 112x112");
+  const hit = hitTestConsoleUV((recBtn.x + recBtn.w / 2) / 1024, 1 - (recBtn.y + recBtn.h / 2) / 768);
+  assert.equal(hit.id, "recenter");
+
+  const st = createVRState({ mode: "guided", depthKm: 10 });
+  st.consoleVisible = false;
+  applyVRAction(st, "recenter", 1000);
+  assert.equal(st.recenterCount, 1);
+  assert.equal(st.consoleVisible, true, "Recenter should restore console visibility");
+
+  applyVRAction(st, "toggle_exit");
+  applyVRAction(st, "exit_submit");
+  assert.equal(st.exitSubmitted, true);
+
+  const hudCode = readFileSync("public/seismic-waves/vr/swv-hud.js", "utf8");
+  assert.ok(hudCode.includes("SHOW TEACHER - COMPLETION CARD"));
+  assert.ok(hudCode.includes("Goal: find out what seismic waves reveal about Earth's layers."));
+  assert.ok(hudCode.includes("Trigger: Select | Grip: Rotate globe | R-Stick: 30 deg turn | L-X: P/S | B: Hide console"));
+
+  const sceneCode = readFileSync("public/seismic-waves/vr/swv-scene.js", "utf8");
+  assert.ok(sceneCode.includes("Press B to show console"));
+  assert.ok(sceneCode.includes("seismic_pedestal.glb"));
+  assert.ok(sceneCode.includes("seismometer_station.glb"));
+  assert.ok(sceneCode.includes("MeshoptDecoder"));
+  assert.ok(sceneCode.includes("PMREMGenerator"));
+
+  const inputCode = readFileSync("public/seismic-waves/vr/swv-input.js", "utf8");
+  assert.ok(inputCode.includes("st.ray.visible = true"));
+  assert.ok(inputCode.includes("\"recenter\""));
+});
