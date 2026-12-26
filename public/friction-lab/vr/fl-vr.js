@@ -281,7 +281,7 @@ export function mountFrictionLabVR({ xrsim = false } = {}) {
     title: "Friction Lab",
     width: 1024,
     height: 960,
-    worldWidth: 0.66,
+    worldWidth: 0.85,
     fontPx: 56,
     titleFontPx: 72,
     buttonHeight: 112,
@@ -289,7 +289,7 @@ export function mountFrictionLabVR({ xrsim = false } = {}) {
     buttons: buildConsoleButtons(),
     palette: VR_HUD_PALETTE,
   });
-  consolePanel.mesh.position.set(0.88, SEATED_CENTER_Y + 0.08, -0.84);
+  consolePanel.mesh.position.set(0.88, SEATED_CENTER_Y + 0.08, -0.62);
   consolePanel.mesh.rotation.set(-0.08, -0.34, 0);
   consolePanel.render();
   scene.add(consolePanel.mesh);
@@ -318,7 +318,7 @@ export function mountFrictionLabVR({ xrsim = false } = {}) {
     readouts: toPanelReadouts(getFrictionTelemetry(state).readouts),
     palette: VR_HUD_PALETTE,
   });
-  telemetryPanel.mesh.position.set(0, 1.54, -1.78);
+  telemetryPanel.mesh.position.set(-0.22, 1.72, -1.78);
   telemetryPanel.render();
   scene.add(telemetryPanel.mesh);
 
@@ -339,7 +339,7 @@ export function mountFrictionLabVR({ xrsim = false } = {}) {
     const y = state.standing ? STANDING_CENTER_Y : SEATED_CENTER_Y;
     dioramaRoot.position.y = y;
     consolePanel.mesh.position.y = y + 0.04;
-    telemetryPanel.mesh.position.y = state.standing ? 1.96 : 1.66;
+    telemetryPanel.mesh.position.y = state.standing ? 2.14 : 1.84;
   }
 
   function handleAction(id) {
