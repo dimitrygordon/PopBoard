@@ -132,79 +132,72 @@ function createTelemetryBoard() {
     ctx.strokeRect(12, 12, 1000, 936);
 
     ctx.fillStyle = "#E6B84C";
-    ctx.font = "bold 56px system-ui, sans-serif";
+    ctx.font = "700 68px system-ui, sans-serif";
+    ctx.textAlign = "left";
     ctx.fillText("MOMENTUM & IMPULSE", 40, 80);
+
+    const drawRow = (label, value, y, valueColor) => {
+      ctx.font = "600 56px system-ui, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#B9C4D4";
+      ctx.fillText(label, 40, y);
+      ctx.textAlign = "right";
+      ctx.fillStyle = valueColor;
+      ctx.fillText(value, 984, y);
+      ctx.textAlign = "left";
+    };
 
     if (state.mode === "impulse") {
       const pu = ev.pulse;
-      ctx.fillStyle = "#56B4E9";
-      ctx.font = "bold 56px system-ui, sans-serif";
-      ctx.fillText("J = " + pu.J.toFixed(2) + " N*s   dt=" + Math.round(pu.dt * 1000) + "ms", 40, 156);
-      ctx.fillStyle = "#E69F00";
-      ctx.fillText("F_pk = " + pu.Fpk.toFixed(1) + " N", 40, 232);
-      ctx.fillStyle = "#F3EAD6";
-      ctx.fillText("F_avg = " + pu.Favg.toFixed(1) + " N", 40, 308);
+      drawRow("Impulse J", pu.J.toFixed(2) + " N*s", 156, "#56B4E9");
+      drawRow("Contact dt", Math.round(pu.dt * 1000) + " ms", 224, "#56B4E9");
+      drawRow("Peak force", pu.Fpk.toFixed(1) + " N", 292, "#E69F00");
+      drawRow("Average force", pu.Favg.toFixed(1) + " N", 360, "#F3EAD6");
 
-      // Draw half-sine F(t) pulse curve
       ctx.strokeStyle = "#56B4E9";
       ctx.lineWidth = 6;
       ctx.beginPath();
       for (let i = 0; i <= 40; i++) {
         const u = i / 40;
         const px = 80 + u * 840;
-        const py = 540 - Math.sin(Math.PI * u) * 180;
+        const py = 620 - Math.sin(Math.PI * u) * 160;
         if (i === 0) ctx.moveTo(px, py);
         else ctx.lineTo(px, py);
       }
       ctx.stroke();
 
-      // F_avg dashed reference line
       ctx.strokeStyle = "#E6B84C";
       ctx.setLineDash([14, 10]);
       ctx.beginPath();
-      const yAvg = 540 - (2 / Math.PI) * 180;
+      const yAvg = 620 - (2 / Math.PI) * 160;
       ctx.moveTo(80, yAvg);
       ctx.lineTo(920, yAvg);
       ctx.stroke();
       ctx.setLineDash([]);
     } else if (state.mode === "glancing") {
       const g = ev.glancing;
-      ctx.fillStyle = "#56B4E9";
-      ctx.font = "bold 56px system-ui, sans-serif";
-      ctx.fillText("2D Pucks  b/(2R)=" + state.bFrac.toFixed(2), 40, 156);
-      ctx.fillStyle = "#F3EAD6";
-      ctx.fillText("a1=" + g.angle1.toFixed(1) + " deg  a2=" + g.angle2.toFixed(1) + " deg", 40, 236);
-      ctx.fillStyle = "#7CE8E0";
-      ctx.fillText("Sep = " + ev.glancingSepDeg.toFixed(1) + " deg", 40, 316);
-      ctx.fillStyle = "#E6B84C";
-      ctx.fillText("px=" + g.p.x.toFixed(2) + "  py=" + g.p.y.toFixed(2), 40, 396);
+      drawRow("Impact b/(2R)", state.bFrac.toFixed(2), 156, "#56B4E9");
+      drawRow("Angle 1", g.angle1.toFixed(1) + " deg", 224, "#F3EAD6");
+      drawRow("Angle 2", g.angle2.toFixed(1) + " deg", 292, "#F3EAD6");
+      drawRow("Separation", ev.glancingSepDeg.toFixed(1) + " deg", 360, "#7CE8E0");
+      drawRow("px", g.p.x.toFixed(2), 428, "#E6B84C");
+      drawRow("py", g.p.y.toFixed(2), 496, "#E6B84C");
       ctx.fillStyle = "#B8B2A6";
       ctx.font = "600 56px system-ui, sans-serif";
-      wrapCanvasText(ctx, "Ideal pucks. Real balls can leave 90 deg.", 40, 500, 944, 64);
+      wrapCanvasText(ctx, "Ideal pucks. Real balls can leave 90 deg.", 40, 560, 944, 64);
     } else {
-      ctx.fillStyle = "#56B4E9";
-      ctx.font = "bold 56px system-ui, sans-serif";
-      ctx.fillText("p1=" + ev.p1.toFixed(2) + "  p2=" + ev.p2.toFixed(2), 40, 156);
-      ctx.fillStyle = "#E6B84C";
-      ctx.fillText("p_tot=" + ev.pTot.toFixed(2) + " kg*m/s", 40, 232);
-      ctx.fillStyle = "#F3EAD6";
-      ctx.font = "600 56px system-ui, sans-serif";
-      ctx.fillText("v_cm=" + ev.vCm.toFixed(2) + " m/s  e=" + state.e.toFixed(2), 40, 308);
-      ctx.fillStyle = "#7CE8E0";
-      ctx.fillText("K=" + ev.kNow.toFixed(2) + "J  dK=" + (ev.summary.keTotAfter - ev.summary.keTotBefore).toFixed(2) + "J", 40, 384);
-      ctx.fillStyle = "#B8B2A6";
-      ctx.fillText(ev.wallModeLabel, 40, 464);
-
+      drawRow("p1", ev.p1.toFixed(2), 156, "#56B4E9");
+      drawRow("p2", ev.p2.toFixed(2), 224, "#56B4E9");
+      drawRow("Total p", ev.pTot.toFixed(2) + " kg*m/s", 292, "#E6B84C");
+      drawRow("v_cm", ev.vCm.toFixed(2) + " m/s", 360, "#F3EAD6");
+      drawRow("e", state.e.toFixed(2), 428, "#F3EAD6");
+      drawRow("K", ev.kNow.toFixed(2) + " J", 496, "#7CE8E0");
+      drawRow("dK", (ev.summary.keTotAfter - ev.summary.keTotBefore).toFixed(2) + " J", 564, "#7CE8E0");
+      drawRow("Wall", ev.wallModeLabel, 632, "#B8B2A6");
       if (state.wallHits > 0) {
-        ctx.fillStyle = "#E69F00";
-        ctx.fillRect(40, 496, 944, 66);
-        ctx.fillStyle = "#060A14";
-        ctx.font = "bold 56px system-ui, sans-serif";
-        ctx.fillText("Wall hit " + state.wallImpulseTotal.toFixed(2) + " N*s", 56, 542);
+        drawRow("Wall hit", state.wallImpulseTotal.toFixed(2) + " N*s", 700, "#E69F00");
       } else {
-        ctx.fillStyle = "#B8B2A6";
-        ctx.font = "600 56px system-ui, sans-serif";
-        ctx.fillText("Preset: " + state.presetId.toUpperCase(), 40, 550);
+        drawRow("Preset", state.presetId.toUpperCase(), 700, "#B8B2A6");
       }
     }
 
@@ -339,6 +332,7 @@ export function initMomentumVR() {
       height: 1024,
       worldWidth: 0.62,
       columns: 3,
+      fontPx: 56,
       buttons: getMomentumPanelButtons(state),
       THREE,
     });
