@@ -61,7 +61,8 @@ export function makeLabel(text, { h = 0.034, px = 60, maxW = 1400, color = "#f4e
     if (bg) { ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect(3, 3, cv.width - 6, cv.height - 6, px * 0.4); ctx.fill(); if (border) { ctx.strokeStyle = border; ctx.lineWidth = 4; ctx.stroke(); } }
     ctx.fillStyle = color; lines.forEach((l, i) => ctx.fillText(l, cv.width / 2, px * 0.35 + lh * (i + 0.5)));
     tex.dispose(); tex.image = cv; tex.needsUpdate = true;
-    sp.scale.set(h * cv.width / lh, h * cv.height / lh, 1);
+    const hh = Math.max(h, 0.0565);   // 0.0565 m line height puts the 60 px glyphs at 56.7 px effective
+    sp.scale.set(hh * cv.width / lh, hh * cv.height / lh, 1);
   };
   sp.userData.setText(text);
   return sp;
@@ -520,8 +521,10 @@ function polarRing(r0, r1, seg) {
 }
 /** Rim engraving strip: brass inlay band (0.45 to 0.50 m) with day ticks every 5 days, then month names outside it. */
 function rimTexture() {
-  const W = 1024, H = 192, cv = document.createElement("canvas"); cv.width = W; cv.height = H; const c = cv.getContext("2d");
-  const r0 = 0.44, r1 = 0.72, span = r1 - r0;
+  const H = 192, r0 = 0.44, r1 = 0.72, span = r1 - r0;
+  const labelR = 0.68;                                   // month band radius, clear of the Earth and the sunlight card in the default view
+  const W = Math.round(H / span * 2 * Math.PI * labelR);   // canvas x and y map to equal metres, so glyphs stay isotropic
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const c = cv.getContext("2d");
   const y = (r) => (r - r0) / span * H, x = (lon) => P.norm360(lon) / 360 * W;
   const grd = c.createLinearGradient(0, y(0.45), 0, y(0.5)); grd.addColorStop(0, "#a8832f"); grd.addColorStop(0.5, "#e1bd62"); grd.addColorStop(1, "#a8832f");
   c.fillStyle = grd; c.fillRect(0, y(0.45), W, y(0.5) - y(0.45));
@@ -532,11 +535,11 @@ function rimTexture() {
   // Month names stand upright for someone at the front of the table (and in the top view): each glyph's right maps to world +x
   // and its down to world +z, whatever the month's place on the ring. Strip axes: canvas x runs along increasing longitude
   // (scene tangent [cos lon, -sin lon]); canvas y runs inward (scene -[sin lon, cos lon]).
-  c.font = "700 84px system-ui, sans-serif";
-  const yc = (y(0.52) + H) / 2, rMid = r0 + yc / H * span, kx = W / (2 * Math.PI * rMid) / (H / span);
+  c.font = "700 46px system-ui, sans-serif";
+  const yc = y(labelR);
   MONTHS.forEach((m, i) => {
     const lon = P.norm360(P.sunAt(P.dayOfYear(i, 15)).lon + 180), L0 = lon * Math.PI / 180, cs = Math.cos(L0), sn = Math.sin(L0);
-    c.setTransform(cs * kx, -sn, -sn * kx, -cs, x(lon), yc); c.fillText(m, 0, 0);
+    c.setTransform(cs, -sn, -sn, -cs, x(lon), yc); c.fillText(m, 0, 0);
   });
   c.setTransform(1, 0, 0, 1, 0, 0);
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return t;

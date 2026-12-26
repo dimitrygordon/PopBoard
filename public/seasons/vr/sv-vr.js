@@ -9,7 +9,7 @@ import * as L from "./sv-panel-layout.js?v=20261212e";
 import { drawConsole, drawBoard, drawDiagramCard, measurer, boardMoreRect } from "./sv-panel.js?v=20261212e";
 import { buildScene, ORRERY_Z } from "./sv-scene.js?v=20261212e";
 
-const CON_WORLD_W = 0.78, BOARD_WORLD_W = 1.04, GRAB_R = { earth: 0.09, moon: 0.05, tip: 0.05, ring: 0.035, observer: 0.035 };
+const CON_WORLD_W = 0.85, BOARD_WORLD_W = 1.04, GRAB_R = { earth: 0.09, moon: 0.05, tip: 0.05, ring: 0.035, observer: 0.035 };
 const HOUR_MODES = ["eclipses", "nodes", "sky", "sandbox"];
 const CAMS = {
   orrery: [[0, 1.6, 0], [0, 1.12, -0.9], 70],
