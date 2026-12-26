@@ -30,7 +30,9 @@ test("Stars VR side panels sit on the 1.20 m arc at plus and minus 34 deg", () =
   const vr = read("public/stars/vr/stars-vr.js");
   assert.match(vr, /arcR = 1\.20/);
   assert.match(vr, /34 \* Math\.PI \/ 180/);
-  assert.match(vr, /eyeY - 0\.15/);
+  assert.match(vr, /eye\.y - 0\.15/);
+  assert.match(vr, /lookAt\(eye\.x, panelY, eye\.z\)/);
+  assert.match(vr, /hrPlot\.mesh\.position\.set\(0\.62,/);
   assert.match(vr, /#D55E00/);
   assert.doesNotMatch(vr, /position\.set\(0\.88/);
   assert.doesNotMatch(vr, /position\.set\(-0\.88/);
@@ -146,8 +148,9 @@ test("Stars VR buttons keep a 16 px gap and never overlap", async () => {
     }
   }
   const vr = read("public/stars/vr/stars-vr.js");
-  assert.match(vr, /telemetryPanel\.mesh\.position\.set\(-arcR \* Math\.sin\(yaw\), panelY, -arcR \* Math\.cos\(yaw\)\)/);
-  assert.match(vr, /consolePanel\.mesh\.position\.set\(arcR \* Math\.sin\(yaw\), panelY, -arcR \* Math\.cos\(yaw\)\)/);
+  assert.match(vr, /telemetryPanel\.mesh\.lookAt\(eye\.x, panelY, eye\.z\)/);
+  assert.match(vr, /consolePanel\.mesh\.lookAt\(eye\.x, panelY, eye\.z\)/);
+  assert.match(vr, /arcR = 1\.20/);
 });
 
 test("Stars owned files have zero em dashes", () => {

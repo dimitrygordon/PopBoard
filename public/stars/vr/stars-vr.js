@@ -107,11 +107,11 @@ function createHRMiniPlotMesh() {
   tex.minFilter = THREE.LinearFilter;
   tex.magFilter = THREE.LinearFilter;
   const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.56), mat);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.58, 0.58), mat);
 
   function redraw(snap) {
     ctx.fillStyle = "#0B1220";
-    ctx.fillRect(0, 0, 512, 512);
+    ctx.fillRect(0, 0, 1024, 1024);
     ctx.strokeStyle = "#94A3B8";
     ctx.lineWidth = 3;
     ctx.strokeRect(88, 120, 860, 780);
@@ -236,7 +236,7 @@ export function initStarsVR() {
 
     // World-space H-R Diagram mini-plot
     hrPlot = createHRMiniPlotMesh();
-    hrPlot.mesh.position.set(0, model.getDioramaCenterY() + 0.56, DIORAMA_Z - 0.25);
+    hrPlot.mesh.position.set(0.52, model.getDioramaCenterY() - 0.40, DIORAMA_Z + 0.70);
     scene.add(hrPlot.mesh);
 
     // Console HUD
@@ -245,8 +245,8 @@ export function initStarsVR() {
       title: "Build a Star",
       width: 1280,
       height: 1240,
-      worldWidth: 0.62,
-      worldHeight: 0.60,
+      worldWidth: 0.36,
+      worldHeight: 0.35,
       readouts: [],
       buttons: [
         { id: "m_red", label: "0.2 Msun" },
@@ -269,8 +269,8 @@ export function initStarsVR() {
       title: "Interior & Fate",
       width: 1280,
       height: 980,
-      worldWidth: 0.62,
-      worldHeight: 0.48,
+      worldWidth: 0.36,
+      worldHeight: 0.28,
       readouts: [],
       buttons: [
         { id: "mode_next", label: "Next Mode" },
@@ -315,7 +315,7 @@ export function initStarsVR() {
             } else {
               const y = model.toggleHeight();
               starGroup.position.y = y;
-              hrPlot.mesh.position.y = y + 0.56;
+              hrPlot.mesh.position.y = y - 0.42;
               placeSidePanels();
             }
           },
@@ -460,7 +460,7 @@ export function initStarsVR() {
     else if (id === "height") {
       const y = model.toggleHeight();
       starGroup.position.y = y;
-      hrPlot.mesh.position.y = y + 0.56;
+      hrPlot.mesh.position.y = y - 0.42;
       placeSidePanels();
     } else if (id === "got_it") model.state.selfCheck = "Got It";
     else if (id === "getting_there") model.state.selfCheck = "Getting There";
@@ -469,15 +469,37 @@ export function initStarsVR() {
   }
 
   function placeSidePanels() {
-    const eyeY = camera && camera.position.y > 0.5 ? camera.position.y : model.getDioramaCenterY() + 0.08;
-    const eyeZ = camera && camera.position.y > 0.5 ? camera.position.z : 0.82;
-    const panelY = eyeY - 0.15;
+    const eye = new THREE.Vector3();
+    if (camera) {
+      camera.updateMatrixWorld(true);
+      camera.getWorldPosition(eye);
+    }
+    else eye.set(0, model.getDioramaCenterY() + 0.08, 0.82);
+    const panelY = eye.y - 0.15;
     const arcR = 1.20;
     const yaw = 34 * Math.PI / 180;
-    telemetryPanel.mesh.position.set(-arcR * Math.sin(yaw), panelY, -arcR * Math.cos(yaw));
-    consolePanel.mesh.position.set(arcR * Math.sin(yaw), panelY, -arcR * Math.cos(yaw));
-    telemetryPanel.mesh.lookAt(0, eyeY, eyeZ);
-    consolePanel.mesh.lookAt(0, eyeY, eyeZ);
+    const forward = new THREE.Vector3(0, 0, -1);
+    if (camera) {
+      camera.getWorldDirection(forward);
+      forward.y = 0;
+      if (forward.lengthSq() < 1e-6) forward.set(0, 0, -1);
+      forward.normalize();
+    }
+    const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+    const ahead = arcR * Math.cos(yaw);
+    const side = arcR * Math.sin(yaw);
+    telemetryPanel.mesh.position.set(
+      eye.x + forward.x * ahead - right.x * side,
+      panelY,
+      eye.z + forward.z * ahead - right.z * side,
+    );
+    consolePanel.mesh.position.set(
+      eye.x + forward.x * ahead + right.x * side,
+      panelY,
+      eye.z + forward.z * ahead + right.z * side,
+    );
+    telemetryPanel.mesh.lookAt(eye.x, panelY, eye.z);
+    consolePanel.mesh.lookAt(eye.x, panelY, eye.z);
   }
 
   function tick(ts) {
