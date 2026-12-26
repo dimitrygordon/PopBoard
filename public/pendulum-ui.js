@@ -7,7 +7,7 @@
  *     time, period,                                 // s; period is null until one cycle
  *     mode, isPaused, dragging
  *   }
- *   pendulum.history  — the one time buffer (t, angle, angularVelocity,
+ *   pendulum.history : the one time buffer (t, angle, angularVelocity,
  *                        angularAcceleration, ghostAngle, playhead)
  *   pendulum.addEventListener("dragstart", ...)
  *   pendulum.addEventListener("released", ...)
@@ -429,7 +429,7 @@ function variedText(row) {
 function varyName(key) {
   return { L: "L", g: "g", m: "m", theta: "θ₀", b: "b" }[key] || key;
 }
-function fmtT(v) { return v == null || !Number.isFinite(v) ? "—" : v.toFixed(4); }
+function fmtT(v) { return v == null || !Number.isFinite(v) ? "--" : v.toFixed(4); }
 
 function recomputeStudentFit() {
   studentFit = null;
@@ -581,7 +581,7 @@ function fitCaption() {
     `(${err >= 0 ? "+" : ""}${err.toFixed(2)}%). Intercept ${sweepFit.intercept.toExponential(2)}. ` +
     `A few hundredths of a percent high is the 5° release, which is a hair slower than the zero-angle law.`;
   if (Math.abs(state.g - sweepMeta.g) > 0.03) {
-    text += " Sandbox g has changed — remeasure to update the sweep.";
+    text += " Sandbox g has changed: remeasure to update the sweep.";
   }
   if (studentFit) {
     text += ` Your length trials fit a slope of ${studentFit.slope.toFixed(3)} s²/m.`;
@@ -608,9 +608,9 @@ function equationText() {
 
 function updateLabels() {
   $("lenLabel").textContent = `Length L = ${state.L.toFixed(2)} m`;
-  $("massLabel").textContent = `Bob mass m = ${state.m.toFixed(2)} kg — undamped motion ignores this`;
+  $("massLabel").textContent = `Bob mass m = ${state.m.toFixed(2)} kg: undamped motion ignores this`;
   $("gLabel").textContent = `Gravity g = ${state.g.toFixed(2)} m/s²`;
-  $("angLabel").textContent = `Release angle = ${(state.theta * 180 / Math.PI).toFixed(1)}° — drag the bob to set this`;
+  $("angLabel").textContent = `Release angle = ${(state.theta * 180 / Math.PI).toFixed(1)}°: drag the bob to set this`;
   $("dampLabel").textContent = `Angular damping b = ${state.b.toFixed(3)} s⁻¹`;
   $("dragLabel").textContent = `Drag coefficient c = ${dragC.toFixed(3)} N·s/m`;
   $("dampExplain").textContent = dampExplain();
@@ -656,7 +656,7 @@ function updateReadouts() {
   $("angRad").textContent = s.angle.toFixed(3) + " rad";
   $("angVel").textContent = s.angularVelocity.toFixed(3) + " rad/s";
   $("angAcc").textContent = s.angularAcceleration.toFixed(3) + " rad/s²";
-  $("periodMeas").textContent = s.period ? s.period.toFixed(4) + " s" : "—";
+  $("periodMeas").textContent = s.period ? s.period.toFixed(4) + " s" : "--";
   $("periodTheory").textContent = smallAnglePeriod(state.L, state.g).toFixed(4) + " s";
   const energy = mechanicalEnergy(s.angle, s.angularVelocity, state.m, state.L, state.g);
   $("energyVal").textContent = energy.toFixed(3) + " J";
@@ -682,7 +682,7 @@ function updatePairReadout() {
   $("pairMALabel").textContent = `Mass A = ${Number($("pairMA").value).toFixed(2)} kg`;
   $("pairMBLabel").textContent = `Mass B = ${Number($("pairMB").value).toFixed(2)} kg`;
   $("pairAngLabel").textContent = `Shared release = ${Number($("pairAng").value).toFixed(1)}°`;
-  $("pairBLabel").textContent = `Shared angular damping b = ${Number($("pairB").value).toFixed(2)} s⁻¹ — not a force`;
+  $("pairBLabel").textContent = `Shared angular damping b = ${Number($("pairB").value).toFixed(2)} s⁻¹: not a force`;
   const c = Number($("pairC").value);
   $("pairCLabel").textContent = `Drag c = ${c.toFixed(2)} N·s/m · bA = ${(c / pair.a.m).toFixed(3)} s⁻¹ · bB = ${(c / pair.b.m).toFixed(3)} s⁻¹`;
   const ta = pairMeterA.mean(3);
@@ -725,15 +725,15 @@ function updateStatus() {
     $("statusType").textContent = holding ? "Dragging the bob" : (playing ? "Sandbox running" : "Sandbox paused");
     $("statusReason").textContent =
       `θ = ${(s.angle * 180 / Math.PI).toFixed(1)}° · ω = ${s.angularVelocity.toFixed(2)} rad/s · α = ${s.angularAcceleration.toFixed(2)} rad/s² · ` +
-      `measured T ${s.period ? s.period.toFixed(3) + " s" : "—"} · small-angle theory ${theory.toFixed(3)} s. ` +
+      `measured T ${s.period ? s.period.toFixed(3) + " s" : "--"} · small-angle theory ${theory.toFixed(3)} s. ` +
       (reduceMotion && !playing ? "Reduced motion is on, so this started paused. " : "") +
       "The dashed ghost is the exact small-angle solution from this release.";
   } else if (mode === "period") {
-    $("statusType").textContent = "Period lab — one variable at a time";
+    $("statusType").textContent = "Period lab: one variable at a time";
     $("statusReason").textContent = `Varying ${VARYS[varyKey].label}. The others stay locked. The stopwatch counts simulation seconds. The cycle counter watches θ = 0 in one direction.`;
   } else {
     const titles = { forces: "Forces & Energy", amplitude: "Amplitude, nonlinear, driven", foucault: "Comparison & Foucault" };
-    $("statusType").textContent = (titles[mode] || mode) + " — later phase";
+    $("statusType").textContent = (titles[mode] || mode) + ": later phase";
     $("statusReason").textContent = `The sandbox engine keeps integrating. pendulum.state.mode is "${mode}".`;
   }
 }
@@ -1072,7 +1072,7 @@ function mapRange(v, a, b, c, d) {
   return c + ((v - a) / (b - a)) * (d - c);
 }
 function compact(v) {
-  if (!Number.isFinite(v)) return "—";
+  if (!Number.isFinite(v)) return "--";
   const a = Math.abs(v);
   if (a >= 100) return v.toFixed(0);
   if (a >= 10) return v.toFixed(1);

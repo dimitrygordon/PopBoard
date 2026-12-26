@@ -1,4 +1,4 @@
-/* Pendulum Physics Sandbox — PopBoard study module.
+/* Pendulum Physics Sandbox: PopBoard study module.
    Da Vinci owns this file. Change tokens here; the canvas reads
    --bob, --ghost, --pair-a, --pair-b, --playhead, --student, --canvas,
    --text, --text-dim, and --border from :root. */
@@ -134,7 +134,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 }
 #statusBanner .status-reason {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 14px;
   color: var(--text-dim);
   margin-top: 4px;
   line-height: 1.5;
@@ -167,7 +167,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .tab.later.active { color: var(--text); }
 .badge {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 14px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   border: 1px solid var(--border-lit);
@@ -185,7 +185,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   min-width: 0;
 }
 .card h2 { font-size: 14px; margin: 0 0 4px; text-align: center; }
-.card h3 { font-size: 13px; margin: 16px 0 4px; text-align: center; }
+.card h3 { font-size: 14px; margin: 16px 0 4px; text-align: center; }
 .sub {
   font-family: var(--font-mono);
   font-size: 11.5px;
@@ -222,7 +222,7 @@ canvas.view {
   justify-content: center;
   margin-top: 8px;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 14px;
   color: var(--text-dim);
 }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
@@ -251,7 +251,7 @@ canvas.view {
 .tile-theory { border-style: dashed; border-color: var(--amber-dim); }
 .tile .l {
   font-family: var(--font-display);
-  font-size: 10px;
+  font-size: 14px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-dim);
@@ -265,28 +265,28 @@ canvas.view {
 }
 .tile .s {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 14px;
   color: var(--text-dimmer);
   margin-top: 2px;
   line-height: 1.35;
 }
 
 .panel-label {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text);
   margin-bottom: 6px;
 }
 .panel-row { margin-bottom: 12px; }
 .panel-row.spaced { margin-top: 12px; }
 .panel-hint, .body {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text-dim);
   line-height: 1.55;
 }
 .section-label {
   text-align: center;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 14px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-dimmer);
@@ -388,7 +388,7 @@ input[type="range"]::-moz-range-thumb {
   display: block;
   margin-top: 10px;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 14px;
   color: var(--text-dim);
   text-align: center;
 }
@@ -404,7 +404,7 @@ input[type="range"]::-moz-range-thumb {
 }
 .marks {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 14px;
   color: var(--text-dim);
   text-align: center;
   min-height: 1.4em;
@@ -421,12 +421,12 @@ input[type="range"]::-moz-range-thumb {
   margin-top: 8px;
 }
 .callout.good { border-color: var(--green); }
-.feedback { font-size: 13px; line-height: 1.5; min-height: 1.3em; margin-top: 8px; }
+.feedback { font-size: 14px; line-height: 1.5; min-height: 1.3em; margin-top: 8px; }
 .good { color: var(--green); }
 .bad { color: var(--red); }
 
 .tblwrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin-top: 8px; }
-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th, td {
   border-bottom: 1px solid var(--border);
   padding: 7px 6px;
@@ -438,7 +438,7 @@ th:first-child, td:first-child { text-align: left; }
 th {
   color: var(--text-dim);
   font-family: var(--font-display);
-  font-size: 10px;
+  font-size: 14px;
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
