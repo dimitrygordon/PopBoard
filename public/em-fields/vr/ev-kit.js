@@ -43,7 +43,7 @@ export function createKit(THREE, own, mergeGeometries) {
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const g = new THREE.CylinderGeometry(0.008, 0.008, BENCH.lift, 10); g.translate(BENCH.cx + sx * (BENCH.areaW / 2 + 0.01), BENCH.top + BENCH.lift / 2, BENCH.cz + sz * (BENCH.areaD / 2 + 0.01)); railParts.push(g); }
   const rails = new THREE.Mesh(own(mergeGeometries(railParts.map((g) => g.toNonIndexed()), false)), M.copper); railParts.forEach((g) => g.dispose()); benchG.add(rails);
   // ---------- glass page stage with the engraved 1 cm sim grid (repainted per mode, same texture) ----------
-  const gridC = document.createElement("canvas"); gridC.width = 640; gridC.height = 448; const gridX = gridC.getContext("2d");
+  const gridC = document.createElement("canvas"); gridC.width = 960; gridC.height = 672; const gridX = gridC.getContext("2d");
   const gridTex = own(new THREE.CanvasTexture(gridC)); gridTex.colorSpace = THREE.SRGBColorSpace; gridTex.generateMipmaps = false; gridTex.minFilter = THREE.LinearFilter; gridTex.magFilter = THREE.LinearFilter;  gridTex.anisotropy = 4;
   const stage = new THREE.Mesh(own(new THREE.PlaneGeometry(BENCH.areaW + 0.04, BENCH.areaD + 0.04)), own(new THREE.MeshBasicMaterial({ map: gridTex, transparent: true, depthWrite: false })));
   stage.rotation.x = -Math.PI / 2; stage.position.set(BENCH.cx, PLANE_Y - 0.002, BENCH.cz); stage.renderOrder = 1; stage.name = "stage"; benchG.add(stage);
@@ -62,8 +62,8 @@ export function createKit(THREE, own, mergeGeometries) {
     g.strokeStyle = "rgba(184,115,51,0.8)"; g.lineWidth = 4; g.strokeRect(2, 2, W - 4, H - 4);
     // scale bar: 5 cm (or 10 cm) of SIM length, labeled in sim meters as on the desktop
     const bar = label === "10 cm" ? 0.1 : 0.05, bw = bar * S * px;
-    g.fillStyle = "#e8edf3"; g.fillRect(28, H - 40, bw, 6); g.fillRect(28, H - 52, 4, 30); g.fillRect(28 + bw - 4, H - 52, 4, 30);
-    g.font = FONT(36, 700); g.textBaseline = "bottom"; g.fillText(label, 28 + bw + 16, H - 22);
+    g.fillStyle = "#e8edf3"; g.fillRect(36, H - 56, bw, 8); g.fillRect(36, H - 72, 5, 40); g.fillRect(36 + bw - 5, H - 72, 5, 40);
+    g.font = FONT(56, 700); g.textBaseline = "bottom"; g.fillText(label, 36 + bw + 20, H - 24);
     gridTex.needsUpdate = true;
   }
   // ---------- schematic electromagnet: two ceramic pole pieces wrapped in copper coils ----------
@@ -115,7 +115,7 @@ export function createKit(THREE, own, mergeGeometries) {
   const knobs = new THREE.InstancedMesh(knobG, M.copper, 4); knobs.name = "knobs"; knobs.count = 0; root.add(knobs);
   const tickG = own(new THREE.BoxGeometry(0.004, 0.004, KNOBS.r * 0.9)); tickG.translate(0, 0.03, -KNOBS.r * 0.45);
   const ticks = new THREE.InstancedMesh(tickG, own(new THREE.MeshBasicMaterial({ color: 0xffffff })), 4); ticks.count = 0; root.add(ticks);
-  const apronC = document.createElement("canvas"); apronC.width = 1024; apronC.height = 120; const apronX = apronC.getContext("2d");
+  const apronC = document.createElement("canvas"); apronC.width = 1536; apronC.height = 144; const apronX = apronC.getContext("2d");
   const apronTex = own(new THREE.CanvasTexture(apronC)); apronTex.colorSpace = THREE.SRGBColorSpace; apronTex.generateMipmaps = false; apronTex.minFilter = THREE.LinearFilter; apronTex.magFilter = THREE.LinearFilter;  apronTex.anisotropy = 4;
   const apron = new THREE.Mesh(own(new THREE.PlaneGeometry(1.08, 1.08 * 120 / 1024)), own(new THREE.MeshBasicMaterial({ map: apronTex })));
   apron.position.set(BENCH.cx, BENCH.top - 0.064, BENCH.cz + BENCH.d / 2 + 0.002); apron.name = "apron"; root.add(apron);

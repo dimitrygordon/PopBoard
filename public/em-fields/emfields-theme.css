@@ -86,7 +86,7 @@ input[type="range"] { width: 100%; min-height: var(--ef-hit); margin: 0; accent-
   .controls { overflow: visible; }
   .toolbar { flex-shrink: 0; z-index: 5; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
   .toolbar .tool { padding: 6px 2px; font-size: 14px; min-width: 0; }
-  .title { font-size: 15px; }
+  .title { font-size: 15px; white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.15; }
   .hud button, .hud a.study-back-btn { padding: 8px 10px; }
 }
 @media (prefers-reduced-motion: reduce) {

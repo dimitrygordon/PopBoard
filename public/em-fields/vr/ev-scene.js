@@ -446,14 +446,14 @@ export function createBenchScene(THREE) {
   }
   const knobX = [];
   function paintApron(core, ks, xs) {
-    const g = kit.apronX, Wc = 1024, Hc = 120; knobX.length = 0;
+    const g = kit.apronX, Wc = 1536, Hc = 144; knobX.length = 0;
     g.fillStyle = "#0b0c0f"; g.fillRect(0, 0, Wc, Hc); g.fillStyle = "#b87333"; g.fillRect(0, 0, Wc, 4);
     stats.apronClipped = [];
     ks.forEach((k, i) => {
-      const cx = (xs[i] - BENCH.cx + 0.54) / 1.08 * Wc, slot = 250, dis = core.sliderDisabled(k);
+      const cx = (xs[i] - BENCH.cx + 0.54) / 1.08 * Wc, slot = 370, dis = core.sliderDisabled(k);
       const val = dis ? "none" : k === "slowmo" ? P.fmt(core.sliderGet[k](), "s") : core.sliderFmt[k](core.sliderGet[k]());
       const text = SLIDER_LABEL[k] + " " + val;
-      let px = 44; g.font = FONT(px, 700); while (g.measureText(text).width > slot && px > 32) { px -= 2; g.font = FONT(px, 700); }
+      const px = 56; g.font = FONT(px, 700);
       if (g.measureText(text).width > slot) stats.apronClipped.push(k);
       g.fillStyle = dis ? "#5b6472" : "#e8edf3"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(text, cx, Hc / 2 + 2);
       knobX.push(xs[i]);
