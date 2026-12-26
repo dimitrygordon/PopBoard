@@ -238,7 +238,7 @@ export function getDoublePendulumPanelButtons(state) {
   return [
     { id: "play-pause", label: state.playing ? "Pause" : "Play", active: state.playing },
     { id: "reset", label: "Reset", active: false },
-    { id: "speed", label: state.timeScale + "x Spd", active: state.timeScale !== 1.0 },
+    { id: "speed", label: "Speed " + state.timeScale + "x", active: state.timeScale !== 1.0 },
     { id: "preset-small", label: "Small", active: state.presetId === "smallStable" },
     { id: "preset-chaotic", label: "Chaotic", active: state.presetId === "chaotic120" },
     { id: "preset-bf001", label: "+0.01 rad", active: state.presetId === "butterfly001" },

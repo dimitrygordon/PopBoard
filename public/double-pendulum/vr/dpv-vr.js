@@ -63,7 +63,7 @@ function paintExitPanelButton(panel, id) {
   ctx.strokeStyle = EXIT_STYLE.border;
   ctx.stroke();
   ctx.fillStyle = EXIT_STYLE.text;
-  ctx.font = "700 56px Inter, system-ui, sans-serif";
+  ctx.font = "700 62px Inter, system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(b.label, b.x + b.width / 2, b.y + b.height / 2, b.width - 24);
@@ -447,6 +447,7 @@ export function initDoublePendulumVR() {
       width: 1024,
       height: 1024,
       worldWidth: 0.78,
+      fontPx: 62,
       columns: 3,
       buttons: getDoublePendulumPanelButtons(state),
       THREE,
