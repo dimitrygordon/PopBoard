@@ -11,9 +11,16 @@ export const TITLE_FONT_PX = 72;
 export const DRAW_CALL_BUDGET = 80;
 export const TRIANGLE_BUDGET = 50000;
 export const CON_W = 1024;
-export const CON_H = 768;
+export const CON_H = 1600;
 export const BOARD_W = 1024;
-export const BOARD_H = 768;
+export const BOARD_H = 1280;
+export const COLS = 2;
+export const PAD = 24;
+export const GAP = 16;
+export const LABEL_PAD = 20;
+export const PANEL_RADIUS = 1.20;
+export const PANEL_AZIMUTH_DEG = 34;
+export const PANEL_Y = 1.05;
 export const EQ_DRAWER_DEFAULT_OPEN = false;
 
 export const DISCLAIMER_IDEAL = "Ideal gas: wall collisions only";
@@ -49,45 +56,77 @@ function rect(id, x, y, w, h, extra = {}) {
   return { id, x, y, w, h, width: w, height: h, ...extra };
 }
 
+function gridButtons(items, y) {
+  const inner = CON_W - 2 * PAD;
+  const w = (inner - GAP * (COLS - 1)) / COLS;
+  return items.map((it, i) => rect(
+    it.id,
+    PAD + (i % COLS) * (w + GAP),
+    y + Math.floor(i / COLS) * (MIN_HIT_PX + GAP),
+    w,
+    MIN_HIT_PX,
+    { label: it.label, fontPx: 56, kind: it.kind || "button" }
+  ));
+}
+
 export function consoleLayout() {
-  const buttons = [
-    rect("gas-he", 20, 112, 184, 112, { label: "He (4)", fontPx: 56, kind: "button" }),
-    rect("gas-ne", 220, 112, 184, 112, { label: "Ne (20)", fontPx: 56, kind: "button" }),
-    rect("gas-n2", 420, 112, 184, 112, { label: "N2 (28)", fontPx: 56, kind: "button" }),
-    rect("gas-o2", 620, 112, 184, 112, { label: "O2 (32)", fontPx: 56, kind: "button" }),
-    rect("gas-ar", 820, 112, 184, 112, { label: "Ar (40)", fontPx: 56, kind: "button" }),
-    rect("mode-iso", 24, 240, 232, 112, { label: "Isothermal", fontPx: 56, kind: "button" }),
-    rect("mode-adia", 272, 240, 232, 112, { label: "Adiabatic", fontPx: 56, kind: "button" }),
-    rect("mode-lock", 520, 240, 232, 112, { label: "Lock V", fontPx: 56, kind: "button" }),
-    rect("mode-free", 768, 240, 232, 112, { label: "Free Sandbox", fontPx: 56, kind: "button" }),
-    rect("bath-none", 24, 368, 232, 112, { label: "Insulated", fontPx: 56, kind: "button" }),
-    rect("bath-ice", 272, 368, 232, 112, { label: "Ice 273K", fontPx: 56, kind: "button" }),
-    rect("bath-plate", 520, 368, 232, 112, { label: "Plate 450K", fontPx: 56, kind: "button" }),
-    rect("bath-burner", 768, 368, 232, 112, { label: "Burner 600K", fontPx: 56, kind: "button" }),
-    rect("slider", 24, 496, 728, 112, { label: "T / n slider", fontPx: 56, kind: "slider" }),
-    rect("slider-toggle", 768, 496, 232, 112, { label: "T or n", fontPx: 56, kind: "button" }),
-    rect("weight-add", 24, 624, 184, 112, { label: "Add Weight", fontPx: 56, kind: "button" }),
-    rect("weight-remove", 224, 624, 184, 112, { label: "Remove Wt", fontPx: 56, kind: "button" }),
-    rect("high-n", 424, 624, 184, 112, { label: "High-N", fontPx: 56, kind: "button" }),
-    rect("viewpoint", 624, 624, 184, 112, { label: "View (1-3)", fontPx: 56, kind: "button" }),
-    rect("equations", 824, 624, 176, 112, { label: "Equations", fontPx: 56, kind: "button" }),
+  let y = 112;
+  const groups = [
+    [
+      { id: "gas-he", label: "Helium" },
+      { id: "gas-ne", label: "Neon" },
+      { id: "gas-n2", label: "Nitrogen" },
+      { id: "gas-o2", label: "Oxygen" },
+      { id: "gas-ar", label: "Argon" }
+    ],
+    [
+      { id: "mode-iso", label: "Isothermal" },
+      { id: "mode-adia", label: "Adiabatic" },
+      { id: "mode-lock", label: "Lock volume" },
+      { id: "mode-free", label: "Free sandbox" }
+    ],
+    [
+      { id: "bath-none", label: "Insulated" },
+      { id: "bath-ice", label: "Ice 273 K" },
+      { id: "bath-plate", label: "Plate 450 K" },
+      { id: "bath-burner", label: "Burner 600 K" }
+    ]
   ];
+  const buttons = [];
+  for (const group of groups) {
+    buttons.push(...gridButtons(group, y));
+    y += Math.ceil(group.length / COLS) * (MIN_HIT_PX + GAP);
+  }
+  const inner = CON_W - 2 * PAD;
+  const colW = (inner - GAP) / COLS;
+  buttons.push(rect("slider", PAD, y, colW, MIN_HIT_PX, { label: "Temperature slider", fontPx: 56, kind: "slider" }));
+  buttons.push(rect("slider-toggle", PAD + colW + GAP, y, colW, MIN_HIT_PX, { label: "Amount slider", fontPx: 56, kind: "button" }));
+  y += MIN_HIT_PX + GAP;
+  const tools = [
+    { id: "weight-add", label: "Add weight" },
+    { id: "weight-remove", label: "Remove weight" },
+    { id: "high-n", label: "High N" },
+    { id: "viewpoint", label: "Next view" },
+    { id: "equations", label: "Equations" }
+  ];
+  buttons.push(...gridButtons(tools, y));
   return {
     width: CON_W,
     height: CON_H,
     titleFontPx: TITLE_FONT_PX,
     bodyFontPx: MIN_FONT_PX,
     captionFontPx: CAPTION_FONT_PX,
-    title: rect("title", 24, 20, 976, 80, { fontPx: TITLE_FONT_PX, kind: "title" }),
+    title: rect("title", PAD, 20, CON_W - 2 * PAD, 80, { fontPx: TITLE_FONT_PX, kind: "title" }),
     buttons,
     eqDrawerOpen: EQ_DRAWER_DEFAULT_OPEN,
+    cols: COLS
   };
 }
 
 export function boardLayout() {
   const buttons = [
-    rect("plot-mb", 24, 624, 472, 112, { label: "Maxwell-Boltzmann", fontPx: 56, kind: "button" }),
-    rect("plot-pv", 528, 624, 472, 112, { label: "PV Diagram", fontPx: 56, kind: "button" }),
+    rect("plot-mb", PAD, 1120, (BOARD_W - 2 * PAD - GAP) / 2, 112, { label: "Maxwell-Boltzmann", fontPx: 56, kind: "button" }),
+    rect("plot-pv", PAD + (BOARD_W - 2 * PAD - GAP) / 2 + GAP, 1120, (BOARD_W - 2 * PAD - GAP) / 2, 112, { label: "PV diagram", fontPx: 56, kind: "button" }),
   ];
   return {
     width: BOARD_W,
@@ -95,10 +134,10 @@ export function boardLayout() {
     titleFontPx: TITLE_FONT_PX,
     bodyFontPx: MIN_FONT_PX,
     captionFontPx: CAPTION_FONT_PX,
-    title: rect("board-title", 24, 16, 976, 80, { fontPx: TITLE_FONT_PX, kind: "title" }),
+    title: rect("board-title", PAD, 16, BOARD_W - 2 * PAD, 80, { fontPx: TITLE_FONT_PX, kind: "title" }),
     buttons,
     captions: [
-      rect("ideal", 24, 548, 976, 64, { fontPx: CAPTION_FONT_PX, kind: "caption", text: DISCLAIMER_IDEAL }),
+      rect("ideal", PAD, 900, BOARD_W - 2 * PAD, 64, { fontPx: CAPTION_FONT_PX, kind: "caption", text: DISCLAIMER_IDEAL }),
     ],
   };
 }

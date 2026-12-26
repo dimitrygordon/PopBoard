@@ -90,11 +90,14 @@ async function boot({ xrsim = false } = {}) {
       diatomic: isDiatomic(g),
       bins,
       rows: [
-        "P_ideal: " + (Pideal() / 1000).toFixed(1) + " kPa",
-        "P_wall: " + (state.Pwall / 1000).toFixed(1) + " kPa",
-        "V: " + (state.V / L).toFixed(2) + " L    T: " + state.T.toFixed(0) + " K",
-        "n: " + state.n.toFixed(3) + " mol    v_rms: " + vRms(g, state.T).toFixed(0) + " m/s",
-        "<KE>: " + meanKE(state.T).toExponential(2) + " J    He: " + he + " m/s",
+        { label: "Ideal pressure", value: (Pideal() / 1000).toFixed(1) + " kPa" },
+        { label: "Wall pressure", value: (state.Pwall / 1000).toFixed(1) + " kPa" },
+        { label: "Volume", value: (state.V / L).toFixed(2) + " L" },
+        { label: "Temperature", value: state.T.toFixed(0) + " K" },
+        { label: "Amount", value: state.n.toFixed(3) + " mol" },
+        { label: "RMS speed", value: vRms(g, state.T).toFixed(0) + " m/s" },
+        { label: "Mean KE", value: meanKE(state.T).toExponential(2) + " J" },
+        { label: "Helium speed", value: he + " m/s" },
       ],
     };
   }

@@ -68,11 +68,11 @@ export function buildScene(THREE) {
   const conTex = applyCanvasTexture(THREE, conCv);
   const brdTex = applyCanvasTexture(THREE, brdCv);
   const consoleMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.86, 0.86 * conLay.height / conLay.width),
+    new THREE.PlaneGeometry(0.70, 0.70 * conLay.height / conLay.width),
     new THREE.MeshBasicMaterial({ map: conTex, transparent: true, toneMapped: false })
   );
   const boardMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.98, 0.98 * brdLay.height / brdLay.width),
+    new THREE.PlaneGeometry(0.70, 0.70 * brdLay.height / brdLay.width),
     new THREE.MeshBasicMaterial({ map: brdTex, transparent: true, toneMapped: false })
   );
   scene.add(consoleMesh, boardMesh);
@@ -90,13 +90,13 @@ export function buildScene(THREE) {
 
   function placeDiorama(Oy) {
     const eyeY = 1.2;
-    const az = 32 * Math.PI / 180;
-    const radius = 1.18;
+    const az = 34 * Math.PI / 180;
+    const radius = 1.20;
     bench.position.set(0, 0.48, -1.16);
     chamber.root.position.set(0.12, 0.54, -1.18);
     chamber.root.scale.setScalar(0.54);
-    consoleMesh.position.set(Math.sin(az) * radius, 1.10, -Math.cos(az) * radius);
-    boardMesh.position.set(-Math.sin(az) * radius, 1.10, -Math.cos(az) * radius);
+    consoleMesh.position.set(Math.sin(az) * radius, 1.05, -Math.cos(az) * radius);
+    boardMesh.position.set(-Math.sin(az) * radius, 1.05, -Math.cos(az) * radius);
     consoleMesh.lookAt(0, eyeY, 0.35);
     boardMesh.lookAt(0, eyeY, 0.35);
   }
