@@ -81,8 +81,8 @@ async function boot() {
   const bits = buildQuantumScene(THREE);
   scene.add(bits.root);
 
-  const con = makePanel(CONSOLE_W, CONSOLE_H, 0.78);
-  const board = makePanel(BOARD_W, BOARD_H, 1.04);
+  const con = makePanel(CONSOLE_W, CONSOLE_H, 0.56);
+  const board = makePanel(BOARD_W, BOARD_H, 0.62);
   scene.add(con.mesh, board.mesh);
 
   const fade = new THREE.Mesh(
