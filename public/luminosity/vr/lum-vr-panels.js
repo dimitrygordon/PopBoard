@@ -1,7 +1,8 @@
 // Luminosity VR canvas painters for the world-space console and telemetry board.
+// Own layout, no dependency on #295.
 
 import { derivedStar } from "./lum-vr-model.js";
-import { layoutConsole, layoutBoard, MIN_TEXT } from "./lum-vr-panel-layout.js";
+import { layoutConsole, layoutBoard, wrapLabelLines, MIN_TEXT, BTN_PAD } from "./lum-vr-panel-layout.js";
 
 const PAL = {
   bg: "#131B26",
@@ -27,27 +28,22 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function fitLabel(ctx, label, maxW) {
-  if (ctx.measureText(label).width <= maxW) return label;
-  const words = String(label).split(" ");
-  if (words.length > 1 && ctx.measureText(words[0]).width <= maxW) {
-    const mid = Math.ceil(words.length / 2);
-    return [words.slice(0, mid).join(" "), words.slice(mid).join(" ")];
-  }
-  let s = String(label);
-  while (s.length > 1 && ctx.measureText(s).width > maxW) s = s.slice(0, -1);
-  return s;
+function measureLabel(ctx, text) {
+  return ctx.measureText(text).width;
 }
 
 function panelLabelPx(ctx, buttons) {
   let px = 64;
-  ctx.font = "700 " + px + "px Inter, system-ui, sans-serif";
-  const maxW = Math.min(...buttons.map((b) => b.w)) - 28;
-  while (px > MIN_TEXT && buttons.some((b) => ctx.measureText(b.label).width > maxW)) {
-    px -= 1;
+  while (px > MIN_TEXT) {
     ctx.font = "700 " + px + "px Inter, system-ui, sans-serif";
+    const fits = buttons.every((b) => {
+      const lines = wrapLabelLines(b.label, b.w - BTN_PAD * 2, (text) => measureLabel(ctx, text));
+      return lines.every((line) => measureLabel(ctx, line) <= b.w - BTN_PAD * 2);
+    });
+    if (fits) return px;
+    px -= 1;
   }
-  return Math.max(MIN_TEXT, px);
+  return MIN_TEXT;
 }
 
 function drawButton(ctx, b, active, hover, labelPx) {
@@ -57,11 +53,21 @@ function drawButton(ctx, b, active, hover, labelPx) {
   ctx.lineWidth = hover || active || b.id === "reset" ? 4 : 2;
   ctx.strokeStyle = b.id === "reset" ? "#D55E00" : active ? "#F0E442" : hover ? PAL.cyan : PAL.slate;
   ctx.stroke();
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(b.x + BTN_PAD, b.y + 8, b.w - BTN_PAD * 2, b.h - 16);
+  ctx.clip();
   ctx.fillStyle = active ? "#0B1018" : PAL.text;
   ctx.font = "700 " + labelPx + "px Inter, system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2);
+  const lines = wrapLabelLines(b.label, b.w - BTN_PAD * 2, (text) => measureLabel(ctx, text));
+  const lineH = labelPx + 8;
+  const startY = b.y + b.h / 2 - ((lines.length - 1) * lineH) / 2;
+  lines.forEach((line, i) => {
+    ctx.fillText(line, b.x + b.w / 2, startY + i * lineH);
+  });
+  ctx.restore();
 }
 
 function wrapText(ctx, text, x, y, maxW, lh) {
@@ -71,7 +77,7 @@ function wrapText(ctx, text, x, y, maxW, lh) {
   let lines = 0;
   for (const w of words) {
     const test = line ? line + " " + w : w;
-    if (ctx.measureText(test).width > maxW) {
+    if (line && ctx.measureText(test).width > maxW) {
       ctx.fillText(line, x, yy);
       line = w;
       yy += lh;
@@ -112,7 +118,7 @@ export function paintConsole(ctx, state, hoverId) {
     ctx.font = "600 56px Inter, system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
-    wrapText(ctx, "F = L/(4 pi d^2)   M_V = 4.83 - 2.5 log10(L)", 36, 860, 952, 56);
+    wrapText(ctx, "F = L/(4 pi d^2)   M_V = 4.83 - 2.5 log10(L)", 36, layout.footerY, layout.width - 72, 64);
   }
   return layout;
 }
@@ -120,7 +126,6 @@ export function paintConsole(ctx, state, hoverId) {
 export function paintBoard(ctx, state) {
   const layout = layoutBoard();
   const A = derivedStar(state.starA);
-  const B = derivedStar(state.starB);
   ctx.fillStyle = PAL.bg;
   ctx.fillRect(0, 0, layout.width, layout.height);
   ctx.strokeStyle = PAL.cyan;
@@ -152,9 +157,11 @@ export function paintBoard(ctx, state) {
     ctx.fillText(row[0], 36, y);
     ctx.fillStyle = PAL.text;
     ctx.textAlign = "right";
-    let value = row[1];
-    while (value.length > 1 && ctx.measureText(value).width > valueMax) value = value.slice(0, -1);
-    ctx.fillText(value, 36 + rowW, y);
+    const value = row[1];
+    const lines = wrapLabelLines(value, valueMax, (text) => measureLabel(ctx, text));
+    lines.forEach((line, li) => {
+      ctx.fillText(line, 36 + rowW, y + li * 56);
+    });
     ctx.textAlign = "left";
   });
 

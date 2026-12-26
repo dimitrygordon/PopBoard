@@ -9,7 +9,7 @@ import {
   stefanBoltzmannL,
   T_SUN,
 } from "./lum-vr-model.js";
-import { layoutConsole, hitTest, SNAP_TURN_DEG, ALLOW_SMOOTH_YAW, DRAW_CALL_BUDGET, TRIANGLE_BUDGET } from "./lum-vr-panel-layout.js";
+import { layoutConsole, hitTest, SNAP_TURN_DEG, ALLOW_SMOOTH_YAW, DRAW_CALL_BUDGET, TRIANGLE_BUDGET, CONSOLE_W, CONSOLE_H, BOARD_W, BOARD_H } from "./lum-vr-panel-layout.js";
 import { paintConsole, paintBoard } from "./lum-vr-panels.js";
 import { buildLuminosityScene, updateLuminosityScene, railDistanceFromX } from "./lum-vr-scene.js";
 import { updatePips } from "./lum-vr-shells.js";
@@ -91,8 +91,8 @@ async function boot() {
   const bits = buildLuminosityScene(THREE, state.eyeY);
   scene.add(bits.root);
 
-  const con = makePanel(1024, 896, 0.62);
-  const board = makePanel(1280, 1152, 0.58);
+  const con = makePanel(CONSOLE_W, CONSOLE_H, 0.78);
+  const board = makePanel(BOARD_W, BOARD_H, 0.58);
   scene.add(con.mesh, board.mesh);
 
   const fade = new THREE.Mesh(

@@ -39,8 +39,108 @@ test("VR captions and layout floors stay at 56 px with padded buttons", () => {
   assert.equal(L.layoutBoard().captionPx, 56);
   assert.ok(L.layoutMeetsFloors(closed));
   assert.ok(L.layoutMeetsFloors(stars));
-  for (const b of closed.buttons) {
-    assert.ok(b.label.length * 28 + 24 <= b.w + 40, b.id + " " + b.label);
+  assert.ok(closed.buttons.some((b) => b.label === "Builder"));
+  assert.ok(closed.buttons.some((b) => b.label === "Compare"));
+  assert.ok(closed.buttons.some((b) => b.label === "View 2"));
+  assert.ok(closed.buttons.some((b) => b.label === "Equations"));
+  assert.ok(stars.buttons.some((b) => b.label === "Betelgeuse"));
+  assert.ok(stars.buttons.some((b) => b.label === "Hide equations"));
+});
+
+async function fitLabelsInChrome(buttons, pad) {
+  const puppeteerMod = await import("puppeteer-core").catch(() =>
+    import("/tmp/pb-verify/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js")
+  );
+  const puppeteer = puppeteerMod.default || puppeteerMod;
+  const chrome = ["/usr/local/bin/google-chrome", "/usr/bin/google-chrome", "/usr/bin/chromium"].find((p) => {
+    try { readFileSync(p); return true; } catch { return false; }
+  });
+  assert.ok(chrome, "Chrome is required to measure VR button labels");
+  const browser = await puppeteer.launch({
+    executablePath: chrome,
+    headless: "new",
+    args: ["--no-sandbox", "--disable-gpu"],
+  });
+  try {
+    const page = await browser.newPage();
+    await page.setContent("<canvas id='c' width='8' height='8'></canvas>");
+    return await page.evaluate((buttons, pad) => {
+      const ctx = document.getElementById("c").getContext("2d");
+      const fonts = ["700 56px Inter, system-ui, sans-serif", "700 56px system-ui, sans-serif"];
+      const results = [];
+      for (const font of fonts) {
+        ctx.font = font;
+        for (const b of buttons) {
+          const maxW = b.w - pad * 2;
+          const words = b.label.split(/\s+/);
+          const lines = [];
+          let line = "";
+          for (const word of words) {
+            const next = line ? line + " " + word : word;
+            if (line && ctx.measureText(next).width > maxW) {
+              lines.push(line);
+              line = word;
+            } else line = next;
+          }
+          if (line) lines.push(line);
+          results.push({
+            font,
+            id: b.id,
+            label: b.label,
+            lines,
+            wordWidths: words.map((word) => ({ word, width: ctx.measureText(word).width, maxW })),
+            lineWidths: lines.map((text) => ({ text, width: ctx.measureText(text).width, maxW })),
+          });
+        }
+      }
+      return results;
+    }, buttons, pad);
+  } finally {
+    await browser.close();
+  }
+}
+
+test("every Luminosity VR button label fits its button with padding", async () => {
+  const layouts = [
+    L.layoutConsole({ consolePage: "main", equationsOpen: false }),
+    L.layoutConsole({ consolePage: "main", equationsOpen: true, graphLog: true }),
+    L.layoutConsole({ consolePage: "stars", equationsOpen: false }),
+    L.layoutConsole({ consolePage: "stars", equationsOpen: true }),
+  ];
+  for (const layout of layouts) {
+    const widths = new Set(layout.buttons.map((b) => b.w));
+    assert.equal(widths.size, 1, "equal column width");
+    assert.equal(layout.fontPx, 56);
+    const fitted = await fitLabelsInChrome(layout.buttons, L.BTN_PAD);
+    for (const row of fitted) {
+      assert.equal(row.lines.join(" "), row.label, row.id + " keeps every word");
+      for (const word of row.wordWidths) {
+        assert.ok(word.width <= word.maxW, row.font + " word cut off: " + word.word + " " + word.width.toFixed(1));
+      }
+      for (const line of row.lineWidths) {
+        assert.ok(line.width <= line.maxW, row.font + " " + row.id + " '" + line.text + "' " + line.width.toFixed(1) + " > " + line.maxW);
+      }
+    }
+  }
+  const panels = pub("luminosity/vr/lum-vr-panels.js");
+  assert.match(panels, /wrapLabelLines/);
+  assert.doesNotMatch(panels, /slice\(0, -1\)/);
+  assert.doesNotMatch(panels, /44px/);
+  assert.doesNotMatch(pub("luminosity/vr/lum-vr.js"), /createVRPanel/);
+});
+
+test("Luminosity VR buttons keep a 16 px gap and never overlap", () => {
+  for (const state of [
+    { consolePage: "main", equationsOpen: false },
+    { consolePage: "main", equationsOpen: true },
+    { consolePage: "stars", equationsOpen: false },
+    { consolePage: "stars", equationsOpen: true },
+  ]) {
+    const layout = L.layoutConsole(state);
+    assert.equal(L.layoutHasOverlap(layout.buttons), false);
+    assert.ok(L.minButtonGap(layout.buttons) >= 16, "gap " + L.minButtonGap(layout.buttons));
+    assert.ok(L.GRID_GAP >= 16);
+    assert.ok(L.layoutMeetsFloors(layout));
   }
 });
 
@@ -63,6 +163,11 @@ test("2LEO grid, telemetry rows, reset outline, and arc placement", () => {
   assert.match(vr, /ARC_R = 1\.20/);
   assert.match(vr, /34 \* Math\.PI \/ 180/);
   assert.match(vr, /yOff: -0\.15/);
+  assert.match(vr, /con\.mesh\.position\.set\(CON_POSE\.x, panelY, CON_POSE\.z\)/);
+  assert.match(vr, /board\.mesh\.position\.set\(BOARD_POSE\.x, panelY, BOARD_POSE\.z\)/);
+  const panelsSrc = pub("luminosity/vr/lum-vr-panels.js");
+  assert.match(panelsSrc, /600 56px Inter/);
+  assert.doesNotMatch(panelsSrc, /slice\(0, -1\)/);
   const scene = pub("luminosity/vr/lum-vr-scene.js");
   assert.doesNotMatch(scene, /plinth/);
   const html = pub("study-luminosity.html");
