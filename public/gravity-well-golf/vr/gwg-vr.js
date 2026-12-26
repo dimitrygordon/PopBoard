@@ -6,7 +6,6 @@ import {
   createVRSession,
   isWebXRSupported,
   VRInput,
-  createVRPanel,
   createVRComfort,
   isReducedMotion,
 } from "../../shared/vr-kit/index.js";
@@ -31,6 +30,7 @@ import {
   massVisualRadiusMeters,
   createGwgVRState,
 } from "./gwg-vr-model.js";
+import { createGwgPanel } from "./gwg-vr-panels.js";
 
 function parseCalmFlag() {
   const params = new URLSearchParams(window.location.search);
@@ -233,14 +233,13 @@ export function initGwgVR() {
     trailLine = new THREE.Line(trailGeo, trailMat);
     tableGroup.add(trailLine);
 
-    consolePanel = createVRPanel({
+    consolePanel = createGwgPanel({
       THREE,
       title: "Gravity Well Golf",
-      width: 1280,
-      height: 1100,
-      worldWidth: 0.72,
-      worldHeight: 0.62,
-      readouts: [],
+      width: 1600,
+      height: 1180,
+      worldWidth: 0.78,
+      worldHeight: 0.58,
       buttons: [
         { id: "putt", label: "Putt" },
         { id: "restart", label: "Restart" },
@@ -256,14 +255,13 @@ export function initGwgVR() {
     consolePanel.mesh.quaternion.copy(camera.quaternion);
     scene.add(consolePanel.mesh);
 
-    infoPanel = createVRPanel({
+    infoPanel = createGwgPanel({
       THREE,
       title: "Model Caveat & Lab",
-      width: 1280,
-      height: 740,
-      worldWidth: 0.72,
-      worldHeight: 0.42,
-      readouts: [],
+      width: 1600,
+      height: 800,
+      worldWidth: 0.78,
+      worldHeight: 0.39,
       buttons: [
         { id: "predict_yes", label: "Sink: Yes" },
         { id: "predict_no", label: "Sink: No" },

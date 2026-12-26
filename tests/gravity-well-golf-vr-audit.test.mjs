@@ -28,6 +28,7 @@ test("Gravity Well Golf owned audit files have zero banned dashes", () => {
     "gravity-well-golf/gravity-well-golf-theme.css",
     "gravity-well-golf/gwg-ui.js",
     "gravity-well-golf/vr/gwg-vr.js",
+    "gravity-well-golf/vr/gwg-vr-panels.js",
   ]) {
     const text = pub(f);
     for (const n of needles) assert.equal(text.includes(n), false, f);
@@ -59,6 +60,11 @@ test("Gravity Well Golf VRInput still receives the moving rig", () => {
 
 test("Gravity Well Golf info panel faces the eye and fits its content", () => {
   const vr = pub("gravity-well-golf/vr/gwg-vr.js");
-  assert.match(vr, /height: 740/);
+  const panels = pub("gravity-well-golf/vr/gwg-vr-panels.js");
+  assert.match(vr, /width: 1600/);
+  assert.match(vr, /height: 800/);
   assert.match(vr, /infoPanel\.mesh\.quaternion\.copy\(camera\.quaternion\)/);
+  assert.match(panels, /MIN_TEXT = 56/);
+  assert.match(panels, /VALUE_CAP = 0\.48/);
+  assert.match(panels, /wrapValueLines/);
 });
