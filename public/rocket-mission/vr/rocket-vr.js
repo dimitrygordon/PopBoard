@@ -61,6 +61,23 @@ export function mountRocketVR({ container = document.body, search = window.locat
   renderer.shadowMap.enabled = false;
   overlay.appendChild(renderer.domElement);
 
+  if (xrsim) {
+    const exitBtn = document.createElement("button");
+    exitBtn.type = "button";
+    exitBtn.id = "rmVrExitBtn";
+    exitBtn.textContent = "Exit VR Preview";
+    exitBtn.style.cssText =
+      "position:fixed;bottom:16px;right:16px;z-index:9995;min-height:44px;min-width:44px;padding:10px 16px;" +
+      "border-radius:8px;border:2px solid #E6A82E;background:#1C2736;color:#F4EFE6;" +
+      "font:700 14px/1.2 system-ui,sans-serif;cursor:pointer;";
+    exitBtn.addEventListener("click", () => {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("xrsim");
+      window.location.href = url.pathname + url.search + url.hash;
+    });
+    document.body.appendChild(exitBtn);
+  }
+
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x060a14);
 
@@ -79,8 +96,9 @@ export function mountRocketVR({ container = document.body, search = window.locat
   scene.add(dirLight);
   scene.add(buildStarfield(900));
 
+  const EYE_Y = 1.50;
   const dioramaRoot = new THREE.Group();
-  dioramaRoot.position.set(0, 0.95, -0.95);
+  dioramaRoot.position.set(0, EYE_Y - 0.50, -1.15);
   scene.add(dioramaRoot);
 
   // 1) Launch / Thrust / Equation / Staging / Sandbox rocket group
@@ -226,8 +244,6 @@ export function mountRocketVR({ container = document.body, search = window.locat
     buttons: buildConsoleButtons(),
     palette: VR_HUD_PALETTE,
   });
-  consolePanel.mesh.position.set(0.94, 1.02, -0.55);
-  consolePanel.mesh.rotation.set(-0.22, -0.42, 0);
   consolePanel.render();
   scene.add(consolePanel.mesh);
 
@@ -236,7 +252,7 @@ export function mountRocketVR({ container = document.body, search = window.locat
     title: "Mission Telemetry",
     width: 1680,
     height: 580,
-    worldWidth: 1.50,
+    worldWidth: 1.20,
     fontPx: 56,
     titleFontPx: 72,
     buttonHeight: 112,
@@ -244,9 +260,29 @@ export function mountRocketVR({ container = document.body, search = window.locat
     readouts: getRocketTelemetry(state).readouts,
     palette: VR_HUD_PALETTE,
   });
-  telemetryPanel.mesh.position.set(0, 1.54, -1.82);
-  telemetryPanel.render();
   scene.add(telemetryPanel.mesh);
+
+  function placeRocketLayout() {
+    const eyeY = state.standing ? 1.70 : EYE_Y;
+    dioramaRoot.position.set(0, eyeY - 0.50, -1.15);
+    const radius = 1.45;
+    const leftAz = (-38 * Math.PI) / 180;
+    const rightAz = (38 * Math.PI) / 180;
+    telemetryPanel.mesh.position.set(
+      radius * Math.sin(leftAz),
+      eyeY - 0.12,
+      -radius * Math.cos(leftAz)
+    );
+    consolePanel.mesh.position.set(
+      radius * Math.sin(rightAz),
+      eyeY - 0.18,
+      -radius * Math.cos(rightAz)
+    );
+    telemetryPanel.mesh.lookAt(0.18, eyeY, 0.72);
+    consolePanel.mesh.lookAt(0.18, eyeY, 0.72);
+  }
+  placeRocketLayout();
+  telemetryPanel.render();
 
   function refreshHUD() {
     const tel = getRocketTelemetry(state);
@@ -318,7 +354,7 @@ export function mountRocketVR({ container = document.body, search = window.locat
         onSecondaryButton: (index) => {
           if (index === 0) {
             state.standing = !state.standing;
-            dioramaRoot.position.y = state.standing ? 1.25 : 0.95;
+            placeRocketLayout();
           } else {
             comfort.cycleViewpoint();
           }

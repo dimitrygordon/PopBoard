@@ -36,10 +36,10 @@ html.ml-mode, html.ml-mode body { background: var(--ml-bg); color: var(--ml-ink)
 .ml-bar span.low { background: var(--ml-warn); }
 .ml-stage { position: fixed; inset: 0; }
 #mlScene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: pointer; }
-.ml-cap { position: absolute; z-index: 3; margin: 0; transform: translateX(-50%); font-size: 0.8rem; line-height: 1.3; color: var(--ml-dim); text-align: center; pointer-events: none;
+.ml-cap { position: absolute; z-index: 3; margin: 0; transform: translateX(-50%); font-size: 0.875rem; line-height: 1.3; color: var(--ml-dim); text-align: center; pointer-events: none;
   width: max-content; max-width: min(240px, calc(100vw - 16px)); padding: 2px 8px; border-radius: calc(var(--r-8, 8px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; background: var(--ml-chip); }
 .ml-cap b { color: var(--ml-ink); }
-.ml-scale { position: absolute; z-index: 3; margin: 0; padding: 1px 6px; border-radius: calc(var(--r-6, 6px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; background: color-mix(in srgb, var(--ml-bg) 82%, transparent); font-size: 0.8rem; font-style: italic; color: var(--ml-dim); pointer-events: none; }
+.ml-scale { position: absolute; z-index: 3; margin: 0; padding: 1px 6px; border-radius: calc(var(--r-6, 6px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; background: color-mix(in srgb, var(--ml-bg) 82%, transparent); font-size: 0.875rem; font-style: italic; color: var(--ml-dim); pointer-events: none; }
 .ml-toast { margin: 0; padding: 6px 12px; border-radius: calc(var(--r-10, 10px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; background: var(--ml-btn); border: 1px solid var(--ml-accent-ink); font-weight: 700; font-size: 0.9rem; }
 
 .ml-controls { position: fixed; z-index: 5; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: min(560px, calc(100% - 24px));
@@ -79,13 +79,13 @@ html.ml-mode, html.ml-mode body { background: var(--ml-bg); color: var(--ml-ink)
 @media (max-width: 600px) {
   .ml-hud { gap: 6px; }
   .ml-title { font-size: 0.95rem; }
-  .ml-hud button { padding: 0 8px; font-size: 0.85rem; white-space: nowrap; flex: none; }
+  .ml-hud button { padding: 0 8px; font-size: 0.875rem; white-space: nowrap; flex: none; min-height: 44px; }
   .ml-hud .back-label { display: none; }
   .ml-big { font-size: 1.15rem; }
   .ml-status { right: 150px; }
-  .ml-gauges { font-size: 0.8rem; gap: 0 10px; }
+  .ml-gauges { font-size: 0.875rem; gap: 0 10px; }
   .ml-gauges dd { min-width: 0; }
-  .ml-cap, .ml-scale { font-size: 0.75rem; }
+  .ml-cap, .ml-scale { font-size: 0.8125rem; }
   .ml-slider { grid-template-columns: 5.5em 1fr auto; }
   .ml-controls.fun-sheet-on { left: 0; right: 0; bottom: 0; transform: none; width: auto; border-radius: calc(var(--r-16, 16px) * var(--sq-fit, 1)) calc(var(--r-16, 16px) * var(--sq-fit, 1)) 0 0; corner-shape: squircle; --sq: 1; padding-bottom: max(12px, env(safe-area-inset-bottom)); align-content: start; overflow: hidden; }
   .ml-controls.fun-sheet-on .fun-handle { display: flex; }

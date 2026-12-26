@@ -65,7 +65,7 @@ button:focus-visible, input:focus-visible, canvas:focus-visible { outline: 2px s
 .panel-title { margin: 0; font-size: 17px; }
 .row { display: flex; flex-wrap: wrap; gap: 6px; }
 .choices { display: flex; flex-direction: column; gap: 8px; }
-.group-label { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: var(--rm-ink-dim); }
+.group-label { margin: 0 0 4px; font-size: 14px; font-weight: 600; color: var(--rm-ink-dim); }
 .sliders { display: flex; flex-direction: column; gap: 6px; }
 .controls button { min-width: var(--rm-hit); min-height: var(--rm-hit); padding: 6px 12px; border-radius: calc(var(--r-8, 8px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;
   border: 1px solid var(--rm-chip-border); background: var(--rm-chip); color: var(--rm-ink); font-size: 14px; cursor: pointer; touch-action: manipulation; }
@@ -83,10 +83,10 @@ input[type="range"] { width: 100%; min-height: var(--rm-hit); margin: 0; accent-
 
 @media (max-width: 760px) {
   html, body { height: auto; }
-  .stage { overflow: visible; grid-template-columns: 1fr; }
+  .stage { overflow: visible; grid-template-columns: 1fr; padding-bottom: calc(128px + env(safe-area-inset-bottom)); }
   .canvas-box { min-height: 0; height: 420px; }
   .toolbar { position: sticky; bottom: 0; z-index: 5; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
-  .toolbar .tool { padding: 6px 2px; font-size: 13px; min-width: 0; }
+  .toolbar .tool { padding: 6px 2px; font-size: 14px; min-width: 0; min-height: 44px; }
   .title { font-size: 15px; }
   .hud button { padding: 8px 10px; }
 }
