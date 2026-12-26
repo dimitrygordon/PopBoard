@@ -208,7 +208,7 @@ export function getSpringsPanelButtons(state) {
     { id: "mode:elasticity", label: "Limits", active: state.mode === "elasticity" },
     { id: "mode:series", label: "Series / Parallel", height: 140, active: state.mode === "series" },
     { id: "mode:damping", label: "Damping", active: state.mode === "damping" },
-    { id: "orient", label: state.vertical ? "Vertical on" : "Horizontal", height: 140, active: state.vertical },
+    { id: "orient", label: state.vertical ? "Vertical on" : "Horizontal", height: 140, colSpan: 2, active: state.vertical },
     { id: "play", label: state.playing ? "Pause" : "Play", active: state.playing },
     { id: "reset", label: "Reset", active: false },
     { id: "k+", label: "k +50", active: false },

@@ -101,10 +101,10 @@ function paintWrappedConsoleLabels(panel, buttons) {
         const w = Math.max(ctx.measureText(words.slice(0, i).join(" ")).width, ctx.measureText(words.slice(i).join(" ")).width);
         if (w < bestW) { bestW = w; best = i; }
       }
-      ctx.fillText(words.slice(0, best).join(" "), cx, cy - 34, b.width - 16);
-      ctx.fillText(words.slice(best).join(" "), cx, cy + 34, b.width - 16);
+      ctx.fillText(words.slice(0, best).join(" "), cx, cy - 34);
+      ctx.fillText(words.slice(best).join(" "), cx, cy + 34);
     } else {
-      ctx.fillText(label, cx, cy, b.width - 16);
+      ctx.fillText(label, cx, cy);
     }
     ctx.restore();
   }
