@@ -6,8 +6,8 @@ export const CONSOLE_W = 1024;
 export const CONSOLE_H = 1360;
 export const BUTTON_PAD_X = 20;
 export const BUTTON_GAP = 20;
-export const BOARD_W = 1536;
-export const BOARD_H = 960;
+export const BOARD_W = 1024;
+export const BOARD_H = 1088;
 export const DRAW_CALL_BUDGET = 80;
 export const TRIANGLE_BUDGET = 50000;
 export const SNAP_TURN_DEG = 30;
@@ -45,7 +45,7 @@ export function layoutConsole(state = {}) {
   const bw = (CONSOLE_W - pad * 2 - gap) / 2;
   const bh = 128;
   const col = (i) => pad + i * (bw + gap);
-  const row = (i) => 100 + i * (bh + gap) + (i >= 7 ? 16 : 0);
+  const row = (i) => 100 + i * (bh + gap) + (i >= 7 ? 28 : 0);
   const buttons = [
     btn("bench-slit", "Double Slit", col(0), row(0), bw, bh),
     btn("bench-well", "Energy Well", col(1), row(0), bw, bh),

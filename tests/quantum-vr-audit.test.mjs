@@ -58,6 +58,19 @@ test("every Quantum VR button label fits its button with padding and buttons do 
   assert.doesNotMatch(pub("quantum/vr/q-vr.js"), /createVRPanel/);
 });
 
+test("telemetry rows keep label and value on one baseline and Exit VR clears Reset", () => {
+  const panels = pub("quantum/vr/q-vr-panels.js");
+  assert.match(panels, /ctx\.fillText\(valueText, x \+ 360, y\)/);
+  assert.match(panels, /600 56px/);
+  assert.equal(L.BOARD_W, 1024);
+  assert.ok(L.BOARD_H >= 960);
+  const layout = L.layoutConsole({ equationsOpen: false, watched: false, playing: true });
+  const reset = layout.buttons.find((b) => b.id === "reset");
+  const exit = layout.buttons.find((b) => b.id === "exit-vr");
+  assert.ok(exit.y - (reset.y + reset.h) >= 16);
+  assert.ok(exit.y + exit.h <= layout.height);
+});
+
 test("desktop Reset is labeled and mobile type stays at least 14 px", () => {
   assert.match(pub("quantum/quantum-ui.js"), /quantumResetBtn/);
   assert.match(pub("quantum/quantum-theme.css"), /\.group-label \{[^}]*font-size: 14px/);

@@ -57,8 +57,8 @@ function drawButton(ctx, b, active, hover, fontPx) {
   ctx.stroke();
   ctx.fillStyle = active ? "#0B1018" : "#F4EFE6";
   const measure = canvasMeasure(ctx);
-  const fit = fitTextLines(b.label, b.w - BUTTON_PAD_X * 2, 56, measure, { allowWrap: b.h >= 56 * 2.2, maxLines: 2 });
-  ctx.font = "700 56px system-ui, sans-serif";
+  const fit = fitTextLines(b.label, b.w - BUTTON_PAD_X * 2, fontPx, measure, { allowWrap: b.h >= fontPx * 2.2, maxLines: 2 });
+  ctx.font = "700 " + fontPx + "px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   const lineH = fit.fontPx * 1.12;
@@ -75,8 +75,8 @@ function drawTelemetryRow(ctx, label, value, x, y, w) {
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
   ctx.fillText(label, x, y);
-  ctx.fillText(valueText, x + ctx.measureText(label).width + 24, y);
-  return ctx.measureText(label).width + 24 + ctx.measureText(valueText).width <= w;
+  ctx.fillText(valueText, x + 360, y);
+  return 360 + ctx.measureText(valueText).width <= w;
 }
 
 function wrapText(ctx, text, x, y, maxW, lh) {
@@ -158,6 +158,6 @@ export function paintBoard(ctx, state) {
   ctx.fillStyle = PAL.muted;
   ctx.font = "600 56px system-ui, sans-serif";
   ctx.textBaseline = "top";
-  wrapText(ctx, "E equals V0 gives T=0.108670. Ramsauer gives T=1.000000.", 36, 848, 1180, 60);
+  wrapText(ctx, "E equals V0 gives T=0.108670. Ramsauer gives T=1.000000.", 36, 860, 952, 64);
   return layout;
 }
