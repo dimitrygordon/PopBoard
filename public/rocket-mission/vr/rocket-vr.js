@@ -252,7 +252,7 @@ export function mountRocketVR({ container = document.body, search = window.locat
     title: "Mission Telemetry",
     width: 1680,
     height: 580,
-    worldWidth: 1.20,
+    worldWidth: 1.05,
     fontPx: 56,
     titleFontPx: 72,
     buttonHeight: 112,
@@ -278,8 +278,8 @@ export function mountRocketVR({ container = document.body, search = window.locat
       eyeY - 0.18,
       -radius * Math.cos(rightAz)
     );
-    telemetryPanel.mesh.lookAt(0.18, eyeY, 0.72);
-    consolePanel.mesh.lookAt(0.18, eyeY, 0.72);
+    telemetryPanel.mesh.quaternion.copy(camera.quaternion);
+    consolePanel.mesh.quaternion.copy(camera.quaternion);
   }
   placeRocketLayout();
   telemetryPanel.render();

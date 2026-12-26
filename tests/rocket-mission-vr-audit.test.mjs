@@ -47,7 +47,8 @@ test("Rocket launch pad and telemetry panel keep clearance from the nosecone", (
   assert.match(vr, /dioramaRoot\.position\.set\(0, eyeY - 0\.50, -1\.15\)/);
   assert.match(vr, /leftAz = \(-38 \* Math\.PI\) \/ 180/);
   assert.match(vr, /radius = 1\.45/);
-  assert.match(vr, /worldWidth: 1\.20/);
+  assert.match(vr, /worldWidth: 1\.05/);
+  assert.match(vr, /telemetryPanel\.mesh\.quaternion\.copy\(camera\.quaternion\)/);
   assert.doesNotMatch(vr, /telemetryPanel\.mesh\.position\.set\(0, 1\.54, -1\.82\)/);
 });
 
