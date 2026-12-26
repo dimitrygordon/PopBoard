@@ -34,10 +34,10 @@ function drawButton(ctx, b, active, hover) {
   const isExit = b.id === "exit-vr";
   roundRect(ctx, b.x, b.y, b.w, b.h, 20);
   if (isExit) {
-    ctx.fillStyle = hover ? "#42261E" : PAL.exitBg;
+    ctx.fillStyle = PAL.exitBg;
     ctx.fill();
-    ctx.lineWidth = hover ? 4 : 3;
-    ctx.strokeStyle = hover ? PAL.orange : PAL.vermillion;
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = PAL.vermillion;
     ctx.stroke();
     ctx.fillStyle = PAL.text;
   } else {
