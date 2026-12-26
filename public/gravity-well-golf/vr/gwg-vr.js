@@ -6,7 +6,6 @@ import {
   createVRSession,
   isWebXRSupported,
   VRInput,
-  createVRPanel,
   createVRComfort,
   isReducedMotion,
 } from "../../shared/vr-kit/index.js";
@@ -31,6 +30,7 @@ import {
   massVisualRadiusMeters,
   createGwgVRState,
 } from "./gwg-vr-model.js";
+import { createGwgPanel } from "./gwg-vr-panels.js";
 
 function parseCalmFlag() {
   const params = new URLSearchParams(window.location.search);
@@ -78,7 +78,7 @@ function createOverlayContainer() {
     border: "1px solid #56B4E9",
     borderRadius: "8px",
     padding: "8px 12px",
-    font: "600 13px/1.3 system-ui, sans-serif",
+    font: "600 14px/1.3 system-ui, sans-serif",
     pointerEvents: "auto",
   });
 
@@ -92,7 +92,9 @@ function createOverlayContainer() {
     border: "2px solid #E6B84C",
     borderRadius: "8px",
     padding: "8px 14px",
-    font: "700 13px/1.2 system-ui, sans-serif",
+    minHeight: "44px",
+    minWidth: "44px",
+    font: "700 14px/1.2 system-ui, sans-serif",
     cursor: "pointer",
     pointerEvents: "auto",
   });
@@ -231,14 +233,13 @@ export function initGwgVR() {
     trailLine = new THREE.Line(trailGeo, trailMat);
     tableGroup.add(trailLine);
 
-    consolePanel = createVRPanel({
+    consolePanel = createGwgPanel({
       THREE,
       title: "Gravity Well Golf",
-      width: 1280,
-      height: 1100,
-      worldWidth: 0.72,
-      worldHeight: 0.62,
-      readouts: [],
+      width: 1600,
+      height: 1180,
+      worldWidth: 0.78,
+      worldHeight: 0.58,
       buttons: [
         { id: "putt", label: "Putt" },
         { id: "restart", label: "Restart" },
@@ -251,17 +252,16 @@ export function initGwgVR() {
       ],
     });
     consolePanel.mesh.position.set(0.88, model.getDioramaCenterY() + 0.24, -0.92);
-    consolePanel.mesh.rotation.y = -0.28;
+    consolePanel.mesh.quaternion.copy(camera.quaternion);
     scene.add(consolePanel.mesh);
 
-    infoPanel = createVRPanel({
+    infoPanel = createGwgPanel({
       THREE,
       title: "Model Caveat & Lab",
-      width: 1280,
-      height: 920,
-      worldWidth: 0.72,
-      worldHeight: 0.54,
-      readouts: [],
+      width: 1600,
+      height: 800,
+      worldWidth: 0.78,
+      worldHeight: 0.39,
       buttons: [
         { id: "predict_yes", label: "Sink: Yes" },
         { id: "predict_no", label: "Sink: No" },
@@ -270,7 +270,7 @@ export function initGwgVR() {
       ],
     });
     infoPanel.mesh.position.set(-0.88, model.getDioramaCenterY() + 0.24, -0.92);
-    infoPanel.mesh.rotation.y = 0.28;
+    infoPanel.mesh.quaternion.copy(camera.quaternion);
     scene.add(infoPanel.mesh);
 
     vrSession = createVRSession({
@@ -439,11 +439,11 @@ export function initGwgVR() {
       ? "Sunk (cyan ring)"
       : snap.predictionResult
         ? snap.predictionResult.correct ? "Prediction matched" : "Missed (amber ring)"
-        : snap.caveatVisible ? "Read caveat, press Got It" : LAB_PROMPT_TEXT;
+        : snap.caveatVisible ? "Read the note, tap Got It" : LAB_PROMPT_TEXT;
 
     infoPanel.setTitle(snap.caveatVisible ? "About This Model" : "Lab Prompt & Self-Check");
     infoPanel.setReadouts([
-      { label: "Status", value: statusLine.slice(0, 26) },
+      { label: "Status", value: statusLine.slice(0, 28) },
       { label: "Analogy", value: "Curved spacetime model" },
       { label: "Self-Check", value: snap.selfCheck },
     ]);
@@ -517,6 +517,7 @@ export function initGwgVR() {
     buildScene();
     previewActive = true;
     overlay.style.display = "flex";
+    if (enterBtn) enterBtn.hidden = true;
     lastTs = 0;
     renderer.setAnimationLoop(tick);
   }
@@ -528,6 +529,7 @@ export function initGwgVR() {
       vrSession.exitVR().catch(() => {});
     }
     overlay.style.display = "none";
+    if (enterBtn) enterBtn.hidden = false;
   }
 
   async function handleEnterClick() {
