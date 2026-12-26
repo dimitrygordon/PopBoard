@@ -222,7 +222,7 @@ export function mountSpaceSandboxVR({ search = "", xrsim = false } = {}) {
     title: "Space Sandbox",
     width: 1024,
     height: 1096,
-    worldWidth: 0.66,
+    worldWidth: 0.85,
     fontPx: 56,
     titleFontPx: 72,
     buttonHeight: 112,
@@ -277,7 +277,7 @@ export function mountSpaceSandboxVR({ search = "", xrsim = false } = {}) {
     readouts: getSpaceSandboxTelemetry(state).readouts,
     palette: VR_HUD_PALETTE,
   });
-  telemetryPanel.mesh.position.set(0, 1.56, -1.78);
+  telemetryPanel.mesh.position.set(-0.22, 1.74, -1.78);
   telemetryPanel.render();
   scene.add(telemetryPanel.mesh);
 
@@ -394,7 +394,7 @@ export function mountSpaceSandboxVR({ search = "", xrsim = false } = {}) {
     const y = state.standing ? STANDING_TABLE_Y : SEATED_TABLE_Y;
     dioramaRoot.position.y = y;
     consolePanel.mesh.position.y = y + 0.08;
-    telemetryPanel.mesh.position.y = state.standing ? 1.86 : 1.56;
+    telemetryPanel.mesh.position.y = state.standing ? 2.04 : 1.74;
     if (xrsim) layoutXrsimPanels();
   }
 
