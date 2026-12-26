@@ -295,11 +295,23 @@ function simHead() {
   camera.position.set(SIM_X, SIM_EYE, SIM_Z); camera.rotation.set(-SIM_PITCH * Math.PI / 180, SIM_YAW * Math.PI / 180, 0, "YXZ"); camera.updateMatrixWorld();
 }
 function renderStereo() {
-  stereo.update(camera); const w = layout.w, h = layout.h;
+  stereo.update(camera); const w = layout.w, h = layout.h, hw = Math.floor(w / 2);
+  const prevAutoClear = renderer.autoClear;
+  const prevShadowAuto = renderer.shadowMap.autoUpdate;
+  renderer.autoClear = false;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = (window.__gs.frames % 2 === 0);
   renderer.setScissorTest(true);
-  renderer.setScissor(0, 0, w / 2, h); renderer.setViewport(0, 0, w / 2, h); renderer.render(scene, stereo.cameraL);
-  renderer.setScissor(w / 2, 0, w / 2, h); renderer.setViewport(w / 2, 0, w / 2, h); renderer.render(scene, stereo.cameraR);
+  renderer.setScissor(0, 0, hw, h); renderer.setViewport(0, 0, hw, h);
+  renderer.clear(true, true, true);
+  renderer.render(scene, stereo.cameraL);
+  renderer.shadowMap.needsUpdate = false;
+  renderer.setScissor(hw, 0, w - hw, h); renderer.setViewport(hw, 0, w - hw, h);
+  renderer.clear(true, true, true);
+  renderer.render(scene, stereo.cameraR);
   renderer.setScissorTest(false); renderer.setViewport(0, 0, w, h);
+  renderer.autoClear = prevAutoClear;
+  renderer.shadowMap.autoUpdate = prevShadowAuto;
 }
 if (statusEl) statusEl.hidden = true;
 drawBar(); checkXr(); resize();

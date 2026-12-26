@@ -658,7 +658,7 @@ export class SandboxView {
     this.border = makeBorder(THREE, this.borderStyle); R.add(this.border);
     this.moonEarth = makeMoonEarth(THREE); R.add(this.moonEarth);
     this.buildTable(); this.buildSwitchers(); this.buildObjects(); this.buildRigs();
-    this.upgrade();
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => setTimeout(() => this.upgrade(), 0)); else this.upgrade();
   }
   /** Phone widths: the in-world switchers hide and the flat bar carries them. */
   setSwitchersVisible(on) {
@@ -690,7 +690,7 @@ export class SandboxView {
         const edge = lam(T, locked ? 0x12162a : 0x2A3566);
         const backMat = lam(T, 0x0a0e1c);
         // Box materials: +x, -x, +y, -y, +z, -z. +z is the icon face; a darker -z and mid-tone rim read as a cheap bevel.
-        const plate = new T.Mesh(new T.BoxGeometry(SW.size, SW.size, 0.012), [edge, edge, edge, edge, front, backMat]);
+        const plate = new T.Mesh(new T.BoxGeometry(SW.size, SW.size, 0.012), edge);
         const holder = new T.Group(); holder.position.set(...switcherIconPos(side, i)); holder.rotation.x = SW.tilt; holder.add(plate);
         const face = new T.Mesh(new T.PlaneGeometry(SW.size * 0.78, SW.size * 0.78), basic(T, 0xffffff, { side: T.FrontSide })); face.position.z = 0.007; plate.add(face);
         const nameTex = nameTexture(T, WORLD_NAMES[w], locked);
