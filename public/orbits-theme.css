@@ -51,7 +51,7 @@ button:focus-visible { outline: 2px solid var(--orb-ui-active); outline-offset: 
   max-width: calc(100vw - 16px); overflow: visible; scrollbar-width: none; }
 .toolbar .tool { position: relative; padding: 0; width: var(--orb-target); border: 0; background: transparent; flex: 0 0 auto; }
 .toolbar .tool[aria-pressed="true"] { background: var(--orb-ui-active); color: var(--orb-ui-active-text); }
-.tool-badge { position: absolute; right: -8px; bottom: -12px; font: 700 13px var(--orb-mono); padding: 0 3px; border-radius: calc(var(--r-6, 6px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; background: #131B26; color: #F4EFE6; }
+.tool-badge { position: absolute; right: -8px; bottom: -12px; font: 700 14px var(--orb-mono); padding: 0 3px; border-radius: calc(var(--r-6, 6px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; background: #131B26; color: #F4EFE6; }
 .toolbar .sep { width: 1px; height: 28px; background: var(--orb-ui-border); flex: 0 0 auto; }
 #playBtn .ic-play { display: none; }
 #playBtn.paused .ic-play { display: block; }
@@ -81,7 +81,7 @@ button:focus-visible { outline: 2px solid var(--orb-ui-active); outline-offset: 
   /* Two-finger drag pans on touch, so the pan tool can go. */
   .toolbar [data-tool="pan"] { display: none; }
   .toolbar { padding: 4px; }
-  .readout { font-size: 13px; }
+  .readout { font-size: 14px; }
 }
 
 /* Icon-only HUD in Leo's ink. */

@@ -80,13 +80,13 @@ test("Orbits telemetry panel is closer and uses 56 px kit text", () => {
   assert.doesNotMatch(panels, /fillText\([^)]+,\s*[^)]+,\s*[^)]+,\s*[^)]+\)/);
 });
 
-test("Orbits mobile metadata stays at or above 13 px", () => {
+test("Orbits mobile metadata stays at or above 14 px", () => {
   const css = pub("orbits-theme.css");
-  assert.match(css, /font: 700 13px var\(--orb-mono\)/);
+  assert.match(css, /font: 700 14px var\(--orb-mono\)/);
   assert.match(css, /font: 500 14px\/1\.5 var\(--orb-mono\)/);
-  assert.match(css, /\.readout \{ font-size: 13px; \}/);
+  assert.match(css, /\.readout \{ font-size: 14px; \}/);
   const solar = pub("orbits/solar/solar-theme.css");
-  assert.match(solar, /\.ss-cap, \.ss-scale \{ font-size: 0\.8125rem; \}/);
+  assert.match(solar, /\.ss-cap, \.ss-scale \{ font-size: 14px; \}/);
 });
 
 test("Orbits body count uses body for one and bodies otherwise", () => {

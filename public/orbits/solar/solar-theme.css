@@ -50,7 +50,7 @@ html.ss-mode, html.ss-mode body { background: var(--ss-bg); color: var(--ss-ink)
 .ss-slider { display: grid !important; grid-template-columns: 6.5em 1fr auto; }
 .ss-slider input[type=range] { width: 100%; accent-color: var(--ss-accent); min-height: var(--ss-hit); }
 .ss-slider output { font-variant-numeric: tabular-nums; min-width: 4.5em; text-align: right; }
-.ss-link-row { margin: 0; font-size: 0.85rem; color: var(--ss-dim); }
+.ss-link-row { margin: 0; font-size: 14px; color: var(--ss-dim); }
 .ss-link-row a { color: var(--ss-accent); font-weight: 700; }
 html.ss-mode[data-theme="light"] .ss-link-row a { color: #22615e; }
 
@@ -63,7 +63,7 @@ html.ss-mode[data-theme="light"] .ss-link-row a { color: #22615e; }
 .ss-about { width: min(460px, 100%); padding: 18px 18px 14px; border-radius: calc(var(--r-16, 16px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; background: var(--pj-paper); color: var(--ss-ink); border: 1px solid var(--ss-border); display: grid; gap: 10px; }
 .ss-about p { margin: 0; }
 .ss-about-title { font-weight: 800; font-size: 1.15rem; letter-spacing: -0.02em; line-height: 1.05; }
-.ss-small { font-size: 0.85rem; color: var(--ss-dim); }
+.ss-small { font-size: 14px; color: var(--ss-dim); }
 
 @media (min-width: 900px) {
   .ss-controls { left: auto; right: 12px; transform: none; top: calc(max(8px, env(safe-area-inset-top)) + 60px); bottom: auto; width: 380px; max-height: calc(100% - 84px); overflow: auto; align-content: start; }
@@ -77,7 +77,7 @@ html.ss-mode[data-theme="light"] .ss-link-row a { color: #22615e; }
   .ss-big { font-size: 1.25rem; }
   .ss-status { right: 150px; }
   .ss-readout { font-size: 0.875rem; line-height: 1.3; }
-  .ss-cap, .ss-scale { font-size: 0.8125rem; }
+  .ss-cap, .ss-scale { font-size: 14px; }
   .ss-slider { grid-template-columns: 5.5em 1fr auto; }
   .ss-controls.fun-sheet-on { left: 0; right: 0; bottom: 0; transform: none; width: auto; border-radius: calc(var(--r-16, 16px) * var(--sq-fit, 1)) calc(var(--r-16, 16px) * var(--sq-fit, 1)) 0 0; corner-shape: squircle; --sq: 1; padding-bottom: max(12px, env(safe-area-inset-bottom)); align-content: start; overflow: hidden; }
   .ss-controls.fun-sheet-on .fun-handle { display: flex; }
