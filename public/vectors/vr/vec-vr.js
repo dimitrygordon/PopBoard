@@ -218,7 +218,7 @@ async function boot() {
   const session = createVRSession({
     renderer,
     onBuildRig: () => {
-      vrInput = new VRInput(THREE, renderer, scene, {
+      vrInput = new VRInput(THREE, renderer, rig, {
         onSelectStart: (i, ray) => {
           const b = hitPanel(con.mesh, ray.origin, ray.dir, con);
           if (b) applyControl(b.id);

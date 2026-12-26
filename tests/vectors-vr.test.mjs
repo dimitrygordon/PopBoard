@@ -98,3 +98,11 @@ test("hygiene: zero em dashes in Track L vectors VR files and HTML hook", () => 
   const testSrc = readFileSync(fileURLToPath(import.meta.url), "utf8");
   assert.doesNotMatch(testSrc, /\u2014/);
 });
+
+test("CC-2: attaches VRInput to locomotion rig, not scene, and removes em/en dashes from HTML", () => {
+  const vrSrc = readFileSync(new URL("../public/vectors/vr/vec-vr.js", import.meta.url), "utf8");
+  assert.ok(vrSrc.includes("new VRInput(THREE, renderer, rig,"), "VRInput must attach to rig");
+  const htmlSrc = readFileSync(new URL("../public/study-vectors.html", import.meta.url), "utf8");
+  assert.ok(!/[\u2013\u2014]/.test(htmlSrc), "study-vectors.html must contain zero em/en dashes");
+  assert.ok(htmlSrc.includes('href="/study"'), "study-vectors.html must include direct /study link");
+});

@@ -4,12 +4,12 @@ import { derived, formatN, formatDeg } from "./vec-vr-model.js";
 import { layoutConsole, layoutBoard, MIN_TEXT } from "./vec-vr-panel-layout.js";
 
 const PAL = {
-  bg: "#0E141B",
-  surface: "#18222E",
+  bg: "#131B26",
+  surface: "#1C2736",
   text: "#F4EFE6",
-  muted: "#C9D3DF",
+  muted: "#B9C4D4",
   sky: "#56B4E9",
-  orange: "#E69F00",
+  orange: "#E6A82E",
   green: "#009E73",
   yellow: "#F0E442",
   vermillion: "#D55E00",
@@ -38,7 +38,7 @@ function drawButton(ctx, b, active, hover) {
   ctx.font = "700 " + MIN_TEXT + "px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2);
+  ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2, b.w - 16);
 }
 
 function wrapText(ctx, text, x, y, maxW, lh) {
@@ -80,10 +80,10 @@ export function paintConsole(ctx, state, hoverId) {
   ctx.fillStyle = PAL.muted;
   ctx.font = "56px system-ui, sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText("Lock tol max(0.2 N, 0.005 max F)", 24, 372);
-  ctx.fillText("A x B pedestal, right-hand rule", 24, 432);
+  ctx.fillText("Point + trigger preset or Lock", 24, 372, layout.width - 48);
+  ctx.fillText("Lock tol max(0.2 N, 0.005 max F)", 24, 432, layout.width - 48);
   if (state.equationsOpen) {
-    ctx.fillText("|A x B| = |A||B|sin(phi)", 24, 492);
+    ctx.fillText("|A x B| = |A||B|sin(phi)", 24, 492, layout.width - 48);
   }
   return layout;
 }
@@ -113,7 +113,7 @@ export function paintBoard(ctx, state) {
   ];
   lines.forEach((t, i) => {
     ctx.fillStyle = i === 4 ? PAL.yellow : PAL.text;
-    ctx.fillText(t, 28, 130 + i * 70);
+    ctx.fillText(t, 28, 130 + i * 70, layout.width - 56);
   });
   return layout;
 }
