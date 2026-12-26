@@ -72,6 +72,32 @@ function paintExitPanelButton(panel, id) {
   if (map) map.needsUpdate = true;
 }
 
+
+function paintVectorsLabel(panel, buttons) {
+  if (!panel || !panel.canvas || !panel.getLayout) return;
+  const b = panel.getLayout().buttons.find((x) => x.id === "toggle-vectors");
+  const src = buttons.find((x) => x.id === "toggle-vectors");
+  if (!b || !src) return;
+  const words = String(src.label).split(" ");
+  const ctx = panel.canvas.getContext("2d");
+  ctx.save();
+  ctx.font = "700 56px system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
+  ctx.fillStyle = b.active ? "#0E141B" : "#F4EFE6";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const cx = b.x + b.width / 2;
+  const cy = b.y + b.height / 2;
+  if (words.length > 1 && ctx.measureText(src.label).width > b.width - 20) {
+    ctx.fillText(words[0], cx, cy - 31, b.width - 16);
+    ctx.fillText(words.slice(1).join(" "), cx, cy + 31, b.width - 16);
+  } else {
+    ctx.fillText(src.label, cx, cy, b.width - 16);
+  }
+  ctx.restore();
+  const map = panel.mesh && panel.mesh.material && panel.mesh.material.map;
+  if (map) map.needsUpdate = true;
+}
+
 function isSimFlag() {
   return new URLSearchParams(window.location.search).get("xrsim") === "1";
 }
@@ -105,7 +131,7 @@ function createOverlay() {
   });
 
   const badge = document.createElement("div");
-  badge.textContent = "Pendulum Physics VR (Quest 3S WebXR | RK4 dt=1/240s)";
+  badge.textContent = "Pendulum Physics";
   Object.assign(badge.style, {
     background: "rgba(17,24,39,0.92)",
     color: "#F3EAD6",
@@ -126,7 +152,8 @@ function createOverlay() {
     border: "3px solid #D55E00",
     borderRadius: "8px",
     padding: "8px 14px",
-    font: "700 13px/1.2 system-ui, sans-serif",
+    font: "700 16px/1.2 system-ui, sans-serif",
+    minHeight: "44px",
     cursor: "pointer",
     pointerEvents: "auto",
   });
@@ -171,11 +198,14 @@ function createTelemetryBoard() {
 
     ctx.fillStyle = "#F3EAD6";
     ctx.font = "600 56px system-ui, sans-serif";
-    ctx.fillText("theta: " + radToDeg(state.theta).toFixed(1) + " deg  w: " + state.omega.toFixed(2), 36, 152);
-    ctx.fillText("T0: " + t0.toFixed(3) + " s   T_ex: " + tEx.toFixed(3) + " s", 36, 224);
-
+    ctx.fillText("\u03b8: " + radToDeg(state.theta).toFixed(1) + " deg   \u03c9: " + state.omega.toFixed(2) + " rad/s", 36, 152);
+    ctx.fillText("T (small angle): " + t0.toFixed(3) + " s", 36, 224);
+    ctx.fillText("T (measured): " + tEx.toFixed(3) + " s", 36, 296);
     ctx.fillStyle = "#E69F00";
-    ctx.fillText("Small-Angle Err: +" + errPct.toFixed(2) + "%", 36, 296);
+    ctx.textAlign = "right";
+    ctx.fillText("Error +" + errPct.toFixed(1) + "%", 988, 296);
+    ctx.textAlign = "left";
+
 
     // Energy bars (K Cyan, U Amber-Gold)
     const barW = 900;
@@ -192,7 +222,7 @@ function createTelemetryBoard() {
 
     ctx.fillStyle = "#F3EAD6";
     ctx.font = "600 56px system-ui, sans-serif";
-    ctx.fillText("K:" + en.K.toFixed(2) + "J U:" + en.U.toFixed(2) + "J E:" + en.E.toFixed(2) + "J", 36, 510);
+    ctx.fillText("KE " + en.K.toFixed(2) + " J, PE " + en.U.toFixed(2) + " J, Total " + en.E.toFixed(2) + " J", 36, 510);
 
     if (state.showEquations) {
       ctx.fillStyle = "#1C2736";
@@ -236,6 +266,70 @@ export function initPendulumVR() {
   let hudTimer = 0;
   const phasePts = [];
   const MAX_PHASE = 180;
+
+
+  // ?xrsim=1 uses the window aspect. A tall portrait preview (1832x1920) clips the side panels.
+  // Pull the preview camera back along its view direction until both panels are inside 0.96 of the frame,
+  // as Vectors does in frameXrsimPreview(). Preview only: headset placement is unchanged.
+  let previewBasePos = null;
+  let previewBaseQuat = null;
+  const previewCorner = new THREE.Vector3();
+  const previewDir = new THREE.Vector3();
+  const previewWorld = new THREE.Vector3();
+
+  function previewPanelFits(mesh, margin = 0.96) {
+    mesh.updateWorldMatrix(true, false);
+    camera.updateWorldMatrix(true, false);
+    const pos = mesh.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      previewCorner.fromBufferAttribute(pos, i);
+      mesh.localToWorld(previewCorner);
+      previewCorner.project(camera);
+      if (previewCorner.z > 1 || Math.abs(previewCorner.x) > margin || Math.abs(previewCorner.y) > margin) return false;
+    }
+    return true;
+  }
+
+  function previewPanelsFit() {
+    return previewPanelFits(panel.mesh) && previewPanelFits(telemetry.mesh);
+  }
+
+  function setPreviewDolly(dist) {
+    camera.position.copy(previewBasePos);
+    camera.quaternion.copy(previewBaseQuat);
+    camera.updateWorldMatrix(true, false);
+    camera.getWorldDirection(previewDir);
+    camera.getWorldPosition(previewWorld);
+    previewWorld.addScaledVector(previewDir, -dist);
+    if (camera.parent) camera.parent.worldToLocal(previewWorld);
+    camera.position.copy(previewWorld);
+    camera.updateWorldMatrix(true, false);
+  }
+
+  function frameXrsimPreview() {
+    if (!isSimFlag() || !camera || !panel || !telemetry) return;
+    if (renderer && renderer.xr && renderer.xr.isPresenting) return;
+    if (!previewBasePos) {
+      previewBasePos = camera.position.clone();
+      previewBaseQuat = camera.quaternion.clone();
+    }
+    setPreviewDolly(0);
+    if (previewPanelsFit()) return;
+    let lo = 0;
+    let hi = 0.5;
+    while (hi < 12) {
+      setPreviewDolly(hi);
+      if (previewPanelsFit()) break;
+      hi *= 1.6;
+    }
+    for (let i = 0; i < 16; i++) {
+      const mid = (lo + hi) / 2;
+      setPreviewDolly(mid);
+      if (previewPanelsFit()) hi = mid;
+      else lo = mid;
+    }
+    setPreviewDolly(hi);
+  }
 
   function buildScene() {
     scene = new THREE.Scene();
@@ -423,8 +517,12 @@ export function initPendulumVR() {
   }
 
   function refreshHUD() {
-    panel.setButtons(getPendulumPanelButtons(state));
+    const buttons = getPendulumPanelButtons(state);
+    // "Vectors: ON" is wider than one column at 56 px. Blank it so the kit does not
+    // draw it past the button edge, then redraw it wrapped onto two lines.
+    panel.setButtons(buttons.map((b) => (b.id === "toggle-vectors" ? { ...b, label: " " } : b)));
     panel.render();
+    paintVectorsLabel(panel, buttons);
     paintExitPanelButton(panel, "exit");
     telemetry.draw(state);
     panel.mesh.visible = state.hudVisible;
@@ -574,10 +672,12 @@ export function initPendulumVR() {
       if (sessionCtrl.isActive()) sessionCtrl.exitVR();
     });
 
+    frameXrsimPreview();
     window.addEventListener("resize", () => {
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(window.innerWidth, window.innerHeight);
+      frameXrsimPreview();
     });
 
     let lastTs = performance.now();
