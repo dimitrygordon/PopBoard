@@ -44,7 +44,7 @@ function createOverlay() {
     position: "fixed",
     inset: "0",
     zIndex: "9999",
-    background: "#060A14",
+    background: "#0B1018",
     display: "none",
     flexDirection: "column",
   });
@@ -114,7 +114,7 @@ function createTelemetryBoard() {
   );
 
   function draw(state) {
-    ctx.fillStyle = "#111827";
+    ctx.fillStyle = "#131B26";
     ctx.fillRect(0, 0, 1024, 768);
     ctx.strokeStyle = "#56B4E9";
     ctx.lineWidth = 6;
@@ -193,8 +193,8 @@ function createTelemetryBoard() {
     }
 
     ctx.fillStyle = "#94A3B8";
-    ctx.font = "600 20px system-ui, sans-serif";
-    ctx.fillText(SV_DISCLAIMER, 40, 732);
+    ctx.font = "600 56px Inter, system-ui, sans-serif";
+    ctx.fillText(SV_DISCLAIMER.split("(")[0].trim(), 40, 728, 944);
 
     tex.needsUpdate = true;
   }
@@ -236,7 +236,7 @@ export function initSpringsVR() {
 
   function buildScene() {
     scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x060a14);
+    scene.background = new THREE.Color(0x0b1018);
 
     camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.05, 40);
     camera.position.set(0, 1.42, 1.06);
@@ -302,7 +302,7 @@ export function initSpringsVR() {
     panel = createVRPanel({
       title: "Springs & SHM",
       width: 1024,
-      height: 1024,
+      height: 1180,
       worldWidth: 0.78,
       columns: 3,
       buttons: getSpringsPanelButtons(state),
@@ -432,7 +432,28 @@ export function initSpringsVR() {
       comfort.setHeightOffset(state.seated ? -0.35 : 0);
     }
     syncVisuals();
+    if (id === "exit") {
+      simActive = false;
+      setOverlayVisible(false);
+      if (sessionCtrl && sessionCtrl.isActive()) sessionCtrl.exitVR();
+      return;
+    }
     dirtyHUD = true;
+  }
+
+  function setOverlayVisible(show) {
+    if (!overlayRefs) return;
+    overlayRefs.overlay.style.display = show ? "flex" : "none";
+    for (const child of document.body.children) {
+      if (child === overlayRefs.overlay) continue;
+      if (show) {
+        if (child.dataset.svPrevVis === undefined) child.dataset.svPrevVis = child.style.visibility || "";
+        child.style.visibility = "hidden";
+      } else if (child.dataset.svPrevVis !== undefined) {
+        child.style.visibility = child.dataset.svPrevVis;
+        delete child.dataset.svPrevVis;
+      }
+    }
   }
 
   function ensureRenderer() {
@@ -442,6 +463,8 @@ export function initSpringsVR() {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.xr.enabled = true;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
     overlayRefs.overlay.appendChild(renderer.domElement);
 
     buildScene();
@@ -462,6 +485,10 @@ export function initSpringsVR() {
 
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
+    let dragging = false;
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let dragStartDisp = 0;
     renderer.domElement.addEventListener("pointerdown", (ev) => {
       if (!simActive) return;
       const rect = renderer.domElement.getBoundingClientRect();
@@ -471,20 +498,36 @@ export function initSpringsVR() {
       const hits = raycaster.intersectObjects([panel.mesh], false);
       if (hits.length && hits[0].uv) {
         const btn = panel.hitTestUV(hits[0].uv.x, hits[0].uv.y);
-        if (btn) handleAction(btn.id);
+        if (btn) { handleAction(btn.id); return; }
       }
+      dragging = true;
+      dragStartX = ev.clientX;
+      dragStartY = ev.clientY;
+      dragStartDisp = state.x;
     });
+    window.addEventListener("pointermove", (ev) => {
+      if (!dragging || !simActive) return;
+      const dx = (ev.clientX - dragStartX) / Math.max(200, window.innerWidth);
+      const dy = (ev.clientY - dragStartY) / Math.max(200, window.innerHeight);
+      const delta = state.vertical ? dy * 0.6 : dx * 0.6;
+      state.x = Math.max(-0.35, Math.min(0.35, dragStartDisp + delta));
+      state.v = 0;
+      syncVisuals();
+      telemetry.draw(state);
+    });
+    window.addEventListener("pointerup", () => { dragging = false; });
+    window.addEventListener("pointercancel", () => { dragging = false; });
 
     sessionCtrl = createVRSession({
       renderer,
       onBuildRig: () => { if (!rig.parent) scene.add(rig); },
-      onSessionStart: () => { overlayRefs.overlay.style.display = "flex"; },
-      onSessionEnd: () => { if (!simActive) overlayRefs.overlay.style.display = "none"; },
+      onSessionStart: () => { setOverlayVisible(true); },
+      onSessionEnd: () => { if (!simActive) setOverlayVisible(false); },
     });
 
     overlayRefs.exitBtn.addEventListener("click", () => {
       simActive = false;
-      overlayRefs.overlay.style.display = "none";
+      setOverlayVisible(false);
       renderer.setAnimationLoop(null);
       if (sessionCtrl.isActive()) sessionCtrl.exitVR();
     });
@@ -540,14 +583,14 @@ export function initSpringsVR() {
       await sessionCtrl.enterVR();
     } else {
       simActive = true;
-      overlayRefs.overlay.style.display = "flex";
+      setOverlayVisible(true);
     }
   });
 
   if (isSimFlag()) {
     ensureRenderer();
     simActive = true;
-    overlayRefs.overlay.style.display = "flex";
+    setOverlayVisible(true);
   }
 
   return { state };

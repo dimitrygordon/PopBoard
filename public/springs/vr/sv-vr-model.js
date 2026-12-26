@@ -217,5 +217,6 @@ export function getSpringsPanelButtons(state) {
     { id: "slow", label: state.timeScale < 1 ? "0.25x" : "1.0x", active: state.timeScale < 1 },
     { id: "view", label: state.viewpointId === "front" ? "Graph" : "Stand", active: state.viewpointId !== "front" },
     { id: "recenter", label: state.seated ? "Stand" : "Seat", active: state.seated },
+    { id: "exit", label: "Exit VR", active: false },
   ];
 }
