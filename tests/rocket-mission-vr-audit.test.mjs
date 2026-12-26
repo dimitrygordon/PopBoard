@@ -29,6 +29,7 @@ test("Rocket owned audit files have zero banned dashes", () => {
     "rocket-mission/lander/lander-theme.css",
     "rocket-mission/vr/rocket-vr-entry.js",
     "rocket-mission/vr/rocket-vr.js",
+    "rocket-mission/vr/rocket-vr-panels.js",
   ]) {
     const text = pub(f);
     for (const n of needles) assert.equal(text.includes(n), false, f);
@@ -47,8 +48,12 @@ test("Rocket launch pad and telemetry panel keep clearance from the nosecone", (
   assert.match(vr, /dioramaRoot\.position\.set\(0, eyeY - 0\.50, -1\.15\)/);
   assert.match(vr, /leftAz = \(-38 \* Math\.PI\) \/ 180/);
   assert.match(vr, /radius = 1\.45/);
-  assert.match(vr, /worldWidth: 1\.05/);
+  assert.match(vr, /createRocketTelemetryPanel/);
   assert.match(vr, /telemetryPanel\.mesh\.quaternion\.copy\(camera\.quaternion\)/);
+  const panels = pub("rocket-mission/vr/rocket-vr-panels.js");
+  assert.match(panels, /TELEMETRY_FONT = 72/);
+  assert.match(panels, /MIN_TEXT = 56/);
+  assert.match(panels, /VALUE_CAP = 0\.48/);
   assert.doesNotMatch(vr, /telemetryPanel\.mesh\.position\.set\(0, 1\.54, -1\.82\)/);
 });
 

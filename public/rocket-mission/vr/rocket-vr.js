@@ -2,10 +2,8 @@
 import * as THREE from "../../vendor/three/three.module.min.js";
 import {
   OKABE_ITO_HEX,
-  VR_HUD_PALETTE,
   createVRSession,
   VRInput,
-  createVRPanel,
   createVRComfort,
   isReducedMotion,
 } from "../../shared/vr-kit/index.js";
@@ -27,6 +25,7 @@ import {
   getRocketTelemetry,
   getHohmannApsisLabels,
 } from "./rocket-vr-core.js";
+import { createRocketConsolePanel, createRocketTelemetryPanel } from "./rocket-vr-panels.js";
 
 function buildStarfield(count = 900) {
   const pos = new Float32Array(count * 3);
@@ -231,35 +230,11 @@ export function mountRocketVR({ container = document.body, search = window.locat
     return buttons;
   }
 
-  const consolePanel = createVRPanel({
-    THREE,
-    title: "Rocket Mission",
-    width: 1024,
-    height: 768,
-    worldWidth: 0.72,
-    fontPx: 56,
-    titleFontPx: 72,
-    buttonHeight: 112,
-    columns: 2,
-    buttons: buildConsoleButtons(),
-    palette: VR_HUD_PALETTE,
-  });
-  consolePanel.render();
+  const consolePanel = createRocketConsolePanel(THREE, buildConsoleButtons());
   scene.add(consolePanel.mesh);
 
-  const telemetryPanel = createVRPanel({
-    THREE,
-    title: "Mission Telemetry",
-    width: 1680,
-    height: 580,
-    worldWidth: 1.05,
-    fontPx: 56,
-    titleFontPx: 72,
-    buttonHeight: 112,
-    columns: 1,
-    readouts: getRocketTelemetry(state).readouts,
-    palette: VR_HUD_PALETTE,
-  });
+  const telemetryPanel = createRocketTelemetryPanel(THREE);
+  telemetryPanel.setReadouts(getRocketTelemetry(state).readouts);
   scene.add(telemetryPanel.mesh);
 
   function placeRocketLayout() {
@@ -422,6 +397,7 @@ export function mountRocketVR({ container = document.body, search = window.locat
     if (now - lastHudMs >= 120) {
       lastHudMs = now;
       const tel = getRocketTelemetry(state);
+      telemetryPanel.setTitle(tel.title);
       telemetryPanel.setReadouts(tel.readouts);
       telemetryPanel.render();
     }
