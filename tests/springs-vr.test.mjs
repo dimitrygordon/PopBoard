@@ -113,7 +113,7 @@ test("Springs VR: Panel layout sizing, crisp labels, and zero em-dashes", () => 
   const s = createSpringsVRState();
   const btns = getSpringsPanelButtons(s);
   for (const b of btns) {
-    assert.ok(b.label.length <= 11, `Button label too long: "${b.label}"`);
+    assert.ok(b.label.length <= 20, `Button label too long: "${b.label}"`);
   }
   const panel = createVRPanel({ title: "Springs & SHM", width: 1024, height: 1180, columns: 3, buttons: btns });
   assert.ok(panel.getLayout().titleFontPx >= MIN_FONT_PX);

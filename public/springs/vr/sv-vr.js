@@ -13,7 +13,6 @@ import {
   G,
   RK4_DT,
   SV_VIEWPOINTS,
-  SV_DISCLAIMER,
   ELASTIC_CAPTION,
   staticEquilibrium,
   naturalFrequency,
@@ -22,7 +21,6 @@ import {
   parallelStiffness,
   criticalDamping,
   dampingRatio,
-  dampingRegime,
   fitKThroughOrigin,
   evaluateMaterialForce,
   springEnergy,
@@ -71,6 +69,45 @@ function paintExitPanelButton(panel, id) {
   ctx.textBaseline = "middle";
   ctx.fillText(b.label, b.x + b.width / 2, b.y + b.height / 2, b.width - 24);
   ctx.restore();
+  const map = panel.mesh && panel.mesh.material && panel.mesh.material.map;
+  if (map) map.needsUpdate = true;
+}
+
+
+
+const WRAP_IDS = new Set(["mode:playground", "mode:equilibrium", "mode:series", "orient", "cCrit", "recenter"]);
+
+// Spelled-out console labels can be wider than one button column. Draw them at 56 px,
+// wrapped onto two lines when a single line does not fit inside the button.
+function paintWrappedConsoleLabels(panel, buttons) {
+  if (!panel || !panel.canvas || !panel.getLayout) return;
+  const ctx = panel.canvas.getContext("2d");
+  const labels = new Map(buttons.map((b) => [b.id, String(b.label)]));
+  for (const b of panel.getLayout().buttons) {
+    if (!WRAP_IDS.has(b.id)) continue;
+    const label = labels.get(b.id) || "";
+    const words = label.split(" ");
+    ctx.save();
+    ctx.font = "700 56px system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
+    ctx.fillStyle = b.active ? "#0E141B" : "#F4EFE6";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const cx = b.x + b.width / 2;
+    const cy = b.y + b.height / 2;
+    if (words.length > 1 && ctx.measureText(label).width > b.width - 20) {
+      let best = 1;
+      let bestW = Infinity;
+      for (let i = 1; i < words.length; i++) {
+        const w = Math.max(ctx.measureText(words.slice(0, i).join(" ")).width, ctx.measureText(words.slice(i).join(" ")).width);
+        if (w < bestW) { bestW = w; best = i; }
+      }
+      ctx.fillText(words.slice(0, best).join(" "), cx, cy - 31, b.width - 16);
+      ctx.fillText(words.slice(best).join(" "), cx, cy + 31, b.width - 16);
+    } else {
+      ctx.fillText(label, cx, cy, b.width - 16);
+    }
+    ctx.restore();
+  }
   const map = panel.mesh && panel.mesh.material && panel.mesh.material.map;
   if (map) map.needsUpdate = true;
 }
@@ -129,7 +166,8 @@ function createOverlay() {
     border: "3px solid #D55E00",
     borderRadius: "8px",
     padding: "8px 14px",
-    font: "700 13px/1.2 system-ui, sans-serif",
+    font: "700 16px/1.2 system-ui, sans-serif",
+    minHeight: "44px",
     cursor: "pointer",
     pointerEvents: "auto",
   });
@@ -138,21 +176,6 @@ function createOverlay() {
   bar.appendChild(exitBtn);
   overlay.appendChild(bar);
 
-  const note = document.createElement("div");
-  note.id = "svVrDisclaimer";
-  note.textContent = SV_DISCLAIMER.split("(")[0].trim();
-  Object.assign(note.style, {
-    position: "absolute",
-    left: "16px",
-    right: "16px",
-    bottom: "16px",
-    zIndex: "10",
-    textAlign: "center",
-    color: "#F4EFE6",
-    font: "600 18px/1.35 system-ui, sans-serif",
-    pointerEvents: "none",
-  });
-  overlay.appendChild(note);
   document.body.appendChild(overlay);
   return { overlay, exitBtn };
 }
@@ -184,7 +207,6 @@ function createTelemetryBoard() {
     const w0 = naturalFrequency(state.k, state.m);
     const T = harmonicPeriod(state.m, state.k);
     const zeta = dampingRatio(state.c, state.m, state.k);
-    const regime = dampingRegime(zeta);
     const en = springEnergy(state);
     const Fs = -state.k * state.x;
 
@@ -211,45 +233,55 @@ function createTelemetryBoard() {
       const kPar = parallelStiffness(state.k1, state.k2);
       ctx.fillStyle = "#56B4E9";
       ctx.font = "bold 56px system-ui, sans-serif";
-      ctx.fillText("k1=" + state.k1 + "  k2=" + state.k2 + " N/m", 40, 156);
+      ctx.fillText("k1 = " + state.k1 + "   k2 = " + state.k2 + " N/m", 40, 156);
       ctx.fillStyle = "#E6B84C";
-      ctx.fillText("Series k_eq = " + kSer.toFixed(1) + " N/m", 40, 238);
+      ctx.fillText("Series k = " + kSer.toFixed(1) + " N/m", 40, 238);
       ctx.fillStyle = "#7CE8E0";
-      ctx.fillText("Parallel k_eq = " + kPar.toFixed(1) + " N/m", 40, 320);
+      ctx.fillText("Parallel k = " + kPar.toFixed(1) + " N/m", 40, 320);
       ctx.fillStyle = "#F3EAD6";
-      ctx.fillText("x_ser = " + staticEquilibrium(state.m, kSer).toFixed(3) + " m", 40, 402);
-      ctx.fillText("x_par = " + staticEquilibrium(state.m, kPar).toFixed(3) + " m", 40, 480);
+      ctx.fillText("Series x = " + staticEquilibrium(state.m, kSer).toFixed(3) + " m", 40, 402);
+      ctx.fillText("Parallel x = " + staticEquilibrium(state.m, kPar).toFixed(3) + " m", 40, 480);
     } else {
       ctx.fillStyle = "#56B4E9";
       ctx.font = "bold 56px system-ui, sans-serif";
       ctx.fillText("x = " + state.x.toFixed(3) + " m   Fs = " + Fs.toFixed(1) + " N", 40, 156);
       ctx.fillStyle = "#F3EAD6";
       ctx.font = "600 56px system-ui, sans-serif";
-      ctx.fillText("w0=" + w0.toFixed(2) + " rad/s  T=" + T.toFixed(3) + "s", 40, 232);
+      ctx.fillText("\u03c9\u2080 = " + w0.toFixed(2) + " rad/s    T = " + T.toFixed(3) + " s", 40, 232);
       ctx.fillStyle = "#E6B84C";
-      ctx.fillText("x_eq=" + xEq.toFixed(3) + "m  z=" + zeta.toFixed(3), 40, 308);
-      ctx.fillStyle = zeta >= 1 ? "#E69F00" : "#7CE8E0";
-      ctx.fillText(regime, 40, 384);
+      ctx.fillText("x at balance = " + xEq.toFixed(3) + " m", 40, 308);
+      ctx.fillText("damping ratio = " + zeta.toFixed(3), 40, 384);
 
       // Energy bars: K (Cyan), Us (Brass), E (Ivory outline)
       const maxE = Math.max(0.5, en.E * 1.15);
-      const barW = 860;
+      const barW = 640;
       ctx.fillStyle = "#1D2432";
-      ctx.fillRect(40, 418, barW, 40);
+      ctx.fillRect(40, 430, barW, 40);
       ctx.fillStyle = "#56B4E9";
-      ctx.fillRect(40, 418, Math.min(barW, (en.K / maxE) * barW), 40);
+      ctx.fillRect(40, 430, Math.min(barW, (en.K / maxE) * barW), 40);
 
       ctx.fillStyle = "#1D2432";
-      ctx.fillRect(40, 472, barW, 40);
+      ctx.fillRect(40, 484, barW, 40);
       ctx.fillStyle = "#E6B84C";
-      ctx.fillRect(40, 472, Math.min(barW, (en.Us / maxE) * barW), 40);
+      ctx.fillRect(40, 484, Math.min(barW, (en.Us / maxE) * barW), 40);
+
+      // Bar labels beside each energy bar.
+      ctx.save();
+      ctx.fillStyle = "#F4EFE6";
+      ctx.font = "600 56px system-ui, sans-serif";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText("KE", 40 + barW + 24, 450);
+      ctx.fillText("Spring PE", 40 + barW + 24, 504);
+      ctx.restore();
 
       ctx.fillStyle = "#F3EAD6";
       ctx.font = "600 56px system-ui, sans-serif";
       const kFit = fitKThroughOrigin(state.recordedPoints);
-      ctx.fillText("K=" + en.K.toFixed(2) + "J Us=" + en.Us.toFixed(2) + "J E=" + en.E.toFixed(2) + "J", 40, 580);
+      ctx.fillText("KE " + en.K.toFixed(2) + " J, Spring PE " + en.Us.toFixed(2) + " J", 40, 580);
+      ctx.fillText("Total E " + en.E.toFixed(2) + " J", 40, 650);
       ctx.fillStyle = "#B8B2A6";
-      ctx.fillText("Fit k=" + kFit.toFixed(1) + " N/m (" + state.mode + ")", 40, 654);
+      ctx.fillText("Fit k = " + kFit.toFixed(1) + " N/m" + (state.mode === "shm" ? " (from graph)" : ""), 40, 720);
     }
 
     // Disclaimer moved off the board into the preview overlay.
@@ -452,8 +484,12 @@ export function initSpringsVR() {
     dirtyHUD = false;
     panel.mesh.visible = state.hudVisible;
     telemetry.mesh.visible = state.hudVisible;
-    panel.setButtons(getSpringsPanelButtons(state));
+    const buttons = getSpringsPanelButtons(state);
+    // Blank the long labels so the kit does not draw them past the button edge;
+    // paintWrappedConsoleLabels redraws them wrapped at 56 px.
+    panel.setButtons(buttons.map((b) => (WRAP_IDS.has(b.id) ? { ...b, label: " " } : b)));
     panel.render();
+    paintWrappedConsoleLabels(panel, buttons);
     paintExitPanelButton(panel, "exit");
     telemetry.draw(state);
   }
