@@ -1,5 +1,8 @@
 // Harmonics VR CanvasTexture painters.
-import { MIN_TEXT, TITLE_PX, READOUT_PX, DISCLAIMER_PX } from "./hm-vr-panel-layout.js";
+import {
+  MIN_TEXT, TITLE_PX, READOUT_PX, DISCLAIMER_PX, LABEL_PAD,
+  wrapLabelWords, measureLabelWidth, panelLabelPx, buttonTextWidth, telemetryRowFit
+} from "./hm-vr-panel-layout.js";
 
 const PAL = {
   bg: "#131B26", surface: "#1C2736", text: "#F4EFE6", muted: "#B9C4D4",
@@ -18,18 +21,38 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function panelFontPx(ctx, layout) {
-  const buttons = layout.items.filter((it) => it.kind === "button" || it.kind === "slider");
-  let px = 64;
-  for (const it of buttons) {
-    const maxW = Math.max(40, it.rect.w - 28);
-    ctx.font = "700 " + px + "px Inter, system-ui, sans-serif";
-    while (px > MIN_TEXT && ctx.measureText(String(it.label || "")).width > maxW) {
-      px -= 1;
-      ctx.font = "700 " + px + "px Inter, system-ui, sans-serif";
+function wrapWithCanvas(ctx, text, maxW, px) {
+  const prev = ctx.font;
+  ctx.font = "700 " + px + "px Inter, system-ui, sans-serif";
+  const words = String(text || "").trim().split(/\s+/).filter(Boolean);
+  const lines = [];
+  let cur = "";
+  for (const word of words) {
+    const wordW = Math.max(ctx.measureText(word).width, measureLabelWidth(word, px));
+    if (wordW > maxW) {
+      ctx.font = prev;
+      return wrapLabelWords(text, maxW, px);
+    }
+    const next = cur ? cur + " " + word : word;
+    const nextW = Math.max(ctx.measureText(next).width, measureLabelWidth(next, px));
+    if (!cur || nextW <= maxW) cur = next;
+    else {
+      lines.push(cur);
+      cur = word;
     }
   }
-  return Math.max(MIN_TEXT, px);
+  if (cur) lines.push(cur);
+  ctx.font = prev;
+  return { ok: lines.join(" ") === words.join(" "), lines };
+}
+
+function drawWrapped(ctx, lines, cx, cy, lineH) {
+  const total = lines.length * lineH;
+  let y = cy - total / 2 + lineH / 2;
+  for (const line of lines) {
+    ctx.fillText(line, cx, y);
+    y += lineH;
+  }
 }
 
 export function paintLayout(canvas, layout, extras = {}) {
@@ -42,7 +65,7 @@ export function paintLayout(canvas, layout, extras = {}) {
   ctx.lineWidth = 4;
   ctx.strokeStyle = PAL.border;
   ctx.stroke();
-  const labelPx = panelFontPx(ctx, layout);
+  const labelPx = panelLabelPx(layout);
   for (const it of layout.items) {
     const r = it.rect;
     if (it.kind === "title") {
@@ -50,7 +73,8 @@ export function paintLayout(canvas, layout, extras = {}) {
       ctx.fillStyle = PAL.text;
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
-      ctx.fillText(it.label, r.x, r.y + r.h / 2, r.w);
+      const wrapped = wrapWithCanvas(ctx, it.label, r.w, TITLE_PX);
+      wrapped.lines.forEach((line, i) => ctx.fillText(line, r.x, r.y + r.h / 2 + i * (TITLE_PX + 6)));
     } else if (it.kind === "button") {
       roundRect(ctx, r.x, r.y, r.w, r.h, 24);
       ctx.fillStyle = it.on ? PAL.gold : PAL.surface;
@@ -62,7 +86,8 @@ export function paintLayout(canvas, layout, extras = {}) {
       ctx.fillStyle = it.on ? PAL.activeText : PAL.text;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(it.label, r.x + r.w / 2, r.y + r.h / 2, r.w - 24);
+      const wrapped = wrapWithCanvas(ctx, it.label, buttonTextWidth(r), labelPx);
+      drawWrapped(ctx, wrapped.lines, r.x + r.w / 2, r.y + r.h / 2, labelPx + 6);
     } else if (it.kind === "slider") {
       roundRect(ctx, r.x, r.y, r.w, r.h, 24);
       ctx.fillStyle = PAL.surface;
@@ -74,24 +99,25 @@ export function paintLayout(canvas, layout, extras = {}) {
       ctx.fillStyle = PAL.text;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(it.label, r.x + r.w / 2, r.y + 32, r.w - 16);
+      const wrapped = wrapWithCanvas(ctx, it.label, buttonTextWidth(r), labelPx);
+      ctx.fillText(wrapped.lines[0], r.x + r.w / 2, r.y + 32);
       const u = (it.value - it.min) / Math.max(1e-9, it.max - it.min);
       ctx.fillStyle = PAL.cyan;
       ctx.fillRect(r.x + 10, r.y + 72, Math.max(8, (r.w - 20) * u), 20);
     } else if (it.kind === "readout") {
       const rows = extras.rows || [];
-      ctx.font = "700 " + READOUT_PX + "px ui-monospace, monospace";
+      const px = Math.max(MIN_TEXT, READOUT_PX);
+      ctx.font = "700 " + px + "px Inter, system-ui, sans-serif";
       ctx.textBaseline = "middle";
-      rows.slice(0, 4).forEach((row, i) => {
+      rows.forEach((row, i) => {
         const y = r.y + 28 + i * 64;
-        const valueW = r.w * 0.48;
-        const labelW = r.w - valueW - 24;
+        const fit = telemetryRowFit(row.label, row.value, r.w, px);
         ctx.fillStyle = PAL.muted;
         ctx.textAlign = "left";
-        ctx.fillText(row.label, r.x, y, labelW);
+        ctx.fillText(fit.labelWrap.lines[0], r.x, y);
         ctx.fillStyle = PAL.text;
         ctx.textAlign = "right";
-        ctx.fillText(row.value, r.x + r.w, y, valueW);
+        ctx.fillText(fit.valueWrap.lines[0], r.x + r.w, y);
       });
     } else if (it.kind === "note") {
       const px = Math.max(MIN_TEXT, it.fontPx || DISCLAIMER_PX);
@@ -100,7 +126,9 @@ export function paintLayout(canvas, layout, extras = {}) {
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
       const raw = extras[it.id] || [it.label];
-      ctx.fillText(String(raw[0] || it.label), r.x, r.y, r.w);
+      const lines = [];
+      for (const line of raw) lines.push(...wrapWithCanvas(ctx, line, r.w, px).lines);
+      lines.forEach((line, i) => ctx.fillText(line, r.x, r.y + i * (px + 8)));
     }
   }
 }

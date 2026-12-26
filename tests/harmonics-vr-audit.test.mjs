@@ -56,6 +56,36 @@ test("console layouts still fit and keep 112 px hits", () => {
   }
 });
 
+test("button panels use one font size, equal columns, and fitting labels", () => {
+  const state = M.defaultHarmonicsState();
+  for (const mode of ["string", "air", "timbre"]) {
+    const con = L.harmonicsConsoleLayout({ ...state, mode, harmonics: M.PRESETS.string.slice() });
+    assert.ok(L.panelLabelPx(con) >= 56, mode);
+    assert.ok(L.equalColumnWidths(con), mode);
+    assert.equal(L.unfitButtonLabels(con).length, 0, mode + " " + JSON.stringify(L.unfitButtonLabels(con)));
+  }
+  const src = read("harmonics/vr/hm-vr-panels.js");
+  assert.match(src, /panelLabelPx\(layout\)/);
+  assert.match(src, /wrapWithCanvas/);
+  assert.doesNotMatch(src, /fillText\([^)]+,\s*[^)]+,\s*[^)]+,\s*[^)]+\)/);
+});
+
+test("telemetry labels and values share 56 px and fit with padding", () => {
+  assert.equal(L.READOUT_PX, 56);
+  const board = L.harmonicsBoardLayout(M.defaultHarmonicsState());
+  const readout = board.items.find((it) => it.id === "readout");
+  const rows = [
+    { label: "Wave speed", value: "100.0 m/s" },
+    { label: "Frequency", value: "50.0 Hz" },
+    { label: "Wavelength", value: "2.00 m" }
+  ];
+  for (const row of rows) {
+    const fit = L.telemetryRowFit(row.label, row.value, readout.rect.w, L.READOUT_PX);
+    assert.equal(fit.labelPx, fit.valuePx);
+    assert.ok(fit.fits, JSON.stringify(fit));
+  }
+});
+
 test("mobile CSS raises labels and touch targets", () => {
   const html = read("study-harmonics.html");
   assert.match(html, /#resetBtn\{border-color:#D55E00\}/);

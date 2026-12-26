@@ -1,9 +1,9 @@
 // Harmonics VR HUD layout. Pure, node-testable.
 
 export const CON_W = 1024;
-export const CON_H = 1152;
+export const CON_H = 1600;
 export const BOARD_W = 1024;
-export const BOARD_H = 1152;
+export const BOARD_H = 1600;
 export const MIN_TEXT = 56;
 export const MIN_HIT = 112;
 export const TITLE_PX = 68;
@@ -11,7 +11,7 @@ export const READOUT_PX = 56;
 export const DISCLAIMER_PX = 56;
 export const PAD = 28;
 export const GAP = 16;
-export const COLS = 3;
+export const COLS = 2;
 export const DRAW_CALL_BUDGET = 80;
 export const TRIANGLE_BUDGET = 50000;
 export const ALLOW_SMOOTH_YAW = false;
@@ -22,6 +22,21 @@ export const PANEL_AZIMUTH_DEG = 34;
 export const PANEL_Y = EYE_Y - 0.15;
 export const BENCH_POS = Object.freeze([0, 0.48, -1.05]);
 export const BENCH_SIZE = Object.freeze([0.78, 0.06, 0.38]);
+export const LABEL_PAD = 20;
+export const LABEL_GAP = 24;
+export const INTER_BOLD_UNITS = 2048;
+export const INTER_BOLD_ADV = Object.freeze({
+  " ": 485, "!": 620, "%": 2080, "'": 694, "(": 772, ")": 772, "+": 1390, ",": 684, "-": 958,
+  ".": 684, "/": 795, "0": 1381, "1": 883, "2": 1290, "3": 1322, "4": 1385, "5": 1274,
+  "6": 1330, "7": 1191, "8": 1333, "9": 1330, ":": 684, "=": 1390, "?": 1146,
+  A: 1529, B: 1355, C: 1515, D: 1479, E: 1244, F: 1202, G: 1537, H: 1530, I: 575,
+  J: 1197, K: 1473, L: 1158, M: 1908, N: 1561, O: 1578, P: 1327, Q: 1591, R: 1345,
+  S: 1341, T: 1367, U: 1499, V: 1529, W: 2125, X: 1512, Y: 1497, Z: 1360,
+  a: 1189, b: 1291, c: 1205, d: 1291, e: 1220, f: 815, g: 1294, h: 1275, i: 555,
+  j: 555, k: 1188, l: 555, m: 1869, n: 1275, o: 1256, p: 1291, q: 1291, r: 834,
+  s: 1147, t: 750, u: 1275, v: 1228, w: 1741, x: 1188, y: 1233, z: 1173,
+  "|": 761, _: 975
+});
 
 const R = (x, y, w, h) => ({ x, y, w, h });
 
@@ -60,7 +75,7 @@ export function harmonicsConsoleLayout(state) {
   const playRow = [
     { id: "play", kind: "button", label: state.playing ? "Pause" : "Play", on: !!state.playing },
     { id: "pluck", kind: "button", label: "Pluck", on: false },
-    { id: "eqToggle", kind: "button", label: state.equationsOpen ? "Hide Eq" : "Equations", on: !!state.equationsOpen }
+    { id: "eqToggle", kind: "button", label: state.equationsOpen ? "Hide equations" : "Equations", on: !!state.equationsOpen }
   ];
   items.push(...grid(playRow, y));
   y += gridRows(playRow.length) * (MIN_HIT + GAP);
@@ -88,7 +103,7 @@ export function harmonicsConsoleLayout(state) {
     y += gridRows(modes.length) * (MIN_HIT + GAP);
     const airTools = [
       { id: "airType", kind: "button", label: closed ? "Open-Closed" : "Open-Open", on: closed },
-      { id: "airView", kind: "button", label: state.airView === "disp" ? "Disp" : state.airView === "press" ? "Press" : "Both", on: true }
+      { id: "airView", kind: "button", label: state.airView === "disp" ? "Displacement" : state.airView === "press" ? "Pressure" : "Both views", on: true }
     ];
     items.push(...grid(airTools, y));
     y += gridRows(airTools.length) * (MIN_HIT + GAP);
@@ -168,6 +183,77 @@ export function overlappingHits(layout) {
 
 export function undersizedHits(layout) {
   return layout.items.filter((it) => (it.kind === "button" || it.kind === "slider") && (it.rect.w < MIN_HIT || it.rect.h < MIN_HIT));
+}
+
+export function measureLabelWidth(text, px = MIN_TEXT) {
+  let units = 0;
+  for (const ch of String(text || "")) {
+    units += INTER_BOLD_ADV[ch] ?? Math.round(INTER_BOLD_UNITS * 0.72);
+  }
+  return (units * px) / INTER_BOLD_UNITS;
+}
+
+export function wrapLabelWords(text, maxW, px = MIN_TEXT) {
+  const words = String(text || "").trim().split(/\s+/).filter(Boolean);
+  const lines = [];
+  let cur = "";
+  for (const word of words) {
+    if (measureLabelWidth(word, px) > maxW) {
+      return { ok: false, lines: cur ? [...lines, cur, word] : [...lines, word] };
+    }
+    const next = cur ? cur + " " + word : word;
+    if (!cur || measureLabelWidth(next, px) <= maxW) cur = next;
+    else {
+      lines.push(cur);
+      cur = word;
+    }
+  }
+  if (cur) lines.push(cur);
+  const joined = lines.join(" ");
+  const original = words.join(" ");
+  return { ok: lines.length > 0 && joined === original && lines.every((line) => measureLabelWidth(line, px) <= maxW), lines };
+}
+
+export function buttonTextWidth(rect) {
+  return Math.max(0, rect.w - 2 * LABEL_PAD);
+}
+
+export function panelLabelPx(layout) {
+  const buttons = layout.items.filter((it) => it.kind === "button" || it.kind === "slider");
+  if (!buttons.length) return MIN_TEXT;
+  for (const px of [64, 60, MIN_TEXT]) {
+    const ok = buttons.every((it) => {
+      const wrapped = wrapLabelWords(it.label, buttonTextWidth(it.rect), px);
+      const maxLines = Math.max(1, Math.floor((it.rect.h - 16) / (px + 6)));
+      return wrapped.ok && wrapped.lines.length <= maxLines;
+    });
+    if (ok) return px;
+  }
+  return MIN_TEXT;
+}
+
+export function equalColumnWidths(layout) {
+  const buttons = layout.items.filter((it) => it.kind === "button" && it.id !== "audio");
+  if (buttons.length < 2) return true;
+  const widths = buttons.map((it) => Math.round(it.rect.w * 1000) / 1000);
+  return widths.every((w) => Math.abs(w - widths[0]) < 0.01);
+}
+
+export function telemetryRowFit(label, value, rowW, px = READOUT_PX) {
+  const size = Math.max(MIN_TEXT, px);
+  const valueMax = rowW * 0.48;
+  const labelMax = rowW - valueMax - LABEL_GAP;
+  const labelWrap = wrapLabelWords(label, labelMax, size);
+  const valueWrap = wrapLabelWords(String(value), valueMax, size);
+  return { px: size, labelPx: size, valuePx: size, labelWrap, valueWrap, fits: labelWrap.ok && valueWrap.ok };
+}
+
+export function unfitButtonLabels(layout, px = panelLabelPx(layout)) {
+  return layout.items.filter((it) => {
+    if (it.kind !== "button" && it.kind !== "slider") return false;
+    const wrapped = wrapLabelWords(it.label, buttonTextWidth(it.rect), px);
+    return !wrapped.ok || wrapped.lines.join(" ") !== String(it.label).trim().replace(/\s+/g, " ");
+  });
 }
 
 export function panelPose(azimuthDeg, radius = PANEL_RADIUS, eyeY = EYE_Y) {
