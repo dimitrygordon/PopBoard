@@ -17,7 +17,7 @@ import {
 import { paintLayout, configureTexture } from "./im-vr-panels.js";
 import { buildInductionScene, VIEWPOINTS } from "./im-vr-scene.js";
 
-const CON_WLD = 0.86;
+const CON_WLD = 0.70;
 
 function makePanel(scene, w, h, worldW) {
   const canvas = document.createElement("canvas");
@@ -67,11 +67,11 @@ export async function startInductionVR({ xrsim = false } = {}) {
 
   const eye = new THREE.Vector3(0, EYE_Y, xrsim ? 0.42 : 0);
   const consoleP = makePanel(scene, CON_W, CON_H, CON_WLD);
-  const conPose = panelPose(40);
+  const conPose = panelPose(34);
   consoleP.mesh.position.set(conPose.x, conPose.y, conPose.z);
   consoleP.mesh.lookAt(eye);
   const boardP = makePanel(scene, BOARD_W, BOARD_H, CON_WLD);
-  const boardPose = panelPose(-40);
+  const boardPose = panelPose(-34);
   boardP.mesh.position.set(boardPose.x, boardPose.y, boardPose.z);
   boardP.mesh.lookAt(eye);
 
@@ -119,27 +119,35 @@ export async function startInductionVR({ xrsim = false } = {}) {
     dirty = true;
   }
 
-  function telemetryLines() {
+  function telemetryRows() {
     if (state.mode === "faraday") {
       return [
-        "x = " + (state.magnetX * 100).toFixed(1) + " cm",
-        "v = " + state.magnetV.toFixed(2) + " m/s",
-        "emf = " + (state.emf * 1000).toFixed(2) + " mV"
+        { label: "Position", value: (state.magnetX * 100).toFixed(1) + " cm" },
+        { label: "Speed", value: state.magnetV.toFixed(2) + " m/s" },
+        { label: "EMF", value: (state.emf * 1000).toFixed(2) + " mV" }
       ];
     }
     if (state.mode === "motor") {
       const r = motorReadouts(state.motorI, state.motorB, state.theta, state.commutator);
-      return ["F = " + r.F.toFixed(3) + " N", "tau = " + r.tau.toFixed(4) + " N m", "theta = " + (state.theta * 180 / Math.PI).toFixed(0) + " deg"];
+      return [
+        { label: "Force", value: r.F.toFixed(3) + " N" },
+        { label: "Torque", value: r.tau.toFixed(4) + " N m" },
+        { label: "Angle", value: (state.theta * 180 / Math.PI).toFixed(0) + " deg" }
+      ];
     }
     const w = omega(state.genF);
     const peak = genPeak(state.genN, state.genB, 0.01, w);
-    return ["emf_peak = " + peak.toFixed(2) + " V", "emf_rms = " + rms(peak).toFixed(2) + " V", "f = " + state.genF + " Hz"];
+    return [
+      { label: "Peak EMF", value: peak.toFixed(2) + " V" },
+      { label: "RMS EMF", value: rms(peak).toFixed(2) + " V" },
+      { label: "Frequency", value: state.genF + " Hz" }
+    ];
   }
 
   function redraw() {
     paintLayout(consoleP.canvas, inductionConsoleLayout(state));
     paintLayout(boardP.canvas, inductionBoardLayout(state), {
-      lines: telemetryLines(),
+      rows: telemetryRows(),
       equations: ["emf = -d(N Phi)/dt", "tau = N I A B sin(theta)"],
       disclaimer: ["Point-dipole magnet model"]
     });
