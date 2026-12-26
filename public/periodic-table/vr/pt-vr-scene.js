@@ -55,9 +55,10 @@ export function buildScene(THREE, elements) {
     const eyeZ = (eye && eye.z) || 0;
     inspector.root.position.set(0, Oy + 0.06, INSPECTOR_Z);
     const az = PANEL_AZ_DEG * Math.PI / 180;
-    consoleMesh.position.set(PANEL_RADIUS * Math.sin(az), eyeY - 0.18, -PANEL_RADIUS * Math.cos(az));
+    const panelY = eyeY - 0.15;
+    consoleMesh.position.set(eyeX + PANEL_RADIUS * Math.sin(az), panelY, eyeZ - PANEL_RADIUS * Math.cos(az));
     consoleMesh.lookAt(eyeX, eyeY, eyeZ);
-    boardMesh.position.set(PANEL_RADIUS * Math.sin(-az), eyeY - 0.18, -PANEL_RADIUS * Math.cos(-az));
+    boardMesh.position.set(eyeX + PANEL_RADIUS * Math.sin(-az), panelY, eyeZ - PANEL_RADIUS * Math.cos(-az));
     boardMesh.lookAt(eyeX, eyeY, eyeZ);
   }
 

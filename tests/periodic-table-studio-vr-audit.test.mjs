@@ -8,10 +8,10 @@ import * as L from "../public/periodic-table/vr/pt-vr-panel-layout.js";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const pub = (f) => readFileSync(join(root, "public", f), "utf8");
 
-test("P2-1: two-column 1152x1024 console with shortened labels and Exit VR", () => {
+test("P2-1: two-column 1152x1152 console with shortened labels and Exit VR", () => {
   const con = L.consoleLayout();
   assert.equal(con.width, 1152);
-  assert.equal(con.height, 1024);
+  assert.equal(con.height, 1152);
   assert.deepEqual(L.layoutIssues(con), []);
   const labels = con.buttons.map((b) => b.label);
   for (const need of ["Category", "3D Trends", "Phase (T)", "Prev Elem", "Next Elem", "QM Orbital", "Bohr 3D", "Subshell -", "Subshell +", "Recenter", "Exit VR"]) {
@@ -21,14 +21,14 @@ test("P2-1: two-column 1152x1024 console with shortened labels and Exit VR", () 
   assert.ok(con.captionFontPx >= 56);
 });
 
-test("P2-1: panels sit on the 1.30 m arc and orbital radius stays <= 0.36 m", () => {
+test("P2-1: panels sit on the 1.20 m arc and orbital radius stays <= 0.36 m", () => {
   const scene = pub("periodic-table/vr/pt-vr-scene.js");
   assert.match(scene, /PANEL_RADIUS/);
   assert.match(scene, /PANEL_AZ_DEG/);
   assert.match(scene, /lookAt/);
   assert.match(scene, /INSPECTOR_Z/);
-  assert.equal(L.PANEL_RADIUS, 1.30);
-  assert.equal(L.PANEL_AZ_DEG, 42);
+  assert.equal(L.PANEL_RADIUS, 1.20);
+  assert.equal(L.PANEL_AZ_DEG, 34);
   assert.equal(L.ORBITAL_MAX_R, 0.36);
   assert.equal(L.INSPECTOR_Z, -0.95);
   assert.match(pub("periodic-table/vr/pt-vr-orbitals.js"), /ORBITAL_MAX_R/);
@@ -45,6 +45,8 @@ test("mobile CSS keeps the table in a left-aligned scroller with 44 px tools", (
   assert.match(css, /overflow-x:\s*auto/);
   assert.match(css, /repeat\(18, 44px\)/);
   assert.match(css, /min-height: 44px/);
+  assert.match(css, /\.pt-range \{[^}]*min-height: 44px/);
+  assert.match(css, /\.pt-sel select \{[^}]*min-height: 44px/);
   assert.match(pub("periodic-table/pt-app.js"), /Reset/);
   assert.match(pub("periodic-table/pt-app.js"), /scrollLeft = 0/);
   assert.match(pub("periodic-table/vr/pt-vr-wall.js"), /700 56px/);

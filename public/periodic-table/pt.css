@@ -21,7 +21,11 @@
 [hidden] { display: none !important; }
 html, body { margin: 0; background: var(--pt-bg); color: var(--pt-ink); font-family: var(--f-body), system-ui, sans-serif; overflow-x: hidden; max-width: 100%; }
 body { background-image: var(--pencil); }
-.pt-hud { display: flex; align-items: center; gap: 8px; padding: max(8px, env(safe-area-inset-top)) 12px 8px; }
+.pt-hud { display: flex; align-items: center; gap: 8px; padding: 12px; background: rgba(19, 27, 38, 0.94); }
+.pt-hud button, .pt-hud a, .pt-root button { border-radius: 999px; color: #F4EFE6; min-height: 44px; }
+.pt-hud button:hover, .pt-hud a:hover, .pt-root button:hover { border-color: #56B4E9; color: #F4EFE6; }
+.pt-facts, .pt-legend, .pt-caption, .pt-notes { color: #F4EFE6; font-size: 14px; }
+@media (max-width: 700px) { .pt-facts, .pt-legend, .pt-caption, .pt-notes { font-size: 13px; } }
 .pt-hud .title { margin: 0 auto 0 4px; font-family: var(--f-title); font-weight: 700; font-size: 1.15rem; letter-spacing: -0.02em; }
 .pt-root button, .pt-hud button, .pt-hud a { font: inherit; font-family: var(--f-label); color: var(--pt-ink); background: var(--pt-paper); border: 1.5px solid var(--pt-line); border-radius: calc(var(--r-10, 10px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; min-height: 44px; min-width: 44px; padding: 0 12px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
 .pt-root button[aria-selected="true"], .pt-root button[aria-pressed="true"] { background: var(--pt-ink); color: var(--pt-bg); border-color: var(--pt-ink); font-weight: 700; }
@@ -33,11 +37,11 @@ body { background-image: var(--pencil); }
 .pt-wrap { flex-wrap: wrap; justify-content: center; }
 .pt-presets { flex-wrap: wrap; justify-content: center; }
 .pt-presets button, .pt-wrap button { min-height: 44px; font-size: .9rem; }
-.pt-range { flex: 1 1 auto; accent-color: var(--pt-accent); min-width: 120px; }
-.pt-num { width: 80px; font: inherit; padding: 6px; border-radius: calc(var(--r-8, 8px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; border: 1.5px solid var(--pt-line); background: var(--pt-bg); color: var(--pt-ink); }
+.pt-range { flex: 1 1 auto; accent-color: var(--pt-accent); min-width: 120px; min-height: 44px; height: 44px; }
+.pt-num { width: 80px; min-width: 44px; min-height: 44px; font: inherit; padding: 6px; border-radius: calc(var(--r-8, 8px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; border: 1.5px solid var(--pt-line); background: var(--pt-bg); color: var(--pt-ink); }
 .pt-dim { color: var(--pt-dim); }
 .pt-caption { margin: 0; text-align: center; font-size: .85rem; }
-.pt-sel select { font: inherit; padding: 6px; border-radius: calc(var(--r-8, 8px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; background: var(--pt-bg); color: var(--pt-ink); border: 1.5px solid var(--pt-line); }
+.pt-sel select { font: inherit; min-height: 44px; min-width: 44px; padding: 6px; border-radius: calc(var(--r-8, 8px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; background: var(--pt-bg); color: var(--pt-ink); border: 1.5px solid var(--pt-line); }
 .pt-scroll { overflow-x: auto; overflow-y: hidden; padding-bottom: 6px; max-width: 100%; -webkit-overflow-scrolling: touch; }
 .pt-grid { display: grid; grid-template-columns: repeat(18, minmax(40px, 1fr)); grid-template-rows: repeat(7, auto) 18px repeat(2, auto); gap: 4px; min-width: 760px; position: relative; justify-content: start; }
 .pt-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
@@ -125,7 +129,7 @@ body { background-image: var(--pencil); }
 .pt-orbs button.orb-full { background: color-mix(in srgb, var(--pts-sky) 35%, var(--pts-card)) !important; }
 .pt-orbs button.orb-partial { background: color-mix(in srgb, var(--pts-ochre) 40%, var(--pts-card)) !important; }
 .pt-orbs button.orb-empty { border-style: dashed !important; background: transparent !important; }
-.pt-orbs button { flex-direction: column; gap: 0 !important; min-width: 42px; line-height: 1.1; color: var(--pts-ink) !important; }
+.pt-orbs button { flex-direction: column; gap: 0 !important; min-width: 44px; min-height: 44px; line-height: 1.1; color: var(--pts-ink) !important; }
 .pt-orbs button small { font-size: .82rem; color: var(--pts-ink-soft); }
 .pt-orbs button[aria-pressed="true"] { outline: 2px solid var(--pts-red); outline-offset: 1px; font-weight: 700; }
 .pt-note { font-family: var(--f-note); margin: 4px 0 0; font-size: .9rem; }

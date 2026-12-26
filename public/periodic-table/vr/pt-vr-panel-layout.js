@@ -12,14 +12,14 @@ export const TITLE_FONT_PX = 72;
 export const DRAW_CALL_BUDGET = 80;
 export const TRIANGLE_BUDGET = 50000;
 export const CON_W = 1152;
-export const CON_H = 1024;
+export const CON_H = 1152;
 export const BOARD_W = 1024;
-export const BOARD_H = 896;
+export const BOARD_H = 960;
 export const CON_WORLD_W = 0.90;
 export const ORBITAL_MAX_R = 0.36;
 export const INSPECTOR_Z = -0.95;
-export const PANEL_RADIUS = 1.30;
-export const PANEL_AZ_DEG = 42;
+export const PANEL_RADIUS = 1.20;
+export const PANEL_AZ_DEG = 34;
 export const R_WALL = 2.15;
 export const WALL_SPAN_DEG = 115;
 export const WALL_CENTER_Z = 0.25;
@@ -85,7 +85,8 @@ export function consoleLayout() {
     rect("viewpoint", col(0), row(5), bw, bh, { label: "View (1-3)", fontPx: 56, kind: "button" }),
     rect("equations", col(1), row(5), bw, bh, { label: "Equations", fontPx: 56, kind: "button" }),
     rect("recenter", col(0), row(6), bw, bh, { label: "Recenter", fontPx: 56, kind: "button" }),
-    rect("exit-vr", col(1), row(6), bw, bh, { label: "Exit VR", fontPx: 56, kind: "button" }),
+    rect("reset", col(1), row(6), bw, bh, { label: "Reset", fontPx: 56, kind: "button" }),
+    rect("exit-vr", pad, row(7), CON_W - pad * 2, bh, { label: "Exit VR", fontPx: 56, kind: "button" }),
   ];
   return {
     width: CON_W,

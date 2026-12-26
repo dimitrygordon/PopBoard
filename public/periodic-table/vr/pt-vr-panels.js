@@ -24,18 +24,39 @@ function paintChrome(ctx, w, h) {
   ctx.fillRect(24, 12, w - 48, 6);
 }
 
-function paintButton(ctx, b, active, hover) {
-  roundRect(ctx, b.x, b.y, b.w, b.h, 16);
-  ctx.fillStyle = active ? PALETTE.gold : hover ? "#24344D" : PALETTE.raised;
+const DANGER_IDS = new Set(["exit-vr", "reset"]);
+
+function fitPanelFont(ctx, labels, maxW) {
+  for (let px = 64; px >= 56; px -= 2) {
+    ctx.font = "700 " + px + "px system-ui, sans-serif";
+    if (labels.every((label) => ctx.measureText(label).width <= maxW)) return px;
+  }
+  return 56;
+}
+
+function paintButton(ctx, b, active, hover, fontPx) {
+  roundRect(ctx, b.x, b.y, b.w, b.h, 22);
+  ctx.fillStyle = active ? PALETTE.gold : hover ? "#243447" : "#1C2736";
   ctx.fill();
-  ctx.lineWidth = hover || active ? 5 : 3;
-  ctx.strokeStyle = hover ? PALETTE.cyan : active ? PALETTE.text : PALETTE.slate;
+  ctx.lineWidth = hover || active || DANGER_IDS.has(b.id) ? 4 : 3;
+  ctx.strokeStyle = DANGER_IDS.has(b.id) ? "#D55E00" : hover ? "#56B4E9" : active ? "#F0E442" : "#33465E";
   ctx.stroke();
-  ctx.fillStyle = active ? "#0B1130" : PALETTE.text;
-  ctx.font = "700 56px system-ui, sans-serif";
+  ctx.fillStyle = active ? "#0B1018" : "#F4EFE6";
+  ctx.font = "700 " + fontPx + "px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2, b.w - 24);
+}
+
+function drawTelemetryRow(ctx, label, value, x, y, w) {
+  const valueW = w * 0.48;
+  const labelW = w - valueW - 24;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText(label, x, y, labelW);
+  ctx.textAlign = "right";
+  ctx.fillText(String(value), x + w, y, valueW);
+  ctx.textAlign = "left";
 }
 
 function wrapLines(ctx, text, maxW) {
@@ -82,7 +103,8 @@ export function drawConsole(canvas, state, hoverId) {
     "insp-bohr": state.inspector === "bohr",
     equations: !!state.eqOpen,
   };
-  for (const b of layout.buttons) paintButton(ctx, b, !!active[b.id], hoverId === b.id);
+  const fontPx = fitPanelFont(ctx, layout.buttons.map((b) => b.label), Math.min(...layout.buttons.map((b) => b.w)) - 24);
+  for (const b of layout.buttons) paintButton(ctx, b, !!active[b.id], hoverId === b.id, fontPx);
   if (state.eqOpen) {
     ctx.fillStyle = PALETTE.muted;
     ctx.font = "600 56px system-ui, sans-serif";
@@ -101,22 +123,25 @@ export function drawBoard(canvas, state) {
   ctx.font = "700 76px system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText(e ? (e.z + "  " + e.sym + "  -  " + e.name) : "Select an element", 36, 58, 952);
+  ctx.fillText(e ? (e.z + "  " + e.sym + "  " + e.name) : "Select an element", 36, 58, 952);
   ctx.font = "600 56px system-ui, sans-serif";
-  const lines = e ? [
-    "Mass: " + e.mass + " u     Config: " + e.config,
-    "Shells: " + (e.shells || []).join(", ") + "     Phase @ " + state.T + " K: " + state.phaseLabel,
-    "Trend: " + state.trendLabel,
-    "Viewing: " + state.orbitalLabel,
-    state.inspector === "qm" ? DISCLAIMER_QM : DISCLAIMER_BOHR,
-  ] : ["Point at a tile on the curved wall."];
-  lines.forEach((t, i) => ctx.fillText(t, 36, 140 + i * 64, 952));
+  ctx.fillStyle = "#F4EFE6";
+  if (e) {
+    drawTelemetryRow(ctx, "Mass", e.mass + " u", 36, 140, 952);
+    drawTelemetryRow(ctx, "Config", e.config, 36, 204, 952);
+    drawTelemetryRow(ctx, "Shells", (e.shells || []).join(", "), 36, 268, 952);
+    drawTelemetryRow(ctx, "Phase", state.phaseLabel + " at " + state.T + " K", 36, 332, 952);
+    drawTelemetryRow(ctx, "Trend", state.trendLabel, 36, 396, 952);
+    drawTelemetryRow(ctx, "Orbital", state.orbitalLabel, 36, 460, 952);
+  } else {
+    ctx.fillText("Point at a tile on the curved wall.", 36, 140, 952);
+  }
   ctx.fillStyle = PALETTE.muted;
   ctx.font = "600 56px system-ui, sans-serif";
   ctx.textBaseline = "top";
-  fillWrapped(ctx, "Z_eff = Z - S: radius shrinks across a period.", 36, 500, 952, 62);
-  fillWrapped(ctx, "QM: Angular shape only (radial nodes omitted).", 36, 628, 952, 62);
-  fillWrapped(ctx, "Phases at 1 atm. Missing EA is never shown as 0.", 36, 756, 952, 62);
+  fillWrapped(ctx, state.inspector === "qm" ? DISCLAIMER_QM : DISCLAIMER_BOHR, 36, 540, 952, 62);
+  fillWrapped(ctx, "Z_eff = Z - S: radius shrinks across a period.", 36, 668, 952, 62);
+  fillWrapped(ctx, "Phases at 1 atm. Missing EA is never shown as 0.", 36, 796, 952, 62);
   return layout;
 }
 
