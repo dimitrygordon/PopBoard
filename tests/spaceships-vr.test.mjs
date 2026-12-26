@@ -154,7 +154,7 @@ test("panel buttons are raycast targets and a trigger on them does not rotate", 
   }
   assert.equal(V.resolveSelect({ button: null, panel: true }).action, null);
   assert.equal(V.resolveSelect({ button: null, panel: true }).rotate, false);
-  assert.equal(V.resolveSelect({ button: null, panel: false }).action, "reset");
+  assert.equal(V.resolveSelect({ button: null, panel: false }).action, null);
   assert.equal(V.buttonAt(10, 10, rects), null);
 });
 
@@ -201,7 +201,7 @@ test("pages wire VR beside AR and 3D, and the session does not drive the camera"
 
   assert.match(html, /View in your space/);
   assert.match(html, /id="vrBtn"/);
-  assert.match(html, /View in VR/);
+  assert.match(html, /Enter VR/);
   assert.match(html, /id="vrNote"/);
   assert.match(html, /aria-current="true">3D/);
   assert.match(html, /id="modes"/);
@@ -264,10 +264,10 @@ test("pages wire VR beside AR and 3D, and the session does not drive the camera"
   assert.match(vr, /mixer\.update/);
   assert.match(vr, /hasSpinControl/);
   assert.match(vr, /VR_HINT/);
-  assert.match(V.VR_HINT, /Grip turns the model/);
-  assert.match(V.VR_HINT, /Thumbstick turns and scales/);
-  assert.match(V.VR_HINT, /Closer and Farther/);
-  assert.match(V.VR_HINT, /Trigger resets to real size/);
+  assert.match(V.VR_HINT, /Grip:/);
+  assert.match(V.VR_HINT, /Stick:/);
+  assert.match(V.VR_HINT, /Trigger:/);
+  assert.doesNotMatch(V.VR_HINT, /Trigger resets/i);
   assert.equal(V.DEFAULT_REAL, true);
 
   for (const file of [

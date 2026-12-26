@@ -1,6 +1,6 @@
 import { forwardStudyQuery } from "../board-return.js?v=20261022a";
-import { loadFleet, listedCraft, assetUrl, galleryQuery, matchesQuery } from "./ss-data.js";
-import { MODE_LINE } from "./ss-vr-model.js";
+import { loadFleet, listedCraft, assetUrl, matchesQuery, galleryQuery } from "./ss-data.js";
+import { MODE_LINE, STARTER_IDS, immersiveVrSupported } from "./ss-vr-model.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -18,16 +18,30 @@ const TAG_ORDER = [
   "instruments", "robots", "rockets", "ground", "concept", "commercial", "planets-moons", "small-bodies"
 ];
 const TAG_LABELS = {
-  "earth-observer": "Earth observers",
+  "crewed": "Crewed",
+  "observatory": "Observatory",
+  "earth-observer": "Earth Observers",
+  "probe": "Probes",
+  "rover": "Rovers",
+  "lander": "Landers",
+  "rotorcraft": "Rotorcraft",
+  "heliophysics": "Heliophysics",
+  "comms": "Comms",
   "cubesat": "CubeSats",
-  "crew-gear": "crew gear",
-  "hubble-servicing": "Hubble servicing",
-  "concept": "concepts",
-  "commercial": "commercial",
-  "planets-moons": "Planets and moons",
+  "crew-gear": "Crew Gear",
+  "tools": "Tools",
+  "hubble-servicing": "Hubble Servicing",
+  "instruments": "Instruments",
+  "robots": "Robots",
+  "rockets": "Rockets",
+  "ground": "Ground",
+  "concept": "Concepts",
+  "commercial": "Commercial",
+  "planets-moons": "Planets & Moons",
   "small-bodies": "Asteroids"
 };
-const modes = document.getElementById("modes");
+
+const modes = $("modes");
 if (modes) modes.textContent = MODE_LINE;
 
 const fleet = await loadFleet();
@@ -44,6 +58,67 @@ function cardHref(id) {
   const params = new URLSearchParams(detailSearch.startsWith("?") ? detailSearch.slice(1) : detailSearch);
   params.set("id", id);
   return "study-spaceship.html?" + params.toString();
+}
+
+// Landing Enter VR button (Rehoboam baseline): visible when navigator.xr supports immersive-vr.
+const galleryVrBtn = $("galleryVrBtn");
+if (galleryVrBtn) {
+  immersiveVrSupported().then((ok) => {
+    galleryVrBtn.hidden = !ok;
+  });
+  galleryVrBtn.addEventListener("click", () => {
+    location.href = cardHref("apollo-lunar-module");
+  });
+}
+
+function makeCard(craft) {
+  const a = document.createElement("a");
+  a.className = "card";
+  a.href = cardHref(craft.id);
+  a.dataset.id = craft.id;
+  const img = document.createElement("img");
+  img.src = assetUrl(craft.still) || stillFallback;
+  img.alt = craft.name;
+  img.loading = "lazy";
+  img.decoding = "async";
+  img.width = 960;
+  img.height = 720;
+  img.addEventListener("error", () => { img.src = stillFallback; }, { once: true });
+  const meta = document.createElement("div");
+  meta.className = "meta";
+  const h2 = document.createElement("h2");
+  h2.textContent = craft.name;
+  meta.append(h2);
+  if (craft.tags && craft.tags[0]) {
+    const tag = document.createElement("p");
+    tag.className = "tag";
+    tag.textContent = TAG_LABELS[craft.tags[0]] || craft.tags[0];
+    meta.append(tag);
+  }
+  if (craft.placeholder) {
+    const ph = document.createElement("p");
+    ph.className = "ph";
+    ph.textContent = "Placeholder";
+    meta.append(ph);
+  }
+  a.append(img, meta);
+  return a;
+}
+
+function renderStarters() {
+  const section = $("starterSection");
+  const row = $("starterRow");
+  if (!section || !row) return;
+  const show = !activeTag && !query.trim();
+  section.hidden = !show;
+  if (!show || row.dataset.rendered) return;
+  row.replaceChildren();
+  const byId = new Map(all.map((c) => [c.id, c]));
+  for (const id of STARTER_IDS) {
+    const craft = byId.get(id);
+    if (craft) row.append(makeCard(craft));
+  }
+  row.dataset.rendered = "1";
 }
 
 function renderFilters() {
@@ -66,6 +141,7 @@ function renderFilters() {
 
 function render() {
   renderFilters();
+  renderStarters();
   const grid = $("grid");
   grid.replaceChildren();
   const rows = all.filter((c) => {
@@ -74,37 +150,7 @@ function render() {
   });
   $("empty").hidden = rows.length > 0;
   for (const craft of rows) {
-    const a = document.createElement("a");
-    a.className = "card";
-    a.href = cardHref(craft.id);
-    a.dataset.id = craft.id;
-    const img = document.createElement("img");
-    img.src = assetUrl(craft.still) || stillFallback;
-    img.alt = craft.name;
-    img.loading = "lazy";
-    img.decoding = "async";
-    img.width = 960;
-    img.height = 720;
-    img.addEventListener("error", () => { img.src = stillFallback; }, { once: true });
-    const meta = document.createElement("div");
-    meta.className = "meta";
-    const h2 = document.createElement("h2");
-    h2.textContent = craft.name;
-    meta.append(h2);
-    if (craft.tags && craft.tags[0]) {
-      const tag = document.createElement("p");
-      tag.className = "tag";
-      tag.textContent = TAG_LABELS[craft.tags[0]] || craft.tags[0];
-      meta.append(tag);
-    }
-    if (craft.placeholder) {
-      const ph = document.createElement("p");
-      ph.className = "ph";
-      ph.textContent = "Placeholder";
-      meta.append(ph);
-    }
-    a.append(img, meta);
-    grid.append(a);
+    grid.append(makeCard(craft));
   }
 }
 
