@@ -453,7 +453,7 @@ export function createBenchScene(THREE) {
       const cx = (xs[i] - BENCH.cx + 0.54) / 1.08 * Wc, slot = 370, dis = core.sliderDisabled(k);
       const val = dis ? "none" : k === "slowmo" ? P.fmt(core.sliderGet[k](), "s") : core.sliderFmt[k](core.sliderGet[k]());
       const text = SLIDER_LABEL[k] + " " + val;
-      const px = 56; g.font = FONT(px, 700);
+      const px = 84; g.font = FONT(px, 700);
       if (g.measureText(text).width > slot) stats.apronClipped.push(k);
       g.fillStyle = dis ? "#5b6472" : "#e8edf3"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(text, cx, Hc / 2 + 2);
       knobX.push(xs[i]);

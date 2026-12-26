@@ -62,8 +62,8 @@ export function createKit(THREE, own, mergeGeometries) {
     g.strokeStyle = "rgba(184,115,51,0.8)"; g.lineWidth = 4; g.strokeRect(2, 2, W - 4, H - 4);
     // scale bar: 5 cm (or 10 cm) of SIM length, labeled in sim meters as on the desktop
     const bar = label === "10 cm" ? 0.1 : 0.05, bw = bar * S * px;
-    g.fillStyle = "#e8edf3"; g.fillRect(36, H - 56, bw, 8); g.fillRect(36, H - 72, 5, 40); g.fillRect(36 + bw - 5, H - 72, 5, 40);
-    g.font = FONT(56, 700); g.textBaseline = "bottom"; g.fillText(label, 36 + bw + 20, H - 24);
+    g.fillStyle = "#e8edf3"; g.fillRect(54, H - 84, bw, 12); g.fillRect(54, H - 108, 8, 60); g.fillRect(54 + bw - 8, H - 108, 8, 60);
+    g.font = FONT(84, 700); g.textBaseline = "bottom"; g.fillText(label, 54 + bw + 30, H - 36);
     gridTex.needsUpdate = true;
   }
   // ---------- schematic electromagnet: two ceramic pole pieces wrapped in copper coils ----------
@@ -117,7 +117,7 @@ export function createKit(THREE, own, mergeGeometries) {
   const ticks = new THREE.InstancedMesh(tickG, own(new THREE.MeshBasicMaterial({ color: 0xffffff })), 4); ticks.count = 0; root.add(ticks);
   const apronC = document.createElement("canvas"); apronC.width = 1536; apronC.height = 144; const apronX = apronC.getContext("2d");
   const apronTex = own(new THREE.CanvasTexture(apronC)); apronTex.colorSpace = THREE.SRGBColorSpace; apronTex.generateMipmaps = false; apronTex.minFilter = THREE.LinearFilter; apronTex.magFilter = THREE.LinearFilter;  apronTex.anisotropy = 4;
-  const apron = new THREE.Mesh(own(new THREE.PlaneGeometry(1.08, 1.08 * 120 / 1024)), own(new THREE.MeshBasicMaterial({ map: apronTex })));
+  const apron = new THREE.Mesh(own(new THREE.PlaneGeometry(1.08, 1.08 * 144 / 1536)), own(new THREE.MeshBasicMaterial({ map: apronTex })));
   apron.position.set(BENCH.cx, BENCH.top - 0.064, BENCH.cz + BENCH.d / 2 + 0.002); apron.name = "apron"; root.add(apron);
   return { root, benchG, stage, paintGrid, poles, lower, upper, coilL, coilU, glass, glassEdges, rimTop, rimBot, selector, plateTop, plateBot, screenA, screenB, phosphor, label, sprites, knobs, ticks, apron, apronX, apronTex, M };
 }
