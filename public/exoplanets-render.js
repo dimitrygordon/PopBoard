@@ -244,7 +244,7 @@ export function drawOrbit(ctx, w, h, T, S, sys) {
   ctx.strokeStyle = `rgba(${T.goldRgb},0.5)`; ctx.setLineDash([3, 5]);
   ctx.beginPath(); ctx.moveTo(w - 40, cy); ctx.lineTo(w - 8, cy); ctx.stroke(); ctx.setLineDash([]);
   label(ctx, T, "to Earth →", w - 8, cy - 10, "right");
-  if (sys.hz) label(ctx, T, `HZ ${sys.hz.inner.toFixed(2)}–${sys.hz.outer.toFixed(2)} AU`, 10, h - 22, "left", T.stable);
+  if (sys.hz) label(ctx, T, `HZ ${sys.hz.inner.toFixed(2)} to ${sys.hz.outer.toFixed(2)} AU`, 10, h - 22, "left", T.stable);
   label(ctx, T, sys.caption || "", 10, h - 8);
   label(ctx, T, `${(sys.scaleBarAU).toFixed(sys.scaleBarAU < 0.1 ? 2 : 1)} AU`, w - 10, h - 8, "right");
   ctx.fillStyle = T.dim; ctx.fillRect(w - 10 - sys.scaleBarAU * s, h - 18, sys.scaleBarAU * s, 2);

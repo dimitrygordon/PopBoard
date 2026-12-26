@@ -40,15 +40,15 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--ob-ink); ou
 .panel[data-panel="orbit"] { grid-area: orbit; } .panel[data-panel="inclination"] { grid-area: inc; }
 .panel h2 { margin: 0; padding: 8px 12px 0; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--ob-gold-300); }
 .panel h2 svg { width: 18px; height: 18px; flex: none; }
-.panel h2 output { margin-left: auto; font: 500 12px ui-monospace, monospace; color: var(--ob-gold-100); }
-.stretch { margin-left: auto; font: italic 500 11px ui-monospace, monospace; color: var(--ob-ink-dim); }
+.panel h2 output { margin-left: auto; font: 500 13px ui-monospace, monospace; color: var(--ob-gold-100); }
+.stretch { margin-left: auto; font: italic 500 13px ui-monospace, monospace; color: var(--ob-ink-dim); }
 .stretch::before { content: "⌕ "; font-style: normal; }
 .panel h2 output + .stretch, .panel h2 .stretch + output { margin-left: 8px; }
 .panel canvas { flex: 1; width: 100%; min-height: 0; display: block; touch-action: none; cursor: grab; }
 .panel[data-panel="fold"] canvas { cursor: ew-resize; } .panel[data-panel="rv"] canvas, .panel[data-panel="inclination"] canvas { cursor: ns-resize; }
 .nudge { position: absolute; right: 12px; top: 40px; display: flex; gap: 6px; }
 .nudge button { padding: 0; width: var(--ob-hud-hit); font-size: 20px; }
-.caption { margin: 0; padding: 0 12px 8px; font-size: 12px; color: var(--ob-ink-dim); }
+.caption { margin: 0; padding: 0 12px 8px; font-size: 13px; color: var(--ob-ink-dim); }
 
 .verdict { position: fixed; z-index: 7; right: 10px; bottom: calc(76px + env(safe-area-inset-bottom)); width: min(380px, calc(100vw - 20px)); padding: 12px; display: flex; flex-direction: column; gap: 10px; box-shadow: var(--ob-hud-shadow); max-height: calc(100dvh - 160px); overflow-y: auto; }
 .verdict-kinds { display: flex; justify-content: space-around; }
@@ -75,6 +75,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--ob-ink); ou
 .toast.in-bar { bottom: auto; transform: translate(-50%, -50%); white-space: normal; text-align: center; overflow: visible; text-overflow: clip;
   font-size: 13px; line-height: 1.2; padding: 4px 10px; border-radius: calc(var(--r-14, 14px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; }
 /* 13px and tight lines so even a long message stays inside the bar on a 360px phone. */
+#resetBtn { min-width: 44px; min-height: 44px; font-size: 14px; }
 
 /* Desktop shows the grid; the toolbar's panel buttons scroll a panel into focus.
    Phones show one panel at a time. */

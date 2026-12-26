@@ -26,8 +26,10 @@ export function layoutHasOverlap(buttons) {
 
 export function layoutMeetsFloors(layout) {
   if (layout.fontPx < MIN_TEXT) return false;
+  if (layout.captionPx < MIN_TEXT) return false;
   for (const b of layout.buttons) {
     if (b.w < MIN_HIT || b.h < MIN_HIT) return false;
+    if (b.x < 16 || b.y < 16 || b.x + b.w > layout.width - 16 || b.y + b.h > layout.height - 16) return false;
   }
   return !layoutHasOverlap(layout.buttons);
 }
@@ -37,56 +39,56 @@ function btn(id, label, x, y, w = 180, h = 112) {
 }
 
 export function layoutConsole(state = {}) {
-  const buttons = [];
-  buttons.push(btn("mode-sandbox", "Sandbox", 24, 88, 220, 112));
-  buttons.push(btn("mode-mystery", "Mystery", 260, 88, 220, 112));
-  buttons.push(btn("eq-toggle", state.equationsOpen ? "Hide Eq" : "Equations", 780, 88, 220, 112));
-  buttons.push(btn("preset-hot-jupiter", "Hot Jup", 24, 216, 230, 112));
-  buttons.push(btn("preset-warm-neptune", "Neptune", 270, 216, 230, 112));
-  buttons.push(btn("preset-earth-sun", "Earth-Sun", 516, 216, 230, 112));
-  buttons.push(btn("preset-trappist-1e", "TRAPPIST", 24, 344, 230, 112));
-  buttons.push(btn("preset-eclipsing-binary", "Binary", 270, 344, 230, 112));
-  buttons.push(btn("toggle-k", state.trueK ? "1x True k" : "3x Magnified", 516, 344, 280, 112));
-  buttons.push(btn("inc-down", "i -", 24, 472, 140, 112));
-  buttons.push(btn("inc-up", "i +", 180, 472, 140, 112));
-  buttons.push(btn("play", state.playing ? "Pause" : "Play", 336, 472, 180, 112));
-  buttons.push(btn("noise", state.showNoise ? "Noise on" : "Clean", 532, 472, 200, 112));
-  buttons.push(btn("hz", state.showHZ ? "HZ on" : "HZ off", 748, 472, 180, 112));
-  buttons.push(btn("view-1", "View 1", 24, 600, 160, 112));
-  buttons.push(btn("view-2", "View 2", 200, 600, 160, 112));
-  buttons.push(btn("view-3", "View 3", 376, 600, 160, 112));
-  buttons.push(btn("next-star", "Next Star", 552, 600, 220, 112));
-  if (state.mode === "mystery") {
-    buttons.push(btn("verdict-planet", "PLANET", 24, 600, 180, 112));
-  }
+  const eqLabel = state.equationsOpen ? "Hide Eq" : "Equations";
+  const sandboxButtons = [
+    btn("mode-sandbox", "Sandbox", 24, 88, 230, 112),
+    btn("mode-mystery", "Mystery", 270, 88, 230, 112),
+    btn("eq-toggle", eqLabel, 700, 88, 300, 112),
+    btn("preset-hot-jupiter", "Hot Jup", 24, 216, 312, 112),
+    btn("preset-warm-neptune", "Neptune", 352, 216, 312, 112),
+    btn("preset-earth-sun", "Earth-Sun", 680, 216, 320, 112),
+    btn("preset-trappist-1e", "TRAPPIST", 24, 344, 230, 112),
+    btn("preset-eclipsing-binary", "Binary", 270, 344, 230, 112),
+    btn("toggle-k", state.trueK ? "1x True k" : "3x Magnified", 516, 344, 484, 112),
+    btn("inc-down", "i -", 24, 472, 140, 112),
+    btn("inc-up", "i +", 180, 472, 140, 112),
+    btn("play", state.playing ? "Pause" : "Play", 336, 472, 180, 112),
+    btn("noise", state.showNoise ? "Noise on" : "Clean", 532, 472, 200, 112),
+    btn("hz", state.showHZ ? "HZ on" : "HZ off", 748, 472, 252, 112),
+    btn("view-1", "View1", 24, 600, 180, 112),
+    btn("view-2", "View2", 220, 600, 180, 112),
+    btn("view-3", "View3", 416, 600, 180, 112),
+    btn("reset", "Reset", 612, 600, 180, 112),
+    btn("next-star", "Next", 808, 600, 192, 112),
+  ];
+  const mysteryButtons = [
+    btn("mode-sandbox", "Sandbox", 24, 88, 230, 112),
+    btn("mode-mystery", "Mystery", 270, 88, 230, 112),
+    btn("eq-toggle", eqLabel, 700, 88, 300, 112),
+    btn("next-star", "Next Star", 24, 216, 300, 112),
+    btn("auto-fold", "Auto-Fold", 340, 216, 300, 112),
+    btn("reset", "Reset", 656, 216, 344, 112),
+    btn("verdict-planet", "PLANET", 24, 344, 300, 112),
+    btn("verdict-none", "NO PLANET", 340, 344, 320, 112),
+    btn("verdict-binary", "BINARY", 676, 344, 324, 112),
+    btn("view-1", "View1", 24, 472, 180, 112),
+    btn("view-2", "View2", 220, 472, 180, 112),
+    btn("view-3", "View3", 416, 472, 180, 112),
+    btn("play", state.playing ? "Pause" : "Play", 612, 472, 180, 112),
+  ];
   return {
     width: CONSOLE_W,
     height: CONSOLE_H,
     fontPx: MIN_TEXT,
-    titlePx: 64,
-    captionPx: 44,
-    buttons: state.mode === "mystery"
-      ? [
-          btn("mode-sandbox", "Sandbox", 24, 88, 220, 112),
-          btn("mode-mystery", "Mystery", 260, 88, 220, 112),
-          btn("eq-toggle", state.equationsOpen ? "Hide Eq" : "Equations", 780, 88, 220, 112),
-          btn("next-star", "Next Star", 24, 216, 240, 112),
-          btn("auto-fold", "Auto-Fold", 280, 216, 240, 112),
-          btn("verdict-planet", "PLANET", 24, 344, 220, 112),
-          btn("verdict-none", "NO PLANET", 260, 344, 240, 112),
-          btn("verdict-binary", "BINARY", 516, 344, 220, 112),
-          btn("view-1", "View 1", 24, 472, 160, 112),
-          btn("view-2", "View 2", 200, 472, 160, 112),
-          btn("view-3", "View 3", 376, 472, 160, 112),
-          btn("play", state.playing ? "Pause" : "Play", 552, 472, 180, 112),
-        ]
-      : buttons.filter((b) => b.id !== "verdict-planet"),
+    titlePx: 68,
+    captionPx: 56,
+    buttons: state.mode === "mystery" ? mysteryButtons : sandboxButtons,
     equationsOpen: !!state.equationsOpen,
   };
 }
 
 export function layoutBoard() {
-  return { width: BOARD_W, height: BOARD_H, fontPx: MIN_TEXT, titlePx: 64, captionPx: 44, buttons: [] };
+  return { width: BOARD_W, height: BOARD_H, fontPx: MIN_TEXT, titlePx: 68, captionPx: 56, buttons: [] };
 }
 
 export function hitTest(layout, x, y) {

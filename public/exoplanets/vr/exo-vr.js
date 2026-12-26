@@ -92,8 +92,8 @@ async function boot() {
 
   const bits = buildExoScene(THREE, state.eyeY);
   scene.add(bits.root);
-  const con = makePanel(1024, 768, 0.86);
-  const board = makePanel(1280, 800, 1.04);
+  const con = makePanel(1024, 768, 0.78);
+  const board = makePanel(1280, 800, 0.90);
   scene.add(con.mesh, board.mesh);
 
   const viewpoints = [
@@ -162,10 +162,10 @@ async function boot() {
 
   function placePanels() {
     const y = state.eyeY;
-    con.mesh.position.set(-0.68, y - 0.08, -0.72);
-    con.mesh.rotation.y = 0.42;
-    board.mesh.position.set(0.68, y + 0.02, -0.82);
-    board.mesh.rotation.y = -0.42;
+    con.mesh.position.set(-0.72, y + 0.16, -0.80);
+    board.mesh.position.set(0.70, y + 0.18, -0.88);
+    con.mesh.lookAt(0, y + 0.10, 0.45);
+    board.mesh.lookAt(0, y + 0.10, 0.45);
     con.mesh.visible = panelsVisible;
     board.mesh.visible = panelsVisible;
   }
@@ -220,6 +220,16 @@ async function boot() {
     else if (id === "view-1") setView(0);
     else if (id === "view-2") setView(1);
     else if (id === "view-3") setView(2);
+    else if (id === "reset") {
+      state.presetId = "hot-jupiter";
+      state.incDeg = 90;
+      state.trueK = true;
+      state.showNoise = false;
+      state.showHZ = true;
+      state.playing = true;
+      state.equationsOpen = false;
+      rebuildTarget();
+    }
     else if (id === "next-star") {
       state.fieldIndex = (state.fieldIndex + 1) % field.length;
       state.seed = field[state.fieldIndex].seed;
@@ -258,6 +268,22 @@ async function boot() {
   addEventListener("resize", resize);
 
   if (sim) {
+    const enterVrBtn = document.getElementById("enterVrBtn");
+    if (enterVrBtn) enterVrBtn.hidden = true;
+    const exitBtn = document.createElement("button");
+    exitBtn.type = "button";
+    exitBtn.id = "exoVrExitBtn";
+    exitBtn.textContent = "Exit VR Preview";
+    exitBtn.style.cssText =
+      "position:fixed;bottom:16px;right:16px;z-index:90;min-height:44px;min-width:44px;padding:10px 16px;" +
+      "border-radius:8px;border:2px solid #E6A82E;background:#1C2736;color:#F4EFE6;" +
+      "font:700 14px/1.2 system-ui,sans-serif;cursor:pointer;";
+    exitBtn.addEventListener("click", () => {
+      const url = new URL(location.href);
+      url.searchParams.delete("xrsim");
+      location.href = url.pathname + url.search + url.hash;
+    });
+    document.body.appendChild(exitBtn);
     applySimCamera();
     addEventListener("keydown", (e) => {
       if (e.key === "1") setView(0);
@@ -278,7 +304,7 @@ async function boot() {
   const session = createVRSession({
     renderer,
     onBuildRig: () => {
-      vrInput = new VRInput(THREE, renderer, scene, {
+      vrInput = new VRInput(THREE, renderer, rig, {
         onSelectStart: (i, ray) => {
           raycaster.set(ray.origin, ray.dir);
           const hit = raycaster.intersectObject(con.mesh, false)[0];
