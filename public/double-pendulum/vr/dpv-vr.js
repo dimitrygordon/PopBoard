@@ -230,8 +230,17 @@ function createTelemetryBoard() {
       ctx.fillStyle = "#B9C4D4";
       ctx.font = "600 56px Inter, system-ui, sans-serif";
       ctx.fillText("IDEAL MASSLESS RIG MODEL", 36, 556, 952);
-      ctx.fillStyle = "#E6A82E";
-      ctx.fillText("Blue=Rig A | Gold=Twin B", 36, 624, 952);
+      // Swatch legend on the original legend line. No key=value text.
+      ctx.font = "600 56px Inter, system-ui, sans-serif";
+      ctx.fillStyle = "#56B4E9";
+      ctx.fillRect(36, 604, 40, 40);
+      ctx.fillStyle = "#F3EAD6";
+      ctx.fillText("rig A", 92, 624);
+      const rigAW = ctx.measureText("rig A").width;
+      ctx.fillStyle = "#E6B84C";
+      ctx.fillRect(92 + rigAW + 48, 604, 40, 40);
+      ctx.fillStyle = "#F3EAD6";
+      ctx.fillText("twin B", 92 + rigAW + 104, 624);
     }
 
     ctx.fillStyle = "#56B4E9";
@@ -239,7 +248,7 @@ function createTelemetryBoard() {
     ctx.fillText("Preset: " + presetLabel(state.presetId), 36, 720, 952);
     if (!state.dampingEnabled) {
       ctx.textAlign = "right";
-      ctx.fillText("drift " + superscriptExp(state.maxRelDrift), 988, 720);
+      ctx.fillText("energy drift " + superscriptExp(state.maxRelDrift), 988, 624);
       ctx.textAlign = "left";
     }
 
