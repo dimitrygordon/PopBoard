@@ -379,14 +379,14 @@ export function mountRbmVR({ xrsim = false, onExit = null } = {}) {
     bar.style.cssText =
       "position:fixed;top:12px;left:12px;z-index:9998;display:flex;gap:8px;align-items:center;" +
       "background:#111827;border:2px solid #56B4E9;border-radius:999px;padding:6px 14px;" +
-      "color:#F3EAD6;font:600 13px/1.2 system-ui,sans-serif;";
+      "color:#F3EAD6;font:600 14px/1.2 system-ui,sans-serif;";
     bar.innerHTML = "<span>RBMK Reactor VR Preview (?xrsim=1 | Vendored Three.js r170)</span>";
     const closeBtn = document.createElement("button");
     closeBtn.type = "button";
     closeBtn.textContent = "Exit";
     closeBtn.style.cssText =
       "background:#1D2432;color:#E6B84C;border:1px solid #E6B84C;border-radius:999px;" +
-      "padding:4px 10px;font:600 12px/1 system-ui,sans-serif;cursor:pointer;";
+      "padding:4px 10px;font:600 14px/1 system-ui,sans-serif;cursor:pointer;";
     closeBtn.addEventListener("click", () => dispose());
     bar.appendChild(closeBtn);
     overlay.appendChild(bar);

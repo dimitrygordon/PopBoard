@@ -128,3 +128,9 @@ test("#40 Quest 3S panel hygiene, disclaimers, zero CDN URLs, and zero em dashes
   const sceneSrc = fs.readFileSync(path.join(dir, "rbmv-vr-scene.js"), "utf8");
   assert.ok(sceneSrc.includes("../../vendor/three/three.module.min.js"), "Must import vendored Three.js r170");
 });
+
+test("study-rbm.html has direct /study link and zero em/en dashes", () => {
+  const html = fs.readFileSync(path.join(ROOT, "public/study-rbm.html"), "utf8");
+  assert.ok(html.includes('href="/study"'), "study-rbm.html must include direct /study link");
+  assert.ok(!/[\u2013\u2014]/.test(html), "study-rbm.html must contain zero em/en dashes");
+});

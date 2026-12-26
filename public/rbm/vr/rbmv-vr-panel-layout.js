@@ -23,7 +23,7 @@ export const RBMV_TELEMETRY_SPEC = Object.freeze({
   width: 2048,
   height: 1120,
   worldWidth: 1.04,
-  padding: 44,
+  padding: 56,
   gap: 16,
   fontPx: MIN_FONT_PX,
   titleFontPx: 64,
@@ -97,12 +97,12 @@ export function buildRbmTelemetryReadouts(tel, ui = {}) {
     {
       id: "framing",
       label: "Safety",
-      value: "CLASSROOM MODEL | STEAM EXPLOSION, NOT NUCLEAR BOMB"
+      value: "STEAM EXPLOSION, NOT NUCLEAR BOMB"
     },
     {
       id: "halflife",
       label: "Timing",
-      value: "600x XENON PIT (SIM 6.6/9.2h | NNDC 6.57/9.14h)"
+      value: "600x Xe pit (6.6/9.2h sim | 6.57/9.14h NNDC)"
     }
   ];
 }
