@@ -5,6 +5,10 @@
 /friction-lesson/art/*     /404.html  404
 /relative-velocity/art/*   /404.html  404
 
+# Short link to the Study library in VR mode.
+/vr    /study.html?vr=1  302
+/vr/   /study.html?vr=1  302
+
 # Old flyover path now lives in the Study library.
 /world              /study-patoka-valley  302
 /world/             /study-patoka-valley  302

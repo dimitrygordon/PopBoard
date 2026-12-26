@@ -6,6 +6,7 @@
 <script src="shared/paper/paper.js" data-module="index"></script>
 <style data-paper-module>:root[data-theme="light"]{--amber:#8a5800;}</style>
 
+<link rel="icon" type="image/png" sizes="any" href="/popboard-logo.png">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="stylesheet" href="shared/layout/layout.css">
 <script type="module" src="shared/layout/layout.js"></script>
@@ -14,17 +15,17 @@
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 :root{
-  --bg:#0F1216;
-  --panel:#171C22;
-  --panel-2:#1E252D;
+  --bg:#0B1018;
+  --panel:#131B26;
+  --panel-2:#1C2736;
   --panel-3:#252E38;
-  --border:#2C3742;
+  --border:#33465E;
   --border-lit:#3A4854;
-  --amber:#FFB300;
+  --amber:#E6A82E;
   --amber-dim:#8a640f;
-  --cyan:#5FD3C4;
-  --text:#E9E6DE;
-  --text-dim:#93A0AC;
+  --cyan:#56B4E9;
+  --text:#F4EFE6;
+  --text-dim:#B9C4D4;
   --text-dimmer:#5C6874;
   --radius:10px;
 }
@@ -61,7 +62,7 @@ button,input,textarea{font-family:inherit;}
 .brand{display:flex; align-items:center; gap:10px; justify-content:center; margin-bottom:8px;}
 .brand .dot{width:10px;height:10px;border-radius:50%; corner-shape: round; --sq: 0;background:var(--amber); box-shadow:0 0 8px var(--amber);}
 .brand h1{font-size:22px; margin:0; color:var(--text); letter-spacing:0.08em;}
-.subtitle{text-align:center; color:var(--text-dimmer); font-size:12px; font-family:'JetBrains Mono',monospace; letter-spacing:0.08em; margin-bottom:32px;}
+.subtitle{text-align:center; color:var(--text-dim); font-size:14px; font-family:'JetBrains Mono',monospace; letter-spacing:0.08em; margin-bottom:32px;}
 
 .search-row{
   max-width:680px; margin:0 auto 36px; display:flex; align-items:center; gap:10px;
@@ -76,27 +77,29 @@ button,input,textarea{font-family:inherit;}
 #searchInput::placeholder{color:var(--text-dimmer);}
 #searchInput:focus{border-color:var(--amber-dim); box-shadow:0 0 0 3px rgba(255,179,0,0.12);}
 .vr-filter-btn{
-  flex:0 0 auto; padding:11px 14px; border-radius:999px; corner-shape: round; --sq: 0;
-  border:1.5px solid var(--border); background:var(--panel-2); color:var(--text-dim);
-  font-size:13px; font-weight:600; letter-spacing:0.04em; cursor:pointer; white-space:nowrap;
+  flex:0 0 auto; min-height:44px; padding:0 18px; border-radius:999px; corner-shape: round; --sq: 0;
+  border:1.5px solid var(--border); background:var(--panel-2); color:var(--text);
+  font-size:14px; font-weight:600; letter-spacing:0.04em; cursor:pointer; white-space:nowrap;
   transition:color 0.15s ease, border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
 }
 .vr-filter-btn:hover{color:var(--text); border-color:var(--border-lit);}
 .vr-filter-btn:focus-visible{outline:none; border-color:var(--amber-dim); box-shadow:0 0 0 3px rgba(255,179,0,0.12);}
 .vr-filter-btn[aria-pressed="true"]{
-  color:var(--bg); background:var(--cyan); border-color:var(--cyan);
-  box-shadow:0 0 0 3px rgba(95,211,196,0.16);
+  color:#0B1018; background:#E6A82E; border-color:#F0E442;
+  box-shadow:0 0 0 3px rgba(230,168,46,0.25);
 }
-.vr-filter-btn[aria-pressed="true"]:hover{color:var(--bg); border-color:var(--cyan);}
+.vr-filter-btn[aria-pressed="true"]:hover{color:#0B1018; border-color:#F0E442;}
+.vr-filter-btn .vr-filter-check{display:none; margin-right:6px; font-weight:700;}
+.vr-filter-btn[aria-pressed="true"] .vr-filter-check{display:inline;}
 .vr-badge{
   position:absolute; top:12px; right:12px; z-index:1;
   display:inline-flex; align-items:center; gap:4px;
-  padding:3px 7px 3px 5px; border-radius:999px; corner-shape: round; --sq: 0;
-  border:1px solid var(--border-lit); background:var(--panel-3); color:var(--cyan);
-  font-size:10px; font-weight:700; letter-spacing:0.08em; line-height:1; pointer-events:none;
+  padding:4px 9px 4px 7px; border-radius:999px; corner-shape: round; --sq: 0;
+  border:1px solid #0B1018; background:#E6A82E; color:#0B1018;
+  font-size:14px; font-weight:700; letter-spacing:0.06em; line-height:1; pointer-events:none;
 }
-.vr-badge svg{width:11px; height:11px; display:block;}
-.module-card:has(.vr-badge) .fun-badges{ top:40px; }
+.vr-badge svg{width:14px; height:14px; display:block;}
+.module-card:has(.vr-badge) .fun-badges{ top:44px; }
 @media (max-width:520px){
   .search-row{max-width:520px;}
   .vr-filter-btn{padding:11px 12px;}
@@ -109,8 +112,16 @@ button,input,textarea{font-family:inherit;}
   background:linear-gradient(180deg, var(--panel-2), var(--panel));
   border:1.5px solid var(--border); border-radius:calc(var(--r-16, 16px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; padding:22px;
   cursor:pointer; transition:transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+  display:block; color:inherit; text-decoration:none;
 }
-.module-card:hover{ transform:translateY(-3px); border-color:var(--border-lit); box-shadow:0 10px 24px rgba(0,0,0,0.35); }
+.module-card:hover{ transform:translateY(-3px); border-color:#56B4E9; box-shadow:0 12px 28px rgba(0,0,0,0.45); }
+.module-card:focus-visible{ outline:3px solid #F0E442; outline-offset:3px; }
+.module-card-go{
+  display:none; margin-top:12px; align-items:center; justify-content:flex-end; gap:6px;
+  color:#56B4E9; font-size:14px; font-weight:600;
+}
+body.vr-mode .module-card-go{ display:flex; }
+.module-card.has-cover .module-card-go{ margin-top:10px; }
 .module-icon{
   width:44px; height:44px; border-radius:calc(var(--r-12, 12px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; display:flex; align-items:center; justify-content:center;
   background:var(--panel-3); border:1px solid var(--border-lit); color:var(--cyan); margin-bottom:14px;
@@ -123,13 +134,13 @@ button,input,textarea{font-family:inherit;}
 .module-card.has-cover h3{font-size:16px;}
 .module-card.has-cover p{font-size:16px;}
 .module-icon .emoji-icon{font-size:22px; line-height:1;}
-.module-card h3{font-size:16px; margin:0 0 6px 0; color:var(--text);}
+.module-card h3{font-size:18px; margin:0 0 6px 0; color:var(--text); font-weight:600;}
 .module-card.has-controls h3{padding-right:54px;}
-.module-card p{font-size:13px; line-height:1.5; color:var(--text-dim); margin:0;}
+.module-card p{font-size:14.5px; line-height:1.5; color:var(--text-dim); margin:0;}
 
 .empty-state{
   grid-column:1/-1; text-align:center; padding:48px 20px; color:var(--text-dimmer);
-  font-family:'JetBrains Mono',monospace; font-size:13px;
+  font-family:'JetBrains Mono',monospace; font-size:14px;
 }
 
 /* ---------- teacher-owned custom card controls ---------- */
@@ -162,7 +173,7 @@ button,input,textarea{font-family:inherit;}
   width:44px; height:44px; border-radius:50%; corner-shape: round; --sq: 0; border:1.5px dashed var(--border-lit); display:flex;
   align-items:center; justify-content:center; color:var(--amber); margin-bottom:10px; font-size:22px; line-height:1;
 }
-.add-card-label{ color:var(--text-dim); font-size:13px; font-weight:600; }
+.add-card-label{ color:var(--text-dim); font-size:14px; font-weight:600; }
 
 /* ---------- create/edit link modal ---------- */
 .link-form-overlay{
@@ -177,7 +188,7 @@ button,input,textarea{font-family:inherit;}
 .link-form-card h2{ margin:0 0 20px; font-size:17px; text-align:center; }
 .form-field{ margin-bottom:16px; }
 .form-field label{
-  display:block; font-size:11.5px; color:var(--text-dim); margin-bottom:6px; text-transform:uppercase;
+  display:block; font-size:14px; color:var(--text-dim); margin-bottom:6px; text-transform:uppercase;
   letter-spacing:0.05em; font-family:'JetBrains Mono',monospace;
 }
 .form-field input[type="text"], .form-field textarea{
@@ -188,7 +199,7 @@ button,input,textarea{font-family:inherit;}
 
 .icon-search-input{
   width:100%; padding:10px 13px; border-radius:999px; corner-shape: round; --sq: 0; border:1.5px solid var(--border); background:var(--panel-2);
-  color:var(--text); font-size:13px; outline:none; margin-bottom:12px;
+  color:var(--text); font-size:14px; outline:none; margin-bottom:12px;
 }
 .icon-search-input:focus{ border-color:var(--amber-dim); }
 .icon-grid{
@@ -234,7 +245,7 @@ input.icon-cell::placeholder{ color:var(--text-dimmer); font-size:17px; }
 .course-card .course-body{padding:16px 18px 18px; display:flex; flex-direction:column; gap:6px; flex:1;}
 .course-card h3{margin:0; font-family:'Oswald',sans-serif; font-weight:600; font-size:22px; letter-spacing:0.04em;}
 .course-card p{margin:0; font-size:14px; line-height:1.45; opacity:0.85;}
-.course-card .course-count{font-family:'JetBrains Mono',monospace; font-size:12px; letter-spacing:0.06em; opacity:0.75;}
+.course-card .course-count{font-family:'JetBrains Mono',monospace; font-size:14px; letter-spacing:0.06em; opacity:0.75;}
 .course-card.course-astronomy{border-color:#1f2a6b; box-shadow:inset 0 -4px 0 #3a4fb8;}
 .course-dots{display:flex; flex-wrap:wrap; gap:5px; margin-top:auto; padding-top:8px;}
 .course-dots i{width:9px; height:9px; border-radius:50%; corner-shape: round; --sq: 0; display:block;}
@@ -248,10 +259,70 @@ input.icon-cell::placeholder{ color:var(--text-dimmer); font-size:17px; }
 .course-card.course-geometry img{filter:invert(1);}
 :root[data-theme="light"] .course-card.course-geometry{background:#ffffff; color:#111111; border-color:#d9cfbc;}
 :root[data-theme="light"] .course-card.course-geometry img{filter:none;}
-.course-card.course-geometry p{font-size:13px;}
-.course-card.course-geometry .course-count{font-size:13px;}
+.course-card.course-geometry p{font-size:14px;}
+.course-card.course-geometry .course-count{font-size:14px;}
 @media (min-width:700px){ .course-card.course-geometry p, .course-card.course-geometry .course-count{font-size:16px;} }
 @media (max-width:700px){ .courses-grid{grid-template-columns:1fr;} .courses-band{padding:14px 12px 16px;} }
+
+/* ---------- VR mode (/study?vr=1, /vr): a Quest launcher, not the full library ---------- */
+body.vr-mode #coursesBand{ display:none; }
+.vr-mode-intro{ max-width:980px; margin:0 auto 22px; }
+.vr-mode-intro[hidden]{ display:none; }
+.vr-mode-heading{
+  margin:0 0 12px; font-family:'Oswald',sans-serif; font-weight:600; font-size:28px;
+  letter-spacing:0.04em; text-transform:uppercase; color:#F4EFE6; text-align:center;
+}
+.vr-quickstart{
+  display:flex; align-items:center; gap:12px; min-height:64px; padding:14px 12px 14px 18px;
+  background:#131B26; border:1.5px solid #56B4E9; border-radius:16px; corner-shape: squircle; --sq: 1;
+}
+.vr-quickstart[hidden]{ display:none; }
+.vr-quickstart-copy{ flex:1; min-width:0; }
+.vr-quickstart-lead{ margin:0; font-size:15px; font-weight:600; line-height:1.45; color:#F4EFE6; }
+.vr-quickstart-sub{ margin:4px 0 0; font-size:14px; line-height:1.45; color:#B9C4D4; }
+.vr-quickstart-dismiss{
+  flex:0 0 auto; width:44px; height:44px; display:flex; align-items:center; justify-content:center;
+  border-radius:12px; border:1px solid transparent; background:transparent; color:#B9C4D4; cursor:pointer; padding:0;
+}
+.vr-quickstart-dismiss:hover{ color:#F4EFE6; border-color:#33465E; background:#1C2736; }
+.vr-quickstart-dismiss:focus-visible{ outline:3px solid #F0E442; outline-offset:2px; }
+.vr-quickstart-dismiss svg{ width:20px; height:20px; }
+.vr-chip-row{
+  display:flex; flex-wrap:nowrap; gap:10px; margin-top:16px; padding:4px 2px 8px;
+  overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:thin;
+}
+.vr-chip{
+  flex:0 0 auto; min-height:44px; padding:0 14px; border-radius:999px; corner-shape: round; --sq: 0;
+  border:1px solid #33465E; background:#1C2736; color:#F4EFE6;
+  font-size:14px; font-weight:600; cursor:pointer; white-space:nowrap;
+  display:inline-flex; align-items:center; gap:6px;
+}
+.vr-chip:hover{ background:#243447; border-color:#56B4E9; }
+.vr-chip:focus-visible{ outline:3px solid #F0E442; outline-offset:2px; }
+.vr-chip[aria-pressed="true"]{ background:#56B4E9; color:#0B1018; border:2px solid #F4EFE6; font-weight:700; }
+.vr-chip .vr-chip-check{ display:none; font-weight:700; }
+.vr-chip[aria-pressed="true"] .vr-chip-check{ display:inline; }
+.vr-chip .vr-chip-count{ font-weight:500; opacity:0.85; }
+/* Seven chips need about 1050px; let the row use the side margins on wide screens. */
+@media (min-width: 1120px){ .vr-chip-row{ width:1080px; margin-left:-70px; margin-right:-70px; justify-content:center; } }
+.vr-section{ grid-column:1/-1; margin:10px 0 -4px; display:flex; align-items:baseline; gap:10px; }
+.vr-section h2{
+  margin:0; font-family:'Oswald',sans-serif; font-weight:600; font-size:20px; letter-spacing:0.06em;
+  text-transform:uppercase; color:#F4EFE6;
+}
+.vr-section .vr-section-count{ font-family:'JetBrains Mono',monospace; font-size:14px; color:#B9C4D4; }
+.vr-card-subject{
+  display:inline-block; margin:0 0 8px; color:#56B4E9; font-size:14px; font-weight:700;
+  letter-spacing:0.08em; text-transform:uppercase;
+}
+body.vr-mode .module-card h3{ font-size:20px; }
+body.vr-mode .module-card p{ font-size:16px; }
+body.vr-mode .search-row{ margin-bottom:22px; }
+@media (max-width:520px){
+  .vr-mode-heading{ font-size:24px; }
+  .vr-quickstart{ padding:12px 6px 12px 14px; }
+  .vr-chip-row{ margin-left:-4px; margin-right:-4px; }
+}
 </style>
 <link rel="stylesheet" href="astro-study.css?v=20261021k">
 <link rel="stylesheet" href="portal-moon.css?v=dv2">
@@ -311,8 +382,19 @@ input.icon-cell::placeholder{ color:var(--text-dimmer); font-size:17px; }
       <span class="search-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
       <input id="searchInput" type="text" placeholder="Search modules..." autocomplete="off">
     </div>
-    <button type="button" id="vrFilterBtn" class="vr-filter-btn" aria-pressed="false" aria-label="Show only VR modules">VR only</button>
+    <button type="button" id="vrFilterBtn" class="vr-filter-btn" aria-pressed="false" aria-label="Show only VR modules"><span class="vr-filter-check" aria-hidden="true">&#10003;</span><span id="vrFilterLabel">VR only</span></button>
   </div>
+  <section id="vrModeIntro" class="vr-mode-intro" aria-labelledby="vrModeHeading" hidden>
+    <h2 id="vrModeHeading" class="vr-mode-heading">VR lessons for Meta Quest</h2>
+    <div id="vrQuickStart" class="vr-quickstart">
+      <div class="vr-quickstart-copy">
+        <p class="vr-quickstart-lead">Put on the headset, open this page in the Quest browser, pick a lesson, then press Enter VR.</p>
+        <p class="vr-quickstart-sub">Seated or standing. Every VR lesson also works in 3D on a desktop or phone.</p>
+      </div>
+      <button type="button" id="vrQuickStartDismiss" class="vr-quickstart-dismiss" aria-label="Hide the Quest quick start tip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div id="vrChipRow" class="vr-chip-row" role="group" aria-label="Filter VR lessons by subject"></div>
+  </section>
   <div id="cardGrid"></div>
 </div>
 
@@ -800,6 +882,7 @@ var BUILTIN_MODULES = [
     description: "Open observatory sandbox with five real telescopes, live sky coordinates, optical filter wheel, and raw frame stretching.",
     file: "study-remote-telescope.html",
     unlisted: true,
+    vr: true,
     icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16"/><path d="M6 20v-4a6 6 0 0 1 12 0v4"/><path d="M12 10l5-6"/><circle cx="18" cy="3" r="1"/></svg>'
     },
     {
@@ -1341,8 +1424,10 @@ function setupCoursesBand() {
   });
 }
 
+// Unlisted modules (Remote Telescope Simulator) stay out of the normal grid,
+// but an unlisted VR module still appears in VR mode.
 function buildCombinedList() {
-  var builtins = BUILTIN_MODULES.filter(function(m) { return COURSE_IDS.indexOf(m.id) === -1 && !m.unlisted; }).map(function(m) {
+  var builtins = BUILTIN_MODULES.filter(function(m) { return COURSE_IDS.indexOf(m.id) === -1 && (!m.unlisted || (vrOnly && m.vr)); }).map(function(m) {
     return { kind: "builtin", id: m.id, name: m.name, description: m.description, file: m.file, iconHtml: m.icon, cover: m.cover || null, vr: !!m.vr };
   });
   var custom = customLinks.map(function(link) {
@@ -1359,16 +1444,68 @@ function buildCombinedList() {
   return builtins.concat(custom);
 }
 
+function moduleHref(m) {
+  if (m.kind !== "builtin") return m.url;
+  // Forward board / student / teacher / pbreturn / emulators so the
+  // module's Back button (study.html + location.search) still knows
+  // which PopBoard to return to. Module deep links such as mode= and
+  // view= are not copied onto the next module.
+  var file = m.file;
+  // In VR mode the Beyond 3D card goes straight to the VR storybook.
+  if (vrOnly && m.id === "fourth-dimension") file = "study-fourth-dimension-vr.html";
+  return moduleOpenHref(file, location.search);
+}
+
+// VR mode and headset browsers navigate in the same tab, so the module's
+// Back button returns to /study?vr=1. The desktop library keeps new tabs.
+function opensSameTab() {
+  return vrOnly || xrImmersive;
+}
+
+// Same-tab card links leave this page, and its cross-document
+// @view-transition then throws "Transition was aborted" because the module
+// pages do not opt in. Drop that opt-in while cards open in the same tab,
+// and put it back when cards open in new tabs again.
+var viewTransitionRule;
+var viewTransitionSheet = null;
+var viewTransitionIndex = -1;
+function findViewTransitionRule() {
+  if (viewTransitionRule !== undefined) return viewTransitionRule;
+  viewTransitionRule = null;
+  try {
+    for (var i = 0; i < document.styleSheets.length; i++) {
+      var rules;
+      try { rules = document.styleSheets[i].cssRules; } catch (e) { continue; }
+      for (var j = 0; j < rules.length; j++) {
+        if (rules[j].constructor && rules[j].constructor.name === "CSSViewTransitionRule") {
+          viewTransitionRule = rules[j];
+          viewTransitionSheet = document.styleSheets[i];
+          viewTransitionIndex = j;
+        }
+      }
+    }
+  } catch (e) {}
+  return viewTransitionRule;
+}
+
+function syncViewTransitionOptIn() {
+  var rule = findViewTransitionRule();
+  if (!rule || !viewTransitionSheet) return;
+  try {
+    var present = viewTransitionSheet.cssRules[viewTransitionIndex] === rule;
+    if (opensSameTab() && present) {
+      viewTransitionSheet.deleteRule(viewTransitionIndex);
+    } else if (!opensSameTab() && !present) {
+      viewTransitionSheet.insertRule("@view-transition { navigation: auto; }", viewTransitionIndex);
+      viewTransitionRule = viewTransitionSheet.cssRules[viewTransitionIndex];
+    }
+  } catch (e) {}
+}
+
 function openModule(m) {
-  if (m.kind === "builtin") {
-    // Forward board / student / teacher / pbreturn / emulators so the
-    // module's Back button (study.html + location.search) still knows
-    // which PopBoard to return to. Module deep links such as mode= and
-    // view= are not copied onto the next module.
-    window.open(moduleOpenHref(m.file, location.search), "_blank");
-  } else {
-    window.open(m.url, "_blank");
-  }
+  var href = moduleHref(m);
+  if (opensSameTab()) location.href = href;
+  else window.open(href, "_blank");
 }
 
 // Title/description are escaped via textContent (never innerHTML) since,
@@ -1376,14 +1513,21 @@ function openModule(m) {
 // teacher-typed text; only the icon markup (a trusted GLYPHS svg, a
 // trusted builtin svg, or an escaped emoji span) goes through innerHTML.
 function makeModuleCard(m) {
-  var card = document.createElement("div");
+  var teacherControls = m.kind === "custom" && isTeacherMode;
+  var card = document.createElement(teacherControls ? "div" : "a");
   card.className = "module-card";
+  if (!teacherControls) {
+    card.href = moduleHref(m);
+    if (!opensSameTab()) { card.target = "_blank"; card.rel = "noopener"; }
+    if (m.kind === "builtin") card.dataset.moduleId = m.id;
+  }
   var body = card;
-  if (m.cover) {
+  var coverSrc = m.cover || (vrOnly && m.kind === "builtin" ? VR_FLAGSHIP_COVERS[m.id] : null);
+  if (coverSrc) {
     card.classList.add("has-cover");
     var cover = document.createElement("img");
     cover.className = "module-cover";
-    cover.src = m.cover;
+    cover.src = coverSrc;
     cover.alt = "";
     cover.loading = "lazy";
     cover.width = 960;
@@ -1398,12 +1542,27 @@ function makeModuleCard(m) {
     iconWrap.innerHTML = m.iconHtml;
     card.appendChild(iconWrap);
   }
+  if (vrOnly && m.kind === "builtin" && m.vr) {
+    var subject = document.createElement("span");
+    subject.className = "vr-card-subject";
+    subject.textContent = vrSubjectLabel(m.id);
+    body.appendChild(subject);
+  }
   var h3 = document.createElement("h3");
-  h3.textContent = m.name;
+  h3.textContent = (vrOnly && m.id === "fourth-dimension") ? "Beyond 3D VR storybook" : m.name;
   body.appendChild(h3);
   var p = document.createElement("p");
-  p.textContent = m.description;
+  var desc = cleanHubCopy(m.description);
+  if (vrOnly && m.id === "spaceships") desc += " Or view it in VR on a Meta Quest.";
+  p.textContent = desc;
   body.appendChild(p);
+  if (vrOnly && m.kind === "builtin") {
+    var go = document.createElement("span");
+    go.className = "module-card-go";
+    go.setAttribute("aria-hidden", "true");
+    go.innerHTML = 'Open <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>';
+    body.appendChild(go);
+  }
   if (m.vr) {
     var badge = document.createElement("span");
     badge.className = "vr-badge";
@@ -1411,7 +1570,19 @@ function makeModuleCard(m) {
     badge.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13a8 8 0 0 1 18 0"/><path d="M3 13v2a3 3 0 0 0 3 3h1.2a1.8 1.8 0 0 0 1.8-1.8V15H3Z"/><path d="M21 13v2a3 3 0 0 1-3 3h-1.2a1.8 1.8 0 0 1-1.8-1.8V15H21Z"/></svg><span aria-hidden="true">VR</span>';
     card.appendChild(badge);
   }
-  card.onclick = function() { openModule(m); };
+  if (teacherControls) {
+    card.onclick = function() { openModule(m); };
+  } else {
+    // The anchor handles plain clicks, keyboard, long-press and new-tab
+    // modifiers natively. Only re-decide when the target mode changed.
+    card.addEventListener("click", function(e) {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      var wantsBlank = !opensSameTab();
+      if (wantsBlank === (card.target === "_blank")) return;
+      e.preventDefault();
+      openModule(m);
+    });
+  }
   if (m.kind === "builtin" && window.PopBoardFun) { var fb = window.PopBoardFun.badge(m.id); if (fb) card.appendChild(fb); }
 
   if (m.kind === "custom" && isTeacherMode) {
@@ -1453,6 +1624,176 @@ function makeAddCard() {
   return card;
 }
 
+/* ============================================================
+   VR mode: /study?vr=1 (and /vr, which redirects there) turns the
+   library into a Quest launcher. Courses band hidden, a heading and
+   quick-start tip, subject chips, same-tab links, Beyond 3D VR link.
+   ============================================================ */
+var vrChip = "all";
+var xrImmersive = false;
+var VR_QUICKSTART_KEY = "popboard.vrQuickStartDismissed";
+
+var VR_SUBJECTS = [
+  { id: "astronomy", label: "Astronomy & Space" },
+  { id: "physics", label: "Physics" },
+  { id: "earth", label: "Earth Science" },
+  { id: "chemistry", label: "Chemistry" },
+  { id: "math", label: "Math & Dimensions" }
+];
+
+var VR_SUBJECT_BY_ID = {
+  "space-sandbox": "astronomy", "eclipses": "astronomy", "kepler": "astronomy", "moon-phases": "astronomy",
+  "luminosity": "astronomy", "tides": "astronomy", "hrdiagram": "astronomy", "orbits": "astronomy",
+  "orbit-lab": "astronomy", "newtons-cannonball-fire": "astronomy", "kepler-circles": "astronomy",
+  "spaceships": "astronomy", "exoplanets": "astronomy", "seasons-eclipses": "astronomy", "stars": "astronomy",
+  "night-sky": "astronomy", "remote-telescope": "astronomy", "stellar-life": "astronomy", "black-hole": "astronomy",
+  "planet-forge": "astronomy", "rocket-mission": "astronomy", "nasa-visualizer": "astronomy",
+  "gravity-well-golf": "astronomy",
+  "friction": "physics", "vectors": "physics", "spectra": "physics", "harmonics": "physics",
+  "springs": "physics", "pendulum": "physics", "machines": "physics", "relativity": "physics",
+  "rbmk": "physics", "mechanics": "physics", "double-pendulum": "physics", "em-spectrum": "physics",
+  "gravity-force": "physics", "gravity-sandbox": "physics", "gravity-well": "physics", "projectile": "physics",
+  "relative-velocity": "physics", "em-fields": "physics", "waves": "physics", "gas-thermo": "physics",
+  "momentum-collisions": "physics", "optics": "physics", "quantum": "physics", "induction-motors": "physics",
+  "ripple-tank": "physics", "circuit-builder": "physics", "buoyancy": "physics",
+  "climate": "earth", "plate-tectonics": "earth", "seismic-waves": "earth", "radiometric-dating": "earth",
+  "moving-front-tank": "earth", "coriolis-winds": "earth", "rock-cycle": "earth",
+  "atom-builder": "chemistry", "periodic-table-studio": "chemistry",
+  "fourth-dimension": "math", "powers-of-ten": "math"
+};
+
+var VR_FLAGSHIP_IDS = ["night-sky", "spaceships", "fourth-dimension", "space-sandbox"];
+var VR_FLAGSHIP_COVERS = {
+  "night-sky": "og/study-night-sky.jpg",
+  "spaceships": "og/study-spaceships.jpg",
+  "fourth-dimension": "og/study-fourth-dimension-vr.jpg",
+  "space-sandbox": "og/study-sandbox.jpg"
+};
+
+var VR_CHIPS = [{ id: "all", label: "All VR" }, { id: "flagship", label: "Flagship Worlds" }].concat(VR_SUBJECTS);
+
+function vrSubjectOf(id) {
+  return VR_SUBJECT_BY_ID[id] || "physics";
+}
+
+function vrSubjectLabel(id) {
+  var subject = vrSubjectOf(id);
+  for (var i = 0; i < VR_SUBJECTS.length; i++) if (VR_SUBJECTS[i].id === subject) return VR_SUBJECTS[i].label;
+  return "";
+}
+
+function vrChipMatch(chip, id) {
+  if (chip === "all") return true;
+  if (chip === "flagship") return VR_FLAGSHIP_IDS.indexOf(id) !== -1;
+  return vrSubjectOf(id) === chip;
+}
+
+// Card copy: the catalog uses " -- " and typographic dashes as pauses.
+// Show a colon or hyphen instead, without editing the catalog strings.
+function cleanHubCopy(text) {
+  return String(text || "")
+    .replace(/\s+--\s+/g, ": ")
+    .replace(/\s*\u2014\s*/g, ": ")
+    .replace(/\u2013/g, "-")
+    .replace(/--/g, ":");
+}
+
+function makeVrSection(label, count) {
+  var head = document.createElement("div");
+  head.className = "vr-section";
+  var h2 = document.createElement("h2");
+  h2.textContent = label;
+  head.appendChild(h2);
+  var c = document.createElement("span");
+  c.className = "vr-section-count";
+  c.textContent = String(count);
+  head.appendChild(c);
+  return head;
+}
+
+// All VR view: flagship worlds first, then the rest grouped by subject.
+// Custom teacher links (none are VR today) follow at the end.
+function appendVrSections(grid, list) {
+  var placed = [];
+  var flagship = VR_FLAGSHIP_IDS.map(function(id) {
+    return list.find(function(m) { return m.kind === "builtin" && m.id === id; });
+  }).filter(Boolean);
+  if (flagship.length) {
+    grid.appendChild(makeVrSection("Flagship Worlds", flagship.length));
+    flagship.forEach(function(m) { grid.appendChild(makeModuleCard(m)); placed.push(m); });
+  }
+  VR_SUBJECTS.forEach(function(subject) {
+    var group = list.filter(function(m) {
+      return m.kind === "builtin" && placed.indexOf(m) === -1 && vrSubjectOf(m.id) === subject.id;
+    });
+    if (!group.length) return;
+    grid.appendChild(makeVrSection(subject.label, group.length));
+    group.forEach(function(m) { grid.appendChild(makeModuleCard(m)); placed.push(m); });
+  });
+  list.forEach(function(m) { if (placed.indexOf(m) === -1) grid.appendChild(makeModuleCard(m)); });
+}
+
+function renderVrChips(vrModules) {
+  var row = document.getElementById("vrChipRow");
+  if (!row) return;
+  row.innerHTML = "";
+  VR_CHIPS.forEach(function(chip) {
+    var count = vrModules.filter(function(m) { return vrChipMatch(chip.id, m.id); }).length;
+    if (!count && chip.id !== "all") return;
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "vr-chip";
+    btn.dataset.chip = chip.id;
+    btn.setAttribute("aria-pressed", vrChip === chip.id ? "true" : "false");
+    var check = document.createElement("span");
+    check.className = "vr-chip-check";
+    check.setAttribute("aria-hidden", "true");
+    check.textContent = "\u2713";
+    btn.appendChild(check);
+    var label = document.createElement("span");
+    label.textContent = chip.label;
+    btn.appendChild(label);
+    var n = document.createElement("span");
+    n.className = "vr-chip-count";
+    n.textContent = String(count);
+    btn.appendChild(n);
+    btn.addEventListener("click", function() {
+      vrChip = chip.id;
+      render(currentSearchText);
+    });
+    row.appendChild(btn);
+  });
+}
+
+function syncVrModeUi(combined) {
+  var vrModules = BUILTIN_MODULES.filter(function(m) { return m.vr && COURSE_IDS.indexOf(m.id) === -1; });
+  var label = document.getElementById("vrFilterLabel");
+  if (label) label.textContent = "VR only (" + vrModules.length + ")";
+  var btn = document.getElementById("vrFilterBtn");
+  if (btn) btn.setAttribute("aria-label", (vrOnly ? "Showing only VR modules, " : "Show only VR modules, ") + vrModules.length + " available");
+  if (vrOnly) renderVrChips(vrModules);
+  syncViewTransitionOptIn();
+}
+
+function setupVrMode() {
+  var dismiss = document.getElementById("vrQuickStartDismiss");
+  var tip = document.getElementById("vrQuickStart");
+  try {
+    if (tip && sessionStorage.getItem(VR_QUICKSTART_KEY) === "1") tip.hidden = true;
+  } catch (e) {}
+  if (dismiss && tip) {
+    dismiss.addEventListener("click", function() {
+      tip.hidden = true;
+      try { sessionStorage.setItem(VR_QUICKSTART_KEY, "1"); } catch (e) {}
+    });
+  }
+  if (navigator.xr && typeof navigator.xr.isSessionSupported === "function") {
+    navigator.xr.isSessionSupported("immersive-vr").then(function(ok) {
+      if (ok && !xrImmersive) { xrImmersive = true; render(currentSearchText); }
+    }).catch(function() {});
+  }
+}
+
 function render(filterText) {
   currentSearchText = filterText || "";
   var grid = document.getElementById("cardGrid");
@@ -1463,15 +1804,24 @@ function render(filterText) {
     if (vrOnly && !m.vr) return false;
     return !ft || m.name.toLowerCase().indexOf(ft) !== -1 || m.description.toLowerCase().indexOf(ft) !== -1;
   });
+  syncVrModeUi(combined);
+  if (vrOnly && vrChip !== "all") {
+    filtered = filtered.filter(function(m) { return m.kind === "builtin" && vrChipMatch(vrChip, m.id); });
+    if (vrChip === "flagship") {
+      filtered = filtered.slice().sort(function(a, b) { return VR_FLAGSHIP_IDS.indexOf(a.id) - VR_FLAGSHIP_IDS.indexOf(b.id); });
+    }
+  }
   if (!filtered.length) {
     var empty = document.createElement("div");
     empty.className = "empty-state";
     empty.textContent = 'No modules match "' + currentSearchText + '".';
     grid.appendChild(empty);
+  } else if (vrOnly && vrChip === "all") {
+    appendVrSections(grid, filtered);
   } else {
     filtered.forEach(function(m) { grid.appendChild(makeModuleCard(m)); });
   }
-  if (isTeacherMode) { grid.appendChild(makeAddCard()); }
+  if (isTeacherMode && !vrOnly) { grid.appendChild(makeAddCard()); }
 }
 
 /* ============================================================
@@ -1605,6 +1955,10 @@ function applyVrFilter(on, syncUrl) {
   vrOnly = !!on;
   var btn = document.getElementById("vrFilterBtn");
   if (btn) btn.setAttribute("aria-pressed", vrOnly ? "true" : "false");
+  document.body.classList.toggle("vr-mode", vrOnly);
+  var intro = document.getElementById("vrModeIntro");
+  if (intro) intro.hidden = !vrOnly;
+  if (!vrOnly) vrChip = "all";
   if (syncUrl) writeVrFilterToUrl(vrOnly);
 }
 
@@ -1615,6 +1969,7 @@ document.getElementById("vrFilterBtn").addEventListener("click", function() {
 });
 
 setupCoursesBand();
+setupVrMode();
 applyVrFilter(vrFilterFromSearch(location.search), false);
 render(""); // built-ins (and the add-tile, in teacher mode) show immediately, not blocked on network
 
