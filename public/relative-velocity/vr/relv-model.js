@@ -620,31 +620,47 @@ export function stepScenePhysics(state, dt) {
  * Console HUD button definitions (1024 x 768 canvas, all hit targets >= 112 px).
  * Concise labels so zero text overflows or overlaps.
  */
-export function getRelvConsoleButtons(state) {
-  const buttons = [
-    // Row 1: Scene tabs (4 x 226 x 112)
-    { id: "scene:river", label: "River Lab", x: 32, y: 24, w: 226, h: 112, active: state.scene === "river" },
-    { id: "scene:truck", label: "Truck", x: 274, y: 24, w: 226, h: 112, active: state.scene === "truck" },
-    { id: "scene:walkway", label: "Walkway", x: 516, y: 24, w: 226, h: 112, active: state.scene === "walkway" },
-    { id: "scene:kart", label: "Kart Road", x: 758, y: 24, w: 234, h: 112, active: state.scene === "kart" },
-  ];
+export const RELV_CONSOLE_WIDTH = 1408;
+export const RELV_CONSOLE_HEIGHT = 1024;
+export const RELV_BOARD_WIDTH = 1024;
+export const RELV_BOARD_HEIGHT = 1024;
 
-  // Row 2: Watch from (3 frames for active scene)
+const CONSOLE_COLS = 3;
+const CONSOLE_MARGIN = 32;
+const CONSOLE_GAP = 16;
+const CONSOLE_BTN_W = Math.floor((RELV_CONSOLE_WIDTH - CONSOLE_MARGIN * 2 - CONSOLE_GAP * (CONSOLE_COLS - 1)) / CONSOLE_COLS);
+const CONSOLE_BTN_H = 112;
+const CONSOLE_ROW_PITCH = 128;
+
+function placeConsoleButton(buttons, spec) {
+  const index = buttons.length;
+  const col = index % CONSOLE_COLS;
+  const row = Math.floor(index / CONSOLE_COLS);
+  buttons.push({
+    id: spec.id,
+    label: spec.label,
+    x: CONSOLE_MARGIN + col * (CONSOLE_BTN_W + CONSOLE_GAP),
+    y: 24 + row * CONSOLE_ROW_PITCH,
+    w: CONSOLE_BTN_W,
+    h: CONSOLE_BTN_H,
+    active: !!spec.active,
+    disabled: !!spec.disabled,
+  });
+}
+
+export function getRelvConsoleButtons(state) {
+  const buttons = [];
+  placeConsoleButton(buttons, { id: "scene:river", label: "River Lab", active: state.scene === "river" });
+  placeConsoleButton(buttons, { id: "scene:truck", label: "Truck", active: state.scene === "truck" });
+  placeConsoleButton(buttons, { id: "scene:walkway", label: "Walkway", active: state.scene === "walkway" });
+  placeConsoleButton(buttons, { id: "scene:kart", label: "Kart", active: state.scene === "kart" });
+
   const sceneFrames = FRAMES[state.scene];
   const activeF = currentFrame(state);
-  sceneFrames.forEach((f, idx) => {
-    buttons.push({
-      id: "frame:" + f,
-      label: FRAME_LABELS[f],
-      x: 32 + idx * 326,
-      y: 152,
-      w: 308,
-      h: 112,
-      active: activeF === f,
-    });
+  sceneFrames.forEach((f) => {
+    placeConsoleButton(buttons, { id: "frame:" + f, label: FRAME_LABELS[f], active: activeF === f });
   });
 
-  // Row 3: Play/Pause | Primary Action | Reset (or Step in calm)
   const actionLabel =
     state.scene === "river"
       ? "Run Boat"
@@ -662,65 +678,50 @@ export function getRelvConsoleButtons(state) {
           ? "action:calmStep"
           : "action:reset";
 
-  buttons.push(
-    { id: "action:playPause", label: state.paused ? "Play" : "Pause", x: 32, y: 280, w: 308, h: 112, active: !state.paused },
-    { id: actionId, label: actionLabel, x: 358, y: 280, w: 308, h: 112, active: false },
-    { id: "view:next", label: "View: " + RELV_VIEWPOINTS[state.viewpointIndex].label, x: 684, y: 280, w: 308, h: 112, active: false }
-  );
+  placeConsoleButton(buttons, { id: "action:playPause", label: state.paused ? "Play" : "Pause", active: !state.paused });
+  placeConsoleButton(buttons, { id: actionId, label: actionLabel });
+  placeConsoleButton(buttons, { id: "view:next", label: RELV_VIEWPOINTS[state.viewpointIndex].label });
 
-  // Row 4 & 5: Scene-specific controls
   if (state.scene === "river") {
     const r = state.params.river;
-    buttons.push(
-      { id: "river:headingDown", label: "Downstream", x: 32, y: 408, w: 308, h: 112, active: r.heading > 0 },
-      { id: "river:headingUp", label: "Upstream", x: 358, y: 408, w: 308, h: 112, active: r.heading < 0 },
-      {
-        id: "river:valve",
-        label: r.valveOn ? "Valve: On" : "Valve: Off",
-        x: 684,
-        y: 408,
-        w: 308,
-        h: 112,
-        active: r.valveOn,
-        disabled: state.lab.step < 3 && !state.lab.freeRunUnlocked,
-      },
-      { id: "river:nextStep", label: "Lab Step " + state.lab.step + "/4", x: 32, y: 536, w: 308, h: 112, active: false },
-      { id: "river:undo", label: "Undo Trial", x: 358, y: 536, w: 308, h: 112, active: false },
-      { id: "river:clear", label: "Clear Data", x: 684, y: 536, w: 308, h: 112, active: false }
-    );
+    placeConsoleButton(buttons, { id: "river:headingDown", label: "Downstream", active: r.heading > 0 });
+    placeConsoleButton(buttons, { id: "river:headingUp", label: "Upstream", active: r.heading < 0 });
+    placeConsoleButton(buttons, {
+      id: "river:valve",
+      label: (state.lab.step < 3 && !state.lab.freeRunUnlocked) ? "Valve: Locked" : (r.valveOn ? "Valve: On" : "Valve: Off"),
+      active: r.valveOn,
+      disabled: state.lab.step < 3 && !state.lab.freeRunUnlocked,
+    });
+    placeConsoleButton(buttons, { id: "river:nextStep", label: "Step " + state.lab.step + "/4" });
+    placeConsoleButton(buttons, { id: "river:undo", label: "Undo Trial" });
+    placeConsoleButton(buttons, { id: "river:clear", label: "Clear Data" });
   } else if (state.scene === "truck") {
     const t = state.params.truck;
-    buttons.push(
-      { id: "truck:dirBack", label: "Backward", x: 32, y: 408, w: 308, h: 112, active: t.throwDir === -1 },
-      { id: "truck:dirDrop", label: "Let Go", x: 358, y: 408, w: 308, h: 112, active: t.throwDir === 0 },
-      { id: "truck:dirFwd", label: "Forward", x: 684, y: 408, w: 308, h: 112, active: t.throwDir === 1 },
-      { id: "truck:speedDown", label: "Truck -5", x: 32, y: 536, w: 226, h: 112, active: false },
-      { id: "truck:speedUp", label: "Truck +5", x: 274, y: 536, w: 226, h: 112, active: false },
-      { id: "truck:throwDown", label: "Throw -5", x: 516, y: 536, w: 226, h: 112, active: false },
-      { id: "truck:throwUp", label: "Throw +5", x: 758, y: 536, w: 234, h: 112, active: false }
-    );
+    placeConsoleButton(buttons, { id: "truck:dirBack", label: "Backward", active: t.throwDir === -1 });
+    placeConsoleButton(buttons, { id: "truck:dirDrop", label: "Let Go", active: t.throwDir === 0 });
+    placeConsoleButton(buttons, { id: "truck:dirFwd", label: "Forward", active: t.throwDir === 1 });
+    placeConsoleButton(buttons, { id: "truck:speedDown", label: "Truck -5" });
+    placeConsoleButton(buttons, { id: "truck:speedUp", label: "Truck +5" });
+    placeConsoleButton(buttons, { id: "truck:throwDown", label: "Throw -5" });
+    placeConsoleButton(buttons, { id: "truck:throwUp", label: "Throw +5" });
   } else if (state.scene === "walkway") {
     const w = state.params.walkway;
-    buttons.push(
-      { id: "walk:with", label: "With Belt", x: 32, y: 408, w: 308, h: 112, active: w.walkDir === 1 },
-      { id: "walk:still", label: "Stand Still", x: 358, y: 408, w: 308, h: 112, active: w.walkDir === 0 },
-      { id: "walk:against", label: "Against", x: 684, y: 408, w: 308, h: 112, active: w.walkDir === -1 },
-      { id: "walk:beltDown", label: "Belt -", x: 32, y: 536, w: 226, h: 112, active: false },
-      { id: "walk:beltUp", label: "Belt +", x: 274, y: 536, w: 226, h: 112, active: false },
-      { id: "walk:speedDown", label: "Walk -", x: 516, y: 536, w: 226, h: 112, active: false },
-      { id: "walk:speedUp", label: "Walk +", x: 758, y: 536, w: 234, h: 112, active: false }
-    );
+    placeConsoleButton(buttons, { id: "walk:with", label: "With Belt", active: w.walkDir === 1 });
+    placeConsoleButton(buttons, { id: "walk:still", label: "Stand Still", active: w.walkDir === 0 });
+    placeConsoleButton(buttons, { id: "walk:against", label: "Against", active: w.walkDir === -1 });
+    placeConsoleButton(buttons, { id: "walk:beltDown", label: "Belt -" });
+    placeConsoleButton(buttons, { id: "walk:beltUp", label: "Belt +" });
+    placeConsoleButton(buttons, { id: "walk:speedDown", label: "Walk -" });
+    placeConsoleButton(buttons, { id: "walk:speedUp", label: "Walk +" });
   } else if (state.scene === "kart") {
     const k = state.params.kart;
-    buttons.push(
-      { id: "kart:boostToggle", label: k.boostOn ? "Boost: On" : "Boost: Off", x: 32, y: 408, w: 308, h: 112, active: k.boostOn },
-      { id: "kart:kartDown", label: "Kart -5", x: 358, y: 408, w: 308, h: 112, active: false },
-      { id: "kart:kartUp", label: "Kart +5", x: 684, y: 408, w: 308, h: 112, active: false },
-      { id: "kart:boostDown", label: "Boost -5", x: 32, y: 536, w: 226, h: 112, active: false },
-      { id: "kart:boostUp", label: "Boost +5", x: 274, y: 536, w: 226, h: 112, active: false },
-      { id: "kart:rivalDown", label: "Rival -5", x: 516, y: 536, w: 226, h: 112, active: false },
-      { id: "kart:rivalUp", label: "Rival +5", x: 758, y: 536, w: 234, h: 112, active: false }
-    );
+    placeConsoleButton(buttons, { id: "kart:boostToggle", label: k.boostOn ? "Boost: On" : "Boost: Off", active: k.boostOn });
+    placeConsoleButton(buttons, { id: "kart:kartDown", label: "Kart -5" });
+    placeConsoleButton(buttons, { id: "kart:kartUp", label: "Kart +5" });
+    placeConsoleButton(buttons, { id: "kart:boostDown", label: "Boost -5" });
+    placeConsoleButton(buttons, { id: "kart:boostUp", label: "Boost +5" });
+    placeConsoleButton(buttons, { id: "kart:rivalDown", label: "Rival -5" });
+    placeConsoleButton(buttons, { id: "kart:rivalUp", label: "Rival +5" });
   }
 
   return buttons;
