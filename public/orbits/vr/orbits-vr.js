@@ -235,10 +235,16 @@ export function mountOrbitsVR({ container = document.body, search = window.locat
     ];
   }
 
-  const consolePanel = makeCanvasPanel(THREE, 1280, 1040, 0.74);
-  const telemetryPanel = makeCanvasPanel(THREE, 1280, 1040, 0.74);
-  scene.add(consolePanel.mesh, telemetryPanel.mesh);
+  const consolePanel = makeCanvasPanel(THREE, 1280, 1040, 0.78);
+  const telemetryPanel = makeCanvasPanel(THREE, 1280, 1200, 0.68);
+  rig.add(consolePanel.mesh, telemetryPanel.mesh);
   let consoleButtons = [];
+
+  function facePanelToEye(mesh, eye) {
+    const dx = eye.x - mesh.position.x;
+    const dz = eye.z - mesh.position.z;
+    mesh.rotation.set(0, Math.atan2(dx, dz), 0);
+  }
 
   function placePanelsOnArc() {
     const eyeY = camera.position.y;
@@ -256,8 +262,8 @@ export function mountOrbitsVR({ container = document.body, search = window.locat
       panelY,
       camera.position.z - radius * Math.cos(rightAz)
     );
-    telemetryPanel.mesh.quaternion.copy(camera.quaternion);
-    consolePanel.mesh.quaternion.copy(camera.quaternion);
+    facePanelToEye(telemetryPanel.mesh, camera.position);
+    facePanelToEye(consolePanel.mesh, camera.position);
   }
   placePanelsOnArc();
 
@@ -518,6 +524,10 @@ export function mountOrbitsVR({ container = document.body, search = window.locat
       triangles: renderer.info.render.triangles,
       maxDrawCalls: 80,
       maxTriangles: 50000,
+    }),
+    getPanelCanvases: () => ({
+      console: consolePanel.canvas.toDataURL("image/png"),
+      telemetry: telemetryPanel.canvas.toDataURL("image/png"),
     }),
     pressButton: handleAction,
     setPreset: (id) => { loadPlaygroundPreset(state, id); refreshHUD(); },

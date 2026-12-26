@@ -138,7 +138,7 @@ export function paintTelemetry(ctx, title, readouts, footer) {
   ctx.fillText(title, 32, 56);
 
   const fontPx = 72;
-  const rowH = 118;
+  const rowH = 176;
   const valueMax = Math.floor(width * 0.48);
   let y = 112;
   ctx.font = "600 " + fontPx + "px system-ui, sans-serif";
@@ -160,7 +160,7 @@ export function paintTelemetry(ctx, title, readouts, footer) {
     ctx.textAlign = "left";
     ctx.fillStyle = PAL.muted;
     ctx.font = "600 " + fontPx + "px system-ui, sans-serif";
-    ctx.fillText(String(footer), 32, Math.min(height - 48, y + 28));
+    ctx.fillText(String(footer), 32, Math.min(height - 56, y + 48));
   }
   return { valueMax, fontPx };
 }
