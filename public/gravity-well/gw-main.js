@@ -85,7 +85,7 @@ function launch(body, x, z, vx, vz) { const m = P.spawnHeld(S, body, x, z); if (
 /** Review hook: run the sim forward (e.g. to let trails form for a still) in fixed frames. */
 function advance(sec, fps = 60) { const n = Math.round(sec * fps); for (let i = 0; i < n; i++) P.step(S, 1 / fps); S.events.length = 0; }
 window.__gw = { S, P, act, view, camera, renderer, launch, advance, frames: 0, assetsReady: false, stats: sceneStats, nearPoints: [] };
-view.loadShipped().then(() => {
+const startShippedAssets = () => view.loadShipped().then(() => {
   if (view.starMap) {
     scene.background = view.starMap;
     if ("backgroundIntensity" in scene) scene.backgroundIntensity = ENV_LOOK.backgroundIntensity;
@@ -93,6 +93,7 @@ view.loadShipped().then(() => {
   }
   window.__gw.assetsReady = true;
 }).catch(() => { window.__gw.assetsReady = true; });
+if (document.readyState === "complete") setTimeout(startShippedAssets, 0); else window.addEventListener("load", () => setTimeout(startShippedAssets, 0), { once: true });
 
 // ---------------- flat icon bar (no numbers, no prompts) ----------------
 const bar = $("gwBar");
