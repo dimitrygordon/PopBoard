@@ -38,7 +38,7 @@ export function labelResidency() {
     if (!on && t.userData.resident) { t.dispose(); t.userData.resident = false; } else if (on) t.userData.resident = true;
   }
 }
-export function makeLabel(text, { h = 0.03, px = 56, maxW = 1400, color = "#efe3c2", border = "#c9a24a", bg = "#0a0f2a" } = {}) {
+export function makeLabel(text, { h = 0.034, px = 60, maxW = 1400, color = "#f4efe6", border = "#56b4e9", bg = "#0a0f2a" } = {}) {
   px = Math.max(56, px);
   const sp_ref = {};
   const cv = document.createElement("canvas"), ctx = cv.getContext("2d");
@@ -173,7 +173,7 @@ export function buildScene(renderer, { seed = 7, mapUrl } = {}) {
   const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.16, G.S.TABLE_Y - 0.04, 24), brass); leg.position.y = (G.S.TABLE_Y - 0.04) / 2; app.add(leg);
   const top = new THREE.Mesh(new THREE.CircleGeometry(G.S.TABLE_R * 0.995, 128), new THREE.MeshStandardMaterial({ color: 0x111a4a, roughness: 0.92, metalness: 0, envMapIntensity: 0.04 }));
   top.rotation.x = -Math.PI / 2; top.position.y = G.S.TABLE_Y + 0.0008; app.add(top);
-  const rim = new THREE.Mesh(polarRing(0.44, 0.63, 256), new THREE.MeshStandardMaterial({ map: rimTexture(), roughness: 0.38, metalness: 0.55, transparent: true, depthWrite: false }));
+  const rim = new THREE.Mesh(polarRing(0.44, 0.72, 256), new THREE.MeshStandardMaterial({ map: rimTexture(), roughness: 0.38, metalness: 0.55, transparent: true, depthWrite: false }));
   rim.position.y = G.S.TABLE_Y + 0.0016; rim.renderOrder = 1; app.add(rim);
   const studs = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.009, 0.009, 0.012, 16), brassGlow, 4);
   G.SEASON_DAYS.forEach((d, i) => { const lon = P.sunAt(d + 0.5).lon + 180, v = G.eclToScene(G.sph(lon, 0)); studs.setMatrixAt(i, new THREE.Matrix4().makeTranslation(v[0] * 0.475, G.S.TABLE_Y + 0.006, v[2] * 0.475)); });
@@ -244,8 +244,8 @@ export function buildScene(renderer, { seed = 7, mapUrl } = {}) {
 
   // ---------- labels ----------
   const L = {
-    obs: makeLabel("You", { h: 0.02 }), tilt: makeLabel("", { h: 0.019 }), ring: makeLabel("", { h: 0.019, maxW: 1300 }),
-    beam: makeLabel("", { h: 0.019, maxW: 1100 }), umbra: makeLabel("", { h: 0.018, maxW: 1100, border: "#ff6b57" }),
+    obs: makeLabel("You", { h: 0.03 }), tilt: makeLabel("", { h: 0.028 }), ring: makeLabel("", { h: 0.028, maxW: 1300 }),
+    beam: makeLabel("", { h: 0.028, maxW: 1100 }), umbra: makeLabel("", { h: 0.028, maxW: 1100, border: "#d55e00" }),
     scale: makeLabel("Sizes and distances not to scale", { h: 0.024 }), squeeze: makeLabel(SQUEEZE_NOTE, { h: 0.016, maxW: 1500, border: "#8a7cc2" }),
     timeNote: makeLabel("Time moves when you move the Moon", { h: 0.019 })
   };
@@ -449,15 +449,15 @@ export function buildScene(renderer, { seed = 7, mapUrl } = {}) {
       _wp.copy(bp); orr.localToWorld(_wp);
       const r0 = ndcRect(_wp, sp.scale.x, sp.scale.y, inv); if (!r0) { sp.position.copy(bp); continue; }
       let off = 0;
-      for (let k = 0; k < 16; k++) {
+      for (let k = 0; k < 24; k++) {
         // lift past the highest label or panel that still overlaps (taking the first hit alone can stall on a rounding tie)
         let up = 0;
         for (const p of placed) if (!(p.panel && p.hh > 0.6) && overlap({ ...r0, y: r0.y + off }, p, M)) up = Math.max(up, p.y + p.hh + M - (r0.y + off - r0.hh));
         if (up <= 0) break;
         off += up + 1e-3; // stack upward only: below the globe sit the arm, rods and table top
-        if (Math.abs(off) > 0.6) break;
+        if (Math.abs(off) > 1.8) break;
       }
-      off = Math.max(-0.6, Math.min(0.6, off));
+      off = Math.max(-1.8, Math.min(1.8, off));
       sp.position.copy(bp).addScaledVector(_up, off * r0.dist * _tanY);
       placed.push({ ...r0, y: r0.y + off });
     }
@@ -520,23 +520,24 @@ function polarRing(r0, r1, seg) {
 }
 /** Rim engraving strip: brass inlay band (0.45 to 0.50 m) with day ticks every 5 days, then month names outside it. */
 function rimTexture() {
-  const W = 2048, H = 96, cv = document.createElement("canvas"); cv.width = W; cv.height = H; const c = cv.getContext("2d");
-  const y = (r) => (r - 0.44) / (0.63 - 0.44) * H, x = (lon) => P.norm360(lon) / 360 * W;
+  const W = 1024, H = 192, cv = document.createElement("canvas"); cv.width = W; cv.height = H; const c = cv.getContext("2d");
+  const r0 = 0.44, r1 = 0.72, span = r1 - r0;
+  const y = (r) => (r - r0) / span * H, x = (lon) => P.norm360(lon) / 360 * W;
   const grd = c.createLinearGradient(0, y(0.45), 0, y(0.5)); grd.addColorStop(0, "#a8832f"); grd.addColorStop(0.5, "#e1bd62"); grd.addColorStop(1, "#a8832f");
   c.fillStyle = grd; c.fillRect(0, y(0.45), W, y(0.5) - y(0.45));
   c.fillStyle = "#0a0f2a";
   for (let d = 0; d < 365; d += 5) { const lx = x(P.sunAt(d + 0.5).lon + 180), big = P.dateParts(d).label.endsWith(" 1"); c.fillRect(lx - 1, y(0.45), 2, (big ? 1 : 0.55) * (y(0.5) - y(0.45))); }
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  c.font = "700 34px system-ui, sans-serif"; c.fillStyle = "#e3c77a"; c.textAlign = "center"; c.textBaseline = "middle";
+  c.fillStyle = "#e3c77a"; c.textAlign = "center"; c.textBaseline = "middle";
   // Month names stand upright for someone at the front of the table (and in the top view): each glyph's right maps to world +x
   // and its down to world +z, whatever the month's place on the ring. Strip axes: canvas x runs along increasing longitude
   // (scene tangent [cos lon, -sin lon]); canvas y runs inward (scene -[sin lon, cos lon]).
-  c.font = "700 28px system-ui, sans-serif";
-  const yc = (y(0.52) + H) / 2, rMid = 0.63 - yc / H * 0.19, kx = W / (2 * Math.PI * rMid) / (H / 0.19);
+  c.font = "700 84px system-ui, sans-serif";
+  const yc = (y(0.52) + H) / 2, rMid = r0 + yc / H * span, kx = W / (2 * Math.PI * rMid) / (H / span);
   MONTHS.forEach((m, i) => {
     const lon = P.norm360(P.sunAt(P.dayOfYear(i, 15)).lon + 180), L0 = lon * Math.PI / 180, cs = Math.cos(L0), sn = Math.sin(L0);
     c.setTransform(cs * kx, -sn, -sn * kx, -cs, x(lon), yc); c.fillText(m, 0, 0);
   });
   c.setTransform(1, 0, 0, 1, 0, 0);
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return t;
 }

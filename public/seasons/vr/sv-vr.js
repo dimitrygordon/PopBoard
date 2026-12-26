@@ -9,14 +9,14 @@ import * as L from "./sv-panel-layout.js?v=20261212e";
 import { drawConsole, drawBoard, drawDiagramCard, measurer, boardMoreRect } from "./sv-panel.js?v=20261212e";
 import { buildScene, ORRERY_Z } from "./sv-scene.js?v=20261212e";
 
-const CON_WORLD_W = 0.9, BOARD_WORLD_W = 1.2, GRAB_R = { earth: 0.09, moon: 0.05, tip: 0.05, ring: 0.035, observer: 0.035 };
+const CON_WORLD_W = 0.78, BOARD_WORLD_W = 1.04, GRAB_R = { earth: 0.09, moon: 0.05, tip: 0.05, ring: 0.035, observer: 0.035 };
 const HOUR_MODES = ["eclipses", "nodes", "sky", "sandbox"];
 const CAMS = {
   orrery: [[0, 1.6, 0], [0, 1.12, -0.9], 70],
   top: [[0, 2.35, ORRERY_Z + 0.02], [0, 0.97, ORRERY_Z], 60],
   ecliptic: [[0.0, 0.985, 0.2], [0, 0.97, ORRERY_Z], 55],
   globe: null, dome: [[0, 1.4, 0.6], [0, 2.6, -1.6], 85], sky: [[0, 1.55, 0.2], [0, 2.1, -2.0], 90],
-  console: [[0.02, 1.5, 0.12], [0.95, 1.2, -0.2], 62], board: [[0, 1.6, 0.3], [-1.05, 1.72, -1.9], 60],
+  console: [[0.02, 1.5, 0.12], [0.84, 1.24, -1.58], 62], board: [[0, 1.6, 0.3], [-0.78, 1.30, -2.05], 60],
   class: [[0, 1.75, 0.7], [0, 1.12, -0.9], 70] // Class Session stills: a step back, so the strip, both classmates, the Date board and the console fit
 };
 const PAGE_ALIAS = { modes: "modes", mode: "modes", sliders: "sliders", controls: "sliders", presets: "presets", chips: "presets", graph: "graph", diagram: "graph" };
@@ -63,11 +63,11 @@ function build(api, prm) {
   // panels are seen near 1:1 (console magnified, board under 1.3x minified), so no mipmaps: a third less texture memory
   const conTex = new THREE.CanvasTexture(conCv); conTex.colorSpace = THREE.SRGBColorSpace; conTex.generateMipmaps = false; conTex.minFilter = THREE.LinearFilter;
   const con = new THREE.Mesh(new THREE.PlaneGeometry(CON_WORLD_W, CON_WORLD_W * L.CON_H / L.CON_W), new THREE.MeshBasicMaterial({ map: conTex, transparent: true, toneMapped: false }));
-  con.position.set(0.95, 1.2, -0.2); con.rotation.set(-0.12, -1.36, 0, "YXZ"); S.scene.add(con);
+  con.position.set(0.84, 1.24, -1.58); con.rotation.set(-0.06, -0.50, 0, "YXZ"); S.scene.add(con);
   const brdCv = document.createElement("canvas"); brdCv.width = L.BOARD_W; brdCv.height = L.BOARD_H;
   const brdTex = new THREE.CanvasTexture(brdCv); brdTex.colorSpace = THREE.SRGBColorSpace; brdTex.generateMipmaps = false; brdTex.minFilter = THREE.LinearFilter;
   const board = new THREE.Mesh(new THREE.PlaneGeometry(BOARD_WORLD_W, BOARD_WORLD_W * L.BOARD_H / L.BOARD_W), new THREE.MeshBasicMaterial({ map: brdTex, transparent: true, toneMapped: false }));
-  board.position.set(-1.05, 1.72, -1.9); board.rotation.y = Math.atan2(1.05, 1.9); S.scene.add(board); // left of north, above the compass N
+  board.position.set(-0.78, 1.30, -2.05); board.rotation.y = Math.atan2(0.78, 2.05); S.scene.add(board); // left of north, above the compass N
   const diagCv = document.createElement("canvas"); diagCv.width = L.DIAG_W; diagCv.height = L.DIAG_H;
   // controller rig: built once, before any setSession. Controllers get a brass handset model on the grip; tracked hands get
   // joint spheres and a glowing index tip. Both keep the target ray (for hands it is the system pinch ray) with hover.
@@ -390,7 +390,9 @@ function finish() {
 }
 export async function start(api, { sim = false, session = null, xrMode = "immersive-vr" } = {}) {
   const prm = readParams(location.search);
-  if (!R) { R = build(api, prm); R.injWas = {}; attachMouse(); }
+  if (!R) { R = build(api, prm); R.injWas = {}; attachMouse();
+    const ex = document.createElement("button"); ex.type = "button"; ex.className = "sv-xrsim-exit"; ex.textContent = "Exit VR Preview";
+    ex.addEventListener("click", () => exit()); document.body.appendChild(ex); R.exitBtn = ex; }
   if (R.mode) return; // already open
   R.api = api; R.prm = prm; R.xrMode = session ? xrMode : null;
   api.mpReady = () => ensureMp(); api.vrRefresh = () => { if (R && R.mode) changed(true); };

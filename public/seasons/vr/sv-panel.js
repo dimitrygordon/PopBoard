@@ -4,8 +4,8 @@
 import * as L from "./sv-panel-layout.js?v=20261212e";
 
 export const COL = {
-  fill: "#0b1130", fill2: "#121a44", line: "#2b376e", brass: "#c9a24a", glow: "#ffd36e", text: "#efe3c2", dim: "#c8bfa2",
-  coral: "#ff6b57", dark: "#0a0f2a"
+  fill: "#131b26", fill2: "#1c2736", line: "#33465e", brass: "#e6a82e", glow: "#f0e442", text: "#f4efe6", dim: "#b9c4d4",
+  coral: "#d55e00", dark: "#0b1018"
 };
 /** Dark theme tokens for the shared desktop drawDiagram (VR is always the dark dome; the desktop theme is untouched). */
 export const DARK_TOKENS = {

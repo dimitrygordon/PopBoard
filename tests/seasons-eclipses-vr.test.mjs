@@ -29,7 +29,7 @@ const OLD_CHIPS = {
   seasons: ["Mar 20", "Jun 21", "Sep 22", "Dec 21", "Tilt 0\u00b0", "Tilt 23.4\u00b0", "Tilt 90\u00b0"], sunlight: null, daylight: null,
   eclipses: ["Feb 17 annular solar", "Mar 3 total lunar", "Aug 12 total solar", "Aug 28 partial lunar", "Next new Moon", "Next full Moon"],
   nodes: ["Real tilt 5.15\u00b0", "No tilt", "Next new Moon", "Next full Moon"], precession: ["Thuban, 2800 BC", "Today", "Vega, AD 14000"],
-  sandbox: ["1 hour/s", "1 day/s", "10 days/s", "Now: Oct 28"], sky: ["Equator", "42\u00b0N", "Arctic 70\u00b0N", "34\u00b0S", "Jun 21", "Dec 21"]
+  sandbox: ["1 hour/s", "1 day/s", "10 days/s", "Oct 28"], sky: ["Equator", "42\u00b0N", "Arctic 70\u00b0N", "34\u00b0S", "Jun 21", "Dec 21"]
 };
 OLD_CHIPS.sunlight = OLD_CHIPS.daylight = OLD_CHIPS.seasons;
 
@@ -330,4 +330,36 @@ test("VR files: vendored three only, no em-dashes, no console.log, versioned imp
   assert.ok(vr.indexOf("setFoveation(1)") < vr.indexOf("await r.xr.setSession(session)"), "foveation before setSession");
   assert.ok(vr.indexOf("const ctrls = [0, 1].map") < vr.indexOf("await r.xr.setSession(session)"), "rig built before setSession");
   assert.match(vr, /updateMatrixWorld\(true\)/); assert.match(vr, /setAnimationLoop\(frame\)/);
+});
+
+test("Tesla audit presets: Today uses BASE_YEAR, Thuban is -2800, sandbox chip is Oct 28", () => {
+  const prec = C.chips("precession", base({ mode: "precession" }));
+  assert.equal(prec.find((c) => c.label === "Today").act.set.year, P.BASE_YEAR);
+  assert.equal(prec.find((c) => c.label === "Thuban, 2800 BC").act.set.year, -2800);
+  const sb = C.chips("sandbox", base({ mode: "sandbox" }));
+  assert.ok(sb.some((c) => c.label === "Oct 28"));
+  assert.ok(!sb.some((c) => c.label.includes("Now:")));
+});
+
+test("every preset that sets a year: fmtYear readout matches the chip label's year", () => {
+  let checked = 0;
+  for (const mode of Object.keys(C.CONTROLS)) {
+    for (const ch of C.chips(mode, base({ mode }))) {
+      const year = ch.act && ch.act.set && ch.act.set.year;
+      if (year === undefined) continue;
+      checked++;
+      const shown = P.fmtYear(year);
+      if (ch.label === "Today") {
+        assert.equal(year, P.BASE_YEAR, mode + " Today preset is BASE_YEAR");
+        assert.equal(shown, "AD " + P.BASE_YEAR);
+        continue;
+      }
+      const bc = ch.label.match(/([\d,]+)\s*BC/);
+      const ad = ch.label.match(/AD\s*([\d,]+)/);
+      if (bc) assert.equal(shown, Number(bc[1].replace(/,/g, "")).toLocaleString("en-US") + " BC", mode + " " + ch.label + " readout " + shown);
+      else if (ad) assert.equal(shown, "AD " + Number(ad[1].replace(/,/g, "")), mode + " " + ch.label + " readout " + shown);
+      else assert.fail(mode + " preset sets a year but its label names none: " + ch.label);
+    }
+  }
+  assert.equal(checked, 3, "Thuban, Today, Vega");
 });
