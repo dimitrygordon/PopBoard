@@ -42,6 +42,7 @@ import {
   nextPredictionQuestion,
   pickNewHuntCard,
   getP10ConsoleButtons,
+  getP10BoardButtons,
 } from "./p10v-model.js";
 
 const FONT_STACK = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -198,7 +199,20 @@ function drawRoundedRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function drawButton(ctx, b, hovered) {
+function measureLabel(ctx, text, px) {
+  ctx.font = "700 " + px + "px " + FONT_STACK;
+  return ctx.measureText(text).width;
+}
+
+function fitPanelFont(ctx, buttons) {
+  for (let px = 64; px >= 56; px -= 2) {
+    const ok = buttons.every((b) => measureLabel(ctx, b.label, px) <= b.w - 40);
+    if (ok) return px;
+  }
+  return 56;
+}
+
+function drawButton(ctx, b, hovered, fontPx) {
   drawRoundedRect(ctx, b.x, b.y, b.w, b.h, 14);
   ctx.fillStyle = b.active ? "#E6B84C" : hovered ? "#243447" : "#1D2432";
   ctx.fill();
@@ -207,11 +221,10 @@ function drawButton(ctx, b, hovered) {
   ctx.stroke();
 
   ctx.fillStyle = b.active ? "#0B1130" : "#F3EAD6";
-  ctx.font = "700 56px " + FONT_STACK;
+  ctx.font = "700 " + fontPx + "px " + FONT_STACK;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  const prefix = "";
-  ctx.fillText(prefix + b.label, b.x + b.w / 2, b.y + b.h / 2 + 2);
+  ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2 + 2);
 }
 
 export async function initPowersOfTenVR() {
@@ -242,12 +255,7 @@ export async function initPowersOfTenVR() {
   let lastHudDrawMs = 0;
   let lastTickMs = performance.now();
 
-  const BOARD_BUTTONS = [
-    { id: "self:got-it", label: "Got It", x: 32, y: 560, w: 304, h: 112 },
-    { id: "self:getting-there", label: "Getting There", x: 360, y: 560, w: 304, h: 112 },
-    { id: "self:got-stuck", label: "Got Stuck", x: 688, y: 560, w: 304, h: 112 },
-    { id: "reset:power", label: "Reset", x: 32, y: 688, w: 960, h: 112 },
-  ];
+  const BOARD_BUTTONS = getP10BoardButtons();
 
   function getStorage() {
     try {
@@ -268,14 +276,13 @@ export async function initPowersOfTenVR() {
   function applyHeightMode() {
     const tableY = DIORAMA_HEIGHTS[state.heightMode];
     dioramaGroup.position.y = tableY;
+    dioramaGroup.position.z = -0.72;
     const hOffset = state.heightMode === "standing" ? 0.30 : 0.0;
     const eyeY = 1.20 + hOffset;
     const az = 34 * Math.PI / 180;
     const radius = 1.20;
-    const platformTop = DIORAMA_HEIGHTS[state.heightMode] + 0.02;
+    const y = eyeY - 0.15;
     const place = (mesh) => {
-      const half = (mesh.geometry.parameters.height || 0.5) / 2;
-      const y = Math.max(eyeY - 0.15, platformTop + 0.06 + half);
       mesh.position.set(radius * Math.sin(mesh === consolePanel.mesh ? az : -az), y, -radius * Math.cos(az));
       mesh.lookAt(0, eyeY, 0);
     };
@@ -334,8 +341,8 @@ export async function initPowersOfTenVR() {
     // Rail marker X position across 1.10 m rail (-0.55 .. +0.55)
     const frac = (state.power - Z_MIN) / (Z_MAX - Z_MIN);
     railMarker.position.x = -0.55 + frac * 1.10;
-    railMarker.position.z = -0.48;
-    railMarker.position.y = 0.028;
+    railMarker.position.z = -0.54;
+    railMarker.position.y = 0.046;
 
     // Update instanced stamp marks
     const dummy = new THREE.Object3D();
@@ -384,8 +391,9 @@ export async function initPowersOfTenVR() {
     ctx.fillText(formatPower(state.power), 512, 62);
 
     const buttons = getP10ConsoleButtons(state);
+    const fontPx = fitPanelFont(ctx, buttons);
     for (const b of buttons) {
-      drawButton(ctx, b, b.id === hoveredConsoleId);
+      drawButton(ctx, b, b.id === hoveredConsoleId, fontPx);
     }
 
     const hintY = Math.max(...buttons.map((b) => b.y + b.h)) + 48;
@@ -493,11 +501,13 @@ export async function initPowersOfTenVR() {
     wrapFill(ctx, "Exit check: " + CONFUSING_PROMPT, 32, 412, W - 64, 62);
 
     // Self-check buttons (Got It / Getting There / Got Stuck)
+    const boardFontPx = fitPanelFont(ctx, BOARD_BUTTONS);
     for (const b of BOARD_BUTTONS) {
       drawButton(
         ctx,
         { ...b, active: state.selfCheck === b.id },
-        b.id === hoveredBoardId
+        b.id === hoveredBoardId,
+        boardFontPx
       );
     }
 
@@ -654,7 +664,7 @@ export async function initPowersOfTenVR() {
 
     // Stationary tabletop diorama group
     dioramaGroup = new THREE.Group();
-    dioramaGroup.position.set(0, DIORAMA_HEIGHTS.seated, 0);
+    dioramaGroup.position.set(0, DIORAMA_HEIGHTS.seated, -0.72);
     scene.add(dioramaGroup);
 
     // Lab table (1.30 x 0.72 m)
@@ -754,11 +764,11 @@ export async function initPowersOfTenVR() {
     captionTex = new THREE.CanvasTexture(captionCanvas);
     captionTex.colorSpace = THREE.SRGBColorSpace;
     const captionMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.86, 0.215),
+      new THREE.PlaneGeometry(0.72, 0.18),
       new THREE.MeshBasicMaterial({ map: captionTex })
     );
-    captionMesh.position.set(0, 0.06, -0.22);
-    captionMesh.rotation.x = -Math.PI / 2 + 0.3;
+    captionMesh.position.set(0, 0.04, -0.62);
+    captionMesh.rotation.x = -Math.PI / 2 + 0.18;
     dioramaGroup.add(captionMesh);
 
     // Log Rail (1.10 m, 44 ticks -16..27)
@@ -798,7 +808,7 @@ export async function initPowersOfTenVR() {
       new THREE.ConeGeometry(0.014, 0.032, 3),
       new THREE.MeshBasicMaterial({ color: 0xe6b84c })
     );
-    railMarker.position.set(0, 0.028, -0.48);
+    railMarker.position.set(0, 0.046, -0.54);
     railMarker.rotation.x = Math.PI;
     dioramaGroup.add(railMarker);
 
@@ -807,10 +817,10 @@ export async function initPowersOfTenVR() {
       THREE,
       width: 1024,
       height: 1344,
-      worldWidth: 0.72,
-      worldHeight: 0.94,
+      worldWidth: 0.78,
+      worldHeight: 0.78 * 1344 / 1024,
     });
-    consolePanel.mesh.position.set(1.20 * Math.sin(34 * Math.PI / 180), 1.48, -1.20 * Math.cos(34 * Math.PI / 180));
+    consolePanel.mesh.position.set(1.20 * Math.sin(34 * Math.PI / 180), 1.05, -1.20 * Math.cos(34 * Math.PI / 180));
     consolePanel.mesh.lookAt(0, 1.20, 0);
     scene.add(consolePanel.mesh);
 
@@ -819,9 +829,9 @@ export async function initPowersOfTenVR() {
       width: 1024,
       height: 896,
       worldWidth: 0.78,
-      worldHeight: 0.68,
+      worldHeight: 0.78 * 896 / 1024,
     });
-    boardPanel.mesh.position.set(1.20 * Math.sin(-34 * Math.PI / 180), 1.37, -1.20 * Math.cos(-34 * Math.PI / 180));
+    boardPanel.mesh.position.set(1.20 * Math.sin(-34 * Math.PI / 180), 1.05, -1.20 * Math.cos(-34 * Math.PI / 180));
     boardPanel.mesh.lookAt(0, 1.20, 0);
     scene.add(boardPanel.mesh);
 

@@ -18,6 +18,21 @@ test("owned Powers of Ten VR canvas fonts are at least 56 px", () => {
   assert.match(src, /height: 896/);
 });
 
+test("board self-check buttons share one equal grid and keep Getting There whole", async () => {
+  const { getP10BoardButtons } = await import("../public/powers-of-ten/vr/p10v-model.js");
+  const buttons = getP10BoardButtons();
+  assert.equal(buttons.length, 4);
+  assert.equal(new Set(buttons.map((b) => b.w)).size, 1);
+  assert.equal(new Set(buttons.map((b) => b.h)).size, 1);
+  const getting = buttons.find((b) => b.label === "Getting There");
+  assert.ok(getting.w >= 400);
+  const src = read("public/powers-of-ten/vr/p10v-vr.js");
+  assert.match(src, /eyeY - 0\.15/);
+  assert.match(src, /railMarker\.position\.z = -0\.54/);
+  assert.match(src, /captionMesh\.position\.set\(0, 0\.04, -0\.62\)/);
+  assert.doesNotMatch(src, /platformTop \+ 0\.06 \+ half/);
+});
+
 test("Reset is labeled on the page and on the VR board", () => {
   assert.match(read("public/study-powers-of-ten.html"), /id="p10ResetBtn"/);
   assert.match(read("public/powers-of-ten/p10-ui.js"), /p10ResetBtn/);

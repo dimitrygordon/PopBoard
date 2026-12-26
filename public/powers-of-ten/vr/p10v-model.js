@@ -70,14 +70,14 @@ export const BLINK_MAX_ALPHA = 0.85;
 export const ASTRONOMICAL_FIRST_PLATE_INDEX = 9; // Earth (10^7 m) and beyond show starfield
 
 export const DIORAMA_HEIGHTS = Object.freeze({
-  seated: 0.95,
-  standing: 1.25,
+  seated: 0.42,
+  standing: 0.72,
 });
 
 export const P10_VIEWPOINTS = Object.freeze([
-  { id: "oblique", label: "Oblique", pos: [0.06, 1.58, 0.76], lookAt: [0.08, 1.22, -0.85] },
-  { id: "top", label: "Top View", pos: [0.0, 1.88, -0.58], lookAt: [0.0, 0.95, -0.70] },
-  { id: "rail", label: "Rail View", pos: [0.0, 1.26, 0.14], lookAt: [0.0, 0.96, -0.45] },
+  { id: "oblique", label: "Oblique", pos: [0.06, 1.48, 0.82], lookAt: [0.08, 0.78, -1.48] },
+  { id: "top", label: "Top View", pos: [0.0, 1.72, -0.42], lookAt: [0.0, 0.48, -1.42] },
+  { id: "rail", label: "Rail View", pos: [0.0, 1.18, 0.22], lookAt: [0.0, 0.52, -1.18] },
 ]);
 
 export const SCALE_NOTE =
@@ -525,5 +525,34 @@ export function getP10ConsoleButtons(state) {
       ["toggle:nested", state.showNestedFrame ? "Frame: On" : "Frame: Off", state.showNestedFrame],
     );
   }
-  return items.map((it, i) => ({ id: it[0], label: it[1], x: col(i), y: row(i), w: bw, h: bh, active: !!it[2] }));
+  const buttons = items.map((it, i) => ({ id: it[0], label: it[1], x: col(i), y: row(i), w: bw, h: bh, active: !!it[2] }));
+  if (buttons.length % 2 === 1) {
+    const last = buttons[buttons.length - 1];
+    last.x = pad;
+    last.w = 1024 - pad * 2;
+  }
+  return buttons;
+}
+
+/** Board self-check buttons on one equal two-column grid. */
+export function getP10BoardButtons() {
+  const pad = 32;
+  const gap = 16;
+  const cols = 2;
+  const bw = (1024 - pad * 2 - gap) / cols;
+  const bh = 112;
+  const items = [
+    ["self:got-it", "Got It"],
+    ["self:getting-there", "Getting There"],
+    ["self:got-stuck", "Got Stuck"],
+    ["reset:power", "Reset"],
+  ];
+  return items.map((it, i) => ({
+    id: it[0],
+    label: it[1],
+    x: pad + (i % cols) * (bw + gap),
+    y: 560 + Math.floor(i / cols) * (bh + gap),
+    w: bw,
+    h: bh,
+  }));
 }
