@@ -327,7 +327,7 @@ export function mountMechanicsVR({ xrsim = false, onExit = null } = {}) {
     closeBtn.textContent = "Exit";
     closeBtn.style.cssText =
       "background:#1D2432;color:#E6B84C;border:1px solid #E6B84C;border-radius:999px;" +
-      "padding:4px 10px;font:600 12px/1 system-ui,sans-serif;cursor:pointer;";
+      "padding:4px 10px;font:600 14px/1 system-ui,sans-serif;cursor:pointer;";
     closeBtn.addEventListener("click", () => dispose());
     bar.appendChild(closeBtn);
     overlay.appendChild(bar);
