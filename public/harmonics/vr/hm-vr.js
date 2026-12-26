@@ -8,7 +8,8 @@ import {
   airFrequency, applyPreset, DISCLAIMERS, VISUAL_HZ
 } from "./hm-vr-model.js";
 import {
-  harmonicsConsoleLayout, harmonicsBoardLayout, hitItem, sliderValueAt, CON_W, CON_H, BOARD_W, BOARD_H
+  harmonicsConsoleLayout, harmonicsBoardLayout, hitItem, sliderValueAt, CON_W, CON_H, BOARD_W, BOARD_H,
+  panelPose, EYE_Y
 } from "./hm-vr-panel-layout.js";
 import { paintLayout, configureTexture } from "./hm-vr-panels.js";
 import { buildHarmonicsScene, VIEWPOINTS } from "./hm-vr-scene.js";
@@ -63,12 +64,18 @@ export async function startHarmonicsVR({ xrsim = false } = {}) {
   scene.add(rig);
   rig.add(camera);
 
+  const eye = new THREE.Vector3(0, EYE_Y, xrsim ? 0.42 : 0);
+  function faceEye(mesh) {
+    mesh.lookAt(eye);
+  }
   const consoleP = makePanel(scene, CON_W, CON_H, CON_WLD);
-  consoleP.mesh.position.set(0.66, 1.08, -0.76);
-  consoleP.mesh.rotation.y = -0.42;
+  const conPose = panelPose(40);
+  consoleP.mesh.position.set(conPose.x, conPose.y, conPose.z);
+  faceEye(consoleP.mesh);
   const boardP = makePanel(scene, BOARD_W, BOARD_H, CON_WLD);
-  boardP.mesh.position.set(-0.66, 1.18, -0.76);
-  boardP.mesh.rotation.y = 0.42;
+  const boardPose = panelPose(-40);
+  boardP.mesh.position.set(boardPose.x, boardPose.y, boardPose.z);
+  faceEye(boardP.mesh);
 
   const comfort = createVRComfort({ rig, viewpoints: VIEWPOINTS });
   let panelsVisible = true;
@@ -136,7 +143,7 @@ export async function startHarmonicsVR({ xrsim = false } = {}) {
     paintLayout(boardP.canvas, harmonicsBoardLayout(state), {
       lines: telemetryLines(),
       equations: ["v = sqrt(T/mu)", "f_n = n v / 2L"],
-      disclaimer: DISCLAIMERS
+      disclaimer: ["Slow-motion visual: motion slowed to 0.9 Hz"]
     });
     consoleP.tex.needsUpdate = true;
     boardP.tex.needsUpdate = true;

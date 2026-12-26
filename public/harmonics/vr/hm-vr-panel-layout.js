@@ -6,15 +6,21 @@ export const BOARD_W = 1024;
 export const BOARD_H = 768;
 export const MIN_TEXT = 56;
 export const MIN_HIT = 112;
-export const TITLE_PX = 64;
+export const TITLE_PX = 68;
 export const READOUT_PX = 64;
-export const DISCLAIMER_PX = 44;
-export const PAD = 20;
+export const DISCLAIMER_PX = 56;
+export const PAD = 28;
 export const GAP = 16;
 export const DRAW_CALL_BUDGET = 80;
 export const TRIANGLE_BUDGET = 50000;
 export const ALLOW_SMOOTH_YAW = false;
 export const SNAP_TURN_DEG = 30;
+export const EYE_Y = 1.22;
+export const PANEL_RADIUS = 1.25;
+export const PANEL_AZIMUTH_DEG = 40;
+export const PANEL_Y = EYE_Y - 0.18;
+export const BENCH_POS = Object.freeze([0, 0.70, -1.12]);
+export const BENCH_SIZE = Object.freeze([0.76, 0.05, 0.36]);
 
 const R = (x, y, w, h) => ({ x, y, w, h });
 
@@ -27,8 +33,8 @@ function row(items, y, h = MIN_HIT) {
 
 export function harmonicsConsoleLayout(state) {
   const items = [];
-  let y = 12;
-  items.push({ id: "title", kind: "title", label: "Harmonics", rect: R(PAD, y, 360, 56), fontPx: TITLE_PX });
+  let y = 16;
+  items.push({ id: "title", kind: "title", label: "Harmonics", rect: R(PAD, y, 360, 68), fontPx: TITLE_PX });
   items.push({
     id: "audio",
     kind: "button",
@@ -57,7 +63,7 @@ export function harmonicsConsoleLayout(state) {
     items.push(...row([
       { id: "travel", kind: "button", label: "Traveling", on: !!state.showTraveling },
       { id: "snap", kind: "button", label: "Snap f_n", on: false },
-      { id: "nodes", kind: "button", label: "N/A Rings", on: !!state.showNodes }
+      { id: "nodes", kind: "button", label: "Node Rings", on: !!state.showNodes }
     ], y));
   } else if (state.mode === "air") {
     const closed = state.airType === "openclosed";
@@ -96,19 +102,25 @@ export function harmonicsConsoleLayout(state) {
 
 export function harmonicsBoardLayout(state) {
   const items = [];
-  items.push({ id: "title", kind: "title", label: "Harmonics Telemetry", rect: R(PAD, 16, BOARD_W - 2 * PAD, 64), fontPx: TITLE_PX });
-  items.push({ id: "readout", kind: "readout", label: "Live", rect: R(PAD, 88, BOARD_W - 2 * PAD, 280), fontPx: READOUT_PX });
+  items.push({ id: "title", kind: "title", label: "Harmonics Telemetry", rect: R(PAD, 16, BOARD_W - 2 * PAD, 68), fontPx: TITLE_PX });
+  items.push({ id: "readout", kind: "readout", label: "Live", rect: R(PAD, 92, BOARD_W - 2 * PAD, 260), fontPx: READOUT_PX });
   items.push({
     id: "eqToggle",
     kind: "button",
     label: state.equationsOpen ? "Hide equations" : "Equations",
     on: !!state.equationsOpen,
-    rect: R(PAD, 384, BOARD_W - 2 * PAD, MIN_HIT)
+    rect: R(PAD, 368, BOARD_W - 2 * PAD, MIN_HIT)
   });
   if (state.equationsOpen) {
-    items.push({ id: "equations", kind: "note", label: "Equations", rect: R(PAD, 512, BOARD_W - 2 * PAD, 100), fontPx: MIN_TEXT });
+    items.push({ id: "equations", kind: "note", label: "Equations", rect: R(PAD, 496, BOARD_W - 2 * PAD, 112), fontPx: MIN_TEXT });
   }
-  items.push({ id: "disclaimer", kind: "note", label: "Disclaimer", rect: R(PAD, 628, BOARD_W - 2 * PAD, 124), fontPx: DISCLAIMER_PX });
+  items.push({
+    id: "disclaimer",
+    kind: "note",
+    label: "Slow-motion visual: motion slowed to 0.9 Hz",
+    rect: R(PAD, 628, BOARD_W - 2 * PAD, 112),
+    fontPx: DISCLAIMER_PX
+  });
   return { w: BOARD_W, h: BOARD_H, items, minText: MIN_TEXT, minHit: MIN_HIT };
 }
 
@@ -140,4 +152,13 @@ export function overlappingHits(layout) {
 
 export function undersizedHits(layout) {
   return layout.items.filter((it) => (it.kind === "button" || it.kind === "slider") && (it.rect.w < MIN_HIT || it.rect.h < MIN_HIT));
+}
+
+export function panelPose(azimuthDeg, radius = PANEL_RADIUS, eyeY = EYE_Y) {
+  const az = azimuthDeg * Math.PI / 180;
+  return {
+    x: Math.sin(az) * radius,
+    y: eyeY - 0.18,
+    z: -Math.cos(az) * radius
+  };
 }

@@ -22,9 +22,9 @@ export function buildHarmonicsScene(THREE, renderer) {
   scene.add(key);
 
   const bench = new THREE.Group();
-  bench.position.set(0, 0.95, -0.92);
+  bench.position.set(0, 0.70, -1.12);
   root.add(bench);
-  bench.add(new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.05, 0.42), mat(THREE, 0x1D2432)));
+  bench.add(new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.05, 0.36), mat(THREE, 0x1D2432)));
 
   const wave = createWaveBank(THREE);
   bench.add(wave.line);
@@ -70,7 +70,7 @@ export function buildHarmonicsScene(THREE, renderer) {
     cap.visible = air && state.airType === "openclosed";
     if (!air) updateString(wave, state, t);
     if (air) {
-      const len = 0.24 + (state.airL - 0.2) * (0.96 / 1.8);
+      const len = 0.22 + (state.airL - 0.2) * (0.46 / 1.8);
       pipe.scale.set(1, len / 0.7, 1);
       for (let i = 0; i < 120; i++) {
         const xf = (i % 40) / 39;
