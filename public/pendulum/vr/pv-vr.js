@@ -63,7 +63,7 @@ function paintExitPanelButton(panel, id) {
   ctx.strokeStyle = EXIT_STYLE.border;
   ctx.stroke();
   ctx.fillStyle = EXIT_STYLE.text;
-  ctx.font = "700 56px Inter, system-ui, sans-serif";
+  ctx.font = "700 62px Inter, system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(b.label, b.x + b.width / 2, b.y + b.height / 2, b.width - 24);
@@ -81,15 +81,15 @@ function paintVectorsLabel(panel, buttons) {
   const words = String(src.label).split(" ");
   const ctx = panel.canvas.getContext("2d");
   ctx.save();
-  ctx.font = "700 56px system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
+  ctx.font = "700 62px system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
   ctx.fillStyle = b.active ? "#0E141B" : "#F4EFE6";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   const cx = b.x + b.width / 2;
   const cy = b.y + b.height / 2;
   if (words.length > 1 && ctx.measureText(src.label).width > b.width - 20) {
-    ctx.fillText(words[0], cx, cy - 31, b.width - 16);
-    ctx.fillText(words.slice(1).join(" "), cx, cy + 31, b.width - 16);
+    ctx.fillText(words[0], cx, cy - 34, b.width - 16);
+    ctx.fillText(words.slice(1).join(" "), cx, cy + 34, b.width - 16);
   } else {
     ctx.fillText(src.label, cx, cy, b.width - 16);
   }
@@ -432,6 +432,7 @@ export function initPendulumVR() {
       width: 1024,
       height: 1024,
       worldWidth: 0.78,
+      fontPx: 62,
       columns: 3,
       buttons: getPendulumPanelButtons(state),
       THREE,
