@@ -1,5 +1,28 @@
 // Rock Clock Lab Quest 3S bench: local-floor, snap turn, grab/drop specimens.
 import * as THREE from "../../vendor/three/three.module.min.js";
+import { GLTFLoader } from "../../vendor/three/GLTFLoader.js";
+import { MeshoptDecoder } from "../../vendor/three/meshopt_decoder.mjs";
+
+function attachLabEnvironment(scene, renderer) {
+  if (!renderer || typeof THREE.PMREMGenerator !== "function") return;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0x0b1018);
+  const addPanel = (col, pos, scale) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: col }));
+    m.position.set(pos[0], pos[1], pos[2]);
+    m.scale.set(scale[0], scale[1], scale[2]);
+    envScene.add(m);
+  };
+  addPanel(0xfff3dc, [0, 6, 2], [8, 0.2, 8]);
+  addPanel(0x8ab4e8, [-6, 3, -2], [0.2, 6, 8]);
+  addPanel(0xe6a82e, [6, 2.5, 1], [0.2, 5, 6]);
+  addPanel(0x1c2736, [0, -2, 0], [12, 0.2, 12]);
+  const rt = pmrem.fromScene(envScene, 0.04);
+  scene.environment = rt.texture;
+  scene.environmentIntensity = 0.75;
+  pmrem.dispose();
+}
 import {
   createVRSession,
   VRInput,
@@ -94,13 +117,18 @@ function wrapText(ctx, text, x, y, maxWidth, lineH) {
   return yy;
 }
 
-export async function startRadiometricVR() {
-  if (bootPromise) return bootPromise;
-  bootPromise = boot();
-  return bootPromise;
+export async function startRadiometricVR(opts = {}) {
+  if (!bootPromise) bootPromise = boot(opts);
+  const res = await bootPromise;
+  if (opts && opts.preRequestedSession && res && res.attachPreRequestedSession) {
+    await res.attachPreRequestedSession(opts.preRequestedSession);
+  } else if (opts && opts.enterImmediate && res && res.session && !res.sim) {
+    await res.session.enterVR();
+  }
+  return res;
 }
 
-async function boot() {
+async function boot(opts = {}) {
   const sim = qs().get("xrsim") === "1";
   const calm = qs().get("calm") === "1" || isReducedMotion();
 
@@ -111,6 +139,9 @@ async function boot() {
     specimenId: "mammoth",
     heldId: null,
     inBay: null,
+    revealed: false,
+    vrEstimate: null,
+    wallRevealed: false,
     playing: !calm,
     halfLives: 0,
     lattice: createLattice(XR_BUDGET.latticeCount, "C14", 21),
@@ -132,6 +163,8 @@ async function boot() {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.shadowMap.enabled = false;
   renderer.xr.enabled = true;
@@ -140,6 +173,8 @@ async function boot() {
   try { renderer.xr.setFoveation?.(1); } catch { /* optional */ }
 
   const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0b1018);
+  attachLabEnvironment(scene, renderer);
   scene.background = new THREE.Color(0x070b16);
   const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 24);
   const rig = new THREE.Group();
@@ -222,11 +257,15 @@ async function boot() {
     c.width = 512;
     c.height = 128;
     const g = c.getContext("2d");
-    g.fillStyle = "#0E141B";
-    g.fillRect(0, 0, 512, 128);
+    g.fillStyle = "rgba(19, 27, 38, 0.96)";
+    roundRect(g, 4, 4, 504, 120, 20);
+    g.fill();
+    g.lineWidth = 6;
+    g.strokeStyle = "#56B4E9";
+    g.stroke();
     g.fillStyle = "#F4EFE6";
     g.font = "700 56px Segoe UI, sans-serif";
-    g.fillText(text, 16, 80);
+    g.fillText(text, 24, 82, 464);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     const mesh = new THREE.Mesh(
@@ -243,12 +282,89 @@ async function boot() {
     );
     mesh.userData.specimenId = spec.id;
     const label = makeSpecimenLabel(spec.shortName);
-    label.position.set(0, 0.16, 0.05);
+    label.position.set(0, 0.20 + (i % 2) * 0.055, 0.05);
     mesh.userData.label = label;
     mesh.add(label);
     root.add(mesh);
     return mesh;
   });
+
+  let benchGlb = null;
+  const panelsHiddenHint = makePanel(900, 140, 0.68);
+  {
+    const hctx = panelsHiddenHint.ctx;
+    roundRect(hctx, 6, 6, 888, 128, 24);
+    hctx.fillStyle = "rgba(19, 27, 38, 0.95)";
+    hctx.fill();
+    hctx.lineWidth = 6;
+    hctx.strokeStyle = "#E6A82E";
+    hctx.stroke();
+    hctx.fillStyle = "#F4EFE6";
+    hctx.font = "700 56px Segoe UI, sans-serif";
+    hctx.textAlign = "center";
+    hctx.textBaseline = "middle";
+    hctx.fillText("Press B/Y to show panels", 450, 70);
+    panelsHiddenHint.tex.needsUpdate = true;
+    panelsHiddenHint.mesh.visible = false;
+    root.add(panelsHiddenHint.mesh);
+  }
+
+  if (typeof window !== "undefined" && typeof GLTFLoader === "function") {
+    const loader = new GLTFLoader();
+    const ready = MeshoptDecoder && MeshoptDecoder.ready ? MeshoptDecoder.ready : Promise.resolve();
+    ready.then(() => {
+      if (MeshoptDecoder) loader.setMeshoptDecoder(MeshoptDecoder);
+      loader.load(
+        "/radiometric-dating/models/geochron_lab_bench.glb",
+        (gltf) => {
+          benchGlb = gltf.scene;
+          benchGlb.position.copy(bench.position);
+          root.add(benchGlb);
+          bench.visible = false;
+          bay.visible = false;
+        },
+        undefined,
+        () => {}
+      );
+      loader.load(
+        "/radiometric-dating/models/specimens_collection.glb",
+        (gltf) => {
+          const buckets = [
+            { id: "mammoth", match: /^Bone_/i, group: new THREE.Group() },
+            { id: "cedar", match: /^Cedar_/i, group: new THREE.Group() },
+            { id: "kpg_ash", match: /^Ash_/i, group: new THREE.Group() },
+            { id: "trex_sandstone", match: /^(Sandstone_|TRex_)/i, group: new THREE.Group() },
+            { id: "jack_hills_zircon", match: /^Zircon_/i, group: new THREE.Group() },
+            { id: "allende_meteorite", match: /^(Allende_|CAI_)/i, group: new THREE.Group() },
+          ];
+          const meshes = [];
+          gltf.scene.traverse((obj) => { if (obj.isMesh) meshes.push(obj); });
+          for (const m of meshes) {
+            const b = buckets.find((bk) => bk.match.test(m.name));
+            if (b) b.group.add(m);
+          }
+          for (const bk of buckets) {
+            if (!bk.group.children.length) continue;
+            const box = new THREE.Box3().setFromObject(bk.group);
+            const center = new THREE.Vector3();
+            box.getCenter(center);
+            bk.group.children.forEach((c) => c.position.sub(center));
+            const target = specimens.find((sp) => sp.userData.specimenId === bk.id);
+            if (target) {
+              target.add(bk.group);
+              if (target.material) {
+                target.material = target.material.clone();
+                target.material.transparent = true;
+                target.material.opacity = 0;
+              }
+            }
+          }
+        },
+        undefined,
+        () => {}
+      );
+    }).catch(() => {});
+  }
 
   const trapRim = new THREE.Mesh(
     new THREE.TorusGeometry(0.06, 0.006, 8, 16),
@@ -346,7 +462,11 @@ async function boot() {
   function placeWorld() {
     const y = state.benchY;
     bench.position.set(0, y, -0.72);
+    if (benchGlb) benchGlb.position.set(0, y, -0.72);
     bay.position.set(0.42, y + 0.07, -0.62);
+    panelsHiddenHint.mesh.position.set(-0.96, y + 0.34, -0.62);
+    panelsHiddenHint.mesh.rotation.y = 0.42;
+    panelsHiddenHint.mesh.visible = !state.panelsVisible;
     scanPlane.position.set(0.42, y + 0.13, -0.62);
     parentMesh.position.set(-0.22, y + 0.16, -0.70);
     daughterMesh.position.copy(parentMesh.position);
@@ -453,14 +573,14 @@ async function boot() {
       { id: "view-bench", label: "Bench", x: 944, y: 632, w: 416, h: 112 },
       { id: "view-crystal", label: "Crystal", x: 48, y: 776, w: 416, h: 112 },
       { id: "view-wall", label: "Wall", x: 496, y: 776, w: 416, h: 112 },
-      { id: "turn-left", label: "-30 deg", x: 944, y: 776, w: 416, h: 112 },
-      { id: "turn-right", label: "+30 deg", x: 48, y: 920, w: 416, h: 112 },
+      { id: "turn-left", label: "Turn L (-30 deg)", x: 48, y: 920, w: 416, h: 112 },
+      { id: "turn-right", label: "Turn R (+30 deg)", x: 496, y: 920, w: 416, h: 112 },
     ];
     hud.buttons = buttons;
     for (const b of buttons) {
-      const active = b.id === "clock-" + state.clockId;
+      const active = b.id === "clock-" + state.clockId || b.id === "half" || b.id === "measure";
       roundRect(ctx, b.x, b.y, b.w, b.h, 18);
-      ctx.fillStyle = active ? "#E69F00" : "#18222E";
+      ctx.fillStyle = active ? "#E6A82E" : "#1C2736";
       ctx.fill();
       ctx.lineWidth = 4;
       ctx.strokeStyle = active ? "#F0E442" : "#56B4E9";
@@ -491,38 +611,102 @@ async function boot() {
     ctx.lineWidth = 8;
     ctx.strokeStyle = m.trap ? "#E69F00" : "#56B4E9";
     ctx.stroke();
+    board.buttons = [];
+    const coreDone = SPECIMENS.filter((s) => s.track === "core" && state.dated[s.id]).length;
+    const bonusDone = SPECIMENS.filter((s) => s.track === "bonus" && state.dated[s.id]).length;
     ctx.fillStyle = "#F4EFE6";
     ctx.font = "700 72px Segoe UI, sans-serif";
     ctx.fillText("Telemetry Board", 48, 92);
     ctx.font = "600 56px Segoe UI, sans-serif";
-    const spec = SPECIMENS.find((s) => s.id === (state.inBay || state.specimenId));
-    ctx.fillText(spec ? spec.name : "No specimen", 48, 160);
-    if (clock.id === "C14") {
-      ctx.fillText("C-14 Remaining (P / N_0)", 48, 220);
-      ctx.fillText(m.trap ? "n/a" : formatRatio(m.observable.value), 48, 280);
-      wrapText(ctx, "t = -(t_half / ln 2) * ln(P / N_0)", 48, 340, w - 96, 60);
+    let explainBottom = 760;
+
+    if (!state.revealed) {
+      // VR Start Card & anti-spoiler gating (2SOC P1 #1, #3 & P2 #5)
+      ctx.fillStyle = "#E6A82E";
+      let yy = wrapText(ctx, "Goal: date fossils & rocks with the right isotope clock.", 48, 176, w - 96, 68);
+      ctx.fillStyle = "#F4EFE6";
+      const promptLine = state.inBay
+        ? "Specimen in bay: pick your age estimate below, then press Measure Bay."
+        : "Pick up a specimen and drop it in the Measure Bay.";
+      yy = wrapText(ctx, promptLine, 48, yy + 84, w - 96, 68);
+      ctx.fillStyle = "#B9C4D4";
+      yy = wrapText(ctx, "1. Grab specimen  2. Drop in bay  3. Pick clock  4. Measure Bay", 48, yy + 84, w - 96, 68);
+      yy = wrapText(ctx, "R-Stick: turn | A/X: Recenter | B/Y: hide panels", 48, yy + 84, w - 96, 68);
+
+      if (state.inBay) {
+        ctx.fillStyle = "#56B4E9";
+        ctx.fillText("Your age estimate before reveal:", 48, yy + 84);
+        const estBtns = [
+          { id: "est-young", label: "< 50 ka", x: 48, y: yy + 114, w: 380, h: 112 },
+          { id: "est-mid", label: "~66 Ma", x: 460, y: yy + 114, w: 380, h: 112 },
+          { id: "est-old", label: "> 4 Ga", x: 872, y: yy + 114, w: 380, h: 112 },
+        ];
+        board.buttons = estBtns;
+        for (const eb of estBtns) {
+          const picked = state.vrEstimate === eb.id;
+          roundRect(ctx, eb.x, eb.y, eb.w, eb.h, 18);
+          ctx.fillStyle = picked ? "#E6A82E" : "#1C2736";
+          ctx.fill();
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = picked ? "#F0E442" : "#56B4E9";
+          ctx.stroke();
+          ctx.fillStyle = picked ? "#0B1018" : "#F4EFE6";
+          ctx.font = "700 56px Segoe UI, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(eb.label, eb.x + eb.w / 2, eb.y + eb.h / 2);
+        }
+        ctx.textAlign = "left";
+        ctx.textBaseline = "alphabetic";
+        explainBottom = yy + 244;
+      } else {
+        explainBottom = yy + 80;
+      }
     } else {
-      wrapText(ctx, clock.observableLabel, 48, 220, w - 96, 60);
-      ctx.fillText(m.trap ? m.ratioDisplay : formatRatio(m.observable.value), 48, 280);
-      wrapText(ctx, clock.formula, 48, 340, w - 96, 60);
+      const spec = SPECIMENS.find((s) => s.id === (state.inBay || state.specimenId));
+      ctx.fillText(spec ? spec.name : "No specimen", 48, 160);
+      if (clock.id === "C14") {
+        ctx.fillText("C-14 Remaining (P / N_0)", 48, 220);
+        ctx.fillText(m.trap ? "n/a" : formatRatio(m.observable.value), 48, 280);
+        wrapText(ctx, "t = -(t_half / ln 2) * ln(P / N_0)", 48, 340, w - 96, 60);
+      } else {
+        wrapText(ctx, clock.observableLabel, 48, 220, w - 96, 60);
+        ctx.fillText(m.trap ? m.ratioDisplay : formatRatio(m.observable.value), 48, 280);
+        wrapText(ctx, clock.formula, 48, 340, w - 96, 60);
+      }
+      if (clock.id === "K40") {
+        ctx.fillText("% Ar-40 " + (m.trap ? "n/a" : formatPercent(m.ar40Fraction)), 48, 470);
+        ctx.fillText("% Decayed (Ar-40 + Ca-40) " + (m.trap ? "n/a" : formatPercent(m.totalDecayedFraction)), 48, 530);
+      } else {
+        ctx.fillText("P% " + (m.trap ? "n/a" : formatPercent(m.remaining)) + "   D% " + (m.trap ? "n/a" : formatPercent(m.daughterFraction)), 48, 470);
+      }
+      roundRect(ctx, 48, 556, 620, 80, 16);
+      ctx.fillStyle = m.trap ? "#E6A82E" : "#56B4E9";
+      ctx.fill();
+      ctx.fillStyle = "#0B1018";
+      ctx.font = "700 56px Segoe UI, sans-serif";
+      ctx.fillText((m.trap ? "! " : "✓ ") + m.status, 68, 610);
+      ctx.fillStyle = "#F4EFE6";
+      ctx.fillText("Age: " + m.ageLabel, 700, 610);
+      ctx.fillStyle = "#B9C4D4";
+      ctx.font = "600 56px Segoe UI, sans-serif";
+      const estNote = state.vrEstimate
+        ? " [Estimate: " + (state.vrEstimate === "est-young" ? "< 50 ka" : state.vrEstimate === "est-mid" ? "~66 Ma" : "> 4 Ga") + "]"
+        : "";
+      explainBottom = wrapText(ctx, m.explanation + estNote, 48, 700, w - 96, 60);
+
+      if (coreDone >= 3) {
+        ctx.fillStyle = "#E6A82E";
+        explainBottom = wrapText(
+          ctx,
+          "Core 3/3, Bonus " + bonusDone + "/2 - Show teacher! CER: Why can't C-14 date T. rex?",
+          48,
+          explainBottom + 16,
+          w - 96,
+          60
+        );
+      }
     }
-    if (clock.id === "K40") {
-      ctx.fillText("% Ar-40 " + (m.trap ? "n/a" : formatPercent(m.ar40Fraction)), 48, 470);
-      ctx.fillText("% Decayed (Ar-40 + Ca-40) " + (m.trap ? "n/a" : formatPercent(m.totalDecayedFraction)), 48, 530);
-    } else {
-      ctx.fillText("P% " + (m.trap ? "n/a" : formatPercent(m.remaining)) + "   D% " + (m.trap ? "n/a" : formatPercent(m.daughterFraction)), 48, 470);
-    }
-    roundRect(ctx, 48, 556, 620, 80, 16);
-    ctx.fillStyle = m.trap ? "#E69F00" : "#56B4E9";
-    ctx.fill();
-    ctx.fillStyle = "#0E141B";
-    ctx.font = "700 56px Segoe UI, sans-serif";
-    ctx.fillText((m.trap ? "! " : "✓ ") + m.status, 68, 610);
-    ctx.fillStyle = "#F4EFE6";
-    ctx.fillText("Age: " + m.ageLabel, 700, 610);
-    ctx.fillStyle = "#C9D3DF";
-    ctx.font = "600 56px Segoe UI, sans-serif";
-    const explainBottom = wrapText(ctx, m.explanation, 48, 700, w - 96, 60);
 
     const pts = decayCurve(state.clockId, 6, 40);
     const curveTop = explainBottom + 48;
@@ -563,14 +747,27 @@ async function boot() {
     ctx.font = "700 72px Segoe UI, sans-serif";
     ctx.fillText("Deep Time Wall", 36, 80);
     ctx.font = "600 56px Segoe UI, sans-serif";
-    DEEP_TIME_LAYERS.forEach((layer, i) => {
-      ctx.fillText(layer.label, 36, 160 + i * 64);
-    });
-    ctx.fillStyle = "#C9D3DF";
-    ctx.fillText("Present   10 ka   66 Ma   4.374 Ga   4.57 Ga", 36, 360);
     const core = SPECIMENS.filter((s) => s.track === "core" && state.dated[s.id]).length;
     const bonus = SPECIMENS.filter((s) => s.track === "bonus" && state.dated[s.id]).length;
-    ctx.fillText("Core " + core + "/3 · Bonus " + bonus + "/2", 36, 410);
+    if (state.dated.kpg_ash || state.wallRevealed) {
+      DEEP_TIME_LAYERS.forEach((layer, i) => {
+        ctx.fillText(layer.label, 36, 160 + i * 64);
+      });
+    } else {
+      ctx.fillStyle = "#E6A82E";
+      ctx.fillText("Question: How old is the T. rex sandstone?", 36, 164);
+      ctx.fillStyle = "#F4EFE6";
+      ctx.fillText("Date the K-Pg Volcanic Ash in the Measure Bay to bracket it.", 36, 232);
+      ctx.fillStyle = "#B9C4D4";
+      ctx.fillText("Upper Ash (?) -> T. rex Sandstone (?) -> Lower Ash (?)", 36, 300);
+    }
+    ctx.fillStyle = "#B9C4D4";
+    ctx.fillText("Present   10 ka   66 Ma   4.374 Ga   4.57 Ga", 36, 360);
+    const statusLine = core >= 3
+      ? "Core 3/3, Bonus " + bonus + "/2 - Show teacher! CER: Why can't C-14 date T. rex?"
+      : "Core " + core + "/3 · Bonus " + bonus + "/2";
+    ctx.fillStyle = core >= 3 ? "#E6A82E" : "#B9C4D4";
+    ctx.fillText(statusLine, 36, 410, 1528);
     wallLabel.tex.needsUpdate = true;
     pins.forEach((pin) => {
       const lit = (
@@ -688,13 +885,11 @@ async function boot() {
     state.inBay = state.heldId;
     state.specimenId = state.heldId;
     state.heldId = null;
-    state.scanT = 0.8;
-    refreshMeasurement();
-    if (state.measurement.ok) state.dated[state.measurement.specimenId] = state.measurement;
-    pulseHaptics();
+    state.revealed = false;
+    state.vrEstimate = null;
     placeWorld();
-    paintWall();
-    paintNameplate();
+    nameplateDirty = true;
+    boardDirty = true;
   }
 
   function pulseHaptics() {
@@ -752,6 +947,11 @@ async function boot() {
       if (btn) applyControl(btn.id);
       return;
     }
+    const boardHit = raycaster.intersectObject(board.mesh, false)[0];
+    if (boardHit && boardHit.uv && board.buttons && board.buttons.length) {
+      const bbtn = hitButtons(board, boardHit.uv.x, boardHit.uv.y);
+      if (bbtn) { applyControl(bbtn.id); return; }
+    }
     const hits = raycaster.intersectObjects(specimens, false);
     if (hits[0]) {
       if (state.heldId === hits[0].object.userData.specimenId) dropSpecimen();
@@ -791,7 +991,11 @@ async function boot() {
   const session = createVRSession({
     renderer,
     onBuildRig: () => {
-      vrInput = new VRInput(THREE, renderer, scene, {
+      vrInput = new VRInput(THREE, renderer, rig, {
+        onConnect: (i) => {
+          const st = vrInput && vrInput.ctrl ? vrInput.ctrl[i] : null;
+          if (st && st.ray) st.ray.visible = true;
+        },
         onSelectStart: (i, ray) => {
           raycaster.set(ray.origin, ray.dir);
           const hudHit = raycaster.intersectObject(hud.mesh, false)[0];
@@ -799,6 +1003,11 @@ async function boot() {
             const btn = hitButtons(hud, hudHit.uv.x, hudHit.uv.y);
             if (btn) applyControl(btn.id);
             return;
+          }
+          const boardHit = raycaster.intersectObject(board.mesh, false)[0];
+          if (boardHit && boardHit.uv && board.buttons && board.buttons.length) {
+            const bbtn = hitButtons(board, boardHit.uv.x, boardHit.uv.y);
+            if (bbtn) { applyControl(bbtn.id); return; }
           }
           const hits = raycaster.intersectObjects(specimens, false);
           if (hits[0]) grabSpecimen(hits[0].object.userData.specimenId);
@@ -870,7 +1079,14 @@ async function boot() {
     }
     updateCrystal();
     billboardLabels();
-    if (vrInput) vrInput.update(dt);
+    if (vrInput) {
+      vrInput.update(dt);
+      if (vrInput.ctrl) {
+        for (const st of vrInput.ctrl) {
+          if (st && st.connected && st.ray && !st.ray.visible) st.ray.visible = true;
+        }
+      }
+    }
     pollRecenterButtons();
     if (sim) {
       rig.rotation.y = comfort.yawRad || 0;
@@ -964,7 +1180,25 @@ async function boot() {
   window.__POPBOARD_XRSIM__ = diag;
   window.__RD_VR__ = diag;
 
-  return { session, state, diag, canvas, sim };
+  async function attachPreRequestedSession(sessionPromise) {
+    try {
+      const xrSession = await sessionPromise;
+      if (!xrSession) return;
+      canvas.style.display = "block";
+      sessionHeightChecked = false;
+      renderer.xr.setReferenceSpaceType("local-floor");
+      await renderer.xr.setSession(xrSession);
+      placeWorld();
+      markAllDirty();
+      xrSession.addEventListener("end", () => {
+        canvas.style.display = sim ? "block" : "none";
+        vrInput && vrInput.dispose();
+        vrInput = null;
+      });
+    } catch {}
+  }
+
+  return { session, state, diag, canvas, sim, attachPreRequestedSession };
 }
 
 if (typeof window !== "undefined" && qs().get("xrsim") === "1") {
