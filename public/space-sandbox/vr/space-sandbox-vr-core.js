@@ -414,7 +414,7 @@ export function getSpaceSandboxTelemetry(state) {
   const readouts = [];
   if (sel) {
     const cls = sel.isComet ? "Comet" : classify(sel.mass, sel.radius, sel.wasBlackHole);
-    const labelMap = { planet: "[O] Planet", star: "[*] Star", blackhole: "[#] Black hole", Comet: "[>] Comet" };
+    const labelMap = { planet: "Planet", star: "Star", blackhole: "Black hole", Comet: "Comet" };
     const density = sel.mass / (sel.radius ** 3);
     const useSun = sel.radius >= STAR_RADIUS_CUTOFF;
     const mStr = useSun ? (sel.mass / SUN_MASS).toFixed(2) + " Sun" : sel.mass.toFixed(2) + " Earth";
@@ -422,8 +422,8 @@ export function getSpaceSandboxTelemetry(state) {
     readouts.push({ label: "Selected", value: labelMap[cls] || cls });
     readouts.push({ label: "Mass / Radius", value: mStr + " / " + rStr });
     readouts.push({
-      label: "Density (BH>6)",
-      value: density.toFixed(2) + (cls === "blackhole" ? " (Gravity only)" : " world units"),
+      label: "Density (black hole above 6)",
+      value: density.toFixed(2) + (cls === "blackhole" ? " (Gravity only)" : " Earth densities"),
     });
   } else {
     readouts.push({ label: "Selected", value: "none (tap body to inspect)" });
