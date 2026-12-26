@@ -17,7 +17,7 @@ test("P2-1: two-column 1152x1152 console with shortened labels and Exit VR", () 
   for (const need of ["Category", "3D Trends", "Phase (T)", "Prev Elem", "Next Elem", "QM Orbital", "Bohr 3D", "Subshell -", "Subshell +", "Recenter", "Exit VR"]) {
     assert.ok(labels.includes(need), need);
   }
-  assert.equal(L.CON_WORLD_W, 0.90);
+  assert.equal(L.CON_WORLD_W, 0.62);
   assert.ok(con.captionFontPx >= 56);
 });
 
