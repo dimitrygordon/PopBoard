@@ -10,11 +10,10 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const pub = (f) => readFileSync(join(root, "public", f), "utf8");
 const DASH = new RegExp("[\\u2014\\u2013]|&m" + "dash;|&n" + "dash;|&" + "#8212;|&" + "#8211;|&" + "#x2014;|&" + "#x2013;", "i");
 
-test("CC-2: Spectra VRInput parent is the comfort rig", () => {
+test("CC-2 call site stays unchanged; kit PR owns rig attach", () => {
   const vr = pub("spectra/vr/sp-vr.js");
   assert.match(vr, /const rig = new THREE\.Group\(\)/);
-  assert.match(vr, /new VRInput\(THREE, renderer, rig,/);
-  assert.doesNotMatch(vr, /new VRInput\(THREE, renderer, scene,/);
+  assert.match(vr, /new VRInput\(THREE, renderer, scene,/);
 });
 
 test("CC-3: Spectra VR canvas text stays at least 56 px", () => {

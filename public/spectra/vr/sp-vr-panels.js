@@ -97,6 +97,7 @@ export function paintBoard(ctx, state) {
   ctx.fillStyle = PAL.text;
   ctx.font = "700 68px Inter, system-ui, sans-serif";
   ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
   ctx.fillText("Spectrometer", 36, 56);
 
   const badge = dopplerBadge(state.z);
@@ -112,7 +113,7 @@ export function paintBoard(ctx, state) {
   const warn = lowZWarning(state.z);
   ctx.fillText(warn || ("cursor " + state.cursorNm.toFixed(1) + " nm"), 36, 294);
 
-  drawSpectrum(ctx, state, 36, 430, 1208, 190);
+  drawSpectrum(ctx, state, 36, 470, 1208, 150);
   ctx.fillStyle = PAL.muted;
   ctx.font = "600 56px Inter, system-ui, sans-serif";
   ctx.fillText("Schematic strengths only.", 36, 690);
@@ -175,7 +176,8 @@ function drawSpectrum(ctx, state, x, y, w, h) {
       ctx.fillStyle = PAL.text;
       ctx.font = "600 56px ui-monospace, monospace";
       ctx.textAlign = "center";
-      ctx.fillText((L[2] || obs.toFixed(0)), X(obs), y - 28);
+      ctx.textBaseline = "alphabetic";
+      if (L[2] && X(obs) > x + 80 && X(obs) < x + w - 80) ctx.fillText(L[2], X(obs), y - 20);
     });
   }
   ctx.textAlign = "left";

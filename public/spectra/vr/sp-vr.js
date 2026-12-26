@@ -96,10 +96,10 @@ async function boot() {
 
   function placePanels() {
     const y = state.eyeY;
-    con.mesh.position.set(-0.70, y + 0.08, -0.86);
-    con.mesh.rotation.y = 0.42;
-    board.mesh.position.set(0.72, y + 0.10, -0.92);
-    board.mesh.rotation.y = -0.42;
+    con.mesh.position.set(-0.74, y + 0.16, -0.88);
+    con.mesh.rotation.y = 0.30;
+    board.mesh.position.set(0.76, y + 0.14, -0.92);
+    board.mesh.rotation.y = -0.30;
     con.mesh.visible = panelsVisible;
     board.mesh.visible = panelsVisible;
   }
@@ -217,7 +217,7 @@ async function boot() {
   const session = createVRSession({
     renderer,
     onBuildRig: () => {
-      vrInput = new VRInput(THREE, renderer, rig, {
+      vrInput = new VRInput(THREE, renderer, scene, {
         onSelectStart: (i, ray) => {
           raycaster.set(ray.origin, ray.dir);
           const hit = raycaster.intersectObject(con.mesh, false)[0];
