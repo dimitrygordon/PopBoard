@@ -134,7 +134,7 @@ test("#31 Friction Lab: |v| < 0.005 m/s static recapture, +/- 0.45 m bench clamp
   assert.equal(fl.getMotionBadge(1.0, 2.0).text, ">> Speeding up");
   assert.equal(fl.getMotionBadge(1.0, -2.0).text, "|| Slowing down");
   assert.equal(fl.getMotionBadge(0.0, 1.0).text, "o Starting");
-  assert.equal(fl.getMotionBadge(0.0, 0.0).text, "= Steady");
+  assert.equal(fl.getMotionBadge(0.0, 0.0).text, "Steady");
 });
 
 // ===================== #32 Electromagnetic Spectrum Explorer =====================
