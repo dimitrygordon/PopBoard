@@ -89,12 +89,16 @@ export function buildScene(THREE) {
   let flashHead = 0;
 
   function placeDiorama(Oy) {
-    bench.position.set(0, Oy - 0.14, -0.95);
-    chamber.root.position.set(0, Oy - 0.12, -0.95);
-    consoleMesh.position.set(0.62, Oy - 0.08, -0.78);
-    consoleMesh.rotation.set(-24 * Math.PI / 180, -0.35, 0);
-    boardMesh.position.set(-0.72, Oy + 0.16, -1.12);
-    boardMesh.rotation.set(0, 24 * Math.PI / 180, 0);
+    const eyeY = 1.2;
+    const az = 32 * Math.PI / 180;
+    const radius = 1.18;
+    bench.position.set(0, 0.48, -1.16);
+    chamber.root.position.set(0.12, 0.54, -1.18);
+    chamber.root.scale.setScalar(0.54);
+    consoleMesh.position.set(Math.sin(az) * radius, 1.10, -Math.cos(az) * radius);
+    boardMesh.position.set(-Math.sin(az) * radius, 1.10, -Math.cos(az) * radius);
+    consoleMesh.lookAt(0, eyeY, 0.35);
+    boardMesh.lookAt(0, eyeY, 0.35);
   }
 
   function syncParticles(parts, gas) {

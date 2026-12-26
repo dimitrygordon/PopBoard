@@ -173,7 +173,7 @@ export function drawThermometer(ctx, V, T, img, temp) {
   if (ready(img["thermometer-body"])) place(ctx, V, img["thermometer-body"], t.x, t.y, t.s);
   // ticks every 50 K, labels every 100 K, drawn left of the tube
   ctx.strokeStyle = T.ink; ctx.fillStyle = T.ink; ctx.lineWidth = Math.max(1, 2 * V.s);
-  ctx.font = `${Math.max(10, Math.round(30 * V.s))}px ui-monospace, Menlo, monospace`;
+  ctx.font = `${Math.max(12, Math.round(30 * V.s))}px ui-monospace, Menlo, monospace`;
   ctx.textAlign = "right"; ctx.textBaseline = "middle";
   for (let k = T_MIN; k <= T_MAX; k += 50) {
     const y = fy(thermoY(k)), major = k % 100 === 0;
@@ -199,7 +199,7 @@ export function drawGauge(ctx, V, T, img, P, full) {
   const faceInk = "#1c1c1c";
   ctx.strokeStyle = faceInk; ctx.fillStyle = faceInk;
   const major = full / 4, minor = full / 20;
-  ctx.font = `${Math.max(9, Math.round(r * 0.16))}px ui-monospace, Menlo, monospace`;
+  ctx.font = `${Math.max(12, Math.round(r * 0.16))}px ui-monospace, Menlo, monospace`;
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   for (let i = 0; i <= 20; i++) {
     const v = i * minor, ang = gaugeAngle(v, full), isMajor = i % 5 === 0;
@@ -208,7 +208,7 @@ export function drawGauge(ctx, V, T, img, P, full) {
     ctx.beginPath(); ctx.moveTo(cx + r0 * Math.cos(ang), cy + r0 * Math.sin(ang)); ctx.lineTo(cx + r1 * Math.cos(ang), cy + r1 * Math.sin(ang)); ctx.stroke();
     if (isMajor) ctx.fillText(String(Math.round(v / 1000)), cx + r * 0.62 * Math.cos(ang), cy + r * 0.62 * Math.sin(ang));
   }
-  ctx.font = `${Math.max(9, Math.round(r * 0.14))}px system-ui, sans-serif`;
+  ctx.font = `${Math.max(12, Math.round(r * 0.14))}px system-ui, sans-serif`;
   ctx.fillText("kPa", cx, cy + r * 0.66);
   const ang = gaugeAngle(P, full);
   ctx.strokeStyle = "#c0261b"; ctx.lineWidth = Math.max(2, r * 0.035); ctx.lineCap = "round";
@@ -226,7 +226,7 @@ export function axes(ctx, w, h, T, o) {
     Y(v) { return this.y0 - (v - this.ymin) / (this.ymax - this.ymin) * (this.y0 - this.y1); }
   };
   ctx.fillStyle = T.paper; ctx.fillRect(0, 0, w, h);
-  ctx.font = "12px ui-monospace, Menlo, monospace"; ctx.fillStyle = T.dim; ctx.strokeStyle = T.grid; ctx.lineWidth = 1;
+  ctx.font = "14px ui-monospace, Menlo, monospace"; ctx.fillStyle = T.dim; ctx.strokeStyle = T.grid; ctx.lineWidth = 1;
   ctx.textAlign = "center"; ctx.textBaseline = "top";
   for (const v of o.xticks) {
     const x = G.X(v); ctx.beginPath(); ctx.moveTo(x, G.y0); ctx.lineTo(x, G.y1); ctx.stroke();
@@ -239,7 +239,7 @@ export function axes(ctx, w, h, T, o) {
   }
   ctx.strokeStyle = T.ink; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(G.x0, G.y1); ctx.lineTo(G.x0, G.y0); ctx.lineTo(G.x1, G.y0); ctx.stroke();
-  ctx.fillStyle = T.ink; ctx.font = "13px system-ui, sans-serif";
+  ctx.fillStyle = T.ink; ctx.font = "14px system-ui, sans-serif";
   ctx.textAlign = "center"; ctx.textBaseline = "bottom"; ctx.fillText(o.xlabel, (G.x0 + G.x1) / 2, h - 4);
   ctx.textAlign = "left"; ctx.textBaseline = "top"; ctx.fillText(o.ylabel, 6, 6);
   return G;
@@ -255,11 +255,11 @@ export function dot(ctx, G, x, y, color, r = 6) {
   ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.5; ctx.stroke();
 }
 export function label(ctx, G, x, y, text, color, align = "left", dx = 8, dy = -8) {
-  ctx.fillStyle = color; ctx.font = "13px system-ui, sans-serif"; ctx.textAlign = align; ctx.textBaseline = "middle";
+  ctx.fillStyle = color; ctx.font = "14px system-ui, sans-serif"; ctx.textAlign = align; ctx.textBaseline = "middle";
   ctx.fillText(text, G.X(x) + dx, G.Y(y) + dy);
 }
 export function legend(ctx, w, T, items) {
-  ctx.font = "13px system-ui, sans-serif"; ctx.textBaseline = "middle"; ctx.textAlign = "left";
+  ctx.font = "14px system-ui, sans-serif"; ctx.textBaseline = "middle"; ctx.textAlign = "left";
   let x = w - 14;
   for (const it of [...items].reverse()) {
     const tw = ctx.measureText(it.text).width;
@@ -282,7 +282,7 @@ export function bars(ctx, w, h, T, items, unit, lim) {
     const cx = pad.l + (i + 0.5) * (w - pad.l - pad.r) / items.length;
     const yv = Y(it.value);
     ctx.fillStyle = it.color; ctx.fillRect(cx - bw / 2, Math.min(mid, yv), bw, Math.abs(yv - mid));
-    ctx.fillStyle = T.ink; ctx.font = "13px system-ui, sans-serif"; ctx.textAlign = "center";
+    ctx.fillStyle = T.ink; ctx.font = "14px system-ui, sans-serif"; ctx.textAlign = "center";
     ctx.textBaseline = "top"; ctx.fillText(it.label, cx, h - pad.b + 6);
     ctx.textBaseline = it.value >= 0 ? "bottom" : "top";
     ctx.fillText(`${it.value < 0 ? "\u2212" : ""}${sig(Math.abs(it.value))} ${unit}`, cx, yv + (it.value >= 0 ? -3 : 3));

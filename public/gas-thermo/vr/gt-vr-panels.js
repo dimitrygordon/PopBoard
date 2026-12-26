@@ -55,7 +55,7 @@ export function drawConsole(canvas, state, hoverId) {
   ctx.font = "700 72px system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText("Gases and Thermodynamics", 28, 60);
+  ctx.fillText("Gases and Thermodynamics", 28, 60, 960);
   const active = {
     ["gas-" + state.gasId]: true,
     "mode-iso": state.piston === "isothermal",
@@ -69,9 +69,9 @@ export function drawConsole(canvas, state, hoverId) {
   for (const b of layout.buttons) paintButton(ctx, b, !!active[b.id], hoverId === b.id);
   if (state.eqOpen) {
     ctx.fillStyle = PALETTE.muted;
-    ctx.font = "44px system-ui, sans-serif";
+    ctx.font = "600 56px system-ui, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText("P V = n R T     dU = Q - W     T2 = T1 (V1/V2)^(gamma-1)", 28, 748);
+    ctx.fillText("PV = nRT    dU = Q - W", 28, 748, 960);
   }
   return layout;
 }
@@ -88,11 +88,11 @@ export function drawBoard(canvas, state) {
   ctx.font = "600 56px ui-monospace, monospace";
   const rows = state.rows || [];
   rows.forEach((t, i) => ctx.fillText(t, 28, 118 + i * 58, 960));
-  ctx.font = "44px system-ui, sans-serif";
+  ctx.font = "600 56px system-ui, sans-serif";
   ctx.fillStyle = PALETTE.muted;
   ctx.fillText(DISCLAIMER_IDEAL, 28, 500, 960);
-  if (state.quasi) ctx.fillText(QUASI_STATIC_CAPTION, 28, 544, 960);
-  if (state.diatomic) ctx.fillText(DIATOMIC_CAPTION, 28, 544, 960);
+  if (state.quasi) ctx.fillText(QUASI_STATIC_CAPTION, 28, 548, 960);
+  if (state.diatomic) ctx.fillText("Diatomic f = 5", 28, 548, 960);
   for (const b of layout.buttons) paintButton(ctx, b, (b.id === "plot-mb") === (state.plot !== "pv"), false);
 
   const bins = state.bins || [];

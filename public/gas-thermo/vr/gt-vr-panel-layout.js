@@ -6,7 +6,7 @@ export const ALLOW_SMOOTH_YAW = false;
 export const MIN_FONT_PX = 56;
 export const MIN_HIT_PX = 112;
 export const MIN_GUTTER_PX = 16;
-export const CAPTION_FONT_PX = 44;
+export const CAPTION_FONT_PX = 56;
 export const TITLE_FONT_PX = 72;
 export const DRAW_CALL_BUDGET = 80;
 export const TRIANGLE_BUDGET = 50000;
@@ -16,7 +16,7 @@ export const BOARD_W = 1024;
 export const BOARD_H = 768;
 export const EQ_DRAWER_DEFAULT_OPEN = false;
 
-export const DISCLAIMER_IDEAL = "IDEAL GAS MODEL: Point particles (wall collisions only), slowed for viewing; 1 sphere ~ 1.2e21 molecules.";
+export const DISCLAIMER_IDEAL = "Ideal gas: wall collisions only";
 export const DISCLAIMER_MACRO = "MACRO-PARTICLE SCALING: At 500 dots/mol, each visible 3D sphere stands for ~1.2 x 10^21 real molecules; sphere diameters are enlarged for visibility and motion is slowed down.";
 export const DISCLAIMER_ASSUME = "IDEAL GAS ASSUMPTIONS: Point molecules with elastic wall collisions, no intermolecular attraction, and no liquefaction (real gases condense well above 0 K).";
 export const DISCLAIMER_QUASI = "QUASI-STATIC PISTON & SAMPLE NOISE: Direct piston drag computes quasi-static equilibrium states; wall-collision pressure from 40 to 160 spheres fluctuates around nRT/V.";
@@ -98,7 +98,7 @@ export function boardLayout() {
     title: rect("board-title", 24, 16, 976, 80, { fontPx: TITLE_FONT_PX, kind: "title" }),
     buttons,
     captions: [
-      rect("ideal", 24, 560, 976, 48, { fontPx: CAPTION_FONT_PX, kind: "caption", text: DISCLAIMER_IDEAL }),
+      rect("ideal", 24, 548, 976, 64, { fontPx: CAPTION_FONT_PX, kind: "caption", text: DISCLAIMER_IDEAL }),
     ],
   };
 }

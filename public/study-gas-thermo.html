@@ -105,7 +105,7 @@
     try { return !!(navigator.xr && await navigator.xr.isSessionSupported("immersive-vr")); }
     catch { return false; }
   }
-  xrOk().then((ok) => { if (ok && btn) btn.hidden = false; });
+  xrOk().then((ok) => { if (ok && btn) btn.hidden = xrsim; });
   btn?.addEventListener("click", async () => {
     const mod = await import("./gas-thermo/vr/gt-vr.js");
     await mod.enterFromPage();
