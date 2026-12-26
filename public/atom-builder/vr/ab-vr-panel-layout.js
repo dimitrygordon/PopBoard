@@ -6,14 +6,14 @@ export const ALLOW_SMOOTH_YAW = false;
 export const MIN_FONT_PX = 56;
 export const MIN_HIT_PX = 112;
 export const MIN_GUTTER_PX = 16;
-export const CAPTION_FONT_PX = 44;
+export const CAPTION_FONT_PX = 56;
 export const TITLE_FONT_PX = 72;
 export const DRAW_CALL_BUDGET = 80;
 export const TRIANGLE_BUDGET = 50000;
 export const CON_W = 1024;
-export const CON_H = 768;
+export const CON_H = 1568;
 export const BOARD_W = 1024;
-export const BOARD_H = 768;
+export const BOARD_H = 896;
 export const EQ_DRAWER_DEFAULT_OPEN = false;
 export const R_ATOM = 0.36;
 export const CLOUD_RADII = [0.42, 0.70, 0.88, 1.00];
@@ -22,6 +22,8 @@ export const CAPTURE_R = 0.42;
 export const UNBOUND_TEXT = "Unbound nucleus (instant nucleon breakup)";
 export const SHELL_CAP_DISCLAIMER = "4th cloud cap (4) is a Z <= 20 teaching simplification (real 4s holds 2, 3d holds 10)";
 export const SCALE_DISCLAIMER = "NOT TO SCALE: Real nucleus is ~1/100,000 of the atom's diameter (~1.2e-15 m vs ~1e-10 m). Electron dots are enlarged to ~1/4 proton width for visibility.";
+export const SCALE_CALLOUT = "Not to scale: nucleus is ~1/100,000 atom width";
+export const SHELL_CALLOUT = "4th shell cap (4) simplifies Z <= 20";
 export const CLOUD_DISCLAIMER = "ELECTRON CLOUDS: Electrons occupy 3D probability regions and re-sample positions; they do not travel on circular tracks. 4th shell cap (4) is a Z <= 20 teaching simplification.";
 export const WOBBLE_DISCLAIMER = "VISUAL WOBBLE & METER: Nucleus jitter and the instability meter are visual cues derived from half-life, not literal physical shaking.";
 
@@ -51,26 +53,28 @@ function rect(id, x, y, w, h, extra = {}) {
 }
 
 export function consoleLayout() {
-  const buttons = [
-    rect("p-minus", 24, 112, 148, 112, { label: "-p", fontPx: 56, kind: "button" }),
-    rect("p-plus", 188, 112, 148, 112, { label: "+p", fontPx: 56, kind: "button" }),
-    rect("n-minus", 352, 112, 148, 112, { label: "-n", fontPx: 56, kind: "button" }),
-    rect("n-plus", 516, 112, 148, 112, { label: "+n", fontPx: 56, kind: "button" }),
-    rect("e-minus", 680, 112, 148, 112, { label: "-e", fontPx: 56, kind: "button" }),
-    rect("e-plus", 844, 112, 156, 112, { label: "+e", fontPx: 56, kind: "button" }),
-    rect("tgt-h1", 24, 240, 232, 112, { label: "H-1", fontPx: 56, kind: "button" }),
-    rect("tgt-he4", 272, 240, 232, 112, { label: "He-4", fontPx: 56, kind: "button" }),
-    rect("tgt-c12", 520, 240, 232, 112, { label: "C-12", fontPx: 56, kind: "button" }),
-    rect("tgt-c14", 768, 240, 232, 112, { label: "C-14 (Decay)", fontPx: 56, kind: "button" }),
-    rect("decay", 24, 368, 232, 112, { label: "Allow Decay", fontPx: 56, kind: "button" }),
-    rect("step-back", 272, 368, 232, 112, { label: "Step Back", fontPx: 56, kind: "button" }),
-    rect("predict", 520, 368, 232, 112, { label: "Predict Stable?", fontPx: 56, kind: "button" }),
-    rect("clear", 768, 368, 232, 112, { label: "Clear Atom", fontPx: 56, kind: "button" }),
-    rect("next-challenge", 24, 496, 232, 112, { label: "Next Challenge", fontPx: 56, kind: "button" }),
-    rect("viewpoint", 272, 496, 232, 112, { label: "View (1-3)", fontPx: 56, kind: "button" }),
-    rect("equations", 520, 496, 232, 112, { label: "Equations", fontPx: 56, kind: "button" }),
-    rect("recenter", 768, 496, 232, 112, { label: "Recenter", fontPx: 56, kind: "button" }),
+  const pad = 24;
+  const gap = 16;
+  const cols = 2;
+  const bw = (CON_W - pad * 2 - gap * (cols - 1)) / cols;
+  const bh = 128;
+  const items = [
+    ["p-minus", "Proton -"], ["p-plus", "Proton +"],
+    ["n-minus", "Neutron -"], ["n-plus", "Neutron +"],
+    ["e-minus", "Electron -"], ["e-plus", "Electron +"],
+    ["tgt-h1", "H-1"], ["tgt-he4", "He-4"],
+    ["tgt-c12", "C-12"], ["tgt-c14", "C-14 (Decay)"],
+    ["decay", "Allow Decay"], ["step-back", "Step Back"],
+    ["predict", "Predict Stable?"], ["clear", "Clear Atom"],
+    ["next-challenge", "Next Challenge"], ["viewpoint", "View (1-3)"],
+    ["equations", "Equations"], ["recenter", "Recenter"],
   ];
+  const buttons = items.map((it, i) => {
+    const c = i % cols;
+    const r = Math.floor(i / cols);
+    return rect(it[0], pad + c * (bw + gap), 108 + r * (bh + gap), bw, bh, { label: it[1], fontPx: 56, kind: "button" });
+  });
+  buttons.push(rect("exit-vr", pad, 108 + 9 * (bh + gap), CON_W - pad * 2, bh, { label: "Exit VR", fontPx: 56, kind: "button" }));
   return {
     width: CON_W,
     height: CON_H,
@@ -93,9 +97,8 @@ export function boardLayout() {
     title: rect("board-title", 24, 16, 976, 84, { fontPx: 76, kind: "title" }),
     buttons: [],
     captions: [
-      rect("scale", 24, 620, 976, 44, { fontPx: CAPTION_FONT_PX, kind: "caption", text: SCALE_DISCLAIMER }),
-      rect("shell", 24, 668, 976, 44, { fontPx: CAPTION_FONT_PX, kind: "caption", text: SHELL_CAP_DISCLAIMER }),
-      rect("wobble", 24, 716, 976, 44, { fontPx: CAPTION_FONT_PX, kind: "caption", text: WOBBLE_DISCLAIMER }),
+      rect("scale", 24, 620, 976, 120, { fontPx: CAPTION_FONT_PX, kind: "caption", text: SCALE_CALLOUT }),
+      rect("shell", 24, 748, 976, 120, { fontPx: CAPTION_FONT_PX, kind: "caption", text: SHELL_CALLOUT }),
     ],
   };
 }
@@ -146,6 +149,60 @@ export function layoutIssues(layout) {
 export function originHeight(headY) {
   const y = (Number(headY) || 1.2) - 0.15;
   return Math.max(0.85, Math.min(1.45, y));
+}
+
+export const BUTTON_PAD_X = 20;
+export const LABEL_FONT_PX = 56;
+
+const LABEL_CHAR_W = {
+  "0": 33, "1": 33, "2": 33, "3": 33, "4": 33, "5": 33, "6": 33, "7": 33, "8": 33, "9": 33,
+  A: 39, B: 38, C: 36, D: 42, E: 32, F: 31, G: 41, H: 43, I: 22, J: 19, K: 38, L: 32, M: 53,
+  N: 46, O: 45, P: 36, Q: 45, R: 37, S: 31, T: 33, U: 43, V: 37, W: 55, X: 38, Y: 35, Z: 33,
+  a: 34, b: 36, c: 29, d: 36, e: 34, f: 22, g: 36, h: 37, i: 18, j: 18, k: 35, l: 18, m: 55,
+  n: 37, o: 35, p: 36, q: 36, r: 26, s: 28, t: 25, u: 37, v: 32, w: 48, x: 33, y: 32, z: 28,
+  " ": 15, "-": 19, "+": 33, "?": 27, "(": 19, ")": 19, ".": 16,
+};
+
+export function measureLabel(text, fontPx = LABEL_FONT_PX) {
+  const scale = fontPx / 56;
+  let width = 0;
+  for (const ch of String(text)) width += (LABEL_CHAR_W[ch] || 40) * scale;
+  return width;
+}
+
+export function fitTextLines(text, maxW, baseFontPx, measure, { allowWrap = true, maxLines = 2 } = {}) {
+  const str = String(text || "");
+  const px = Math.max(MIN_FONT_PX, baseFontPx || MIN_FONT_PX);
+  const widthAt = (size, value) => measure(value, size);
+  if (!(maxW > 0) || !str) return { lines: [str], fontPx: px, clipped: false };
+  if (widthAt(px, str) <= maxW) return { lines: [str], fontPx: px, clipped: false };
+  if (allowWrap) {
+    const words = str.split(/\s+/).filter(Boolean);
+    if (words.length > 1) {
+      const lines = [];
+      let cur = "";
+      for (const word of words) {
+        const trial = cur ? cur + " " + word : word;
+        if (!cur || widthAt(px, trial) <= maxW) cur = trial;
+        else {
+          lines.push(cur);
+          cur = word;
+        }
+      }
+      if (cur) lines.push(cur);
+      if (lines.length <= maxLines && lines.every((line) => widthAt(px, line) <= maxW)) {
+        return { lines, fontPx: px, clipped: false };
+      }
+    }
+  }
+  return { lines: [str], fontPx: px, clipped: true };
+}
+
+export function buttonLabelFits(button, measure = measureLabel, fontPx = LABEL_FONT_PX) {
+  const maxW = button.w - BUTTON_PAD_X * 2;
+  const allowWrap = button.h >= fontPx * 2.2;
+  const fit = fitTextLines(button.label, maxW, fontPx, measure, { allowWrap, maxLines: 2 });
+  return !fit.clipped && fit.fontPx >= MIN_FONT_PX && fit.lines.every((line) => measure(line, fit.fontPx) <= maxW);
 }
 
 export function packNucleons(count) {

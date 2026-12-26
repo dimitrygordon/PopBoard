@@ -26,12 +26,12 @@ button, .tabs button, .ab-meter, .ab-charge { font-family: var(--f-label); }
   --abl-alpha: #B5473A; --abl-beta: #3E6FB0; --abl-gamma: #7A64A8; --abl-ec: #C99A2E; --abl-red: #B5473A; --ab-instability: 0; }
 :root:not([data-theme="light"]) { --abl-calm: #6FAF66; --abl-ion-neg: #7FA9E0; --abl-neutral: #6FAF66; --abl-beta: #7FA9E0; }
 .ab-badges { display: flex; gap: 6px; margin-top: 4px !important; }
-.ab-charge, .ab-massno { font-size: .78rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; corner-shape: round; --sq: 0; border: 1.5px solid currentColor; }
+.ab-charge, .ab-massno { font-size: .82rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; corner-shape: round; --sq: 0; border: 1.5px solid currentColor; }
 .ab-charge[data-kind="neutral"] { color: var(--abl-neutral); }
 .ab-charge[data-kind="ion-pos"] { color: var(--abl-ion-pos); border-style: solid; }
 .ab-charge[data-kind="ion-neg"] { color: var(--abl-ion-neg); border-style: dashed; }
 .ab-massno { color: var(--ab-dim); }
-.ab-meter { display: grid; grid-template-columns: 90px auto; align-items: center; gap: 6px; margin-top: 4px; font-size: .72rem; color: var(--ab-dim); }
+.ab-meter { display: grid; grid-template-columns: 90px auto; align-items: center; gap: 6px; margin-top: 4px; font-size: .82rem; color: var(--ab-dim); }
 .ab-meter::before { content: ""; grid-area: 1 / 1; height: 8px; border-radius: 4px; corner-shape: round; --sq: 0; border: 1px solid var(--ab-border); }
 .ab-meter-fill { grid-area: 1 / 1; height: 8px; border-radius: 4px; corner-shape: round; --sq: 0; width: calc(4px + 86px * var(--ab-instability)); background: var(--abl-calm); }
 .ab-meter[data-level="mid"] .ab-meter-fill { background: var(--abl-mid); }
@@ -40,12 +40,12 @@ button, .tabs button, .ab-meter, .ab-charge { font-family: var(--f-label); }
 @media (prefers-reduced-motion: reduce) { .ab-meter[data-level="shaky"] .ab-meter-fill, .ab-meter[data-level="mid"] .ab-meter-fill { animation: abl-pulse calc(2.4s - 1.2s * var(--ab-instability)) ease-in-out infinite; } }
 @keyframes abl-pulse { 50% { opacity: .35; } }
 /* Mini periodic table spotlight (H to Ca). Tap opens Periodic Table Studio on that element. */
-.ab-locator { pointer-events: auto; position: relative; display: grid; grid-template-columns: repeat(18, 10px); grid-template-rows: repeat(4, 10px); gap: 1px; margin-top: 6px; width: max-content; }
-.ab-locator a { display: block; border-radius: 2px; corner-shape: round; --sq: 0; background: color-mix(in srgb, var(--ab-dim) 30%, transparent); }
+.ab-locator { pointer-events: auto; position: relative; display: grid; grid-template-columns: repeat(18, 44px); grid-template-rows: repeat(4, 44px); gap: 2px; margin-top: 6px; width: max-content; max-width: min(100%, calc(100vw - 32px)); overflow-x: auto; overflow-y: hidden; padding-bottom: 4px; }
+.ab-locator a { display: block; min-width: 44px; min-height: 44px; border-radius: 4px; corner-shape: round; --sq: 0; background: color-mix(in srgb, var(--ab-dim) 30%, transparent); }
 .ab-locator a.on { background: var(--abl-red); outline: 2px solid var(--abl-red); outline-offset: 1px; position: relative; z-index: 1; transition: outline-color .3s; }
 .ab-locator a.flash { animation: abl-flash .9s ease-out 2; }
-.ab-locator .shrug { position: absolute; left: 34px; top: 0; font-size: .7rem; color: var(--ab-dim); white-space: nowrap; }
-.ab-locator .open { grid-column: 3 / 13; grid-row: 1 / 3; font-size: .68rem; color: var(--ab-dim); background: none; text-decoration: underline; line-height: 1.1; }
+.ab-locator .shrug { position: static; grid-column: 1 / -1; display: block; font-size: .82rem; color: var(--ab-dim); white-space: normal; line-height: 1.25; max-width: 100%; }
+.ab-locator .open { grid-column: 3 / 13; grid-row: 1 / 3; font-size: .82rem; color: var(--ab-dim); background: none; text-decoration: underline; line-height: 1.2; min-height: 44px; }
 @keyframes abl-flash { 0%, 100% { filter: none; } 40% { filter: brightness(1.6) drop-shadow(0 0 4px var(--abl-mid)); } }
 /* Allow Decay */
 .decay-box { display: grid; gap: 6px; border-top: 1px dashed var(--ab-border); padding-top: 6px; }

@@ -1,6 +1,7 @@
 // World-space CanvasTexture console and valley-of-stability board for Atom Builder VR.
 import {
-  PALETTE, consoleLayout, boardLayout, UNBOUND_TEXT, SHELL_CAP_DISCLAIMER, SCALE_DISCLAIMER,
+  PALETTE, consoleLayout, boardLayout, UNBOUND_TEXT, SCALE_CALLOUT, SHELL_CALLOUT, CAPTION_FONT_PX,
+  BUTTON_PAD_X, fitTextLines,
 } from "./ab-vr-panel-layout.js";
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -26,18 +27,76 @@ function paintChrome(ctx, w, h) {
   ctx.fillRect(24, 12, w - 48, 6);
 }
 
-function paintButton(ctx, b, active, hover) {
-  roundRect(ctx, b.x, b.y, b.w, b.h, 16);
-  ctx.fillStyle = active ? PALETTE.gold : hover ? "#24344D" : PALETTE.raised;
+const DANGER_IDS = new Set(["exit-vr", "clear", "reset"]);
+
+function canvasMeasure(ctx) {
+  return (text, px) => {
+    ctx.font = "700 " + px + "px system-ui, sans-serif";
+    return ctx.measureText(text).width;
+  };
+}
+
+function fitPanelFont(ctx, buttons) {
+  const measure = canvasMeasure(ctx);
+  for (let px = 64; px >= 56; px -= 2) {
+    const ok = buttons.every((b) => {
+      const fit = fitTextLines(b.label, b.w - BUTTON_PAD_X * 2, px, measure, { allowWrap: b.h >= px * 2.2, maxLines: 2 });
+      return !fit.clipped;
+    });
+    if (ok) return px;
+  }
+  return 56;
+}
+
+function paintButton(ctx, b, active, hover, fontPx) {
+  roundRect(ctx, b.x, b.y, b.w, b.h, 22);
+  ctx.fillStyle = active ? PALETTE.gold : hover ? "#243447" : "#1C2736";
   ctx.fill();
-  ctx.lineWidth = hover || active ? 5 : 3;
-  ctx.strokeStyle = hover ? PALETTE.cyan : active ? PALETTE.text : PALETTE.slate;
+  ctx.lineWidth = hover || active || DANGER_IDS.has(b.id) ? 4 : 3;
+  ctx.strokeStyle = DANGER_IDS.has(b.id) ? "#D55E00" : hover ? "#56B4E9" : active ? "#F0E442" : "#33465E";
   ctx.stroke();
-  ctx.fillStyle = active ? "#0B1130" : PALETTE.text;
-  ctx.font = "700 56px system-ui, sans-serif";
+  ctx.fillStyle = active ? "#0B1018" : "#F4EFE6";
+  const measure = canvasMeasure(ctx);
+  const fit = fitTextLines(b.label, b.w - BUTTON_PAD_X * 2, fontPx, measure, { allowWrap: b.h >= fontPx * 2.2, maxLines: 2 });
+  ctx.font = "700 " + fontPx + "px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2, b.w - 12);
+  const lineH = fit.fontPx * 1.12;
+  fit.lines.forEach((line, i) => {
+    const y = b.y + b.h / 2 + (i - (fit.lines.length - 1) / 2) * lineH;
+    ctx.fillText(line, b.x + b.w / 2, y);
+  });
+}
+
+function drawTelemetryRow(ctx, label, value, x, y, w) {
+  const valueText = String(value);
+  ctx.font = "600 56px system-ui, sans-serif";
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  ctx.fillText(label, x, y);
+  ctx.fillText(valueText, x + ctx.measureText(label).width + 24, y);
+  return ctx.measureText(label).width + 24 + ctx.measureText(valueText).width <= w;
+}
+
+function wrapLines(ctx, text, maxW) {
+  const words = String(text).split(" ");
+  const lines = [];
+  let line = "";
+  for (const w of words) {
+    const test = line ? line + " " + w : w;
+    if (line && ctx.measureText(test).width > maxW) {
+      lines.push(line);
+      line = w;
+    } else line = test;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function fillWrapped(ctx, text, x, y, maxW, lineH) {
+  const lines = wrapLines(ctx, text, maxW);
+  lines.forEach((ln, i) => ctx.fillText(ln, x, y + i * lineH, maxW));
+  return lines.length;
 }
 
 export function makeCanvas(w, h) {
@@ -56,13 +115,8 @@ export function drawConsole(canvas, state, hoverId) {
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   ctx.fillText("Atom Builder", 28, 60);
-  for (const b of layout.buttons) paintButton(ctx, b, b.id === "equations" && state.eqOpen, hoverId === b.id);
-  if (state.eqOpen) {
-    ctx.fillStyle = PALETTE.muted;
-    ctx.font = "44px system-ui, sans-serif";
-    ctx.textAlign = "left";
-    ctx.fillText("A = p + n     q = p - e     m_e ~ (1/1836) m_p", 28, 680);
-  }
+  const fontPx = fitPanelFont(ctx, layout.buttons);
+  for (const b of layout.buttons) paintButton(ctx, b, b.id === "equations" && state.eqOpen, hoverId === b.id, fontPx);
   return layout;
 }
 
@@ -74,16 +128,19 @@ export function drawBoard(canvas, state) {
   ctx.font = "700 76px system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText(state.header || "Empty atom", 28, 58);
+  ctx.fillText(state.header || "Hydrogen-1", 28, 58, 968);
   ctx.font = "600 56px system-ui, sans-serif";
-  ctx.fillText(state.chargeLine || "Charge: 0", 28, 140);
+  ctx.fillStyle = "#F4EFE6";
+  drawTelemetryRow(ctx, "Charge", state.chargeLine || "0 H", 28, 140, 968);
+  drawTelemetryRow(ctx, "Mass number", String(state.A || 0), 28, 204, 968);
+  drawTelemetryRow(ctx, "Protons", String(state.p || 0), 28, 268, 968);
+  drawTelemetryRow(ctx, "Neutrons", String(state.n || 0), 28, 332, 968);
+  drawTelemetryRow(ctx, "Electrons", String(state.e || 0), 28, 396, 968);
   ctx.fillStyle = state.stable ? PALETTE.cyan : PALETTE.amber;
-  ctx.fillText(state.stabilityLine || "", 28, 204);
-  ctx.fillStyle = PALETTE.text;
-  ctx.fillText("A = " + (state.A || 0) + "     p=" + state.p + "  n=" + state.n + "  e=" + state.e, 28, 268);
+  ctx.fillText(state.stabilityLine || "Add a proton to start", 28, 460, 968);
 
   // Valley mini-plot: Z 1..20, N 0..30
-  const ox = 48, oy = 310, cw = 28, ch = 8;
+  const ox = 48, oy = 500, cw = 28, ch = 6;
   ctx.strokeStyle = PALETTE.slate;
   ctx.setLineDash([8, 8]);
   ctx.beginPath();
@@ -102,13 +159,16 @@ export function drawBoard(canvas, state) {
   }
 
   ctx.fillStyle = PALETTE.muted;
-  ctx.font = "44px system-ui, sans-serif";
-  ctx.fillText(SCALE_DISCLAIMER.slice(0, 78), 28, 640);
-  ctx.fillText(SHELL_CAP_DISCLAIMER, 28, 688);
+  ctx.font = "600 " + CAPTION_FONT_PX + "px system-ui, sans-serif";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  fillWrapped(ctx, SCALE_CALLOUT, 28, 628, 968, 62);
+  fillWrapped(ctx, SHELL_CALLOUT, 28, 756, 968, 62);
   if (state.unbound) {
     ctx.fillStyle = PALETTE.amber;
     ctx.font = "600 56px system-ui, sans-serif";
-    ctx.fillText(UNBOUND_TEXT, 28, 560);
+    ctx.textBaseline = "middle";
+    ctx.fillText(UNBOUND_TEXT, 28, 560, 968);
   }
   return layout;
 }

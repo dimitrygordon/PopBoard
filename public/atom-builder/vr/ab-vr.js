@@ -51,7 +51,7 @@ async function boot({ xrsim = false } = {}) {
   S.fade.position.set(0, 0, -0.2);
 
   const state = {
-    atom: { p: 6, n: 6, e: 6 },
+    atom: { p: 1, n: 0, e: 1 },
     history: [],
     eqOpen: false,
     hoverId: null,
@@ -76,14 +76,14 @@ async function boot({ xrsim = false } = {}) {
     const info = decay.decayOf(a.p, a.n);
     const unbound = !!(info && info.unbound);
     const badge = chargeBadge(a.p, a.e);
-    let stabilityLine = d.el ? (d.stable ? "[STABLE] Stable nucleus" : "! [UNSTABLE] " + (info && info.mode ? info.mode.label : "radioactive")) : "";
+    let stabilityLine = d.el ? (d.stable ? "Stable nucleus" : "Unstable: " + (info && info.mode ? info.mode.label : "radioactive")) : "Add a proton to start";
     if (unbound) stabilityLine = UNBOUND_TEXT;
     return {
       ...state,
       p: a.p, n: a.n, e: a.e,
       A: massNumber(a),
       header: d.el ? (d.el.symbol + "-" + d.A + "  (" + d.el.name + ")") : "Empty atom",
-      chargeLine: badge.text + "  " + (badge.ion || "neutral"),
+      chargeLine: (badge.q > 0 ? "+" + badge.q : String(badge.q)) + " " + (badge.ion || "neutral"),
       stabilityLine,
       stable: d.stable,
       unbound,
@@ -99,8 +99,13 @@ async function boot({ xrsim = false } = {}) {
     S.consoleMesh.visible = S.boardMesh.visible = state.panels;
   }
 
+  function eyePose() {
+    const p = camera.getWorldPosition(new THREE.Vector3());
+    return { x: p.x, y: p.y || 1.2, z: p.z };
+  }
+
   function applyLayout() {
-    S.placeDiorama(state.Oy);
+    S.placeDiorama(state.Oy, eyePose());
     syncAtom(false);
   }
 
@@ -113,6 +118,7 @@ async function boot({ xrsim = false } = {}) {
   function setViewpoint(i) {
     const vp = VIEWPOINTS[(i + VIEWPOINTS.length) % VIEWPOINTS.length];
     comfort.setViewpoint(vp.id, { blink: true });
+    applyLayout();
   }
 
   function press(id) {
@@ -150,12 +156,20 @@ async function boot({ xrsim = false } = {}) {
     }
     if (id === "equations") { state.eqOpen = !state.eqOpen; S.redraw(boardState(), state.hoverId); }
     if (id === "recenter") { state.Oy = originHeight(camera.position.y || 1.2); applyLayout(); }
+    if (id === "exit-vr") {
+      if (xrsim) {
+        const url = new URL(location.href);
+        url.searchParams.delete("xrsim");
+        location.href = url.pathname + url.search + url.hash;
+      } else session.exitVR();
+    }
   }
 
   applyLayout();
 
   let vrInput = null;
-  const session = createVRSession({
+  let session = null;
+  session = createVRSession({
     renderer,
     onBuildRig: () => {
       vrInput = new VRInput(THREE, renderer, S.scene, {

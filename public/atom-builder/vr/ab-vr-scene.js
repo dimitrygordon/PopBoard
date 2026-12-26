@@ -25,6 +25,7 @@ export function buildScene(THREE) {
   const nucleus = buildNucleus(THREE);
   const clouds = buildClouds(THREE);
   atom.add(nucleus.mesh, nucleus.plus, clouds.root);
+  atom.scale.setScalar(1.35);
   scene.add(atom);
 
   const trays = [];
@@ -57,12 +58,14 @@ export function buildScene(THREE) {
   const brdCv = makeCanvas(brdLay.width, brdLay.height);
   const conTex = applyCanvasTexture(THREE, conCv);
   const brdTex = applyCanvasTexture(THREE, brdCv);
+  const conWorldW = 0.58;
+  const brdWorldW = 0.62;
   const consoleMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.86, 0.86 * conLay.height / conLay.width),
+    new THREE.PlaneGeometry(conWorldW, conWorldW * conLay.height / conLay.width),
     new THREE.MeshBasicMaterial({ map: conTex, transparent: true, toneMapped: false })
   );
   const boardMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.94, 0.94 * brdLay.height / brdLay.width),
+    new THREE.PlaneGeometry(brdWorldW, brdWorldW * brdLay.height / brdLay.width),
     new THREE.MeshBasicMaterial({ map: brdTex, transparent: true, toneMapped: false })
   );
   scene.add(consoleMesh, boardMesh);
@@ -73,13 +76,20 @@ export function buildScene(THREE) {
   );
   fade.renderOrder = 99;
 
-  function placeDiorama(Oy) {
+  function placeDiorama(Oy, eye) {
+    const eyeY = (eye && eye.y) || (Oy + 0.15);
+    const eyeX = (eye && eye.x) || 0;
+    const eyeZ = (eye && eye.z) || 0;
     atom.position.set(0, Oy + 0.14, -1.00);
-    trays.forEach((g, i) => g.position.set(traySpec[i].x, Oy - 0.18, -0.62));
-    consoleMesh.position.set(0.62, Oy - 0.08, -0.78);
-    consoleMesh.rotation.set(-24 * Math.PI / 180, -0.35, 0);
-    boardMesh.position.set(-0.68, Oy + 0.16, -1.10);
-    boardMesh.rotation.set(0, 24 * Math.PI / 180, 0);
+    trays.forEach((g, i) => g.position.set(traySpec[i].x, eyeY - 0.52, -0.78));
+    const az = 34 * Math.PI / 180;
+    const radius = 1.20;
+    const panelY = eyeY - 0.15;
+    consoleMesh.position.set(eyeX + radius * Math.sin(az), panelY, eyeZ - radius * Math.cos(az));
+    consoleMesh.lookAt(eyeX, eyeY, eyeZ);
+    boardMesh.position.set(eyeX + radius * Math.sin(-az), panelY, eyeZ - radius * Math.cos(-az));
+    boardMesh.lookAt(eyeX, eyeY, eyeZ);
+    atom.position.set(0, Oy + 0.10, -0.95);
   }
 
   function redraw(state, hoverId) {
