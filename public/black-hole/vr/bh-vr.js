@@ -42,6 +42,20 @@ function styleExitOverlayButton(btn) {
   for (const ev of ["mouseenter", "mouseleave", "focus", "blur", "pointerdown", "pointerup"]) btn.addEventListener(ev, apply);
 }
 
+const MODE_TITLES = {
+  horizon: "Event Horizon",
+  lensing: "Lensing",
+  disk: "Disk",
+  orbits: "Orbits",
+  time: "Time Dilation",
+  tides: "Tides",
+  sandbox: "Sandbox",
+};
+
+function modeTitle(mode) {
+  return MODE_TITLES[mode] || String(mode);
+}
+
 function paintExitPanelButton(panel, id) {
   if (!panel || !panel.canvas || !panel.getLayout) return;
   const b = panel.getLayout().buttons.find((x) => x.id === id);
@@ -447,7 +461,7 @@ export function initBhVR() {
         { id: "mode_next", label: "Next Mode" },
         { id: "clocks", label: "Clocks" },
         { id: "view", label: "Viewpoint" },
-        { id: "height", label: "Stand/Sit" },
+        { id: "height", label: model.state.standing ? "Standing" : "Seated" },
       ],
     });
     consolePanel.mesh.position.set(0.86, model.getDioramaCenterY() + 0.08, -0.92);
@@ -577,10 +591,11 @@ export function initBhVR() {
   function refreshPanels() {
     const snap = model.getSnapshot();
     const ro = snap.readouts;
-    consolePanel.setTitle("BH Explorer: " + snap.mode.toUpperCase());
+    consolePanel.setTitle("Black Hole Explorer: " + modeTitle(snap.mode));
+    consolePanel.setButtonState("height", { label: model.state.standing ? "Standing" : "Seated" });
     consolePanel.setReadouts([
       { label: "Mass / spin", value: fmtMass(snap.massSun) + " / " + snap.a.toFixed(2) },
-      { label: "Probe r", value: snap.r.toFixed(1) + " M" + (snap.probeClamped ? " (40M clamp)" : "") },
+      { label: "Probe distance", value: snap.r.toFixed(1) + " M" + (snap.probeClamped ? " (40M clamp)" : "") },
       { label: "1 M Scale", value: fmtCompact(snap.scaleBarKmPerM) + " km" },
       { label: "Orbit", value: snap.orbitBadge.label },
     ]);
