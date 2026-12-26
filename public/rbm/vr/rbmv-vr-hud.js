@@ -5,7 +5,8 @@ import {
   RBMV_CONSOLE_SPEC,
   RBMV_TELEMETRY_SPEC,
   buildRbmConsoleButtons,
-  buildRbmTelemetryReadouts
+  buildRbmTelemetryReadouts,
+  fitReadoutsToBoard
 } from "./rbmv-vr-panel-layout.js";
 
 export function createRbmHUD(THREE, { onAction }) {
@@ -59,7 +60,7 @@ export function createRbmHUD(THREE, { onAction }) {
   }
 
   function updateTelemetry(tel, uiState) {
-    telemetryPanel.setReadouts(buildRbmTelemetryReadouts(tel, uiState));
+    telemetryPanel.setReadouts(fitReadoutsToBoard(buildRbmTelemetryReadouts(tel, uiState)));
     telemetryPanel.render();
   }
 
