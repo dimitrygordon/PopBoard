@@ -54,7 +54,7 @@ function createOverlayContainer() {
     position: "fixed",
     inset: "0",
     zIndex: "9999",
-    background: "#060A14",
+    background: "#0B1018",
     display: "none",
     flexDirection: "column",
   });
@@ -111,6 +111,19 @@ export function initBhVR() {
   const enterBtn = document.getElementById("vrEnterBtn");
   const model = createBhVRState({ search: window.location.search, calm: parseCalmFlag() });
   const { overlay, exitBtn } = createOverlayContainer();
+  function setOverlayVisible(show) {
+    overlay.style.display = show ? "flex" : "none";
+    for (const child of document.body.children) {
+      if (child === overlay) continue;
+      if (show) {
+        if (child.dataset.bhPrevVis === undefined) child.dataset.bhPrevVis = child.style.visibility || "";
+        child.style.visibility = "hidden";
+      } else if (child.dataset.bhPrevVis !== undefined) {
+        child.style.visibility = child.dataset.bhPrevVis;
+        delete child.dataset.bhPrevVis;
+      }
+    }
+  }
 
   let renderer = null;
   let scene = null;
@@ -202,7 +215,7 @@ export function initBhVR() {
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.0;
+    renderer.toneMappingExposure = 1.05;
     renderer.shadowMap.enabled = false;
     renderer.xr.enabled = true;
     overlay.appendChild(renderer.domElement);
@@ -328,6 +341,7 @@ export function initBhVR() {
         { id: "got_it", label: "Got It" },
         { id: "getting_there", label: "Getting There" },
         { id: "got_stuck", label: "Got Stuck" },
+        { id: "exit_vr", label: "Exit VR" },
       ],
     });
     telemetryPanel.mesh.position.set(-0.86, model.getDioramaCenterY() + 0.10, -0.92);
@@ -378,7 +392,7 @@ export function initBhVR() {
           vrInput = null;
         }
         if (!previewActive) {
-          overlay.style.display = "none";
+          setOverlayVisible(false);
         }
       },
     });
@@ -478,6 +492,11 @@ export function initBhVR() {
       holeGroup.position.y = y;
       consolePanel.mesh.position.y = y;
       telemetryPanel.mesh.position.y = y + 0.10;
+    } else if (id === "exit_vr") {
+      previewActive = false;
+      setOverlayVisible(false);
+      if (vrSession && vrSession.isActive && vrSession.isActive()) vrSession.exitVR();
+      return;
     } else if (id === "got_it") model.state.selfCheck = "Got It";
     else if (id === "getting_there") model.state.selfCheck = "Getting There";
     else if (id === "got_stuck") model.state.selfCheck = "Got Stuck";
@@ -505,7 +524,7 @@ export function initBhVR() {
   function enterPreview() {
     buildScene();
     previewActive = true;
-    overlay.style.display = "flex";
+    setOverlayVisible(true);
     lastTs = 0;
     renderer.setAnimationLoop(tick);
   }
@@ -516,14 +535,14 @@ export function initBhVR() {
     if (vrSession && vrSession.isActive()) {
       vrSession.exitVR().catch(() => {});
     }
-    overlay.style.display = "none";
+    setOverlayVisible(false);
   }
 
   async function handleEnterClick() {
     buildScene();
     if (xrSupported && vrSession) {
       try {
-        overlay.style.display = "flex";
+        setOverlayVisible(true);
         await vrSession.enterVR();
         renderer.setAnimationLoop(tick);
         return;

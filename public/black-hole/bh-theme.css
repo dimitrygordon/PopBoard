@@ -49,7 +49,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--bh-accent);
 .stage { position: relative; min-height: 0; background: var(--bh-sky); border: 1.5px solid var(--bh-ink); border-radius: calc(var(--r-10, 10px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; overflow: hidden; }
 .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; background: var(--bh-sky); }
 .stage-chip { position: absolute; top: 10px; right: 10px; z-index: 2; }
-.stage-note { position: absolute; left: 10px; bottom: 8px; right: 10px; margin: 0; font-size: 12px; color: #bdbdbd; pointer-events: none; }
+.stage-note { position: absolute; left: 10px; bottom: 8px; right: 10px; margin: 0; font-size: 14px; color: #bdbdbd; pointer-events: none; }
 
 .side { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: auto; background: var(--bh-paper); padding-right: 2px; }
 .controls { display: grid; gap: 2px; }
@@ -57,19 +57,24 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--bh-accent);
 .ctl output { font: 500 13px "JetBrains Mono", ui-monospace, monospace; color: var(--bh-ink-2); }
 input[type="range"] { width: 100%; height: var(--bh-hit); margin: 0; accent-color: var(--bh-ink); cursor: pointer; }
 .presets { display: flex; gap: 6px; flex-wrap: wrap; }
-.presets button { font-size: 13px; padding: 4px 10px; }
+.presets button { font-size: 14px; padding: 4px 10px; }
 .diagram { width: 100%; height: 300px; flex: none; display: block; background: var(--bh-paper); border: 1.5px solid var(--bh-ink); border-radius: calc(var(--r-10, 10px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; }
 .readouts { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 14px; }
 .readouts dt { color: var(--bh-ink-2); }
 .readouts dd { margin: 0; text-align: right; font: 500 13px "JetBrains Mono", ui-monospace, monospace; }
-.caption { margin: 0 0 8px; font-size: 13px; line-height: 1.45; color: var(--bh-ink-2); border-top: 1px solid var(--bh-rule); padding-top: 8px; }
+.caption { margin: 0 0 8px; font-size: 14px; line-height: 1.45; color: var(--bh-ink-2); border-top: 1px solid var(--bh-rule); padding-top: 8px; }
 
 @media (max-width: 820px) {
   .layout { display: block; height: auto; padding: 10px; }
   .stage { height: min(92vw, 56vh); margin-bottom: 12px; }
   .side { overflow: visible; }
   .tabs { margin-left: 0; width: 100%; }
-  .hud button { padding: 6px 10px; font-size: 13px; }
+  .hud button { padding: 6px 10px; font-size: 14px; }
   .diagram { height: 260px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* VR audit mobile accessibility fixes */
+a.study-back-btn { text-decoration: none; color: inherit; min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
+.hud button, .hud a, .hud span, .tabs button, .ctl, .ctl span, .ctl output, .presets button, .readouts dt, .readouts dd, .caption, .stage-note { font-size: max(14px, 0.875rem); }
+.tabs { flex-wrap: wrap; }
