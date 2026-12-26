@@ -364,7 +364,7 @@ function addWorldLights(THREE, g, side, world) {
 export const BORDER_STYLES = Object.freeze(["aurora", "lattice", "frost"]);
 const DEPTH = ROOM.depthFront + ROOM.depthBack, ZMID = (ROOM.depthBack - ROOM.depthFront) / 2;
 // Switchers sit on the near edge, inset so the left Earth name and ring stay on a 1280 px desktop frame.
-const SW = { spacing: 0.084, size: 0.072, y: ROOM.tableTop + 0.06, z: 0.38, x0: 0.52, tilt: -0.55 };
+const SW = { spacing: 0.165, size: 0.072, y: ROOM.tableTop + 0.10, z: 0.38, x0: 0.24, tilt: -0.55 };
 // both clusters read Earth to ISS from left to right, so the order never flips at the border
 export const switcherIconPos = (side, i) => [side === "left" ? -(SW.x0 + (4 - i) * SW.spacing) : SW.x0 + i * SW.spacing, SW.y, SW.z];
 export const RESET_POS = Object.freeze([0, ROOM.tableTop + 0.012, 0.28]);
@@ -447,9 +447,9 @@ export function drawWorldGlyph(g, world, cx, cy, R) {
 }
 /** World name in Inter, drawn on its own plate so the glyph SVG stays monochrome and nameless. */
 function nameTexture(THREE, name, locked) {
-  const [c, g] = canvas2d(256, 80);
+  const [c, g] = canvas2d(320, 96);
   g.fillStyle = locked ? "#7f86a3" : "#F2F4FF"; g.textAlign = "center"; g.textBaseline = "middle";
-  g.font = "600 48px Inter, system-ui, sans-serif"; g.fillText(name, 128, 42, 248);
+  g.font = "600 56px Inter, system-ui, sans-serif"; g.fillText(name, 160, 50);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 /** Reset glyph: a tray with a return arrow, no word mark (spec 3.4). Shared with the flat bar as a fallback. */
@@ -658,7 +658,7 @@ export class SandboxView {
     this.border = makeBorder(THREE, this.borderStyle); R.add(this.border);
     this.moonEarth = makeMoonEarth(THREE); R.add(this.moonEarth);
     this.buildTable(); this.buildSwitchers(); this.buildObjects(); this.buildRigs();
-    this.upgrade();
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => setTimeout(() => this.upgrade(), 0)); else this.upgrade();
   }
   /** Phone widths: the in-world switchers hide and the flat bar carries them. */
   setSwitchersVisible(on) {
@@ -690,11 +690,11 @@ export class SandboxView {
         const edge = lam(T, locked ? 0x12162a : 0x2A3566);
         const backMat = lam(T, 0x0a0e1c);
         // Box materials: +x, -x, +y, -y, +z, -z. +z is the icon face; a darker -z and mid-tone rim read as a cheap bevel.
-        const plate = new T.Mesh(new T.BoxGeometry(SW.size, SW.size, 0.012), [edge, edge, edge, edge, front, backMat]);
+        const plate = new T.Mesh(new T.BoxGeometry(SW.size, SW.size, 0.012), edge);
         const holder = new T.Group(); holder.position.set(...switcherIconPos(side, i)); holder.rotation.x = SW.tilt; holder.add(plate);
         const face = new T.Mesh(new T.PlaneGeometry(SW.size * 0.78, SW.size * 0.78), basic(T, 0xffffff, { side: T.FrontSide })); face.position.z = 0.007; plate.add(face);
         const nameTex = nameTexture(T, WORLD_NAMES[w], locked);
-        const label = new T.Mesh(new T.PlaneGeometry(SW.size * 1.15, SW.size * 0.38), basic(T, 0xffffff, { map: nameTex, transparent: true, side: T.FrontSide })); label.position.set(0, -SW.size * 0.72, 0.008); holder.add(label);
+        const label = new T.Mesh(new T.PlaneGeometry(0.272, 0.0816), basic(T, 0xffffff, { map: nameTex, transparent: true, side: T.FrontSide })); label.position.set(0, -SW.size * 1.18, 0.012); holder.add(label);
         // Ring is a child of the tile, coplanar with the icon, 1.5 mm along the tile normal past the front face. Nothing else positions it.
         const ring = new T.Mesh(new T.TorusGeometry(SW.size * 0.58, 0.004, 6, 32), basic(T, 0xffffff)); ring.position.set(0, 0, 0.0075); plate.add(ring);
         const back = new T.Mesh(new T.PlaneGeometry(SW.size * 0.86, SW.size * 0.86), lam(T, 0x07091a, { side: T.FrontSide }));

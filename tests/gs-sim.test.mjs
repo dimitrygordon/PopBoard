@@ -57,8 +57,8 @@ test("T6: on Earth the hammer lands first by a clear margin and the feather is n
   assert.ok(f.t > 2 * h.t, `${f.t} vs ${h.t}`); near(Math.abs(f.v[1]), vt, 0.02 * vt); assert.ok(vt > 0.5 && vt < 1.0, "F1 target feel 0.5 to 1.0 m/s");
 });
 
-test("J1 placeholder is honest: Jupiter's 1-bar deck is thinner than Earth air, so the feather falls faster there (TODO-J1)", () => {
-  assert.equal(WORLDS.jupiter.todo, "J1"); assert.ok(WORLDS.jupiter.rho < WORLDS.earth.rho);
+test("Jupiter's 1-bar deck is thinner than Earth air, so the feather falls faster there", () => {
+  assert.equal(WORLDS.jupiter.rho, 0.16); assert.ok(WORLDS.jupiter.rho < WORLDS.earth.rho);
   assert.ok(G.fallTime("feather", "jupiter", 1).t < G.fallTime("feather", "earth", 1).t);
 });
 
