@@ -63,7 +63,7 @@ export function buildScene(THREE) {
     new THREE.MeshBasicMaterial({ map: conTex, transparent: true, toneMapped: false })
   );
   const boardMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.56, 0.56 * brdLay.height / brdLay.width),
+    new THREE.PlaneGeometry(0.50, 0.50 * brdLay.height / brdLay.width),
     new THREE.MeshBasicMaterial({ map: brdTex, transparent: true, toneMapped: false })
   );
   scene.add(consoleMesh, boardMesh);
