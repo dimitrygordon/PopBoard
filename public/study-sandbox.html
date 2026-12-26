@@ -24,7 +24,7 @@ button,input{font-family:inherit;}
   padding:14px 18px;pointer-events:none;z-index:50;}
 .bar-top{top:0;}
 .bar-bottom{bottom:0;}
-.bar button{pointer-events:auto;background:none;border:none;color:#0A84FF;font-size:15px;cursor:pointer;padding:4px 2px;}
+.bar button,.bar a{background:none;border:none;color:#56B4E9;font-size:15px;cursor:pointer;padding:8px 6px;min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;font-family:inherit}
 .bar button:active{opacity:0.6;}
 .bar-left{display:flex;align-items:center;gap:18px;}
 .bar button.study-back-btn{display:inline-flex;align-items:center;gap:2px;}
@@ -142,7 +142,7 @@ input[type="range"]::-moz-range-thumb{width:20px;height:20px;border-radius:50%; 
 
 <div class="bar bar-top">
   <div class="bar-left">
-    <button id="studyBackBtn" class="study-back-btn" type="button" data-study-back aria-label="Back to Study library"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span class="back-label">Back</span></button>
+    <a id="studyBackBtn" href="/study" class="study-back-btn" data-study-back aria-label="Back to Study library"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span class="back-label">Back</span></a>
     <button id="propertiesBtn">Properties</button>
   </div>
   <button id="pauseBtn" class="bar-center">Pause</button>
