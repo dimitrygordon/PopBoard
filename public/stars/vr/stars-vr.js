@@ -64,12 +64,12 @@ function createOverlayContainer() {
   const badge = document.createElement("div");
   badge.textContent = "Build a Star VR Preview (Quest 3S WebXR ready)";
   Object.assign(badge.style, {
-    background: "rgba(11,18,32,0.92)",
-    color: "#F3EAD6",
+    background: "rgba(19,27,38,0.94)",
+    color: "#F4EFE6",
     border: "1px solid #56B4E9",
-    borderRadius: "8px",
-    padding: "8px 12px",
-    font: "600 13px/1.3 system-ui, sans-serif",
+    borderRadius: "12px",
+    padding: "12px",
+    font: "600 14px/1.3 system-ui, sans-serif",
     pointerEvents: "auto",
   });
 
@@ -78,12 +78,13 @@ function createOverlayContainer() {
   exitBtn.id = "starsVrExitBtn";
   exitBtn.textContent = "Exit VR Preview";
   Object.assign(exitBtn.style, {
-    background: "#1D2432",
-    color: "#F3EAD6",
-    border: "2px solid #E6B84C",
-    borderRadius: "8px",
+    background: "#1C2736",
+    color: "#F4EFE6",
+    border: "2px solid #D55E00",
+    borderRadius: "999px",
     padding: "8px 14px",
-    font: "700 13px/1.2 system-ui, sans-serif",
+    font: "700 14px/1.2 system-ui, sans-serif",
+    minHeight: "44px",
     cursor: "pointer",
     pointerEvents: "auto",
   });
@@ -97,8 +98,8 @@ function createOverlayContainer() {
 
 function createHRMiniPlotMesh() {
   const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 512;
+  canvas.width = 1024;
+  canvas.height = 1024;
   const ctx = canvas.getContext("2d");
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -106,23 +107,23 @@ function createHRMiniPlotMesh() {
   tex.minFilter = THREE.LinearFilter;
   tex.magFilter = THREE.LinearFilter;
   const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.42), mat);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.58, 0.58), mat);
 
   function redraw(snap) {
     ctx.fillStyle = "#0B1220";
-    ctx.fillRect(0, 0, 512, 512);
+    ctx.fillRect(0, 0, 1024, 1024);
     ctx.strokeStyle = "#94A3B8";
     ctx.lineWidth = 3;
-    ctx.strokeRect(44, 60, 430, 390);
+    ctx.strokeRect(88, 120, 860, 780);
 
     // Spectral class letters O B A F G K M along the top
     const classes = ["O", "B", "A", "F", "G", "K", "M"];
     ctx.fillStyle = "#F3EAD6";
-    ctx.font = "700 28px system-ui, sans-serif";
+    ctx.font = "700 56px Inter, system-ui, sans-serif";
     ctx.textAlign = "center";
     classes.forEach((cls, i) => {
-      const px = 72 + (i / (classes.length - 1)) * 374;
-      ctx.fillText(cls, px, 42);
+      const px = 144 + (i / (classes.length - 1)) * 748;
+      ctx.fillText(cls, px, 84);
     });
 
     // Main sequence band
@@ -134,16 +135,16 @@ function createHRMiniPlotMesh() {
     masses.forEach((m, i) => {
       const ms = mainSequence(m);
       const pt = hrPlotCoords(ms.L, ms.teff);
-      const px = 44 + pt.x * 430;
-      const py = 450 - pt.y * 390;
+      const px = 88 + pt.x * 860;
+      const py = 900 - pt.y * 780;
       if (i === 0) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
     });
     ctx.stroke();
 
     // Current star crosshair (Ice Cyan)
-    const cx = 44 + snap.hr.x * 430;
-    const cy = 450 - snap.hr.y * 390;
+    const cx = 88 + snap.hr.x * 860;
+    const cy = 900 - snap.hr.y * 780;
     ctx.strokeStyle = STARS_PALETTE.hrCrosshair;
     ctx.lineWidth = 4;
     ctx.beginPath();
@@ -157,9 +158,9 @@ function createHRMiniPlotMesh() {
     ctx.stroke();
 
     ctx.fillStyle = "#B8B2A6";
-    ctx.font = "600 22px system-ui, sans-serif";
+    ctx.font = "600 56px Inter, system-ui, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText("H-R Diagram (log L vs T_eff)", 46, 492);
+    ctx.fillText("H-R: log L vs T", 88, 980);
     tex.needsUpdate = true;
   }
 
@@ -235,7 +236,7 @@ export function initStarsVR() {
 
     // World-space H-R Diagram mini-plot
     hrPlot = createHRMiniPlotMesh();
-    hrPlot.mesh.position.set(0, model.getDioramaCenterY() + 0.56, -1.35);
+    hrPlot.mesh.position.set(0.52, model.getDioramaCenterY() - 0.40, DIORAMA_Z + 0.70);
     scene.add(hrPlot.mesh);
 
     // Console HUD
@@ -244,8 +245,8 @@ export function initStarsVR() {
       title: "Build a Star",
       width: 1280,
       height: 1240,
-      worldWidth: 0.74,
-      worldHeight: 0.72,
+      worldWidth: 0.36,
+      worldHeight: 0.35,
       readouts: [],
       buttons: [
         { id: "m_red", label: "0.2 Msun" },
@@ -260,8 +261,6 @@ export function initStarsVR() {
         { id: "height", label: "Stand/Sit" },
       ],
     });
-    consolePanel.mesh.position.set(0.88, model.getDioramaCenterY() + 0.04, -0.92);
-    consolePanel.mesh.rotation.y = -0.28;
     scene.add(consolePanel.mesh);
 
     // Telemetry Board
@@ -270,8 +269,8 @@ export function initStarsVR() {
       title: "Interior & Fate",
       width: 1280,
       height: 980,
-      worldWidth: 0.74,
-      worldHeight: 0.58,
+      worldWidth: 0.36,
+      worldHeight: 0.28,
       readouts: [],
       buttons: [
         { id: "mode_next", label: "Next Mode" },
@@ -280,9 +279,8 @@ export function initStarsVR() {
         { id: "getting_there", label: "Getting There" },
       ],
     });
-    telemetryPanel.mesh.position.set(-0.88, model.getDioramaCenterY() + 0.08, -0.92);
-    telemetryPanel.mesh.rotation.y = 0.28;
     scene.add(telemetryPanel.mesh);
+    placeSidePanels();
 
     vrSession = createVRSession({
       renderer,
@@ -317,9 +315,8 @@ export function initStarsVR() {
             } else {
               const y = model.toggleHeight();
               starGroup.position.y = y;
-              hrPlot.mesh.position.y = y + 0.56;
-              consolePanel.mesh.position.y = y - 0.04;
-              telemetryPanel.mesh.position.y = y + 0.04;
+              hrPlot.mesh.position.y = y - 0.42;
+              placeSidePanels();
             }
           },
         });
@@ -463,13 +460,46 @@ export function initStarsVR() {
     else if (id === "height") {
       const y = model.toggleHeight();
       starGroup.position.y = y;
-      hrPlot.mesh.position.y = y + 0.56;
-      consolePanel.mesh.position.y = y - 0.04;
-      telemetryPanel.mesh.position.y = y + 0.04;
+      hrPlot.mesh.position.y = y - 0.42;
+      placeSidePanels();
     } else if (id === "got_it") model.state.selfCheck = "Got It";
     else if (id === "getting_there") model.state.selfCheck = "Getting There";
     rebuildStar();
     refreshPanels();
+  }
+
+  function placeSidePanels() {
+    const eye = new THREE.Vector3();
+    if (camera) {
+      camera.updateMatrixWorld(true);
+      camera.getWorldPosition(eye);
+    }
+    else eye.set(0, model.getDioramaCenterY() + 0.08, 0.82);
+    const panelY = eye.y - 0.15;
+    const arcR = 1.20;
+    const yaw = 34 * Math.PI / 180;
+    const forward = new THREE.Vector3(0, 0, -1);
+    if (camera) {
+      camera.getWorldDirection(forward);
+      forward.y = 0;
+      if (forward.lengthSq() < 1e-6) forward.set(0, 0, -1);
+      forward.normalize();
+    }
+    const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+    const ahead = arcR * Math.cos(yaw);
+    const side = arcR * Math.sin(yaw);
+    telemetryPanel.mesh.position.set(
+      eye.x + forward.x * ahead - right.x * side,
+      panelY,
+      eye.z + forward.z * ahead - right.z * side,
+    );
+    consolePanel.mesh.position.set(
+      eye.x + forward.x * ahead + right.x * side,
+      panelY,
+      eye.z + forward.z * ahead + right.z * side,
+    );
+    telemetryPanel.mesh.lookAt(eye.x, panelY, eye.z);
+    consolePanel.mesh.lookAt(eye.x, panelY, eye.z);
   }
 
   function tick(ts) {
@@ -492,6 +522,9 @@ export function initStarsVR() {
   function enterPreview() {
     buildScene();
     previewActive = true;
+    if (enterBtn) enterBtn.hidden = true;
+    const bar = document.querySelector(".bar");
+    if (bar) bar.style.display = "none";
     overlay.style.display = "flex";
     lastTs = 0;
     renderer.setAnimationLoop(tick);
@@ -504,6 +537,9 @@ export function initStarsVR() {
       vrSession.exitVR().catch(() => {});
     }
     overlay.style.display = "none";
+    if (enterBtn) enterBtn.hidden = false;
+    const bar = document.querySelector(".bar");
+    if (bar) bar.style.display = "";
   }
 
   async function handleEnterClick() {
