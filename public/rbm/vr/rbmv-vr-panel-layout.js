@@ -47,7 +47,7 @@ export function buildRbmConsoleButtons(ui = {}) {
     { id: "tripPumps", label: "Trip 4 Pumps", accent: RBMK_OKABE_ITO_STATUS.WARNING.color },
     { id: "timeScale", label: "Time: " + timeScale + "x" },
     { id: "scenario",  label: "Mode: " + scenLabel, accent: "#E6B84C" },
-    { id: "az5",       label: "AZ-5 SCRAM [##]", active: !!ui.scram, accent: RBMK_OKABE_ITO_STATUS.SCRAM.color },
+    { id: "az5",       label: "AZ-5 SCRAM", active: !!ui.scram, accent: RBMK_OKABE_ITO_STATUS.SCRAM.color },
     { id: "reset",     label: "Reset Core" },
     { id: "view",      label: viewLabel },
     { id: "posture",   label: postureLabel },
@@ -61,12 +61,14 @@ export function buildRbmTelemetryReadouts(tel, ui = {}) {
   const timeScale = ui.timeScale || 1;
   const ormTag = tel.orm >= 30 ? "SAFE" : "WARN";
   const tipLower = tel.rho.tip * 1.22;
+  const z0 = (v) => (Math.abs(v) < 0.5 ? 0 : v).toFixed(0);
+  const cleanDetail = String(badge.detail || "Nominal").replace(/^NOMINAL/, "Nominal");
 
   return [
     {
       id: "status",
       label: "Status",
-      value: badge.symbol + " " + badge.detail,
+      value: cleanDetail,
       color: badge.color
     },
     {
@@ -87,12 +89,12 @@ export function buildRbmTelemetryReadouts(tel, ui = {}) {
     {
       id: "rhoTot",
       label: "Net rho",
-      value: "Low " + tel.rho.lower.toFixed(1) + " pcm (" + tel.lowerDollars.toFixed(2) + "$) | Up " + tel.rho.upper.toFixed(1) + " pcm"
+      value: "Low " + tel.rho.lower.toFixed(1) + " pcm | Up " + tel.rho.upper.toFixed(1) + " pcm"
     },
     {
       id: "rhoParts",
       label: "Terms",
-      value: "TipL " + tipLower.toFixed(0) + " | Void " + tel.rho.void.toFixed(0) + " | Fuel " + tel.rho.fuel.toFixed(0) + " | Xe " + tel.rho.xenon.toFixed(0)
+      value: "TipL " + z0(tipLower) + " | Void " + z0(tel.rho.void) + " | Fuel " + z0(tel.rho.fuel) + " | Xe " + z0(tel.rho.xenon)
     },
     {
       id: "framing",
@@ -102,7 +104,7 @@ export function buildRbmTelemetryReadouts(tel, ui = {}) {
     {
       id: "halflife",
       label: "Timing",
-      value: "600x Xe pit (6.6/9.2h sim | 6.57/9.14h NNDC)"
+      value: "600x Xe pit (6.6/9.2h sim | 6.57/9.14h reference data)"
     }
   ];
 }
