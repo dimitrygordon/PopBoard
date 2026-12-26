@@ -26,7 +26,7 @@ body { background-image: var(--pencil); }
 .pt-hud button:hover, .pt-hud a:hover, .pt-root button:hover { border-color: #56B4E9; color: #F4EFE6; }
 .pt-facts, .pt-legend, .pt-caption, .pt-notes { color: #F4EFE6; font-size: 14px; }
 @media (max-width: 700px) { .pt-facts, .pt-legend, .pt-caption, .pt-notes { font-size: 13px; } }
-.pt-hud .title { margin: 0 auto 0 4px; font-family: var(--f-title); font-weight: 700; font-size: 1.15rem; letter-spacing: -0.02em; color: #F4EFE6; }
+.pt-hud .title { margin: 0 auto 0 4px; font-family: var(--f-title); font-weight: 700; font-size: 1.15rem; letter-spacing: -0.02em; color: #F4EFE6 !important; }
 .pt-root button, .pt-hud button, .pt-hud a { font: inherit; font-family: var(--f-label); color: var(--pt-ink); background: var(--pt-paper); border: 1.5px solid var(--pt-line); border-radius: calc(var(--r-10, 10px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; min-height: 44px; min-width: 44px; padding: 0 12px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
 .pt-root button[aria-selected="true"], .pt-root button[aria-pressed="true"] { background: var(--pt-ink); color: var(--pt-bg); border-color: var(--pt-ink); font-weight: 700; }
 .pt-root :focus-visible, .pt-hud :focus-visible { outline: 3px solid var(--pt-accent); outline-offset: 2px; }
@@ -119,7 +119,7 @@ body { background-image: var(--pencil); }
   .pt-root { padding: 0 8px 24px; }
   .pt-inspector { padding: 4px 0 8px; justify-content: center; gap: 10px; }
   .pt-bigsym { font-size: 2.4rem; } .pt-mini { width: 96px !important; }
-  .pt-hud .title { font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .pt-hud .title { font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; color: #F4EFE6 !important; }
   .pt-hud .door-label, .pt-hud .back-label { display: none; }
   .pt-drawer { top: auto; height: 88vh; border-left: 0; border-top: 1.5px solid var(--pt-line); border-radius: calc(var(--r-16, 16px) * var(--sq-fit, 1)) calc(var(--r-16, 16px) * var(--sq-fit, 1)) 0 0; corner-shape: squircle; --sq: 1; }
   .pt-panel .pt-row:first-child { flex-wrap: wrap; }

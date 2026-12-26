@@ -17,7 +17,7 @@ test("P2-1: two-column 1152x1152 console with full labels and Exit VR", () => {
   for (const need of ["Category", "3D Trends", "Phase (T)", "Prev Element", "Next Element", "QM Orbital", "Bohr 3D", "Prev Subshell", "Next Subshell", "Recenter", "Exit VR"]) {
     assert.ok(labels.includes(need), need);
   }
-  assert.equal(L.CON_WORLD_W, 0.56);
+  assert.equal(L.CON_WORLD_W, 0.64);
   assert.ok(con.captionFontPx >= 56);
 });
 
@@ -50,6 +50,15 @@ test("mobile CSS keeps the table in a left-aligned scroller with 44 px tools", (
   assert.match(pub("periodic-table/pt-app.js"), /Reset/);
   assert.match(pub("periodic-table/pt-app.js"), /scrollLeft = 0/);
   assert.match(pub("periodic-table/vr/pt-vr-wall.js"), /700 56px/);
+});
+
+test("telemetry config keeps subshell spacing and the mobile title stays Parchment", () => {
+  const panels = pub("periodic-table/vr/pt-vr-panels.js");
+  assert.match(panels, /formatConfig/);
+  assert.match(panels, /700 " \+ fontPx \+ "px/);
+  assert.match(panels, /600 56px/);
+  const css = pub("periodic-table/pt.css");
+  assert.match(css, /\.pt-hud \.title \{[^}]*color: #F4EFE6/);
 });
 
 test("every Periodic Table VR button label fits inside its button with padding", () => {
