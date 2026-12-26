@@ -103,6 +103,7 @@ export function createForgeVR(api) {
     if (renderer) return;
     // alpha only in a class context, so Class Passthrough can clear to alpha 0; solo keeps its opaque context byte for byte
     renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: mpCtx, powerPreference: "high-performance", preserveDrawingBuffer: q.get("xrsim") === "1" });
+    window.__pfRenderer = renderer; // probe hook: renderer.info.render.calls / triangles
     if (mpCtx) renderer.setClearAlpha(1);
     renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -406,7 +407,7 @@ export function createForgeVR(api) {
       camera.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(sph)); controls.update(); lightDirty = true;
     },
     spin(yaw = 0, pitch = 0) { spin(yaw, pitch); },
-    stats() { return { mp: mp ? mp.stats() : null, mode, fps: stats.fps, total: stats.total, kind: stats.kind, buildMs: +stats.buildMs.toFixed(2), jobMs: +stats.jobMs.toFixed(2), instances: pools ? pools.body.count() + pools.host.count() + pools.sky.count() : 0, layers: pools ? [...pools.body.meshes].filter(([, m]) => m.mesh.visible).map(([id, m]) => id + ":" + m.mesh.count) : [] }; },
+    stats() { const info = renderer ? renderer.info.render : { calls: 0, triangles: 0 }; return { drawCalls: info.calls, triangles: info.triangles, mp: mp ? mp.stats() : null, mode, fps: stats.fps, total: stats.total, kind: stats.kind, buildMs: +stats.buildMs.toFixed(2), jobMs: +stats.jobMs.toFixed(2), instances: pools ? pools.body.count() + pools.host.count() + pools.sky.count() : 0, layers: pools ? [...pools.body.meshes].filter(([, m]) => m.mesh.visible).map(([id, m]) => id + ":" + m.mesh.count) : [] }; },
     state() { return api.state(); },
     ui() { return ui; },
     start: () => startSim(),
