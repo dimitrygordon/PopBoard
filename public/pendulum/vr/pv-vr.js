@@ -28,6 +28,76 @@ import {
   getPendulumPanelButtons,
 } from "./pv-vr-model.js";
 
+
+// Exit controls use the shared destructive tokens in idle and hover: fill #2A1B18, 3 px #D55E00 border, #F4EFE6 text.
+const EXIT_STYLE = Object.freeze({ fill: "#2A1B18", border: "#D55E00", text: "#F4EFE6" });
+
+function styleExitOverlayButton(btn) {
+  if (!btn) return;
+  const apply = () => {
+    btn.style.background = EXIT_STYLE.fill;
+    btn.style.border = "3px solid " + EXIT_STYLE.border;
+    btn.style.color = EXIT_STYLE.text;
+  };
+  apply();
+  for (const ev of ["mouseenter", "mouseleave", "focus", "blur", "pointerdown", "pointerup"]) btn.addEventListener(ev, apply);
+}
+
+function paintExitPanelButton(panel, id) {
+  if (!panel || !panel.canvas || !panel.getLayout) return;
+  const b = panel.getLayout().buttons.find((x) => x.id === id);
+  if (!b) return;
+  const ctx = panel.canvas.getContext("2d");
+  const r = Math.min(22, b.width / 2, b.height / 2);
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(b.x + r, b.y);
+  ctx.arcTo(b.x + b.width, b.y, b.x + b.width, b.y + b.height, r);
+  ctx.arcTo(b.x + b.width, b.y + b.height, b.x, b.y + b.height, r);
+  ctx.arcTo(b.x, b.y + b.height, b.x, b.y, r);
+  ctx.arcTo(b.x, b.y, b.x + b.width, b.y, r);
+  ctx.closePath();
+  ctx.fillStyle = EXIT_STYLE.fill;
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = EXIT_STYLE.border;
+  ctx.stroke();
+  ctx.fillStyle = EXIT_STYLE.text;
+  ctx.font = "700 62px Inter, system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(b.label, b.x + b.width / 2, b.y + b.height / 2, b.width - 24);
+  ctx.restore();
+  const map = panel.mesh && panel.mesh.material && panel.mesh.material.map;
+  if (map) map.needsUpdate = true;
+}
+
+
+function paintVectorsLabel(panel, buttons) {
+  if (!panel || !panel.canvas || !panel.getLayout) return;
+  const b = panel.getLayout().buttons.find((x) => x.id === "toggle-vectors");
+  const src = buttons.find((x) => x.id === "toggle-vectors");
+  if (!b || !src) return;
+  const words = String(src.label).split(" ");
+  const ctx = panel.canvas.getContext("2d");
+  ctx.save();
+  ctx.font = "700 62px system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
+  ctx.fillStyle = b.active ? "#0E141B" : "#F4EFE6";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const cx = b.x + b.width / 2;
+  const cy = b.y + b.height / 2;
+  if (words.length > 1 && ctx.measureText(src.label).width > b.width - 20) {
+    ctx.fillText(words[0], cx, cy - 34, b.width - 16);
+    ctx.fillText(words.slice(1).join(" "), cx, cy + 34, b.width - 16);
+  } else {
+    ctx.fillText(src.label, cx, cy, b.width - 16);
+  }
+  ctx.restore();
+  const map = panel.mesh && panel.mesh.material && panel.mesh.material.map;
+  if (map) map.needsUpdate = true;
+}
+
 function isSimFlag() {
   return new URLSearchParams(window.location.search).get("xrsim") === "1";
 }
@@ -41,7 +111,7 @@ function createOverlay() {
     position: "fixed",
     inset: "0",
     zIndex: "9999",
-    background: "#060A14",
+    background: "#0B1018",
     display: "none",
     flexDirection: "column",
   });
@@ -61,7 +131,7 @@ function createOverlay() {
   });
 
   const badge = document.createElement("div");
-  badge.textContent = "Pendulum Physics VR (Quest 3S WebXR | RK4 dt=1/240s)";
+  badge.textContent = "Pendulum Physics";
   Object.assign(badge.style, {
     background: "rgba(17,24,39,0.92)",
     color: "#F3EAD6",
@@ -77,12 +147,13 @@ function createOverlay() {
   exitBtn.id = "pvVrExitBtn";
   exitBtn.textContent = "Exit VR Preview";
   Object.assign(exitBtn.style, {
-    background: "#1D2432",
-    color: "#F3EAD6",
-    border: "2px solid #E6B84C",
+    background: "#2A1B18",
+    color: "#F4EFE6",
+    border: "3px solid #D55E00",
     borderRadius: "8px",
     padding: "8px 14px",
-    font: "700 13px/1.2 system-ui, sans-serif",
+    font: "700 16px/1.2 system-ui, sans-serif",
+    minHeight: "44px",
     cursor: "pointer",
     pointerEvents: "auto",
   });
@@ -115,7 +186,7 @@ function createTelemetryBoard() {
     const en = singlePendulumEnergy(state.theta, state.omega, state.L, state.m, state.g);
     const eMax = Math.max(0.01, state.E0);
 
-    ctx.fillStyle = "#111827";
+    ctx.fillStyle = "#131B26";
     ctx.fillRect(0, 0, 1024, 768);
     ctx.strokeStyle = "#56B4E9";
     ctx.lineWidth = 6;
@@ -127,11 +198,14 @@ function createTelemetryBoard() {
 
     ctx.fillStyle = "#F3EAD6";
     ctx.font = "600 56px system-ui, sans-serif";
-    ctx.fillText("theta: " + radToDeg(state.theta).toFixed(1) + " deg  w: " + state.omega.toFixed(2), 36, 152);
-    ctx.fillText("T0: " + t0.toFixed(3) + " s   T_ex: " + tEx.toFixed(3) + " s", 36, 224);
-
+    ctx.fillText("\u03b8: " + radToDeg(state.theta).toFixed(1) + " deg   \u03c9: " + state.omega.toFixed(2) + " rad/s", 36, 152);
+    ctx.fillText("T (small angle): " + t0.toFixed(3) + " s", 36, 224);
+    ctx.fillText("T (measured): " + tEx.toFixed(3) + " s", 36, 296);
     ctx.fillStyle = "#E69F00";
-    ctx.fillText("Small-Angle Err: +" + errPct.toFixed(2) + "%", 36, 296);
+    ctx.textAlign = "right";
+    ctx.fillText("Error +" + errPct.toFixed(1) + "%", 988, 296);
+    ctx.textAlign = "left";
+
 
     // Energy bars (K Cyan, U Amber-Gold)
     const barW = 900;
@@ -148,27 +222,36 @@ function createTelemetryBoard() {
 
     ctx.fillStyle = "#F3EAD6";
     ctx.font = "600 56px system-ui, sans-serif";
-    ctx.fillText("K:" + en.K.toFixed(2) + "J U:" + en.U.toFixed(2) + "J E:" + en.E.toFixed(2) + "J", 36, 510);
+    ctx.fillText("KE " + en.K.toFixed(2) + " J, PE " + en.U.toFixed(2) + " J, Total " + en.E.toFixed(2) + " J", 36, 510);
 
     if (state.showEquations) {
-      ctx.fillStyle = "#1D2432";
-      ctx.fillRect(32, 536, 960, 118);
-      ctx.fillStyle = "#7CE8E0";
-      ctx.font = "600 24px system-ui, sans-serif";
-      ctx.fillText("ODE: theta'' + (g/L) sin(theta) + b*theta' = 0  |  T = T0 / AGM(1, cos(theta0/2))", 46, 574);
-      ctx.fillStyle = "#E6B84C";
-      ctx.font = "500 21px system-ui, sans-serif";
-      ctx.fillText(PV_DISCLAIMERS.dampingNote, 46, 618);
+      ctx.fillStyle = "#1C2736";
+      ctx.fillRect(32, 536, 960, 132);
+      ctx.fillStyle = "#56B4E9";
+      ctx.font = "600 56px Inter, system-ui, sans-serif";
+      ctx.fillText("th''+(g/L)sin(th)+b*th'=0", 44, 594, 936);
+      ctx.fillStyle = "#E6A82E";
+      ctx.font = "600 56px Inter, system-ui, sans-serif";
+      ctx.fillText(PV_DISCLAIMERS.dampingNote, 44, 654, 936);
     } else {
-      ctx.fillStyle = "#B8B2A6";
-      ctx.font = "500 21px system-ui, sans-serif";
-      ctx.fillText("IDEAL RIG MODEL: Massless rigid rods, point masses, frictionless pivot.", 36, 568);
-      ctx.fillText("Toggle Air Damping (b=0.15) for loss; visual rod scaled to 0.55 m reach.", 36, 606);
+      ctx.fillStyle = "#B9C4D4";
+      ctx.font = "600 56px Inter, system-ui, sans-serif";
+      ctx.fillText("IDEAL MASSLESS RIG MODEL", 36, 600, 952);
     }
 
+    // Swatch legend on the original legend line. No key=value text.
+    ctx.font = "600 56px Inter, system-ui, sans-serif";
+    ctx.textBaseline = "middle";
     ctx.fillStyle = "#56B4E9";
-    ctx.font = "600 24px system-ui, sans-serif";
-    ctx.fillText("Cyan = Real Nonlinear Bob  |  Brass Ring = Exact SHM Ghost (T0)", 36, 712);
+    ctx.fillRect(36, 700, 40, 40);
+    ctx.fillStyle = "#F3EAD6";
+    ctx.fillText("real bob", 92, 720);
+    const bobW = ctx.measureText("real bob").width;
+    const goldX = 92 + bobW + 48;
+    ctx.fillStyle = "#E6B84C";
+    ctx.fillRect(goldX, 700, 40, 40);
+    ctx.fillStyle = "#F3EAD6";
+    ctx.fillText("simple harmonic", goldX + 56, 720);
 
     tex.needsUpdate = true;
   }
@@ -194,13 +277,78 @@ export function initPendulumVR() {
   const phasePts = [];
   const MAX_PHASE = 180;
 
+
+  // ?xrsim=1 uses the window aspect. A tall portrait preview (1832x1920) clips the side panels.
+  // Pull the preview camera back along its view direction until both panels are inside 0.96 of the frame,
+  // as Vectors does in frameXrsimPreview(). Preview only: headset placement is unchanged.
+  let previewBasePos = null;
+  let previewBaseQuat = null;
+  const previewCorner = new THREE.Vector3();
+  const previewDir = new THREE.Vector3();
+  const previewWorld = new THREE.Vector3();
+
+  function previewPanelFits(mesh, margin = 0.96) {
+    mesh.updateWorldMatrix(true, false);
+    camera.updateWorldMatrix(true, false);
+    const pos = mesh.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      previewCorner.fromBufferAttribute(pos, i);
+      mesh.localToWorld(previewCorner);
+      previewCorner.project(camera);
+      if (previewCorner.z > 1 || Math.abs(previewCorner.x) > margin || Math.abs(previewCorner.y) > margin) return false;
+    }
+    return true;
+  }
+
+  function previewPanelsFit() {
+    return previewPanelFits(panel.mesh) && previewPanelFits(telemetry.mesh);
+  }
+
+  function setPreviewDolly(dist) {
+    camera.position.copy(previewBasePos);
+    camera.quaternion.copy(previewBaseQuat);
+    camera.updateWorldMatrix(true, false);
+    camera.getWorldDirection(previewDir);
+    camera.getWorldPosition(previewWorld);
+    previewWorld.addScaledVector(previewDir, -dist);
+    if (camera.parent) camera.parent.worldToLocal(previewWorld);
+    camera.position.copy(previewWorld);
+    camera.updateWorldMatrix(true, false);
+  }
+
+  function frameXrsimPreview() {
+    if (!isSimFlag() || !camera || !panel || !telemetry) return;
+    if (renderer && renderer.xr && renderer.xr.isPresenting) return;
+    if (!previewBasePos) {
+      previewBasePos = camera.position.clone();
+      previewBaseQuat = camera.quaternion.clone();
+    }
+    setPreviewDolly(0);
+    if (previewPanelsFit()) return;
+    let lo = 0;
+    let hi = 0.5;
+    while (hi < 12) {
+      setPreviewDolly(hi);
+      if (previewPanelsFit()) break;
+      hi *= 1.6;
+    }
+    for (let i = 0; i < 16; i++) {
+      const mid = (lo + hi) / 2;
+      setPreviewDolly(mid);
+      if (previewPanelsFit()) hi = mid;
+      else lo = mid;
+    }
+    setPreviewDolly(hi);
+  }
+
   function buildScene() {
     scene = new THREE.Scene();
-    scene.background = new THREE.Color("#060A14");
+    scene.background = new THREE.Color("#0B1018");
 
     camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.05, 40);
     camera.position.set(0, 1.44, 0.88);
     camera.lookAt(0, originY + 0.05, originZ);
+
 
     rig = new THREE.Group();
     rig.add(camera);
@@ -294,6 +442,7 @@ export function initPendulumVR() {
       width: 1024,
       height: 1024,
       worldWidth: 0.78,
+      fontPx: 62,
       columns: 3,
       buttons: getPendulumPanelButtons(state),
       THREE,
@@ -379,8 +528,13 @@ export function initPendulumVR() {
   }
 
   function refreshHUD() {
-    panel.setButtons(getPendulumPanelButtons(state));
+    const buttons = getPendulumPanelButtons(state);
+    // "Vectors: ON" is wider than one column at 56 px. Blank it so the kit does not
+    // draw it past the button edge, then redraw it wrapped onto two lines.
+    panel.setButtons(buttons.map((b) => (b.id === "toggle-vectors" ? { ...b, label: " " } : b)));
     panel.render();
+    paintVectorsLabel(panel, buttons);
+    paintExitPanelButton(panel, "exit");
     telemetry.draw(state);
     panel.mesh.visible = state.hudVisible;
     telemetry.mesh.visible = state.hudVisible;
@@ -431,14 +585,38 @@ export function initPendulumVR() {
       state.seated = !state.seated;
       comfort.setHeightOffset(state.seated ? -0.35 : 0);
     }
+    if (id === "exit") {
+      simActive = false;
+      setOverlayVisible(false);
+      if (sessionCtrl && sessionCtrl.isActive()) sessionCtrl.exitVR();
+      return;
+    }
     dirtyHUD = true;
+  }
+
+  function setOverlayVisible(show) {
+    if (!overlayRefs) return;
+    overlayRefs.overlay.style.display = show ? "flex" : "none";
+    for (const child of document.body.children) {
+      if (child === overlayRefs.overlay) continue;
+      if (show) {
+        if (child.dataset.pvPrevVis === undefined) child.dataset.pvPrevVis = child.style.visibility || "";
+        child.style.visibility = "hidden";
+      } else if (child.dataset.pvPrevVis !== undefined) {
+        child.style.visibility = child.dataset.pvPrevVis;
+        delete child.dataset.pvPrevVis;
+      }
+    }
   }
 
   function ensureRenderer() {
     if (renderer) return;
     overlayRefs = createOverlay();
+    styleExitOverlayButton(overlayRefs.exitBtn);
     renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.xr.enabled = true;
     overlayRefs.overlay.appendChild(renderer.domElement);
@@ -461,6 +639,9 @@ export function initPendulumVR() {
 
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
+    let dragging = false;
+    let dragStartX = 0;
+    let dragStartTheta = 0;
     renderer.domElement.addEventListener("pointerdown", (ev) => {
       if (!simActive) return;
       const rect = renderer.domElement.getBoundingClientRect();
@@ -470,28 +651,44 @@ export function initPendulumVR() {
       const hits = raycaster.intersectObjects([panel.mesh], false);
       if (hits.length && hits[0].uv) {
         const btn = panel.hitTestUV(hits[0].uv.x, hits[0].uv.y);
-        if (btn) handleAction(btn.id);
+        if (btn) { handleAction(btn.id); return; }
       }
+      dragging = true;
+      dragStartX = ev.clientX;
+      dragStartTheta = state.theta;
     });
+    window.addEventListener("pointermove", (ev) => {
+      if (!dragging || !simActive) return;
+      const dx = (ev.clientX - dragStartX) / Math.max(180, window.innerWidth);
+      state.theta = Math.max(-2.6, Math.min(2.6, dragStartTheta + dx * 3.0));
+      state.theta0 = Math.abs(state.theta);
+      state.omega = 0;
+      syncVisuals();
+      telemetry.draw(state);
+    });
+    window.addEventListener("pointerup", () => { dragging = false; });
+    window.addEventListener("pointercancel", () => { dragging = false; });
 
     sessionCtrl = createVRSession({
       renderer,
       onBuildRig: () => { if (!rig.parent) scene.add(rig); },
-      onSessionStart: () => { overlayRefs.overlay.style.display = "flex"; },
-      onSessionEnd: () => { if (!simActive) overlayRefs.overlay.style.display = "none"; },
+      onSessionStart: () => { setOverlayVisible(true); },
+      onSessionEnd: () => { if (!simActive) setOverlayVisible(false); },
     });
 
     overlayRefs.exitBtn.addEventListener("click", () => {
       simActive = false;
-      overlayRefs.overlay.style.display = "none";
+      setOverlayVisible(false);
       renderer.setAnimationLoop(null);
       if (sessionCtrl.isActive()) sessionCtrl.exitVR();
     });
 
+    frameXrsimPreview();
     window.addEventListener("resize", () => {
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(window.innerWidth, window.innerHeight);
+      frameXrsimPreview();
     });
 
     let lastTs = performance.now();
@@ -540,14 +737,18 @@ export function initPendulumVR() {
       await sessionCtrl.enterVR();
     } else {
       simActive = true;
-      overlayRefs.overlay.style.display = "flex";
+      setOverlayVisible(true);
     }
   });
 
   if (isSimFlag()) {
-    ensureRenderer();
-    simActive = true;
-    overlayRefs.overlay.style.display = "flex";
+    const startSim = () => {
+      ensureRenderer();
+      simActive = true;
+      setOverlayVisible(true);
+    };
+    if (document.readyState === "complete") setTimeout(startSim, 0);
+    else window.addEventListener("load", () => setTimeout(startSim, 0), { once: true });
   }
 
   return { state };
