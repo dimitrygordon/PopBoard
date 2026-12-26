@@ -4,8 +4,8 @@
 import * as L from "./rv-panel-layout.js?v=20261212c";
 
 export const COL = {
-  fill: "#1d2126", fill2: "#2a3038", chip: "#242a31", line: "#3d4650", brass: "#c9a24a", glow: "#ffd98a", text: "#f3ead6", dim: "#cfc6b0",
-  dark: "#14171b", coral: "#ff8a78", gold: "#ffc21a", off: "#6d747c", bronze: "#c98a4a", silver: "#c9cfd6"
+  fill: "#131B26", fill2: "#253447", chip: "#1C2736", line: "#33465E", border: "#56B4E9", brass: "#E6A82E", glow: "#56B4E9", text: "#F4EFE6", dim: "#B9C4D4",
+  dark: "#0B1018", coral: "#E6A82E", gold: "#E6A82E", off: "#6E7B8B", bronze: "#c98a4a", silver: "#c9cfd6", exitBg: "#2A1B18", exitBorder: "#D55E00"
 };
 const font = (px, w = 700) => w + " " + px + "px " + L.FONT;
 export function measurer(ctx) { return (t, px, w = 700) => { ctx.font = font(px, w); return ctx.measureText(t).width; }; }
@@ -22,7 +22,7 @@ export function drawConsole(ctx, lay, hoverId) {
   const W = lay.w, H = lay.h, m = measurer(ctx);
   ctx.clearRect(0, 0, W, H);
   ctx.fillStyle = COL.fill; rr(ctx, { x: 4, y: 4, w: W - 8, h: H - 8 }, 40); ctx.fill();
-  ctx.strokeStyle = COL.brass; ctx.lineWidth = 6; ctx.stroke();
+  ctx.strokeStyle = COL.border; ctx.lineWidth = 6; ctx.stroke();
   for (const it of lay.items) {
     const r = it.rect, hot = it.id === hoverId, lines = it.lines || (it.label ? L.wrap(it.label, r.w - 32, L.MIN_TEXT, m) : [""]);
     if (it.kind === "grip") {
@@ -63,9 +63,9 @@ export function drawConsole(ctx, lay, hoverId) {
       ctx.lineWidth = hot ? 6 : 3; ctx.strokeStyle = hot || on ? COL.glow : COL.line; ctx.stroke();
       text(ctx, lines, r, on ? COL.dark : COL.text);
     } else {
-      const on = !!it.on, dis = !!it.disabled;
-      ctx.fillStyle = on ? COL.brass : hot ? COL.fill2 : COL.chip; rr(ctx, r); ctx.fill();
-      ctx.lineWidth = hot ? 6 : 3; ctx.strokeStyle = hot || on ? COL.glow : COL.line; ctx.stroke();
+      const on = !!it.on, dis = !!it.disabled, isExit = it.id === "exit";
+      ctx.fillStyle = isExit ? COL.exitBg : on ? COL.brass : hot ? COL.fill2 : COL.chip; rr(ctx, r); ctx.fill();
+      ctx.lineWidth = isExit ? 4 : (hot ? 6 : 3); ctx.strokeStyle = isExit ? COL.exitBorder : (hot || on ? COL.glow : COL.line); ctx.stroke();
       if (it.swatch) { // coral or gold dot for the overlay toggles
         ctx.beginPath(); ctx.arc(r.x + 40, r.y + r.h / 2, 16, 0, 7); ctx.fillStyle = it.swatch; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = COL.dark; ctx.stroke();
         text(ctx, lines, { x: r.x + 40, y: r.y, w: r.w - 40, h: r.h }, dis ? COL.off : on ? COL.dark : COL.text);
@@ -77,7 +77,7 @@ export function drawConsole(ctx, lay, hoverId) {
 export function drawBoard(ctx, pages, pageIdx, hoverId, earned) {
   const W = L.BOARD_W, H = L.BOARD_H, p = pages[Math.min(pageIdx, pages.length - 1)];
   ctx.clearRect(0, 0, W, H);
-  ctx.fillStyle = COL.fill; rr(ctx, { x: 4, y: 4, w: W - 8, h: H - 8 }, 40); ctx.fill(); ctx.strokeStyle = COL.brass; ctx.lineWidth = 6; ctx.stroke();
+  ctx.fillStyle = COL.fill; rr(ctx, { x: 4, y: 4, w: W - 8, h: H - 8 }, 40); ctx.fill(); ctx.strokeStyle = COL.border; ctx.lineWidth = 6; ctx.stroke();
   const ty = L.BOARD_TITLE_Y;
   text(ctx, [p.title], { x: L.PAD - 16, y: ty, w: 520, h: L.MIN_HIT }, COL.glow, 64, "left", 800);
   const more = L.boardMoreRect();

@@ -323,3 +323,8 @@ if (xrSim) vrBtn.hidden = false;
 else if (navigator.xr && navigator.xr.isSessionSupported) navigator.xr.isSessionSupported("immersive-vr").then((ok) => { vrBtn.hidden = !ok; }).catch(() => {});
 vrBtn.addEventListener("click", () => openVR(xrSim));
 if (xrSim) openVR(true);
+
+document.getElementById("resetBtn")?.addEventListener("click", () => {
+  const activeScene = document.querySelector("[data-scene][aria-pressed='true']") || document.querySelector("[data-scene]");
+  if (activeScene) activeScene.click();
+});

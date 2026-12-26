@@ -57,7 +57,7 @@ button:focus-visible, canvas:focus-visible { outline: 3px solid var(--rt-accent)
 .caveat { width: min(460px, 100%); padding: 18px 18px 14px; border-radius: calc(var(--r-16, 16px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; background: var(--pj-paper); color: var(--rt-ink); border: 1px solid var(--rt-border); display: grid; gap: 10px; }
 .caveat p { margin: 0; }
 .caveat-title { font-weight: 800; font-size: 1.15rem; letter-spacing: -0.02em; line-height: 1.05; }
-.caveat-small { font-size: 0.85rem; color: var(--rt-dim); }
+.caveat-small { font-size: 14px; color: var(--rt-dim); }
 
 .slider-row { display: grid !important; grid-template-columns: auto 1fr auto; }
 .slider-row input[type=range] { width: 100%; accent-color: var(--rt-accent); min-height: var(--rt-hit); }
@@ -69,22 +69,38 @@ button:focus-visible, canvas:focus-visible { outline: 3px solid var(--rt-accent)
 @media (max-width: 600px) {
   .hud { gap: 6px; }
   .hud .title { font-size: 0.95rem; }
-  .hud button { padding: 0 8px; font-size: 0.85rem; white-space: nowrap; flex: none; }
+  .hud button { padding: 0 8px; font-size: 14px; white-space: nowrap; flex: none; }
   .hud .back-label { display: none; }
   .status .lambda { font-size: 1.25rem; }
   .status { right: 164px; }
-  .status .readout { font-size: 0.85rem; line-height: 1.3; }
+  .status .readout { font-size: 14px; line-height: 1.3; }
     .controls.fun-sheet-on { left: 0; right: 0; bottom: 0; transform: none; width: auto; border-radius: calc(var(--r-16, 16px) * var(--sq-fit, 1)) calc(var(--r-16, 16px) * var(--sq-fit, 1)) 0 0; corner-shape: squircle; --sq: 1; padding-bottom: max(12px, env(safe-area-inset-bottom)); align-content: start; overflow: hidden; }
   .controls.fun-sheet-on .fun-handle { display: flex; }
 }
-.cap { position: absolute; z-index: 3; margin: 0; transform: translateX(-50%); font-size: 0.85rem; color: var(--rt-dim); text-align: center; pointer-events: none; width: max-content; }
+.cap { position: absolute; z-index: 3; margin: 0; transform: translateX(-50%); font-size: 14px; color: var(--rt-dim); text-align: center; pointer-events: none; width: max-content; }
 .slider-row { display: grid !important; grid-template-columns: 6.5em 1fr auto; }
 .mode-body a { color: var(--rt-accent); font-weight: 700; }
-@media (max-width: 600px) { .cap { font-size: 0.75rem; line-height: 1.3; } .slider-row { grid-template-columns: 5.5em 1fr auto; } }
-.link-row { margin: 0; font-size: 0.85rem; color: var(--rt-dim); } .link-row a { color: var(--rt-accent); font-weight: 700; }
+@media (max-width: 600px) { .cap { font-size: 14px; line-height: 1.3; } .slider-row { grid-template-columns: 5.5em 1fr auto; } }
+.link-row { margin: 0; font-size: 14px; color: var(--rt-dim); } .link-row a { color: var(--rt-accent); font-weight: 700; }
 
 /* Headset entry (shown only when immersive VR is supported, or with ?xrsim=1). */
 .hud .vr-btn { border-color: var(--rt-accent); font-weight: 700; }
-.status .vrmsg { margin-top: 4px; font-size: 0.85rem; font-weight: 700; color: var(--rt-accent); pointer-events: auto; }
+.status .vrmsg { margin-top: 4px; font-size: 14px; font-weight: 700; color: var(--rt-accent); pointer-events: auto; }
 /* ?xrsim=1 flat headset preview: the tank canvas covers the page; the page underneath keeps the same state. */
 .rv-xrsim-canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 30; display: block; background: #0d0f12; touch-action: none; }
+
+.hud a.study-back-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-width: 44px; min-height: 44px; padding: 0 12px; text-decoration: none;
+  border-radius: calc(var(--r-10, 10px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;
+  border: 1px solid var(--rt-border); background: var(--rt-chip); color: var(--rt-ink); font-size: 14px; font-weight: 600;
+}
+.cap, .fun-chip, .fun-help, .link-row, .link-row a { font-size: 14px !important; }
+.link-row a { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 4px; }
+.rv-vr-onboard { display: none; }
+html.rv-vr-sim .rv-vr-onboard {
+  display: block; position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 9;
+  padding: 10px 18px; border-radius: 999px; background: rgba(19, 27, 38, 0.94); color: #F4EFE6;
+  border: 1.5px solid #56B4E9; font: 600 14px/1.3 system-ui, -apple-system, sans-serif;
+  max-width: calc(100vw - 260px); text-align: center; pointer-events: none;
+}
