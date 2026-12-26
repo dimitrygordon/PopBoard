@@ -116,7 +116,7 @@ export function paintBoard(ctx, state) {
   ctx.textBaseline = "middle";
   ctx.fillText("Telemetry  " + state.bench, 28, 52);
 
-  ctx.font = "600 56px ui-monospace, monospace";
+  ctx.font = "600 58px ui-monospace, monospace";
   const lines = [
     "c = 299,792,458 m/s",
     "\u03b2 " + formatFixed(d.beta, 3) + "    \u03b3 " + formatFixed(d.gamma, 3),
@@ -130,11 +130,12 @@ export function paintBoard(ctx, state) {
   ];
   lines.forEach((t, i) => {
     ctx.fillStyle = i === 7 ? PAL.yellow : PAL.text;
-    ctx.fillText(t, 28, 112 + i * 54);
+    ctx.fillText(t, 28, 112 + i * 58);
   });
 
   ctx.fillStyle = PAL.muted;
   ctx.font = "56px system-ui, sans-serif";
+  ctx.font = "58px system-ui, sans-serif";
   ctx.fillText(TEACHER_NOTE, 28, 640, 1236);
   return layout;
 }
