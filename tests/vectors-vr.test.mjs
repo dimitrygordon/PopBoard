@@ -106,3 +106,24 @@ test("CC-2: attaches VRInput to locomotion rig, not scene, and removes em/en das
   assert.ok(!/[\u2013\u2014]/.test(htmlSrc), "study-vectors.html must contain zero em/en dashes");
   assert.ok(htmlSrc.includes('href="/study"'), "study-vectors.html must include direct /study link");
 });
+
+test("CC-3: self-drawn Vectors VR text stays at or above 56 px and button labels are not squeezed", () => {
+  const panels = readFileSync(new URL("../public/vectors/vr/vec-vr-panels.js", import.meta.url), "utf8");
+  const fonts = [...panels.matchAll(/ctx\.font = "([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(fonts.length >= 4, "panel fonts found");
+  for (const f of fonts) {
+    if (!f.includes("px")) continue;
+    const m = /(\d+(?:\.\d+)?)px/.exec(f);
+    assert.ok(m && Number(m[1]) >= 56, "font below 56 px: " + f);
+    const weight = /^(\d{3})\s/.exec(f);
+    assert.ok(!weight || Number(weight[1]) >= 500, "font weight below 500: " + f);
+  }
+  assert.ok(panels.includes("MIN_TEXT + \"px"), "button font uses MIN_TEXT");
+  assert.doesNotMatch(panels, /fillText\([^)]*,[^)]*,[^)]*,[^)]*\)/, "no fillText maxWidth squeeze");
+  const lay = L.layoutConsole({ equationsOpen: true });
+  assert.equal(L.layoutMeetsFloors(lay), true);
+  for (const b of lay.buttons) assert.ok(b.w >= 200 || !b.id.startsWith("view-"), b.id + " wide enough for 56 px label");
+  const views = lay.buttons.filter((b) => b.id.startsWith("view-"));
+  assert.equal(views.length, 3);
+  for (const b of views) assert.ok(b.w >= 220, b.id);
+});

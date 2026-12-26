@@ -38,7 +38,7 @@ function drawButton(ctx, b, active, hover) {
   ctx.font = "700 " + MIN_TEXT + "px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2, b.w - 16);
+  ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2);
 }
 
 function wrapText(ctx, text, x, y, maxW, lh) {
@@ -78,12 +78,12 @@ export function paintConsole(ctx, state, hoverId) {
   };
   for (const b of layout.buttons) drawButton(ctx, b, !!active[b.id], hoverId === b.id);
   ctx.fillStyle = PAL.muted;
-  ctx.font = "56px system-ui, sans-serif";
+  ctx.font = "600 56px system-ui, sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText("Point + trigger preset or Lock", 24, 372, layout.width - 48);
-  ctx.fillText("Lock tol max(0.2 N, 0.005 max F)", 24, 432, layout.width - 48);
+  ctx.fillText("Point + trigger preset or Lock", 24, 372);
+  ctx.fillText("Lock tol max(0.2 N, 0.005 max F)", 24, 432);
   if (state.equationsOpen) {
-    ctx.fillText("|A x B| = |A||B|sin(phi)", 24, 492, layout.width - 48);
+    ctx.fillText("|A x B| = |A||B|sin(phi)", 24, 492);
   }
   return layout;
 }
@@ -113,7 +113,7 @@ export function paintBoard(ctx, state) {
   ];
   lines.forEach((t, i) => {
     ctx.fillStyle = i === 4 ? PAL.yellow : PAL.text;
-    ctx.fillText(t, 28, 130 + i * 70, layout.width - 56);
+    ctx.fillText(t, 28, 130 + i * 70);
   });
   return layout;
 }

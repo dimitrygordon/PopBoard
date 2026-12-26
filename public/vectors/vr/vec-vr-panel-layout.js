@@ -48,9 +48,9 @@ export function layoutConsole(state = {}) {
   buttons.push(btn("unlock", "Clear", 220, 216, 180, 112));
   buttons.push(btn("reset", "Reset", 416, 216, 180, 112));
 
-  buttons.push(btn("view-1", "View 1", 24, 600, 180, 112));
-  buttons.push(btn("view-2", "View 2", 220, 600, 180, 112));
-  buttons.push(btn("view-3", "View 3", 416, 600, 180, 112));
+  buttons.push(btn("view-1", "View 1", 24, 600, 220, 112));
+  buttons.push(btn("view-2", "View 2", 260, 600, 220, 112));
+  buttons.push(btn("view-3", "View 3", 496, 600, 220, 112));
 
   return {
     width: CONSOLE_W,
