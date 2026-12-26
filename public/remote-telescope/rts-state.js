@@ -52,20 +52,23 @@ export const MISSIONS = [
   {
     id: 1,
     title: "Mission 1: First Light",
-    goal: "Your picture came out black. Open the dome, slew to M 42, expose, then stretch.",
+    goal: "Your picture came out black. Open the dome, slew to M\u00a042, expose, then stretch.",
     hint: "Raw 16-bit FITS frames look almost black until you stretch the brightness curve.",
+    steps: ["Open dome", "Slew to M 42", "Expose frame", "Stretch image"],
   },
   {
     id: 2,
     title: "Mission 2: Chase the Night",
-    goal: "Open World Map, compare northern and southern sites, and find a >= 30 deg night window.",
+    goal: "Open World Map, compare northern and southern sites, and find a night window at 30\u00b0 or higher.",
     hint: "Some targets like 47 Tucanae never rise in the north and need Cerro Paranal in Chile.",
+    steps: ["Open the World Map", "Compare two observatory sites", "Jump to a night window at 30° or higher"],
   },
   {
     id: 3,
     title: "Mission 3: Catch More Photons",
     goal: "Raise Exposure Time or Stack Count to lift SNR above 12 without clipping the detector.",
     hint: "Stacking N frames boosts signal-to-noise by sqrt(N) without saturating bright stars.",
+    steps: ["Change Exposure Time or Stack Count", "Reach SNR 12 or higher", "Keep bright stars from clipping"],
   },
 ];
 
@@ -128,7 +131,12 @@ export function createInitialState({
       stretched: false,
       complete: false,
       dismissed: false,
+      completedAtMs: null,
     },
+    mission2: { mapOpened: false, sitesVisited: [site.id] },
+    mission3: { tuned: false },
+    actionNotice: null,
+    exposureActive: false,
   };
 }
 
@@ -136,8 +144,44 @@ function updateMission1(prev, patch) {
   const next = { ...prev, ...patch };
   if (next.domeOpened && next.slewed && next.exposed && next.stretched) {
     next.complete = true;
+    if (!next.completedAtMs) next.completedAtMs = Date.now();
   }
   return next;
+}
+
+export function mission1NextStep(m1) {
+  if (!m1 || !m1.domeOpened) return { index: 1, label: "1. Open Dome", button: "open-dome" };
+  if (!m1.slewed) return { index: 2, label: "2. Slew M 42", button: "slew-target" };
+  if (!m1.exposed) return { index: 3, label: "3. Expose 30s", button: "expose" };
+  if (!m1.stretched) return { index: 4, label: "4. Stretch Frame", button: "stretch" };
+  return { index: 5, label: "Done! 4/4", button: null };
+}
+
+export function formatCompletionTime(ms) {
+  if (!ms) return "";
+  return new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+}
+
+export function mission1CompletionLines(m1) {
+  const time = formatCompletionTime(m1 && m1.completedAtMs);
+  const mark = (ok, label) => (ok ? "✓ " : "") + label;
+  return {
+    timeLabel: time ? "Done " + time : "Done",
+    steps: [
+      mark(!!(m1 && m1.domeOpened), "Dome"),
+      mark(!!(m1 && m1.slewed), "Slew"),
+      mark(!!(m1 && m1.exposed), "Expose"),
+      mark(!!(m1 && m1.stretched), "Stretch"),
+    ],
+  };
+}
+
+function refusalForOrder(state, step) {
+  const wx = evaluateWeather(getActiveWeather(state));
+  if (wx.domeClosed) return "Dome closed by weather";
+  if (!state.domeOpen) return "Open the dome first";
+  if (step === "expose" && !state.mission1.slewed && !state.slewedToTarget) return "Slew to M 42 first";
+  return null;
 }
 
 export function getActiveWeather(state) {
@@ -203,8 +247,15 @@ export function reduceState(state, action) {
         liveWeatherBySite: state.liveWeatherBySite,
       };
 
-    case "TOGGLE_VISIBILITY":
-      return { ...state, visibilityOpen: action.open ?? !state.visibilityOpen, targetPickerOpen: false };
+    case "TOGGLE_VISIBILITY": {
+      const open = action.open ?? !state.visibilityOpen;
+      return {
+        ...state,
+        visibilityOpen: open,
+        targetPickerOpen: false,
+        mission2: open ? { ...state.mission2, mapOpened: true } : state.mission2,
+      };
+    }
 
     case "SET_VISIBILITY_HOURS":
       return { ...state, visibilityHours: action.hours === 48 ? 48 : 24 };
@@ -225,7 +276,10 @@ export function reduceState(state, action) {
       const target = TARGET_BY_ID[state.targetId];
       const filterId = site.filters.includes(state.filterId) ? state.filterId : site.filters[0];
       const simMs = state.useLiveTime ? state.simMs : findBestWindowMs(site, target, Date.now());
-      return { ...state, siteId: site.id, filterId, simMs, slewedToTarget: false };
+      const visited = state.mission2.sitesVisited.includes(site.id)
+        ? state.mission2.sitesVisited
+        : [...state.mission2.sitesVisited, site.id];
+      return { ...state, siteId: site.id, filterId, simMs, slewedToTarget: false, mission2: { ...state.mission2, sitesVisited: visited } };
     }
 
     case "SELECT_TARGET": {
@@ -241,24 +295,25 @@ export function reduceState(state, action) {
 
     case "SET_DOME_OPEN": {
       const wx = evaluateWeather(getActiveWeather(state));
-      if (action.open && wx.domeClosed) return state;
+      if (action.open && wx.domeClosed) return { ...state, actionNotice: "Dome closed by weather" };
       const open = !!action.open;
       return {
         ...state,
         domeOpen: open,
+        actionNotice: null,
         mission1: open ? updateMission1(state.mission1, { domeOpened: true }) : state.mission1,
       };
     }
 
     case "TRIGGER_SLEW": {
-      const wx = evaluateWeather(getActiveWeather(state));
-      if (wx.domeClosed) return state;
+      const reason = refusalForOrder(state, "slew");
+      if (reason) return { ...state, actionNotice: reason };
       return {
         ...state,
-        domeOpen: true,
         slewNonce: state.slewNonce + 1,
         slewedToTarget: true,
-        mission1: updateMission1(state.mission1, { domeOpened: true, slewed: true }),
+        actionNotice: null,
+        mission1: updateMission1(state.mission1, { slewed: true }),
       };
     }
 
@@ -269,10 +324,10 @@ export function reduceState(state, action) {
     }
 
     case "SET_EXPTIME":
-      return { ...state, exptimeSec: Math.max(1, Math.min(600, Math.round(Number(action.exptimeSec) || 120))) };
+      return { ...state, exptimeSec: Math.max(1, Math.min(600, Math.round(Number(action.exptimeSec) || 120))), mission3: { ...state.mission3, tuned: true } };
 
     case "SET_STACK":
-      return { ...state, stackCount: Math.max(1, Math.min(8, Math.round(Number(action.stackCount) || 1))) };
+      return { ...state, stackCount: Math.max(1, Math.min(8, Math.round(Number(action.stackCount) || 1))), mission3: { ...state.mission3, tuned: true } };
 
     case "SET_BINNING":
       return { ...state, binning: action.binning === "1x1" ? "1x1" : "2x2" };
@@ -287,8 +342,11 @@ export function reduceState(state, action) {
     case "JUMP_BEST_WINDOW": {
       const site = SITE_BY_ID[state.siteId];
       const target = TARGET_BY_ID[state.targetId];
-      return { ...state, simMs: findBestWindowMs(site, target, Date.now()), useLiveTime: false };
+      return { ...state, simMs: findBestWindowMs(site, target, Date.now()), useLiveTime: false, mission2: { ...state.mission2, windowFound: true } };
     }
+
+    case "SET_ACTION_NOTICE":
+      return { ...state, actionNotice: action.notice ?? null };
 
     case "SET_MOBILE_TAB":
       return { ...state, mobileTab: action.tab };
@@ -302,12 +360,19 @@ export function reduceState(state, action) {
 
       let reqState = REQUEST_STATES.EXPOSING;
       let note = "Capturing FITS frame...";
+      let notice = null;
       if (wx.domeClosed) {
         reqState = REQUEST_STATES.WEATHERED_OUT;
         note = wx.label;
+        notice = "Dome closed by weather";
+      } else if (!state.domeOpen) {
+        return { ...state, actionNotice: "Open the dome first" };
+      } else if (!state.slewedToTarget && !state.mission1.slewed) {
+        return { ...state, actionNotice: "Slew to M 42 first" };
       } else if (!geom.observable) {
         reqState = REQUEST_STATES.REJECTED;
         note = geom.blockReason || "Target not observable";
+        notice = geom.altDeg < 0 || /horizon|rise|Below/i.test(note) ? "Target below the horizon" : note;
       }
 
       const item = {
@@ -330,9 +395,11 @@ export function reduceState(state, action) {
       };
       return {
         ...state,
-        domeOpen: reqState === REQUEST_STATES.EXPOSING ? true : state.domeOpen,
+        domeOpen: state.domeOpen,
         queue: [item, ...state.queue].slice(0, 12),
         nextReqNum: state.nextReqNum + 1,
+        actionNotice: notice,
+        exposureActive: reqState === REQUEST_STATES.EXPOSING,
       };
     }
 
@@ -347,7 +414,8 @@ export function reduceState(state, action) {
         viewer: action.openViewer
           ? { stretch: "linear", blackPct: 0.0, whitePct: 1.0, invert: false, colormap: "gray", compositeMode: "single", showHeader: false }
           : state.viewer,
-        mission1: updateMission1(state.mission1, { domeOpened: true, exposed: true }),
+        mission1: updateMission1(state.mission1, { exposed: true }),
+        exposureActive: false,
       };
     }
 

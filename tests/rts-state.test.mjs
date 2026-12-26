@@ -46,6 +46,8 @@ test("weather lock closes dome and blocks observation submission", () => {
 test("observation lifecycle: submit -> complete -> open stretch viewer -> auto-stretch", () => {
   const store = createStore({ mode: "sim", siteId: "MK", targetId: "M42" });
   store.dispatch({ type: "SET_WEATHER_OVERRIDE", mode: "clear" });
+  store.dispatch({ type: "SET_DOME_OPEN", open: true });
+  store.dispatch({ type: "TRIGGER_SLEW" });
   store.dispatch({ type: "SET_EXPTIME", exptimeSec: 90 });
   store.dispatch({ type: "SET_STACK", stackCount: 4 });
   store.dispatch({ type: "SUBMIT_OBSERVATION" });

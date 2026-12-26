@@ -80,9 +80,12 @@ const vrActions = {
     const target = TARGET_BY_ID[s.targetId];
     const geom = computeTargetGeometry(site, target, s.simMs);
     store.dispatch({ type: "TRIGGER_SLEW" });
+    const after = store.getState();
+    if (!after.slewedToTarget || after.actionNotice) return { ok: false, reason: after.actionNotice };
     if (viewport) {
       viewport.send({ type: "SLEW_TO", azDeg: geom.azDeg ?? 145, altDeg: geom.altDeg ?? 60 });
     }
+    return { ok: true };
   },
   exposeFrame({ openDesktopViewer = false } = {}) {
     const s = store.getState();
@@ -90,10 +93,24 @@ const vrActions = {
     const target = TARGET_BY_ID[s.targetId];
     const geom = computeTargetGeometry(site, target, s.simMs);
     const wx = evaluateWeather(getActiveWeather(s));
-    if (wx.domeClosed || !geom.observable) return;
+    if (wx.domeClosed) {
+      store.dispatch({ type: "SET_ACTION_NOTICE", notice: "Dome closed by weather" });
+      return { ok: false, reason: "Dome closed by weather" };
+    }
     if (!s.domeOpen) {
-      store.dispatch({ type: "SET_DOME_OPEN", open: true });
-      if (viewport) viewport.send({ type: "OPEN_DOME" });
+      store.dispatch({ type: "SET_ACTION_NOTICE", notice: "Open the dome first" });
+      return { ok: false, reason: "Open the dome first" };
+    }
+    if (!s.slewedToTarget && !s.mission1.slewed) {
+      store.dispatch({ type: "SET_ACTION_NOTICE", notice: "Slew to M 42 first" });
+      return { ok: false, reason: "Slew to M 42 first" };
+    }
+    if (!geom.observable) {
+      const reason = geom.altDeg < 0 || /horizon|rise|Below/i.test(geom.blockReason || "")
+        ? "Target below the horizon"
+        : (geom.blockReason || "Target not observable");
+      store.dispatch({ type: "SET_ACTION_NOTICE", notice: reason });
+      return { ok: false, reason };
     }
     store.dispatch({ type: "SUBMIT_OBSERVATION" });
     const latest = store.getState().queue[0];

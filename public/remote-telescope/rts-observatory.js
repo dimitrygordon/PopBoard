@@ -810,7 +810,7 @@ export function createObservatoryViewport({
         store,
         getSM: () => ({ ...sm }),
         actions: vrActions,
-        isCalm: isReduced,
+        isCalm: () => !!calmMode || isReduced(),
       });
     }
 

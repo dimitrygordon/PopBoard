@@ -1771,3 +1771,88 @@ button.rts-badge { cursor: pointer; }
     font-size: 11px;
   }
 }
+
+
+/* Round 2: left rail fit, one-line headers, limit label, mobile 44px, exit treatment */
+.rts-rail--left {
+  max-height: calc(100vh - 94px);
+  overflow-y: auto;
+  pointer-events: auto;
+  gap: 8px;
+}
+.rts-panel-title {
+  white-space: nowrap;
+  letter-spacing: 0.06em;
+}
+.rts-svg-limit {
+  fill: #E6A82E;
+  font-size: 11px;
+}
+.rts-exit-preview,
+.rts-exit-preview.is-active,
+[data-theme="hyperreal"] .rts-exit-preview,
+[data-theme="hyperreal"] .rts-exit-preview.is-active,
+[data-theme="stylized"] .rts-exit-preview,
+[data-theme="stylized"] .rts-exit-preview.is-active {
+  background: #2A1B18;
+  border: 3px solid #D55E00;
+  color: #F4EFE6;
+  box-shadow: none;
+}
+.rts-action-notice {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #FF9D6E;
+}
+@media (min-width: 961px) and (max-height: 860px) {
+  .rts-rail--left { gap: 6px; }
+  .rts-rail--left .rts-panel { padding: 8px 10px; }
+  .rts-rail--left .rts-mission-goal,
+  .rts-rail--left .rts-mission-hint { font-size: 12px; }
+  .rts-rail--left .rts-sky-dome-svg,
+  .rts-rail--left svg { max-height: 118px; }
+}
+@media (max-width: 960px) {
+  .rts-secondary-btn,
+  .rts-primary-btn,
+  .rts-theme-btn {
+    min-height: 44px;
+    height: auto;
+  }
+  .rts-mobile-body .rts-mission-card {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 8px;
+  }
+}
+
+/* Round 2: mobile text floor, 14px rendered */
+@media (max-width: 960px) {
+  body * {
+    font-size: max(14px, 1em) !important;
+  }
+  svg text,
+  svg .rts-svg-cardinal,
+  svg .rts-svg-val,
+  svg .rts-svg-limit {
+    font-size: 18px !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .rts-topbar {
+    left: 6px;
+    right: 6px;
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+  .rts-topbar-left {
+    gap: 4px;
+  }
+  .rts-topbar .rts-back-chip,
+  .rts-topbar .rts-vr-entry-btn {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+}

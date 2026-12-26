@@ -7,11 +7,45 @@ import {
   estimateExposureMetrics,
   formatUtcHm,
 } from "./rts-astro.js";
-import { getActiveWeather, REQUEST_STATES, MISSIONS } from "./rts-state.js";
+import { getActiveWeather, REQUEST_STATES, MISSIONS, mission1CompletionLines } from "./rts-state.js";
 import { synthesizeFitsFrame, parseFits } from "./rts-fits.js";
 import { renderFitsToCanvas, renderCompositeToCanvas, downloadFitsBuffer } from "./rts-viewer.js";
 import { renderVisibilityPanelHtml } from "./rts-visibility.js";
 import { fetchCutoutFits, postQueueBid } from "./rts-api.js";
+
+
+function missionStepsMarkup(state, metrics) {
+  const m1 = state.mission1;
+  if (state.activeMission === 2) {
+    const m2 = state.mission2 || { mapOpened: false, sitesVisited: [] };
+    const compared = (m2.sitesVisited || []).length >= 2;
+    const windowFound = !!m2.windowFound;
+    const rows = [
+      [!!m2.mapOpened, "Open the World Map"],
+      [compared, "Compare two observatory sites"],
+      [windowFound, "Jump to a night window at 30° or higher"],
+    ];
+    return rows.map(([done, label], i) => `<li class="${done ? "is-done" : ""}">${done ? "&#10003;" : (i + 1) + "."} ${label}</li>`).join("");
+  }
+  if (state.activeMission === 3) {
+    const tuned = !!(state.mission3 && state.mission3.tuned);
+    const snrOk = metrics && metrics.snr >= 12;
+    const unclipped = metrics && !metrics.clipped;
+    const rows = [
+      [tuned, "Change Exposure Time or Stack Count"],
+      [snrOk, "Reach SNR 12 or higher"],
+      [unclipped && tuned, "Keep bright stars from clipping"],
+    ];
+    return rows.map(([done, label], i) => `<li class="${done ? "is-done" : ""}">${done ? "&#10003;" : (i + 1) + "."} ${label}</li>`).join("");
+  }
+  const rows = [
+    [m1.domeOpened, "Open dome"],
+    [m1.slewed, "Slew to M 42"],
+    [m1.exposed, "Expose frame"],
+    [m1.stretched, "Stretch image"],
+  ];
+  return rows.map(([done, label], i) => `<li class="${done ? "is-done" : ""}">${done ? "&#10003;" : (i + 1) + "."} ${label}</li>`).join("");
+}
 
 function statusIconSvg(status) {
   if (status === "optimal") {
@@ -201,7 +235,7 @@ export function mountHud({ root, store, viewport, onThemeChange = () => {} }) {
           <button type="button" class="rts-chip-btn" data-action="vr-turn-left" title="Snap turn 30 degrees left">Turn -30&deg;</button>
           <button type="button" class="rts-chip-btn" data-action="vr-turn-right" title="Snap turn 30 degrees right">Turn +30&deg;</button>
           <button type="button" class="rts-chip-btn" data-action="vr-recenter" title="Recenter VR cockpit">Recenter</button>
-          <button type="button" class="rts-chip-btn is-active" data-action="exit-xrsim" data-testid="exit-xrsim-btn">Exit VR Preview</button>
+          <button type="button" class="rts-chip-btn rts-exit-preview" data-action="exit-xrsim" data-testid="exit-xrsim-btn">Exit VR Preview</button>
         </div>
       `;
       return;
@@ -518,16 +552,8 @@ export function mountHud({ root, store, viewport, onThemeChange = () => {} }) {
         </div>
         <p class="rts-mission-title">${activeMissionObj.title}</p>
         <p class="rts-mission-goal">${activeMissionObj.goal}</p>
-        ${
-          state.activeMission === 1
-            ? `<ul class="rts-mission-steps">
-                <li class="${m1.domeOpened ? "is-done" : ""}">${m1.domeOpened ? "&#10003;" : "1."} Open dome</li>
-                <li class="${m1.slewed ? "is-done" : ""}">${m1.slewed ? "&#10003;" : "2."} Slew to M 42</li>
-                <li class="${m1.exposed ? "is-done" : ""}">${m1.exposed ? "&#10003;" : "3."} Expose frame</li>
-                <li class="${m1.stretched ? "is-done" : ""}">${m1.stretched ? "&#10003;" : "4."} Stretch image</li>
-              </ul>`
-            : `<p class="rts-mission-hint">${activeMissionObj.hint}</p>`
-        }
+        ${state.actionNotice ? `<p class="rts-action-notice" role="status" data-testid="action-notice">${state.actionNotice}</p>` : ""}
+        <ul class="rts-mission-steps">${missionStepsMarkup(state, metrics)}</ul>
       </section>
     `;
 
@@ -538,7 +564,7 @@ export function mountHud({ root, store, viewport, onThemeChange = () => {} }) {
               <span class="rts-badge rts-badge--optimal">${statusIconSvg("optimal")} MISSION 1 COMPLETE (${m1DoneCount}/4)</span>
               <button type="button" class="rts-chip-btn" data-action="dismiss-completion">Hide</button>
             </div>
-            <p class="rts-completion-text">Mission 1 complete: stretched M 42. Show teacher, then try Mission 2!</p>
+            <p class="rts-completion-text">${(() => { const rec = mission1CompletionLines(m1); return rec.timeLabel + ". " + rec.steps.join(", ") + ": all checked. Show teacher, then try Mission 2!"; })()}</p>
             <div class="rts-completion-actions">
               <button type="button" class="rts-chip-btn is-active" data-action="select-mission" data-mission="2">Next: Mission 2</button>
               <button type="button" class="rts-chip-btn" data-action="reset-sandbox">Reset</button>
@@ -602,7 +628,7 @@ export function mountHud({ root, store, viewport, onThemeChange = () => {} }) {
               )
               .join("")}
           </div>
-          <div class="rts-mobile-body">${activeMobilePanel}</div>
+          <div class="rts-mobile-body">${missionCard}${activeMobilePanel}</div>
         </section>
 
         ${completionCardMarkup}
@@ -742,6 +768,7 @@ export function mountHud({ root, store, viewport, onThemeChange = () => {} }) {
       const target = TARGET_BY_ID[state.targetId];
       const geom = computeTargetGeometry(site, target, state.simMs);
       store.dispatch({ type: "TRIGGER_SLEW" });
+      if (store.getState().actionNotice) return;
       viewport.send({ type: "SLEW_TO", azDeg: geom.azDeg, altDeg: geom.altDeg });
       return;
     }
@@ -771,7 +798,6 @@ export function mountHud({ root, store, viewport, onThemeChange = () => {} }) {
       const latest = store.getState().queue[0];
       if (latest && latest.state === REQUEST_STATES.EXPOSING) {
         viewport.send({ type: "SLEW_TO", azDeg: geom.azDeg, altDeg: geom.altDeg });
-        viewport.send({ type: "OPEN_DOME" });
         viewport.send({ type: "START_EXPOSE", durationSec: 1.0 });
         // Optional live worker bid + real cutout fetch (falls back cleanly when running statically)
         postQueueBid({

@@ -9,7 +9,7 @@ import {
 import { SITE_BY_ID } from "./rts-sites.js";
 import { TARGET_BY_ID } from "./rts-catalog.js";
 import { computeTargetGeometry, evaluateWeather } from "./rts-astro.js";
-import { getActiveWeather, REQUEST_STATES, VISUAL_THEMES } from "./rts-state.js";
+import { getActiveWeather, REQUEST_STATES, VISUAL_THEMES, mission1NextStep, mission1CompletionLines } from "./rts-state.js";
 import { synthesizeFitsFrame, parseFits } from "./rts-fits.js";
 import { renderFitsToCanvas } from "./rts-viewer.js";
 
@@ -51,7 +51,7 @@ function drawRoundedRect(ctx, x, y, w, h, r) {
 }
 
 function wrapLines(ctx, text, maxWidth) {
-  const words = String(text).split(/\s+/);
+  const words = String(text).split(/[ \t\n\r]+/);
   const lines = [];
   let line = "";
   for (const w of words) {
@@ -104,7 +104,7 @@ export function createRtsVrHud({
     padding: 40,
     gap: 18,
     fontPx: 56,
-    titleFontPx: 62,
+    titleFontPx: 72,
     buttonHeight: 118,
     columns: 2,
     palette: RTS_VR_PALETTE,
@@ -135,13 +135,13 @@ export function createRtsVrHud({
     padding: 40,
     gap: 14,
     fontPx: 56,
-    titleFontPx: 62,
+    titleFontPx: 72,
     columns: 1,
     palette: RTS_VR_PALETTE,
     readouts: [
       { id: "dome", label: "Dome", value: "CLOSED", color: RTS_VR_PALETTE.accent },
       { id: "target", label: "Target", value: "M 42 Orion", color: RTS_VR_PALETTE.skyBlue },
-      { id: "altaz", label: "Alt / Az", value: "62 deg / 145 deg", color: RTS_VR_PALETTE.textPrimary },
+      { id: "altaz", label: "Alt / Az", value: "62\u00b0 / 145\u00b0", color: RTS_VR_PALETTE.textPrimary },
       { id: "stretch", label: "FITS", value: "No frame yet", color: RTS_VR_PALETTE.textSecondary },
     ],
     buttons: [],
@@ -154,14 +154,14 @@ export function createRtsVrHud({
   // Top Mission 1 Start Card / Completion Banner (world-space CanvasTexture, >= 56 px font)
   const bannerCanvas = document.createElement("canvas");
   bannerCanvas.width = 1440;
-  bannerCanvas.height = 330;
+  bannerCanvas.height = 390;
   const bannerTex = new THREE.CanvasTexture(bannerCanvas);
   bannerTex.generateMipmaps = false;
   bannerTex.minFilter = THREE.LinearFilter;
   bannerTex.magFilter = THREE.LinearFilter;
   bannerTex.colorSpace = THREE.SRGBColorSpace;
   const bannerMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.36, 1.36 * (330 / 1440)),
+    new THREE.PlaneGeometry(1.36, 1.36 * (390 / 1440)),
     new THREE.MeshBasicMaterial({ map: bannerTex, transparent: true })
   );
   bannerMesh.name = "RTS_VR_MissionBanner";
@@ -245,28 +245,50 @@ export function createRtsVrHud({
     ctx.textBaseline = "top";
 
     if (done) {
-      ctx.font = "700 58px " + fontStack;
+      const rec = mission1CompletionLines(state.mission1);
+      ctx.font = "700 72px " + fontStack;
       ctx.fillStyle = RTS_VR_PALETTE.okGreen;
-      ctx.fillText("MISSION 1 COMPLETE: STRETCHED M 42 (4/4)", 40, 34);
+      const titleLines = wrapLines(ctx, "\u2713 MISSION 1 COMPLETE: STRETCHED M\u00a042", W - 80);
+      ctx.fillText(titleLines[0] || "", 40, 14);
+      let y = 14;
+      if (titleLines[1]) {
+        ctx.fillText(titleLines[1], 40, 92);
+        y = 92;
+      }
       ctx.font = "600 56px " + fontStack;
       ctx.fillStyle = RTS_VR_PALETTE.textPrimary;
-      ctx.fillText("Show teacher. Try Next Target or Catwalk View!", 40, 126);
+      const detailLines = wrapLines(ctx, rec.timeLabel + ". " + rec.steps.join(", ") + ": all checked.", W - 80);
+      y += 84;
+      ctx.fillText(detailLines[0] || "", 40, y);
+      if (detailLines[1]) {
+        y += 64;
+        ctx.fillText(detailLines[1], 40, y);
+      }
+      y += 68;
+      ctx.fillText("Show teacher. Try Next Target or Catwalk View!", 40, y);
+      if (state.actionNotice) {
+        ctx.fillStyle = RTS_VR_PALETTE.accent;
+        ctx.fillText(state.actionNotice, 40, 276);
+      }
     } else {
-      ctx.font = "700 56px " + fontStack;
+      ctx.font = "700 72px " + fontStack;
       ctx.fillStyle = RTS_VR_PALETTE.accent;
-      ctx.fillText("Mission 1: First Light", 40, 26);
+      ctx.fillText("Mission 1: First Light", 40, 16);
 
       ctx.font = "600 56px " + fontStack;
       ctx.fillStyle = RTS_VR_PALETTE.textPrimary;
-      const goal = "Your picture came out black. Open dome, slew M 42, expose, stretch.";
+      const goal = "Your picture came out black. Open the dome, slew to M\u00a042, expose, then stretch.";
       const lines = wrapLines(ctx, goal, W - 80);
-      ctx.fillText(lines[0] || "", 40, 96);
-      if (lines[1]) {
-        ctx.fillText(lines[1], 40, 162);
-      }
+      ctx.fillText(lines[0] || "", 40, 108);
+      if (lines[1]) ctx.fillText(lines[1], 40, 176);
       ctx.font = "600 56px " + fontStack;
-      ctx.fillStyle = RTS_VR_PALETTE.skyBlue;
-      ctx.fillText("Trigger: select | R-Stick: 30 deg | A/X: Recenter", 40, 240);
+      if (state.actionNotice) {
+        ctx.fillStyle = RTS_VR_PALETTE.alertVermilion;
+        ctx.fillText(state.actionNotice, 40, 250);
+      } else {
+        ctx.fillStyle = RTS_VR_PALETTE.skyBlue;
+        ctx.fillText("Trigger: select | R-Stick: 30\u00b0 | B/Y: Recenter", 40, 250);
+      }
     }
     bannerTex.needsUpdate = true;
   }
@@ -278,9 +300,9 @@ export function createRtsVrHud({
     if (!ctx) return;
 
     const boxX = 48;
-    const boxY = 478;
+    const boxY = 512;
     const boxW = 928;
-    const boxH = 376;
+    const boxH = 360;
 
     drawRoundedRect(ctx, boxX, boxY, boxW, boxH, 20);
     ctx.fillStyle = "#060911";
@@ -310,7 +332,7 @@ export function createRtsVrHud({
 
       renderFitsToCanvas(fitsOffscreen, parsed, stretchOpts);
 
-      const imgSize = 340;
+      const imgSize = 336;
       const imgX = boxX + 22;
       const imgY = boxY + 18;
       ctx.drawImage(fitsOffscreen, imgX, imgY, imgSize, imgSize);
@@ -339,6 +361,35 @@ export function createRtsVrHud({
     if (telemetryPanel.texture) telemetryPanel.texture.needsUpdate = true;
   }
 
+
+  function paintExitButton() {
+    const canvas = controlPanel.canvas;
+    if (!canvas || typeof controlPanel.getLayout !== "function") return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const btn = controlPanel.getLayout().buttons.find((b) => b.id === "exit-vr");
+    if (!btn) return;
+    const rad = Math.min(22, btn.width / 2, btn.height / 2);
+    ctx.beginPath();
+    ctx.moveTo(btn.x + rad, btn.y);
+    ctx.arcTo(btn.x + btn.width, btn.y, btn.x + btn.width, btn.y + btn.height, rad);
+    ctx.arcTo(btn.x + btn.width, btn.y + btn.height, btn.x, btn.y + btn.height, rad);
+    ctx.arcTo(btn.x, btn.y + btn.height, btn.x, btn.y, rad);
+    ctx.arcTo(btn.x, btn.y, btn.x + btn.width, btn.y, rad);
+    ctx.closePath();
+    ctx.fillStyle = "#2A1B18";
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#D55E00";
+    ctx.stroke();
+    ctx.fillStyle = "#F4EFE6";
+    ctx.font = "700 56px system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(btn.label, btn.x + btn.width / 2, btn.y + btn.height / 2);
+    if (controlPanel.texture) controlPanel.texture.needsUpdate = true;
+  }
+
   function refreshPanels(force = false) {
     if (!active && !force) return;
     const state = store.getState();
@@ -350,11 +401,8 @@ export function createRtsVrHud({
     const latestCompleted = state.queue.find((q) => q.state === REQUEST_STATES.COMPLETED) || null;
 
     const m1 = state.mission1;
-    let nextStep = "1. Open Dome";
-    if (m1.complete) nextStep = "Done! 4/4";
-    else if (m1.exposed) nextStep = "4. Stretch Frame";
-    else if (m1.slewed) nextStep = "3. Expose 30s";
-    else if (state.domeOpen || m1.domeOpened) nextStep = "2. Slew M 42";
+    const next = mission1NextStep(m1);
+    const nextStep = state.actionNotice || next.label;
 
     const key = [
       state.domeOpen,
@@ -368,6 +416,9 @@ export function createRtsVrHud({
       m1.slewed,
       m1.exposed,
       m1.stretched,
+      state.actionNotice,
+      state.exposureActive,
+      state.mission1.completedAtMs,
       hoveredBtnId,
       Math.round(geom.altDeg || 0),
       Math.round(geom.azDeg || 0),
@@ -376,31 +427,32 @@ export function createRtsVrHud({
     if (!force && key === lastRenderKey) return;
     lastRenderKey = key;
 
+    const exposing = !!state.exposureActive;
     const domeText = wx.domeClosed
       ? "WEATHER LOCK"
       : sm.state === "SLEWING"
         ? "SLEWING"
-        : sm.state === "EXPOSING"
+        : exposing
           ? "EXPOSING"
           : state.domeOpen
             ? "OPEN"
             : "CLOSED";
     const domeColor = wx.domeClosed
       ? RTS_VR_PALETTE.alertVermilion
-      : sm.state === "SLEWING" || sm.state === "EXPOSING"
+      : sm.state === "SLEWING" || exposing
         ? RTS_VR_PALETTE.skyBlue
         : state.domeOpen
           ? RTS_VR_PALETTE.okGreen
           : RTS_VR_PALETTE.accent;
 
     controlPanel.setReadouts([
-      { id: "step", label: "Mission 1", value: nextStep, color: m1.complete ? RTS_VR_PALETTE.okGreen : RTS_VR_PALETTE.accent },
+      { id: "step", label: "Mission 1", value: nextStep, color: state.actionNotice ? RTS_VR_PALETTE.alertVermilion : m1.complete ? RTS_VR_PALETTE.okGreen : RTS_VR_PALETTE.accent },
     ]);
     controlPanel.setButtons([
-      { id: "open-dome", label: state.domeOpen ? "Close Dome" : "Open Dome", active: !state.domeOpen },
-      { id: "slew-target", label: state.slewedToTarget ? "Next Target" : `Slew ${target.code}`, active: state.domeOpen && !state.slewedToTarget },
-      { id: "expose", label: sm.state === "EXPOSING" ? "Exposing..." : "Expose 30s", active: state.slewedToTarget && !latestCompleted },
-      { id: "stretch", label: vrStretchMode === "raw" ? "Stretch Auto" : vrStretchMode === "asinh" ? "Stretch Log" : "Stretch Raw", active: !!latestCompleted && vrStretchMode === "raw" },
+      { id: "open-dome", label: state.domeOpen ? "Close Dome" : "Open Dome", active: next.button === "open-dome" },
+      { id: "slew-target", label: state.slewedToTarget ? "Next Target" : "Slew M\u00a042", active: next.button === "slew-target" },
+      { id: "expose", label: exposing ? "Exposing..." : "Expose 30s", active: next.button === "expose" },
+      { id: "stretch", label: vrStretchMode === "raw" ? "Stretch Auto" : vrStretchMode === "asinh" ? "Stretch Log" : "Stretch Raw", active: next.button === "stretch" },
       { id: "theme", label: state.visualTheme === VISUAL_THEMES.HYPERREAL ? "Stylized" : "HyperReal" },
       { id: "viewpoint", label: currentVpId === "pier" ? "Catwalk View" : "Pier View" },
       { id: "recenter", label: "Recenter" },
@@ -408,11 +460,12 @@ export function createRtsVrHud({
     ]);
     controlPanel.setHover(hoveredBtnId);
     controlPanel.render();
+    paintExitButton();
 
     telemetryPanel.setReadouts([
       { id: "dome", label: "Dome", value: domeText, color: domeColor },
       { id: "target", label: "Target", value: `${target.code} ${target.name.split(" ")[0]}`, color: RTS_VR_PALETTE.skyBlue },
-      { id: "altaz", label: "Alt / Az", value: `${Math.round(geom.altDeg ?? 0)} deg / ${Math.round(geom.azDeg ?? 0)} deg`, color: RTS_VR_PALETTE.textPrimary },
+      { id: "altaz", label: "Alt / Az", value: `${Math.round(geom.altDeg ?? 0)}\u00b0 / ${Math.round(geom.azDeg ?? 0)}\u00b0`, color: RTS_VR_PALETTE.textPrimary },
       { id: "stretch", label: "View", value: vrStretchMode.toUpperCase(), color: vrStretchMode === "raw" ? RTS_VR_PALETTE.accent : RTS_VR_PALETTE.okGreen },
     ]);
     telemetryPanel.render();
@@ -441,7 +494,8 @@ export function createRtsVrHud({
       case "stretch": {
         const hasFrame = state.queue.some((q) => q.state === REQUEST_STATES.COMPLETED);
         if (!hasFrame) {
-          actions.exposeFrame({ openDesktopViewer: false });
+          store.dispatch({ type: "SET_ACTION_NOTICE", notice: "Expose 30s first" });
+          break;
         }
         vrStretchMode = vrStretchMode === "raw" ? "asinh" : vrStretchMode === "asinh" ? "log" : "raw";
         if (vrStretchMode === "asinh") {
@@ -511,7 +565,7 @@ export function createRtsVrHud({
           comfort.processThumbstick(axes.x);
         }
       },
-      onSecondary() {
+      onSecondaryButton() {
         if (!active) return;
         recenter();
       },
