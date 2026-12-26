@@ -43,8 +43,12 @@ body { display: flex; flex-direction: column; min-height: 100%; }
 button { font: inherit; }
 button:focus-visible, input:focus-visible, canvas:focus-visible { outline: 2px solid var(--qu-gold); outline-offset: 2px; }
 
-.hud { display: flex; align-items: center; gap: 12px; background: var(--qu-chrome);
-  padding: calc(6px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 6px calc(12px + env(safe-area-inset-left)); }
+.hud { display: flex; align-items: center; gap: 12px; background: rgba(19, 27, 38, 0.94);
+  padding: 12px; }
+.hud button, .toolbar .tool, .controls button { border-radius: 999px; color: #F4EFE6; min-height: 44px; }
+.hud button:hover, .toolbar .tool:hover, .controls button:hover { border-color: #56B4E9; color: #F4EFE6; }
+.caption, .group-label, .formula { color: #F4EFE6; font-size: 14px; }
+@media (max-width: 760px) { .caption, .group-label, .formula { font-size: 13px; } }
 .title { margin: 0; font-size: 18px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
 .hud button, .toolbar .tool {
   min-width: var(--qu-hit); min-height: var(--qu-hit); display: inline-flex; align-items: center; justify-content: center; gap: 6px;
@@ -61,7 +65,7 @@ button:focus-visible, input:focus-visible, canvas:focus-visible { outline: 2px s
 .panel-title { margin: 0; font-size: 17px; }
 .row { display: flex; flex-wrap: wrap; gap: 6px; }
 .choices { display: flex; flex-direction: column; gap: 8px; }
-.group-label { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: var(--qu-ink-dim); }
+.group-label { margin: 0 0 4px; font-size: 14px; font-weight: 600; color: var(--qu-ink-dim); }
 .sliders { display: flex; flex-direction: column; gap: 6px; }
 .controls button { min-width: var(--qu-hit); min-height: var(--qu-hit); padding: 6px 12px; border-radius: calc(var(--r-8, 8px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;
   border: 1px solid var(--qu-chip-border); background: var(--qu-chip); color: var(--qu-ink); font-size: 14px; cursor: pointer; touch-action: manipulation; }
@@ -82,7 +86,7 @@ input[type="range"] { width: 100%; min-height: var(--qu-hit); margin: 0; accent-
   .stage { overflow: visible; grid-template-columns: 1fr; }
   .canvas-box { min-height: 0; height: 440px; }
   .toolbar { position: sticky; bottom: 0; z-index: 5; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
-  .toolbar .tool { padding: 6px 2px; font-size: 13px; min-width: 0; }
+  .toolbar .tool { padding: 6px 2px; font-size: 14px; min-width: 44px; min-height: 44px; }
   .title { font-size: 15px; }
   .hud button { padding: 8px 10px; }
 }

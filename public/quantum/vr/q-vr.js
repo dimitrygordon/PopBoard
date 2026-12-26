@@ -3,14 +3,14 @@
 import * as THREE from "../../vendor/three/three.module.min.js";
 import { createVRSession, VRInput, createVRComfort, isReducedMotion } from "../../shared/vr-kit/index.js";
 import { defaultState, derived, H, QE, ME, BARRIER_EV_LIMIT, RAMSAUER } from "./q-vr-model.js";
-import { layoutConsole, hitTest, SNAP_TURN_DEG, ALLOW_SMOOTH_YAW, DRAW_CALL_BUDGET, TRIANGLE_BUDGET } from "./q-vr-panel-layout.js";
+import { layoutConsole, hitTest, SNAP_TURN_DEG, ALLOW_SMOOTH_YAW, DRAW_CALL_BUDGET, TRIANGLE_BUDGET, CONSOLE_W, CONSOLE_H, BOARD_W, BOARD_H } from "./q-vr-panel-layout.js";
 import { paintConsole, paintBoard } from "./q-vr-panels.js";
 import { buildQuantumScene, updateQuantumScene } from "./q-vr-scene.js";
 
 const EYE_SEATED = 1.05;
 const EYE_STANDING = 1.2;
-const CON_POSE = { x: -0.68, yOff: -0.08, z: -0.72, yaw: 0.42 };
-const BOARD_POSE = { x: 0.68, yOff: 0.02, z: -0.82, yaw: -0.42 };
+const PANEL_RADIUS = 1.20;
+const PANEL_AZ = 34 * Math.PI / 180;
 
 let bootPromise = null;
 
@@ -81,8 +81,8 @@ async function boot() {
   const bits = buildQuantumScene(THREE);
   scene.add(bits.root);
 
-  const con = makePanel(1024, 768, 0.86);
-  const board = makePanel(1280, 800, 1.04);
+  const con = makePanel(CONSOLE_W, CONSOLE_H, 0.70);
+  const board = makePanel(BOARD_W, BOARD_H, 0.74);
   scene.add(con.mesh, board.mesh);
 
   const fade = new THREE.Mesh(
@@ -115,10 +115,12 @@ async function boot() {
 
   function placePanels() {
     const y = state.eyeY;
-    con.mesh.position.set(CON_POSE.x, y + CON_POSE.yOff, CON_POSE.z);
-    con.mesh.rotation.set(0, CON_POSE.yaw, 0);
-    board.mesh.position.set(BOARD_POSE.x, y + BOARD_POSE.yOff, BOARD_POSE.z);
-    board.mesh.rotation.set(0, BOARD_POSE.yaw, 0);
+    const eyeZ = sim ? 1.18 : 0;
+    const panelY = y - 0.15;
+    con.mesh.position.set(PANEL_RADIUS * Math.sin(-PANEL_AZ), panelY, eyeZ - PANEL_RADIUS * Math.cos(PANEL_AZ));
+    con.mesh.lookAt(0, y, eyeZ);
+    board.mesh.position.set(PANEL_RADIUS * Math.sin(PANEL_AZ), panelY, eyeZ - PANEL_RADIUS * Math.cos(PANEL_AZ));
+    board.mesh.lookAt(0, y, eyeZ);
     con.mesh.visible = panelsVisible;
     board.mesh.visible = panelsVisible;
   }
@@ -158,7 +160,15 @@ async function boot() {
     else if (id === "view-1") setView(0);
     else if (id === "view-2") setView(1);
     else if (id === "view-3") setView(2);
+    else if (id === "view-next") setView((state.viewIndex + 1) % 3);
     else if (id === "reset") Object.assign(state, defaultState(), { eyeY: state.eyeY, standing: state.standing });
+    else if (id === "exit-vr") {
+      if (sim) {
+        const url = new URL(location.href);
+        url.searchParams.delete("xrsim");
+        location.href = url.pathname + url.search + url.hash;
+      } else session.exitVR();
+    }
     dirty = true;
     updateQuantumScene(bits, state, 0);
   }
@@ -200,7 +210,7 @@ async function boot() {
     const hits = raycaster.intersectObject(con.mesh, false);
     if (!hits.length || !hits[0].uv) return;
     const uv = hits[0].uv;
-    const b = hitTest(layoutConsole(state), uv.x * 1024, (1 - uv.y) * 768);
+    const b = hitTest(layoutConsole(state), uv.x * con.canvas.width, (1 - uv.y) * con.canvas.height);
     if (b) applyControl(b.id);
   }
 
