@@ -11,7 +11,7 @@ const pub = (f) => readFileSync(join(root, "public", f), "utf8");
 test("P2-1: two-column 1152x1152 console with full labels and Exit VR", () => {
   const con = L.consoleLayout();
   assert.equal(con.width, 1152);
-  assert.equal(con.height, 1152);
+  assert.equal(con.height, 1312);
   assert.deepEqual(L.layoutIssues(con), []);
   const labels = con.buttons.map((b) => b.label);
   for (const need of ["Category", "3D Trends", "Phase (T)", "Prev Element", "Next Element", "QM Orbital", "Bohr 3D", "Prev Subshell", "Next Subshell", "Recenter", "Exit VR"]) {
@@ -69,6 +69,25 @@ test("every Periodic Table VR button label fits inside its button with padding",
   const panels = pub("periodic-table/vr/pt-vr-panels.js");
   assert.match(panels, /fitTextLines/);
   assert.doesNotMatch(panels, /fillText\(b\.label/);
+  for (let i = 0; i < con.buttons.length; i++) {
+    for (let j = i + 1; j < con.buttons.length; j++) {
+      const a = con.buttons[i];
+      const b = con.buttons[j];
+      assert.equal(L.rectsOverlap(a, b, 0), false, a.id + " overlaps " + b.id);
+      const sameRow = Math.abs(a.y - b.y) < 8;
+      const sameCol = Math.abs(a.x - b.x) < 8;
+      if (sameRow) {
+        const left = a.x < b.x ? a : b;
+        const right = left === a ? b : a;
+        assert.ok(right.x - (left.x + left.w) >= 16, left.id + " gap " + right.id);
+      }
+      if (sameCol) {
+        const top = a.y < b.y ? a : b;
+        const bot = top === a ? b : a;
+        assert.ok(bot.y - (top.y + top.h) >= 16, top.id + " gap " + bot.id);
+      }
+    }
+  }
 });
 
 test("dash hygiene: no em dash, en dash, or dash entities in owned Periodic Table files", () => {

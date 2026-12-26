@@ -12,7 +12,7 @@ export const TITLE_FONT_PX = 72;
 export const DRAW_CALL_BUDGET = 80;
 export const TRIANGLE_BUDGET = 50000;
 export const CON_W = 1152;
-export const CON_H = 1152;
+export const CON_H = 1312;
 export const BOARD_W = 1024;
 export const BOARD_H = 960;
 export const CON_WORLD_W = 0.56;
@@ -68,7 +68,7 @@ export function consoleLayout() {
   const pad = 36;
   const gap = 20;
   const bw = (CON_W - pad * 2 - gap) / 2;
-  const bh = 112;
+  const bh = 128;
   const col = (i) => pad + i * (bw + gap);
   const row = (i) => 108 + i * (bh + gap);
   const buttons = [

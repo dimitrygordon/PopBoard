@@ -66,14 +66,14 @@ function paintButton(ctx, b, active, hover, fontPx) {
 }
 
 function drawTelemetryRow(ctx, label, value, x, y, w) {
-  const valueW = w * 0.48;
-  const labelW = w - valueW - 24;
-  ctx.textAlign = "left";
+  const valueText = String(value);
   ctx.textBaseline = "middle";
-  ctx.fillText(label, x, y, labelW);
-  ctx.textAlign = "right";
-  ctx.fillText(String(value), x + w, y, valueW);
   ctx.textAlign = "left";
+  ctx.fillText(label, x, y);
+  ctx.textAlign = "right";
+  ctx.fillText(valueText, x + w, y);
+  ctx.textAlign = "left";
+  return ctx.measureText(label).width + 24 + ctx.measureText(valueText).width <= w;
 }
 
 function wrapLines(ctx, text, maxW) {
