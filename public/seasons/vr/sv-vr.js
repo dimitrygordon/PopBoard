@@ -390,7 +390,9 @@ function finish() {
 }
 export async function start(api, { sim = false, session = null, xrMode = "immersive-vr" } = {}) {
   const prm = readParams(location.search);
-  if (!R) { R = build(api, prm); R.injWas = {}; attachMouse(); }
+  if (!R) { R = build(api, prm); R.injWas = {}; attachMouse();
+    const ex = document.createElement("button"); ex.type = "button"; ex.className = "sv-xrsim-exit"; ex.textContent = "Exit VR Preview";
+    ex.addEventListener("click", () => exit()); document.body.appendChild(ex); R.exitBtn = ex; }
   if (R.mode) return; // already open
   R.api = api; R.prm = prm; R.xrMode = session ? xrMode : null;
   api.mpReady = () => ensureMp(); api.vrRefresh = () => { if (R && R.mode) changed(true); };

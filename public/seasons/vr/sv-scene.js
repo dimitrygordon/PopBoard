@@ -38,7 +38,7 @@ export function labelResidency() {
     if (!on && t.userData.resident) { t.dispose(); t.userData.resident = false; } else if (on) t.userData.resident = true;
   }
 }
-export function makeLabel(text, { h = 0.03, px = 56, maxW = 1400, color = "#efe3c2", border = "#c9a24a", bg = "#0a0f2a" } = {}) {
+export function makeLabel(text, { h = 0.034, px = 60, maxW = 1400, color = "#f4efe6", border = "#56b4e9", bg = "#0a0f2a" } = {}) {
   px = Math.max(56, px);
   const sp_ref = {};
   const cv = document.createElement("canvas"), ctx = cv.getContext("2d");
@@ -244,8 +244,8 @@ export function buildScene(renderer, { seed = 7, mapUrl } = {}) {
 
   // ---------- labels ----------
   const L = {
-    obs: makeLabel("You", { h: 0.02 }), tilt: makeLabel("", { h: 0.019 }), ring: makeLabel("", { h: 0.019, maxW: 1300 }),
-    beam: makeLabel("", { h: 0.019, maxW: 1100 }), umbra: makeLabel("", { h: 0.018, maxW: 1100, border: "#ff6b57" }),
+    obs: makeLabel("You", { h: 0.03 }), tilt: makeLabel("", { h: 0.028 }), ring: makeLabel("", { h: 0.028, maxW: 1300 }),
+    beam: makeLabel("", { h: 0.028, maxW: 1100 }), umbra: makeLabel("", { h: 0.028, maxW: 1100, border: "#d55e00" }),
     scale: makeLabel("Sizes and distances not to scale", { h: 0.024 }), squeeze: makeLabel(SQUEEZE_NOTE, { h: 0.016, maxW: 1500, border: "#8a7cc2" }),
     timeNote: makeLabel("Time moves when you move the Moon", { h: 0.019 })
   };
