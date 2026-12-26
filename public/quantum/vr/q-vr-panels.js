@@ -140,6 +140,6 @@ export function paintBoard(ctx, state) {
   ctx.fillStyle = PAL.muted;
   ctx.font = "600 56px system-ui, sans-serif";
   ctx.textBaseline = "top";
-  ctx.fillText("E equals V0 gives T=0.108670. Ramsauer gives T=1.000000.", 36, 830, 1208);
+  wrapText(ctx, "E equals V0 gives T=0.108670. Ramsauer gives T=1.000000.", 36, 848, 1180, 60);
   return layout;
 }
