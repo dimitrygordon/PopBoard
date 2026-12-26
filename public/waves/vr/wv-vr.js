@@ -421,6 +421,7 @@ export function mountWavesVR({ search = "", xrsim = false } = {}) {
       { id: "mode_doppler", label: "Doppler", active: cur === "doppler" },
       { id: "mode_sandbox", label: "Sandbox", active: cur === "sandbox" },
       { id: "kind_toggle", label: state.sim.kind === "transverse" ? "Longitudinal" : "Transverse" },
+      { id: "exit_vr", label: "Exit VR", colSpan: 2, variant: "danger" },
     ];
   }
 
@@ -431,14 +432,13 @@ export function mountWavesVR({ search = "", xrsim = false } = {}) {
     THREE,
     title: "Waves & Interference",
     width: 1024,
-    height: 960,
+    height: 1080,
     worldWidth: 0.66,
     fontPx: 56,
     titleFontPx: 72,
     buttonHeight: 112,
     columns: 2,
     buttons: buildConsoleButtons(),
-    palette: VR_HUD_PALETTE,
   });
   consolePanel.mesh.position.set(1.02, SEATED_CENTER_Y + 0.08, -0.84);
   consolePanel.mesh.rotation.set(-0.08, -0.34, 0);
@@ -495,6 +495,16 @@ export function mountWavesVR({ search = "", xrsim = false } = {}) {
     if (id.startsWith("mode_")) {
       const m = id.slice(5);
       if (MODES.includes(m)) state.mode = m;
+    } else if (id === "exit_vr") {
+      const sess = renderer.xr.getSession();
+      if (sess) { sess.end().catch(() => {}); }
+      else {
+        const q = new URLSearchParams(window.location.search);
+        q.delete("xrsim");
+        const qs = q.toString();
+        window.location.href = window.location.pathname + (qs ? "?" + qs : "");
+      }
+      return;
     } else if (id === "kind_toggle") {
       state.mode = "basics";
       state.sim.kind = state.sim.kind === "transverse" ? "longitudinal" : "transverse";
