@@ -51,7 +51,7 @@ export function layoutConsole(state = {}) {
   if (page === "main") {
     buttons.push(btn("mode-shell", "Shell", 36, 216, 200, 112));
     buttons.push(btn("mode-builder", "Build", 252, 216, 220, 112));
-    buttons.push(btn("mode-compare", "Compare", 488, 216, 240, 112));
+    buttons.push(btn("mode-compare", "Compare", 488, 216, 280, 112));
     buttons.push(btn("dist-half", "1/2 d", 36, 344, 176, 112));
     buttons.push(btn("dist-1x", "1 d", 228, 344, 140, 112));
     buttons.push(btn("dist-2x", "2 d", 384, 344, 140, 112));

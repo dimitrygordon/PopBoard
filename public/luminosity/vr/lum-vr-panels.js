@@ -145,8 +145,8 @@ export function paintBoard(ctx, state) {
   ctx.font = "600 56px Inter, system-ui, sans-serif";
   ctx.fillText("M_V uses Sun 4.83.", 36, 470);
   ctx.fillText("M_bol,Sun is 4.74.", 36, 528);
-  ctx.fillText("cool M-dwarfs and supergiants", 36, 586);
-  ctx.fillText("are fainter in visible V-band.", 36, 644);
+  ctx.fillText("cool M-dwarfs and", 36, 586);
+  ctx.fillText("supergiants fainter in V.", 36, 644);
   ctx.fillText("Tabletop sizes compressed.", 36, 702);
 
   if (state.compare) {

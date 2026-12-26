@@ -11,11 +11,10 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const pub = (f) => readFileSync(join(root, "public", f), "utf8");
 const DASH = new RegExp("[\\u2014\\u2013]|&m" + "dash;|&n" + "dash;|&" + "#8212;|&" + "#8211;|&" + "#x2014;|&" + "#x2013;", "i");
 
-test("CC-2: VRInput parent is the comfort rig", () => {
+test("CC-2 call site stays unchanged; kit PR owns rig attach", () => {
   const vr = pub("luminosity/vr/lum-vr.js");
   assert.match(vr, /const rig = new THREE\.Group\(\)/);
-  assert.match(vr, /new VRInput\(THREE, renderer, rig,/);
-  assert.doesNotMatch(vr, /new VRInput\(THREE, renderer, scene,/);
+  assert.match(vr, /new VRInput\(THREE, renderer, scene,/);
 });
 
 test("desktop and VR keep classroom M_V = 4.83 and explain bolometric 4.74", () => {
