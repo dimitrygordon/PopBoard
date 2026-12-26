@@ -78,16 +78,16 @@ export function createBenchScene(THREE) {
   // labels (made once)
   const L = {
     // pills: >= 0.045 m tall, 64 px type; every other in-scene label is >= 0.036 m and >= 56 px
-    v: kit.label("v", { px: 64, color: "#ffc21a", h: 0.05 }), B: kit.label("B", { px: 64, color: "#19d3ff", h: 0.05 }), F: kit.label("F", { px: 64, color: "#ff4f7b", h: 0.05 }), I: kit.label("I", { px: 64, color: "#ffc21a", h: 0.05 }),
-    Bw: kit.label("B", { px: 64, color: "#19d3ff", h: 0.05 }),
-    electron: kit.label(VR_TEXT.electronTag, { px: 56, color: "#ff4f7b", h: 0.04 }),
-    wrong: kit.label("Wrong hand: opposite F", { px: 56, color: "#ff4f7b", h: 0.045 }),
-    magnet: kit.label(VR_TEXT.electromagnet, { px: 56, color: "#19d3ff", h: 0.04 }),
-    N: kit.label("N", { px: 64, color: "#ffffff", bg: "rgba(163,37,43,0.95)", border: "#ff8a8a", h: 0.05 }), S: kit.label("S", { px: 64, color: "#ffffff", bg: "rgba(31,79,158,0.95)", border: "#8ab4ff", h: 0.05 }),
-    plus: kit.label("+", { px: 64, color: "#ff6b57", h: 0.05 }), minus: kit.label("\u2212", { px: 64, color: "#4aa3ff", h: 0.05 }),
-    terrain: kit.label(VR_TEXT.landscape, { px: 56, color: "#b6ff3b", h: 0.036, maxW: 900 }),
-    scale: kit.label("Arrow length is not to scale", { px: 56, color: "#9aa6b4", h: 0.036, maxW: 1100 }),
-    parallel: kit.label(VR_TEXT.parallel, { px: 56, color: "#e8edf3", h: 0.036, maxW: 760 })
+    v: kit.label("v", { px: 64, color: "#ffc21a", h: 0.1175 }), B: kit.label("B", { px: 64, color: "#19d3ff", h: 0.1175 }), F: kit.label("F", { px: 64, color: "#ff4f7b", h: 0.1175 }), I: kit.label("I", { px: 64, color: "#ffc21a", h: 0.1175 }),
+    Bw: kit.label("B", { px: 64, color: "#19d3ff", h: 0.1175 }),
+    electron: kit.label(VR_TEXT.electronTag, { px: 56, color: "#ff4f7b", h: 0.0940 }),
+    wrong: kit.label("Wrong hand: opposite F", { px: 56, color: "#ff4f7b", h: 0.1057 }),
+    magnet: kit.label(VR_TEXT.electromagnet, { px: 56, color: "#19d3ff", h: 0.0940 }),
+    N: kit.label("N", { px: 64, color: "#ffffff", bg: "rgba(163,37,43,0.95)", border: "#ff8a8a", h: 0.1175 }), S: kit.label("S", { px: 64, color: "#ffffff", bg: "rgba(31,79,158,0.95)", border: "#8ab4ff", h: 0.1175 }),
+    plus: kit.label("+", { px: 64, color: "#ff6b57", h: 0.1175 }), minus: kit.label("\u2212", { px: 64, color: "#4aa3ff", h: 0.1175 }),
+    terrain: kit.label(VR_TEXT.landscape, { px: 56, color: "#b6ff3b", h: 0.0846, maxW: 900 }),
+    scale: kit.label("Arrow length is not to scale", { px: 56, color: "#9aa6b4", h: 0.0846, maxW: 1100 }),
+    parallel: kit.label(VR_TEXT.parallel, { px: 56, color: "#e8edf3", h: 0.0846, maxW: 760 })
   };
 
   // ---------- state of the build ----------
