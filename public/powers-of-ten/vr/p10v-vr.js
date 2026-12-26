@@ -778,7 +778,7 @@ export async function initPowersOfTenVR() {
       new THREE.PlaneGeometry(0.86, 0.215),
       new THREE.MeshBasicMaterial({ map: captionTex })
     );
-    captionMesh.position.set(0, 0.03, -0.36);
+    captionMesh.position.set(0, 0.02, -0.52);
     captionMesh.rotation.x = -Math.PI / 2 + 0.3;
     dioramaGroup.add(captionMesh);
 
@@ -828,8 +828,8 @@ export async function initPowersOfTenVR() {
       THREE,
       width: 1024,
       height: 896,
-      worldWidth: 0.56,
-      worldHeight: 0.490,
+      worldWidth: 0.50,
+      worldHeight: 0.438,
     });
     consolePanel.mesh.position.set(1.20 * Math.sin(34 * Math.PI / 180), 1.05, -1.20 * Math.cos(34 * Math.PI / 180));
     consolePanel.mesh.lookAt(0, 1.20, 0);
@@ -839,8 +839,8 @@ export async function initPowersOfTenVR() {
       THREE,
       width: 1024,
       height: 896,
-      worldWidth: 0.62,
-      worldHeight: 0.543,
+      worldWidth: 0.54,
+      worldHeight: 0.473,
     });
     boardPanel.mesh.position.set(1.20 * Math.sin(-34 * Math.PI / 180), 1.05, -1.20 * Math.cos(-34 * Math.PI / 180));
     boardPanel.mesh.lookAt(0, 1.20, 0);
