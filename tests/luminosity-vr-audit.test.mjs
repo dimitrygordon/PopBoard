@@ -22,13 +22,16 @@ test("desktop and VR keep classroom M_V = 4.83 and explain bolometric 4.74", () 
   assert.equal(M.M_BOL_SUN, 4.74);
   assert.match(M.BOLOMETRIC_CAPTION, /4\.83/);
   assert.match(M.BOLOMETRIC_CAPTION, /4\.74/);
-  assert.match(M.BOLOMETRIC_CAPTION, /visible V-band/);
+  assert.match(M.BOLOMETRIC_CAPTION, /visible M_V is fainter/);
   const html = pub("study-luminosity.html");
-  assert.match(html, /M_V = 4\.83/);
+  assert.match(html, /Sun's 4\.83/);
   assert.match(html, /M_bol,Sun = 4\.74/);
-  assert.match(html, /visible-light magnitude/);
+  assert.match(html, /catalog visible M_V/);
+  assert.match(html, /This magnitude is calculated from the star's total light, using the Sun's 4\.83\. Cool stars give off much of their light as infrared we can't see, so their visible M_V is fainter\. Proxima's visible M_V is 15\.60, even though its total luminosity is 0\.0017 times the Sun's\./);
+  assert.doesNotMatch(html, /differ slightly/);
   const panels = pub("luminosity/vr/lum-vr-panels.js");
-  assert.match(panels, /M_V = 4\.83/);
+  assert.match(panels, /BOLOMETRIC_CAPTION/);
+  assert.match(panels, /wrapText\(ctx, BOLOMETRIC_CAPTION/);
   assert.doesNotMatch(panels, /44px/);
 });
 

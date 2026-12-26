@@ -12,16 +12,17 @@ export const PC_M = 3.085677581491367e16;
 
 export const M_BOL_SUN = 4.74;
 export const BOLOMETRIC_CAPTION =
-  "M_V uses Sun 4.83; M_bol,Sun is 4.74. cool M-dwarfs and supergiants are fainter in visible V-band.";
+  "This magnitude is calculated from the star's total light, using the Sun's 4.83. Cool stars give off much of their light as infrared we can't see, so their visible M_V is fainter. Proxima's visible M_V is 15.60, even though its total luminosity is 0.0017 times the Sun's. M_bol,Sun is 4.74.";
+export const MAG_FROM_TOTAL_LIGHT = "Magnitude from total light";
 
 export const REAL_STARS = Object.freeze([
-  { name: "Sirius", L: 25.4, d: 2.64, M: 1.42 },
-  { name: "Vega", L: 40, d: 7.68, M: 0.58 },
-  { name: "Sun", L: 1, d: 10, M: 4.83 },
-  { name: "Proxima Centauri", L: 0.0017, d: 1.30, M: 15.60 },
-  { name: "Betelgeuse", L: 90000, d: 168, M: -5.85 },
-  { name: "Rigel", L: 120000, d: 264, M: -7.0 },
-  { name: "Deneb", L: 200000, d: 802, M: -8.5 },
+  { name: "Sirius", L: 25.4, d: 2.64, M: 1.42, T: 9940 },
+  { name: "Vega", L: 40, d: 7.68, M: 0.58, T: 9602 },
+  { name: "Sun", L: 1, d: 10, M: 4.83, T: 5772 },
+  { name: "Proxima Centauri", L: 0.0017, d: 1.30, M: 15.60, T: 3042 },
+  { name: "Betelgeuse", L: 90000, d: 168, M: -5.85, T: 3600 },
+  { name: "Rigel", L: 120000, d: 264, M: -7.0, T: 12100 },
+  { name: "Deneb", L: 200000, d: 802, M: -8.5, T: 8525 },
 ]);
 
 export function fluxRel(L, dPc) {
@@ -75,9 +76,40 @@ export function deltaMagFromFraction(x) {
   return -2.5 * Math.log10(1 + x);
 }
 
+export function catalogPreset(star) {
+  if (!star) return null;
+  const key = star.preset || star.name;
+  const found = REAL_STARS.find((row) => row.name === key);
+  if (!found) return null;
+  if (Math.abs(star.L - found.L) > 1e-9) return null;
+  return found;
+}
+
+export function magnitudeReadout(star) {
+  const preset = catalogPreset(star);
+  if (preset) {
+    return { M: preset.M, label: "M_V", catalog: true, shortLabel: "M_V" };
+  }
+  return {
+    M: absMagFromL(star.L),
+    label: MAG_FROM_TOTAL_LIGHT,
+    catalog: false,
+    shortLabel: "M total",
+  };
+}
+
 export function starDerived(s) {
-  const M = absMagFromL(s.L);
-  return { M, m: appMag(M, s.d, s.A || 0), F: fluxRel(s.L, s.d) };
+  const mag = magnitudeReadout(s);
+  return { M: mag.M, m: appMag(mag.M, s.d, s.A || 0), F: fluxRel(s.L, s.d), catalog: mag.catalog, magLabel: mag.label };
+}
+
+export function radiusFromLT(L, T) {
+  return Math.sqrt(Math.max(L, 1e-12)) * Math.pow(T_SUN / T, 2);
+}
+
+export function clearCatalogPreset(star) {
+  if (star) star.preset = null;
+  return star;
 }
 
 export function stefanBoltzmannL(Rsun, Tkelvin) {
@@ -125,8 +157,8 @@ export function visualRadiusM(Rsun) {
 export function defaultState() {
   return {
     mode: "shell",
-    starA: { name: "Sun", L: 1, R: 1, T: T_SUN, d: 1, A: 0 },
-    starB: { name: "Deneb", L: 200000, R: 200, T: 8525, d: 802, A: 0 },
+    starA: { name: "Sun", preset: "Sun", L: 1, R: 1, T: T_SUN, d: 1, A: 0 },
+    starB: { name: "Deneb", preset: "Deneb", L: 200000, R: radiusFromLT(200000, 8525), T: 8525, d: 802, A: 0 },
     dustA: 0,
     shellMode: true,
     d0: 1,
@@ -143,15 +175,17 @@ export function applyPreset(state, name, which = "A") {
   if (!star) return state;
   const target = which === "B" ? state.starB : state.starA;
   target.name = star.name;
+  target.preset = star.name;
   target.L = star.L;
   target.d = star.d;
-  target.R = Math.max(0.1, Math.sqrt(Math.max(star.L, 1e-6)));
-  target.T = T_SUN;
+  target.T = star.T;
+  target.R = radiusFromLT(star.L, star.T);
   return state;
 }
 
 export function derivedStar(star) {
-  const M = absMagFromL(star.L);
+  const mag = magnitudeReadout(star);
+  const M = mag.M;
   const m = appMag(M, star.d, star.A || 0);
   const Frel = fluxRel(star.L, star.d);
   const Fsi = fluxSI_Wm2(star.L, star.d);
@@ -163,5 +197,8 @@ export function derivedStar(star) {
     FsiLabel: formatFluxSI(Fsi),
     dLy: star.d * PC_LY,
     modulus: distanceModulus(star.d),
+    catalog: mag.catalog,
+    magLabel: mag.label,
+    magShortLabel: mag.shortLabel,
   };
 }

@@ -6,7 +6,7 @@ export const MIN_HIT = 112;
 export const CONSOLE_W = 1280;
 export const CONSOLE_H = 1448;
 export const BOARD_W = 1280;
-export const BOARD_H = 1152;
+export const BOARD_H = 1504;
 export const DRAW_CALL_BUDGET = 80;
 export const TRIANGLE_BUDGET = 50000;
 export const SNAP_TURN_DEG = 30;
@@ -165,7 +165,9 @@ export function layoutBoard() {
     titlePx: 68,
     captionPx: 56,
     buttons: [],
-    plot: { x: 36, y: 700, w: 1208, h: 240 },
+    plot: { x: 36, y: 700, w: 1208, h: 220 },
+    captionY: 980,
+    captionLineH: 64,
     textMaxW: 1208,
     rowW: 1208,
     valueMaxFrac: 0.48,

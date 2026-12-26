@@ -1,7 +1,7 @@
 // Luminosity VR canvas painters for the world-space console and telemetry board.
 // Own layout, no dependency on #295.
 
-import { derivedStar } from "./lum-vr-model.js";
+import { derivedStar, BOLOMETRIC_CAPTION } from "./lum-vr-model.js";
 import { layoutConsole, layoutBoard, wrapLabelLines, MIN_TEXT, BTN_PAD } from "./lum-vr-panel-layout.js";
 
 const PAL = {
@@ -118,7 +118,7 @@ export function paintConsole(ctx, state, hoverId) {
     ctx.font = "600 56px Inter, system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
-    wrapText(ctx, "F = L/(4 pi d^2)   M_V = 4.83 - 2.5 log10(L)", 36, layout.footerY, layout.width - 72, 64);
+    wrapText(ctx, "F = L/(4 pi d^2)   M from total light = 4.83 - 2.5 log10(L)", 36, layout.footerY, layout.width - 72, 64);
   }
   return layout;
 }
@@ -145,7 +145,7 @@ export function paintBoard(ctx, state) {
     ["F_rel", A.Frel.toPrecision(4)],
     ["Flux", A.FsiLabel.replace(" W/m^2", "")],
     ["m", A.m.toFixed(2)],
-    ["M_V", A.M.toFixed(2)],
+    [A.catalog ? "M_V" : "Magnitude from total light", A.M.toFixed(2)],
   ];
   const rowW = layout.rowW;
   const valueMax = rowW * layout.valueMaxFrac;
@@ -170,8 +170,9 @@ export function paintBoard(ctx, state) {
 
   ctx.fillStyle = PAL.muted;
   ctx.font = "600 56px Inter, system-ui, sans-serif";
-  ctx.fillText("M_V Sun 4.83. M_bol,Sun 4.74.", 36, 1008);
-  ctx.fillText("Tabletop sizes compressed.", 36, 1072);
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+  wrapText(ctx, BOLOMETRIC_CAPTION, 36, layout.captionY, layout.textMaxW, layout.captionLineH);
 
   if (state.compare) {
     ctx.fillStyle = PAL.orchid;

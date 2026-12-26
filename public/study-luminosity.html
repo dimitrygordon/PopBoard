@@ -120,7 +120,7 @@ footer{color:#F4EFE6;font-size:14px;text-align:center;padding:12px 16px 28px;fon
         <div class="tile"><div class="l">Distance d</div><div class="v" id="roD">--</div><div class="s" id="roDly">--</div></div>
         <div class="tile"><div class="l">Brightness F = L/(4&pi;d&sup2;)</div><div class="v" id="roF">--</div><div class="s">rel. to Sun at 10 pc</div></div>
         <div class="tile"><div class="l">Apparent mag m</div><div class="v" id="roMapp">--</div><div class="s">how bright it looks</div></div>
-        <div class="tile"><div class="l">Absolute mag M_V</div><div class="v" id="roMabs">--</div><div class="s">visible m at 10 pc</div></div>
+        <div class="tile"><div class="l" id="roMabsLabel">Absolute mag M_V</div><div class="v" id="roMabs">--</div><div class="s" id="roMabsHint">visible m at 10 pc</div></div>
         <div class="tile"><div class="l">Distance modulus m&minus;M</div><div class="v" id="roDM">--</div><div class="s">5 log&#8321;&#8320;(d) &minus; 5</div></div>
       </div>
     </section>
@@ -153,10 +153,10 @@ footer{color:#F4EFE6;font-size:14px;text-align:center;padding:12px 16px 28px;fon
 
   <section class="card" aria-label="All tracked stars">
     <h2>All Tracked Stars -- Side by Side</h2>
-    <div class="sub">Same equations for every row. Classroom M is visible M_V. M never changes when you only move a star.</div>
-    <p class="panel-hint">Total starlight gives bolometric magnitude (the Sun is 4.74), while the preset table shows visible-light magnitude (the Sun is 4.83), so cool red stars look fainter to human eyes than their total power suggests. Classroom M_V = 4.83 - 2.5 log10(L / L_Sun) uses the Sun visual absolute magnitude as a baseline. IAU bolometric M_bol,Sun = 4.74. Preset M values are visible-light M_V.</p>
-    <div class="tblwrap"><table><thead><tr><th>Star</th><th>L (L&#9737;)</th><th>d (pc)</th><th>d (ly)</th><th>F (rel.)</th><th>m</th><th>M</th></tr></thead><tbody id="starTable"></tbody></table></div>
-    <div class="eq">F = L / (4&pi;d&sup2;) &nbsp;&middot;&nbsp; m &minus; M = 5 log&#8321;&#8320;(d) &minus; 5 &nbsp;&middot;&nbsp; M_V = 4.83 &minus; 2.5 log&#8321;&#8320;(L/L&#9737;) &nbsp;&middot;&nbsp; brightness ratio = 10<sup>&minus;0.4 &Delta;m</sup></div>
+    <div class="sub">Same equations for every row. A preset row shows catalog visible M_V. A builder row shows magnitude from total light. M never changes when you only move a star.</div>
+    <p class="panel-hint">This magnitude is calculated from the star's total light, using the Sun's 4.83. Cool stars give off much of their light as infrared we can't see, so their visible M_V is fainter. Proxima's visible M_V is 15.60, even though its total luminosity is 0.0017 times the Sun's. IAU bolometric M_bol,Sun = 4.74. Preset rows print catalog visible M_V. Builder rows print magnitude from total light.</p>
+    <div class="tblwrap"><table><thead><tr><th>Star</th><th>L (L&#9737;)</th><th>d (pc)</th><th>d (ly)</th><th>F (rel.)</th><th>m</th><th id="starMagHead">M</th></tr></thead><tbody id="starTable"></tbody></table></div>
+    <div class="eq">F = L / (4&pi;d&sup2;) &nbsp;&middot;&nbsp; m &minus; M = 5 log&#8321;&#8320;(d) &minus; 5 &nbsp;&middot;&nbsp; magnitude from total light = 4.83 &minus; 2.5 log&#8321;&#8320;(L/L&#9737;) &nbsp;&middot;&nbsp; brightness ratio = 10<sup>&minus;0.4 &Delta;m</sup></div>
   </section>
 
   <section class="card" aria-label="Guided investigations">
@@ -205,7 +205,7 @@ footer{color:#F4EFE6;font-size:14px;text-align:center;padding:12px 16px 28px;fon
         <div class="tile"><div class="l">Brightness F</div><div class="v" id="realF">--</div></div>
       </div>
       <p class="panel-hint" id="realReadout">--</p>
-      <p class="panel-hint">Reference: Sirius -- L &asymp; 25.4 L&#9737;, d &asymp; 2.64 pc, m &asymp; &minus;1.46, M &asymp; +1.42. Catalog L values are approximate (visual vs. total/bolometric light differ slightly), while m, M and d here obey m &minus; M = 5 log&#8321;&#8320;(d) &minus; 5 exactly. Two stars can look equally bright (same m) at different distances -- the farther one must be intrinsically more luminous. Apparent brightness alone cannot tell you which star emits more energy.</p>
+      <p class="panel-hint">Reference: Sirius, L about 25.4 L&#9737;, d about 2.64 pc, m about &minus;1.46, M about +1.42. This magnitude is calculated from the star's total light, using the Sun's 4.83. Cool stars give off much of their light as infrared we can't see, so their visible M_V is fainter. Proxima's visible M_V is 15.60, even though its total luminosity is 0.0017 times the Sun's. Here m, M and d obey m &minus; M = 5 log&#8321;&#8320;(d) &minus; 5 exactly. Two stars can look equally bright (same m) at different distances. The farther one must be intrinsically more luminous. Apparent brightness alone cannot tell you which star emits more energy.</p>
       <div class="tblwrap"><table><thead><tr><th>Real star</th><th>L (L&#9737;)</th><th>Actual d (pc)</th><th>m</th><th>M</th></tr></thead><tbody id="realTable"></tbody></table></div>
     </section>
   </div>
@@ -275,13 +275,13 @@ window.LuminositySandbox = { fluxRel:fluxRel, fluxSI:fluxSI, absMagFromL:absMagF
 var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 var COLORS = ["#FFB300","#5FD3C4","#B07CFF","#7ab8ff"];
 var REAL_STARS = [
-  { name:"Sirius", L:25.4, d:2.64, M:1.42 },
-  { name:"Vega", L:40, d:7.68, M:0.58 },
-  { name:"Sun (for scale)", L:1, d:10, M:4.83 },
-  { name:"Proxima Centauri", L:0.0017, d:1.30, M:15.60 },
-  { name:"Betelgeuse", L:90000, d:168, M:-5.85 },
-  { name:"Rigel", L:120000, d:264, M:-7.0 },
-  { name:"Deneb", L:200000, d:802, M:-8.5 }
+  { name:"Sirius", L:25.4, d:2.64, M:1.42, T:9940 },
+  { name:"Vega", L:40, d:7.68, M:0.58, T:9602 },
+  { name:"Sun (for scale)", L:1, d:10, M:4.83, T:5772 },
+  { name:"Proxima Centauri", L:0.0017, d:1.30, M:15.60, T:3042 },
+  { name:"Betelgeuse", L:90000, d:168, M:-5.85, T:3600 },
+  { name:"Rigel", L:120000, d:264, M:-7.0, T:12100 },
+  { name:"Deneb", L:200000, d:802, M:-8.5, T:8525 }
 ];
 var state = {
   view:"3d", playing:!reduceMotion, animate:!reduceMotion, rot:-0.55, tilt:0.42, shellPhase:0,
@@ -292,7 +292,9 @@ var state = {
   ],
   realIdx:0, realD:2.64
 };
-function starDerived(s){ var M=absMagFromL(s.L); return { M:M, m:appMag(M,s.d), F:fluxRel(s.L,s.d) }; }
+function catalogPreset(s){ if(!s||!s.preset) return null; for(var i=0;i<REAL_STARS.length;i++){ if(REAL_STARS[i].name===s.preset && Math.abs(s.L-REAL_STARS[i].L)<1e-9) return REAL_STARS[i]; } return null; }
+function magnitudeReadout(s){ var preset=catalogPreset(s); if(preset) return { M:preset.M, label:"Absolute mag M_V", hint:"visible m at 10 pc", catalog:true, head:"M_V" }; return { M:absMagFromL(s.L), label:"Magnitude from total light", hint:"from total light at 10 pc", catalog:false, head:"M total" }; }
+function starDerived(s){ var mag=magnitudeReadout(s); return { M:mag.M, m:appMag(mag.M,s.d), F:fluxRel(s.L,s.d), catalog:mag.catalog, magLabel:mag.label, magHint:mag.hint, magHead:mag.head }; }
 function active(){ return state.stars[state.selected]; }
 
 function fitCanvas(cv){ var dpr=Math.min(2,window.devicePixelRatio||1); var w=cv.clientWidth,h=cv.clientHeight; if(!w||!h) return null; if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);} var ctx=cv.getContext("2d"); ctx.setTransform(dpr,0,0,dpr,0,0); return {ctx:ctx,w:w,h:h}; }
@@ -420,12 +422,12 @@ function drawBlend(){
 function render(){
   drawMain(); drawMagScale(); drawBlend();
   var s=active(), d=starDerived(s);
-  document.getElementById("statusType").textContent = s.name+" · m "+fmt(d.m)+" at "+fmt(s.d)+" pc";
-  document.getElementById("statusReason").textContent = "L = "+fmt(s.L)+" L☉ · F = L/(4πd²) = "+fmt(d.F,3)+" rel. · M = "+fmt(d.M)+" (at 10 pc) · m−M = "+fmt(distanceModulus(s.d));
+  document.getElementById("statusType").textContent = s.name+" · m "+d.m.toFixed(2)+" at "+fmt(s.d)+" pc";
+  document.getElementById("statusReason").textContent = "L = "+fmt(s.L)+" L☉ · F = L/(4πd²) = "+fmt(d.F,3)+" rel. · "+d.magLabel+" = "+d.M.toFixed(2)+" (at 10 pc) · m−M = "+fmt(distanceModulus(s.d));
   document.getElementById("roL").textContent=fmt(s.L)+" L☉";
   document.getElementById("roD").textContent=fmt(s.d)+" pc"; document.getElementById("roDly").textContent=fmt(s.d*PC_LY,1)+" light-years";
   document.getElementById("roF").textContent=fmt(d.F,3);
-  document.getElementById("roMapp").textContent=fmt(d.m); document.getElementById("roMabs").textContent=fmt(d.M); document.getElementById("roDM").textContent=fmt(distanceModulus(s.d));
+  document.getElementById("roMapp").textContent=d.m.toFixed(2); document.getElementById("roMabs").textContent=d.M.toFixed(2); document.getElementById("roMabsLabel").textContent=d.magLabel; document.getElementById("roMabsHint").textContent=d.magHint; document.getElementById("roDM").textContent=fmt(distanceModulus(s.d));
   document.getElementById("lumLabel").textContent="Luminosity: "+fmt(s.L)+" L☉  ("+s.name+")";
   document.getElementById("distLabel").textContent="Observer distance: "+fmt(s.d)+" pc · "+fmt(s.d*PC_LY,1)+" ly";
   document.getElementById("inverseReadout").textContent="Try it: 2× distance → F ÷4, m +1.51 · 3× distance → F ÷9, m +2.39 · ½× distance → F ×4, m −1.51. Current F = "+fmt(d.F,3)+", m = "+fmt(d.m)+".";
@@ -436,7 +438,9 @@ function render(){
   document.getElementById("removeStarBtn").disabled = state.stars.length<=2;
   // table
   var tb=document.getElementById("starTable"); tb.innerHTML="";
-  state.stars.forEach(function(st,i){ var dd=starDerived(st); var tr=document.createElement("tr"); tr.innerHTML="<td><span class='dot' style='background:"+COLORS[i%4]+"'></span>"+st.name+"</td><td>"+fmt(st.L)+"</td><td>"+fmt(st.d)+"</td><td>"+fmt(st.d*PC_LY,1)+"</td><td>"+fmt(dd.F,3)+"</td><td>"+fmt(dd.m)+"</td><td>"+fmt(dd.M)+"</td>"; tb.appendChild(tr); });
+  var allCatalog=state.stars.every(function(st){ return starDerived(st).catalog; });
+  document.getElementById("starMagHead").textContent = allCatalog ? "M_V" : "M";
+  state.stars.forEach(function(st,i){ var dd=starDerived(st); var tr=document.createElement("tr"); tr.innerHTML="<td><span class='dot' style='background:"+COLORS[i%4]+"'></span>"+st.name+"</td><td>"+fmt(st.L)+"</td><td>"+fmt(st.d)+"</td><td>"+fmt(st.d*PC_LY,1)+"</td><td>"+fmt(dd.F,3)+"</td><td>"+dd.m.toFixed(2)+"</td><td>"+dd.M.toFixed(2)+"</td>"; tb.appendChild(tr); });
   // magnitude comparator
   var m1=parseFloat(document.getElementById("mag1Slider").value), m2=parseFloat(document.getElementById("mag2Slider").value);
   document.getElementById("mag1Label").textContent="Star A magnitude: "+fmt(m1,1);
@@ -452,7 +456,7 @@ function render(){
 function syncControls(){ var s=active(); document.getElementById("lumSlider").value=String(Math.log10(s.L)); document.getElementById("distSlider").value=String(Math.log10(s.d)); }
 /* presets */
 var presetWrap=document.getElementById("presetChips");
-REAL_STARS.forEach(function(r){ var b=document.createElement("button"); b.type="button"; b.className="chip"; b.textContent=r.name; b.addEventListener("click",function(){ var s=active(); s.L=r.L; s.d=r.d; s.name=r.name+"-like"; if(r.name.indexOf("Sun")===0){s.L=1;s.d=10;} syncControls(); render(); }); presetWrap.appendChild(b); });
+REAL_STARS.forEach(function(r){ var b=document.createElement("button"); b.type="button"; b.className="chip"; b.textContent=r.name; b.addEventListener("click",function(){ var s=active(); s.L=r.L; s.d=r.d; s.preset=r.name; s.name=r.name; if(r.name.indexOf("Sun")===0){s.L=1;s.d=10;s.preset="Sun";s.name="Sun";} syncControls(); render(); }); presetWrap.appendChild(b); });
 
 /* real star explorer */
 function renderReal(){
@@ -524,7 +528,7 @@ function renderQuiz(){
   var prompt=document.createElement("p"); prompt.className="body"; prompt.textContent=q.q; wrap.prepend(prompt);
 }
 /* wiring */
-document.getElementById("lumSlider").addEventListener("input",function(e){ active().L=Math.pow(10,parseFloat(e.target.value)); render(); });
+document.getElementById("lumSlider").addEventListener("input",function(e){ active().L=Math.pow(10,parseFloat(e.target.value)); active().preset=null; render(); });
 document.getElementById("distSlider").addEventListener("input",function(e){ active().d=Math.pow(10,parseFloat(e.target.value)); render(); });
 document.getElementById("realDistSlider").addEventListener("input",function(e){ state.realD=Math.pow(10,parseFloat(e.target.value)); render(); });
 document.getElementById("mag1Slider").addEventListener("input",render);
@@ -585,7 +589,7 @@ mainCanvas.addEventListener("pointerup",function(){ dragging=false; }); mainCanv
 /* deep links */
 (function(){ var q=new URLSearchParams(location.search);
   if(q.has("view") && ["3d","2d","graph"].indexOf(q.get("view"))>=0){ state.view=q.get("view"); document.querySelectorAll("[data-view]").forEach(function(x){x.classList.toggle("active",x.dataset.view===state.view);}); }
-  if(q.has("L")){ var L=parseFloat(q.get("L")); if(isFinite(L)&&L>0) active().L=L; }
+  if(q.has("L")){ var L=parseFloat(q.get("L")); if(isFinite(L)&&L>0){ active().L=L; active().preset=null; } }
   if(q.has("d")){ var dd=parseFloat(q.get("d")); if(isFinite(dd)&&dd>0) active().d=dd; }
 })();
 syncControls(); newLab(true); renderQuiz(); render();

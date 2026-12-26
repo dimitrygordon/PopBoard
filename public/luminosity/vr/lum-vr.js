@@ -7,6 +7,7 @@ import {
   applyPreset,
   derivedStar,
   stefanBoltzmannL,
+  clearCatalogPreset,
   T_SUN,
 } from "./lum-vr-model.js";
 import { layoutConsole, hitTest, SNAP_TURN_DEG, ALLOW_SMOOTH_YAW, DRAW_CALL_BUDGET, TRIANGLE_BUDGET, CONSOLE_W, CONSOLE_H, BOARD_W, BOARD_H } from "./lum-vr-panel-layout.js";
@@ -20,7 +21,7 @@ const ARC_R = 1.20;
 const ARC_YAW = 34 * Math.PI / 180;
 const PANEL_Y_OFF = -0.15;
 const CON_WORLD_H = 0.48;
-const BOARD_WORLD_H = 0.46;
+const BOARD_WORLD_H = 0.46 * (BOARD_H / 1152);
 
 let bootPromise = null;
 
@@ -176,16 +177,16 @@ async function boot() {
     else if (id === "dist-2x") state.starA.d = state.shellMode ? 2 * state.d0 : 2;
     else if (id === "dist-3x") state.starA.d = state.shellMode ? 3 * state.d0 : 3;
     else if (id === "dist-10pc") state.starA.d = 10;
-    else if (id === "L-down") state.starA.L = Math.max(0.01, state.starA.L / 1.4);
-    else if (id === "L-up") state.starA.L = Math.min(100000, state.starA.L * 1.4);
+    else if (id === "L-down") { state.starA.L = Math.max(0.01, state.starA.L / 1.4); clearCatalogPreset(state.starA); }
+    else if (id === "L-up") { state.starA.L = Math.min(100000, state.starA.L * 1.4); clearCatalogPreset(state.starA); }
     else if (id === "d-down") state.starA.d = Math.max(0.1, state.starA.d / 1.25);
     else if (id === "d-up") state.starA.d = Math.min(802, state.starA.d * 1.25);
     else if (id === "A-down") { state.starA.A = Math.max(0, (state.starA.A || 0) - 0.2); state.dustA = state.starA.A; }
     else if (id === "A-up") { state.starA.A = Math.min(2, (state.starA.A || 0) + 0.2); state.dustA = state.starA.A; }
-    else if (id === "R-down") { state.starA.R = Math.max(0.1, state.starA.R / 1.3); state.starA.L = stefanBoltzmannL(state.starA.R, state.starA.T); }
-    else if (id === "R-up") { state.starA.R = Math.min(100, state.starA.R * 1.3); state.starA.L = stefanBoltzmannL(state.starA.R, state.starA.T); }
-    else if (id === "T-down") { state.starA.T = Math.max(2800, state.starA.T - 200); state.starA.L = stefanBoltzmannL(state.starA.R, state.starA.T); }
-    else if (id === "T-up") { state.starA.T = Math.min(30000, state.starA.T + 200); state.starA.L = stefanBoltzmannL(state.starA.R, state.starA.T); }
+    else if (id === "R-down") { state.starA.R = Math.max(0.1, state.starA.R / 1.3); state.starA.L = stefanBoltzmannL(state.starA.R, state.starA.T); clearCatalogPreset(state.starA); }
+    else if (id === "R-up") { state.starA.R = Math.min(100, state.starA.R * 1.3); state.starA.L = stefanBoltzmannL(state.starA.R, state.starA.T); clearCatalogPreset(state.starA); }
+    else if (id === "T-down") { state.starA.T = Math.max(2800, state.starA.T - 200); state.starA.L = stefanBoltzmannL(state.starA.R, state.starA.T); clearCatalogPreset(state.starA); }
+    else if (id === "T-up") { state.starA.T = Math.min(30000, state.starA.T + 200); state.starA.L = stefanBoltzmannL(state.starA.R, state.starA.T); clearCatalogPreset(state.starA); }
     else if (id === "view-1") setView(0);
     else if (id === "view-2") setView(1);
     else if (id === "view-3") setView(2);
