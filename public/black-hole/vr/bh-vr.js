@@ -81,6 +81,21 @@ function isSimFlag() {
   return params.get("xrsim") === "1";
 }
 
+function fmtMass(n) {
+  if (!Number.isFinite(n)) return "none";
+  const abs = Math.abs(n);
+  if (abs >= 1e5) return n.toExponential(2).replace(/e\+?/, " x 10^") + " solar masses";
+  return n.toLocaleString("en-US", { maximumFractionDigits: 2 }) + " solar masses";
+}
+
+function fmtTides(n) {
+  if (!Number.isFinite(n)) return "none";
+  const abs = Math.abs(n);
+  if (abs >= 1e5 || (abs > 0 && abs < 1e-2)) return n.toExponential(2) + " g";
+  if (abs >= 1000) return (Math.round(n / 100) * 100).toLocaleString("en-US") + " g";
+  return n.toFixed(2) + " g";
+}
+
 function fmtCompact(n) {
   if (!Number.isFinite(n)) return "none";
   const abs = Math.abs(n);
@@ -118,7 +133,7 @@ function createOverlayContainer() {
   });
 
   const badge = document.createElement("div");
-  badge.textContent = "Black Hole Explorer VR Preview (Quest 3S WebXR ready)";
+  badge.textContent = "Black Hole Explorer";
   Object.assign(badge.style, {
     background: "rgba(11,18,32,0.92)",
     color: "#F3EAD6",
@@ -139,7 +154,8 @@ function createOverlayContainer() {
     border: "3px solid #D55E00",
     borderRadius: "8px",
     padding: "8px 14px",
-    font: "700 13px/1.2 system-ui, sans-serif",
+    font: "700 16px/1.2 system-ui, sans-serif",
+    minHeight: "44px",
     cursor: "pointer",
     pointerEvents: "auto",
   });
@@ -253,6 +269,70 @@ export function initBhVR() {
     return group;
   }
 
+
+  // ?xrsim=1 uses the window aspect. A tall portrait preview (1832x1920) clips the side panels.
+  // Pull the preview camera back along its view direction until both panels are inside 0.96 of the frame,
+  // as Vectors does in frameXrsimPreview(). Preview only: headset placement is unchanged.
+  let previewBasePos = null;
+  let previewBaseQuat = null;
+  const previewCorner = new THREE.Vector3();
+  const previewDir = new THREE.Vector3();
+  const previewWorld = new THREE.Vector3();
+
+  function previewPanelFits(mesh, margin = 0.96) {
+    mesh.updateWorldMatrix(true, false);
+    camera.updateWorldMatrix(true, false);
+    const pos = mesh.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      previewCorner.fromBufferAttribute(pos, i);
+      mesh.localToWorld(previewCorner);
+      previewCorner.project(camera);
+      if (previewCorner.z > 1 || Math.abs(previewCorner.x) > margin || Math.abs(previewCorner.y) > margin) return false;
+    }
+    return true;
+  }
+
+  function previewPanelsFit() {
+    return previewPanelFits(consolePanel.mesh) && previewPanelFits(telemetryPanel.mesh);
+  }
+
+  function setPreviewDolly(dist) {
+    camera.position.copy(previewBasePos);
+    camera.quaternion.copy(previewBaseQuat);
+    camera.updateWorldMatrix(true, false);
+    camera.getWorldDirection(previewDir);
+    camera.getWorldPosition(previewWorld);
+    previewWorld.addScaledVector(previewDir, -dist);
+    if (camera.parent) camera.parent.worldToLocal(previewWorld);
+    camera.position.copy(previewWorld);
+    camera.updateWorldMatrix(true, false);
+  }
+
+  function frameXrsimPreview() {
+    if (!isSimFlag() || !camera || !consolePanel || !telemetryPanel) return;
+    if (renderer && renderer.xr && renderer.xr.isPresenting) return;
+    if (!previewBasePos) {
+      previewBasePos = camera.position.clone();
+      previewBaseQuat = camera.quaternion.clone();
+    }
+    setPreviewDolly(0);
+    if (previewPanelsFit()) return;
+    let lo = 0;
+    let hi = 0.5;
+    while (hi < 12) {
+      setPreviewDolly(hi);
+      if (previewPanelsFit()) break;
+      hi *= 1.6;
+    }
+    for (let i = 0; i < 16; i++) {
+      const mid = (lo + hi) / 2;
+      setPreviewDolly(mid);
+      if (previewPanelsFit()) hi = mid;
+      else lo = mid;
+    }
+    setPreviewDolly(hi);
+  }
+
   function buildScene() {
     if (renderer) return;
     renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
@@ -358,7 +438,7 @@ export function initBhVR() {
       worldHeight: 0.72,
       readouts: [],
       buttons: [
-        { id: "m_stellar", label: "10 Msun" },
+        { id: "m_stellar", label: "10 solar masses" },
         { id: "m_sgra", label: "Sgr A*" },
         { id: "m_m87", label: "M87*" },
         { id: "r_in", label: "Probe -" },
@@ -445,6 +525,7 @@ export function initBhVR() {
 
     syncVisuals();
     refreshPanels();
+    frameXrsimPreview();
     window.addEventListener("resize", onResize);
   }
 
@@ -453,6 +534,7 @@ export function initBhVR() {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
+    frameXrsimPreview();
   }
 
   function updateProbePosition() {
@@ -497,7 +579,7 @@ export function initBhVR() {
     const ro = snap.readouts;
     consolePanel.setTitle("BH Explorer: " + snap.mode.toUpperCase());
     consolePanel.setReadouts([
-      { label: "Mass / a*", value: fmtCompact(snap.massSun) + " Msun / " + snap.a.toFixed(2) },
+      { label: "Mass / spin", value: fmtMass(snap.massSun) + " / " + snap.a.toFixed(2) },
       { label: "Probe r", value: snap.r.toFixed(1) + " M" + (snap.probeClamped ? " (40M clamp)" : "") },
       { label: "1 M Scale", value: fmtCompact(snap.scaleBarKmPerM) + " km" },
       { label: "Orbit", value: snap.orbitBadge.label },
@@ -510,10 +592,10 @@ export function initBhVR() {
 
     telemetryPanel.setTitle("Relativity Readouts");
     telemetryPanel.setReadouts([
-      { label: "r+ / r_ph", value: ro.rPlus.toFixed(2) + "M / " + ro.photonPro.toFixed(2) + "M" },
+      { label: "Horizon / photon orbit", value: ro.rPlus.toFixed(2) + " M / " + ro.photonPro.toFixed(2) + " M" },
       { label: "ISCO", value: ro.iscoPro.toFixed(2) + " M" },
       { label: "Clock", value: hoverRateText },
-      { label: "Tides", value: fmtCompact(ro.stretchG) + " g" },
+      { label: "Tides", value: fmtTides(ro.stretchG) },
     ]);
     telemetryPanel.render();
     paintExitPanelButton(telemetryPanel, "exit_vr");
