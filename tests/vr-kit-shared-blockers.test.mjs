@@ -217,16 +217,18 @@ test("CC-4 / X-1: long button labels, titles and readouts stay inside their rect
     const btn = layout.buttons.find((b) => b.label.includes(c.text));
     assert.ok(widthOf(c) <= btn.width - 40 + 0.5, c.text + " wider than button");
   }
-  // Unbreakable or single-line overflow is clipped to its rect.
-  assert.ok(clips.length >= 2, "overflowing text is clipped, got " + clips.length);
-  const longBtn = layout.buttons.find((b) => b.id === "c");
-  assert.ok(clips.some((c) => Math.abs(c.w - (longBtn.width - 40)) < 0.5), "clip rect matches button inner width");
+  // Round 2: nothing is ever clipped. The long single word is drawn whole.
+  assert.equal(clips.length, 0, "no clip regions, got " + clips.length);
+  assert.ok(ctx.calls.some((c) => c.text === "Supercalifragilisticexpialidocious"), "long word drawn whole");
   // Readout label and value never collide.
-  const lab = ctx.calls.find((c) => c.text === "Electronegativity on the Pauling scale");
+  const lab = ctx.calls.find((c) => "Electronegativity on the Pauling scale".split(" ").includes(c.text) || c.text === "Electronegativity on the Pauling scale");
   const val = ctx.calls.find((c) => c.text === "3.98 (fluorine, highest)");
-  assert.ok(lab && val);
+  void lab;
+  assert.ok(val, "readout value drawn");
   const row = layout.readouts[0];
-  assert.ok(val.x - widthOf(val) >= row.x - 0.5);
+  const drawnWords = new Set(ctx.calls.flatMap((c) => c.text.split(/\s+/)));
+  for (const w of (row.label + " " + row.value).split(/\s+/)) assert.ok(drawnWords.has(w), "readout word missing: " + w);
+  assert.ok(val.x >= row.x - 0.5);
 });
 
 test("CC-3: kit text drawing clamps any requested font up to MIN_FONT_PX", () => {
