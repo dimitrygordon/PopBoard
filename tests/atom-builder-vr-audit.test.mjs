@@ -1,0 +1,85 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { join, dirname } from "node:path";
+import * as L from "../public/atom-builder/vr/ab-vr-panel-layout.js";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const pub = (f) => readFileSync(join(root, "public", f), "utf8");
+
+test("P2-2: concise wrapped callouts replace clipped left-panel lines", () => {
+  assert.equal(L.SCALE_CALLOUT, "Not to scale: nucleus is ~1/100,000 atom width");
+  assert.equal(L.SHELL_CALLOUT, "4th shell cap (4) simplifies Z <= 20");
+  assert.equal(L.CAPTION_FONT_PX, 56);
+  const board = L.boardLayout();
+  assert.equal(board.captionFontPx, 56);
+  assert.equal(board.captions[0].text, L.SCALE_CALLOUT);
+  assert.equal(board.captions[1].text, L.SHELL_CALLOUT);
+  const panels = pub("atom-builder/vr/ab-vr-panels.js");
+  assert.match(panels, /SCALE_CALLOUT/);
+  assert.match(panels, /SHELL_CALLOUT/);
+  assert.doesNotMatch(panels, /SCALE_DISCLAIMER\.slice/);
+  assert.match(panels, /fillWrapped/);
+});
+
+test("P2-2: bins sit at bench height and right panel uses the 1.25 m arc", () => {
+  const scene = pub("atom-builder/vr/ab-vr-scene.js");
+  assert.match(scene, /eyeY - 0\.52/);
+  assert.match(scene, /-0\.78/);
+  assert.match(scene, /40 \* Math\.PI \/ 180/);
+  assert.match(scene, /radius = 1\.25/);
+  assert.match(scene, /eyeY - 0\.14/);
+  assert.match(scene, /consoleMesh\.lookAt/);
+});
+
+test("CC-2 call site: VRInput is parented to the comfort rig", () => {
+  const src = pub("atom-builder/vr/ab-vr.js");
+  assert.match(src, /new VRInput\(THREE, renderer, rig,/);
+  assert.doesNotMatch(src, /new VRInput\(THREE, renderer, S\.scene,/);
+});
+
+test("console keeps 56 px captions, 112 px hits, Exit VR, and no overlap", () => {
+  const con = L.consoleLayout();
+  assert.deepEqual(L.layoutIssues(con), []);
+  assert.ok(con.buttons.some((b) => b.id === "exit-vr" && b.label === "Exit VR"));
+  assert.ok(con.captionFontPx >= 56);
+  for (const b of con.buttons) {
+    assert.ok(b.w >= 112 && b.h >= 112, b.id);
+    assert.ok((b.fontPx || 56) >= 56, b.id);
+  }
+});
+
+test("mobile CSS raises locator cells, help, and type to the audit floors", () => {
+  const living = pub("atom-builder/ab-living.css");
+  const theme = pub("atom-builder/atom-builder-theme.css");
+  assert.match(living, /grid-template-columns: repeat\(18, 44px\)/);
+  assert.match(living, /min-width: 44px; min-height: 44px/);
+  assert.match(theme, /\.fun-help/);
+  assert.match(theme, /min-width: var\(--ab-hit\)/);
+  const html = pub("study-atom-builder.html");
+  assert.match(html, /if \(xrsim && btn\) btn\.hidden = true/);
+});
+
+test("dash hygiene: no em dash, en dash, or dash entities in owned Atom Builder files", () => {
+  const files = [
+    "study-atom-builder.html",
+    "atom-builder/ab-decay.js",
+    "atom-builder/ab-living.css",
+    "atom-builder/ab-model.js",
+    "atom-builder/ab-scene.js",
+    "atom-builder/ab-ui.js",
+    "atom-builder/atom-builder-theme.css",
+    "atom-builder/vr/ab-vr-clouds.js",
+    "atom-builder/vr/ab-vr-nucleus.js",
+    "atom-builder/vr/ab-vr-panel-layout.js",
+    "atom-builder/vr/ab-vr-panels.js",
+    "atom-builder/vr/ab-vr-scene.js",
+    "atom-builder/vr/ab-vr.js",
+  ];
+  const dashChars = [String.fromCharCode(0x2014), String.fromCharCode(0x2013)];
+  const dashEnts = ["&" + "mdash;", "&" + "ndash;", "&#" + "8212;", "&#" + "8211;", "&#x" + "2014;", "&#x" + "2013;"];
+  const hit = (src) => dashChars.some((c) => src.includes(c)) || dashEnts.some((e) => src.toLowerCase().includes(e));
+  for (const f of files) assert.equal(hit(pub(f)), false, f);
+  assert.equal(hit(readFileSync(fileURLToPath(import.meta.url), "utf8")), false);
+});

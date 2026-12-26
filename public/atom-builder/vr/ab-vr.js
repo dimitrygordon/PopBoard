@@ -99,8 +99,13 @@ async function boot({ xrsim = false } = {}) {
     S.consoleMesh.visible = S.boardMesh.visible = state.panels;
   }
 
+  function eyePose() {
+    const p = camera.getWorldPosition(new THREE.Vector3());
+    return { x: p.x, y: p.y || 1.2, z: p.z };
+  }
+
   function applyLayout() {
-    S.placeDiorama(state.Oy);
+    S.placeDiorama(state.Oy, eyePose());
     syncAtom(false);
   }
 
@@ -113,6 +118,7 @@ async function boot({ xrsim = false } = {}) {
   function setViewpoint(i) {
     const vp = VIEWPOINTS[(i + VIEWPOINTS.length) % VIEWPOINTS.length];
     comfort.setViewpoint(vp.id, { blink: true });
+    applyLayout();
   }
 
   function press(id) {
@@ -150,15 +156,23 @@ async function boot({ xrsim = false } = {}) {
     }
     if (id === "equations") { state.eqOpen = !state.eqOpen; S.redraw(boardState(), state.hoverId); }
     if (id === "recenter") { state.Oy = originHeight(camera.position.y || 1.2); applyLayout(); }
+    if (id === "exit-vr") {
+      if (xrsim) {
+        const url = new URL(location.href);
+        url.searchParams.delete("xrsim");
+        location.href = url.pathname + url.search + url.hash;
+      } else session.exitVR();
+    }
   }
 
   applyLayout();
 
   let vrInput = null;
-  const session = createVRSession({
+  let session = null;
+  session = createVRSession({
     renderer,
     onBuildRig: () => {
-      vrInput = new VRInput(THREE, renderer, S.scene, {
+      vrInput = new VRInput(THREE, renderer, rig, {
         onSelectStart: (i, ray) => onRay(ray, true),
         onThumbstick: (i, axes) => { if (i === 1) comfort.processThumbstick(axes.x); },
         onSecondaryButton: () => { state.panels = !state.panels; applyLayout(); },

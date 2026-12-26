@@ -1,6 +1,6 @@
 // World-space CanvasTexture console and valley-of-stability board for Atom Builder VR.
 import {
-  PALETTE, consoleLayout, boardLayout, UNBOUND_TEXT, SHELL_CAP_DISCLAIMER, SCALE_DISCLAIMER,
+  PALETTE, consoleLayout, boardLayout, UNBOUND_TEXT, SCALE_CALLOUT, SHELL_CALLOUT, CAPTION_FONT_PX,
 } from "./ab-vr-panel-layout.js";
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -37,7 +37,28 @@ function paintButton(ctx, b, active, hover) {
   ctx.font = "700 56px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2, b.w - 12);
+  ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2, b.w - 24);
+}
+
+function wrapLines(ctx, text, maxW) {
+  const words = String(text).split(" ");
+  const lines = [];
+  let line = "";
+  for (const w of words) {
+    const test = line ? line + " " + w : w;
+    if (line && ctx.measureText(test).width > maxW) {
+      lines.push(line);
+      line = w;
+    } else line = test;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function fillWrapped(ctx, text, x, y, maxW, lineH) {
+  const lines = wrapLines(ctx, text, maxW);
+  lines.forEach((ln, i) => ctx.fillText(ln, x, y + i * lineH, maxW));
+  return lines.length;
 }
 
 export function makeCanvas(w, h) {
@@ -59,9 +80,10 @@ export function drawConsole(canvas, state, hoverId) {
   for (const b of layout.buttons) paintButton(ctx, b, b.id === "equations" && state.eqOpen, hoverId === b.id);
   if (state.eqOpen) {
     ctx.fillStyle = PALETTE.muted;
-    ctx.font = "44px system-ui, sans-serif";
+    ctx.font = "600 56px system-ui, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText("A = p + n     q = p - e     m_e ~ (1/1836) m_p", 28, 680);
+    ctx.fillText("A = p + n     q = p - e", 28, 640, 968);
+    ctx.fillText("m_e ~ (1/1836) m_p", 28, 700, 968);
   }
   return layout;
 }
@@ -102,13 +124,16 @@ export function drawBoard(canvas, state) {
   }
 
   ctx.fillStyle = PALETTE.muted;
-  ctx.font = "44px system-ui, sans-serif";
-  ctx.fillText(SCALE_DISCLAIMER.slice(0, 78), 28, 640);
-  ctx.fillText(SHELL_CAP_DISCLAIMER, 28, 688);
+  ctx.font = "600 " + CAPTION_FONT_PX + "px system-ui, sans-serif";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  fillWrapped(ctx, SCALE_CALLOUT, 28, 628, 968, 62);
+  fillWrapped(ctx, SHELL_CALLOUT, 28, 756, 968, 62);
   if (state.unbound) {
     ctx.fillStyle = PALETTE.amber;
     ctx.font = "600 56px system-ui, sans-serif";
-    ctx.fillText(UNBOUND_TEXT, 28, 560);
+    ctx.textBaseline = "middle";
+    ctx.fillText(UNBOUND_TEXT, 28, 560, 968);
   }
   return layout;
 }

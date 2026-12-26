@@ -6,14 +6,14 @@ export const ALLOW_SMOOTH_YAW = false;
 export const MIN_FONT_PX = 56;
 export const MIN_HIT_PX = 112;
 export const MIN_GUTTER_PX = 16;
-export const CAPTION_FONT_PX = 44;
+export const CAPTION_FONT_PX = 56;
 export const TITLE_FONT_PX = 72;
 export const DRAW_CALL_BUDGET = 80;
 export const TRIANGLE_BUDGET = 50000;
 export const CON_W = 1024;
-export const CON_H = 768;
+export const CON_H = 896;
 export const BOARD_W = 1024;
-export const BOARD_H = 768;
+export const BOARD_H = 896;
 export const EQ_DRAWER_DEFAULT_OPEN = false;
 export const R_ATOM = 0.36;
 export const CLOUD_RADII = [0.42, 0.70, 0.88, 1.00];
@@ -22,6 +22,8 @@ export const CAPTURE_R = 0.42;
 export const UNBOUND_TEXT = "Unbound nucleus (instant nucleon breakup)";
 export const SHELL_CAP_DISCLAIMER = "4th cloud cap (4) is a Z <= 20 teaching simplification (real 4s holds 2, 3d holds 10)";
 export const SCALE_DISCLAIMER = "NOT TO SCALE: Real nucleus is ~1/100,000 of the atom's diameter (~1.2e-15 m vs ~1e-10 m). Electron dots are enlarged to ~1/4 proton width for visibility.";
+export const SCALE_CALLOUT = "Not to scale: nucleus is ~1/100,000 atom width";
+export const SHELL_CALLOUT = "4th shell cap (4) simplifies Z <= 20";
 export const CLOUD_DISCLAIMER = "ELECTRON CLOUDS: Electrons occupy 3D probability regions and re-sample positions; they do not travel on circular tracks. 4th shell cap (4) is a Z <= 20 teaching simplification.";
 export const WOBBLE_DISCLAIMER = "VISUAL WOBBLE & METER: Nucleus jitter and the instability meter are visual cues derived from half-life, not literal physical shaking.";
 
@@ -70,6 +72,7 @@ export function consoleLayout() {
     rect("viewpoint", 272, 496, 232, 112, { label: "View (1-3)", fontPx: 56, kind: "button" }),
     rect("equations", 520, 496, 232, 112, { label: "Equations", fontPx: 56, kind: "button" }),
     rect("recenter", 768, 496, 232, 112, { label: "Recenter", fontPx: 56, kind: "button" }),
+    rect("exit-vr", 24, 752, 976, 112, { label: "Exit VR", fontPx: 56, kind: "button" }),
   ];
   return {
     width: CON_W,
@@ -93,9 +96,8 @@ export function boardLayout() {
     title: rect("board-title", 24, 16, 976, 84, { fontPx: 76, kind: "title" }),
     buttons: [],
     captions: [
-      rect("scale", 24, 620, 976, 44, { fontPx: CAPTION_FONT_PX, kind: "caption", text: SCALE_DISCLAIMER }),
-      rect("shell", 24, 668, 976, 44, { fontPx: CAPTION_FONT_PX, kind: "caption", text: SHELL_CAP_DISCLAIMER }),
-      rect("wobble", 24, 716, 976, 44, { fontPx: CAPTION_FONT_PX, kind: "caption", text: WOBBLE_DISCLAIMER }),
+      rect("scale", 24, 620, 976, 120, { fontPx: CAPTION_FONT_PX, kind: "caption", text: SCALE_CALLOUT }),
+      rect("shell", 24, 748, 976, 120, { fontPx: CAPTION_FONT_PX, kind: "caption", text: SHELL_CALLOUT }),
     ],
   };
 }

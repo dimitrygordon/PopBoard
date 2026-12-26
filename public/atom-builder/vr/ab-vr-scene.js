@@ -73,13 +73,18 @@ export function buildScene(THREE) {
   );
   fade.renderOrder = 99;
 
-  function placeDiorama(Oy) {
+  function placeDiorama(Oy, eye) {
+    const eyeY = (eye && eye.y) || (Oy + 0.15);
+    const eyeX = (eye && eye.x) || 0;
+    const eyeZ = (eye && eye.z) || 0;
     atom.position.set(0, Oy + 0.14, -1.00);
-    trays.forEach((g, i) => g.position.set(traySpec[i].x, Oy - 0.18, -0.62));
-    consoleMesh.position.set(0.62, Oy - 0.08, -0.78);
-    consoleMesh.rotation.set(-24 * Math.PI / 180, -0.35, 0);
+    trays.forEach((g, i) => g.position.set(traySpec[i].x, eyeY - 0.52, -0.78));
+    const az = 40 * Math.PI / 180;
+    const radius = 1.25;
+    consoleMesh.position.set(radius * Math.sin(az), eyeY - 0.14, -radius * Math.cos(az));
+    consoleMesh.lookAt(eyeX, eyeY, eyeZ);
     boardMesh.position.set(-0.68, Oy + 0.16, -1.10);
-    boardMesh.rotation.set(0, 24 * Math.PI / 180, 0);
+    boardMesh.lookAt(eyeX, eyeY, eyeZ);
   }
 
   function redraw(state, hoverId) {
