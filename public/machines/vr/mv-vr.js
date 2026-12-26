@@ -58,7 +58,7 @@ function createOverlay() {
     border: "1px solid #56B4E9",
     borderRadius: "8px",
     padding: "8px 12px",
-    font: "600 13px/1.3 system-ui, sans-serif",
+    font: "600 14px/1.3 system-ui, sans-serif",
     pointerEvents: "auto",
   });
 
@@ -69,10 +69,11 @@ function createOverlay() {
   Object.assign(exitBtn.style, {
     background: "#1D2432",
     color: "#F3EAD6",
-    border: "2px solid #E6B84C",
+    border: "2px solid #D55E00",
     borderRadius: "8px",
-    padding: "8px 14px",
-    font: "700 13px/1.2 system-ui, sans-serif",
+    padding: "10px 16px",
+    minHeight: "44px",
+    font: "700 14px/1.2 system-ui, sans-serif",
     cursor: "pointer",
     pointerEvents: "auto",
   });
@@ -96,7 +97,7 @@ function createTelemetryBoard() {
   tex.magFilter = THREE.LinearFilter;
 
   const mesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.92, 0.69),
+    new THREE.PlaneGeometry(0.78, 0.58),
     new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false })
   );
 
@@ -157,12 +158,12 @@ function createTelemetryBoard() {
     } else {
       ctx.fillStyle = "#B8B2A6";
       ctx.font = "600 56px system-ui, sans-serif";
-      ctx.fillText("Mode: " + state.mode.toUpperCase() + (state.frictionOn ? " (REAL)" : " (IDEAL)"), 40, 666);
+      ctx.fillText("Mode: " + state.mode.toUpperCase() + (state.frictionOn ? " (REAL)" : " (IDEAL)"), 40, 690);
     }
 
-    ctx.fillStyle = "#94A3B8";
-    ctx.font = "600 20px system-ui, sans-serif";
-    ctx.fillText(MV_DISCLAIMER, 40, 732);
+    ctx.fillStyle = "#B9C4D4";
+    ctx.font = "600 56px system-ui, sans-serif";
+    ctx.fillText("Tabletop model. Friction shows loss.", 40, 748);
 
     tex.needsUpdate = true;
   }
@@ -209,7 +210,7 @@ export function initMachinesVR() {
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0x060a14);
 
-    camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.05, 40);
+    camera = new THREE.PerspectiveCamera(82, window.innerWidth / window.innerHeight, 0.05, 40);
     camera.position.set(0, 1.42, 1.06);
     camera.lookAt(0, originY + 0.04, originZ);
 
@@ -308,19 +309,34 @@ export function initMachinesVR() {
       title: "Simple Machines",
       width: 1024,
       height: 1024,
-      worldWidth: 0.78,
+      worldWidth: 0.62,
       columns: 3,
       buttons: getMachinesPanelButtons(state),
       THREE,
     });
-    panel.mesh.position.set(1.04, originY + 0.06, -0.88);
-    panel.mesh.rotation.y = -28 * (Math.PI / 180);
     scene.add(panel.mesh);
 
     telemetry = createTelemetryBoard();
-    telemetry.mesh.position.set(-1.06, originY + 0.08, -0.90);
-    telemetry.mesh.rotation.y = 26 * (Math.PI / 180);
     scene.add(telemetry.mesh);
+    placeHudPanels();
+
+    function placeHudPanels() {
+      const eye = new THREE.Vector3();
+      camera.getWorldPosition(eye);
+      const forward = new THREE.Vector3();
+      camera.getWorldDirection(forward);
+      const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+      const place = (mesh, azDeg) => {
+        const az = (azDeg * Math.PI) / 180;
+        mesh.position.copy(eye)
+          .addScaledVector(forward, Math.cos(az) * 1.20)
+          .addScaledVector(right, Math.sin(az) * 1.20);
+        mesh.position.y = eye.y - 0.15;
+        mesh.lookAt(eye);
+      };
+      place(telemetry.mesh, -34);
+      place(panel.mesh, 34);
+    }
 
     comfort = createVRComfort({
       snapAngleDeg: 30,
@@ -483,6 +499,7 @@ export function initMachinesVR() {
     overlayRefs.exitBtn.addEventListener("click", () => {
       simActive = false;
       overlayRefs.overlay.style.display = "none";
+      enterBtn.hidden = false;
       renderer.setAnimationLoop(null);
       if (sessionCtrl.isActive()) sessionCtrl.exitVR();
     });
@@ -529,6 +546,7 @@ export function initMachinesVR() {
     } else {
       simActive = true;
       overlayRefs.overlay.style.display = "flex";
+      enterBtn.hidden = true;
     }
   });
 
@@ -536,6 +554,7 @@ export function initMachinesVR() {
     ensureRenderer();
     simActive = true;
     overlayRefs.overlay.style.display = "flex";
+    enterBtn.hidden = true;
   }
 
   return { state };

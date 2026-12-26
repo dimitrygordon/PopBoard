@@ -1,5 +1,5 @@
 /**
- * PopBoard Simple Machines — shared mechanics core.
+ * PopBoard Simple Machines: shared mechanics core.
  *
  * Each machine is one model. Ideal (frictionless, massless rope and
  * pulleys) and real (friction, rope or pulley mass) are computed together
@@ -112,7 +112,7 @@ export const LATER_PHASES = {
 export const LEVER_PRESETS = {
   seesaw: {
     name: "Seesaw",
-    blurb: "First class — fulcrum between effort and load",
+    blurb: "First class: fulcrum between effort and load",
     leverClass: 1,
     barLength: 2.4,
     fulcrum: 1.6,
@@ -120,7 +120,7 @@ export const LEVER_PRESETS = {
   },
   wheelbarrow: {
     name: "Wheelbarrow",
-    blurb: "Second class — load between fulcrum and effort",
+    blurb: "Second class: load between fulcrum and effort",
     leverClass: 2,
     barLength: 1.2,
     loadAt: 0.4,
@@ -128,7 +128,7 @@ export const LEVER_PRESETS = {
   },
   tweezers: {
     name: "Tweezers",
-    blurb: "Third class — effort between fulcrum and load",
+    blurb: "Third class: effort between fulcrum and load",
     leverClass: 3,
     barLength: 0.8,
     effortAt: 0.2,
@@ -700,7 +700,7 @@ export function analyzePulley(input) {
  *   F_friction = μ mg cos θ   (kinetic, opposing the slide up the ramp)
  *   F_real = mg sin θ + μ mg cos θ
  *
- * Output force is the weight mg — the force of lifting the same load
+ * Output force is the weight mg, the force of lifting the same load
  * straight up through height h. Output displacement is h. Input
  * displacement is the ramp length L.
  *

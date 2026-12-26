@@ -1,4 +1,4 @@
-/* Simple Machines Sandbox — PopBoard study module.
+/* Simple Machines Sandbox: PopBoard study module.
    Da Vinci owns this file. Change tokens here; the canvas and the SVG
    torque meter read these every frame:
    --effort, --load, --ideal-ghost, --work-lost, --tension-low, --tension-high.
@@ -86,21 +86,24 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
-  padding: 8px 14px;
+  padding: 12px;
   padding-top: max(8px, env(safe-area-inset-top));
-  background: rgba(15, 18, 22, 0.94);
+  background: rgba(19, 27, 38, 0.94);
+  color: #F4EFE6;
   border-bottom: 1px solid var(--border);
 }
 .bar-group { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .bar button {
-  background: none;
-  border: none;
-  color: var(--link);
-  min-height: var(--hit);
-  padding: 8px 8px;
+  background: #1C2736;
+  border: 1px solid #33465E;
+  border-radius: 999px;
+  color: #F4EFE6;
+  min-height: 44px;
+  padding: 8px 12px;
   cursor: pointer;
   touch-action: manipulation;
 }
+.bar button:hover { border-color: #56B4E9; background: #243447; }
 .bar button:active { opacity: 0.65; }
 .study-back-btn { display: inline-flex; align-items: center; gap: 2px; }
 .study-back-btn svg { display: block; }
@@ -344,7 +347,7 @@ input[type="range"] {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
-  height: 28px;
+  height: 44px;
   background: transparent;
   margin: 0;
   touch-action: pan-y;
@@ -356,9 +359,9 @@ input[type="range"]::-webkit-slider-runnable-track {
 }
 input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 28px;
-  height: 28px;
-  margin-top: -12px;
+  width: 44px;
+  height: 44px;
+  margin-top: -20px;
   border-radius: 50%; corner-shape: round; --sq: 0;
   background: #fff;
   cursor: pointer;
@@ -371,8 +374,8 @@ input[type="range"]::-moz-range-track {
   border: none;
 }
 input[type="range"]::-moz-range-thumb {
-  width: 28px;
-  height: 28px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%; corner-shape: round; --sq: 0;
   background: #fff;
   border: none;
@@ -859,12 +862,8 @@ input[type="range"]:disabled { opacity: 0.4; }
   #statusBanner.folded .status-reason { display: none; }
 }
 @media (max-width: 720px) {
-  .tabs { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 4px; scroll-snap-type: x proximity;
-    /* Edge fade says the row scrolls sideways. */
-    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 28px), transparent 100%);
-    mask-image: linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 28px), transparent 100%);
-    padding-left: 8px; padding-right: 28px; }
-  .tab { flex: 0 0 auto; }
+  .tabs { flex-wrap: wrap; overflow-x: visible; padding-bottom: 4px; }
+  .tab { flex: 1 1 calc(50% - 6px); min-width: 0; min-height: 44px; }
   .wb-controls { grid-template-columns: 1fr; }
 }
 @media (max-width: 520px) {
@@ -885,6 +884,21 @@ input[type="range"]:disabled { opacity: 0.4; }
   .id-grid { grid-template-columns: 1fr 1fr; }
   .stage-card, .total-card { flex-basis: 210px; }
 }
+/* Type floor: metadata at least 13 px, body labels at least 14 px. */
+.badge, .tile .l, .tile .s, .compare .k, .stage-force, .loss-key,
+.ghost-val span, .measured-val span, .sub, .legend, .section-label,
+.meter-name, .meter-val, .compare .bl, .footnote, #statusBanner .status-reason,
+.torque-svg text, .dist-row span, .dist-row b, .work-caption, .eq,
+.later-card code, .stage-card .panel-label, .ma-chip, .id-card .id-name {
+  font-size: 13px;
+}
+.card h3, .panel-label, .panel-hint, .compare .nm, .wb-stats, .later-mini p,
+.goal .verdict, .stage-card h3, .product, .step-h, .step p, .status-toggle {
+  font-size: 14px;
+}
+#statusBanner .status-type, #statusBanner .status-reason { color: #F4EFE6; }
+sub { font-size: 13px; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

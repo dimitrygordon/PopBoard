@@ -113,7 +113,7 @@ let drag = null;
 let model = null;
 
 function fmt(n, d = 2) {
-  if (n == null || !Number.isFinite(n)) return "—";
+  if (n == null || !Number.isFinite(n)) return "--";
   const a = Math.abs(n);
   if (a !== 0 && (a < 0.001 || a >= 100000)) return n.toExponential(2);
   return n.toFixed(d);
@@ -386,7 +386,7 @@ function drawRuler(ctx, x, y, ang, len, stroke, text) {
     ctx.stroke();
   }
   if (text) {
-    ctx.font = "11px " + FONT;
+    ctx.font = "13px " + FONT;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     halo(ctx, text, (x + x2) / 2 + nx * 12, (y + y2) / 2 + ny * 12, stroke);
@@ -479,7 +479,7 @@ function drawLever(ctx, w, h, result, compact) {
   drawRuler(ctx, xl + lox, barY, loadAng, dLen(dOut), color.load, compact ? "" : fmt(dOut, 2) + " m");
 
   if (!compact) {
-    ctx.font = "12px " + FONT;
+    ctx.font = "13px " + FONT;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     if (result.leverClass === 1) {
@@ -600,7 +600,7 @@ function drawPulley(ctx, w, h, result, compact) {
   ctx.fillStyle = color.load;
   ctx.fillRect(loadX, loadY, loadW, loadH);
   if (!compact) {
-    ctx.font = "12px " + FONT;
+    ctx.font = "13px " + FONT;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#10211e";
@@ -689,7 +689,7 @@ function drawPlane(ctx, w, h, result, compact) {
     if (result.friction > 0.2) {
       drawArrow(ctx, bx, by, down, fLen(result.friction), color.workLost, 4, false);
     }
-    ctx.font = "11px " + FONT;
+    ctx.font = "13px " + FONT;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     halo(ctx, "mg", center.x + 8, center.y + fLen(result.weight) * 0.55, color.load);
@@ -704,7 +704,7 @@ function drawPlane(ctx, w, h, result, compact) {
 
   if (compare) {
     const col = Math.min(w - 78, x1 + 78);
-    ctx.font = "12px " + FONT;
+    ctx.font = "13px " + FONT;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     halo(ctx, "straight up", col, 28, color.load);
@@ -756,7 +756,7 @@ function drawWork(ctx, w, h, result) {
     ctx.fillStyle = color.workLost;
     ctx.fillRect(xIn, bottom - usefulH - lostH, inW, lostH);
     if (lostH > 12 && inW > 26) {
-      ctx.font = "12px " + FONT;
+      ctx.font = "13px " + FONT;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       halo(ctx, "lost", xIn + Math.max(inW, 28) / 2, bottom - usefulH - lostH / 2, color.workLost);
@@ -778,7 +778,7 @@ function drawWork(ctx, w, h, result) {
   ctx.fillRect(xOut, bottom - outH, outW, outH);
   ctx.globalAlpha = 1;
 
-  ctx.font = "11px " + FONT;
+  ctx.font = "13px " + FONT;
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
   halo(ctx, "input", xIn + colW / 2, h - 8, color.effort);
@@ -852,7 +852,7 @@ function fillReadout(name, result) {
   set("inputWork", fmt(result.inputWork, 2) + " J");
   set("outputWork", fmt(result.outputWork, 2) + " J");
   set("idealMA", fmt(result.idealMA, 3));
-  set("actualMA", result.actualMA == null ? "—" : fmt(result.actualMA, 3));
+  set("actualMA", result.actualMA == null ? "--" : fmt(result.actualMA, 3));
   set("efficiency", fmt(result.efficiency, 1) + "%");
 }
 
@@ -924,7 +924,7 @@ function fillStats(id, result) {
   el.replaceChildren();
   const rows = [
     ["Ideal MA", fmt(result.idealMA, 2)],
-    ["Actual MA", result.actualMA == null ? "—" : fmt(result.actualMA, 2)],
+    ["Actual MA", result.actualMA == null ? "--" : fmt(result.actualMA, 2)],
     ["Efficiency", fmt(result.efficiency, 1) + "%"],
     ["Output", fmt(result.outputForce, 1) + " N"]
   ];
@@ -1107,15 +1107,15 @@ function render() {
 
   if (ui.mode === "workbench") {
     status(
-      "Workbench — same load, same height",
+      "Workbench: same load, same height",
       `Every card lifts ${fmt(bench.mass, 1)} kg through ${fmt(bench.height, 2)} m. Useful work ${fmt(bench.outputWork, 2)} J. ` +
       `Lever η ${fmt(bench.lever.efficiency, 1)}% · pulley η ${fmt(bench.pulley.efficiency, 1)}% · plane η ${fmt(bench.plane.efficiency, 1)}%. ` +
       "Dashed marks are the ideal force. A red sliver is work lost to friction or extra mass."
     );
   } else if (ui.mode === "lever") {
     status(
-      lever.balanced ? CLASS_NAME[lever.leverClass] + " — balanced, τ_net = 0" : CLASS_NAME[lever.leverClass] + " — not balanced",
-      `Ideal MA ${fmt(lever.idealMA, 3)} = d_in/d_out. Actual MA ${lever.actualMA == null ? "—" : fmt(lever.actualMA, 3)} from the forces. ` +
+      lever.balanced ? CLASS_NAME[lever.leverClass] + ": balanced, τ_net = 0" : CLASS_NAME[lever.leverClass] + ": not balanced",
+      `Ideal MA ${fmt(lever.idealMA, 3)} = d_in/d_out. Actual MA ${lever.actualMA == null ? "--" : fmt(lever.actualMA, 3)} from the forces. ` +
       `Input ${fmt(lever.inputDisplacement, 3)} m, output ${fmt(lever.outputDisplacement, 3)} m. ` +
       (lever.frictionTorque > 0 ? "Pivot friction makes the real push larger than the ghost." : "Friction is off, so the ideal ghost sits on the real arrow.")
     );
@@ -1123,14 +1123,14 @@ function render() {
     const t0 = pulley.tensions[0];
     const tN = pulley.tensions[pulley.tensions.length - 1];
     status(
-      (pulley.segments === 1 ? "Fixed pulley" : pulley.segments === 2 ? "Movable pulley" : "Block and tackle") + " — " + pulley.segments + " supporting segments",
+      (pulley.segments === 1 ? "Fixed pulley" : pulley.segments === 2 ? "Movable pulley" : "Block and tackle") + ": " + pulley.segments + " supporting segments",
       `Ideal MA = ${pulley.segments}. Pull ${fmt(pulley.pullDistance, 3)} m to lift ${fmt(pulley.liftHeight, 3)} m. ` +
       `Tension ${fmt(t0, 2)} N → ${fmt(tN, 2)} N. Efficiency ${fmt(pulley.efficiency, 1)}%. ` +
       (pulley.pulleyFriction || pulley.extraMass > 0 ? "The solid rope is the real machine. The dashed rope is ideal." : "Friction and extra mass are off, so every segment carries the same tension.")
     );
   } else if (ui.mode === "plane") {
     status(
-      fmt(ui.plane.angleDeg, 1) + "° ramp — ideal MA " + fmt(plane.idealMA, 3),
+      fmt(ui.plane.angleDeg, 1) + "° ramp: ideal MA " + fmt(plane.idealMA, 3),
       `L/h = 1/sinθ = ${fmt(plane.length, 3)}/${fmt(plane.height, 3)}. Straight up is ${fmt(plane.weight, 1)} N over ${fmt(plane.height, 3)} m. ` +
       `Along the ramp, a steady lift takes ${fmt(plane.requiredForce, 1)} N over ${fmt(plane.length, 3)} m. ` +
       (plane.mu > 0 ? `μ = ${fmt(plane.mu, 2)} drops efficiency to ${fmt(plane.efficiency, 1)}%.` : "No friction, so the areas match.")
@@ -1139,7 +1139,7 @@ function render() {
     status(lab.status.title, lab.status.reason);
   } else {
     const info = LATER_PHASES[ui.mode];
-    status((info ? info.title : ui.mode) + " — later phase", info ? info.hook : "This tab is reserved.");
+    status((info ? info.title : ui.mode) + ": later phase", info ? info.hook : "This tab is reserved.");
   }
 }
 
@@ -1333,7 +1333,7 @@ function buildReadouts() {
       const v = document.createElement("div");
       v.className = "v" + (kind === "effort" || kind === "load" ? " " + kind : "");
       v.dataset.k = key;
-      v.textContent = "—";
+      v.textContent = "--";
       const s = document.createElement("div");
       s.className = "s";
       s.textContent = sub;
