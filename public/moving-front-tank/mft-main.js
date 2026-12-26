@@ -6,7 +6,7 @@ import { XRInput } from "../night-sky/ns-input.js";
 import { forwardStudyQuery } from "../board-return.js?v=20261022a";
 import { TANK, DT_RANGE, Q_RANGE, MIX_RANGE, RESERVOIR_L, createRun, stepRun, judgePrediction, warmWedgeInfo, densities, isPiling } from "./mft-model.js?v=20261209a";
 import { createApparatus, FLOOR_Y, TABLE_Y, VALVE } from "./mft-scene.js?v=20261212a";
-import { createConsole, createBoard, createPrompt } from "./mft-panel.js?v=20261212a";
+import { createConsole, createBoard, createPrompt, CON_PW, CON_PH } from "./mft-panel.js?v=20261212a";
 import * as VR from "./mft-vr.js?v=20261209a";
 
 const $ = (id) => document.getElementById(id);
@@ -795,7 +795,7 @@ window.__mft = {
   advance(dt) { tick(dt, performance.now()); syncUi(true); if (controls.enabled) controls.update(); renderer.render(scene, camera); },
   deskValve() { const h = handleScreen(); return { frac: deskFrac(), angleDeg: -VR.angleFromFrac(deskFrac()) * 180 / Math.PI, open: run.open, Q: st.Q, stage: st.stage, dragging: dh.id != null, pivot: h.pivot, knob: h.knob, hint: !hintEl.hidden, cursor: canvas.style.cursor, orbit: controls.enabled }; },
   vrSim(o, d) { world.updateMatrixWorld(true); con.group.updateMatrixWorld(true); return selectWith(rayHit({ origin: new THREE.Vector3(...o), dir: new THREE.Vector3(...d).normalize() })); },
-  vrLayout(eye = [0, 1.45, 0], look = [0.5, 1.1, -0.85]) {   // standing at the front, looking along the tank to its open right end
+  vrLayout(eye = [0, 1.45, 0.22], look = [0.5, 1.1, -0.85]) {   // standing at the front, looking along the tank to its open right end
     placeForHeadset(); controls.enabled = false; camera.clearViewOffset(); camera.fov = 90; camera.updateProjectionMatrix();
     camera.position.set(...eye); camera.lookAt(...look); document.body.classList.add("rec", "nocap"); vrPreview = true;   // the page captions are hidden: only what a headset shows is left
     setVrFurniture(true); drawVrFurniture(); ensureMpXr(); ensureVrExitPill();
@@ -809,7 +809,7 @@ window.__mft = {
   vrPoints() {
     world.updateMatrixWorld(true); con.group.updateMatrixWorld(true);
     const { tip, pivot } = app.valvePoints();
-    const btn = (id) => { const b = VR.CONSOLE_BUTTONS.find((x) => x.id === id), r = VR.consoleRect(b); return con.mesh.localToWorld(new THREE.Vector3(((r.x + r.w / 2) / VR.CON_W - 0.5) * 0.5, (0.5 - (r.y + r.h / 2) / VR.CON_H) * 0.5 * VR.CON_H / VR.CON_W, 0)).toArray(); };
+    const btn = (id) => { const b = VR.CONSOLE_BUTTONS.find((x) => x.id === id), r = VR.consoleRect(b); return con.mesh.localToWorld(new THREE.Vector3(((r.x + r.w / 2) / VR.CON_W - 0.5) * CON_PW, (0.5 - (r.y * 1.75 + 104 + r.h * 1.75 / 2) / (VR.CON_H * 1.75 + 104)) * CON_PH, 0)).toArray(); };
     const faceNormal = new THREE.Vector3(0, 0, 1).transformDirection(con.mesh.matrixWorld).toArray();
     return { knob: tip.toArray(), pivot: pivot.toArray(), btn: Object.fromEntries(VR.CONSOLE_BUTTONS.map((b) => [b.id, btn(b.id)])), faceNormal, tank: app.fluid.getWorldPosition(new THREE.Vector3()).toArray() };
   },
