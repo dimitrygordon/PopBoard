@@ -16,8 +16,8 @@ import { updatePips } from "./lum-vr-shells.js";
 
 const EYE_SEATED = 1.05;
 const EYE_STANDING = 1.2;
-const CON_POSE = { x: -0.68, yOff: -0.08, z: -0.72, yaw: 0.42 };
-const BOARD_POSE = { x: 0.68, yOff: 0.02, z: -0.82, yaw: -0.42 };
+const CON_POSE = { x: -0.70, yOff: 0.10, z: -0.86, yaw: 0.32 };
+const BOARD_POSE = { x: 0.72, yOff: 0.12, z: -0.92, yaw: -0.32 };
 
 let bootPromise = null;
 
@@ -89,8 +89,8 @@ async function boot() {
   const bits = buildLuminosityScene(THREE, state.eyeY);
   scene.add(bits.root);
 
-  const con = makePanel(1024, 768, 0.86);
-  const board = makePanel(1280, 800, 1.04);
+  const con = makePanel(1024, 768, 0.72);
+  const board = makePanel(1280, 800, 0.86);
   scene.add(con.mesh, board.mesh);
 
   const fade = new THREE.Mesh(
@@ -190,8 +190,8 @@ async function boot() {
     camera.fov = 72;
     camera.updateProjectionMatrix();
     if (state.viewIndex === 0) {
-      camera.position.set(0, y + 0.18, 0.55);
-      camera.lookAt(0, y - 0.18, -0.95);
+      camera.position.set(0, y + 0.16, 0.92);
+      camera.lookAt(0, y - 0.10, -0.95);
     } else if (state.viewIndex === 1) {
       camera.position.set(0.62, y - 0.02, -0.95);
       camera.lookAt(bits.star.x, bits.star.y, bits.star.z);
@@ -224,7 +224,7 @@ async function boot() {
     if (!hits.length) return;
     if (hits[0].object === con.mesh || hits[0].object.parent === con.mesh) {
       const uv = hits[0].uv;
-      const b = hitTest(layoutConsole(state), uv.x * 1024, (1 - uv.y) * 768);
+      const b = hitTest(layoutConsole(state), uv.x * con.canvas.width, (1 - uv.y) * con.canvas.height);
       if (b) applyControl(b.id);
     }
   }
@@ -274,7 +274,7 @@ async function boot() {
   const session = createVRSession({
     renderer,
     onBuildRig: () => {
-      vrInput = new VRInput(THREE, renderer, scene, {
+      vrInput = new VRInput(THREE, renderer, rig, {
         onSelectStart: (i, ray) => {
           const b = hitPanel(con.mesh, ray.origin, ray.dir, con);
           if (b) applyControl(b.id);

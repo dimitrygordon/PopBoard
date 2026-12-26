@@ -10,8 +10,9 @@ export const SIGMA_SB = 5.670374419e-8;
 export const WIEN_B = 2.897771955e-3;
 export const PC_M = 3.085677581491367e16;
 
+export const M_BOL_SUN = 4.74;
 export const BOLOMETRIC_CAPTION =
-  "Bolometric M_bol used so L and M stay locked; cool M-dwarfs and supergiants are fainter in visible V-band than their bolometric luminosity implies.";
+  "M_V uses Sun 4.83; M_bol,Sun is 4.74. cool M-dwarfs and supergiants are fainter in visible V-band.";
 
 export const REAL_STARS = Object.freeze([
   { name: "Sirius", L: 25.4, d: 2.64, M: 1.42 },
