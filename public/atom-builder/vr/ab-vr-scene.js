@@ -59,11 +59,11 @@ export function buildScene(THREE) {
   const conTex = applyCanvasTexture(THREE, conCv);
   const brdTex = applyCanvasTexture(THREE, brdCv);
   const consoleMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.62, 0.62 * conLay.height / conLay.width),
+    new THREE.PlaneGeometry(0.58, 0.58 * conLay.height / conLay.width),
     new THREE.MeshBasicMaterial({ map: conTex, transparent: true, toneMapped: false })
   );
   const boardMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.64, 0.64 * brdLay.height / brdLay.width),
+    new THREE.PlaneGeometry(0.56, 0.56 * brdLay.height / brdLay.width),
     new THREE.MeshBasicMaterial({ map: brdTex, transparent: true, toneMapped: false })
   );
   scene.add(consoleMesh, boardMesh);
