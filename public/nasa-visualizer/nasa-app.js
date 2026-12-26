@@ -257,6 +257,9 @@ function openItem(item, slot = "A", { resetGeometry = true } = {}) {
       onStatus: setStatus,
     });
     renderInfoDrawer();
+    if (slot === "A" && item) {
+      scene.setVrMetadata({ title: item.title, mission: item.mission || item.shelf, band: item.spectralBand || item.instrument || "Optical", credit: item.credit || "NASA" });
+    }
   } else {
     state.itemB = item;
     scene.updateView({ aspectB: item.aspect });
@@ -504,6 +507,37 @@ function applyPassthroughState(on) {
   syncMobileStrip();
 }
 
+
+function stepShelfItem(delta) {
+  const items = state.shelfItems && state.shelfItems.length ? state.shelfItems : FALLBACK_ITEMS;
+  if (!items.length) return;
+  const curIdx = state.itemA ? items.findIndex((it) => it.key === state.itemA.key) : 0;
+  const nextIdx = (Math.max(0, curIdx) + delta + items.length) % items.length;
+  openItem(items[nextIdx], "A", { resetGeometry: true });
+}
+
+function resetGalleryView() {
+  state.zoom = 1.0;
+  scene.updateView({ curveDeg: 90, heightM: 3.0, radiusM: 4.0, zoom: 1.0, panX: 0, panY: 0, yaw: 0, pitch: 0 });
+  scene.recenter();
+  syncSlidersFromScene();
+  showToast("View reset");
+}
+
+function handleVrAction(action) {
+  if (action === "prev") stepShelfItem(-1);
+  else if (action === "next") stepShelfItem(1);
+  else if (action === "curveDown") { scene.updateView({ curveDeg: Math.max(0, scene.view.curveDeg - 15) }); syncSlidersFromScene(); }
+  else if (action === "curveUp") { scene.updateView({ curveDeg: Math.min(210, scene.view.curveDeg + 15) }); syncSlidersFromScene(); }
+  else if (action === "zoomOut") { scene.updateView({ zoom: Math.max(1.0, scene.view.zoom - 0.5) }); syncSlidersFromScene(); }
+  else if (action === "zoomIn") { scene.updateView({ zoom: Math.min(8.0, scene.view.zoom + 0.5) }); syncSlidersFromScene(); }
+  else if (action === "recenter") resetGalleryView();
+  else if (action === "exitVr") {
+    const sess = scene.renderer.xr.getSession();
+    if (sess) sess.end().catch(() => {});
+  }
+}
+
 async function enterXr() {
   if (!navigator.xr) {
     showToast("WebXR not available in this browser; desktop 3D active");
@@ -521,6 +555,11 @@ async function enterXr() {
       session = await navigator.xr.requestSession("immersive-vr", opts);
     }
     await scene.renderer.xr.setSession(session);
+    const vrBtn = $("nvBtnVr");
+    if (vrBtn) vrBtn.textContent = "Exit VR";
+    session.addEventListener("end", () => {
+      if (vrBtn) vrBtn.textContent = "Enter VR";
+    });
     if (mpBoot && !scene._mpXr) {
       const mpXr = await attachLabXr(scene.getTHREE(), {
         boot: mpBoot,
@@ -732,7 +771,12 @@ function wireUi() {
     applyPassthroughState(!state.passthrough);
   });
 
+  $("nvBtnReset")?.addEventListener("click", () => resetGalleryView());
   $("nvBtnVr").addEventListener("click", () => enterXr());
+  if (XRSIM) {
+    document.body.classList.add("nv-xrsim");
+    $("nvXrOnboard")?.classList.remove("nv-hidden");
+  }
 
   // Search handlers
   $("nvSearchForm").addEventListener("submit", (e) => {
