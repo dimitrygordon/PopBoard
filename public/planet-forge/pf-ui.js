@@ -101,6 +101,7 @@ $("hPresets").addEventListener("click", (e) => { const b = e.target.closest("[da
 $("refSel").addEventListener("change", (e) => { const w = REFERENCE_WORLDS.find((x) => x.id === e.target.value); if (w) apply(setPhys(S, { M: w.M, R: w.R })); });
 document.querySelector(".pf-units").addEventListener("click", (e) => { const b = e.target.closest("[data-units]"); if (b) apply({ ...S, units: b.dataset.units }); });
 $("shrinkBtn").addEventListener("click", () => apply(shrinkToBlackHole(S)));
+  const resetBtn = $("resetBtn"); if (resetBtn) resetBtn.addEventListener("click", () => { S = setPhys(S, { M: CONST.M_E, R: CONST.R_E, altitudeOn: false, h: 0 }); sync(); });
 $("insideBtn").addEventListener("click", () => { const n = $("insideNote"); n.textContent = CHALLENGE.insideNote; n.hidden = !n.hidden; });
 
 // ---------- events: modes and challenge ----------
@@ -429,6 +430,7 @@ function renderCard() {
 }
 
 function draw() {
+  if (vrOn || xrSim) return;
   R.draw(view(derive(S.phys)), frame);
   const pic = $("cardPic"), pc = pic.getContext("2d");
   pc.imageSmoothingEnabled = false;
@@ -541,8 +543,7 @@ render();
 fit();
 loadArt().then((a) => { Object.assign(art, a); draw(); });
 if (document.fonts) {
-  document.fonts.load('20px "VT323"').then(fit, () => {});
-  document.fonts.load('8px "Press Start 2P"').then((f) => { if (f.length) { setPixelFontReady(true); draw(); } }, () => {});
+  document.fonts.ready.then(fit, () => {});
 }
 
 // ---------- Card export: EXPORT JPG (print theme) and PNG (screen theme) ----------
@@ -561,13 +562,12 @@ function exportScene() {
 async function downloadCard(format = "jpg") {
   const fmt0 = EXPORT[format];
   const T = THEMES[fmt0.theme];
-  try { await document.fonts.load('22px "VT323"'); } catch {}
   const card = worldCard(S);
   const k = EXPORT.scale, W = EXPORT.layoutW, pad = 24, lineH = 26, keyW = 230;
   const rs = reasoning();
   const wrap = (ctx, text, maxW) => { const out = []; let line = ""; for (const w of String(text).split(" ")) { const t = line ? line + " " + w : w; if (ctx.measureText(t).width > maxW && line) { out.push(line); line = w; } else line = t; } if (line) out.push(line); return out; };
   const cv = document.createElement("canvas"), ctx = cv.getContext("2d");
-  ctx.font = '22px "VT323", monospace';
+  ctx.font = '600 18px "JetBrains Mono", "Inter", monospace';
   const rowLines = card.rows.map(([key, v]) => [key.toUpperCase(), wrap(ctx, v, W - pad * 2 - keyW)]);
   const why = wrap(ctx, "WHY: " + (rs.why || "(on paper)"), W - pad * 2), sur = wrap(ctx, "SURPRISED ME: " + (rs.surprise || "(on paper)"), W - pad * 2);
   const byLine = S.student.trim() ? `DESIGNER [ ${S.student.trim().toUpperCase()} ]` : "";
@@ -580,17 +580,17 @@ async function downloadCard(format = "jpg") {
   ctx.strokeStyle = T.frame; ctx.lineWidth = 1; ctx.strokeRect(8.5, 8.5, W - 17, H - 17);
   ctx.fillStyle = T.tick; for (const [x, y] of [[6, 6], [W - 16, H - 16]]) ctx.fillRect(x, y, 10, 2), ctx.fillRect(x + (x > 10 ? 8 : 0), y, 2, 10);
   ctx.textBaseline = "top";
-  ctx.font = '40px "VT323", monospace'; ctx.fillStyle = T.title;
+  ctx.font = '700 32px "Inter", system-ui, sans-serif'; ctx.fillStyle = T.title;
   ctx.fillText((S.style.name || "Unnamed world").toUpperCase(), pad, pad);
-  if (byLine) { ctx.font = '26px "VT323", monospace'; ctx.fillStyle = T.label; ctx.fillText(byLine, pad, pad + 44); }
-  ctx.font = '24px "VT323", monospace';
+  if (byLine) { ctx.font = '600 22px "Inter", system-ui, sans-serif'; ctx.fillStyle = T.label; ctx.fillText(byLine, pad, pad + 44); }
+  ctx.font = '700 20px "JetBrains Mono", "Inter", monospace';
   const sc = card.stamp === "TARGET HIT" ? T.hit : T.stamp;
   ctx.fillStyle = sc; ctx.strokeStyle = sc;
   const sw = ctx.measureText(card.stamp).width + 16; ctx.lineWidth = 2; ctx.strokeRect(W - pad - sw, pad + 4, sw, 30); ctx.fillText(card.stamp, W - pad - sw + 8, pad + 8);
   ctx.drawImage(exportScene(), pad, top, 640, 360);
   ctx.strokeStyle = T.sceneFrame; ctx.lineWidth = 2; ctx.strokeRect(pad - 1, top - 1, 642, 362);
   let y = top + 360 + 16;
-  ctx.font = '22px "VT323", monospace';
+  ctx.font = '600 18px "JetBrains Mono", "Inter", monospace';
   for (const [key, lines] of rowLines) { ctx.fillStyle = T.label; ctx.fillText(key, pad, y); ctx.fillStyle = /^SIMULATOR|^OBJECT/.test(key) ? T.hot : T.value; for (const l of lines) { ctx.fillText(l, pad + keyW, y); y += lineH; } }
   y += 16; ctx.fillStyle = T.value; for (const l of [...why, ...sur]) { ctx.fillText(l, pad, y); y += lineH; }
   cv.toBlob((blob) => {

@@ -15,7 +15,7 @@ export const PANEL = {
   FONT: 56,              // smallest text on the panel
   BIG: 72,               // headline numbers
   HIT: 112,              // smallest button edge
-  CH: 0.5,               // VT323 advance, in em, for layout wrapping (paint() measures for real)
+  CH: 0.5,               // Inter advance, in em, for layout wrapping (paint() measures for real)
   REPAINT_MS: 333,       // about 3 repaints a second while nothing is pressed
   HEADER_Y: 0, TAB_Y: 120, BODY_Y: 248, PITCH: 132, ROWS: 7, INFO_Y: 1176, INSET: 6 /* buttons are drawn this much smaller than their hit area: air between them */
 };
@@ -28,7 +28,7 @@ export const NAME_CHIPS = ["NOVA PRIME", "KEPLER-X", "TERRA NOVA", "FORGE-1"];
 const CONS_SHORT = { "no-star": "NO STAR OR BLACK HOLE", "denser-than-water": "DENSER THAN WATER", rocky: "MUST BE ROCKY", "altitude-earth": "EARTH, CHANGE ONLY h" };
 const ATM_SHORT = { None: "NONE", Thin: "THIN", "Earth-like": "EARTH", Thick: "THICK" };
 const RING_SHORT = { none: "NONE", faint: "FAINT", saturn: "SATURN", tilted: "TILTED" };
-const C = { panel: "#0B1220", hi: "#101D33", hair: "#1B2C47", hair2: "#2A4166", text: "#F4F6FA", label: "#A9BEDD", gold: "#FFD166", cyan: "#4DE3FF", dim: "#5A6B88", void: "#050A14", pink: "#FF5D8F", ok: "#7DEAFF" };
+const C = { panel: "#131B26", hi: "#1C2736", hair: "#33465E", hair2: "#4A607A", text: "#F4EFE6", label: "#B9C4D4", gold: "#E6A82E", cyan: "#56B4E9", dim: "#6E7B8B", void: "#0B1018", pink: "#D55E00", ok: "#009E73" };
 
 // ---------- scientific-notation keypad ----------
 export const KEYPAD = [["7", "8", "9", "back"], ["4", "5", "6", "e"], ["1", "2", "3", "x10^"], ["sign", "0", ".", "clear"], ["cancel", "apply"]];
@@ -100,7 +100,7 @@ const kC = (T) => `${Math.round(T)} K (${Math.round(T - 273.15)} \u00b0C)`;
 // Text width in canvas px. In a browser this is ctx.measureText with the panel's own font; Node (tests) can inject a measurer.
 let measurer = null;
 export function setMeasure(fn) { measurer = fn; }
-export const fontOf = (px) => px + 'px "VT323", ui-monospace, monospace';
+export const fontOf = (px, w = px >= 64 ? 700 : 600) => w + ' ' + px + 'px "Inter", ui-monospace, monospace';
 function measure(text, px) {
   if (!measurer && typeof document !== "undefined") {
     const g = document.createElement("canvas").getContext("2d");
@@ -204,14 +204,18 @@ export function layout(S, ui) {
   else ({ physics: physicsView, telemetry: telemetryView, challenge: challengeView, style: styleView, card: cardView })[normTab(ui.tab)](items, S, ui);
   const hov = ui.hover && items.find((i) => i.id === ui.hover);
   const info = hov && hov.disabled && hov.why ? hov.why : hov && hov.tip ? hov.tip : ui.msg || defaultInfo(S, ui);
-  items.push(txt("info", 16, PANEL.INFO_Y, 992, infoLines(info), { h: 180, color: hov && hov.disabled ? C.gold : C.label, info: true, lineH: 58, colors: !hov && !ui.msg && info === defaultInfo(S, ui) ? [C.gold, C.text] : undefined }));
+  items.push(txt("info", 16, PANEL.INFO_Y, 992, infoLines(info), { h: 180, color: hov && hov.disabled ? C.gold : C.label, info: true, lineH: 58, colors: !hov && !ui.msg && info === defaultInfo(S, ui) ? [C.gold, C.text, C.cyan] : undefined }));
   return items;
 }
 function infoLines(info) { const l = wrap(info, 992); return l.length > 3 ? [...l.slice(0, 2), fitLine(l[2] + " \u2026", 992)] : l; }
 function defaultInfo(S, ui) {
   const d = derive(S.phys);
   if (ui.tab === "challenge" && S.mode === "target") return statusLine(S);
-  return `CLASS [ ${classLabel(d.cls).toUpperCase()} ]\n` + (gHidden(S) ? "g hidden until you check." : d.g == null ? "No surface g." : `g = ${sciPretty(d.g)} m/s\u00b2`);
+  const env = environment(S.phys, S.style, d.cls);
+  const clsName = (d.cls && d.cls.label ? d.cls.label : classLabel(d.cls)).toUpperCase();
+  const nameTag = String((S.style && S.style.name) || "NOVA PRIME").toUpperCase();
+  const gLine = gHidden(S) ? "g hidden until you check." : d.g == null ? "No surface g." : `g = ${sciPretty(d.g)} m/s\u00b2`;
+  return `CLASS [ ${clsName} ]\n${gLine}\n[ ${nameTag} ]  [ ${Math.round(env.temp)} K ]`;
 }
 
 function physicsView(items, S) {
@@ -488,13 +492,13 @@ export function paint(g, items, hoverId = null) {
   g.strokeStyle = C.hair2; g.lineWidth = 6; g.strokeRect(3, 3, W - 6, PH - 6);
   g.fillStyle = C.hair; g.fillRect(16, PANEL.INFO_Y - 10, W - 32, 3);
   g.textBaseline = "middle";
-  const font = (px) => `${px}px "VT323", ui-monospace, monospace`;
+  const font = (px, w = px >= 64 ? 700 : 600) => `${w} ${px}px "Inter", ui-monospace, monospace`;
   const fit = (label, short, w, px) => { g.font = font(px); if (g.measureText(label).width <= w - 20 || !short) return label; return short; };
   for (const it of items) {
     const hov = it.id === hoverId;
     if (it.kind === "handle") {
       g.fillStyle = hov ? C.hi : "#0E1828"; g.fillRect(it.x + 8, it.y + 8, it.w - 16, it.h - 16);
-      g.fillStyle = hov ? C.cyan : C.label; g.font = font(PANEL.FONT); g.textAlign = "center"; g.fillText(it.label, it.x + it.w / 2, it.y + it.h / 2 + 2);
+      g.fillStyle = hov ? C.cyan : C.label; g.font = font(PANEL.FONT, 700); g.textAlign = "center"; g.fillText(it.label, it.x + it.w / 2, it.y + it.h / 2 + 2);
       for (let k = 0; k < 3; k++) { g.fillRect(it.x + 28, it.y + 36 + k * 16, 40, 6); g.fillRect(it.x + it.w - 68, it.y + 36 + k * 16, 40, 6); }
     } else if (it.kind === "btn") {
       const ins = it.tabBtn ? 4 : PANEL.INSET, bx = it.x + ins, by = it.y + ins, bw = it.w - 2 * ins, bh = it.h - 2 * ins; // the hit area stays full size; the drawn button leaves air around it
@@ -510,13 +514,13 @@ export function paint(g, items, hoverId = null) {
       if (it.label) {
         g.fillStyle = it.disabled ? C.dim : primary ? C.void : it.on ? C.gold : warn ? C.pink : C.text;
         g.textAlign = "center"; const label = fit(it.label, it.short, bw, PANEL.FONT);
-        g.font = font(PANEL.FONT); g.fillText(label, bx + bw / 2 + (it.swatch ? 10 : 0), by + bh / 2 + 2, bw - 16);
+        g.font = font(PANEL.FONT); g.fillText(label, bx + bw / 2 + (it.swatch ? 10 : 0), by + bh / 2 + 2);
       }
       if (it.on && it.swatch && !it.label) { g.strokeStyle = "#FFFFFF"; g.lineWidth = 6; g.strokeRect(bx + 9, by + 9, bw - 18, bh - 18); }
     } else if (it.kind === "text") {
       g.textAlign = "left";
       const lh = it.lineH || (it.lines.length > 1 ? 62 : it.h);
-      it.lines.forEach((l, i) => { g.font = font((it.fonts && it.fonts[i]) || it.font); g.fillStyle = (it.colors && it.colors[i]) || it.color; g.fillText(l, it.x, it.y + (it.lines.length > 1 || it.info ? lh / 2 + i * lh : it.h / 2) + 2, it.w); });
+      it.lines.forEach((l, i) => { g.font = font((it.fonts && it.fonts[i]) || it.font); g.fillStyle = (it.colors && it.colors[i]) || it.color; g.fillText(l, it.x, it.y + (it.lines.length > 1 || it.info ? lh / 2 + i * lh : it.h / 2) + 2); });
     } else if (it.kind === "meter") {
       const steps = PALETTE.step_bar, bw = (it.w - (it.n - 1) * 8) / it.n;
       for (let i = 0; i < it.n; i++) { const on = i < it.lit; g.fillStyle = on ? steps[Math.min(steps.length - 1, Math.floor((i / it.n) * steps.length))] : C.hi; g.fillRect(it.x + i * (bw + 8), it.y + 20, bw, it.h - 40); g.strokeStyle = C.hair2; g.lineWidth = 2; g.strokeRect(it.x + i * (bw + 8), it.y + 20, bw, it.h - 40); }

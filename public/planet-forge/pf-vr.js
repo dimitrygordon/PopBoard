@@ -16,7 +16,7 @@ const PLANET_POS = new THREE.Vector3(0, 1.45, -1.9);
 // well to the right of the planet and a little nearer, turned gently in toward the viewer: clear of rings, moon tracks and the black hole disk
 const PANEL_POS = new THREE.Vector3(1.1, 1.3, -0.86);
 const HOST_OFF = new THREE.Vector3(-0.55, 0.38, 0.3); // up and to the left of the planet, as in 2D; scaled by star distance
-const PANEL_W = 0.56, PANEL_H = PANEL_W * PANEL.H / PANEL.W;
+const PANEL_W = 0.85, PANEL_H = PANEL_W * PANEL.H / PANEL.W;
 const STEP_MS = 100; // SCENE.fps = 10: the voxel world steps like the 2D scene
 const SLICE_MS = 3; // planet shell colors are filled in slices of at most this much time per frame
 const SLICE_SYNC_MS = 6; // after a press the new body gets a bigger slice, still never the whole job in one frame
@@ -80,7 +80,7 @@ function makePool(parent, geo, mats) {
 export function createForgeVR(api) {
   const q = new URLSearchParams(location.search);
   let renderer = null, scene, camera, stage, anchor, body, overG, hostG, skyG, panel, tex, pg, input = null, controls = null;
-  let pools = null, mode = null, placed = false, drag = null, frozen = null, lightDirty = true, pendingCard = false;
+  let pools = null, altSprites = null, mode = null, placed = false, drag = null, frozen = null, lightDirty = true, pendingCard = false;
   let ui = createUI(q.get("vrtab")), items = [], hoverBy = [null, null], mouseHover = null;
   let lastS = null, lastArt = -1, lastStep = 0, lastPaint = 0, paintDirty = true, paintedS = null, job = null;
   const stats = { total: 0, buildMs: 0, jobMs: 0, fps: 0, frames: 0, t0: performance.now(), kind: "" };
@@ -92,7 +92,7 @@ export function createForgeVR(api) {
 
   const canvas = document.createElement("canvas");
   canvas.className = "pf-vrcanvas"; canvas.setAttribute("aria-label", "Planet Forge voxel preview. Drag to orbit, click the console.");
-  const simBar = document.createElement("div"); simBar.className = "pf-vrbar"; simBar.hidden = true;
+  const simBar = document.createElement("div"); simBar.className = "pf-vrbar"; simBar.hidden = true; document.body.classList.remove("pf-xrsim");
   const simExit = document.createElement("button"); simExit.type = "button"; simExit.className = "pf-btn"; simExit.textContent = "EXIT PREVIEW";
   const simTip = document.createElement("span"); simTip.className = "pf-vrtip"; simTip.textContent = "Drag: orbit. Shift or right drag: turn the planet. Click the console.";
   simBar.append(simExit, simTip);
@@ -103,6 +103,7 @@ export function createForgeVR(api) {
     if (renderer) return;
     // alpha only in a class context, so Class Passthrough can clear to alpha 0; solo keeps its opaque context byte for byte
     renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: mpCtx, powerPreference: "high-performance", preserveDrawingBuffer: q.get("xrsim") === "1" });
+    window.__pfRenderer = renderer; // probe hook: renderer.info.render.calls / triangles
     if (mpCtx) renderer.setClearAlpha(1);
     renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -120,6 +121,16 @@ export function createForgeVR(api) {
     const geo = new THREE.BoxGeometry(1, 1, 1);
     const mats = { solid: new THREE.MeshBasicMaterial({ color: 0xffffff }), overlay: new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, depthWrite: false }) };
     overG = new THREE.Group(); overG.scale.setScalar(VOX.size); anchor.add(overG); // R and h labels: they do not turn with the planet, so they stay readable
+    const makeAltSprite = (text, color) => {
+      const c = document.createElement("canvas"); c.width = 96; c.height = 96;
+      const g = c.getContext("2d");
+      g.font = '700 56px "Inter", system-ui, sans-serif'; g.fillStyle = color; g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillText(text, 48, 48);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false }));
+      const s = 0.082 / VOX.size; sp.scale.set(s, s, 1); sp.renderOrder = 30; sp.visible = false; overG.add(sp); return sp;
+    };
+    altSprites = { R: makeAltSprite("R", "#56B4E9"), h: makeAltSprite("h", "#E6A82E") };
     pools = { body: makePool(body, geo, mats), over: makePool(overG, geo, mats), host: makePool(hostG, geo, mats), sky: makePool(skyG, geo, mats) };
     // the console: one canvas texture, repainted about 3 times a second (PANEL.REPAINT_MS) or right after a press
     const pc = document.createElement("canvas"); pc.width = PANEL.W; pc.height = PANEL.H; pg = pc.getContext("2d");
@@ -233,6 +244,12 @@ export function createForgeVR(api) {
     }
     if (!hasJob) job = null;
     pools.body.keep(ids); pools.over.keep(overIds);
+    const altLay = b.layers.find((l) => l.overlay && l.labels);
+    if (altSprites) for (const k of ["R", "h"]) {
+      const sp = altSprites[k];
+      const lbl = altLay && altLay.labels.find((x) => x.text === k);
+      if (lbl) { sp.position.set(lbl.x, lbl.y, lbl.z); sp.visible = true; } else sp.visible = false;
+    }
     if (nonplanet) pools.host.keep(NONE); // no host star for a star or a remnant; the light stays at its default direction
     else pools.host.upload(buildHostStar(view.style.star, f0, localDirStage(hw, cw), true));
     pools.sky.upload(buildSky(f0, true));
@@ -339,7 +356,7 @@ export function createForgeVR(api) {
   function startSim() {
     setup(); ensureMp();
     if (mode) return;
-    canvas.classList.add("is-on"); simBar.hidden = false; document.documentElement.classList.add("pf-vr-sim");
+    canvas.classList.add("is-on"); simBar.hidden = false; document.body.classList.add("pf-xrsim"); document.documentElement.classList.add("pf-vr-sim");
     camera.position.copy(SIM_CAM.pos);
     if (!controls) {
       canvas.addEventListener("pointerdown", onDown, { capture: true }); // before OrbitControls sees it
@@ -406,7 +423,7 @@ export function createForgeVR(api) {
       camera.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(sph)); controls.update(); lightDirty = true;
     },
     spin(yaw = 0, pitch = 0) { spin(yaw, pitch); },
-    stats() { return { mp: mp ? mp.stats() : null, mode, fps: stats.fps, total: stats.total, kind: stats.kind, buildMs: +stats.buildMs.toFixed(2), jobMs: +stats.jobMs.toFixed(2), instances: pools ? pools.body.count() + pools.host.count() + pools.sky.count() : 0, layers: pools ? [...pools.body.meshes].filter(([, m]) => m.mesh.visible).map(([id, m]) => id + ":" + m.mesh.count) : [] }; },
+    stats() { const info = renderer ? renderer.info.render : { calls: 0, triangles: 0 }; return { drawCalls: info.calls, triangles: info.triangles, mp: mp ? mp.stats() : null, mode, fps: stats.fps, total: stats.total, kind: stats.kind, buildMs: +stats.buildMs.toFixed(2), jobMs: +stats.jobMs.toFixed(2), instances: pools ? pools.body.count() + pools.host.count() + pools.sky.count() : 0, layers: pools ? [...pools.body.meshes].filter(([, m]) => m.mesh.visible).map(([id, m]) => id + ":" + m.mesh.count) : [] }; },
     state() { return api.state(); },
     ui() { return ui; },
     start: () => startSim(),
