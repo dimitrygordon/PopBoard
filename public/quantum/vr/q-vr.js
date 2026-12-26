@@ -82,7 +82,7 @@ async function boot() {
   scene.add(bits.root);
 
   const con = makePanel(CONSOLE_W, CONSOLE_H, 0.56);
-  const board = makePanel(BOARD_W, BOARD_H, 0.62);
+  const board = makePanel(BOARD_W, BOARD_H, 0.70);
   scene.add(con.mesh, board.mesh);
 
   const fade = new THREE.Mesh(

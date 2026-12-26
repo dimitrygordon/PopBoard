@@ -1,7 +1,7 @@
 // Quantum VR canvas painters for the world-space console and telemetry board.
 
 import { derived } from "./q-vr-model.js";
-import { layoutConsole, layoutBoard, MIN_TEXT } from "./q-vr-panel-layout.js";
+import { layoutConsole, layoutBoard, MIN_TEXT, BUTTON_PAD_X, fitTextLines } from "./q-vr-panel-layout.js";
 
 const PAL = {
   bg: "#0E141B",
@@ -29,10 +29,21 @@ function roundRect(ctx, x, y, w, h, r) {
 
 const DANGER_IDS = new Set(["reset", "exit-vr"]);
 
-function fitPanelFont(ctx, labels, maxW) {
-  for (let px = 64; px >= 56; px -= 2) {
+function canvasMeasure(ctx) {
+  return (text, px) => {
     ctx.font = "700 " + px + "px system-ui, sans-serif";
-    if (labels.every((label) => ctx.measureText(label).width <= maxW)) return px;
+    return ctx.measureText(text).width;
+  };
+}
+
+function fitPanelFont(ctx, buttons) {
+  const measure = canvasMeasure(ctx);
+  for (let px = 64; px >= 56; px -= 2) {
+    const ok = buttons.every((b) => {
+      const fit = fitTextLines(b.label, b.w - BUTTON_PAD_X * 2, px, measure, { allowWrap: b.h >= px * 2.2, maxLines: 2 });
+      return !fit.clipped;
+    });
+    if (ok) return px;
   }
   return 56;
 }
@@ -45,21 +56,27 @@ function drawButton(ctx, b, active, hover, fontPx) {
   ctx.strokeStyle = DANGER_IDS.has(b.id) ? "#D55E00" : hover ? "#56B4E9" : active ? "#F0E442" : "#33465E";
   ctx.stroke();
   ctx.fillStyle = active ? "#0B1018" : "#F4EFE6";
-  ctx.font = "700 " + fontPx + "px system-ui, sans-serif";
+  const measure = canvasMeasure(ctx);
+  const fit = fitTextLines(b.label, b.w - BUTTON_PAD_X * 2, fontPx, measure, { allowWrap: b.h >= fontPx * 2.2, maxLines: 2 });
+  ctx.font = "700 " + fit.fontPx + "px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2, b.w - 24);
+  const lineH = fit.fontPx * 1.12;
+  fit.lines.forEach((line, i) => {
+    const y = b.y + b.h / 2 + (i - (fit.lines.length - 1) / 2) * lineH;
+    ctx.fillText(line, b.x + b.w / 2, y);
+  });
 }
 
 function drawTelemetryRow(ctx, label, value, x, y, w) {
-  const valueW = w * 0.48;
-  const labelW = w - valueW - 24;
-  ctx.textAlign = "left";
+  const valueText = String(value);
   ctx.textBaseline = "middle";
-  ctx.fillText(label, x, y, labelW);
-  ctx.textAlign = "right";
-  ctx.fillText(String(value), x + w, y, valueW);
   ctx.textAlign = "left";
+  ctx.fillText(label, x, y);
+  ctx.textAlign = "right";
+  ctx.fillText(valueText, x + w, y);
+  ctx.textAlign = "left";
+  return ctx.measureText(label).width + 24 + ctx.measureText(valueText).width <= w;
 }
 
 function wrapText(ctx, text, x, y, maxW, lh) {
@@ -98,7 +115,7 @@ export function paintConsole(ctx, state, hoverId) {
     watch: !!state.watched,
     play: !!state.playing,
   };
-  const fontPx = fitPanelFont(ctx, layout.buttons.map((b) => b.label), Math.min(...layout.buttons.map((b) => b.w)) - 24);
+  const fontPx = fitPanelFont(ctx, layout.buttons);
   for (const b of layout.buttons) drawButton(ctx, b, !!active[b.id], hoverId === b.id, fontPx);
   if (state.equationsOpen) {
     ctx.fillStyle = PAL.muted;
@@ -121,21 +138,22 @@ export function paintBoard(ctx, state) {
   ctx.font = "700 68px system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText("Telemetry  " + state.bench, 36, 56, 1208);
+  ctx.fillText("Telemetry  " + state.bench, 36, 56);
 
   ctx.font = "600 56px ui-monospace, monospace";
   ctx.fillStyle = "#F4EFE6";
-  drawTelemetryRow(ctx, "h", "6.62607015e-34 J s", 36, 130, 1208);
-  drawTelemetryRow(ctx, "q_e", "1.602176634e-19 C", 36, 194, 1208);
-  drawTelemetryRow(ctx, "m_e", "9.1093837139e-31 kg", 36, 258, 1208);
-  drawTelemetryRow(ctx, "Well n", String(state.wellN), 36, 322, 1208);
-  drawTelemetryRow(ctx, "Well E", d.wellE.toFixed(4) + " eV", 36, 386, 1208);
-  drawTelemetryRow(ctx, "T", d.barrier.T.toFixed(6), 36, 450, 1208);
-  drawTelemetryRow(ctx, "R", d.barrier.R.toFixed(6), 36, 514, 1208);
-  drawTelemetryRow(ctx, "T+R", d.barrier.unitarity.toFixed(6), 36, 578, 1208);
-  drawTelemetryRow(ctx, "Path", state.watched ? "Watched" : "Open", 36, 642, 1208);
-  drawTelemetryRow(ctx, "Barrier V0", state.V0_eV.toFixed(2) + " eV", 36, 706, 1208);
-  drawTelemetryRow(ctx, "Energy E", state.E_eV.toFixed(4) + " eV", 36, 770, 1208);
+  const rowW = layout.width - 72;
+  drawTelemetryRow(ctx, "h", "6.62607015e-34 J s", 36, 130, rowW);
+  drawTelemetryRow(ctx, "q_e", "1.602176634e-19 C", 36, 194, rowW);
+  drawTelemetryRow(ctx, "m_e", "9.1093837139e-31 kg", 36, 258, rowW);
+  drawTelemetryRow(ctx, "Well n", String(state.wellN), 36, 322, rowW);
+  drawTelemetryRow(ctx, "Well E", d.wellE.toFixed(4) + " eV", 36, 386, rowW);
+  drawTelemetryRow(ctx, "T", d.barrier.T.toFixed(6), 36, 450, rowW);
+  drawTelemetryRow(ctx, "R", d.barrier.R.toFixed(6), 36, 514, rowW);
+  drawTelemetryRow(ctx, "T+R", d.barrier.unitarity.toFixed(6), 36, 578, rowW);
+  drawTelemetryRow(ctx, "Path", state.watched ? "Watched" : "Open", 36, 642, rowW);
+  drawTelemetryRow(ctx, "Barrier V0", state.V0_eV.toFixed(2) + " eV", 36, 706, rowW);
+  drawTelemetryRow(ctx, "Energy E", state.E_eV.toFixed(4) + " eV", 36, 770, rowW);
 
   ctx.fillStyle = PAL.muted;
   ctx.font = "600 56px system-ui, sans-serif";

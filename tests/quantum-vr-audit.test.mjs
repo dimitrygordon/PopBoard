@@ -25,6 +25,39 @@ test("VR console uses full labels, 56 px text, 112 px hits, Reset, and Exit VR",
   assert.doesNotMatch(labels.join(" "), /\bEq\b/);
 });
 
+test("every Quantum VR button label fits its button with padding and buttons do not overlap", () => {
+  for (const state of [
+    { equationsOpen: false, watched: false, playing: false },
+    { equationsOpen: true, watched: true, playing: true },
+  ]) {
+    const layout = L.layoutConsole(state);
+    for (const b of layout.buttons) {
+      const maxW = b.w - L.BUTTON_PAD_X * 2;
+      assert.equal(L.buttonLabelFits(b), true, b.label + " width " + L.measureLabel(b.label) + " max " + maxW);
+      const fit = L.fitTextLines(b.label, maxW, 56, L.measureLabel, { allowWrap: b.h >= 56 * 2.2, maxLines: 2 });
+      assert.equal(fit.clipped, false, b.label);
+      assert.ok(fit.fontPx >= 56, b.label);
+      for (const line of fit.lines) assert.ok(L.measureLabel(line, fit.fontPx) <= maxW, line);
+    }
+    for (let i = 0; i < layout.buttons.length; i++) {
+      for (let j = i + 1; j < layout.buttons.length; j++) {
+        const a = layout.buttons[i];
+        const b = layout.buttons[j];
+        assert.equal(L.rectsOverlap(a, b), false, a.id + " overlaps " + b.id);
+        if (Math.abs(a.y - b.y) < 8) {
+          const left = a.x < b.x ? a : b;
+          const right = left === a ? b : a;
+          assert.ok(right.x - (left.x + left.w) >= 16, left.id + " gap " + right.id);
+        }
+      }
+    }
+  }
+  const panels = pub("quantum/vr/q-vr-panels.js");
+  assert.match(panels, /fitTextLines/);
+  assert.doesNotMatch(panels, /fillText\(b\.label/);
+  assert.doesNotMatch(pub("quantum/vr/q-vr.js"), /createVRPanel/);
+});
+
 test("desktop Reset is labeled and mobile type stays at least 14 px", () => {
   assert.match(pub("quantum/quantum-ui.js"), /quantumResetBtn/);
   assert.match(pub("quantum/quantum-theme.css"), /\.group-label \{[^}]*font-size: 14px/);
