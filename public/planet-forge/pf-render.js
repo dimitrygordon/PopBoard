@@ -54,27 +54,15 @@ export const F3 = {
   "-": "000000111000000", ".": "000000000000010", "[": "110100100100110", "]": "011001001001011", "'": "010010000000000", "/": "001001010100100",
   ":": "000010000010000", "+": "000010111010000", "=": "000111000111000", "?": "110001010000010", "!": "010010010000010", " ": "000000000000000", ",": "000000000010100"
 };
-// ---- in-scene tag text: Press Start 2P (Leo's canvas font) at 8 px x P, thresholded to hard pixels; 3 x 5 fallback ----
+// ---- in-scene tag text: anti-aliased Inter in browser; 3 x 5 bitmap fallback only in headless Node ----
 const textCache = new Map();
-let pixelFontReady = false;
-export function setPixelFontReady(v) { pixelFontReady = v; textCache.clear(); }
+export function setPixelFontReady() {}
 function textMask(s, px, ks) {
-  const key = (pixelFontReady ? "p" + px + ":" : "f" + ks + ":") + s;
+  const key = "f" + ks + ":" + s;
   if (textCache.has(key)) return textCache.get(key);
-  let m;
-  if (pixelFontReady && typeof document !== "undefined") {
-    const cv = document.createElement("canvas"); cv.width = s.length * px + 2; cv.height = px + 2;
-    const cx = cv.getContext("2d", { willReadFrequently: true });
-    cx.font = `${px}px "Press Start 2P"`; cx.textBaseline = "top"; cx.fillStyle = "#fff"; cx.fillText(s, 0, 1);
-    const d = cx.getImageData(0, 0, cv.width, cv.height).data;
-    const bits = new Uint8Array(cv.width * cv.height);
-    for (let i = 0; i < bits.length; i++) bits[i] = d[i * 4 + 3] > 127 ? 1 : 0;
-    m = { w: cv.width, h: cv.height, bits };
-  } else {
-    const w = s.length * 4 * ks, h = 5 * ks, bits = new Uint8Array(w * h);
-    [...s.toUpperCase()].forEach((ch, k) => { const g = F3[ch] || F3["?"]; for (let i = 0; i < 15; i++) if (g[i] === "1") for (let a = 0; a < ks; a++) for (let b = 0; b < ks; b++) bits[((i / 3 | 0) * ks + a) * w + k * 4 * ks + (i % 3) * ks + b] = 1; });
-    m = { w, h, bits };
-  }
+  const w = s.length * 4 * ks, h = 5 * ks, bits = new Uint8Array(w * h);
+  [...s.toUpperCase()].forEach((ch, k) => { const g = F3[ch] || F3["?"]; for (let i = 0; i < 15; i++) if (g[i] === "1") for (let a = 0; a < ks; a++) for (let b = 0; b < ks; b++) bits[((i / 3 | 0) * ks + a) * w + k * 4 * ks + (i % 3) * ks + b] = 1; });
+  const m = { w, h, bits };
   textCache.set(key, m);
   return m;
 }
@@ -107,8 +95,18 @@ export function createRenderer(canvas, art = { sprites: {}, textures: {} }, P = 
     buf[i] += (c[0] - buf[i]) * a; buf[i + 1] += (c[1] - buf[i + 1]) * a; buf[i + 2] += (c[2] - buf[i + 2]) * a;
   };
   const dot = (x, y, c, s = 1) => { for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) put(x + i, y + j, c); };
-  const text = (s, x, y, c) => { const m = textMask(s, Math.round(8 * P), ks); for (let j = 0; j < m.h; j++) for (let i = 0; i < m.w; i++) if (m.bits[j * m.w + i]) put(x + i, y + j, c); };
-  const tw = (s) => textWidth(s, P);
+  const useInterTags = typeof document !== "undefined" && typeof ctx.fillText === "function";
+  const tagFont = () => `600 ${Math.max(12, Math.round(9 * P))}px "Inter", system-ui, sans-serif`;
+  let tagQueue = [];
+  const text = (s, x, y, c, align = "left") => {
+    if (useInterTags) { tagQueue.push({ s, x, y, c, align }); return; }
+    const m = textMask(s, Math.round(8 * P), ks);
+    for (let j = 0; j < m.h; j++) for (let i = 0; i < m.w; i++) if (m.bits[j * m.w + i]) put(x + i, y + j, c);
+  };
+  const tw = (s) => {
+    if (useInterTags) { ctx.font = tagFont(); return Math.ceil(ctx.measureText(s).width); }
+    return textWidth(s, P);
+  };
   const blit = (px, cx, cy, k = ks) => { // hard-alpha composite at a whole-number scale, centered
     const ox = Math.round(cx - (px.w * k) / 2), oy = Math.round(cy - (px.h * k) / 2);
     for (let y = 0; y < px.h; y++) for (let x = 0; x < px.w; x++) {
@@ -569,6 +567,18 @@ export function createRenderer(canvas, art = { sprites: {}, textures: {} }, P = 
     }
     THERM = null;
     ctx.putImageData(img, 0, 0);
+    if (useInterTags && tagQueue.length) {
+      ctx.save();
+      ctx.font = tagFont();
+      ctx.textBaseline = "top";
+      for (const t of tagQueue) {
+        ctx.textAlign = t.align || "left";
+        ctx.fillStyle = `rgb(${t.c[0]},${t.c[1]},${t.c[2]})`;
+        ctx.fillText(t.s, t.x, t.y);
+      }
+      ctx.restore();
+      tagQueue = [];
+    }
   }
   return { draw, canvas, W, H, P };
 }

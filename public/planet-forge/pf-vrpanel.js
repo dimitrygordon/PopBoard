@@ -100,7 +100,7 @@ const kC = (T) => `${Math.round(T)} K (${Math.round(T - 273.15)} \u00b0C)`;
 // Text width in canvas px. In a browser this is ctx.measureText with the panel's own font; Node (tests) can inject a measurer.
 let measurer = null;
 export function setMeasure(fn) { measurer = fn; }
-export const fontOf = (px) => px + 'px "Inter", ui-monospace, monospace';
+export const fontOf = (px, w = px >= 64 ? 700 : 600) => w + ' ' + px + 'px "Inter", ui-monospace, monospace';
 function measure(text, px) {
   if (!measurer && typeof document !== "undefined") {
     const g = document.createElement("canvas").getContext("2d");
@@ -488,13 +488,13 @@ export function paint(g, items, hoverId = null) {
   g.strokeStyle = C.hair2; g.lineWidth = 6; g.strokeRect(3, 3, W - 6, PH - 6);
   g.fillStyle = C.hair; g.fillRect(16, PANEL.INFO_Y - 10, W - 32, 3);
   g.textBaseline = "middle";
-  const font = (px) => `${px}px "Inter", ui-monospace, monospace`;
+  const font = (px, w = px >= 64 ? 700 : 600) => `${w} ${px}px "Inter", ui-monospace, monospace`;
   const fit = (label, short, w, px) => { g.font = font(px); if (g.measureText(label).width <= w - 20 || !short) return label; return short; };
   for (const it of items) {
     const hov = it.id === hoverId;
     if (it.kind === "handle") {
       g.fillStyle = hov ? C.hi : "#0E1828"; g.fillRect(it.x + 8, it.y + 8, it.w - 16, it.h - 16);
-      g.fillStyle = hov ? C.cyan : C.label; g.font = font(PANEL.FONT); g.textAlign = "center"; g.fillText(it.label, it.x + it.w / 2, it.y + it.h / 2 + 2);
+      g.fillStyle = hov ? C.cyan : C.label; g.font = font(PANEL.FONT, 700); g.textAlign = "center"; g.fillText(it.label, it.x + it.w / 2, it.y + it.h / 2 + 2);
       for (let k = 0; k < 3; k++) { g.fillRect(it.x + 28, it.y + 36 + k * 16, 40, 6); g.fillRect(it.x + it.w - 68, it.y + 36 + k * 16, 40, 6); }
     } else if (it.kind === "btn") {
       const ins = it.tabBtn ? 4 : PANEL.INSET, bx = it.x + ins, by = it.y + ins, bw = it.w - 2 * ins, bh = it.h - 2 * ins; // the hit area stays full size; the drawn button leaves air around it
