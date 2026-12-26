@@ -96,10 +96,11 @@ test("Kepler VR telemetry and sandbox grid meet the visual review floors", () =>
   assert.match(vr, /\(-34 \* Math\.PI\) \/ 180/);
   assert.match(vr, /\(34 \* Math\.PI\) \/ 180/);
   assert.match(vr, /xrsim \? 84 : 60/);
-  assert.match(vr, /makeCanvasPanel\(THREE, 1280, 1040, 0\.74\)/);
-  assert.match(vr, /makeCanvasPanel\(THREE, 1800, 960, 0\.86\)/);
+  assert.match(vr, /makeCanvasPanel\(THREE, 1280, 1040, 0\.62\)/);
+  assert.match(vr, /makeCanvasPanel\(THREE, 1800, 960, 0\.74\)/);
   assert.match(vr, /panelY = eyeY - 0\.15/);
-  assert.match(vr, /mesh\.quaternion\.copy\(camera\.quaternion\)/);
+  assert.match(vr, /Math\.atan2\(dx, dz\)/);
+  assert.match(vr, /mesh\.rotation\.set\(0, Math\.atan2\(dx, dz\), 0\)/);
   assert.match(panels, /MIN_HIT = 112/);
   assert.match(panels, /VALUE_CAP = 0\.48/);
   assert.match(panels, /LABEL_GAP = 24/);

@@ -258,14 +258,16 @@ export function mountKeplerLawsVR({ search = "", xrsim = false } = {}) {
     ];
   }
 
-  const consolePanel = makeCanvasPanel(THREE, 1280, 1040, 0.74);
-  const telemetryPanel = makeCanvasPanel(THREE, 1800, 960, 0.86);
+  const consolePanel = makeCanvasPanel(THREE, 1280, 1040, 0.62);
+  const telemetryPanel = makeCanvasPanel(THREE, 1800, 960, 0.74);
   scene.add(consolePanel.mesh, telemetryPanel.mesh);
   let consoleButtons = [];
   let hoverId = null;
 
-  function facePanelToEye(mesh) {
-    mesh.quaternion.copy(camera.quaternion);
+  function facePanelToEye(mesh, eye) {
+    const dx = eye.x - mesh.position.x;
+    const dz = eye.z - mesh.position.z;
+    mesh.rotation.set(0, Math.atan2(dx, dz), 0);
   }
 
   function placePanelsOnArc() {
@@ -284,8 +286,8 @@ export function mountKeplerLawsVR({ search = "", xrsim = false } = {}) {
       panelY,
       camera.position.z - radius * Math.cos(rightAz)
     );
-    facePanelToEye(telemetryPanel.mesh);
-    facePanelToEye(consolePanel.mesh);
+    facePanelToEye(telemetryPanel.mesh, camera.position);
+    facePanelToEye(consolePanel.mesh, camera.position);
   }
   placePanelsOnArc();
 
@@ -574,6 +576,10 @@ export function mountKeplerLawsVR({ search = "", xrsim = false } = {}) {
       calls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles,
       planets: state.planets.length,
+    }),
+    getPanelCanvases: () => ({
+      console: consolePanel.canvas.toDataURL("image/png"),
+      telemetry: telemetryPanel.canvas.toDataURL("image/png"),
     }),
     snapshot: () => ({
       planets: state.planets.length,
