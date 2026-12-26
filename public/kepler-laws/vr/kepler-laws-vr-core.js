@@ -455,18 +455,18 @@ export function getKeplerTelemetry(state) {
   const readouts = [];
 
   readouts.push({
-    label: p ? series.badge + " Planet " + p.id : "Status",
+    label: p ? "Selected: Planet " + p.id : "Status",
     value: st.status,
   });
 
   if (st.el) {
     readouts.push({
       label: "Dist / Speed",
-      value: st.el.r.toFixed(2) + " AU | " + st.el.v.toFixed(2) + " AU/yr",
+      value: st.el.r.toFixed(2) + " AU, " + st.el.v.toFixed(2) + " AU/yr",
     });
     readouts.push({
-      label: "Orbit (e, a, T)",
-      value: st.detail,
+      label: "Orbit e, a, T",
+      value: "e " + st.el.e.toFixed(2) + ", a " + st.el.a.toFixed(2) + ", T " + st.el.period.toFixed(2),
     });
   } else {
     readouts.push({ label: "Detail", value: st.detail });
@@ -475,7 +475,7 @@ export function getKeplerTelemetry(state) {
   if (state.activeLaw === "law1" && st.el && !st.el.isEscape) {
     readouts.push({
       label: "Law 1 (b, 2ae)",
-      value: "b=" + st.el.semiMinorAxis.toFixed(2) + " AU | 2ae=" + (2 * st.el.a * st.el.e).toFixed(2) + " AU",
+      value: "b " + st.el.semiMinorAxis.toFixed(2) + ", 2ae " + (2 * st.el.a * st.el.e).toFixed(2),
     });
   } else if (state.activeLaw === "law2") {
     const sw = state.sweep;
@@ -502,7 +502,7 @@ export function getKeplerTelemetry(state) {
 
   readouts.push({
     label: "Star",
-    value: state.starMassSolar.toFixed(1) + " M_sun | " + KEPLER_WORDING.csvNote,
+    value: state.starMassSolar.toFixed(1) + " M_sun",
   });
 
   return {

@@ -2,13 +2,17 @@
 import * as THREE from "../../vendor/three/three.module.min.js";
 import {
   OKABE_ITO_HEX,
-  VR_HUD_PALETTE,
   createVRSession,
   VRInput,
-  createVRPanel,
   createVRComfort,
   isReducedMotion,
 } from "../../shared/vr-kit/index.js";
+import {
+  makeCanvasPanel,
+  paintConsole,
+  paintTelemetry,
+  hitTestButtons,
+} from "./kepler-laws-vr-panels.js";
 
 import {
   TABLE_RADIUS_M,
@@ -78,13 +82,13 @@ export function mountKeplerLawsVR({ search = "", xrsim = false } = {}) {
   scene.add(rig);
 
   const camera = new THREE.PerspectiveCamera(
-    60,
+    xrsim ? 84 : 60,
     (xrsim ? window.innerWidth : 640) / (xrsim ? window.innerHeight : 480),
     0.05,
     80
   );
-  camera.position.set(0, 1.48, 0.35);
-  camera.lookAt(0, SEATED_TABLE_Y + 0.14, -1.0);
+  camera.position.set(0, 1.48, 0.42);
+  camera.lookAt(0, 1.28, -0.78);
   rig.add(camera);
 
   scene.add(new THREE.HemisphereLight(0xdbe8ff, 0x1e293b, 0.85));
@@ -93,7 +97,8 @@ export function mountKeplerLawsVR({ search = "", xrsim = false } = {}) {
   scene.add(dirLight);
 
   const dioramaRoot = new THREE.Group();
-  dioramaRoot.position.set(0, SEATED_TABLE_Y, -1.0);
+  dioramaRoot.position.set(0, SEATED_TABLE_Y - 0.10, -1.42);
+  dioramaRoot.scale.setScalar(1.55);
   scene.add(dioramaRoot);
 
   const tableMesh = new THREE.Mesh(
@@ -248,62 +253,53 @@ export function mountKeplerLawsVR({ search = "", xrsim = false } = {}) {
       { id: "scale_step", label: "Scale " + SCALE_STEPS[state.scaleIdx] + "x" },
       { id: "page_props", label: "Properties" },
       { id: "page_tools", label: "Law Tools" },
-      { id: "reset_sys", label: "! Reset" },
+      { id: "reset_sys", label: "Reset", danger: true },
       { id: "self_check", label: state.selfCheck },
     ];
   }
 
-  const consolePanel = createVRPanel({
-    THREE,
-    title: "Kepler's Laws Sandbox",
-    width: 1024,
-    height: 960,
-    worldWidth: 0.66,
-    fontPx: 56,
-    titleFontPx: 72,
-    buttonHeight: 112,
-    columns: 2,
-    buttons: buildConsoleButtons(),
-    palette: VR_HUD_PALETTE,
-  });
-  consolePanel.mesh.position.set(0.84, SEATED_TABLE_Y + 0.14, -1.04);
-  consolePanel.mesh.rotation.set(-0.16, -0.36, 0);
-  consolePanel.render();
-  scene.add(consolePanel.mesh);
+  const consolePanel = makeCanvasPanel(THREE, 1024, 960, 0.70);
+  const telemetryPanel = makeCanvasPanel(THREE, 1600, 720, 0.78);
+  scene.add(consolePanel.mesh, telemetryPanel.mesh);
+  let consoleButtons = [];
+  let hoverId = null;
 
-  const telemetryPanel = createVRPanel({
-    THREE,
-    title: "Kepler's Laws Telemetry",
-    width: 1664,
-    height: 680,
-    worldWidth: 1.44,
-    fontPx: 56,
-    titleFontPx: 72,
-    buttonHeight: 112,
-    columns: 1,
-    readouts: getKeplerTelemetry(state).readouts,
-    palette: VR_HUD_PALETTE,
-  });
-  telemetryPanel.mesh.position.set(0, 1.56, -1.78);
-  telemetryPanel.render();
-  scene.add(telemetryPanel.mesh);
+  function placePanelsOnArc() {
+    const eyeY = camera.position.y;
+    const panelY = eyeY - 0.15;
+    const radius = 1.20;
+    const leftAz = (-34 * Math.PI) / 180;
+    const rightAz = (34 * Math.PI) / 180;
+    telemetryPanel.mesh.position.set(
+      camera.position.x + radius * Math.sin(leftAz),
+      panelY,
+      camera.position.z - radius * Math.cos(leftAz)
+    );
+    consolePanel.mesh.position.set(
+      camera.position.x + radius * Math.sin(rightAz),
+      panelY,
+      camera.position.z - radius * Math.cos(rightAz)
+    );
+    telemetryPanel.mesh.lookAt(camera.position.x, eyeY, camera.position.z);
+    consolePanel.mesh.lookAt(camera.position.x, eyeY, camera.position.z);
+  }
+  placePanelsOnArc();
 
   function refreshHUD() {
     const tel = getKeplerTelemetry(state);
-    telemetryPanel.setTitle(tel.title);
-    telemetryPanel.setReadouts(tel.readouts);
-    telemetryPanel.render();
+    paintTelemetry(telemetryPanel.ctx, tel.title, tel.readouts);
+    telemetryPanel.tex.needsUpdate = true;
     const titles = ["Kepler's Laws Sandbox", "Properties", "Law Tools"];
-    consolePanel.setTitle(titles[state.consolePage] || "Kepler's Laws Sandbox");
-    consolePanel.setButtons(buildConsoleButtons());
-    consolePanel.render();
+    const layout = paintConsole(consolePanel.ctx, titles[state.consolePage] || "Kepler's Laws Sandbox", buildConsoleButtons(), hoverId);
+    consoleButtons = layout.buttons;
+    consolePanel.tex.needsUpdate = true;
   }
+  refreshHUD();
 
   function applyStandingPose() {
     const y = state.standing ? STANDING_TABLE_Y : SEATED_TABLE_Y;
-    dioramaRoot.position.y = y;
-    consolePanel.mesh.position.y = y + 0.08;
-    telemetryPanel.mesh.position.y = state.standing ? 1.86 : 1.56;
+    dioramaRoot.position.y = y - 0.10;
+    placePanelsOnArc();
   }
 
   function handleAction(id) {
@@ -504,7 +500,7 @@ export function mountKeplerLawsVR({ search = "", xrsim = false } = {}) {
           if (!hits.length) return;
           const first = hits[0];
           if (first.object === consolePanel.mesh && first.uv) {
-            const btn = consolePanel.hitTestUV(first.uv.x, first.uv.y);
+            const btn = hitTestButtons(consoleButtons, first.uv.x * consolePanel.canvas.width, (1 - first.uv.y) * consolePanel.canvas.height);
             if (btn) handleAction(btn.id);
           } else if (first.object === tableMesh && state.planets.length < MAX_PLANETS) {
             const lp = dioramaRoot.worldToLocal(first.point.clone());
@@ -549,8 +545,8 @@ export function mountKeplerLawsVR({ search = "", xrsim = false } = {}) {
     if (now - lastHudMs > 120) {
       lastHudMs = now;
       const tel = getKeplerTelemetry(state);
-      telemetryPanel.setReadouts(tel.readouts);
-      telemetryPanel.render();
+      paintTelemetry(telemetryPanel.ctx, tel.title, tel.readouts);
+      telemetryPanel.tex.needsUpdate = true;
     }
     renderer.render(scene, camera);
   });

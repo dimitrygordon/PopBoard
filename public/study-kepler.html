@@ -43,13 +43,21 @@ button,input{font-family:inherit;}
   padding:14px 18px;pointer-events:none;z-index:50;}
 .bar-top{top:0;}
 .bar-bottom{bottom:0;}
-.bar button{pointer-events:auto;background:none;border:none;color:#0A84FF;font-size:15px;cursor:pointer;padding:8px 6px;min-height:44px;min-width:44px;}
+.bar button{pointer-events:auto;background:rgba(19,27,38,0.94);border:1px solid #3A4854;border-radius:999px;color:#F4EFE6;font-size:15px;cursor:pointer;padding:10px 16px;min-height:44px;min-width:44px;}
+.bar button:hover{color:#56B4E9;border-color:#56B4E9;}
 .bar button:active{opacity:0.6;}
 .bar-left{display:flex;align-items:center;gap:18px;}
 .bar button.study-back-btn{display:inline-flex;align-items:center;gap:2px;}
 /* Phones: chevron only, so the left buttons never run into the centered one. */
 @media (max-width:400px){.bar-left{gap:12px;}.bar button.study-back-btn .back-label{display:none;}.bar button.study-back-btn svg{width:20px;height:20px;}}
 .bar-top .bar-center, .bar-bottom .bar-center{position:absolute;left:50%;transform:translateX(-50%);}
+
+/* ---------- top HUD cluster ---------- */
+#keplerHudCluster{position:fixed;top:52px;left:50%;transform:translateX(-50%);z-index:46;
+  background:rgba(19,27,38,0.94);padding:12px;border-radius:18px;border:1px solid #3A4854;
+  display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;max-width:min(94vw,680px);}
+#keplerHudCluster #lawSwitcher,#keplerHudCluster #statusBanner,#keplerHudCluster #keplerHud{position:static;left:auto;transform:none;pointer-events:auto;}
+#keplerHudCluster #statusBanner,#keplerHudCluster #keplerHud{pointer-events:none;}
 
 /* ---------- law switcher ---------- */
 #lawSwitcher{position:fixed;top:54px;left:50%;transform:translateX(-50%);z-index:46;display:flex;gap:6px;
@@ -68,7 +76,7 @@ button,input{font-family:inherit;}
   max-width:min(92vw,620px);pointer-events:none;transition:border-color 0.3s ease, box-shadow 0.3s ease;
 }
 #statusBanner .status-type{font-family:'Oswald',sans-serif;font-size:15px;letter-spacing:0.06em;text-transform:uppercase;color:var(--text);}
-#statusBanner .status-reason{font-size:13px;color:var(--text-dim);margin-top:3px;font-family:'JetBrains Mono',monospace;}
+#statusBanner .status-reason{font-size:13px;color:rgba(244,239,230,0.80);margin-top:3px;font-family:'JetBrains Mono',monospace;}
 #statusBanner.escape{border-color:var(--amber-dim);box-shadow:0 0 24px rgba(255,179,0,0.18);}
 #statusBanner.escape .status-type{color:var(--amber);}
 #statusBanner.crashed{border-color:#8a2f2f;box-shadow:0 0 24px rgba(255,80,80,0.18);}
@@ -159,8 +167,12 @@ input[type="range"]::-moz-range-thumb{width:20px;height:20px;border-radius:50%; 
   --amber:#9a6200; --amber-dim:#b07500; --cyan:#0f766e; --violet:#6d3fc0; --violet-dim:#8e6ad6;
   --text:#1f1a14; --text-dim:#5b5144; --text-dimmer:#6f6556;
 }
-:root[data-theme="light"] .bar button,:root[data-theme="light"] .panel-link,:root[data-theme="light"] .modal-card .close-link{color:#0a58b8;}
+:root[data-theme="light"] .bar button{color:#1f1a14;background:rgba(251,248,241,0.94);border-color:#c4b69c;}
+:root[data-theme="light"] .bar button:hover{color:#0a58b8;border-color:#0a58b8;}
+:root[data-theme="light"] .panel-link,:root[data-theme="light"] .modal-card .close-link{color:#0a58b8;}
+:root[data-theme="light"] #keplerHudCluster{background:rgba(251,248,241,0.94);border-color:#c4b69c;}
 :root[data-theme="light"] #lawSwitcher,:root[data-theme="light"] #statusBanner,:root[data-theme="light"] .hud-tile{background:rgba(251,248,241,0.9);}
+:root[data-theme="light"] #statusBanner .status-reason{color:rgba(31,26,20,0.82);}
 :root[data-theme="light"] .panel,:root[data-theme="light"] .modal-card{background:rgba(251,248,241,0.96);border-color:var(--border);color:var(--text);box-shadow:0 12px 32px rgba(60,45,20,0.18);}
 :root[data-theme="light"] .panel h3,:root[data-theme="light"] .panel-label,:root[data-theme="light"] .toggle-row,:root[data-theme="light"] .modal-card p{color:var(--text);}
 :root[data-theme="light"] .panel-hint,:root[data-theme="light"] .panel-section-title{color:var(--text-dim);}
@@ -173,10 +185,16 @@ input[type="range"]::-moz-range-thumb{width:20px;height:20px;border-radius:50%; 
 /* ---------- phones: law pills, subtitle, then the e/a/T card and the readouts stacked below ---------- */
 #lawSub{display:none;}
 @media (max-width:600px){
-  #lawSwitcher{flex-wrap:wrap;justify-content:center;width:calc(100vw - 24px);max-width:420px;top:calc(50px + env(safe-area-inset-top));}
+  .bar-top{gap:8px;padding:10px 10px;}
+  .bar-top .bar-center{position:static;transform:none;margin-left:auto;}
+  .bar button{padding:8px 10px;font-size:13px;}
+  #propertiesBtn{max-width:108px;}
+  #keplerHudCluster{top:calc(58px + env(safe-area-inset-top));width:calc(100vw - 16px);max-width:420px;}
+  #lawSwitcher{flex-wrap:wrap;justify-content:center;width:100%;max-width:420px;}
   #lawSwitcher .law-btn{flex:1 1 0;border-radius:999px; corner-shape: round; --sq: 0;font-size:14px;}
-  #lawSwitcher .law-btn .law-sub{display:none;}
-  #lawSub{display:block;flex-basis:100%;text-align:center;font-family:'Oswald',sans-serif;font-size:13px;letter-spacing:0.04em;text-transform:uppercase;color:var(--text-dim);padding:2px 0 0;}
+  #lawSwitcher .law-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;line-height:1.1;}
+  #lawSwitcher .law-btn .law-sub{display:block;font-size:13px;letter-spacing:0.03em;color:inherit;opacity:0.86;}
+  #lawSub{display:none;}
   #statusBanner{width:calc(100vw - 24px);max-width:420px;padding:8px 12px;}
   #keplerHud{width:calc(100vw - 24px);max-width:420px;gap:8px;}
   .hud-tile{flex:1 1 0;min-width:0;padding:6px 8px 8px;}
@@ -222,10 +240,11 @@ canvas.lab-graph{width:100%;height:140px;display:block;border-radius:calc(var(--
   <button id="lawToolsBtn">Law Tools</button>
 </div>
 
+<div id="keplerHudCluster">
 <div id="lawSwitcher">
-  <button class="law-btn" id="law1Btn" data-law="law1"><span class="law-num">Law 1</span><span class="law-sub"> &middot; Orbits</span></button>
-  <button class="law-btn" id="law2Btn" data-law="law2"><span class="law-num">Law 2</span><span class="law-sub"> &middot; Areas</span></button>
-  <button class="law-btn" id="law3Btn" data-law="law3"><span class="law-num">Law 3</span><span class="law-sub"> &middot; Periods</span></button>
+  <button class="law-btn" id="law1Btn" data-law="law1"><span class="law-num">Law 1</span><span class="law-sub"> Orbits</span></button>
+  <button class="law-btn" id="law2Btn" data-law="law2"><span class="law-num">Law 2</span><span class="law-sub"> Areas</span></button>
+  <button class="law-btn" id="law3Btn" data-law="law3"><span class="law-num">Law 3</span><span class="law-sub"> Periods</span></button>
   <div id="lawSub" aria-hidden="true"></div>
 </div>
 
@@ -243,6 +262,7 @@ canvas.lab-graph{width:100%;height:140px;display:block;border-radius:calc(var(--
     <div class="hud-label">Speed</div>
     <div><span class="hud-value" id="hudSpeed">--</span><span class="hud-unit">AU/yr</span></div>
   </div>
+</div>
 </div>
 
 <div id="stageControls">
@@ -465,12 +485,45 @@ function resizeCanvas() {
   canvas.style.height = canvasH + "px";
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
-window.addEventListener("resize", resizeCanvas);
+window.addEventListener("resize", function () { resizeCanvas(); frameCameraToHud(); });
 
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 
 var ZOOM_MIN = 10, ZOOM_MAX = 2000; // screen px per AU
 var camera = { x: 0, y: 0, zoom: 140, rotation: 0 };
+var cameraUserMoved = false;
+
+function hudSafeBand() {
+  var cluster = document.getElementById("keplerHudCluster");
+  var top = cluster ? Math.ceil(cluster.getBoundingClientRect().bottom + 12) : 260;
+  var bottom = canvasH - 72;
+  return { top: top, bottom: Math.max(top + 120, bottom) };
+}
+
+function outerOrbitAu() {
+  var maxR = 1.2;
+  if (typeof planets === "undefined" || !planets) return maxR;
+  for (var i = 0; i < planets.length; i++) {
+    var p = planets[i];
+    if (!p || p.crashed) continue;
+    var el = orbitalElementsFromState(p.x, p.y, p.vx, p.vy, muOf(starMassSolar), lastPeriapsisDirById[p.id]);
+    if (el && !el.isEscape && el.apoapsisDistance) maxR = Math.max(maxR, el.apoapsisDistance);
+    else maxR = Math.max(maxR, Math.hypot(p.x, p.y));
+  }
+  return maxR;
+}
+
+function frameCameraToHud() {
+  if (cameraUserMoved) return;
+  var band = hudSafeBand();
+  var avail = band.bottom - band.top;
+  var apo = outerOrbitAu();
+  var zoomFit = (avail * 0.46) / Math.max(0.4, apo);
+  camera.zoom = clamp(zoomFit, ZOOM_MIN, ZOOM_MAX);
+  var starScreenY = (band.top + band.bottom) / 2;
+  camera.x = 0;
+  camera.y = (canvasH / 2 - starScreenY) / camera.zoom;
+}
 
 function worldToScreen(camera, cw, ch, wx, wy) {
   var dx = wx - camera.x, dy = wy - camera.y;
@@ -766,6 +819,7 @@ canvas.addEventListener("pointermove", function (e) {
     var dist = pointerDistance(pts[0], pts[1]);
     var mid = pointerMidpoint(pts[0], pts[1]);
     var zoomRatio = dist / Math.max(1, panZoomGesture.startDist);
+    cameraUserMoved = true;
     camera.zoom = clamp(panZoomGesture.startCamera.zoom * zoomRatio, ZOOM_MIN, ZOOM_MAX);
     var dxScreen = mid.x - panZoomGesture.startMid.x, dyScreen = mid.y - panZoomGesture.startMid.y;
     camera.x = panZoomGesture.startCamera.x - dxScreen / panZoomGesture.startCamera.zoom;
@@ -803,6 +857,7 @@ canvas.addEventListener("pointercancel", function (e) {
 canvas.addEventListener("wheel", function (e) {
   e.preventDefault();
   if (e.ctrlKey) {
+    cameraUserMoved = true;
     camera.zoom = clamp(camera.zoom * Math.exp(-e.deltaY * 0.01), ZOOM_MIN, ZOOM_MAX);
   } else {
     camera.x += e.deltaX / camera.zoom;
@@ -810,8 +865,8 @@ canvas.addEventListener("wheel", function (e) {
   }
 }, { passive: false });
 
-document.getElementById("zoomInBtn").addEventListener("click", function () { camera.zoom = clamp(camera.zoom * 1.35, ZOOM_MIN, ZOOM_MAX); });
-document.getElementById("zoomOutBtn").addEventListener("click", function () { camera.zoom = clamp(camera.zoom / 1.35, ZOOM_MIN, ZOOM_MAX); });
+document.getElementById("zoomInBtn").addEventListener("click", function () { cameraUserMoved = true; camera.zoom = clamp(camera.zoom * 1.35, ZOOM_MIN, ZOOM_MAX); });
+document.getElementById("zoomOutBtn").addEventListener("click", function () { cameraUserMoved = true; camera.zoom = clamp(camera.zoom / 1.35, ZOOM_MIN, ZOOM_MAX); });
 
 function drawAimLine() {
   if (!placeGesture || !placeGesture.aimWorld) { return; }
@@ -1126,7 +1181,7 @@ function setActiveLaw(law) {
   ["law1", "law2", "law3"].forEach(function (l) {
     document.getElementById(l + "Btn").classList.toggle("active", l === law);
   });
-  document.getElementById("lawSub").textContent = LAW_NAMES[law].split(" · ")[1];
+  document.getElementById("lawSub").textContent = "";
   if (lawPanelOpen) { refreshLawPanel(); }
 }
 ["law1", "law2", "law3"].forEach(function (l) {
@@ -1138,9 +1193,9 @@ setActiveLaw("law1");
 (function () {
   var sw = document.getElementById("lawSwitcher"), sb = document.getElementById("statusBanner"), hud = document.getElementById("keplerHud");
   function stack() {
-    if (window.innerWidth > 600) { sb.style.top = ""; hud.style.top = ""; return; }
-    sb.style.top = Math.round(sw.getBoundingClientRect().bottom + 8) + "px";
-    hud.style.top = Math.round(sb.getBoundingClientRect().bottom + 8) + "px";
+    sb.style.top = "";
+    hud.style.top = "";
+    frameCameraToHud();
   }
   window.addEventListener("resize", stack);
   if (window.ResizeObserver) { var ro = new ResizeObserver(stack); ro.observe(sw); ro.observe(sb); }
@@ -1654,6 +1709,7 @@ function frame(now) {
 }
 
 resizeCanvas();
+frameCameraToHud();
 requestAnimationFrame(frame);
 </script>
 <script>

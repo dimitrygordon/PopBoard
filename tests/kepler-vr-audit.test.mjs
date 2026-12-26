@@ -12,6 +12,7 @@ const OWNED = [
   "kepler-laws/vr/kepler-laws-vr-core.js",
   "kepler-laws/vr/kepler-laws-vr-entry.js",
   "kepler-laws/vr/kepler-laws-vr.js",
+  "kepler-laws/vr/kepler-laws-vr-panels.js",
 ];
 
 function dashNeedles() {
@@ -68,4 +69,36 @@ test("Kepler mobile chrome keeps 13 px metadata and 44 px touch floors", () => {
   assert.match(html, /width:44px;height:44px/);
   const entry = pub("kepler-laws/vr/kepler-laws-vr-entry.js");
   assert.match(entry, /min-height:44px/);
+});
+
+test("Kepler desktop HUD uses a solid cluster, pill controls, and framed camera", () => {
+  const html = pub("study-kepler.html");
+  assert.match(html, /id="keplerHudCluster"/);
+  assert.match(html, /background:rgba\(19,27,38,0\.94\)/);
+  assert.match(html, /padding:12px/);
+  assert.match(html, /\.bar button\{[^}]*color:#F4EFE6/);
+  assert.match(html, /\.bar button:hover\{color:#56B4E9/);
+  assert.match(html, /#statusBanner \.status-reason\{[^}]*rgba\(244,239,230,0\.80\)/);
+  assert.match(html, /function frameCameraToHud/);
+  assert.match(html, /#lawSwitcher \.law-btn \.law-sub\{display:block/);
+});
+
+test("Kepler VR telemetry and sandbox grid meet the visual review floors", () => {
+  const core = pub("kepler-laws/vr/kepler-laws-vr-core.js");
+  const vr = pub("kepler-laws/vr/kepler-laws-vr.js");
+  const panels = pub("kepler-laws/vr/kepler-laws-vr-panels.js");
+  assert.match(core, /Selected: Planet /);
+  assert.match(core, /value: state\.starMassSolar\.toFixed\(1\) \+ " M_sun"/);
+  assert.doesNotMatch(core, /M_sun \| /);
+  assert.match(vr, /label: "Reset", danger: true/);
+  assert.match(vr, /radius = 1\.20/);
+  assert.match(vr, /\(-34 \* Math\.PI\) \/ 180/);
+  assert.match(vr, /\(34 \* Math\.PI\) \/ 180/);
+  assert.match(vr, /xrsim \? 84 : 60/);
+  assert.match(vr, /makeCanvasPanel\(THREE, 1024, 960, 0\.70\)/);
+  assert.match(vr, /makeCanvasPanel\(THREE, 1600, 720, 0\.78\)/);
+  assert.match(panels, /MIN_HIT = 112/);
+  assert.match(panels, /VALUE_CAP = 0\.48/);
+  assert.match(panels, /LABEL_GAP = 24/);
+  assert.match(panels, /PAL\.danger/);
 });
