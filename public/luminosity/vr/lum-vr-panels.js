@@ -39,24 +39,29 @@ function fitLabel(ctx, label, maxW) {
   return s;
 }
 
-function drawButton(ctx, b, active, hover) {
+function panelLabelPx(ctx, buttons) {
+  let px = 64;
+  ctx.font = "700 " + px + "px Inter, system-ui, sans-serif";
+  const maxW = Math.min(...buttons.map((b) => b.w)) - 28;
+  while (px > MIN_TEXT && buttons.some((b) => ctx.measureText(b.label).width > maxW)) {
+    px -= 1;
+    ctx.font = "700 " + px + "px Inter, system-ui, sans-serif";
+  }
+  return Math.max(MIN_TEXT, px);
+}
+
+function drawButton(ctx, b, active, hover, labelPx) {
   roundRect(ctx, b.x, b.y, b.w, b.h, 24);
   ctx.fillStyle = active ? PAL.brass : hover ? "#243447" : PAL.surface;
   ctx.fill();
-  ctx.lineWidth = hover || active ? 4 : 2;
-  ctx.strokeStyle = active ? "#F0E442" : hover ? PAL.cyan : PAL.slate;
+  ctx.lineWidth = hover || active || b.id === "reset" ? 4 : 2;
+  ctx.strokeStyle = b.id === "reset" ? "#D55E00" : active ? "#F0E442" : hover ? PAL.cyan : PAL.slate;
   ctx.stroke();
   ctx.fillStyle = active ? "#0B1018" : PAL.text;
-  ctx.font = "700 " + MIN_TEXT + "px Inter, system-ui, sans-serif";
+  ctx.font = "700 " + labelPx + "px Inter, system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  const fitted = fitLabel(ctx, b.label, b.w - 24);
-  if (Array.isArray(fitted)) {
-    ctx.fillText(fitted[0], b.x + b.w / 2, b.y + b.h / 2 - 28);
-    ctx.fillText(fitted[1], b.x + b.w / 2, b.y + b.h / 2 + 28);
-  } else {
-    ctx.fillText(fitted, b.x + b.w / 2, b.y + b.h / 2);
-  }
+  ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2);
 }
 
 function wrapText(ctx, text, x, y, maxW, lh) {
@@ -100,12 +105,14 @@ export function paintConsole(ctx, state, hoverId) {
     "mode-compare": state.mode === "compare",
     "eq-toggle": !!state.equationsOpen,
   };
-  for (const b of layout.buttons) drawButton(ctx, b, !!active[b.id], hoverId === b.id);
+  const labelPx = panelLabelPx(ctx, layout.buttons);
+  for (const b of layout.buttons) drawButton(ctx, b, !!active[b.id], hoverId === b.id, labelPx);
   if (state.equationsOpen) {
     ctx.fillStyle = PAL.muted;
     ctx.font = "600 56px Inter, system-ui, sans-serif";
     ctx.textAlign = "left";
-    wrapText(ctx, "F = L/(4 pi d^2)   M_V = 4.83 - 2.5 log10(L)   m-M = 5 log10(d)-5", 36, 740, 952, 56);
+    ctx.textBaseline = "alphabetic";
+    wrapText(ctx, "F = L/(4 pi d^2)   M_V = 4.83 - 2.5 log10(L)", 36, 860, 952, 56);
   }
   return layout;
 }
@@ -125,17 +132,30 @@ export function paintBoard(ctx, state) {
   ctx.textBaseline = "alphabetic";
   ctx.fillText("Telemetry  " + state.starA.name, 36, 64);
 
-  const lines = [
-    "L " + state.starA.L.toPrecision(4) + "   R " + state.starA.R.toPrecision(3),
-    "T " + Math.round(state.starA.T) + " K   d " + state.starA.d.toPrecision(3) + " pc",
-    "F_rel " + A.Frel.toPrecision(4),
-    A.FsiLabel,
-    "m " + A.m.toFixed(2) + "  M_V " + A.M.toFixed(2),
+  const rows = [
+    ["L", state.starA.L.toPrecision(4) + " Lsun"],
+    ["R", state.starA.R.toPrecision(3) + " Rsun"],
+    ["T", Math.round(state.starA.T) + " K"],
+    ["d", state.starA.d.toPrecision(3) + " pc"],
+    ["F_rel", A.Frel.toPrecision(4)],
+    ["Flux", A.FsiLabel.replace(" W/m^2", "")],
+    ["m", A.m.toFixed(2)],
+    ["M_V", A.M.toFixed(2)],
   ];
-  lines.forEach((t, i) => {
-    ctx.fillStyle = i === 3 ? PAL.muted : PAL.text;
-    ctx.font = "600 56px ui-monospace, monospace";
-    ctx.fillText(t, 36, 128 + i * 62);
+  const rowW = layout.rowW;
+  const valueMax = rowW * layout.valueMaxFrac;
+  rows.forEach((row, i) => {
+    const y = 128 + i * 64;
+    ctx.font = "600 56px Inter, system-ui, sans-serif";
+    ctx.fillStyle = PAL.muted;
+    ctx.textAlign = "left";
+    ctx.fillText(row[0], 36, y);
+    ctx.fillStyle = PAL.text;
+    ctx.textAlign = "right";
+    let value = row[1];
+    while (value.length > 1 && ctx.measureText(value).width > valueMax) value = value.slice(0, -1);
+    ctx.fillText(value, 36 + rowW, y);
+    ctx.textAlign = "left";
   });
 
   const plot = layout.plot;
@@ -143,16 +163,13 @@ export function paintBoard(ctx, state) {
 
   ctx.fillStyle = PAL.muted;
   ctx.font = "600 56px Inter, system-ui, sans-serif";
-  ctx.fillText("M_V uses Sun 4.83.", 36, 470);
-  ctx.fillText("M_bol,Sun is 4.74.", 36, 528);
-  ctx.fillText("cool M-dwarfs and", 36, 586);
-  ctx.fillText("supergiants fainter in V.", 36, 644);
-  ctx.fillText("Tabletop sizes compressed.", 36, 702);
+  ctx.fillText("M_V Sun 4.83. M_bol,Sun 4.74.", 36, 1008);
+  ctx.fillText("Tabletop sizes compressed.", 36, 1072);
 
   if (state.compare) {
     ctx.fillStyle = PAL.orchid;
-    ctx.font = "600 56px ui-monospace, monospace";
-    ctx.fillText("Star B " + state.starB.name, 36, 752);
+    ctx.font = "600 56px Inter, system-ui, sans-serif";
+    ctx.fillText("Star B " + state.starB.name, 700, 64);
   }
   return layout;
 }

@@ -16,8 +16,10 @@ import { updatePips } from "./lum-vr-shells.js";
 
 const EYE_SEATED = 1.05;
 const EYE_STANDING = 1.2;
-const CON_POSE = { x: -0.76, yOff: 0.16, z: -0.82, yaw: 0.30 };
-const BOARD_POSE = { x: 0.78, yOff: 0.14, z: -0.90, yaw: -0.30 };
+const ARC_R = 1.20;
+const ARC_YAW = 34 * Math.PI / 180;
+const CON_POSE = { x: -ARC_R * Math.sin(ARC_YAW), yOff: -0.15, z: -ARC_R * Math.cos(ARC_YAW), yaw: ARC_YAW };
+const BOARD_POSE = { x: ARC_R * Math.sin(ARC_YAW), yOff: -0.15, z: -ARC_R * Math.cos(ARC_YAW), yaw: -ARC_YAW };
 
 let bootPromise = null;
 
@@ -89,8 +91,8 @@ async function boot() {
   const bits = buildLuminosityScene(THREE, state.eyeY);
   scene.add(bits.root);
 
-  const con = makePanel(1024, 768, 0.76);
-  const board = makePanel(1280, 800, 0.90);
+  const con = makePanel(1024, 896, 0.70);
+  const board = makePanel(1280, 1152, 0.64);
   scene.add(con.mesh, board.mesh);
 
   const fade = new THREE.Mesh(
@@ -124,10 +126,11 @@ async function boot() {
 
   function placePanels() {
     const y = state.eyeY;
-    con.mesh.position.set(CON_POSE.x, y + CON_POSE.yOff, CON_POSE.z);
-    con.mesh.rotation.set(0, CON_POSE.yaw, 0);
-    board.mesh.position.set(BOARD_POSE.x, y + BOARD_POSE.yOff, BOARD_POSE.z);
-    board.mesh.rotation.set(0, BOARD_POSE.yaw, 0);
+    const panelY = y - 0.15;
+    con.mesh.position.set(CON_POSE.x, panelY, CON_POSE.z);
+    board.mesh.position.set(BOARD_POSE.x, panelY, BOARD_POSE.z);
+    con.mesh.lookAt(0, y, 0);
+    board.mesh.lookAt(0, y, 0);
     con.mesh.visible = panelsVisible;
     board.mesh.visible = panelsVisible;
   }
@@ -169,6 +172,15 @@ async function boot() {
     else if (id === "view-2") setView(1);
     else if (id === "view-3") setView(2);
     else if (id === "graph-scale") state.graphLog = !state.graphLog;
+    else if (id === "reset") {
+      const fresh = defaultState();
+      state.starA = { ...fresh.starA };
+      state.starB = { ...fresh.starB };
+      state.mode = fresh.mode;
+      state.shellMode = fresh.shellMode;
+      state.compare = false;
+      state.consolePage = "main";
+    }
     else if (id && id.startsWith("preset-")) {
       const map = { sirius: "Sirius", vega: "Vega", sun: "Sun", proxima: "Proxima Centauri", betelgeuse: "Betelgeuse", rigel: "Rigel", deneb: "Deneb" };
       applyPreset(state, map[id.slice(7)]);
@@ -190,8 +202,8 @@ async function boot() {
     camera.fov = 72;
     camera.updateProjectionMatrix();
     if (state.viewIndex === 0) {
-      camera.position.set(0, y + 0.12, 0.88);
-      camera.lookAt(0, y - 0.04, -0.95);
+      camera.position.set(0, y, 0.72);
+      camera.lookAt(0, y - 0.15, -1.05);
     } else if (state.viewIndex === 1) {
       camera.position.set(0.62, y - 0.02, -0.95);
       camera.lookAt(bits.star.x, bits.star.y, bits.star.z);

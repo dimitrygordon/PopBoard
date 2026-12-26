@@ -1,6 +1,6 @@
 // Concentric light shells, solid-angle pyramid, and unit-area patch tiles.
 
-export const SHELL_RADII = [0.22, 0.44, 0.66];
+export const SHELL_RADII = [0.12, 0.20, 0.28];
 export const TILE_COUNTS = [1, 4, 9];
 
 export function buildShells(THREE, starPos) {
@@ -25,7 +25,7 @@ export function buildShells(THREE, starPos) {
   lines.position.copy(starPos);
   group.add(lines);
 
-  const pulseGeo = new THREE.RingGeometry(0.2, 0.215, 48);
+  const pulseGeo = new THREE.RingGeometry(0.11, 0.125, 48);
   const pulse = new THREE.Mesh(
     pulseGeo,
     new THREE.MeshBasicMaterial({ color: 0xe6b84c, transparent: true, opacity: 0.35, side: THREE.DoubleSide })

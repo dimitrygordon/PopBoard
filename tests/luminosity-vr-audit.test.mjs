@@ -44,6 +44,31 @@ test("VR captions and layout floors stay at 56 px with padded buttons", () => {
   }
 });
 
+test("2LEO grid, telemetry rows, reset outline, and arc placement", () => {
+  const closed = L.layoutConsole({ consolePage: "main" });
+  const widths = new Set(closed.buttons.map((b) => b.w));
+  const heights = new Set(closed.buttons.map((b) => b.h));
+  assert.equal(widths.size, 1);
+  assert.equal(heights.size, 1);
+  assert.ok([...heights][0] >= 112);
+  assert.ok(closed.buttons.some((b) => b.id === "reset"));
+  const board = L.layoutBoard();
+  assert.ok(board.valueMaxFrac <= 0.48);
+  assert.ok(board.labelValueGap >= 24);
+  const panels = pub("luminosity/vr/lum-vr-panels.js");
+  assert.match(panels, /#D55E00/);
+  assert.match(panels, /valueMaxFrac/);
+  assert.doesNotMatch(panels, /\[<>\]/);
+  const vr = pub("luminosity/vr/lum-vr.js");
+  assert.match(vr, /ARC_R = 1\.20/);
+  assert.match(vr, /34 \* Math\.PI \/ 180/);
+  assert.match(vr, /yOff: -0\.15/);
+  const html = pub("study-luminosity.html");
+  assert.match(html, /rgba\(19,27,38,\.94\)/);
+  assert.match(html, /#D55E00/);
+  assert.match(html, /border-radius:999px/);
+});
+
 test("owned luminosity files have zero em dashes, en dashes, and dash entities", () => {
   const files = [
     "study-luminosity.html",
