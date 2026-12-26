@@ -64,11 +64,11 @@ function createOverlayContainer() {
   const badge = document.createElement("div");
   badge.textContent = "Build a Star VR Preview (Quest 3S WebXR ready)";
   Object.assign(badge.style, {
-    background: "rgba(11,18,32,0.92)",
-    color: "#F3EAD6",
+    background: "rgba(19,27,38,0.94)",
+    color: "#F4EFE6",
     border: "1px solid #56B4E9",
-    borderRadius: "8px",
-    padding: "8px 12px",
+    borderRadius: "12px",
+    padding: "12px",
     font: "600 14px/1.3 system-ui, sans-serif",
     pointerEvents: "auto",
   });
@@ -78,10 +78,10 @@ function createOverlayContainer() {
   exitBtn.id = "starsVrExitBtn";
   exitBtn.textContent = "Exit VR Preview";
   Object.assign(exitBtn.style, {
-    background: "#1D2432",
-    color: "#F3EAD6",
-    border: "2px solid #E6B84C",
-    borderRadius: "8px",
+    background: "#1C2736",
+    color: "#F4EFE6",
+    border: "2px solid #D55E00",
+    borderRadius: "999px",
     padding: "8px 14px",
     font: "700 14px/1.2 system-ui, sans-serif",
     minHeight: "44px",
@@ -245,8 +245,8 @@ export function initStarsVR() {
       title: "Build a Star",
       width: 1280,
       height: 1240,
-      worldWidth: 0.74,
-      worldHeight: 0.72,
+      worldWidth: 0.62,
+      worldHeight: 0.60,
       readouts: [],
       buttons: [
         { id: "m_red", label: "0.2 Msun" },
@@ -261,8 +261,6 @@ export function initStarsVR() {
         { id: "height", label: "Stand/Sit" },
       ],
     });
-    consolePanel.mesh.position.set(0.88, model.getDioramaCenterY() + 0.04, -0.92);
-    consolePanel.mesh.rotation.y = -0.28;
     scene.add(consolePanel.mesh);
 
     // Telemetry Board
@@ -271,8 +269,8 @@ export function initStarsVR() {
       title: "Interior & Fate",
       width: 1280,
       height: 980,
-      worldWidth: 0.74,
-      worldHeight: 0.58,
+      worldWidth: 0.62,
+      worldHeight: 0.48,
       readouts: [],
       buttons: [
         { id: "mode_next", label: "Next Mode" },
@@ -281,9 +279,8 @@ export function initStarsVR() {
         { id: "getting_there", label: "Getting There" },
       ],
     });
-    telemetryPanel.mesh.position.set(-0.88, model.getDioramaCenterY() + 0.08, -0.92);
-    telemetryPanel.mesh.rotation.y = 0.28;
     scene.add(telemetryPanel.mesh);
+    placeSidePanels();
 
     vrSession = createVRSession({
       renderer,
@@ -319,8 +316,7 @@ export function initStarsVR() {
               const y = model.toggleHeight();
               starGroup.position.y = y;
               hrPlot.mesh.position.y = y + 0.56;
-              consolePanel.mesh.position.y = y - 0.04;
-              telemetryPanel.mesh.position.y = y + 0.04;
+              placeSidePanels();
             }
           },
         });
@@ -465,12 +461,23 @@ export function initStarsVR() {
       const y = model.toggleHeight();
       starGroup.position.y = y;
       hrPlot.mesh.position.y = y + 0.56;
-      consolePanel.mesh.position.y = y - 0.04;
-      telemetryPanel.mesh.position.y = y + 0.04;
+      placeSidePanels();
     } else if (id === "got_it") model.state.selfCheck = "Got It";
     else if (id === "getting_there") model.state.selfCheck = "Getting There";
     rebuildStar();
     refreshPanels();
+  }
+
+  function placeSidePanels() {
+    const eyeY = camera && camera.position.y > 0.5 ? camera.position.y : model.getDioramaCenterY() + 0.08;
+    const eyeZ = camera && camera.position.y > 0.5 ? camera.position.z : 0.82;
+    const panelY = eyeY - 0.15;
+    const arcR = 1.20;
+    const yaw = 34 * Math.PI / 180;
+    telemetryPanel.mesh.position.set(-arcR * Math.sin(yaw), panelY, -arcR * Math.cos(yaw));
+    consolePanel.mesh.position.set(arcR * Math.sin(yaw), panelY, -arcR * Math.cos(yaw));
+    telemetryPanel.mesh.lookAt(0, eyeY, eyeZ);
+    consolePanel.mesh.lookAt(0, eyeY, eyeZ);
   }
 
   function tick(ts) {

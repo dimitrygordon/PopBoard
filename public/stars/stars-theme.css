@@ -13,12 +13,14 @@ html, body { margin: 0; background: var(--paper); color: var(--ink);
 button, input, a { font: inherit; }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
-.bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; background: var(--bar); color: var(--bar-text);
-  padding: calc(6px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 6px calc(10px + env(safe-area-inset-left)); }
-.bar h1 { margin: 0; flex: 1 1 8rem; min-width: 0; font-size: 18px; font-weight: 700; white-space: normal; overflow: visible; line-height: 1.2; }
+.bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; background: #131B26; color: #F4EFE6;
+  padding: calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 12px calc(10px + env(safe-area-inset-left)); }
+.bar h1 { margin: 0; flex: 1 1 8rem; min-width: 0; font-size: 18px; font-weight: 700; white-space: normal; overflow: visible; line-height: 1.25; color: #F4EFE6; }
 .bar .brand { color: var(--gold); font-size: 14px; }
 .study-back-btn, .theme-btn { min-width: var(--hit); min-height: var(--hit); display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px;
-  border-radius: 999px; corner-shape: round; --sq: 0; border: 1px solid #3a3a3a; background: #222; color: #fff; cursor: pointer; font-weight: 600; font-size: 14px; }
+  border-radius: 999px; corner-shape: round; --sq: 0; border: 1px solid #33465E; background: #1C2736; color: #F4EFE6; cursor: pointer; font-weight: 600; font-size: 14px; }
+.study-back-btn:hover, .theme-btn:hover { border-color: #56B4E9; color: #F4EFE6; }
+#resetBtn { border-color: #D55E00; }
 
 .lab { display: grid; gap: 16px 28px; padding: 16px 24px 24px; max-width: 1280px; margin: 0 auto;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "stage controls" "fate fate"; }
@@ -55,8 +57,9 @@ input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 
 .readouts dt { color: var(--ink-2); }
 .readouts dd { margin: 0; font-variant-numeric: tabular-nums; }
 .tabs { display: flex; flex-wrap: wrap; gap: 0; border-bottom: 1.5px solid var(--ink); }
-.tabs button { min-height: var(--hit); min-width: var(--hit); padding: 6px 12px; border: 0; background: none; cursor: pointer; font-weight: 600; color: var(--ink-2);
-  border-bottom: 3px solid transparent; margin-bottom: -1.5px; }
+.tabs button { min-height: var(--hit); min-width: var(--hit); padding: 6px 12px; border: 1.5px solid var(--ink); border-radius: 999px; background: var(--chip); cursor: pointer; font-weight: 600; color: var(--ink);
+  margin: 0 4px 6px 0; }
+.tabs button:hover { border-color: #56B4E9; }
 .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--gold); }
 .detail canvas { width: 100%; height: 250px; display: block; }
 .detail-actions { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -66,7 +69,7 @@ input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 
 .fate-strip { display: grid; grid-template-columns: repeat(4, 1fr) 2px repeat(4, 1fr); gap: 6px; align-items: center; padding-top: 10px; }
 .fate-strip .div { width: 2px; align-self: stretch; background: var(--gold); }
 .fate-slot { min-height: var(--hit); border: 0; background: none; padding: 2px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px;
-  color: var(--ink-3); font-size: 13px; border-radius: calc(var(--r-10, 10px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; }
+  color: var(--ink-2); font-size: 14px; border-radius: calc(var(--r-10, 10px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; }
 .fate-slot canvas { width: 100%; max-width: 110px; aspect-ratio: 1; display: block; opacity: .28; filter: grayscale(.6); transition: opacity .2s; }
 .fate-slot.on canvas { opacity: 1; filter: none; }
 .fate-slot.on { color: var(--ink); }
@@ -76,8 +79,8 @@ input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 
 @media (max-width: 820px) {
   .lab { grid-template-columns: minmax(0, 1fr); grid-template-areas: "stage" "controls" "fate"; padding: 10px 14px 24px; }
   .bar { flex-wrap: wrap; }
-  .bar h1 { flex: 1 1 100%; order: 5; font-size: 16px; }
-  .bar h1 .sub { display: none; }
+  .bar h1 { flex: 1 1 100%; order: 5; font-size: 16px; width: 100%; }
+  .bar h1 .sub { display: inline; }
   .bar .brand { display: none; }
   .stage canvas { max-width: 360px; }
   .fate-strip { grid-template-columns: repeat(4, 1fr); }

@@ -22,6 +22,18 @@ test("Stars page exposes a Reset control and wraps the mobile title", () => {
   assert.match(ui, /resetBtn/);
   assert.match(css, /white-space:\s*normal/);
   assert.match(css, /\.caption \{[^}]*overflow-wrap:\s*anywhere/);
+  assert.match(css, /\.bar h1 \.sub \{ display: inline; \}/);
+  assert.match(css, /#resetBtn \{ border-color: #D55E00; \}/);
+});
+
+test("Stars VR side panels sit on the 1.20 m arc at plus and minus 34 deg", () => {
+  const vr = read("public/stars/vr/stars-vr.js");
+  assert.match(vr, /arcR = 1\.20/);
+  assert.match(vr, /34 \* Math\.PI \/ 180/);
+  assert.match(vr, /eyeY - 0\.15/);
+  assert.match(vr, /#D55E00/);
+  assert.doesNotMatch(vr, /position\.set\(0\.88/);
+  assert.doesNotMatch(vr, /position\.set\(-0\.88/);
 });
 
 test("Stars owned files have zero em dashes", () => {
