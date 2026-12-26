@@ -430,6 +430,7 @@ function renderCard() {
 }
 
 function draw() {
+  if (vrOn || xrSim) return;
   R.draw(view(derive(S.phys)), frame);
   const pic = $("cardPic"), pc = pic.getContext("2d");
   pc.imageSmoothingEnabled = false;

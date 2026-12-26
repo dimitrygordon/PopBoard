@@ -204,14 +204,18 @@ export function layout(S, ui) {
   else ({ physics: physicsView, telemetry: telemetryView, challenge: challengeView, style: styleView, card: cardView })[normTab(ui.tab)](items, S, ui);
   const hov = ui.hover && items.find((i) => i.id === ui.hover);
   const info = hov && hov.disabled && hov.why ? hov.why : hov && hov.tip ? hov.tip : ui.msg || defaultInfo(S, ui);
-  items.push(txt("info", 16, PANEL.INFO_Y, 992, infoLines(info), { h: 180, color: hov && hov.disabled ? C.gold : C.label, info: true, lineH: 58, colors: !hov && !ui.msg && info === defaultInfo(S, ui) ? [C.gold, C.text] : undefined }));
+  items.push(txt("info", 16, PANEL.INFO_Y, 992, infoLines(info), { h: 180, color: hov && hov.disabled ? C.gold : C.label, info: true, lineH: 58, colors: !hov && !ui.msg && info === defaultInfo(S, ui) ? [C.gold, C.text, C.cyan] : undefined }));
   return items;
 }
 function infoLines(info) { const l = wrap(info, 992); return l.length > 3 ? [...l.slice(0, 2), fitLine(l[2] + " \u2026", 992)] : l; }
 function defaultInfo(S, ui) {
   const d = derive(S.phys);
   if (ui.tab === "challenge" && S.mode === "target") return statusLine(S);
-  return `CLASS [ ${classLabel(d.cls).toUpperCase()} ]\n` + (gHidden(S) ? "g hidden until you check." : d.g == null ? "No surface g." : `g = ${sciPretty(d.g)} m/s\u00b2`);
+  const env = environment(S.phys, S.style, d.cls);
+  const clsName = (d.cls && d.cls.label ? d.cls.label : classLabel(d.cls)).toUpperCase();
+  const nameTag = String((S.style && S.style.name) || "NOVA PRIME").toUpperCase();
+  const gLine = gHidden(S) ? "g hidden until you check." : d.g == null ? "No surface g." : `g = ${sciPretty(d.g)} m/s\u00b2`;
+  return `CLASS [ ${clsName} ]\n${gLine}\n[ ${nameTag} ]  [ ${Math.round(env.temp)} K ]`;
 }
 
 function physicsView(items, S) {

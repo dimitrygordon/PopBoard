@@ -11,7 +11,7 @@ import { PALETTE } from "./pf-palette.js?v=20261211c";
 import { STAR_CLASSES } from "./pf-config.js?v=20261211c";
 import { RINGED_KINDS } from "./pf-model.js?v=20261211c";
 import { hex, mix, mul, clamp01, TAU, h2, vn, fbm, dither, LEVELS, wrapA, LAVA, S13, VOID, WHITE, thermal, sphereColorAt, texFor, thermOf } from "./pf-sample.js?v=20261212a";
-import { F3, lockedRamp } from "./pf-render.js?v=20261212c";
+import { lockedRamp } from "./pf-render.js?v=20261212c";
 import { nebulaField } from "./pf-fx.js?v=20261211c";
 
 export const VOX = {
@@ -202,9 +202,6 @@ const voxLine = (layer, a, b, c, step = 1, size = 0) => {
 };
 const plus3 = (layer, p, arm, c, c2 = c) => { layer.add(p[0], p[1], p[2], c); for (let i = 1; i <= arm; i++) { const k = i > arm * 0.6 ? c2 : c; layer.add(p[0] + i, p[1], p[2], k); layer.add(p[0] - i, p[1], p[2], k); layer.add(p[0], p[1] + i, p[2], k); layer.add(p[0], p[1] - i, p[2], k); } };
 // 3 x 5 pixel font in the view plane (labels R and h)
-function text3(layer, s, x, y, z, c) {
-  [...s.toUpperCase()].forEach((ch, k) => { const g = F3[ch] || F3["?"]; for (let i = 0; i < 15; i++) if (g[i] === "1") layer.add(x + k * 4 + (i % 3), y - Math.floor(i / 3), z, c); });
-}
 
 // ---------- the star field around the student (world frame) ----------
 // Unit directions on the sky sphere; pf-vr.js puts them 30 m out. Three layers drift slowly, stars twinkle on the frame clock.
@@ -724,8 +721,7 @@ function altitude(layers, rr, phys) {
   for (let i = 0; i <= hp; i++) if (i % 2 === 0 || i === hp) lay.add(0, rr + i, 0, GOLD);
   for (let dx = -2; dx <= 2; dx++) lay.add(dx, rr + hp, 0, GOLD);
   for (let t = 0; t < 720; t += 3) if ((t / 3) % 2 === 0) lay.add(Math.round((rr + hp) * Math.cos(t * Math.PI / 360)), Math.round((rr + hp) * Math.sin(t * Math.PI / 360)), 0, mul(GOLD, 0.55));
-  text3(lay, "R", 3, Math.round(rr / 2) + 4, 0, CYAN);
-  text3(lay, "h", 4, rr + Math.round(hp / 2) + 4, 0, GOLD);
+  lay.labels = [{ text: "R", x: 6, y: Math.round(rr / 2) + 4, z: 0, color: "#56B4E9" }, { text: "h", x: 6, y: rr + Math.round(hp / 2) + 4, z: 0, color: "#E6A82E" }];
   layers.push(lay.done());
 }
 

@@ -96,7 +96,7 @@ export function createRenderer(canvas, art = { sprites: {}, textures: {} }, P = 
   };
   const dot = (x, y, c, s = 1) => { for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) put(x + i, y + j, c); };
   const useInterTags = typeof document !== "undefined" && typeof ctx.fillText === "function";
-  const tagFont = () => `600 ${Math.max(12, Math.round(9 * P))}px "Inter", system-ui, sans-serif`;
+  const tagFont = () => `600 ${Math.max(16, Math.round(11 * P))}px "Inter", system-ui, sans-serif`;
   let tagQueue = [];
   const text = (s, x, y, c, align = "left") => {
     if (useInterTags) { tagQueue.push({ s, x, y, c, align }); return; }

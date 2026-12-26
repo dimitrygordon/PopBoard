@@ -80,7 +80,7 @@ function makePool(parent, geo, mats) {
 export function createForgeVR(api) {
   const q = new URLSearchParams(location.search);
   let renderer = null, scene, camera, stage, anchor, body, overG, hostG, skyG, panel, tex, pg, input = null, controls = null;
-  let pools = null, mode = null, placed = false, drag = null, frozen = null, lightDirty = true, pendingCard = false;
+  let pools = null, altSprites = null, mode = null, placed = false, drag = null, frozen = null, lightDirty = true, pendingCard = false;
   let ui = createUI(q.get("vrtab")), items = [], hoverBy = [null, null], mouseHover = null;
   let lastS = null, lastArt = -1, lastStep = 0, lastPaint = 0, paintDirty = true, paintedS = null, job = null;
   const stats = { total: 0, buildMs: 0, jobMs: 0, fps: 0, frames: 0, t0: performance.now(), kind: "" };
@@ -121,6 +121,16 @@ export function createForgeVR(api) {
     const geo = new THREE.BoxGeometry(1, 1, 1);
     const mats = { solid: new THREE.MeshBasicMaterial({ color: 0xffffff }), overlay: new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, depthWrite: false }) };
     overG = new THREE.Group(); overG.scale.setScalar(VOX.size); anchor.add(overG); // R and h labels: they do not turn with the planet, so they stay readable
+    const makeAltSprite = (text, color) => {
+      const c = document.createElement("canvas"); c.width = 96; c.height = 96;
+      const g = c.getContext("2d");
+      g.font = '700 56px "Inter", system-ui, sans-serif'; g.fillStyle = color; g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillText(text, 48, 48);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false }));
+      const s = 0.075 / VOX.size; sp.scale.set(s, s, 1); sp.renderOrder = 30; sp.visible = false; overG.add(sp); return sp;
+    };
+    altSprites = { R: makeAltSprite("R", "#56B4E9"), h: makeAltSprite("h", "#E6A82E") };
     pools = { body: makePool(body, geo, mats), over: makePool(overG, geo, mats), host: makePool(hostG, geo, mats), sky: makePool(skyG, geo, mats) };
     // the console: one canvas texture, repainted about 3 times a second (PANEL.REPAINT_MS) or right after a press
     const pc = document.createElement("canvas"); pc.width = PANEL.W; pc.height = PANEL.H; pg = pc.getContext("2d");
@@ -234,6 +244,12 @@ export function createForgeVR(api) {
     }
     if (!hasJob) job = null;
     pools.body.keep(ids); pools.over.keep(overIds);
+    const altLay = b.layers.find((l) => l.overlay && l.labels);
+    if (altSprites) for (const k of ["R", "h"]) {
+      const sp = altSprites[k];
+      const lbl = altLay && altLay.labels.find((x) => x.text === k);
+      if (lbl) { sp.position.set(lbl.x, lbl.y, lbl.z); sp.visible = true; } else sp.visible = false;
+    }
     if (nonplanet) pools.host.keep(NONE); // no host star for a star or a remnant; the light stays at its default direction
     else pools.host.upload(buildHostStar(view.style.star, f0, localDirStage(hw, cw), true));
     pools.sky.upload(buildSky(f0, true));
