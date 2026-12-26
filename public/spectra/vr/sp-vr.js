@@ -16,6 +16,10 @@ import { buildSpectraScene, updateSpectraScene } from "./sp-vr-scene.js";
 
 const EYE_SEATED = 1.05;
 const EYE_STANDING = 1.2;
+const ARC_R = 1.20;
+const ARC_YAW = 34 * Math.PI / 180;
+const CON_POSE = { x: -ARC_R * Math.sin(ARC_YAW), z: -ARC_R * Math.cos(ARC_YAW) };
+const BOARD_POSE = { x: ARC_R * Math.sin(ARC_YAW), z: -ARC_R * Math.cos(ARC_YAW) };
 
 let bootPromise = null;
 
@@ -76,8 +80,8 @@ async function boot() {
 
   const bits = buildSpectraScene(THREE, state.eyeY);
   scene.add(bits.root);
-  const con = makePanel(1024, 768, 0.72);
-  const board = makePanel(1280, 800, 0.86);
+  const con = makePanel(1024, 896, 0.70);
+  const board = makePanel(1280, 1024, 0.66);
   scene.add(con.mesh, board.mesh);
 
   const viewpoints = [
@@ -96,10 +100,11 @@ async function boot() {
 
   function placePanels() {
     const y = state.eyeY;
-    con.mesh.position.set(-0.74, y + 0.16, -0.88);
-    con.mesh.rotation.y = 0.30;
-    board.mesh.position.set(0.76, y + 0.14, -0.92);
-    board.mesh.rotation.y = -0.30;
+    const panelY = y - 0.15;
+    con.mesh.position.set(CON_POSE.x, panelY, CON_POSE.z);
+    board.mesh.position.set(BOARD_POSE.x, panelY, BOARD_POSE.z);
+    con.mesh.lookAt(0, y, 0);
+    board.mesh.lookAt(0, y, 0);
     con.mesh.visible = panelsVisible;
     board.mesh.visible = panelsVisible;
   }
@@ -126,11 +131,11 @@ async function boot() {
     camera.fov = 72;
     camera.updateProjectionMatrix();
     if (state.viewIndex === 0) {
-      camera.position.set(0, y + 0.16, 0.92);
-      camera.lookAt(0, y - 0.10, -0.95);
+      camera.position.set(0, y, 0.72);
+      camera.lookAt(0, y - 0.15, -1.05);
     } else if (state.viewIndex === 1) {
       camera.position.set(0.14, y - 0.04, -0.52);
-      camera.lookAt(0.58, y - 0.02, -0.95);
+      camera.lookAt(0.18, y - 0.08, -1.32);
     } else {
       camera.position.set(-0.34, y - 0.02, -0.48);
       camera.lookAt(-0.4, y - 0.02, -1.15);
@@ -163,13 +168,19 @@ async function boot() {
     else if (id === "check") {
       if (state.mystery) {
         const tErr = Math.abs(state.guessT - state.mystery.T) / state.mystery.T;
-        state.checkMsg = tErr <= 0.2 ? "[OK] temperature close" : "[!] check Wien peak";
+        state.checkMsg = tErr <= 0.2 ? "Temperature close" : "Check Wien peak";
       }
     } else if (id && id.startsWith("balmer-")) state.bohrN = Number(id.slice(7));
     else if (id && id.startsWith("el-")) state.element1 = id.slice(3);
     else if (id === "zoom-full") state.zoom = "full";
     else if (id === "axis-nm") state.axis = "nm";
     else if (id === "axis-ev") state.axis = "ev";
+    else if (id === "reset") {
+      const fresh = defaultState();
+      Object.assign(state, fresh);
+      state.consolePage = "main";
+      state.checkMsg = "";
+    }
     dirty = true;
   }
 

@@ -40,23 +40,29 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function drawButton(ctx, b, active, hover) {
+function panelLabelPx(ctx, buttons) {
+  let px = 64;
+  ctx.font = "700 " + px + "px Inter, system-ui, sans-serif";
+  const maxW = Math.min(...buttons.map((b) => b.w)) - 28;
+  while (px > MIN_TEXT && buttons.some((b) => ctx.measureText(b.label).width > maxW)) {
+    px -= 1;
+    ctx.font = "700 " + px + "px Inter, system-ui, sans-serif";
+  }
+  return Math.max(MIN_TEXT, px);
+}
+
+function drawButton(ctx, b, active, hover, labelPx) {
   roundRect(ctx, b.x, b.y, b.w, b.h, 16);
   ctx.fillStyle = active ? PAL.brass : hover ? "#24344D" : PAL.surface;
   ctx.fill();
-  ctx.lineWidth = hover || active ? 5 : 3;
-  ctx.strokeStyle = active ? PAL.text : hover ? PAL.ice : PAL.slate;
+  ctx.lineWidth = hover || active || b.id === "reset" ? 5 : 3;
+  ctx.strokeStyle = b.id === "reset" ? "#D55E00" : active ? PAL.text : hover ? PAL.ice : PAL.slate;
   ctx.stroke();
   ctx.fillStyle = active ? "#0B1130" : PAL.text;
-  ctx.font = "700 " + MIN_TEXT + "px Inter, system-ui, sans-serif";
+  ctx.font = "700 " + labelPx + "px Inter, system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  let label = b.label;
-  const maxW = b.w - 24;
-  if (ctx.measureText(label).width > maxW) {
-    while (label.length > 1 && ctx.measureText(label).width > maxW) label = label.slice(0, -1);
-  }
-  ctx.fillText(label, b.x + b.w / 2, b.y + b.h / 2);
+  ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2);
 }
 
 export function paintConsole(ctx, state, hoverId) {
@@ -71,18 +77,19 @@ export function paintConsole(ctx, state, hoverId) {
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   ctx.fillText("Spectra Console", 36, 48);
+  const labelPx = panelLabelPx(ctx, layout.buttons);
   for (const b of layout.buttons) {
     const active =
       b.id === "mode-" + state.mode ||
       b.id === "optic-" + state.opticType ||
       b.id === "el-" + state.element1 ||
       (b.id === "eq-toggle" && state.equationsOpen);
-    drawButton(ctx, b, active, hoverId === b.id);
+    drawButton(ctx, b, active, hoverId === b.id, labelPx);
   }
   if (state.equationsOpen) {
     ctx.fillStyle = PAL.muted;
     ctx.font = "600 56px Inter, system-ui, sans-serif";
-    ctx.fillText("Bohr model rounded to 13.6 eV", 36, 740);
+    ctx.fillText("Bohr model rounded to 13.6 eV", 36, 860);
   }
   return layout;
 }
@@ -101,23 +108,41 @@ export function paintBoard(ctx, state) {
   ctx.fillText("Spectrometer", 36, 56);
 
   const badge = dopplerBadge(state.z);
-  ctx.fillStyle = badge.color;
-  ctx.font = "600 56px ui-monospace, monospace";
-  ctx.fillText(badge.label, 36, 120);
-  ctx.fillText(state.z < 0 ? "<< BLUE" : state.z > 0 ? "RED >>" : "REST", 980, 120);
-  ctx.fillStyle = PAL.text;
-  ctx.fillText("T " + Math.round(state.T) + " K   peak " + wienPeakNm(state.T).toFixed(1) + " nm", 36, 178);
-  ctx.fillText("v ~ zc  " + formatVelocityReadout(state.z), 36, 236);
-  ctx.fillStyle = PAL.muted;
-  ctx.font = "600 56px Inter, system-ui, sans-serif";
-  const warn = lowZWarning(state.z);
-  ctx.fillText(warn || ("cursor " + state.cursorNm.toFixed(1) + " nm"), 36, 294);
+  const rows = [
+    ["Shift", state.z < 0 ? "Blue" : state.z > 0 ? "Red" : "Rest"],
+    ["T", Math.round(state.T) + " K"],
+    ["Peak", wienPeakNm(state.T).toFixed(1) + " nm"],
+    ["Speed", formatVelocityReadout(state.z).replace(" km/s", "")],
+    ["Cursor", state.cursorNm.toFixed(1) + " nm"],
+  ];
+  const rowW = layout.rowW;
+  const valueMax = rowW * layout.valueMaxFrac;
+  rows.forEach((row, i) => {
+    const y = 128 + i * 68;
+    ctx.font = "600 56px Inter, system-ui, sans-serif";
+    ctx.fillStyle = PAL.muted;
+    ctx.textAlign = "left";
+    ctx.fillText(row[0], 36, y);
+    ctx.fillStyle = i === 0 ? badge.color : PAL.text;
+    ctx.textAlign = "right";
+    let value = row[1];
+    while (value.length > 1 && ctx.measureText(value).width > valueMax) value = value.slice(0, -1);
+    ctx.fillText(value, 36 + rowW, y);
+    ctx.textAlign = "left";
+  });
 
-  drawSpectrum(ctx, state, 36, 470, 1208, 150);
+  const plot = layout.plot;
+  drawSpectrum(ctx, state, plot.x, plot.y, plot.w, plot.h);
+  ctx.fillStyle = PAL.bg;
+  ctx.fillRect(20, 760, layout.width - 40, layout.height - 780);
   ctx.fillStyle = PAL.muted;
   ctx.font = "600 56px Inter, system-ui, sans-serif";
-  ctx.fillText("Schematic strengths only.", 36, 690);
-  ctx.fillText("Bohr model rounded to 13.6 eV.", 36, 748);
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+  const warn = lowZWarning(state.z);
+  ctx.fillText(warn ? "Low-z: v ~ z c differs from v_rel." : "Schematic strengths only.", 36, 820);
+  ctx.fillText("Bohr model rounded to 13.6 eV.", 36, 888);
+  if (state.checkMsg) ctx.fillText(state.checkMsg, 36, 956);
   return layout;
 }
 

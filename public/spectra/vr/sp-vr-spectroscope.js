@@ -18,17 +18,17 @@ export function buildSpectroscope(THREE) {
   tex.magFilter = THREE.LinearFilter;
 
   const wall = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.44, 0.44, 0.36, 32, 1, true, -0.7, 1.4),
+    new THREE.CylinderGeometry(0.22, 0.22, 0.22, 32, 1, true, -0.7, 1.4),
     new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, toneMapped: false })
   );
-  wall.position.set(0.58, 1.18, -0.95);
+  wall.position.set(0.10, 1.08, -1.42);
   wall.rotation.y = Math.PI;
   wall.name = "wall";
   group.add(wall);
 
   const tower = new THREE.Group();
   tower.name = "bohr";
-  tower.position.set(-0.58, 1.18, -1.24);
+  tower.position.set(-0.10, 1.08, -1.44);
   for (let n = 1; n <= 6; n++) {
     const ring = new THREE.Mesh(
       new THREE.TorusGeometry(0.03 * n, 0.004, 8, 32),

@@ -33,6 +33,31 @@ test("owned spectra files have zero dash characters and entities", () => {
   for (const f of files) assert.doesNotMatch(pub(f), DASH, f);
 });
 
+test("2LEO grid, telemetry rows, reset outline, and arc placement", () => {
+  const main = L.layoutConsole({ consolePage: "main" });
+  const widths = new Set(main.buttons.map((b) => b.w));
+  const heights = new Set(main.buttons.map((b) => b.h));
+  assert.equal(widths.size, 1);
+  assert.equal(heights.size, 1);
+  assert.ok([...heights][0] >= 112);
+  assert.ok(main.buttons.some((b) => b.id === "reset"));
+  const board = L.layoutBoard();
+  assert.ok(board.valueMaxFrac <= 0.48);
+  assert.ok(board.labelValueGap >= 24);
+  const panels = pub("spectra/vr/sp-vr-panels.js");
+  assert.match(panels, /#D55E00/);
+  assert.match(panels, /valueMaxFrac/);
+  assert.doesNotMatch(panels, /\[<>\]|\[!\]/);
+  const vr = pub("spectra/vr/sp-vr.js");
+  assert.match(vr, /ARC_R = 1\.20/);
+  assert.match(vr, /34 \* Math\.PI \/ 180/);
+  assert.match(vr, /y - 0\.15/);
+  const html = pub("study-spectra.html");
+  assert.match(html, /rgba\(19,27,38,\.94\)/);
+  assert.match(html, /#D55E00/);
+  assert.match(html, /border-radius:999px/);
+});
+
 test("spectra mobile CSS and canvas text stay at least 12 px", () => {
   const html = pub("study-spectra.html");
   const sizes = [...html.matchAll(/font-size:\s*([0-9.]+)px/g)].map((m) => Number(m[1]));
