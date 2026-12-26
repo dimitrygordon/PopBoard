@@ -477,5 +477,6 @@ export function getCircuitPanelButtons(state) {
     { id: "toggle-eq", label: state.showEquations ? "Eq: OPEN" : "Equations", active: state.showEquations },
     { id: "cycle-view", label: "View", active: false },
     { id: "recenter", label: state.seated ? "Seated" : "Standing", active: false },
+    { id: "exit-vr", label: "Exit VR", active: false },
   ];
 }

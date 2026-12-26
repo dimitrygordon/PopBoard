@@ -64,7 +64,7 @@ function createOverlay() {
     border: "1px solid #56B4E9",
     borderRadius: "8px",
     padding: "8px 12px",
-    font: "600 13px/1.3 system-ui, sans-serif",
+    font: "600 14px/1.3 system-ui, sans-serif",
     pointerEvents: "auto",
   });
 
@@ -77,8 +77,9 @@ function createOverlay() {
     color: "#F3EAD6",
     border: "2px solid #E6B84C",
     borderRadius: "8px",
-    padding: "8px 14px",
-    font: "700 13px/1.2 system-ui, sans-serif",
+    padding: "10px 14px",
+    minHeight: "44px",
+    font: "700 14px/1.2 system-ui, sans-serif",
     cursor: "pointer",
     pointerEvents: "auto",
   });
@@ -117,97 +118,82 @@ function createTelemetryBoard() {
     ctx.lineWidth = 6;
     ctx.strokeRect(10, 10, 1004, 748);
 
-    ctx.fillStyle = "#E6B84C";
-    ctx.font = "700 58px system-ui, sans-serif";
-    ctx.fillText("Multimeter & Kirchhoff Board", 36, 74);
+    ctx.fillStyle = "#E6A82E";
+    ctx.font = "700 68px Inter, system-ui, sans-serif";
+    ctx.fillText("Multimeter Board", 36, 78);
 
     if (sol.fuseTripped) {
-      ctx.fillStyle = "#E69F00";
+      ctx.fillStyle = "#E6A82E";
       ctx.fillRect(36, 98, 952, 76);
-      ctx.fillStyle = "#060A14";
-      ctx.font = "700 44px system-ui, sans-serif";
+      ctx.fillStyle = "#0B1018";
+      ctx.font = "700 56px Inter, system-ui, sans-serif";
       ctx.fillText(CBV_DISCLAIMERS.fuseBanner, 52, 150);
     } else {
-      ctx.fillStyle = "#7CE8E0";
-      ctx.font = "600 56px system-ui, sans-serif";
-      ctx.fillText("Voltmeter (N" + state.probeNodeA + "-N" + state.probeNodeB + "): " + dV.toFixed(3) + " V", 36, 156);
+      ctx.fillStyle = "#56B4E9";
+      ctx.font = "600 56px Inter, system-ui, sans-serif";
+      ctx.fillText("Voltmeter N" + state.probeNodeA + "-N" + state.probeNodeB + ": " + dV.toFixed(3) + " V", 36, 168);
     }
 
-    ctx.fillStyle = "#F3EAD6";
-    ctx.font = "600 56px system-ui, sans-serif";
+    ctx.fillStyle = "#F4EFE6";
+    ctx.font = "600 56px Inter, system-ui, sans-serif";
     if (br) {
       ctx.fillText(
         "Branch " + br.id + ": " + (Math.abs(br.current) * 1000).toFixed(2) + " mA",
         36,
-        234
+        240
       );
       ctx.fillText(
-        "V_drop: " + Math.abs(br.voltage).toFixed(3) + " V  P: " + (Math.abs(br.power) * 1000).toFixed(1) + " mW",
+        "V_drop: " + Math.abs(br.voltage).toFixed(3) + " V   P: " + (Math.abs(br.power) * 1000).toFixed(1) + " mW",
         36,
-        306
+        312
       );
     } else {
-      ctx.fillText("Empty Board: Select a Preset", 36, 234);
+      ctx.fillText("Empty Board: Select a Preset", 36, 240);
     }
 
     ctx.fillStyle = "#56B4E9";
-    ctx.font = "600 56px system-ui, sans-serif";
+    ctx.font = "600 56px Inter, system-ui, sans-serif";
     ctx.fillText(
-      "P_emf: " + sol.powerEmf.toFixed(3) + "W = P_tot: " + sol.powerDissipated.toFixed(3) + "W",
+      "P_emf: " + sol.powerEmf.toFixed(3) + " W = P_tot: " + sol.powerDissipated.toFixed(3) + " W",
       36,
       384
     );
 
-    ctx.fillStyle = "#B8B2A6";
-    ctx.font = "500 24px system-ui, sans-serif";
+    ctx.fillStyle = "#B9C4D4";
+    ctx.font = "600 56px Inter, system-ui, sans-serif";
     ctx.fillText(
-      "KCL max residual: " + sol.maxKCLResidual.toExponential(1) + " A  |  KVL: " + sol.maxKVLResidual.toExponential(1) + " V  |  r_int = 0.1 ohm",
+      "KCL " + sol.maxKCLResidual.toExponential(1) + " A   KVL " + sol.maxKVLResidual.toExponential(1) + " V",
       36,
-      442
+      456
     );
 
     if (state.showEquations) {
-      ctx.fillStyle = "#1D2432";
-      ctx.fillRect(32, 466, 960, 140);
-      ctx.fillStyle = "#7CE8E0";
-      ctx.font = "600 24px system-ui, sans-serif";
-      ctx.fillText("Ohm's Law: V = I*R | KCL: sum(I) = 0 | KVL: sum(V) = 0 | P = V*I = I^2*R", 46, 504);
-      ctx.fillStyle = "#E6B84C";
-      ctx.font = "500 21px system-ui, sans-serif";
-      ctx.fillText(CBV_DISCLAIMERS.lampOhmicNote, 46, 548);
-      ctx.fillStyle = "#F3EAD6";
-      ctx.fillText("Battery internal resistance r_int = 0.1 ohm; 5.0 A virtual resettable fuse.", 46, 588);
+      ctx.fillStyle = "#1C2736";
+      ctx.fillRect(32, 484, 960, 200);
+      ctx.fillStyle = "#56B4E9";
+      ctx.font = "600 56px Inter, system-ui, sans-serif";
+      ctx.fillText("V = I R    KCL sum I = 0    P = V I", 46, 548);
+      ctx.fillStyle = "#E6A82E";
+      ctx.fillText("Lamp modeled as 50 ohm", 46, 616);
+      ctx.fillStyle = "#F4EFE6";
+      ctx.fillText("r_int = 0.1 ohm, fuse 5.0 A", 46, 672);
     } else {
-      ctx.fillStyle = "#E6B84C";
-      ctx.font = "600 22px system-ui, sans-serif";
+      ctx.fillStyle = "#E6A82E";
+      ctx.font = "600 56px Inter, system-ui, sans-serif";
       const flowLabel =
         state.flowMode === "conventional"
-          ? "Flow: Conventional (+ -> -) Brass Chevrons"
-          : "Flow: Electron (- -> +) Cyan Spheres";
-      ctx.fillText(flowLabel, 36, 496);
+          ? "Flow: Conventional + to -"
+          : "Flow: Electron - to +";
+      ctx.fillText(flowLabel, 36, 528);
 
-      ctx.fillStyle = "#B8B2A6";
-      ctx.font = "500 20px system-ui, sans-serif";
-      // Wrap exact Tesla drift-velocity wording polish across 3 clean lines
-      const words = CBV_DISCLAIMERS.driftVelocity.split(" ");
-      let line = "";
-      let y = 540;
-      for (const w of words) {
-        const test = line ? line + " " + w : w;
-        if (ctx.measureText(test).width > 940) {
-          ctx.fillText(line, 36, y);
-          line = w;
-          y += 30;
-        } else {
-          line = test;
-        }
-      }
-      if (line) ctx.fillText(line, 36, y);
+      ctx.fillStyle = "#B9C4D4";
+      ctx.font = "600 56px Inter, system-ui, sans-serif";
+      ctx.fillText("Arrow speed scaled for clarity", 36, 600);
     }
 
     ctx.fillStyle = "#56B4E9";
-    ctx.font = "600 24px system-ui, sans-serif";
-    ctx.fillText("Preset: " + state.presetId + "  |  30-deg Snap Turn Only", 36, 718);
+    ctx.font = "600 56px Inter, system-ui, sans-serif";
+    ctx.fillText("Preset: " + state.presetId, 36, 720);
 
     tex.needsUpdate = true;
   }
@@ -399,17 +385,17 @@ export function initCircuitBuilderVR() {
       width: 1024,
       height: 1024,
       worldWidth: 0.78,
-      columns: 3,
+      columns: 2,
       buttons: getCircuitPanelButtons(state),
       THREE,
     });
-    panel.mesh.position.set(1.00, originY + 0.10, -0.82);
-    panel.mesh.rotation.y = -26 * (Math.PI / 180);
+    panel.mesh.position.set(0.86, originY - 0.04, -0.95);
+    panel.mesh.lookAt(0, 1.48, 0.85);
     scene.add(panel.mesh);
 
     telemetry = createTelemetryBoard();
-    telemetry.mesh.position.set(-1.02, originY + 0.14, -0.92);
-    telemetry.mesh.rotation.y = 26 * (Math.PI / 180);
+    telemetry.mesh.position.set(-0.86, originY - 0.04, -0.95);
+    telemetry.mesh.lookAt(0, 1.48, 0.85);
     scene.add(telemetry.mesh);
 
     comfort = createVRComfort({
@@ -478,6 +464,11 @@ export function initCircuitBuilderVR() {
       state.seated = !state.seated;
       comfort.setHeightOffset(state.seated ? -0.35 : 0);
       dirtyHUD = true;
+    } else if (id === "exit-vr") {
+      simActive = false;
+      if (overlayRefs) overlayRefs.overlay.style.display = "none";
+      if (sessionCtrl && sessionCtrl.isActive()) sessionCtrl.exitVR();
+      if (enterBtn) enterBtn.hidden = false;
     }
   }
 
@@ -573,6 +564,7 @@ export function initCircuitBuilderVR() {
     } else {
       simActive = true;
       overlayRefs.overlay.style.display = "flex";
+      enterBtn.hidden = true;
     }
   });
 
@@ -580,6 +572,7 @@ export function initCircuitBuilderVR() {
     ensureRenderer();
     simActive = true;
     overlayRefs.overlay.style.display = "flex";
+    enterBtn.hidden = true;
   }
 
   return { state };
