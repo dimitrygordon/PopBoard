@@ -11,7 +11,7 @@ import {
   createImpulseWindow, pushImpulse, windowPressure, clampInside, particleSpeeds, isDiatomic,
 } from "./gt-vr-particles.js";
 import {
-  MODULE_ID, VIEWPOINTS, consoleLayout, hitTest, originHeight, ALLOW_SMOOTH_YAW, SNAP_TURN_DEG,
+  MODULE_ID, VIEWPOINTS, consoleLayout, boardLayout, hitTest, originHeight, ALLOW_SMOOTH_YAW, SNAP_TURN_DEG,
   QUASI_STATIC_CAPTION, DIATOMIC_CAPTION, HE_VRMS_LABEL,
 } from "./gt-vr-panel-layout.js";
 
@@ -166,6 +166,24 @@ async function boot({ xrsim = false } = {}) {
       setViewpoint(idx + 1);
     }
     if (id === "equations") state.eqOpen = !state.eqOpen;
+    if (id === "reset") {
+      state.gasId = "n2";
+      state.n = 0.08;
+      state.T = 300;
+      state.V = 2 * L;
+      state.piston = "isothermal";
+      state.source = "none";
+      state.weights = [];
+      state.highN = false;
+      state.eqOpen = false;
+      state.plot = "mb";
+      state.slider = "T";
+      rebuildParticles();
+    }
+    if (id === "recenter") {
+      state.Oy = originHeight(1.2);
+      comfort.setViewpoint("bench", { blink: true });
+    }
     applyLayout();
   }
 
@@ -195,7 +213,7 @@ async function boot({ xrsim = false } = {}) {
     raycaster.set(ray.origin, ray.dir);
     const hits = raycaster.intersectObjects([S.consoleMesh, S.boardMesh], false);
     if (hits[0] && hits[0].uv) {
-      const lay = hits[0].object === S.consoleMesh ? consoleLayout() : { buttons: [], width: 1024, height: 768 };
+      const lay = hits[0].object === S.consoleMesh ? consoleLayout() : boardLayout();
       const btn = hitTest(lay, hits[0].uv.x * lay.width, (1 - hits[0].uv.y) * lay.height);
       state.hoverId = btn && btn.id;
       if (select && btn) press(btn.id);
@@ -271,7 +289,10 @@ async function boot({ xrsim = false } = {}) {
     get drawCalls() { return renderer.info.render.calls; },
     get triangles() { return renderer.info.render.triangles; },
     get state() { return boardState(); },
-    get panels() { return { console: consoleLayout(), eqOpen: state.eqOpen }; },
+    get panels() { return { console: consoleLayout(), board: boardLayout(), eqOpen: state.eqOpen }; },
+    panelPNG() {
+      return { console: S.conCv.toDataURL("image/png"), board: S.brdCv.toDataURL("image/png") };
+    },
     viewpoints: VIEWPOINTS,
     selectControl: (id) => press(id),
     setViewpoint: (i) => setViewpoint(i),
