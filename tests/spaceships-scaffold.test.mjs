@@ -32,9 +32,10 @@ test("pages load shared layout, Jost, Leo colors, and reduced-motion rules", () 
     assert.match(read(htmlFile), /spaceships\/spaceships\.css/);
   }
   assert.match(css, /font-family: "Jost"/);
-  assert.match(css, /#000000|#000\b/);
-  assert.match(css, /#4caf50/i);
-  assert.match(css, /#cccccc/i);
+  assert.match(css, /#0B1018/i);
+  assert.match(css, /#E6A82E/i);
+  assert.match(css, /#F4EFE6/i);
+  assert.doesNotMatch(css, /#4caf50/i);
   assert.match(css, /prefers-reduced-motion/);
   assert.match(css, /max-width: 390px/);
 });
@@ -325,7 +326,7 @@ test("docs list the exact asset paths and fleet.json fields Angelo needs", () =>
 test("the gallery has an Earth observers filter for the earth-observer tag", () => {
   const js = read("public/spaceships/ss-gallery.js");
   assert.match(js, /earth-observer/);
-  assert.match(js, /Earth observers/);
+  assert.match(js, /Earth Observers/i);
   assert.match(js, /TAG_LABELS/);
   assert.match(js, /"commercial"/);
   const viewer = read("public/spaceships/ss-viewer.js");

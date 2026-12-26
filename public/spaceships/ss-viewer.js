@@ -1,5 +1,15 @@
 import { loadFleet, findCraft, assetUrl, galleryQuery, reducedMotion, assetExists } from "./ss-data.js";
-import { immersiveVrSupported, vrControlState, MODE_LINE, VR_FAIL } from "./ss-vr-model.js";
+import {
+  MODE_LINE,
+  SIZE_QUIZ,
+  VR_BUTTON_LABEL,
+  VR_FAIL,
+  challengeProgress,
+  createChallengeState,
+  immersiveVrSupported,
+  recordChallengeEvent,
+  vrControlState,
+} from "./ss-vr-model.js";
 import { installDayNightOn } from "./ss-daynight-hook.js";
 import {
   TIME_SCALE_OPTIONS,
@@ -32,12 +42,11 @@ initTimeScale(location.search);
 let current = null;
 let wired = false;
 let presented = 0;
-// Load three.js only when this browser can open a headset, so the page viewer stays on one copy.
+let challengeState = createChallengeState(craft ? craft.id : null);
+// Load three.js only when this browser can open a headset or ?xrsim=1 preview.
 let vrReady = null;
 let vrApi = null;
 let vrGlb = "";
-// Class Session (multiplayer): loads only with ?board=, ?teacher=, ?mp= or ?mplocal=1. mpYaw carries the model's turn while
-// no headset view is open, so a 2D teacher still hands a VR student the last turn the class saw.
 let mpLab = null, mpYaw = 0, mpLocked = false, xrPreview = null;
 function loadVr() {
   if (!vrReady) vrReady = import("./ss-vr.js");
@@ -75,10 +84,6 @@ function hookSpinAndDayNight(viewer, next) {
     viewer.timeScale = getTimeScale();
     if (typeof viewer.play === "function") viewer.play();
   }
-  // model-viewer ignores habitat_sun, so the shader dims the night half.
-  // environmentIntensity lives on the three.js Scene, not the <model-viewer>
-  // element; raise it there, plus a modest exposure bump, so the day floor reads
-  // as bright daylight. The shader's DAY_GAIN lifts only the day half.
   if ("exposure" in viewer) viewer.exposure = 1.15;
   try {
     const gltf = findViewerGltf(viewer);
@@ -119,19 +124,56 @@ function paintSpeed(next) {
   }
 }
 
+function paintMission() {
+  const card = $("missionCard");
+  if (!card) return;
+  const prog = challengeProgress(challengeState);
+  card.classList.toggle("is-done", prog.complete);
+  const title = $("missionTitle");
+  const badge = $("missionBadge");
+  if (title) title.textContent = prog.complete ? "Mission Complete" : "Spacecraft Mission";
+  if (badge) badge.textContent = prog.doneCount + " / " + prog.total;
+
+  const list = $("missionList");
+  if (list) {
+    list.replaceChildren();
+    for (const item of prog.goals) {
+      const li = document.createElement("li");
+      li.className = item.done ? "is-done" : "";
+      li.textContent = (item.done ? "✓ " : "○ ") + item.label;
+      list.append(li);
+    }
+  }
+  const satBtn = $("quizSaturnBtn");
+  const issBtn = $("quizIssBtn");
+  if (satBtn) satBtn.setAttribute("aria-pressed", challengeState.quizAnswer === "saturn-v" ? "true" : "false");
+  if (issBtn) issBtn.setAttribute("aria-pressed", challengeState.quizAnswer === "iss" ? "true" : "false");
+  const fb = $("missionFeedback");
+  if (fb) {
+    if (!challengeState.quizAnswer) {
+      fb.hidden = true;
+    } else {
+      fb.hidden = false;
+      fb.className = "mission-feedback " + (challengeState.quizCorrect ? "is-ok" : "is-err");
+      fb.textContent = challengeState.quizCorrect
+        ? ("✓ Correct: " + SIZE_QUIZ.explain)
+        : "✕ Try again: Saturn V is 110.6 m tall; ISS is 109 m wide.";
+    }
+  }
+}
+
 onTimeScale((n) => {
   const viewer = $("viewer");
   if (viewer && "timeScale" in viewer) viewer.timeScale = n;
   if (current) paintSpeed(current);
 });
 
-/** The open headset view: the live session, or the ?xrsim=1 preview. */
 function vrView() {
   if (xrPreview) return xrPreview;
   const v = vrApi && vrApi.liveViewer && vrApi.liveViewer();
   return v && v.presenting ? v : null;
 }
-/** Another craft from the Class Session: the page repaints, an open headset view loads it, then takes the class's turn. */
+
 async function mpShowCraft(next, yaw) {
   current = next;
   rememberUrl(next);
@@ -145,6 +187,7 @@ async function mpShowCraft(next, yaw) {
   await Promise.all(loads);
   if (v && current === next) v.setYaw(yaw);
 }
+
 function startMp() {
   if (!["board", "teacher", "mp", "mplocal"].some((k) => params.has(k))) return;
   import("./ss-mp.js?v=20261212a").then(async ({ startSsMp }) => {
@@ -169,6 +212,10 @@ function startMp() {
 if (!craft) {
   $("missing").hidden = false;
   $("hudTitle").textContent = "Spaceships";
+  const toggle = $("infoToggleBtn");
+  if (toggle) toggle.hidden = true;
+  const cue = $("orbitCue");
+  if (cue) cue.hidden = true;
   document.title = "Spaceship not found // PopBoard";
 } else {
   startMp();
@@ -183,6 +230,8 @@ function paintCraft(craft) {
   $("subtitle").textContent = craft.subtitle || "";
   $("subtitle").hidden = !craft.subtitle;
   paintSpeed(craft);
+  challengeState = recordChallengeEvent(challengeState, { type: "visit", craftId: craft.id });
+  paintMission();
 
   const facts = $("facts");
   facts.replaceChildren();
@@ -221,15 +270,11 @@ function paintCraft(craft) {
   if (posterImg.getAttribute("src") !== still) posterImg.src = still;
 }
 
-async function presentModel(craft) {
-  const token = ++presented;
-  const viewer = $("viewer");
-  const arAuto = (craft.tags || []).some((t) => AR_AUTO_TAGS.includes(t));
-  viewer.setAttribute("ar-scale", arAuto ? "auto" : "fixed");
-  const orbit = params.get("cameraOrbit") || craft.cameraOrbit;
-  const target = params.get("cameraTarget") || craft.cameraTarget;
-  const fov = params.get("fov") || craft.fieldOfView;
-  const orientation = params.get("orientation") || craft.orientation;
+function applyCameraAttrs(viewer, craft) {
+  const orbit = params.get("cameraOrbit") || (craft && craft.cameraOrbit);
+  const target = params.get("cameraTarget") || (craft && craft.cameraTarget);
+  const fov = params.get("fov") || (craft && craft.fieldOfView);
+  const orientation = params.get("orientation") || (craft && craft.orientation);
   if (orbit) viewer.setAttribute("camera-orbit", orbit);
   else viewer.removeAttribute("camera-orbit");
   if (target) viewer.setAttribute("camera-target", target);
@@ -238,6 +283,14 @@ async function presentModel(craft) {
   else viewer.removeAttribute("field-of-view");
   if (orientation) viewer.setAttribute("orientation", orientation);
   else viewer.removeAttribute("orientation");
+}
+
+async function presentModel(craft) {
+  const token = ++presented;
+  const viewer = $("viewer");
+  const arAuto = (craft.tags || []).some((t) => AR_AUTO_TAGS.includes(t));
+  viewer.setAttribute("ar-scale", arAuto ? "auto" : "fixed");
+  applyCameraAttrs(viewer, craft);
 
   const wantedGlb = assetUrl(craft.glb);
   const placeholderGlb = assetUrl(fleet.placeholderGlb || "models/_placeholder.glb");
@@ -319,12 +372,18 @@ async function showCraft(fleet, craft) {
 
 async function startXrsim(fleet, craft, glbUrl) {
   const stage = $("stage");
+  document.body.classList.add("ss-dock-collapsed");
+  const toggle = $("infoToggleBtn");
+  if (toggle) toggle.hidden = true;
+  const cue = $("orbitCue");
+  if (cue) cue.hidden = true;
+
   const canvas = document.createElement("canvas");
   canvas.id = "ssXrsim";
   canvas.className = "ss-xrsim-canvas";
   canvas.setAttribute("aria-hidden", "true");
   stage.appendChild(canvas);
-  if (params.get("arsim") === "1") { // ?arsim=1 stills: the painted classroom sits under the transparent canvas, as the camera feed would
+  if (params.get("arsim") === "1") {
     const room = document.createElement("div");
     room.className = "ss-arsim-room";
     room.setAttribute("aria-hidden", "true");
@@ -344,16 +403,19 @@ async function startXrsim(fleet, craft, glbUrl) {
   try {
     const mod = await loadVr();
     const classroom = params.get("classroom") === "1";
+    const mission = params.get("mission") === "1";
     const advance = Number(params.get("advance") || 4);
     const preview = await mod.renderSpaceshipPreview(canvas, {
       fleet,
       craft,
       glbUrl,
       classroom,
+      mission,
       timeScale: getTimeScale(),
       advance: Number.isFinite(advance) ? advance : 4,
     });
     xrPreview = preview;
+    window.__ssXrPreview = preview;
     if (mpLab) preview.useMp(mpLab);
     let last = performance.now();
     const loop = (now) => {
@@ -370,6 +432,8 @@ async function startXrsim(fleet, craft, glbUrl) {
     requestAnimationFrame(loop);
   } catch (err) {
     console.warn("Spaceships xrsim preview failed: " + (err && err.message ? err.message : err));
+    document.body.classList.remove("ss-dock-collapsed");
+    if (toggle) toggle.hidden = false;
     $("viewer").hidden = false;
     $("dock").hidden = false;
     canvas.remove();
@@ -387,7 +451,44 @@ function wireDock(fleet, firstGlb) {
   sizeDock();
   new ResizeObserver(sizeDock).observe(dock);
 
+  const infoToggleBtn = $("infoToggleBtn");
+  if (infoToggleBtn) {
+    infoToggleBtn.addEventListener("click", () => {
+      const collapsed = document.body.classList.toggle("ss-dock-collapsed");
+      infoToggleBtn.textContent = collapsed ? "Show Info" : "Hide Info";
+      infoToggleBtn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    });
+  }
+
   const viewer = $("viewer");
+  const orbitCue = $("orbitCue");
+  if (orbitCue && viewer) {
+    const hideCue = () => orbitCue.classList.add("is-hidden");
+    viewer.addEventListener("pointerdown", hideCue, { once: true });
+    viewer.addEventListener("wheel", hideCue, { once: true, passive: true });
+  }
+
+  const resetViewBtn = $("resetViewBtn");
+  if (resetViewBtn && viewer) {
+    resetViewBtn.addEventListener("click", () => {
+      applyCameraAttrs(viewer, current);
+      if (typeof viewer.jumpCameraToGoal === "function") viewer.jumpCameraToGoal();
+      $("status").textContent = "View reset";
+      setTimeout(() => { if ($("status").textContent === "View reset") $("status").textContent = ""; }, 1200);
+    });
+  }
+
+  const satBtn = $("quizSaturnBtn");
+  const issBtn = $("quizIssBtn");
+  if (satBtn) satBtn.addEventListener("click", () => {
+    challengeState = recordChallengeEvent(challengeState, { type: "answerQuiz", choice: "saturn-v" });
+    paintMission();
+  });
+  if (issBtn) issBtn.addEventListener("click", () => {
+    challengeState = recordChallengeEvent(challengeState, { type: "answerQuiz", choice: "iss" });
+    paintMission();
+  });
+
   const arBtn = $("arBtn");
   const syncAr = () => {
     const ok = typeof viewer.canActivateAR === "boolean" ? viewer.canActivateAR : false;
@@ -408,6 +509,7 @@ function wireDock(fleet, firstGlb) {
     if (vrBtn) {
       vrBtn.hidden = state.buttonHidden;
       vrBtn.disabled = state.disabled;
+      vrBtn.textContent = VR_BUTTON_LABEL;
     }
     if (vrNote) {
       vrNote.hidden = state.noteHidden;
@@ -429,6 +531,7 @@ function wireDock(fleet, firstGlb) {
         return;
       }
       vrBtn.disabled = true;
+      vrBtn.textContent = "Opening VR...";
       try {
         await vrApi.startSpaceshipVR({
           fleet,
@@ -436,6 +539,13 @@ function wireDock(fleet, firstGlb) {
           glbUrl: vrGlb,
           mp: mpLab,
           mpLocked,
+          onEnd: () => {
+            immersiveVrSupported().then(applyVr);
+          },
+          onChallenge: (nextState) => {
+            challengeState = nextState;
+            paintMission();
+          },
           onCraft: async (next) => {
             current = next;
             rememberUrl(next);

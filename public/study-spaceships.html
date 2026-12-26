@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="shared/layout/layout.css">
 <script type="module" src="shared/layout/layout.js"></script>
 <meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#0B1018">
 <title>Spaceships // PopBoard</title>
 <link rel="icon" type="image/png" href="popboard-icon.png">
 <link rel="stylesheet" href="spaceships/spaceships.css?v=20261206d">
@@ -38,15 +38,23 @@
     <span class="back-label">Back</span>
   </button>
   <p class="title">Spaceships</p>
-  <p class="modes" id="modes">3D on this screen, AR in your space, or VR on a Meta Quest.</p>
+  <button id="galleryVrBtn" class="primary" type="button" hidden>Enter VR</button>
   <form class="search" id="searchForm" role="search">
     <label class="sr-only" for="search">Search spacecraft</label>
-    <input id="search" type="search" placeholder="Search" autocomplete="off">
+    <input id="search" type="search" placeholder="Search 194 spacecraft" autocomplete="off">
   </form>
+  <p class="modes" id="modes">3D on this screen, AR in your space, or VR on a Meta Quest.</p>
   <div class="filters" id="filters" role="toolbar" aria-label="Filter by type"></div>
 </header>
 
 <main>
+  <section class="starter-section" id="starterSection" aria-label="Classroom starter spacecraft">
+    <div class="section-head">
+      <h2>Start here</h2>
+      <span>8 classroom favorites</span>
+    </div>
+    <div class="starter-row" id="starterRow"></div>
+  </section>
   <div class="grid" id="grid"></div>
   <p class="empty" id="empty" hidden>No spacecraft match that search.</p>
 </main>
