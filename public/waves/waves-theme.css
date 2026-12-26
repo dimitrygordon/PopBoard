@@ -91,3 +91,6 @@ input[type="range"] { width: 100%; min-height: var(--wv-hit); margin: 0; accent-
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
+
+/* The kit Exit VR Preview pill is the only exit pill in the Quest preview: 3 px Vermillion border. */
+.vr-kit-exit-preview { border-width: 3px !important; }

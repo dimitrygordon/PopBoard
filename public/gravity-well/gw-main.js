@@ -89,7 +89,7 @@ const vrCtrl = createVRPanel({
     { id: "wedges", label: "Kepler Fans", active: !!S.wedgesOn },
     { id: "pause", label: S.paused ? "Resume" : "Pause", active: !!S.paused },
     { id: "reset", label: "Reset Well" },
-    { id: "exit", label: "Exit VR" },
+    { id: "exit", label: "Exit VR", variant: "danger" },
   ],
   THREE,
 });
@@ -121,7 +121,7 @@ function syncVrPanels(force = false) {
     { id: "wedges", label: "Kepler Fans", active: !!S.wedgesOn },
     { id: "pause", label: S.paused ? "Resume" : "Pause", active: !!S.paused },
     { id: "reset", label: "Reset Well" },
-    { id: "exit", label: "Exit VR" },
+    { id: "exit", label: "Exit VR", variant: "danger" },
   ]);
   vrTelem.render();
   vrCtrl.render();
