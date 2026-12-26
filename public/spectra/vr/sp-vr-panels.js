@@ -177,7 +177,6 @@ function drawSpectrum(ctx, state, x, y, w, h) {
       ctx.font = "600 56px ui-monospace, monospace";
       ctx.textAlign = "center";
       ctx.textBaseline = "alphabetic";
-      if (L[2] && X(obs) > x + 80 && X(obs) < x + w - 80) ctx.fillText(L[2], X(obs), y - 20);
     });
   }
   ctx.textAlign = "left";
