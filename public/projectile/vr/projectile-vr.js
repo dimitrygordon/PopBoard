@@ -65,14 +65,14 @@ export function mountProjectileVR({ container = document.body, search = window.l
   exitBtn.textContent = "Exit VR Preview";
   exitBtn.style.cssText =
     "position:absolute;top:12px;right:12px;z-index:2;min-height:44px;min-width:44px;padding:10px 16px;" +
-    "border-radius:8px;border:2px solid #E6A82E;background:#1C2736;color:#F4EFE6;" +
+    "border-radius:8px;border:2px solid #D55E00;background:#1C2736;color:#F4EFE6;" +
     "font:700 14px/1.2 system-ui,sans-serif;cursor:pointer;";
   overlay.appendChild(exitBtn);
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x060a14);
 
-  const camera = new THREE.PerspectiveCamera(60, (window.innerWidth || 1280) / (window.innerHeight || 800), 0.05, 60);
+  const camera = new THREE.PerspectiveCamera(82, (window.innerWidth || 1280) / (window.innerHeight || 800), 0.05, 60);
   camera.position.set(0.18, 1.50, 0.72);
   camera.lookAt(0.16, 1.15, -0.90);
 
@@ -163,7 +163,7 @@ export function mountProjectileVR({ container = document.body, search = window.l
     title: "Projectile Motion",
     width: 1024,
     height: 912,
-    worldWidth: 0.72,
+    worldWidth: 0.62,
     fontPx: 56,
     titleFontPx: 72,
     buttonHeight: 112,
@@ -171,8 +171,6 @@ export function mountProjectileVR({ container = document.body, search = window.l
     buttons: buildConsoleButtons(),
     palette: VR_HUD_PALETTE,
   });
-  consolePanel.mesh.position.set(0.98, 1.02, -0.55);
-  consolePanel.mesh.rotation.set(-0.22, -0.42, 0);
   consolePanel.render();
   scene.add(consolePanel.mesh);
 
@@ -180,8 +178,8 @@ export function mountProjectileVR({ container = document.body, search = window.l
     THREE,
     title: "Projectile Telemetry",
     width: 1600,
-    height: 580,
-    worldWidth: 1.46,
+    height: 760,
+    worldWidth: 0.82,
     fontPx: 56,
     titleFontPx: 72,
     buttonHeight: 112,
@@ -189,9 +187,27 @@ export function mountProjectileVR({ container = document.body, search = window.l
     readouts: getProjectileTelemetry(state).readouts,
     palette: VR_HUD_PALETTE,
   });
-  telemetryPanel.mesh.position.set(0, 1.54, -1.80);
   telemetryPanel.render();
   scene.add(telemetryPanel.mesh);
+  placeHudPanels();
+
+  function placeHudPanels() {
+    const eye = new THREE.Vector3();
+    camera.getWorldPosition(eye);
+    const forward = new THREE.Vector3();
+    camera.getWorldDirection(forward);
+    const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+    const place = (mesh, azDeg) => {
+      const az = (azDeg * Math.PI) / 180;
+      mesh.position.copy(eye)
+        .addScaledVector(forward, Math.cos(az) * 1.20)
+        .addScaledVector(right, Math.sin(az) * 1.20);
+      mesh.position.y = eye.y - 0.15;
+      mesh.lookAt(eye);
+    };
+    place(telemetryPanel.mesh, -34);
+    place(consolePanel.mesh, 34);
+  }
 
   function refreshHUD() {
     const tel = getProjectileTelemetry(state);

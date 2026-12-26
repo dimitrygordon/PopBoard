@@ -256,11 +256,12 @@ export function getProjectileTelemetry(state) {
     bestAngleDeg: best.angle,
     optimalAngleNoAirDeg: optDeg,
     readouts: [
-      { id: "vel", label: "vx / vy", value: fmtVal(id.vx, 3) + " / " + fmtVal(id.vy, 3) + " m/s (" + p.angle + " deg)" },
-      { id: "rng", label: "Range / Max h", value: fmtVal(sim.range, 3) + " m / " + fmtVal(sim.maxHeight, 3) + " m" },
-      { id: "time", label: "Flight / Best ang", value: fmtVal(sim.tFlight, 3) + " s, best " + best.angle + " deg" },
-      { id: "scale", label: "Diorama scale", value: scaleInfo.scaleLabel + " (isotropic)" },
-      { id: "ball", label: "Ball / World", value: ball.name + " on " + world.name + " | " + PROJECTILE_SCALE_NOTE },
+      { id: "vel", label: "vx, vy", value: fmtVal(id.vx, 3) + ", " + fmtVal(id.vy, 3) },
+      { id: "rng", label: "Range", value: fmtVal(sim.range, 3) + " m" },
+      { id: "time", label: "Flight", value: fmtVal(sim.tFlight, 3) + " s" },
+      { id: "scale", label: "Scale", value: scaleInfo.scaleLabel },
+      { id: "ball", label: "Ball", value: ball.name },
+      { id: "note", label: "Note", value: "Not to scale" },
     ],
   };
 }
