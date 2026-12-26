@@ -320,7 +320,7 @@ export function mountMechanicsVR({ xrsim = false, onExit = null } = {}) {
     bar.style.cssText =
       "position:fixed;top:12px;left:12px;z-index:9998;display:flex;gap:8px;align-items:center;" +
       "background:#111827;border:2px solid #56B4E9;border-radius:999px;padding:6px 14px;" +
-      "color:#F3EAD6;font:600 13px/1.2 system-ui,sans-serif;";
+      "color:#F3EAD6;font:600 14px/1.2 system-ui,sans-serif;";
     bar.innerHTML = "<span>Mechanics Playground VR Preview (?xrsim=1)</span>";
     const closeBtn = document.createElement("button");
     closeBtn.type = "button";
