@@ -364,7 +364,7 @@ function addWorldLights(THREE, g, side, world) {
 export const BORDER_STYLES = Object.freeze(["aurora", "lattice", "frost"]);
 const DEPTH = ROOM.depthFront + ROOM.depthBack, ZMID = (ROOM.depthBack - ROOM.depthFront) / 2;
 // Switchers sit on the near edge, inset so the left Earth name and ring stay on a 1280 px desktop frame.
-const SW = { spacing: 0.084, size: 0.072, y: ROOM.tableTop + 0.06, z: 0.38, x0: 0.52, tilt: -0.55 };
+const SW = { spacing: 0.165, size: 0.072, y: ROOM.tableTop + 0.10, z: 0.38, x0: 0.24, tilt: -0.55 };
 // both clusters read Earth to ISS from left to right, so the order never flips at the border
 export const switcherIconPos = (side, i) => [side === "left" ? -(SW.x0 + (4 - i) * SW.spacing) : SW.x0 + i * SW.spacing, SW.y, SW.z];
 export const RESET_POS = Object.freeze([0, ROOM.tableTop + 0.012, 0.28]);
@@ -694,7 +694,7 @@ export class SandboxView {
         const holder = new T.Group(); holder.position.set(...switcherIconPos(side, i)); holder.rotation.x = SW.tilt; holder.add(plate);
         const face = new T.Mesh(new T.PlaneGeometry(SW.size * 0.78, SW.size * 0.78), basic(T, 0xffffff, { side: T.FrontSide })); face.position.z = 0.007; plate.add(face);
         const nameTex = nameTexture(T, WORLD_NAMES[w], locked);
-        const label = new T.Mesh(new T.PlaneGeometry(SW.size * 1.28, SW.size * 0.40), basic(T, 0xffffff, { map: nameTex, transparent: true, side: T.FrontSide })); label.position.set(0, -SW.size * 0.72, 0.008); holder.add(label);
+        const label = new T.Mesh(new T.PlaneGeometry(SW.size * 3.3, SW.size * 1.05), basic(T, 0xffffff, { map: nameTex, transparent: true, side: T.FrontSide })); label.position.set(0, -SW.size * 1.18, 0.012); holder.add(label);
         // Ring is a child of the tile, coplanar with the icon, 1.5 mm along the tile normal past the front face. Nothing else positions it.
         const ring = new T.Mesh(new T.TorusGeometry(SW.size * 0.58, 0.004, 6, 32), basic(T, 0xffffff)); ring.position.set(0, 0, 0.0075); plate.add(ring);
         const back = new T.Mesh(new T.PlaneGeometry(SW.size * 0.86, SW.size * 0.86), lam(T, 0x07091a, { side: T.FrontSide }));
