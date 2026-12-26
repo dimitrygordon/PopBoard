@@ -8,8 +8,8 @@ export function buildSpectroscope(THREE) {
   group.name = "spectroscope";
 
   const canvas = document.createElement("canvas");
-  canvas.width = 1024;
-  canvas.height = 384;
+  canvas.width = 2048;
+  canvas.height = 768;
   const ctx = canvas.getContext("2d");
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -18,7 +18,7 @@ export function buildSpectroscope(THREE) {
   tex.magFilter = THREE.LinearFilter;
 
   const wall = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.44, 0.44, 0.24, 32, 1, true, -0.7, 1.4),
+    new THREE.CylinderGeometry(0.44, 0.44, 0.36, 32, 1, true, -0.7, 1.4),
     new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, toneMapped: false })
   );
   wall.position.set(0.58, 1.18, -0.95);

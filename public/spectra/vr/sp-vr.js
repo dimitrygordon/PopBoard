@@ -76,8 +76,8 @@ async function boot() {
 
   const bits = buildSpectraScene(THREE, state.eyeY);
   scene.add(bits.root);
-  const con = makePanel(1024, 768, 0.86);
-  const board = makePanel(1280, 800, 1.04);
+  const con = makePanel(1024, 768, 0.72);
+  const board = makePanel(1280, 800, 0.86);
   scene.add(con.mesh, board.mesh);
 
   const viewpoints = [
@@ -96,9 +96,9 @@ async function boot() {
 
   function placePanels() {
     const y = state.eyeY;
-    con.mesh.position.set(-0.68, y - 0.08, -0.72);
+    con.mesh.position.set(-0.70, y + 0.08, -0.86);
     con.mesh.rotation.y = 0.42;
-    board.mesh.position.set(0.68, y + 0.02, -0.82);
+    board.mesh.position.set(0.72, y + 0.10, -0.92);
     board.mesh.rotation.y = -0.42;
     con.mesh.visible = panelsVisible;
     board.mesh.visible = panelsVisible;
@@ -126,8 +126,8 @@ async function boot() {
     camera.fov = 72;
     camera.updateProjectionMatrix();
     if (state.viewIndex === 0) {
-      camera.position.set(0, y + 0.18, 0.55);
-      camera.lookAt(0, y - 0.18, -0.95);
+      camera.position.set(0, y + 0.16, 0.92);
+      camera.lookAt(0, y - 0.10, -0.95);
     } else if (state.viewIndex === 1) {
       camera.position.set(0.14, y - 0.04, -0.52);
       camera.lookAt(0.58, y - 0.02, -0.95);
@@ -217,7 +217,7 @@ async function boot() {
   const session = createVRSession({
     renderer,
     onBuildRig: () => {
-      vrInput = new VRInput(THREE, renderer, scene, {
+      vrInput = new VRInput(THREE, renderer, rig, {
         onSelectStart: (i, ray) => {
           raycaster.set(ray.origin, ray.dir);
           const hit = raycaster.intersectObject(con.mesh, false)[0];
