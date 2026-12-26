@@ -22,6 +22,10 @@ import {
   toggleSwitchInState,
   resetFuseInState,
   getCircuitPanelButtons,
+  wrapLabelWords,
+  telemetryRowFit,
+  panelPose,
+  CBV_PANEL,
 } from "./cbv-vr-model.js";
 
 function isSimFlag() {
@@ -64,7 +68,7 @@ function createOverlay() {
     border: "1px solid #56B4E9",
     borderRadius: "8px",
     padding: "8px 12px",
-    font: "600 13px/1.3 system-ui, sans-serif",
+    font: "600 14px/1.3 system-ui, sans-serif",
     pointerEvents: "auto",
   });
 
@@ -77,8 +81,9 @@ function createOverlay() {
     color: "#F3EAD6",
     border: "2px solid #E6B84C",
     borderRadius: "8px",
-    padding: "8px 14px",
-    font: "700 13px/1.2 system-ui, sans-serif",
+    padding: "10px 14px",
+    minHeight: "44px",
+    font: "700 14px/1.2 system-ui, sans-serif",
     cursor: "pointer",
     pointerEvents: "auto",
   });
@@ -87,13 +92,14 @@ function createOverlay() {
   bar.appendChild(exitBtn);
   overlay.appendChild(bar);
   document.body.appendChild(overlay);
+  if (isSimFlag()) bar.style.display = "none";
   return { overlay, exitBtn };
 }
 
 function createTelemetryBoard() {
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
-  canvas.height = 768;
+  canvas.height = 1024;
   const ctx = canvas.getContext("2d");
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -102,7 +108,14 @@ function createTelemetryBoard() {
   tex.magFilter = THREE.LinearFilter;
 
   const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 0.66), mat);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.70, 0.70 * 1024 / 1024), mat);
+
+  function drawWrapped(text, x, y, maxW, px, align) {
+    const wrapped = wrapLabelWords(text, maxW, px);
+    ctx.textAlign = align || "left";
+    wrapped.lines.forEach((line, i) => ctx.fillText(line, x, y + i * (px + 8)));
+    return wrapped.lines.length;
+  }
 
   function draw(state) {
     const sol = state.solution;
@@ -110,104 +123,65 @@ function createTelemetryBoard() {
     const vB = sol.nodeVoltages[state.probeNodeB] ?? 0;
     const dV = vA - vB;
     const br = sol.branches.find((b) => b.id === state.selectedBranchId) || sol.branches[0];
+    const pad = 36;
+    const rowW = 1024 - pad * 2;
+    const px = 56;
 
-    ctx.fillStyle = "#111827";
-    ctx.fillRect(0, 0, 1024, 768);
-    ctx.strokeStyle = sol.fuseTripped ? "#E69F00" : "#56B4E9";
+    ctx.fillStyle = "#131B26";
+    ctx.fillRect(0, 0, 1024, 1024);
+    ctx.strokeStyle = sol.fuseTripped ? "#E6A82E" : "#56B4E9";
     ctx.lineWidth = 6;
-    ctx.strokeRect(10, 10, 1004, 748);
+    ctx.strokeRect(10, 10, 1004, 1004);
 
-    ctx.fillStyle = "#E6B84C";
-    ctx.font = "700 58px system-ui, sans-serif";
-    ctx.fillText("Multimeter & Kirchhoff Board", 36, 74);
+    ctx.fillStyle = "#F4EFE6";
+    ctx.font = "700 68px Inter, system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("Multimeter Board", pad, 78);
 
-    if (sol.fuseTripped) {
-      ctx.fillStyle = "#E69F00";
-      ctx.fillRect(36, 98, 952, 76);
-      ctx.fillStyle = "#060A14";
-      ctx.font = "700 44px system-ui, sans-serif";
-      ctx.fillText(CBV_DISCLAIMERS.fuseBanner, 52, 150);
-    } else {
-      ctx.fillStyle = "#7CE8E0";
-      ctx.font = "600 56px system-ui, sans-serif";
-      ctx.fillText("Voltmeter (N" + state.probeNodeA + "-N" + state.probeNodeB + "): " + dV.toFixed(3) + " V", 36, 156);
-    }
-
-    ctx.fillStyle = "#F3EAD6";
-    ctx.font = "600 56px system-ui, sans-serif";
+    const rows = [];
+    if (sol.fuseTripped) rows.push({ label: "Fuse", value: "Tripped" });
+    rows.push({ label: "Voltmeter", value: dV.toFixed(3) + " V" });
     if (br) {
-      ctx.fillText(
-        "Branch " + br.id + ": " + (Math.abs(br.current) * 1000).toFixed(2) + " mA",
-        36,
-        234
-      );
-      ctx.fillText(
-        "V_drop: " + Math.abs(br.voltage).toFixed(3) + " V  P: " + (Math.abs(br.power) * 1000).toFixed(1) + " mW",
-        36,
-        306
-      );
+      rows.push({ label: "Branch " + br.id, value: (Math.abs(br.current) * 1000).toFixed(2) + " mA" });
+      rows.push({ label: "Voltage drop", value: Math.abs(br.voltage).toFixed(3) + " V" });
+      rows.push({ label: "Power", value: (Math.abs(br.power) * 1000).toFixed(1) + " mW" });
     } else {
-      ctx.fillText("Empty Board: Select a Preset", 36, 234);
+      rows.push({ label: "Board", value: "Select a preset" });
+    }
+    rows.push({ label: "Source power", value: sol.powerEmf.toFixed(3) + " W" });
+    rows.push({ label: "Load power", value: sol.powerDissipated.toFixed(3) + " W" });
+    rows.push({ label: "KCL residual", value: sol.maxKCLResidual.toExponential(1) + " A" });
+    rows.push({ label: "KVL residual", value: sol.maxKVLResidual.toExponential(1) + " V" });
+    rows.push({
+      label: "Flow",
+      value: state.flowMode === "conventional" ? "Conventional" : "Electron"
+    });
+    rows.push({ label: "Preset", value: state.presetId });
+
+    ctx.font = "700 " + px + "px Inter, system-ui, sans-serif";
+    ctx.textBaseline = "middle";
+    let y = 140;
+    for (const row of rows) {
+      const fit = telemetryRowFit(row.label, row.value, rowW, px);
+      ctx.fillStyle = "#B9C4D4";
+      ctx.textAlign = "left";
+      fit.labelWrap.lines.forEach((line, i) => ctx.fillText(line, pad, y + i * (px + 8)));
+      ctx.fillStyle = "#F4EFE6";
+      ctx.textAlign = "right";
+      fit.valueWrap.lines.forEach((line, i) => ctx.fillText(line, pad + rowW, y + i * (px + 8)));
+      y += Math.max(fit.labelWrap.lines.length, fit.valueWrap.lines.length) * (px + 8) + 10;
     }
 
-    ctx.fillStyle = "#56B4E9";
-    ctx.font = "600 56px system-ui, sans-serif";
-    ctx.fillText(
-      "P_emf: " + sol.powerEmf.toFixed(3) + "W = P_tot: " + sol.powerDissipated.toFixed(3) + "W",
-      36,
-      384
-    );
-
-    ctx.fillStyle = "#B8B2A6";
-    ctx.font = "500 24px system-ui, sans-serif";
-    ctx.fillText(
-      "KCL max residual: " + sol.maxKCLResidual.toExponential(1) + " A  |  KVL: " + sol.maxKVLResidual.toExponential(1) + " V  |  r_int = 0.1 ohm",
-      36,
-      442
-    );
-
+    ctx.fillStyle = "#B9C4D4";
+    ctx.font = "600 " + px + "px Inter, system-ui, sans-serif";
+    ctx.textAlign = "left";
     if (state.showEquations) {
-      ctx.fillStyle = "#1D2432";
-      ctx.fillRect(32, 466, 960, 140);
-      ctx.fillStyle = "#7CE8E0";
-      ctx.font = "600 24px system-ui, sans-serif";
-      ctx.fillText("Ohm's Law: V = I*R | KCL: sum(I) = 0 | KVL: sum(V) = 0 | P = V*I = I^2*R", 46, 504);
-      ctx.fillStyle = "#E6B84C";
-      ctx.font = "500 21px system-ui, sans-serif";
-      ctx.fillText(CBV_DISCLAIMERS.lampOhmicNote, 46, 548);
-      ctx.fillStyle = "#F3EAD6";
-      ctx.fillText("Battery internal resistance r_int = 0.1 ohm; 5.0 A virtual resettable fuse.", 46, 588);
+      drawWrapped("V = I R", pad, y + 20, rowW, px, "left");
+      drawWrapped("KCL sum I = 0", pad, y + 84, rowW, px, "left");
+      drawWrapped("P = V I", pad, y + 148, rowW, px, "left");
     } else {
-      ctx.fillStyle = "#E6B84C";
-      ctx.font = "600 22px system-ui, sans-serif";
-      const flowLabel =
-        state.flowMode === "conventional"
-          ? "Flow: Conventional (+ -> -) Brass Chevrons"
-          : "Flow: Electron (- -> +) Cyan Spheres";
-      ctx.fillText(flowLabel, 36, 496);
-
-      ctx.fillStyle = "#B8B2A6";
-      ctx.font = "500 20px system-ui, sans-serif";
-      // Wrap exact Tesla drift-velocity wording polish across 3 clean lines
-      const words = CBV_DISCLAIMERS.driftVelocity.split(" ");
-      let line = "";
-      let y = 540;
-      for (const w of words) {
-        const test = line ? line + " " + w : w;
-        if (ctx.measureText(test).width > 940) {
-          ctx.fillText(line, 36, y);
-          line = w;
-          y += 30;
-        } else {
-          line = test;
-        }
-      }
-      if (line) ctx.fillText(line, 36, y);
+      drawWrapped("Arrow speed scaled for clarity", pad, y + 20, rowW, px, "left");
     }
-
-    ctx.fillStyle = "#56B4E9";
-    ctx.font = "600 24px system-ui, sans-serif";
-    ctx.fillText("Preset: " + state.presetId + "  |  30-deg Snap Turn Only", 36, 718);
 
     tex.needsUpdate = true;
   }
@@ -224,8 +198,8 @@ export function initCircuitBuilderVR() {
   if (!enterBtn) return null;
 
   const state = createCircuitVRState("series");
-  const originY = 1.18;
-  const originZ = -0.88;
+  const originY = 0.86;
+  const originZ = -1.16;
 
   let renderer, scene, camera, rig, vrInput, sessionCtrl, comfort, overlayRefs;
   let panel, telemetry, boardGroup, compGroup, chevMesh, lampGlowMat;
@@ -339,7 +313,7 @@ export function initCircuitBuilderVR() {
 
     camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.05, 40);
     camera.position.set(0, 1.48, 0.85);
-    camera.lookAt(0, originY, originZ);
+    camera.lookAt(0, 1.05, originZ);
 
     rig = new THREE.Group();
     rig.add(camera);
@@ -398,18 +372,20 @@ export function initCircuitBuilderVR() {
       title: "Circuit Controls",
       width: 1024,
       height: 1024,
-      worldWidth: 0.78,
-      columns: 3,
+      worldWidth: 0.70,
+      columns: 2,
       buttons: getCircuitPanelButtons(state),
       THREE,
     });
-    panel.mesh.position.set(1.00, originY + 0.10, -0.82);
-    panel.mesh.rotation.y = -26 * (Math.PI / 180);
+    const conPose = panelPose(CBV_PANEL.azimuthDeg);
+    panel.mesh.position.set(conPose.x, conPose.y, conPose.z);
+    panel.mesh.lookAt(0, CBV_PANEL.eyeY, 0.85);
     scene.add(panel.mesh);
 
     telemetry = createTelemetryBoard();
-    telemetry.mesh.position.set(-1.02, originY + 0.14, -0.92);
-    telemetry.mesh.rotation.y = 26 * (Math.PI / 180);
+    const boardPose = panelPose(-CBV_PANEL.azimuthDeg);
+    telemetry.mesh.position.set(boardPose.x, boardPose.y, boardPose.z);
+    telemetry.mesh.lookAt(0, CBV_PANEL.eyeY, 0.85);
     scene.add(telemetry.mesh);
 
     comfort = createVRComfort({
@@ -478,6 +454,11 @@ export function initCircuitBuilderVR() {
       state.seated = !state.seated;
       comfort.setHeightOffset(state.seated ? -0.35 : 0);
       dirtyHUD = true;
+    } else if (id === "exit-vr") {
+      simActive = false;
+      if (overlayRefs) overlayRefs.overlay.style.display = "none";
+      if (sessionCtrl && sessionCtrl.isActive()) sessionCtrl.exitVR();
+      if (enterBtn) enterBtn.hidden = false;
     }
   }
 
@@ -573,6 +554,7 @@ export function initCircuitBuilderVR() {
     } else {
       simActive = true;
       overlayRefs.overlay.style.display = "flex";
+      enterBtn.hidden = true;
     }
   });
 
@@ -580,6 +562,7 @@ export function initCircuitBuilderVR() {
     ensureRenderer();
     simActive = true;
     overlayRefs.overlay.style.display = "flex";
+    enterBtn.hidden = true;
   }
 
   return { state };
