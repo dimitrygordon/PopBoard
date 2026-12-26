@@ -11,8 +11,8 @@ export const RBMV_CONSOLE_SPEC = Object.freeze({
   worldWidth: 0.78,
   padding: 40,
   gap: 16,
-  fontPx: MIN_FONT_PX,
-  titleFontPx: 62,
+  fontPx: 62,
+  titleFontPx: 70,
   buttonHeight: MIN_BUTTON_PX,
   columns: 2,
   pose: { x: 1.02, yOffset: -0.02, z: -0.92, yaw: -0.30 }
@@ -20,7 +20,9 @@ export const RBMV_CONSOLE_SPEC = Object.freeze({
 
 export const RBMV_TELEMETRY_SPEC = Object.freeze({
   title: "REACTIVITY & KINETICS BOARD",
-  width: 2048,
+  // 1120 px on 1.04 m keeps 56 px rows at 62 px effective (kit reference 1204.7 px/m).
+  // 1024 px would clip the 64 px title, which is about 998 px wide plus 56 px padding each side.
+  width: 1120,
   height: 1120,
   worldWidth: 1.04,
   padding: 56,
@@ -107,6 +109,70 @@ export function buildRbmTelemetryReadouts(tel, ui = {}) {
       value: "600x Xe pit (6.6/9.2h sim | 6.57/9.14h reference data)"
     }
   ];
+}
+
+// The kit painter draws each readout on one line (label left, value right) and never wraps.
+// On the narrower board a row that no longer fits is split: the label keeps its line and the
+// value moves to the next line, and a value wider than the board wraps at " | " or spaces.
+let measureCtx = null;
+function textWidth(text, px, weight) {
+  if (!measureCtx && typeof document !== "undefined") {
+    measureCtx = document.createElement("canvas").getContext("2d");
+  }
+  if (!measureCtx) return String(text).length * px * 0.56;
+  measureCtx.font = weight + " " + px + "px system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
+  return measureCtx.measureText(String(text)).width;
+}
+
+function wrapValue(value, maxW, px) {
+  if (textWidth(value, px, 600) <= maxW) return [value];
+  const parts = String(value).split(" | ");
+  const lines = [];
+  let cur = "";
+  const pushWords = (chunk) => {
+    for (const word of chunk.split(" ")) {
+      const next = cur ? cur + " " + word : word;
+      if (cur && textWidth(next, px, 600) > maxW) {
+        lines.push(cur);
+        cur = word;
+      } else {
+        cur = next;
+      }
+    }
+  };
+  for (const part of parts) {
+    const next = cur ? cur + " | " + part : part;
+    if (textWidth(next, px, 600) <= maxW) {
+      cur = next;
+    } else {
+      if (cur) lines.push(cur);
+      cur = "";
+      pushWords(part);
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+export function fitReadoutsToBoard(rows, spec = RBMV_TELEMETRY_SPEC) {
+  const innerW = spec.width - spec.padding * 2;
+  const px = spec.fontPx;
+  const gapPx = px * 0.6;
+  const out = [];
+  for (const row of rows) {
+    const label = String(row.label || "");
+    const value = String(row.value !== undefined ? row.value : "");
+    const fits = textWidth(label, px, 600) + gapPx + textWidth(value, px, 600) <= innerW;
+    if (fits) {
+      out.push(row);
+      continue;
+    }
+    if (label) out.push({ ...row, value: "" });
+    for (const line of wrapValue(value, innerW, px)) {
+      out.push({ id: row.id + "_cont" + out.length, label: line, value: "", color: row.color });
+    }
+  }
+  return out;
 }
 
 export function validateRbmPanelSpec(spec, buttonCount, readoutCount = 0) {
