@@ -153,7 +153,7 @@ async function boot() {
     state.viewIndex = i;
     fadeT = 0.18;
     comfort.setViewpoint(viewpoints[i].id, { blink: false });
-    if (sim) applySimCamera();
+    if (sim) frameXrsimPreview();
   }
 
   function applySimCamera() {
@@ -164,12 +164,65 @@ async function boot() {
     camera.lookAt(0, 0.82, -0.85);
   }
 
+  const previewCorner = new THREE.Vector3();
+  const previewBack = new THREE.Vector3();
+
+  function previewPanelFits(mesh, margin = 0.96) {
+    mesh.updateWorldMatrix(true, false);
+    camera.updateWorldMatrix(true, false);
+    const pos = mesh.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      previewCorner.fromBufferAttribute(pos, i);
+      mesh.localToWorld(previewCorner);
+      previewCorner.project(camera);
+      if (Math.abs(previewCorner.x) > margin || Math.abs(previewCorner.y) > margin) return false;
+    }
+    return true;
+  }
+
+  function previewPanelsFit() {
+    return previewPanelFits(con.mesh) && previewPanelFits(board.mesh);
+  }
+
+  function setPreviewDolly(dist) {
+    camera.getWorldDirection(previewBack);
+    camera.position.addScaledVector(previewBack, -dist);
+    camera.updateWorldMatrix(true, false);
+  }
+
+  // ?xrsim=1 uses the window aspect. A narrow preview clips both side panels.
+  // Pull the preview camera back until both panels are inside the frame.
+  // Headset placement is unchanged: this runs only for the preview camera.
+  function frameXrsimPreview() {
+    if (!sim) return;
+    applySimCamera();
+    if (previewPanelsFit()) return;
+    let lo = 0;
+    let hi = 0.5;
+    while (hi < 12) {
+      applySimCamera();
+      setPreviewDolly(hi);
+      if (previewPanelsFit()) break;
+      hi *= 1.6;
+    }
+    for (let i = 0; i < 16; i++) {
+      const mid = (lo + hi) / 2;
+      applySimCamera();
+      setPreviewDolly(mid);
+      if (previewPanelsFit()) hi = mid;
+      else lo = mid;
+    }
+    applySimCamera();
+    setPreviewDolly(hi);
+  }
+
   function resize() {
     const w = canvas.clientWidth || window.innerWidth;
     const h = canvas.clientHeight || window.innerHeight;
     renderer.setSize(w, h, false);
     camera.aspect = w / Math.max(1, h);
     camera.updateProjectionMatrix();
+    if (sim) frameXrsimPreview();
   }
 
   function hitPanel(mesh, origin, dir, panel) {
@@ -197,7 +250,7 @@ async function boot() {
   window.addEventListener("resize", resize);
 
   if (sim) {
-    applySimCamera();
+    frameXrsimPreview();
     canvas.style.display = "block";
     window.addEventListener("keydown", (e) => {
       if (e.key === "1") setView(0);
@@ -209,7 +262,7 @@ async function boot() {
         state.standing = !state.standing;
         state.eyeY = state.standing ? EYE_STANDING : EYE_SEATED;
         placePanels();
-        applySimCamera();
+        frameXrsimPreview();
       }
     });
     canvas.addEventListener("pointerdown", (e) => selectAt(e.clientX, e.clientY));

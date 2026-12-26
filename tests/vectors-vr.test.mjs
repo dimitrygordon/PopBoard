@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import * as M from "../public/vectors/vr/vec-vr-model.js";
 import * as L from "../public/vectors/vr/vec-vr-panel-layout.js";
+import { fitWrappedText, wrapTextLines } from "../public/vectors/vr/vec-vr-panels.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const pub = (f) => readFileSync(join(root, "public", f), "utf8");
@@ -110,7 +111,8 @@ test("CC-2: attaches VRInput to locomotion rig, not scene, and removes em/en das
 test("CC-3: self-drawn Vectors VR text stays at or above 56 px and button labels are not squeezed", () => {
   const panels = readFileSync(new URL("../public/vectors/vr/vec-vr-panels.js", import.meta.url), "utf8");
   const fonts = [...panels.matchAll(/ctx\.font = "([^"]+)"/g)].map((m) => m[1]);
-  assert.ok(fonts.length >= 4, "panel fonts found");
+  assert.ok(fonts.length >= 3, "panel fonts found");
+  assert.match(panels, /Math\.max\(MIN_TEXT/);
   for (const f of fonts) {
     if (!f.includes("px")) continue;
     const m = /(\d+(?:\.\d+)?)px/.exec(f);
@@ -118,7 +120,7 @@ test("CC-3: self-drawn Vectors VR text stays at or above 56 px and button labels
     const weight = /^(\d{3})\s/.exec(f);
     assert.ok(!weight || Number(weight[1]) >= 500, "font weight below 500: " + f);
   }
-  assert.ok(panels.includes("MIN_TEXT + \"px"), "button font uses MIN_TEXT");
+  assert.ok(panels.includes("MIN_TEXT"), "button font uses MIN_TEXT");
   assert.doesNotMatch(panels, /fillText\([^)]*,[^)]*,[^)]*,[^)]*\)/, "no fillText maxWidth squeeze");
   const lay = L.layoutConsole({ equationsOpen: true });
   assert.equal(L.layoutMeetsFloors(lay), true);
@@ -126,4 +128,52 @@ test("CC-3: self-drawn Vectors VR text stays at or above 56 px and button labels
   const views = lay.buttons.filter((b) => b.id.startsWith("view-"));
   assert.equal(views.length, 3);
   for (const b of views) assert.ok(b.w >= 220, b.id);
+});
+
+function mockCanvas() {
+  return {
+    font: "",
+    measureText(text) {
+      const m = /(\d+(?:\.\d+)?)px/.exec(this.font);
+      const px = m ? Number(m[1]) : 56;
+      // Conservative width: wider than Chrome system-ui bold at the same px.
+      return { width: String(text).length * px * 0.56 };
+    },
+  };
+}
+
+test("every Vectors VR label fits its button rect at 56 px or more", () => {
+  const ctx = mockCanvas();
+  for (const equationsOpen of [false, true]) {
+    const lay = L.layoutConsole({ equationsOpen });
+    for (const b of lay.buttons) {
+      const fitted = fitWrappedText(ctx, b.label, b.w - 16, L.MIN_TEXT, "700");
+      assert.ok(fitted.px >= 56, b.id + " font " + fitted.px);
+      assert.ok(fitted.lines.length >= 1, b.id);
+      const lh = fitted.px * 1.05;
+      assert.ok(fitted.lines.length * lh <= b.h - 8, b.id + " wrapped lines exceed button height");
+      for (const line of fitted.lines) {
+        const w = ctx.measureText(line).width;
+        assert.ok(w <= b.w - 16, b.id + " label '" + line + "' width " + w + " > " + (b.w - 16));
+      }
+    }
+    const hints = ["Point + trigger preset or Lock", "Lock tol max(0.2 N, 0.005 max F)"];
+    if (equationsOpen) hints.push("|A x B| = |A||B|sin(phi)");
+    for (const hint of hints) {
+      const fitted = fitWrappedText(ctx, hint, lay.width - 48, L.MIN_TEXT, "600");
+      assert.ok(fitted.px >= 56, hint);
+      for (const line of fitted.lines) {
+        assert.ok(ctx.measureText(line).width <= lay.width - 48, "hint overflow: " + line);
+      }
+    }
+  }
+  const wrapped = wrapTextLines((t) => t.length * 40, "Point + trigger preset or Lock", 200);
+  assert.ok(wrapped.length > 1, "long hint wraps instead of shrinking");
+});
+
+test("xrsim preview framing pulls the camera back only in preview", () => {
+  const src = readFileSync(new URL("../public/vectors/vr/vec-vr.js", import.meta.url), "utf8");
+  assert.match(src, /function frameXrsimPreview/);
+  assert.match(src, /if \(!sim\) return;/);
+  assert.match(src, /setPreviewDolly/);
 });

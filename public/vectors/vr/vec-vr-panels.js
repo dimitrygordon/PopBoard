@@ -16,6 +16,32 @@ const PAL = {
   purple: "#CC79A7",
 };
 
+
+// Wrap on spaces using measureText. Never shrink below the 56 px floor.
+export function wrapTextLines(measureWidth, text, maxW) {
+  const words = String(text).split(/\s+/).filter(Boolean);
+  const lines = [];
+  let line = "";
+  for (const word of words) {
+    const test = line ? line + " " + word : word;
+    if (line && measureWidth(test) > maxW) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = test;
+    }
+  }
+  if (line) lines.push(line);
+  return lines.length ? lines : [""];
+}
+
+export function fitWrappedText(ctx, text, maxW, fontPx = MIN_TEXT, weight = "700") {
+  const px = Math.max(MIN_TEXT, Number(fontPx) || MIN_TEXT);
+  ctx.font = weight + " " + px + "px system-ui, sans-serif";
+  const lines = wrapTextLines((t) => ctx.measureText(t).width, text, maxW);
+  return { px, lines };
+}
+
 function roundRect(ctx, x, y, w, h, r) {
   const rr = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
@@ -35,10 +61,14 @@ function drawButton(ctx, b, active, hover) {
   ctx.strokeStyle = active ? PAL.text : hover ? PAL.yellow : PAL.sky;
   ctx.stroke();
   ctx.fillStyle = active ? "#0E141B" : PAL.text;
-  ctx.font = "700 " + MIN_TEXT + "px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2);
+  const fitted = fitWrappedText(ctx, b.label, b.w - 24, MIN_TEXT, "700");
+  const lh = fitted.px * 1.05;
+  const start = b.y + b.h / 2 - ((fitted.lines.length - 1) * lh) / 2;
+  fitted.lines.forEach((line, i) => {
+    ctx.fillText(line, b.x + b.w / 2, start + i * lh);
+  });
 }
 
 function wrapText(ctx, text, x, y, maxW, lh) {
@@ -78,12 +108,19 @@ export function paintConsole(ctx, state, hoverId) {
   };
   for (const b of layout.buttons) drawButton(ctx, b, !!active[b.id], hoverId === b.id);
   ctx.fillStyle = PAL.muted;
-  ctx.font = "600 56px system-ui, sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText("Point + trigger preset or Lock", 24, 372);
-  ctx.fillText("Lock tol max(0.2 N, 0.005 max F)", 24, 432);
-  if (state.equationsOpen) {
-    ctx.fillText("|A x B| = |A||B|sin(phi)", 24, 492);
+  const hintMax = layout.width - 48;
+  let hintY = 372;
+  const hints = ["Point + trigger preset or Lock", "Lock tol max(0.2 N, 0.005 max F)"];
+  if (state.equationsOpen) hints.push("|A x B| = |A||B|sin(phi)");
+  for (const hint of hints) {
+    const fitted = fitWrappedText(ctx, hint, hintMax, MIN_TEXT, "600");
+    const lh = fitted.px * 1.08;
+    for (const line of fitted.lines) {
+      ctx.fillText(line, 24, hintY);
+      hintY += lh;
+    }
+    hintY += 8;
   }
   return layout;
 }
