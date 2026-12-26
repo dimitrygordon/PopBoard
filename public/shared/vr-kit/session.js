@@ -319,6 +319,9 @@ export function createVRButton({
         if (el.style) el.style.display = "none";
       }
       if (!exitOwned) ensureExitPill();
+      for (const el of all) {
+        if (el !== exitPill && /^\s*Exit VR Preview\s*$/i.test(el.textContent || "")) styleOwnedExit(el);
+      }
     }
   }
   let previewStartedByClick = false;
@@ -418,6 +421,20 @@ export function hasFullscreenPreviewCanvas(doc = globalThis.document) {
   return false;
 }
 
+const EXIT_PREVIEW_STYLE = Object.freeze({
+  background: "#2A1B18",
+  border: "2px solid #D55E00",
+  color: "#F4EFE6",
+});
+
+/** Restyle a module-owned Exit VR Preview control to the kit Exit VR alert tokens. */
+function styleOwnedExit(el) {
+  if (!el || !el.style) return;
+  el.style.background = EXIT_PREVIEW_STYLE.background;
+  el.style.border = EXIT_PREVIEW_STYLE.border;
+  el.style.color = EXIT_PREVIEW_STYLE.color;
+}
+
 function makeExitPreviewPill(doc) {
   const pill = doc.createElement("button");
   pill.type = "button";
@@ -469,8 +486,10 @@ export function installXRPreviewButtonHider(doc = globalThis.document) {
   let pill = null;
   const sync = () => {
     const all = Array.from(doc.querySelectorAll("button, a"));
-    const exitOwned = all.find((el) => el !== pill && /Exit VR Preview/i.test(el.textContent || ""));
+    const ownedExits = all.filter((el) => el !== pill && /^\s*Exit VR Preview\s*$/i.test(el.textContent || ""));
+    const exitOwned = ownedExits[0];
     if (!exitOwned && !hasFullscreenPreviewCanvas(doc)) return;
+    for (const el of ownedExits) styleOwnedExit(el);
     for (const el of all) {
       if (el === pill) continue;
       const t = (el.textContent || "").trim();

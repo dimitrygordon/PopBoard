@@ -345,6 +345,7 @@ export function createVRPanel({
         label,
         lines,
         span,
+        fontPx: safeFontPx,
         active: !!btn.active,
         disabled: !!btn.disabled,
         danger: !!(btn.danger || btn.destructive || btn.variant === "danger"),
@@ -383,6 +384,7 @@ export function createVRPanel({
       contentBottom,
       contentRight,
       fontPx: safeFontPx,
+      buttonFontPx: safeFontPx,
       titleFontPx: safeTitleFontPx,
       minFontPx: MIN_FONT_PX,
       minButtonPx: MIN_BUTTON_PX,
@@ -612,7 +614,8 @@ export function createVRPanel({
       ctx.fillStyle = fg;
       const maxW = Math.max(1, btn.width - BUTTON_PAD_X * 2);
       const lines = btn.lines && btn.lines.length ? btn.lines : [btn.label];
-      ctx.font = fontString(state.weight, layout.fontPx, fontStack);
+      // One label size for the whole panel (never below the 56 px floor).
+      ctx.font = fontString(state.weight, layout.buttonFontPx || layout.fontPx, fontStack);
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       const lh = layout.fontPx * 1.12;
