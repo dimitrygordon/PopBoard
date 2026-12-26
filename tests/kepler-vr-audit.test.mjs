@@ -62,10 +62,10 @@ test("Kepler VRInput still receives the moving rig", () => {
   assert.match(vr, /new VRInput\(THREE, renderer, rig,/);
 });
 
-test("Kepler mobile chrome keeps 13 px metadata and 44 px touch floors", () => {
+test("Kepler mobile chrome keeps 14 px metadata and 44 px touch floors", () => {
   const html = pub("study-kepler.html");
-  assert.match(html, /\.hud-tile \.hud-label\{[^}]*font-size:13px/);
-  assert.match(html, /\.hud-tile \.hud-unit\{font-size:13px/);
+  assert.match(html, /\.hud-tile \.hud-label\{[^}]*font-size:14px/);
+  assert.match(html, /\.hud-tile \.hud-unit\{font-size:14px/);
   assert.match(html, /#lawSwitcher \.law-btn\{[^}]*min-height:44px/);
   assert.match(html, /width:44px;height:44px/);
   const entry = pub("kepler-laws/vr/kepler-laws-vr-entry.js");
