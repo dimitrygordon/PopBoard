@@ -16,8 +16,8 @@ html[data-theme="light"] .se-stage-wrap, html[data-theme="light"] .se-diagram { 
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--se-space) !important; background-image: none !important; color: var(--se-text); font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 14px; }
 button, a { font: inherit; }
-.se-top { display: flex; align-items: center; gap: 12px; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; background: var(--se-bar); border-bottom: 1px solid var(--se-line); position: sticky; top: 0; z-index: 3; }
-.se-top h1 { font-size: 18px; font-weight: 600; margin: 0; color: var(--se-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
+.se-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; background: var(--se-bar); border-bottom: 1px solid var(--se-line); position: sticky; top: 0; z-index: 3; }
+.se-top h1 { font-size: 18px; font-weight: 600; line-height: 1.2; margin: 0; color: var(--se-text); white-space: normal; overflow: visible; text-overflow: clip; flex: 1 1 220px; min-width: 0; }
 .se-theme { margin-left: auto; padding: 0 12px; border-radius: calc(var(--r-10, 10px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; border: 1px solid var(--se-btn-line); background: var(--se-btn); color: var(--se-text); cursor: pointer; font-size: 14px; }
 .se-hit, .se-tabs button, .se-chip, .se-play, .se-reset { min-height: var(--se-hit); min-width: var(--se-hit); }
 .study-back-btn { display: inline-flex; align-items: center; gap: 6px; padding: 0 14px; border-radius: calc(var(--r-10, 10px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; border: 1px solid var(--se-btn-line); background: var(--se-btn); color: var(--se-text); cursor: pointer; text-decoration: none; font-size: 14px; }

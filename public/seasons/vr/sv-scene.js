@@ -449,15 +449,15 @@ export function buildScene(renderer, { seed = 7, mapUrl } = {}) {
       _wp.copy(bp); orr.localToWorld(_wp);
       const r0 = ndcRect(_wp, sp.scale.x, sp.scale.y, inv); if (!r0) { sp.position.copy(bp); continue; }
       let off = 0;
-      for (let k = 0; k < 16; k++) {
+      for (let k = 0; k < 24; k++) {
         // lift past the highest label or panel that still overlaps (taking the first hit alone can stall on a rounding tie)
         let up = 0;
         for (const p of placed) if (!(p.panel && p.hh > 0.6) && overlap({ ...r0, y: r0.y + off }, p, M)) up = Math.max(up, p.y + p.hh + M - (r0.y + off - r0.hh));
         if (up <= 0) break;
         off += up + 1e-3; // stack upward only: below the globe sit the arm, rods and table top
-        if (Math.abs(off) > 0.6) break;
+        if (Math.abs(off) > 1.8) break;
       }
-      off = Math.max(-0.6, Math.min(0.6, off));
+      off = Math.max(-1.8, Math.min(1.8, off));
       sp.position.copy(bp).addScaledVector(_up, off * r0.dist * _tanY);
       placed.push({ ...r0, y: r0.y + off });
     }
@@ -520,23 +520,23 @@ function polarRing(r0, r1, seg) {
 }
 /** Rim engraving strip: brass inlay band (0.45 to 0.50 m) with day ticks every 5 days, then month names outside it. */
 function rimTexture() {
-  const W = 2048, H = 96, cv = document.createElement("canvas"); cv.width = W; cv.height = H; const c = cv.getContext("2d");
+  const W = 1024, H = 192, cv = document.createElement("canvas"); cv.width = W; cv.height = H; const c = cv.getContext("2d");
   const y = (r) => (r - 0.44) / (0.63 - 0.44) * H, x = (lon) => P.norm360(lon) / 360 * W;
   const grd = c.createLinearGradient(0, y(0.45), 0, y(0.5)); grd.addColorStop(0, "#a8832f"); grd.addColorStop(0.5, "#e1bd62"); grd.addColorStop(1, "#a8832f");
   c.fillStyle = grd; c.fillRect(0, y(0.45), W, y(0.5) - y(0.45));
   c.fillStyle = "#0a0f2a";
   for (let d = 0; d < 365; d += 5) { const lx = x(P.sunAt(d + 0.5).lon + 180), big = P.dateParts(d).label.endsWith(" 1"); c.fillRect(lx - 1, y(0.45), 2, (big ? 1 : 0.55) * (y(0.5) - y(0.45))); }
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  c.font = "700 34px system-ui, sans-serif"; c.fillStyle = "#e3c77a"; c.textAlign = "center"; c.textBaseline = "middle";
+  c.fillStyle = "#e3c77a"; c.textAlign = "center"; c.textBaseline = "middle";
   // Month names stand upright for someone at the front of the table (and in the top view): each glyph's right maps to world +x
   // and its down to world +z, whatever the month's place on the ring. Strip axes: canvas x runs along increasing longitude
   // (scene tangent [cos lon, -sin lon]); canvas y runs inward (scene -[sin lon, cos lon]).
-  c.font = "700 28px system-ui, sans-serif";
+  c.font = "700 56px system-ui, sans-serif";
   const yc = (y(0.52) + H) / 2, rMid = 0.63 - yc / H * 0.19, kx = W / (2 * Math.PI * rMid) / (H / 0.19);
   MONTHS.forEach((m, i) => {
     const lon = P.norm360(P.sunAt(P.dayOfYear(i, 15)).lon + 180), L0 = lon * Math.PI / 180, cs = Math.cos(L0), sn = Math.sin(L0);
     c.setTransform(cs * kx, -sn, -sn * kx, -cs, x(lon), yc); c.fillText(m, 0, 0);
   });
   c.setTransform(1, 0, 0, 1, 0, 0);
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return t;
 }
