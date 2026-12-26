@@ -151,8 +151,10 @@ test("Spectra VR buttons keep a 16 px gap and never overlap", () => {
     assert.ok(L.layoutMeetsFloors(layout));
   }
   const vr = pub("spectra/vr/sp-vr.js");
-  assert.match(vr, /con\.mesh\.position\.set\(CON_POSE\.x, panelY, CON_POSE\.z\)/);
-  assert.match(vr, /board\.mesh\.position\.set\(BOARD_POSE\.x, panelY, BOARD_POSE\.z\)/);
+  assert.match(vr, /ARC_R = 1\.20/);
+  assert.match(vr, /con\.mesh\.lookAt\(eye\.x, panelY, eye\.z\)/);
+  assert.match(vr, /board\.mesh\.lookAt\(eye\.x, panelY, eye\.z\)/);
+  assert.match(vr, /CON_WORLD_H = 0\.48/);
 });
 
 test("spectra mobile CSS and canvas text stay at least 12 px", () => {
