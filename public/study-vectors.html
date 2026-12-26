@@ -11,42 +11,43 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#05060a;--panel:#171C22;--panel-2:#1E252D;--panel-3:#252E38;--border:#2C3742;--border-lit:#3A4854;--amber:#FFB300;--amber-dim:#8a640f;--cyan:#5FD3C4;--violet:#B07CFF;--pink:#FF5FAE;--text:#E9E6DE;--text-dim:#93A0AC;--text-dimmer:#5C6874;--green:#57d38c;--red:#ff7a7a}
+:root{--bg:#0B1018;--panel:#131B26;--panel-2:#1C2736;--panel-3:#243447;--border:#33465E;--border-lit:#56B4E9;--amber:#E6A82E;--amber-dim:#8a640f;--cyan:#56B4E9;--violet:#CC79A7;--pink:#CC79A7;--text:#F4EFE6;--text-dim:#B9C4D4;--text-dimmer:#8B9AB0;--green:#009E73;--red:#D55E00}
 *{box-sizing:border-box}html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:'Inter',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 h1,h2,h3{font-family:'Oswald',sans-serif;letter-spacing:.03em;text-transform:uppercase}.mono{font-family:'JetBrains Mono',monospace}button,input,select{font-family:inherit}
 .bar{position:sticky;top:0;z-index:50;display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:rgba(5,6,10,.88);backdrop-filter:blur(14px);border-bottom:1px solid var(--border)}
-.bar button{background:none;border:none;color:#0A84FF;font-size:15px;cursor:pointer;padding:4px 2px}.bar-left{display:flex;gap:16px;align-items:center}.study-back-btn{display:inline-flex;align-items:center;gap:2px}
+.bar button,.bar a{background:none;border:none;color:#56B4E9;font-size:15px;cursor:pointer;padding:8px 6px;min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;font-family:inherit}.bar-left{display:flex;gap:8px;align-items:center}.study-back-btn{display:inline-flex;align-items:center;gap:4px}
 @media(max-width:400px){.study-back-btn .back-label{display:none}}
-.title{text-align:center;padding:14px 12px 4px}.title h1{font-size:20px;margin:0}.title p{color:var(--text-dim);font-size:12.5px;max-width:900px;margin:6px auto 0;line-height:1.55}
+.title{text-align:center;padding:14px 12px 4px}.title h1{font-size:20px;margin:0}.title p{color:var(--text-dim);font-size:14px;max-width:900px;margin:6px auto 0;line-height:1.55}
 #statusBanner{margin:10px auto;max-width:920px;background:rgba(15,18,22,.9);border:1px solid var(--border-lit);border-radius:calc(var(--r-14, 14px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;padding:10px 18px;text-align:center}
 #statusBanner .status-type{font-family:'Oswald',sans-serif;font-size:16px;letter-spacing:.05em;text-transform:uppercase;color:var(--amber)}
-#statusBanner .status-reason{font-size:11.5px;color:var(--text-dim);margin-top:3px;font-family:'JetBrains Mono',monospace;line-height:1.55}
+#statusBanner .status-reason{font-size:14px;color:var(--text-dim);margin-top:3px;font-family:'JetBrains Mono',monospace;line-height:1.55}
 main{max-width:1180px;margin:0 auto;padding:6px 14px 40px}
-.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0 0}.tab{flex:1;min-width:150px;padding:10px 6px;border-radius:calc(var(--r-10, 10px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;border:1px solid var(--border-lit);background:var(--panel-2);color:var(--text-dim);cursor:pointer;font-size:12.5px;text-align:center}.tab.active{background:var(--amber-dim);color:#fff;border-color:var(--amber)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0 0}.tab{flex:1;min-width:150px;padding:10px 6px;border-radius:calc(var(--r-10, 10px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;border:1px solid var(--border-lit);background:var(--panel-2);color:var(--text-dim);cursor:pointer;font-size:14px;min-height:44px;text-align:center}.tab.active{background:var(--amber);color:#0B1018;font-weight:700;border-color:#F0E442}
 .mode{display:none}.mode.active{display:block}
 .card{background:linear-gradient(180deg,var(--panel-2),var(--panel));border:1.5px solid var(--border);border-radius:calc(var(--r-16, 16px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;padding:14px;margin-top:14px}
-.card h2{font-size:13px;margin:0 0 4px;text-align:center}.card .sub{font-size:11px;color:var(--text-dimmer);text-align:center;font-family:'JetBrains Mono',monospace;margin-bottom:8px;line-height:1.5}
+.card h2{font-size:15px;margin:0 0 4px;text-align:center}.card .sub{font-size:14px;color:var(--text-dimmer);text-align:center;font-family:'JetBrains Mono',monospace;margin-bottom:8px;line-height:1.5}
 .grid{display:grid;grid-template-columns:1.55fr 1fr;gap:14px}.grid .card{margin-top:14px}@media(max-width:820px){.grid{grid-template-columns:1fr}}
 canvas.view{width:100%;display:block;border-radius:calc(var(--r-12, 12px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;background:#070a12;touch-action:none}
 .play{height:340px}.graph{height:260px}.small{height:230px}@media(max-width:520px){.play{height:300px}}
 .readouts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}@media(max-width:520px){.readouts{grid-template-columns:1fr 1fr}}
-.tile{background:rgba(0,0,0,.25);border:1px solid var(--border);border-radius:calc(var(--r-10, 10px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;padding:8px;text-align:center}.tile .l{font-family:'Oswald',sans-serif;font-size:9px;letter-spacing:.07em;text-transform:uppercase;color:var(--text-dim)}.tile .v{font-family:'JetBrains Mono',monospace;font-size:15px;font-weight:700;margin-top:2px}.tile .s{font-size:10px;color:var(--text-dimmer);font-family:'JetBrains Mono',monospace}
-.panel-label{font-size:13px;color:#e5e5e7;margin-bottom:6px}.panel-row{margin-bottom:13px}.panel-hint{font-size:11.5px;color:#8e8e93;line-height:1.6}.panel-section-title{text-align:center;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#6e6e73;margin:14px 0 8px}
-input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:4px;border-radius:2px; corner-shape: round; --sq: 0;background:#48484a;outline:none}
+.tile{background:rgba(0,0,0,.25);border:1px solid var(--border);border-radius:calc(var(--r-10, 10px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;padding:8px;text-align:center}.tile .l{font-family:'Oswald',sans-serif;font-size:14px;letter-spacing:.05em;text-transform:uppercase;color:var(--text-dim)}.tile .v{font-family:'JetBrains Mono',monospace;font-size:16px;font-weight:700;margin-top:2px}.tile .s{font-size:14px;color:var(--text-dimmer);font-family:'JetBrains Mono',monospace}
+.panel-label{font-size:14px;color:var(--text);margin-bottom:6px}.panel-row{margin-bottom:13px}.panel-hint{font-size:14px;color:var(--text-dim);line-height:1.6}.panel-section-title{text-align:center;font-size:14px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-dim);margin:14px 0 8px}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:6px;margin:14px 0;border-radius:2px; corner-shape: round; --sq: 0;background:#48484a;outline:none}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%; corner-shape: round; --sq: 0;background:#fff;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.4)}
 input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%; corner-shape: round; --sq: 0;background:#fff;border:none}
-select,input[type=number]{background:var(--panel-2);border:1px solid var(--border-lit);color:var(--text);border-radius:calc(var(--r-8, 8px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;padding:8px;width:100%;font-size:13px}
-.seg-row{display:flex;gap:6px;flex-wrap:wrap}.btn{flex:1;padding:10px;border-radius:calc(var(--r-10, 10px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;border:1px solid var(--border-lit);background:var(--panel-3);color:var(--text);cursor:pointer;font-size:13px;min-width:86px}.btn.primary{background:var(--amber);color:#1a1200;border:none;font-weight:700}.btn-row{display:flex;gap:8px;flex-wrap:wrap}
-.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{padding:7px 10px;border-radius:999px; corner-shape: round; --sq: 0;border:1px solid var(--border-lit);background:var(--panel-2);color:var(--text);font-size:11px;cursor:pointer}.chip.active,.chip.sel{border-color:var(--amber);color:var(--amber)}
-.check{display:flex;gap:8px;align-items:center;font-size:12.5px;padding:5px 0;color:#e5e5e7}
-.eq{font-family:'JetBrains Mono',monospace;background:rgba(0,0,0,.28);border:1px solid var(--border);border-radius:calc(var(--r-10, 10px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;padding:10px 12px;font-size:12px;line-height:1.7;color:var(--cyan);text-align:center}
-.feedback{font-size:13px;line-height:1.55;min-height:22px;margin-top:8px}.good{color:var(--green)}.bad{color:var(--red)}
-.card p.body{font-size:13px;line-height:1.65;color:#d1d1d6}
-table{width:100%;border-collapse:collapse;font-size:13px}th,td{border-bottom:1px solid var(--border);padding:6px 5px;text-align:right;font-family:'JetBrains Mono',monospace}th:first-child,td:first-child{text-align:left}th{color:var(--text-dim);font-family:'Oswald',sans-serif;font-size:13px;letter-spacing:.05em;text-transform:uppercase}
+select,input[type=number]{background:var(--panel-2);border:1px solid var(--border-lit);color:var(--text);border-radius:calc(var(--r-8, 8px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;padding:10px 12px;width:100%;min-height:44px;font-size:14px}
+.seg-row{display:flex;gap:6px;flex-wrap:wrap}.btn{flex:1;padding:10px;border-radius:calc(var(--r-10, 10px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;border:1px solid var(--border-lit);background:var(--panel-3);color:var(--text);cursor:pointer;font-size:14px;min-width:86px;min-height:44px}.btn.primary{background:var(--amber);color:#1a1200;border:none;font-weight:700}.btn-row{display:flex;gap:8px;flex-wrap:wrap}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{padding:10px 14px;min-height:44px;border-radius:999px; corner-shape: round; --sq: 0;border:1px solid var(--border-lit);background:var(--panel-2);color:var(--text);font-size:14px;cursor:pointer}.chip.active,.chip.sel{border-color:var(--amber);color:var(--amber)}
+.check{display:flex;gap:8px;align-items:center;font-size:14px;min-height:44px;padding:6px 0;color:var(--text)}
+.eq{font-family:'JetBrains Mono',monospace;background:rgba(0,0,0,.28);border:1px solid var(--border);border-radius:calc(var(--r-10, 10px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;padding:10px 12px;font-size:14px;line-height:1.7;color:var(--cyan);text-align:center}
+.feedback{font-size:14px;line-height:1.55;min-height:22px;margin-top:8px}.good{color:var(--green)}.bad{color:var(--red)}
+.card p.body{font-size:14px;line-height:1.65;color:#d1d1d6}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{border-bottom:1px solid var(--border);padding:6px 5px;text-align:right;font-family:'JetBrains Mono',monospace}th:first-child,td:first-child{text-align:left}th{color:var(--text-dim);font-family:'Oswald',sans-serif;font-size:14px;letter-spacing:.05em;text-transform:uppercase}
 .tblwrap{overflow-x:auto}
-footer{color:var(--text-dimmer);font-size:11px;text-align:center;padding:0 16px 28px;font-family:'JetBrains Mono',monospace;line-height:1.6}
+footer{color:var(--text-dim);font-size:14px;text-align:center;padding:0 16px 28px;font-family:'JetBrains Mono',monospace;line-height:1.6}
 .intro-more{display:none}
 @media(max-width:600px){.intro-more{display:inline-flex;align-items:center;min-height:44px;margin-top:2px;background:none;border:0;color:var(--text-dim);text-decoration:underline;font:inherit;font-size:14px;cursor:pointer}.title:not(.intro-open) #introText{display:none}#statusBanner{padding:8px 12px}#statusBanner .status-type{text-transform:none;letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#statusBanner .st-act,#statusBanner .status-reason{display:none}}
+sub,sup{font-size:14px;vertical-align:baseline}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style><link rel="stylesheet" href="astro-study.css?v=20261021k">
 <script src="astro-study.js?v=20261129a"></script>
@@ -56,7 +57,7 @@ footer{color:var(--text-dimmer);font-size:11px;text-align:center;padding:0 16px 
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="PopBoard">
 <meta property="og:title" content="Vectors &amp; Forces in 2D">
-<meta property="og:description" content="Add vectors tip-to-tail and by components, find resultants and the equilibrant that balances a set of forces, then split gravity on an incline — two lessons...">
+<meta property="og:description" content="Add vectors tip-to-tail and by components, find resultants and the equilibrant that balances a set of forces, then split gravity on an incline: two lessons...">
 <meta property="og:url" content="https://popboard.us/study-vectors">
 <meta property="og:image" content="https://popboard.us/og/study-vectors.jpg?v=20261211">
 <meta property="og:image:width" content="1200">
@@ -64,16 +65,16 @@ footer{color:var(--text-dimmer);font-size:11px;text-align:center;padding:0 16px 
 <meta property="og:image:alt" content="Vectors &amp; Forces in 2D on PopBoard: a screenshot of the live module">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Vectors &amp; Forces in 2D">
-<meta name="twitter:description" content="Add vectors tip-to-tail and by components, find resultants and the equilibrant that balances a set of forces, then split gravity on an incline — two lessons...">
+<meta name="twitter:description" content="Add vectors tip-to-tail and by components, find resultants and the equilibrant that balances a set of forces, then split gravity on an incline: two lessons...">
 <meta name="twitter:image" content="https://popboard.us/og/study-vectors.jpg?v=20261211">
 <!-- og:end -->
 </head><body>
 <div class="bar"><div class="bar-left">
-<button id="studyBackBtn" class="study-back-btn" type="button" data-study-back aria-label="Back to Study library"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span class="back-label">Back</span></button>
+<a id="studyBackBtn" class="study-back-btn" href="/study" data-study-back aria-label="Back to Study library"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span class="back-label">Back</span></a>
 <button id="controlsJumpBtn" type="button">Controls</button></div>
 <div class="bar-left"><button id="resetBtn" type="button">Reset</button><button id="enterVrBtn" type="button" hidden>Enter VR</button></div></div>
 <div class="title"><h1>Vectors &amp; Forces in 2D</h1><button type="button" class="intro-more" id="introMore" aria-controls="introText" aria-expanded="false">About this lab</button><p id="introText">Add vectors tip-to-tail or by components, find resultants and equilibrants, and split gravity on a ramp: two lessons in one lab, each with its own score.</p></div>
-<div style="padding:0 14px"><div id="statusBanner" role="status" aria-live="polite"><div class="status-type" id="statusType">—</div><div class="status-reason" id="statusReason">—</div></div></div>
+<div style="padding:0 14px"><div id="statusBanner" role="status" aria-live="polite"><div class="status-type" id="statusType">--</div><div class="status-reason" id="statusReason">--</div></div></div>
 <main>
 <div class="tabs" role="tablist" aria-label="Acts">
 <button class="tab active" data-mode="act1" type="button">Act 1 · Vectors</button>
@@ -86,21 +87,21 @@ footer{color:var(--text-dimmer);font-size:11px;text-align:center;padding:0 16px 
 <div class="sub">Drag an arrow tip to change that vector · solid chain = tip-to-tail in the order below · dashed pink = resultant</div>
 <canvas id="playCanvas" class="view play"></canvas>
 <div class="readouts">
-<div class="tile"><div class="l">Resultant magnitude |R|</div><div class="v" id="roR">—</div></div>
-<div class="tile"><div class="l">Resultant direction θ</div><div class="v" id="roTheta">—</div><div class="s">from +x, counter-clockwise</div></div>
+<div class="tile"><div class="l">Resultant magnitude |R|</div><div class="v" id="roR">--</div></div>
+<div class="tile"><div class="l">Resultant direction θ</div><div class="v" id="roTheta">--</div><div class="s">from +x, counter-clockwise</div></div>
 <div class="tile"><div class="l">Act 1 score</div><div class="v" id="score1">0 / 0</div></div></div>
 <h2 style="margin-top:14px">Scene 3 · Resultant by Components</h2>
-<div class="sub">The same resultant, found by adding x- and y-parts — the dashed pink arrow above is both answers at once (they coincide)</div>
-<div class="eq" id="resultantEq">—</div>
+<div class="sub">The same resultant, found by adding x- and y-parts: the dashed pink arrow above is both answers at once (they coincide)</div>
+<div class="eq" id="resultantEq">--</div>
 <div class="panel-section-title">Law of cosines / sines check (vectors A &amp; B)</div>
-<p class="panel-hint" id="lawPanel">—</p>
+<p class="panel-hint" id="lawPanel">--</p>
 </section>
 <section class="card" id="controls" aria-label="Vector controls"><h2>Vector Controls</h2>
 <div id="vecSliders"></div>
 <div class="panel-section-title">Tip-to-tail order</div>
 <div class="chips" id="orderChips"></div>
 <div class="btn-row" style="margin-top:10px"><button class="btn primary" id="snapBtn" type="button">Snap head-to-tail</button><button class="btn" id="shuffleBtn" type="button">Shuffle order (challenge)</button></div>
-<p class="panel-hint">Challenge: shuffle the order, then — before looking at the pink arrow — predict the new resultant. Does reordering change it?</p>
+<p class="panel-hint">Challenge: shuffle the order, then: before looking at the pink arrow: predict the new resultant. Does reordering change it?</p>
 <div class="panel-row"><input type="number" id="reorderInput" step="any" placeholder="Predicted |R| after shuffling" aria-label="Predicted resultant after shuffling"></div>
 <div class="btn-row"><button class="btn primary" id="reorderCheck" type="button">Check prediction</button></div>
 <p class="feedback" id="reorderFeedback" aria-live="polite"></p>
@@ -110,22 +111,22 @@ footer{color:var(--text-dimmer);font-size:11px;text-align:center;padding:0 16px 
 <section class="card" aria-label="Components table"><h2>Scene 2 · Components Table</h2>
 <div class="sub">Every vector split into x- and y-parts · the sums ΣFx and ΣFy are the resultant's parts</div>
 <div class="tblwrap"><table><thead><tr><th>Vector</th><th>|F|</th><th>θ</th><th>Fx = F·cosθ</th><th>Fy = F·sinθ</th><th>Quadrant signs</th></tr></thead><tbody id="compTable"></tbody></table></div>
-<div class="eq" id="sumEq">—</div>
-<p class="panel-hint">Quadrant signs: QI (+,+) · QII (−,+) · QIII (−,−) · QIV (+,−). Cosine gives the x-sign and sine gives the y-sign automatically — that is why components beat measuring angles off a drawing.</p>
+<div class="eq" id="sumEq">--</div>
+<p class="panel-hint">Quadrant signs: QI (+,+) · QII (−,+) · QIII (−,−) · QIV (+,−). Cosine gives the x-sign and sine gives the y-sign automatically: that is why components beat measuring angles off a drawing.</p>
 </section>
 </section>
 
 <!-- ================= ACT 2 ================= -->
 <section class="mode" id="mode-act2">
 <div class="grid">
-<section class="card" aria-label="Equilibrant challenge"><h2>Scene 4 · Equilibrant Challenge — Add One Force to Balance</h2>
+<section class="card" aria-label="Equilibrant challenge"><h2>Scene 4 · Equilibrant Challenge: Add One Force to Balance</h2>
 <div class="sub">Amber / cyan / violet = given forces · green dashed = your added force · success when ΣFx ≈ ΣFy ≈ 0</div>
 <canvas id="eqCanvas" class="view play"></canvas>
 <div class="readouts">
-<div class="tile"><div class="l">ΣFx</div><div class="v" id="eqSumX">—</div></div>
-<div class="tile"><div class="l">ΣFy</div><div class="v" id="eqSumY">—</div></div>
+<div class="tile"><div class="l">ΣFx</div><div class="v" id="eqSumX">--</div></div>
+<div class="tile"><div class="l">ΣFy</div><div class="v" id="eqSumY">--</div></div>
 <div class="tile"><div class="l">Act 2 score</div><div class="v" id="score2">0 / 0</div></div></div>
-<div class="eq" id="eqEq">—</div>
+<div class="eq" id="eqEq">--</div>
 </section>
 <section class="card" aria-label="Equilibrant controls"><h2>Your Balancing Force</h2>
 <div class="panel-row"><div class="panel-label" id="myMagLabel">Your force magnitude</div><input type="range" id="myMag" min="0" max="140" step="1" value="0" aria-label="Your force magnitude"></div>
@@ -133,7 +134,7 @@ footer{color:var(--text-dimmer);font-size:11px;text-align:center;padding:0 16px 
 <div class="btn-row"><button class="btn primary" id="eqCheck" type="button">Check balance</button><button class="btn" id="eqNew" type="button">New given forces</button></div>
 <p class="feedback" id="eqFeedback" aria-live="polite"></p>
 <div class="eq">equilibrant = −resultant<br>same size, opposite direction ⇒ ΣF = 0 ⇒ no acceleration (Newton's 1st law)</div>
-<div class="panel-section-title">Name that force — inventory prompt</div>
+<div class="panel-section-title">Name that force: inventory prompt</div>
 <p class="panel-hint">A crate is pushed across the floor but does <strong>not</strong> move. Tap every force that acts <strong>on the crate</strong>, then check.</p>
 <div class="chips" id="invChips"></div>
 <div class="btn-row" style="margin-top:8px"><button class="btn primary" id="invCheck" type="button">Check inventory</button></div>
@@ -148,9 +149,9 @@ footer{color:var(--text-dimmer);font-size:11px;text-align:center;padding:0 16px 
 <div class="sub">Gravity (amber) split into dashed mg·sinθ down the plane and mg·cosθ into the plane · F<sub>N</sub> balances the into-plane part · friction points up the plane</div>
 <canvas id="incCanvas" class="view play"></canvas>
 <div class="readouts">
-<div class="tile"><div class="l">mg·sinθ (down plane)</div><div class="v" id="incPar">—</div></div>
-<div class="tile"><div class="l">mg·cosθ = F<sub>N</sub> (into plane)</div><div class="v" id="incPerp">—</div></div>
-<div class="tile"><div class="l">Will it slip?</div><div class="v" id="incSlip">—</div><div class="s" id="incSlipNote">—</div></div></div>
+<div class="tile"><div class="l">mg·sinθ (down plane)</div><div class="v" id="incPar">--</div></div>
+<div class="tile"><div class="l">mg·cosθ = F<sub>N</sub> (into plane)</div><div class="v" id="incPerp">--</div></div>
+<div class="tile"><div class="l">Will it slip?</div><div class="v" id="incSlip">--</div><div class="s" id="incSlipNote">--</div></div></div>
 </section>
 <section class="card" aria-label="Incline controls"><h2>Ramp Controls &amp; Challenges</h2>
 <div class="panel-row"><div class="panel-label" id="incAngLabel">Ramp angle θ</div><input type="range" id="incAng" min="0" max="55" step="1" value="30" aria-label="Ramp angle"></div>
@@ -170,7 +171,7 @@ footer{color:var(--text-dimmer);font-size:11px;text-align:center;padding:0 16px 
 </section>
 
 <section class="card"><h2>The Big Idea</h2>
-<p class="body"><strong>A vector is fully described by its components.</strong> Tip-to-tail addition and component addition are the same addition in two outfits: draw it and you <em>see</em> the resultant; split into Fx = F·cosθ and Fy = F·sinθ, add the columns, rebuild with R = √(Rx²+Ry²) and θ = atan2(Ry, Rx), and you get a number you can trust to a decimal place. The equilibrant is just the resultant with the opposite sign — add it and the forces balance, which by Newton's 1st law means no change in motion. On a ramp, gravity itself gets the component treatment: mg·sinθ pulls down the plane, mg·cosθ presses into it (and is what the normal force answers), and slip begins exactly when the down-plane part outgrows μ<sub>s</sub>·F<sub>N</sub>.</p></section>
+<p class="body"><strong>A vector is fully described by its components.</strong> Tip-to-tail addition and component addition are the same addition in two outfits: draw it and you <em>see</em> the resultant; split into Fx = F·cosθ and Fy = F·sinθ, add the columns, rebuild with R = √(Rx²+Ry²) and θ = atan2(Ry, Rx), and you get a number you can trust to a decimal place. The equilibrant is just the resultant with the opposite sign: add it and the forces balance, which by Newton's 1st law means no change in motion. On a ramp, gravity itself gets the component treatment: mg·sinθ pulls down the plane, mg·cosθ presses into it (and is what the normal force answers), and slip begins exactly when the down-plane part outgrows μ<sub>s</sub>·F<sub>N</sub>.</p></section>
 </main>
 <footer>PopBoard Study · Vectors &amp; Forces in 2D · Fx = F·cosθ · Fy = F·sinθ · R = √(Rx²+Ry²) · θ = atan2(Ry, Rx) · equilibrant = −R · incline: mg·sinθ / mg·cosθ, F<sub>N</sub> = mg·cosθ</footer>
 <script type="module">
@@ -184,7 +185,7 @@ function equilibrantOf(list) { var s = sumVectors(list); return { mag: s.mag, an
 function lawCosResultant(a, b) { var d = Math.abs(normAngle(a.angle - b.angle)); if (d > 180) d = 360 - d; var interior = 180 - d; var r2 = a.mag*a.mag + b.mag*b.mag - 2*a.mag*b.mag*Math.cos(interior*Math.PI/180); return Math.sqrt(Math.max(0, r2)); }
 function inclineDecomp(mass, angleDeg, mus) { var th = angleDeg*Math.PI/180; var mg = mass*G; var par = mg*Math.sin(th); var perp = mg*Math.cos(th); return { mg: mg, parallel: par, perpendicular: perp, normal: perp, fsMax: mus*perp, slips: par > mus*perp, criticalDeg: Math.atan(mus)*180/Math.PI, smoothHold: par }; }
 function quadrantSigns(angleDeg) { var a = normAngle(angleDeg); if (a === 0) return "(+, 0)"; if (a === 90) return "(0, +)"; if (a === 180) return "(−, 0)"; if (a === 270) return "(0, −)"; if (a < 90) return "(+, +) QI"; if (a < 180) return "(−, +) QII"; if (a < 270) return "(−, −) QIII"; return "(+, −) QIV"; }
-function fmt(x, n) { if (!isFinite(x)) return "—"; return Number(x.toFixed(n == null ? 1 : n)).toLocaleString("en-US"); }
+function fmt(x, n) { if (!isFinite(x)) return "--"; return Number(x.toFixed(n == null ? 1 : n)).toLocaleString("en-US"); }
 
 var COLORS = ["#FFB300", "#5FD3C4", "#B07CFF"];
 var state = {
@@ -240,7 +241,7 @@ function drawPlay(){
   $("roR").textContent=fmt(R.mag,2); $("roTheta").textContent=fmt(R.angleDeg,1)+"°";
   $("resultantEq").innerHTML="Rx = ΣFx = "+fmt(R.x,2)+" · Ry = ΣFy = "+fmt(R.y,2)+"<br>R = √(Rx²+Ry²) = "+fmt(R.mag,2)+" · θ = atan2(Ry, Rx) = "+fmt(R.angleDeg,1)+"° ("+quadrantSigns(R.angleDeg)+")";
   var a=state.vectors[0], b=state.vectors[1]; var lawR=lawCosResultant(a,b); var compR=sumVectors([a,b]);
-  $("lawPanel").innerHTML="For <strong>A + B</strong>: components give R = "+fmt(compR.mag,2)+" @ "+fmt(compR.angleDeg,1)+"°. Law of cosines on the tip-to-tail triangle gives R = "+fmt(lawR,2)+" — same answer. Use the <strong>law of cosines</strong> when you know two sides and the triangle's included angle, the <strong>law of sines</strong> to then find the triangle's other angles, and plain <strong>Pythagoras</strong> only when the two vectors are perpendicular (the triangle is right-angled, e.g. A⊥B above would give √(4²+3²) = 5). Components work in every case, which is why Scene 3 is the general method — the graphical and component resultants drawn here are the <em>same</em> pink arrow.";
+  $("lawPanel").innerHTML="For <strong>A + B</strong>: components give R = "+fmt(compR.mag,2)+" @ "+fmt(compR.angleDeg,1)+"°. Law of cosines on the tip-to-tail triangle gives R = "+fmt(lawR,2)+": same answer. Use the <strong>law of cosines</strong> when you know two sides and the triangle's included angle, the <strong>law of sines</strong> to then find the triangle's other angles, and plain <strong>Pythagoras</strong> only when the two vectors are perpendicular (the triangle is right-angled, e.g. A⊥B above would give √(4²+3²) = 5). Components work in every case, which is why Scene 3 is the general method: the graphical and component resultants drawn here are the <em>same</em> pink arrow.";
   buildCompTable(R);
   if(state.mode==="act1"){ $("statusType").innerHTML='<span class="st-act">Act 1 · Vectors · </span>Resultant '+fmt(R.mag,2)+" @ "+fmt(R.angleDeg,1)+"°"; $("statusReason").textContent="Act 1 score "+state.score1.ok+"/"+state.score1.total+" · Act 2 score "+state.score2.ok+"/"+state.score2.total+" · order "+state.order.map(function(i){return state.vectors[i].name;}).join("→")+" · reordering never changes R"; }
 }
@@ -278,7 +279,7 @@ function buildOrderChips(){
 }
 $("snapBtn").addEventListener("click",function(){ state.snapped=true; drawPlay(); $("reorderFeedback").textContent="Snapped head-to-tail in the order shown. The resultant (pink) runs from the first tail to the last tip."; $("reorderFeedback").className="feedback"; });
 $("shuffleBtn").addEventListener("click",function(){ state.order=state.order.slice().sort(function(){return Math.random()-0.5;}); buildOrderChips(); drawPlay(); $("reorderFeedback").textContent="Order shuffled to "+state.order.map(function(i){return state.vectors[i].name;}).join(" → ")+". Predict |R| before checking."; $("reorderFeedback").className="feedback"; });
-$("reorderCheck").addEventListener("click",function(){ var g=parseFloat($("reorderInput").value); var R=sumVectors(state.vectors); var fb=$("reorderFeedback"); if(!isFinite(g)){ fb.textContent="Enter a predicted |R| first."; fb.className="feedback bad"; return; } var good=Math.abs(g-R.mag)<=Math.max(0.25,R.mag*0.05); state.score1.total++; if(good) state.score1.ok++; $("score1").textContent=state.score1.ok+" / "+state.score1.total; fb.textContent=(good?"Correct. ":"Not quite. ")+"|R| is still "+fmt(R.mag,2)+" — vector addition is commutative: reordering changes the path, never the resultant. Steps: ΣFx = "+fmt(R.x,2)+", ΣFy = "+fmt(R.y,2)+", R = √(ΣFx²+ΣFy²). Score "+state.score1.ok+"/"+state.score1.total+"."; fb.className="feedback "+(good?"good":"bad"); });
+$("reorderCheck").addEventListener("click",function(){ var g=parseFloat($("reorderInput").value); var R=sumVectors(state.vectors); var fb=$("reorderFeedback"); if(!isFinite(g)){ fb.textContent="Enter a predicted |R| first."; fb.className="feedback bad"; return; } var good=Math.abs(g-R.mag)<=Math.max(0.25,R.mag*0.05); state.score1.total++; if(good) state.score1.ok++; $("score1").textContent=state.score1.ok+" / "+state.score1.total; fb.textContent=(good?"Correct. ":"Not quite. ")+"|R| is still "+fmt(R.mag,2)+": vector addition is commutative: reordering changes the path, never the resultant. Steps: ΣFx = "+fmt(R.x,2)+", ΣFy = "+fmt(R.y,2)+", R = √(ΣFx²+ΣFy²). Score "+state.score1.ok+"/"+state.score1.total+"."; fb.className="feedback "+(good?"good":"bad"); });
 
 /* ---------- Scene 4 equilibrant ---------- */
 function drawEq(){
@@ -295,12 +296,12 @@ function drawEq(){
 }
 $("myMag").addEventListener("input",function(e){ state.myMag=parseFloat(e.target.value); $("myMagLabel").textContent="Your force magnitude: "+fmt(state.myMag,0)+" N"; drawEq(); });
 $("myAng").addEventListener("input",function(e){ state.myAng=parseFloat(e.target.value); $("myAngLabel").textContent="Your force angle: "+fmt(state.myAng,0)+"°"; drawEq(); });
-$("eqCheck").addEventListener("click",function(){ var all=state.given.concat([{mag:state.myMag,angle:state.myAng}]); var S=sumVectors(all); var E=equilibrantOf(state.given); var good=S.mag<=5 && state.myMag>1; state.score2.total++; if(good) state.score2.ok++; $("score2").textContent=state.score2.ok+" / "+state.score2.total; var fb=$("eqFeedback"); fb.textContent=(good?"Balanced! ΣF ≈ 0, so no acceleration — Newton's 1st law. ":"Not balanced yet — |ΣF| = "+fmt(S.mag,1)+" N. ")+"The force you need is the equilibrant: equal and opposite to the given resultant, "+fmt(E.mag,1)+" N @ "+fmt(E.angleDeg,1)+"°. Score "+state.score2.ok+"/"+state.score2.total+"."; fb.className="feedback "+(good?"good":"bad"); drawEq(); });
+$("eqCheck").addEventListener("click",function(){ var all=state.given.concat([{mag:state.myMag,angle:state.myAng}]); var S=sumVectors(all); var E=equilibrantOf(state.given); var good=S.mag<=5 && state.myMag>1; state.score2.total++; if(good) state.score2.ok++; $("score2").textContent=state.score2.ok+" / "+state.score2.total; var fb=$("eqFeedback"); fb.textContent=(good?"Balanced! ΣF ≈ 0, so no acceleration: Newton's 1st law. ":"Not balanced yet: |ΣF| = "+fmt(S.mag,1)+" N. ")+"The force you need is the equilibrant: equal and opposite to the given resultant, "+fmt(E.mag,1)+" N @ "+fmt(E.angleDeg,1)+"°. Score "+state.score2.ok+"/"+state.score2.total+"."; fb.className="feedback "+(good?"good":"bad"); drawEq(); });
 $("eqNew").addEventListener("click",function(){ state.given=[1,2,3].map(function(n){ return {name:"F"+n, mag:30+Math.round(Math.random()*60), angle:Math.round(Math.random()*350/10)*10}; }); state.myMag=0; $("myMag").value="0"; $("myMagLabel").textContent="Your force magnitude: 0 N"; drawEq(); });
 /* inventory */
 var INV=[["Gravity (Earth on crate)",true],["Normal (floor on crate)",true],["Static friction (floor on crate)",true],["Push (hand on crate)",true],["Friction the crate exerts on the floor",false],["The crate pushing down on the floor",false]];
 var invWrap=$("invChips"); INV.forEach(function(item){ var b=document.createElement("button"); b.type="button"; b.className="chip"; b.textContent=item[0]; b.addEventListener("click",function(){ state.inventorySel[item[0]]=!state.inventorySel[item[0]]; b.classList.toggle("sel",!!state.inventorySel[item[0]]); }); invWrap.appendChild(b); });
-$("invCheck").addEventListener("click",function(){ var good=true; INV.forEach(function(item){ if(!!state.inventorySel[item[0]]!==item[1]) good=false; }); state.score2.total++; if(good) state.score2.ok++; $("score2").textContent=state.score2.ok+" / "+state.score2.total; var fb=$("invFeedback"); fb.textContent=good?"Correct — on the crate: gravity, normal, push, and static friction (the last two cancel, as do the first two). The other two act on the floor, not the crate.":"Not quite — only forces acting ON the crate count for the crate's ΣF. On the crate: gravity, normal, the push, and static friction opposing the push. Forces the crate exerts on the floor belong to the floor's inventory (Newton's 3rd-law partners). Score "+state.score2.ok+"/"+state.score2.total+"."; fb.className="feedback "+(good?"good":"bad"); });
+$("invCheck").addEventListener("click",function(){ var good=true; INV.forEach(function(item){ if(!!state.inventorySel[item[0]]!==item[1]) good=false; }); state.score2.total++; if(good) state.score2.ok++; $("score2").textContent=state.score2.ok+" / "+state.score2.total; var fb=$("invFeedback"); fb.textContent=good?"Correct: on the crate: gravity, normal, push, and static friction (the last two cancel, as do the first two). The other two act on the floor, not the crate.":"Not quite: only forces acting ON the crate count for the crate's ΣF. On the crate: gravity, normal, the push, and static friction opposing the push. Forces the crate exerts on the floor belong to the floor's inventory (Newton's 3rd-law partners). Score "+state.score2.ok+"/"+state.score2.total+"."; fb.className="feedback "+(good?"good":"bad"); });
 /* 3rd law mini scene */
 function drawThird(){
   var f=fitCanvas($("thirdCanvas")); if(!f) return; var ctx=f.ctx,w=f.w,h=f.h; bg(ctx,w,h);
@@ -314,7 +315,7 @@ function drawThird(){
   if(state.showThird){
     arrow(ctx,cx+10,cy+34,52,0,"#B07CFF","friction on floor (partner)");
     arrow(ctx,cx-16,cy+34,0,34,"#5FD3C4","crate on floor (partner)");
-    ctx.fillStyle="#E9E6DE"; ctx.fillText("partners act on the FLOOR — equal, opposite, different object",cx,cy+92);
+    ctx.fillStyle="#E9E6DE"; ctx.fillText("partners act on the FLOOR: equal, opposite, different object",cx,cy+92);
   } else { ctx.fillStyle="rgba(255,255,255,0.55)"; ctx.fillText("toggle above to reveal the partner forces on the floor",cx,cy+92); }
 }
 $("thirdLawToggle").addEventListener("change",function(e){ state.showThird=e.target.checked; drawThird(); });
@@ -340,7 +341,7 @@ function drawIncline(){
   var fric=Math.min(d.fsMax,d.parallel);
   arrow(ctx,bx,by-16,c*fric*scale, sn*fric*scale, "#B07CFF", d.slips?"friction (maxed)":"friction up plane"); // up-plane
   $("incPar").textContent=fmt(d.parallel,1)+" N"; $("incPerp").textContent=fmt(d.perpendicular,1)+" N";
-  $("incSlip").textContent=d.slips?"Yes — slips":"No — holds"; $("incSlip").style.color=d.slips?"#ff7a7a":"#57d38c";
+  $("incSlip").textContent=d.slips?"[!] Yes: slips":"[OK] No: holds"; $("incSlip").style.color=d.slips?"#D55E00":"#009E73";
   $("incSlipNote").textContent="F_{f,static,max} = "+fmt(d.fsMax,1)+" N · critical angle "+fmt(d.criticalDeg,1)+"°";
   if(state.mode==="act2"){ $("statusType").innerHTML='<span class="st-act">Act 2 · </span>Incline '+fmt(state.incAngle,0)+"° · "+(d.slips?"Slips":"Holds"); $("statusReason").textContent="mg·sinθ = "+fmt(d.parallel,1)+" N vs F_{f,static,max} = μ_{s}·mg·cosθ = "+fmt(d.fsMax,1)+" N · F_{N} = "+fmt(d.normal,1)+" N · critical angle atan(μ_{s}) = "+fmt(d.criticalDeg,1)+"°"; }
 }
@@ -375,7 +376,7 @@ async function xrOk() {
   try { return !!(navigator.xr && await navigator.xr.isSessionSupported("immersive-vr")); }
   catch { return false; }
 }
-if (btn && await xrOk()) {
+if (btn && !sim && await xrOk()) {
   btn.hidden = false;
   btn.addEventListener("click", async () => {
     const mod = await import("./vectors/vr/vec-vr.js");
