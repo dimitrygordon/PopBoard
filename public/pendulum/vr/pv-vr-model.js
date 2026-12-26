@@ -165,6 +165,11 @@ export function resetPendulumState(state, theta0Deg = null) {
   return state;
 }
 
+function planetLabel(id) {
+  const p = GRAVITY_PRESETS.find((g) => g.id === id);
+  return p ? p.label : String(id);
+}
+
 export function getPendulumPanelButtons(state) {
   return [
     { id: "play-pause", label: state.playing ? "Pause" : "Play", active: state.playing },
@@ -177,9 +182,9 @@ export function getPendulumPanelButtons(state) {
     { id: "toggle-ghost", label: state.showGhost ? "Ghost: ON" : "Ghost: OFF", active: state.showGhost },
     { id: "toggle-vectors", label: state.showVectors ? "Vectors: ON" : "Vectors: OFF", height: 140, active: state.showVectors },
     { id: "toggle-damping", label: state.dampingEnabled ? "Damp ON" : "Damp OFF", active: state.dampingEnabled },
-    { id: "cycle-length", label: "L: " + state.L.toFixed(2) + "m", active: false },
-    { id: "cycle-mass", label: "m: " + state.m.toFixed(1) + "kg", active: false },
-    { id: "cycle-planet", label: state.planetId.toUpperCase(), active: false },
+    { id: "cycle-length", label: "L: " + state.L.toFixed(2) + " m", active: false },
+    { id: "cycle-mass", label: "m: " + state.m.toFixed(1) + " kg", active: false },
+    { id: "cycle-planet", label: planetLabel(state.planetId), active: false },
     { id: "toggle-eq", label: state.showEquations ? "Eq: OPEN" : "Equations", active: state.showEquations },
     { id: "cycle-view", label: "View", active: false },
     { id: "recenter", label: state.seated ? "Seated" : "Standing", active: false },

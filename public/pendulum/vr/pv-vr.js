@@ -239,9 +239,19 @@ function createTelemetryBoard() {
       ctx.fillText("IDEAL MASSLESS RIG MODEL", 36, 600, 952);
     }
 
-    ctx.fillStyle = "#56B4E9";
+    // Swatch legend on the original legend line. No key=value text.
     ctx.font = "600 56px Inter, system-ui, sans-serif";
-    ctx.fillText("Blue=Real Bob | Gold=SHM", 36, 720, 952);
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#56B4E9";
+    ctx.fillRect(36, 700, 40, 40);
+    ctx.fillStyle = "#F3EAD6";
+    ctx.fillText("real bob", 92, 720);
+    const bobW = ctx.measureText("real bob").width;
+    const goldX = 92 + bobW + 48;
+    ctx.fillStyle = "#E6B84C";
+    ctx.fillRect(goldX, 700, 40, 40);
+    ctx.fillStyle = "#F3EAD6";
+    ctx.fillText("simple harmonic", goldX + 56, 720);
 
     tex.needsUpdate = true;
   }
