@@ -76,3 +76,18 @@ test("Exoplanet hides Enter VR during xrsim and exposes Reset", () => {
   assert.match(pub("exoplanets/vr/exo-vr.js"), /Exit VR Preview/);
   assert.match(pub("exoplanets/vr/exo-vr-panel-layout.js"), /"Reset"/);
 });
+
+test("Exoplanet board keeps header rows, plot caption, and footer on separate lines", () => {
+  const panels = pub("exoplanets/vr/exo-vr-panels.js");
+  assert.match(panels, /Stretched Y: flux vs phase", 28, 412/);
+  assert.match(panels, /drawLc\(ctx, samples, 28, 444/);
+  assert.match(panels, /Table sizes enlarged\.", 28, 848/);
+  assert.match(panels, /Light curve and RV use SI physics/);
+  assert.equal(L.BOARD_H, 960);
+  const sand = L.layoutConsole({ mode: "sandbox", equationsOpen: false, trueK: true, playing: true, showHZ: true });
+  const next = sand.buttons.find((b) => b.id === "next-star");
+  assert.ok(next.x + next.w <= sand.width - 32);
+  const vr = pub("exoplanets/vr/exo-vr.js");
+  assert.match(vr, /board\.mesh\.position\.set\(0\.62, y \+ 0\.28, -0\.50\)/);
+  assert.match(vr, /board\.mesh\.quaternion\.copy\(camera\.quaternion\)/);
+});

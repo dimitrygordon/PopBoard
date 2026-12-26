@@ -107,35 +107,33 @@ export function paintBoard(ctx, state, derived, samples) {
   ctx.font = "700 68px system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText("Light curve + RV", 28, 48, layout.width - 56);
+  ctx.fillText("Light curve + RV", 28, 52, layout.width - 56);
   ctx.font = "600 56px ui-monospace, monospace";
-  ctx.fillText("depth " + derived.depthPpm.toFixed(0) + " ppm    k " + derived.k.toFixed(3), 28, 112, layout.width - 56);
-  ctx.fillText("K " + derived.K.toFixed(1) + " m/s    b " + derived.b.toFixed(3) + "    rho " + derived.densityGcm3.toFixed(2), 28, 168, layout.width - 56);
-  ctx.fillText("T14 " + derived.T14Hours.toFixed(2) + " h    i " + state.incDeg.toFixed(1) + " deg", 28, 224, layout.width - 56);
+  ctx.fillText("depth " + derived.depthPpm.toFixed(0) + " ppm    k " + derived.k.toFixed(3), 28, 128, layout.width - 56);
+  ctx.fillText("K " + derived.K.toFixed(1) + " m/s    b " + derived.b.toFixed(3), 28, 200, layout.width - 56);
+  ctx.fillText("rho " + derived.densityGcm3.toFixed(2) + "    T14 " + derived.T14Hours.toFixed(2) + " h    i " + state.incDeg.toFixed(1) + " deg", 28, 272, layout.width - 56);
 
   const approaching = derived.rv < 0;
   ctx.fillStyle = approaching ? PAL.cyan : PAL.amber;
-  ctx.fillText(approaching ? "<< BLUE (v < 0)" : "RED >> (v > 0)", 28, 280, layout.width - 56);
+  ctx.fillText(approaching ? "<< BLUE (v < 0)" : "RED >> (v > 0)", 28, 344, layout.width - 56);
 
-  drawLc(ctx, samples, 28, 318, 1220, 168);
-  drawRv(ctx, samples, 28, 502, 1220, 148);
+  ctx.fillStyle = PAL.muted;
+  ctx.font = "600 56px system-ui, sans-serif";
+  ctx.fillText("Stretched Y: flux vs phase", 28, 412, layout.width - 56);
+  drawLc(ctx, samples, 28, 444, 1224, 176);
+  drawRv(ctx, samples, 28, 640, 1224, 168);
 
   ctx.fillStyle = PAL.muted;
   ctx.font = "600 56px system-ui, sans-serif";
   ctx.textAlign = "left";
-  drawFittedText(ctx, "Table sizes enlarged. Light curve and RV use SI physics.", 28, 688, layout.width - 56, "left");
-  if (state.kind === "binary") drawFittedText(ctx, "Binary: V dips, second eclipse, large RV.", 28, 748, layout.width - 56, "left");
+  ctx.fillText("Table sizes enlarged.", 28, 848, layout.width - 56);
+  ctx.fillText(state.kind === "binary" ? "Binary: V dips, second eclipse, large RV." : "Light curve and RV use SI physics.", 28, 908, layout.width - 56);
   return layout;
 }
 
 function drawLc(ctx, samples, x, y, w, h) {
   ctx.strokeStyle = PAL.slate;
   ctx.strokeRect(x, y, w, h);
-  ctx.fillStyle = PAL.muted;
-  ctx.font = "600 56px system-ui, sans-serif";
-  ctx.textAlign = "left";
-  ctx.textBaseline = "middle";
-  ctx.fillText("Stretched Y: flux vs phase", x + 12, y + 36, w - 24);
   if (!samples || !samples.flux) return;
   ctx.strokeStyle = PAL.text;
   ctx.lineWidth = 3;
@@ -145,8 +143,8 @@ function drawLc(ctx, samples, x, y, w, h) {
   for (let i = 0; i < n; i++) { minF = Math.min(minF, samples.flux[i]); maxF = Math.max(maxF, samples.flux[i]); }
   const span = Math.max(1e-6, maxF - minF);
   for (let i = 0; i < n; i++) {
-    const px = x + 12 + (i / (n - 1)) * (w - 24);
-    const py = y + h - 12 - ((samples.flux[i] - minF) / span) * (h - 64);
+    const px = x + 16 + (i / (n - 1)) * (w - 32);
+    const py = y + h - 16 - ((samples.flux[i] - minF) / span) * (h - 32);
     if (i === 0) ctx.moveTo(px, py);
     else ctx.lineTo(px, py);
   }
@@ -172,8 +170,8 @@ function drawRv(ctx, samples, x, y, w, h) {
   let maxA = 1;
   for (let i = 0; i < n; i++) maxA = Math.max(maxA, Math.abs(samples.rv[i]));
   for (let i = 0; i < n; i++) {
-    const px = x + 12 + (i / (n - 1)) * (w - 24);
-    const py = y + h / 2 + 16 - (samples.rv[i] / maxA) * (h * 0.28);
+    const px = x + 16 + (i / (n - 1)) * (w - 32);
+    const py = y + h / 2 + 20 - (samples.rv[i] / maxA) * (h * 0.22);
     if (i === 0) ctx.moveTo(px, py);
     else ctx.lineTo(px, py);
   }

@@ -93,7 +93,9 @@ async function boot() {
   const bits = buildExoScene(THREE, state.eyeY);
   scene.add(bits.root);
   const con = makePanel(1024, 768, 0.78);
-  const board = makePanel(1280, 800, 0.90);
+  const board = makePanel(1280, 960, 0.78);
+  board.mesh.renderOrder = 8;
+  con.mesh.renderOrder = 8;
   scene.add(con.mesh, board.mesh);
 
   const viewpoints = [
@@ -162,10 +164,10 @@ async function boot() {
 
   function placePanels() {
     const y = state.eyeY;
-    con.mesh.position.set(-0.72, y + 0.16, -0.80);
-    board.mesh.position.set(0.70, y + 0.18, -0.88);
-    con.mesh.lookAt(0, y + 0.10, 0.45);
-    board.mesh.lookAt(0, y + 0.10, 0.45);
+    con.mesh.position.set(-0.74, y + 0.16, -0.58);
+    board.mesh.position.set(0.62, y + 0.28, -0.50);
+    con.mesh.quaternion.copy(camera.quaternion);
+    board.mesh.quaternion.copy(camera.quaternion);
     con.mesh.visible = panelsVisible;
     board.mesh.visible = panelsVisible;
   }
@@ -285,6 +287,7 @@ async function boot() {
     });
     document.body.appendChild(exitBtn);
     applySimCamera();
+    placePanels();
     addEventListener("keydown", (e) => {
       if (e.key === "1") setView(0);
       if (e.key === "2") setView(1);
@@ -338,6 +341,7 @@ async function boot() {
     const derived = currentDerived();
     updateExoScene(bits, derived.mapped, derived, state);
     if (vrInput) vrInput.update(dt);
+    placePanels();
     paintHud(false);
     renderer.render(scene, camera);
   });
