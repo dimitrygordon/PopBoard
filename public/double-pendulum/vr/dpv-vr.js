@@ -105,7 +105,7 @@ function createOverlay() {
   });
 
   const badge = document.createElement("div");
-  badge.textContent = "Double Pendulum Chaos VR (Quest 3S WebXR | RK4 dt=1/480s)";
+  badge.textContent = "Double Pendulum";
   Object.assign(badge.style, {
     background: "rgba(17,24,39,0.92)",
     color: "#F3EAD6",
@@ -126,7 +126,8 @@ function createOverlay() {
     border: "3px solid #D55E00",
     borderRadius: "8px",
     padding: "8px 14px",
-    font: "700 13px/1.2 system-ui, sans-serif",
+    font: "700 16px/1.2 system-ui, sans-serif",
+    minHeight: "44px",
     cursor: "pointer",
     pointerEvents: "auto",
   });
@@ -136,6 +137,27 @@ function createOverlay() {
   overlay.appendChild(bar);
   document.body.appendChild(overlay);
   return { overlay, exitBtn };
+}
+
+const DP_PRESET_LABELS = {
+  smallStable: "Small, 15 deg",
+  chaotic120: "Chaotic, 120 deg",
+  butterfly001: "Butterfly, +0.01 rad",
+  butterfly01deg: "Butterfly, +0.1 deg",
+};
+
+function presetLabel(id) {
+  return DP_PRESET_LABELS[id] || "Custom";
+}
+
+const SUPERSCRIPT = { "-": "\u207b", "0": "\u2070", "1": "\u00b9", "2": "\u00b2", "3": "\u00b3", "4": "\u2074", "5": "\u2075", "6": "\u2076", "7": "\u2077", "8": "\u2078", "9": "\u2079" };
+
+// 1.2e-5 becomes 1.2 x 10 with a superscript exponent.
+function superscriptExp(n) {
+  if (!Number.isFinite(n) || n === 0) return "0";
+  const [mant, exp] = n.toExponential(1).split("e");
+  const sup = String(Number(exp)).split("").map((c) => SUPERSCRIPT[c] || c).join("");
+  return mant + " \u00d7 10" + sup;
 }
 
 function createTelemetryBoard() {
@@ -169,7 +191,7 @@ function createTelemetryBoard() {
     ctx.fillStyle = "#F3EAD6";
     ctx.font = "600 56px system-ui, sans-serif";
     ctx.fillText(
-      "th1:" + radToDeg(state.rigA.theta1).toFixed(0) + "d th2:" + radToDeg(state.rigA.theta2).toFixed(0) + "d  t:" + state.t.toFixed(2) + "s",
+      "\u03b8\u2081 " + radToDeg(state.rigA.theta1).toFixed(0) + "\u00b0, \u03b8\u2082 " + radToDeg(state.rigA.theta2).toFixed(0) + "\u00b0, t " + state.t.toFixed(2) + " s",
       36,
       152
     );
@@ -177,8 +199,8 @@ function createTelemetryBoard() {
 
     // Energy conservation badge (colorblind-safe Cyan vs Brass)
     const statusText = state.dampingEnabled
-      ? "DAMPED (b = 0.15 s^-1)"
-      : "CONSERVED < 1e-4 (" + state.maxRelDrift.toExponential(1) + ")";
+      ? "Damped (b = 0.15 per s)"
+      : "Energy conserved within 0.0001";
     ctx.fillStyle = state.dampingEnabled ? "#E6B84C" : "#56B4E9";
     ctx.fillRect(36, 256, 952, 76);
     ctx.fillStyle = "#060A14";
@@ -187,7 +209,7 @@ function createTelemetryBoard() {
 
     ctx.fillStyle = sep >= 1.0 ? "#E69F00" : "#7CE8E0";
     ctx.font = "600 56px system-ui, sans-serif";
-    ctx.fillText("Butterfly |dth|: " + sep.toFixed(3) + " rad", 36, 408);
+    ctx.fillText("Butterfly angle gap: " + sep.toFixed(3) + " rad", 36, 408);
 
     // Separation progress bar
     ctx.fillStyle = "#1D2432";
@@ -200,7 +222,7 @@ function createTelemetryBoard() {
       ctx.fillRect(32, 496, 960, 146);
       ctx.fillStyle = "#56B4E9";
       ctx.font = "600 56px Inter, system-ui, sans-serif";
-      ctx.fillText("RK4 dt=1/480s | E = T + V", 44, 558, 936);
+      ctx.fillText("Small time steps | E = KE + PE", 44, 558, 936);
       ctx.fillStyle = "#E6A82E";
       ctx.font = "600 56px Inter, system-ui, sans-serif";
       ctx.fillText("Twin div: ~3.1s (+0.01 rad)", 44, 622, 936);
@@ -214,7 +236,12 @@ function createTelemetryBoard() {
 
     ctx.fillStyle = "#56B4E9";
     ctx.font = "600 56px Inter, system-ui, sans-serif";
-    ctx.fillText("Preset: " + state.presetId, 36, 720, 952);
+    ctx.fillText("Preset: " + presetLabel(state.presetId), 36, 720, 952);
+    if (!state.dampingEnabled) {
+      ctx.textAlign = "right";
+      ctx.fillText("drift " + superscriptExp(state.maxRelDrift), 988, 720);
+      ctx.textAlign = "left";
+    }
 
     tex.needsUpdate = true;
   }
@@ -263,6 +290,70 @@ export function initDoublePendulumVR() {
     trailCount = 0;
     if (trailInstA) trailInstA.count = 0;
     if (trailInstB) trailInstB.count = 0;
+  }
+
+
+  // ?xrsim=1 uses the window aspect. A tall portrait preview (1832x1920) clips the side panels.
+  // Pull the preview camera back along its view direction until both panels are inside 0.96 of the frame,
+  // as Vectors does in frameXrsimPreview(). Preview only: headset placement is unchanged.
+  let previewBasePos = null;
+  let previewBaseQuat = null;
+  const previewCorner = new THREE.Vector3();
+  const previewDir = new THREE.Vector3();
+  const previewWorld = new THREE.Vector3();
+
+  function previewPanelFits(mesh, margin = 0.96) {
+    mesh.updateWorldMatrix(true, false);
+    camera.updateWorldMatrix(true, false);
+    const pos = mesh.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      previewCorner.fromBufferAttribute(pos, i);
+      mesh.localToWorld(previewCorner);
+      previewCorner.project(camera);
+      if (previewCorner.z > 1 || Math.abs(previewCorner.x) > margin || Math.abs(previewCorner.y) > margin) return false;
+    }
+    return true;
+  }
+
+  function previewPanelsFit() {
+    return previewPanelFits(panel.mesh) && previewPanelFits(telemetry.mesh);
+  }
+
+  function setPreviewDolly(dist) {
+    camera.position.copy(previewBasePos);
+    camera.quaternion.copy(previewBaseQuat);
+    camera.updateWorldMatrix(true, false);
+    camera.getWorldDirection(previewDir);
+    camera.getWorldPosition(previewWorld);
+    previewWorld.addScaledVector(previewDir, -dist);
+    if (camera.parent) camera.parent.worldToLocal(previewWorld);
+    camera.position.copy(previewWorld);
+    camera.updateWorldMatrix(true, false);
+  }
+
+  function frameXrsimPreview() {
+    if (!isSimFlag() || !camera || !panel || !telemetry) return;
+    if (renderer && renderer.xr && renderer.xr.isPresenting) return;
+    if (!previewBasePos) {
+      previewBasePos = camera.position.clone();
+      previewBaseQuat = camera.quaternion.clone();
+    }
+    setPreviewDolly(0);
+    if (previewPanelsFit()) return;
+    let lo = 0;
+    let hi = 0.5;
+    while (hi < 12) {
+      setPreviewDolly(hi);
+      if (previewPanelsFit()) break;
+      hi *= 1.6;
+    }
+    for (let i = 0; i < 16; i++) {
+      const mid = (lo + hi) / 2;
+      setPreviewDolly(mid);
+      if (previewPanelsFit()) hi = mid;
+      else lo = mid;
+    }
+    setPreviewDolly(hi);
   }
 
   function buildScene() {
@@ -574,10 +665,12 @@ export function initDoublePendulumVR() {
       if (sessionCtrl.isActive()) sessionCtrl.exitVR();
     });
 
+    frameXrsimPreview();
     window.addEventListener("resize", () => {
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(window.innerWidth, window.innerHeight);
+      frameXrsimPreview();
     });
 
     let lastTs = performance.now();
