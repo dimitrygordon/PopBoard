@@ -1246,3 +1246,67 @@ syncBodyParameters({ resetPosition: false });
 updateControlsUI();
 initVRIntegration();
 requestAnimationFrame(tick);
+
+// Guided prediction, Reset button, and Exit Ticket CER Completion Card (2SOC + Rehoboam)
+(() => {
+  let prediction = "";
+  let selfRating = "";
+  const challengesTried = new Set();
+
+  document.querySelectorAll("[data-predict]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      prediction = btn.dataset.predict || "";
+      document.querySelectorAll("[data-predict]").forEach((b) => b.classList.toggle("active", b === btn));
+      const p = document.getElementById("guided-predict-prompt");
+      if (p) p.textContent = "Predicted: " + (prediction === "float" ? "Float" : "Sink") + ". Now press Drop Block to test!";
+    });
+  });
+
+  const resetBtn = document.getElementById("btn-reset");
+  if (resetBtn) {
+    resetBtn.addEventListener("click", () => {
+      const pineBtn = document.querySelector('[data-material="pine"]');
+      const waterBtn = document.querySelector('[data-fluid="water"]');
+      const earthBtn = document.querySelector('[data-gravity="earth"]');
+      const dropBtn = document.getElementById("btn-drop");
+      if (waterBtn) waterBtn.click();
+      if (earthBtn) earthBtn.click();
+      if (pineBtn) pineBtn.click();
+      if (dropBtn) dropBtn.click();
+    });
+  }
+
+  document.querySelectorAll("[data-challenge]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (btn.dataset.challenge) challengesTried.add(btn.dataset.challenge);
+    });
+  });
+
+  document.querySelectorAll("#buoyancy-self-rating [data-self]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      selfRating = btn.dataset.self || "";
+      document.querySelectorAll("#buoyancy-self-rating [data-self]").forEach((b) => b.classList.toggle("active", b === btn));
+    });
+  });
+
+  const submitCer = document.getElementById("btn-submit-cer");
+  if (submitCer) {
+    submitCer.addEventListener("click", () => {
+      const card = document.getElementById("buoyancy-completion-card");
+      const cerInput = document.getElementById("buoyancy-cer-input");
+      if (!card) return;
+      const cerLen = cerInput ? cerInput.value.trim().length : 0;
+      card.hidden = false;
+      card.innerHTML =
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">' +
+        '<strong style="color:#E6A82E;">Completion Card</strong>' +
+        '<span style="background:#E6A82E;color:#0B1018;font-weight:700;padding:3px 10px;border-radius:6px;font-size:13px;">Show teacher</span>' +
+        "</div>" +
+        '<div style="font-size:14px;line-height:1.45;">' +
+        "<div><strong>Steps Done:</strong> " + challengesTried.size + "/4 challenges" + (prediction ? " + Pine prediction" : "") + "</div>" +
+        "<div><strong>Steel Ship CER:</strong> " + (cerLen > 0 ? "Written (" + cerLen + " chars)" : "Discuss with teacher") + "</div>" +
+        "<div><strong>Self-Rating:</strong> " + (selfRating || "Not selected") + "</div>" +
+        "</div>";
+    });
+  }
+})();

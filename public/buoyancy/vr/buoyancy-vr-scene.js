@@ -3,6 +3,8 @@
 
 import { TANK_DEPTH, clamp, mapVisualBottomY, pressureArrowNorm } from "../buoyancy-physics.js";
 import { OKABE_ITO_HEX, hexToInt } from "../../shared/vr-kit/index.js";
+import { GLTFLoader } from "../../vendor/three/GLTFLoader.js";
+import { MeshoptDecoder } from "../../vendor/three/meshopt_decoder.mjs";
 
 function makeCanvasTexture(THREE, width, height, drawFn) {
   const canvas = document.createElement("canvas");
@@ -292,6 +294,72 @@ export function createBuoyancyVRScene({ THREE, O_y = 1.05 } = {}) {
   subGroup.visible = false;
   root.add(subGroup);
 
+  // Always-visible hint while console is hidden via B/Y (2SOC P2 #7)
+  const hiddenHintCanvas = document.createElement("canvas");
+  hiddenHintCanvas.width = 768;
+  hiddenHintCanvas.height = 144;
+  const hhCtx = hiddenHintCanvas.getContext("2d");
+  hhCtx.fillStyle = "rgba(19, 27, 38, 0.94)";
+  hhCtx.strokeStyle = "#E6A82E";
+  hhCtx.lineWidth = 6;
+  hhCtx.beginPath();
+  hhCtx.roundRect(6, 6, 756, 132, 24);
+  hhCtx.fill();
+  hhCtx.stroke();
+  hhCtx.fillStyle = "#F4EFE6";
+  hhCtx.font = "700 60px system-ui, -apple-system, sans-serif";
+  hhCtx.textAlign = "center";
+  hhCtx.textBaseline = "middle";
+  hhCtx.fillText("Press B/Y to show console", 384, 72);
+  const hhTex = new THREE.CanvasTexture(hiddenHintCanvas);
+  hhTex.colorSpace = THREE.SRGBColorSpace;
+  const consoleHiddenHint = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.56, 0.105),
+    new THREE.MeshBasicMaterial({ map: hhTex, transparent: true, side: THREE.DoubleSide })
+  );
+  consoleHiddenHint.position.set(1.02, O_y + 0.14, -0.88);
+  consoleHiddenHint.rotation.y = -0.46;
+  consoleHiddenHint.visible = false;
+  root.add(consoleHiddenHint);
+
+  // Load 2ANG PBR Meshopt GLBs (hydrostatics_rig.glb & research_submersible.glb)
+  if (typeof window !== "undefined" && typeof GLTFLoader === "function") {
+    const loader = new GLTFLoader();
+    const ready = MeshoptDecoder && MeshoptDecoder.ready ? MeshoptDecoder.ready : Promise.resolve();
+    ready.then(() => {
+      if (MeshoptDecoder) loader.setMeshoptDecoder(MeshoptDecoder);
+      loader.load(
+        "/buoyancy/models/hydrostatics_rig.glb",
+        (gltf) => {
+          const rigModel = gltf.scene;
+          rigModel.position.set(0, benchY, -0.95);
+          root.add(rigModel);
+          bench.visible = false;
+          benchTrim.visible = false;
+          tankEdges.visible = false;
+          spout.visible = false;
+          scaleBase.visible = false;
+          gantryBar.visible = false;
+        },
+        undefined,
+        (err) => { console.error("hydrostatics_rig.glb load error:", err); }
+      );
+      loader.load(
+        "/buoyancy/models/research_submersible.glb",
+        (gltf) => {
+          const subModel = gltf.scene;
+          subModel.position.set(0, 0, 0);
+          subGroup.add(subModel);
+          subHull.visible = false;
+          subTower.visible = false;
+          subBallast.visible = false;
+        },
+        undefined,
+        () => {}
+      );
+    }).catch((err) => { console.error("GLB loader err:", err); });
+  }
+
   // Target Depth Ring (visible in Submersible mode)
   const targetRing = new THREE.Mesh(
     new THREE.TorusGeometry(0.18, 0.006, 8, 32),
@@ -311,7 +379,7 @@ export function createBuoyancyVRScene({ THREE, O_y = 1.05 } = {}) {
 
   // World-space Sprite Badges for 3D Force Vectors (color + text redundancy)
   const badgeFb = makeForceBadge(THREE, "F_b", "#56B4E9", "#56B4E9");
-  const badgeFg = makeForceBadge(THREE, "F_g", "#D55E00", "#FF9F7A");
+  const badgeFg = makeForceBadge(THREE, "F_g", "#E6A82E", "#F4EFE6");
   const badgeSup = makeForceBadge(THREE, "T", "#E6B84C", "#E6B84C");
   root.add(badgeFb.sprite, badgeFg.sprite, badgeSup.sprite);
 
@@ -491,6 +559,7 @@ export function createBuoyancyVRScene({ THREE, O_y = 1.05 } = {}) {
 
   return {
     root,
+    consoleHiddenHint,
     syncFromState,
     tankCenter: { x: tankCenterX, y: O_y, z: tankCenterZ },
   };
