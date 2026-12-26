@@ -64,7 +64,7 @@ function paintExitPanelButton(panel, id) {
   ctx.strokeStyle = EXIT_STYLE.border;
   ctx.stroke();
   ctx.fillStyle = EXIT_STYLE.text;
-  ctx.font = "700 56px Inter, system-ui, sans-serif";
+  ctx.font = "700 62px Inter, system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(b.label, b.x + b.width / 2, b.y + b.height / 2, b.width - 24);
@@ -88,7 +88,7 @@ function paintWrappedConsoleLabels(panel, buttons) {
     const label = labels.get(b.id) || "";
     const words = label.split(" ");
     ctx.save();
-    ctx.font = "700 56px system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
+    ctx.font = "700 62px system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
     ctx.fillStyle = b.active ? "#0E141B" : "#F4EFE6";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -101,8 +101,8 @@ function paintWrappedConsoleLabels(panel, buttons) {
         const w = Math.max(ctx.measureText(words.slice(0, i).join(" ")).width, ctx.measureText(words.slice(i).join(" ")).width);
         if (w < bestW) { bestW = w; best = i; }
       }
-      ctx.fillText(words.slice(0, best).join(" "), cx, cy - 31, b.width - 16);
-      ctx.fillText(words.slice(best).join(" "), cx, cy + 31, b.width - 16);
+      ctx.fillText(words.slice(0, best).join(" "), cx, cy - 34, b.width - 16);
+      ctx.fillText(words.slice(best).join(" "), cx, cy + 34, b.width - 16);
     } else {
       ctx.fillText(label, cx, cy, b.width - 16);
     }
@@ -405,6 +405,7 @@ export function initSpringsVR() {
       width: 1024,
       height: 1180,
       worldWidth: 0.78,
+      fontPx: 62,
       columns: 3,
       buttons: getSpringsPanelButtons(state),
       THREE,
