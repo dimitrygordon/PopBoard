@@ -96,13 +96,13 @@ function drawGuidedBanner(panel, vrState) {
   if (!ctx) return;
   const w = panel.canvas.width;
   const h = panel.canvas.height;
-  const y0 = h - 360;
+  const y0 = h - 388;
   ctx.save();
   ctx.fillStyle = "rgba(28, 39, 54, 0.96)";
   ctx.strokeStyle = "#E6A82E";
   ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.roundRect(36, y0, w - 72, 186, 20);
+  ctx.roundRect(36, y0, w - 72, 224, 20);
   ctx.fill();
   ctx.stroke();
 
@@ -116,7 +116,20 @@ function drawGuidedBanner(panel, vrState) {
 
   ctx.fillStyle = "#F4EFE6";
   ctx.font = "600 56px system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
-  ctx.fillText(getGuidedPromptText(vrState), 60, y0 + 96, w - 120);
+  const words = getGuidedPromptText(vrState).split(" ");
+  let line = "";
+  let ly = y0 + 86;
+  for (const word of words) {
+    const test = line ? line + " " + word : word;
+    if (ctx.measureText(test).width > w - 120 && line) {
+      ctx.fillText(line, 60, ly, w - 120);
+      line = word;
+      ly += 56;
+    } else {
+      line = test;
+    }
+  }
+  if (line) ctx.fillText(line, 60, ly, w - 120);
   ctx.restore();
   if (panel.texture) panel.texture.needsUpdate = true;
 }
@@ -197,7 +210,7 @@ export function createBuoyancyVRHud({ THREE, vrState, evalData, subInfo, O_y = 1
   drawGuidedBanner(telemetryPanel, vrState);
   drawFooter(
     telemetryPanel,
-    "Grab the block or pull trigger on 'Drop Block' to measure displaced fluid",
+    "Grip block or press Drop Block to measure fluid",
     VR_DISCLAIMER
   );
 

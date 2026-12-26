@@ -368,7 +368,18 @@ export async function mountBuoyancyVR({ buttonContainer, simContainer, desktopSh
 
   function startXrSimPreview() {
     if (desktopShell) desktopShell.classList.add("hidden");
-    if (simContainer) simContainer.classList.remove("hidden");
+    if (simContainer) {
+      simContainer.classList.remove("hidden");
+      if (!document.getElementById("buoyancyExitPreview")) {
+        const exitBtn = document.createElement("button");
+        exitBtn.id = "buoyancyExitPreview";
+        exitBtn.type = "button";
+        exitBtn.textContent = "Exit VR Preview";
+        exitBtn.style.cssText = "position:fixed;top:12px;right:14px;z-index:220;background:#2A1B18;color:#F4EFE6;border:2px solid #D55E00;border-radius:8px;padding:8px 16px;min-height:44px;font-weight:700;cursor:pointer;";
+        exitBtn.addEventListener("click", () => { location.href = location.pathname; });
+        document.body.appendChild(exitBtn);
+      }
+    }
     ensureRenderer(simContainer);
     buildSceneAndRig();
     camera.position.set(0.0, O_y + 0.18, 0.88);
@@ -452,8 +463,8 @@ export async function mountBuoyancyVR({ buttonContainer, simContainer, desktopSh
 
     const vrBtn = createVRButton({
       sessionController: vrSession,
-      labelEnter: "Enter VR (Quest 3S)",
-      labelUnsupported: "VR (Quest 3S)",
+      labelEnter: "Enter VR",
+      labelUnsupported: "VR",
       hideWhenUnsupported: false,
     });
     buttonContainer.appendChild(vrBtn.button);
