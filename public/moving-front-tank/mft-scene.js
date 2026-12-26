@@ -100,14 +100,14 @@ function edgeFrame(x0, x1, y0, y1, z0, z1, t) {
 }
 
 function rulerTexture() {
-  const c = document.createElement("canvas"); c.width = 2048; c.height = 96; const g = c.getContext("2d");
+  const c = document.createElement("canvas"); c.width = 3584; c.height = 168; const g = c.getContext("2d");
   g.fillStyle = "#fbfbf7"; g.fillRect(0, 0, c.width, c.height);
-  g.strokeStyle = "#2a3038"; g.fillStyle = "#2a3038"; g.lineWidth = 3; g.font = "600 34px system-ui, sans-serif"; g.textAlign = "center";
+  g.strokeStyle = "#2a3038"; g.fillStyle = "#2a3038"; g.lineWidth = 5; g.font = "700 56px system-ui, sans-serif"; g.textAlign = "center";
   for (let cm = 0; cm <= 100; cm++) {
-    const x = 12 + cm / 100 * (c.width - 24);
-    const len = cm % 10 === 0 ? 40 : cm % 5 === 0 ? 26 : 14;
+    const x = 24 + cm / 100 * (c.width - 48);
+    const len = cm % 10 === 0 ? 64 : cm % 5 === 0 ? 42 : 24;
     g.beginPath(); g.moveTo(x, 0); g.lineTo(x, len); g.stroke();
-    if (cm % 10 === 0) g.fillText(cm === 100 ? "100 cm" : String(cm), Math.min(Math.max(x, 30), c.width - 60), 82);
+    if (cm % 10 === 0) g.fillText(cm === 100 ? "100 cm" : String(cm), Math.min(Math.max(x, 56), c.width - 110), 140);
   }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }

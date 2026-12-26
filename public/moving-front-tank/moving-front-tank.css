@@ -92,3 +92,6 @@ body.nocap .banner, body.nocap .caps { display: none !important; }
 }
 dl, dt, dd, .caps p, .valve-hint, .controls button { font-size: max(14px, 0.88rem); }
 dd { font-variant-numeric: tabular-nums; }
+
+.mft-vr-exit { position: fixed; top: max(14px, env(safe-area-inset-top)); right: 16px; z-index: 40; min-height: 44px; padding: 0 18px; border-radius: 999px; background: #2A1B18; border: 2px solid #D55E00; color: #F4EFE6; font: 700 15px/1 system-ui, sans-serif; cursor: pointer; }
+.mft-vr-exit:hover, .mft-vr-exit:focus-visible { background: #D55E00; color: #F4EFE6; outline: 2px solid #F0E442; outline-offset: 2px; }

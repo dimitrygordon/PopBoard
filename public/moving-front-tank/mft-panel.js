@@ -26,7 +26,10 @@ function wrapText(g, text, x, y, maxW, lh, maxLines) {
 /** The table console. Placed in apparatus coordinates (the group moves with the table). */
 export function createConsole() {
   const group = new THREE.Group();
-  const canvas = document.createElement("canvas"); canvas.width = CON_W; canvas.height = CON_H;
+  const SCALE = 1.75;
+  const CW = Math.round(CON_W * SCALE), CH = Math.round(CON_H * SCALE);
+  const EXIT_RECT = { x: CW - 316, y: 12, w: 280, h: 112 };
+  const canvas = document.createElement("canvas"); canvas.width = CW; canvas.height = CH;
   const g = canvas.getContext("2d");
   const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const D = CON_PH;                      // surface length down the slope
@@ -45,42 +48,56 @@ export function createConsole() {
   let hover = null, pressed = null, pressedAt = 0;
   let last = "";
 
+  function hitExit(cx, cy) {
+    return cx >= EXIT_RECT.x && cx <= EXIT_RECT.x + EXIT_RECT.w && cy >= EXIT_RECT.y && cy <= EXIT_RECT.y + EXIT_RECT.h;
+  }
+
   function draw(v, now = performance.now()) {
     const key = JSON.stringify([v.mode, v.exag, hover, pressed && now - pressedAt < 220 ? pressed : null]);
     if (key === last) return false; last = key;
-    g.clearRect(0, 0, CON_W, CON_H);
-    rr(g, 0, 0, CON_W, CON_H, 30); g.fillStyle = "#131B26"; g.fill(); g.lineWidth = 6; g.strokeStyle = "#56B4E9"; g.stroke();
-    g.fillStyle = "#F4EFE6"; g.font = "800 44px system-ui, sans-serif"; g.textAlign = "left"; g.textBaseline = "alphabetic";
-    g.fillText("Moving-Front Tank", 28, 52);
+    g.clearRect(0, 0, CW, CH);
+    rr(g, 0, 0, CW, CH, 44); g.fillStyle = "#131B26"; g.fill(); g.lineWidth = 8; g.strokeStyle = "#56B4E9"; g.stroke();
+    g.fillStyle = "#F4EFE6"; g.font = "700 68px system-ui, sans-serif"; g.textAlign = "left"; g.textBaseline = "middle";
+    g.fillText("Moving-Front Tank", 44, 68);
+    // Vermillion Exit VR button in console header
+    const exFlash = pressed === "exit" && now - pressedAt < 220;
+    rr(g, EXIT_RECT.x, EXIT_RECT.y + (exFlash ? 5 : 0), EXIT_RECT.w, EXIT_RECT.h - (exFlash ? 5 : 0), 24);
+    g.fillStyle = exFlash ? "#D55E00" : "#2A1B18"; g.fill();
+    g.lineWidth = hover === "exit" ? 6 : 4; g.strokeStyle = hover === "exit" ? "#F0E442" : "#D55E00"; g.stroke();
+    g.fillStyle = "#F4EFE6"; g.font = "700 56px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText("Exit VR", EXIT_RECT.x + EXIT_RECT.w / 2, EXIT_RECT.y + EXIT_RECT.h / 2 + 2);
     for (const b of CONSOLE_BUTTONS) {
-      const r = consoleRect(b);
+      const br = consoleRect(b);
+      const r = { x: br.x * SCALE, y: br.y * SCALE, w: br.w * SCALE, h: br.h * SCALE };
       const on = (b.id === "cold" && v.mode === "cold") || (b.id === "warm" && v.mode === "warm") || (b.id === "exag" && v.exag > 1);
       const col = b.id === "warm" ? "#D55E00" : b.id === "exag" ? "#E6A82E" : "#56B4E9";
       const flash = pressed === b.id && now - pressedAt < 220;
-      rr(g, r.x, r.y + (flash ? 5 : 0), r.w, r.h - (flash ? 5 : 0), 22);
+      rr(g, r.x, r.y + (flash ? 6 : 0), r.w, r.h - (flash ? 6 : 0), 30);
       g.fillStyle = flash ? "#F0E442" : on ? col : hover === b.id ? "#253447" : "#1C2736"; g.fill();
-      g.lineWidth = hover === b.id ? 8 : 3; g.strokeStyle = hover === b.id ? "#F0E442" : on ? "#F4EFE6" : "#33465E"; g.stroke();
+      g.lineWidth = hover === b.id ? 10 : 4; g.strokeStyle = hover === b.id ? "#F0E442" : on ? "#F4EFE6" : "#33465E"; g.stroke();
       g.fillStyle = flash ? "#0B1018" : on ? (b.id === "warm" ? "#F4EFE6" : "#0B1018") : "#F4EFE6";
       g.textAlign = "center"; g.textBaseline = "middle";
       const label = b.id === "exag" ? `Vertical exaggeration ${v.exag}x` : b.label;
-      const room = r.w - 36;
-      let size = 38; g.font = `700 ${size}px system-ui, sans-serif`;
+      const room = r.w - 48;
+      const size = 56; g.font = `700 ${size}px system-ui, sans-serif`;
       if (g.measureText(label).width <= room) g.fillText(label, r.x + r.w / 2, r.y + r.h / 2 + 2);
       else {
         const words = label.split(" ");
-        let best = 1, gap = Infinity;   // the split whose two lines are closest in width
+        let best = 1, gap = Infinity;
         for (let k = 1; k < words.length; k++) { const d = Math.abs(g.measureText(words.slice(0, k).join(" ")).width - g.measureText(words.slice(k).join(" ")).width); if (d < gap) { gap = d; best = k; } }
         const l1 = words.slice(0, best).join(" "), l2 = words.slice(best).join(" ");
-        while (size > 24 && Math.max(g.measureText(l1).width, g.measureText(l2).width) > room) { size -= 2; g.font = `700 ${size}px system-ui, sans-serif`; }
-        g.fillText(l1, r.x + r.w / 2, r.y + r.h / 2 - size * 0.58); g.fillText(l2, r.x + r.w / 2, r.y + r.h / 2 + size * 0.58);
+        g.fillText(l1, r.x + r.w / 2, r.y + r.h / 2 - size * 0.62); g.fillText(l2, r.x + r.w / 2, r.y + r.h / 2 + size * 0.62);
       }
     }
     tex.needsUpdate = true; return true;
   }
   /** uv hit on the face to a button id. */
-  const hitId = (uv) => consoleHit(uv.x * CON_W, (1 - uv.y) * CON_H);
+  const hitId = (uv) => hitExit(uv.x * CW, (1 - uv.y) * CH) ? "exit" : consoleHit(uv.x * CON_W, (1 - uv.y) * CON_H);
   /** a point in the console face's own frame (x right, y up, z out of the face) to a button id, or null. */
-  function hitLocal(p) { return consoleHit((p.x / CON_PW + 0.5) * CON_W, (0.5 - p.y / CON_PH) * CON_H); }
+  function hitLocal(p) {
+    const u = p.x / CON_PW + 0.5, v = 0.5 - p.y / CON_PH;
+    return hitExit(u * CW, v * CH) ? "exit" : consoleHit(u * CON_W, v * CON_H);
+  }
   function setHover(id) { if (id === hover) return false; hover = id; return true; }
   function flash(id, now = performance.now()) { pressed = id; pressedAt = now; last = ""; }
   return { group, mesh, draw, hitId, hitLocal, setHover, flash, get hover() { return hover; } };
