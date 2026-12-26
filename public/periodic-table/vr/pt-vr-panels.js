@@ -128,7 +128,7 @@ export function drawBoard(canvas, state) {
   ctx.fillStyle = "#F4EFE6";
   if (e) {
     drawTelemetryRow(ctx, "Mass", e.mass + " u", 36, 140, 952);
-    drawTelemetryRow(ctx, "Config", e.config, 36, 204, 952);
+    drawTelemetryRow(ctx, "Config", String(e.config || "").replace(/\s+/g, ""), 36, 204, 952);
     drawTelemetryRow(ctx, "Shells", (e.shells || []).join(", "), 36, 268, 952);
     drawTelemetryRow(ctx, "Phase", state.phaseLabel + " at " + state.T + " K", 36, 332, 952);
     drawTelemetryRow(ctx, "Trend", state.trendLabel, 36, 396, 952);
