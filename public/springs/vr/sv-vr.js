@@ -31,6 +31,50 @@ import {
   getSpringsPanelButtons,
 } from "./sv-vr-model.js";
 
+
+// Exit controls use the shared destructive tokens in idle and hover: fill #2A1B18, 3 px #D55E00 border, #F4EFE6 text.
+const EXIT_STYLE = Object.freeze({ fill: "#2A1B18", border: "#D55E00", text: "#F4EFE6" });
+
+function styleExitOverlayButton(btn) {
+  if (!btn) return;
+  const apply = () => {
+    btn.style.background = EXIT_STYLE.fill;
+    btn.style.border = "3px solid " + EXIT_STYLE.border;
+    btn.style.color = EXIT_STYLE.text;
+  };
+  apply();
+  for (const ev of ["mouseenter", "mouseleave", "focus", "blur", "pointerdown", "pointerup"]) btn.addEventListener(ev, apply);
+}
+
+function paintExitPanelButton(panel, id) {
+  if (!panel || !panel.canvas || !panel.getLayout) return;
+  const b = panel.getLayout().buttons.find((x) => x.id === id);
+  if (!b) return;
+  const ctx = panel.canvas.getContext("2d");
+  const r = Math.min(22, b.width / 2, b.height / 2);
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(b.x + r, b.y);
+  ctx.arcTo(b.x + b.width, b.y, b.x + b.width, b.y + b.height, r);
+  ctx.arcTo(b.x + b.width, b.y + b.height, b.x, b.y + b.height, r);
+  ctx.arcTo(b.x, b.y + b.height, b.x, b.y, r);
+  ctx.arcTo(b.x, b.y, b.x + b.width, b.y, r);
+  ctx.closePath();
+  ctx.fillStyle = EXIT_STYLE.fill;
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = EXIT_STYLE.border;
+  ctx.stroke();
+  ctx.fillStyle = EXIT_STYLE.text;
+  ctx.font = "700 56px Inter, system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(b.label, b.x + b.width / 2, b.y + b.height / 2, b.width - 24);
+  ctx.restore();
+  const map = panel.mesh && panel.mesh.material && panel.mesh.material.map;
+  if (map) map.needsUpdate = true;
+}
+
 function isSimFlag() {
   return new URLSearchParams(window.location.search).get("xrsim") === "1";
 }
@@ -64,7 +108,7 @@ function createOverlay() {
   });
 
   const badge = document.createElement("div");
-  badge.textContent = "Hooke's Law & Springs VR (Quest 3S WebXR | RK4 dt=1/240s)";
+  badge.textContent = "Hooke's Law and Springs";
   Object.assign(badge.style, {
     background: "rgba(17,24,39,0.92)",
     color: "#F3EAD6",
@@ -80,9 +124,9 @@ function createOverlay() {
   exitBtn.id = "svVrExitBtn";
   exitBtn.textContent = "Exit VR Preview";
   Object.assign(exitBtn.style, {
-    background: "#1D2432",
-    color: "#F3EAD6",
-    border: "2px solid #E6B84C",
+    background: "#2A1B18",
+    color: "#F4EFE6",
+    border: "3px solid #D55E00",
     borderRadius: "8px",
     padding: "8px 14px",
     font: "700 13px/1.2 system-ui, sans-serif",
@@ -93,6 +137,22 @@ function createOverlay() {
   bar.appendChild(badge);
   bar.appendChild(exitBtn);
   overlay.appendChild(bar);
+
+  const note = document.createElement("div");
+  note.id = "svVrDisclaimer";
+  note.textContent = SV_DISCLAIMER.split("(")[0].trim();
+  Object.assign(note.style, {
+    position: "absolute",
+    left: "16px",
+    right: "16px",
+    bottom: "16px",
+    zIndex: "10",
+    textAlign: "center",
+    color: "#F4EFE6",
+    font: "600 18px/1.35 system-ui, sans-serif",
+    pointerEvents: "none",
+  });
+  overlay.appendChild(note);
   document.body.appendChild(overlay);
   return { overlay, exitBtn };
 }
@@ -192,9 +252,7 @@ function createTelemetryBoard() {
       ctx.fillText("Fit k=" + kFit.toFixed(1) + " N/m (" + state.mode + ")", 40, 654);
     }
 
-    ctx.fillStyle = "#94A3B8";
-    ctx.font = "600 56px Inter, system-ui, sans-serif";
-    ctx.fillText(SV_DISCLAIMER.split("(")[0].trim(), 40, 728, 944);
+    // Disclaimer moved off the board into the preview overlay.
 
     tex.needsUpdate = true;
   }
@@ -241,6 +299,17 @@ export function initSpringsVR() {
     camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.05, 40);
     camera.position.set(0, 1.42, 1.06);
     camera.lookAt(0, originY + 0.04, originZ);
+    // The ?xrsim=1 preview can be a tall per-eye view (1832x1920). Pull the preview camera
+    // back along its view axis so both side panels sit fully inside that view. Headset poses are unaffected.
+    if (isSimFlag()) {
+      const target = new THREE.Vector3(0, originY + 0.04, originZ);
+      const dir = camera.position.clone().sub(target).normalize();
+      const dist = camera.position.distanceTo(target);
+      const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+      const back = aspect < 1.2 ? 1.35 : 0;
+      camera.position.copy(target).addScaledVector(dir, dist + back);
+      camera.lookAt(target);
+    }
 
     rig = new THREE.Group();
     rig.add(camera);
@@ -385,6 +454,7 @@ export function initSpringsVR() {
     telemetry.mesh.visible = state.hudVisible;
     panel.setButtons(getSpringsPanelButtons(state));
     panel.render();
+    paintExitPanelButton(panel, "exit");
     telemetry.draw(state);
   }
 
@@ -459,6 +529,7 @@ export function initSpringsVR() {
   function ensureRenderer() {
     if (renderer) return;
     overlayRefs = createOverlay();
+    styleExitOverlayButton(overlayRefs.exitBtn);
     renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
