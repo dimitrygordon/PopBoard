@@ -332,11 +332,34 @@ test("VR files: vendored three only, no em-dashes, no console.log, versioned imp
   assert.match(vr, /updateMatrixWorld\(true\)/); assert.match(vr, /setAnimationLoop\(frame\)/);
 });
 
-test("Tesla audit presets: Today uses BASE_YEAR, Thuban is -2799, sandbox chip is Oct 28", () => {
+test("Tesla audit presets: Today uses BASE_YEAR, Thuban is -2800, sandbox chip is Oct 28", () => {
   const prec = C.chips("precession", base({ mode: "precession" }));
   assert.equal(prec.find((c) => c.label === "Today").act.set.year, P.BASE_YEAR);
-  assert.equal(prec.find((c) => c.label === "Thuban, 2800 BC").act.set.year, -2799);
+  assert.equal(prec.find((c) => c.label === "Thuban, 2800 BC").act.set.year, -2800);
   const sb = C.chips("sandbox", base({ mode: "sandbox" }));
   assert.ok(sb.some((c) => c.label === "Oct 28"));
   assert.ok(!sb.some((c) => c.label.includes("Now:")));
+});
+
+test("every preset that sets a year: fmtYear readout matches the chip label's year", () => {
+  let checked = 0;
+  for (const mode of Object.keys(C.CONTROLS)) {
+    for (const ch of C.chips(mode, base({ mode }))) {
+      const year = ch.act && ch.act.set && ch.act.set.year;
+      if (year === undefined) continue;
+      checked++;
+      const shown = P.fmtYear(year);
+      if (ch.label === "Today") {
+        assert.equal(year, P.BASE_YEAR, mode + " Today preset is BASE_YEAR");
+        assert.equal(shown, "AD " + P.BASE_YEAR);
+        continue;
+      }
+      const bc = ch.label.match(/([\d,]+)\s*BC/);
+      const ad = ch.label.match(/AD\s*([\d,]+)/);
+      if (bc) assert.equal(shown, Number(bc[1].replace(/,/g, "")).toLocaleString("en-US") + " BC", mode + " " + ch.label + " readout " + shown);
+      else if (ad) assert.equal(shown, "AD " + Number(ad[1].replace(/,/g, "")), mode + " " + ch.label + " readout " + shown);
+      else assert.fail(mode + " preset sets a year but its label names none: " + ch.label);
+    }
+  }
+  assert.equal(checked, 3, "Thuban, Today, Vega");
 });

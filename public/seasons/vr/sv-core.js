@@ -30,7 +30,7 @@ export function chips(mode, st) {
     c("Real tilt 5.15°", { set: { incl: 5.15 } }, st.incl === 5.15); c("No tilt", { set: { incl: 0 } }, st.incl === 0);
     c("Next new Moon", { next: 0 }); c("Next full Moon", { next: 180 });
   } else if (mode === "precession") {
-    c("Thuban, 2800 BC", { set: { year: -2799 } }); c("Today", { set: { year: P.BASE_YEAR } }); c("Vega, AD 14000", { set: { year: 14000 } });
+    c("Thuban, 2800 BC", { set: { year: -2800 } }); c("Today", { set: { year: P.BASE_YEAR } }); c("Vega, AD 14000", { set: { year: 14000 } });
   } else if (mode === "sandbox") {
     for (const [l, v] of SPEEDS) c(l, { speed: v }, PLAY_RATE.sandbox[1] === v);
     c("Oct 28", { set: { date: P.dayOfYear(9, 28) } });
