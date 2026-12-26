@@ -262,11 +262,109 @@ export function mountSpaceSandboxVR({ search = "", xrsim = false } = {}) {
     consolePanel.render();
   }
 
+  const previewCorner = new THREE.Vector3();
+  const previewCamHome = camera.position.clone();
+  const previewBack = new THREE.Vector3();
+
+  function previewPanelFits(mesh, margin = 0.96) {
+    mesh.updateWorldMatrix(true, false);
+    camera.updateWorldMatrix(true, false);
+    const pos = mesh.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      previewCorner.fromBufferAttribute(pos, i);
+      mesh.localToWorld(previewCorner);
+      previewCorner.project(camera);
+      if (Math.abs(previewCorner.x) > margin || Math.abs(previewCorner.y) > margin) return false;
+    }
+    return true;
+  }
+
+  function previewPanelsFit() {
+    return previewPanelFits(consolePanel.mesh) && previewPanelFits(telemetryPanel.mesh);
+  }
+
+  function setPreviewDolly(dist) {
+    camera.position.copy(previewCamHome);
+    camera.getWorldDirection(previewBack);
+    camera.position.addScaledVector(previewBack, -dist);
+    camera.updateWorldMatrix(true, false);
+  }
+
+  // ?xrsim=1 uses the window aspect. A tall or narrow preview clips the right console.
+  // Pull the preview camera back until both panels are inside the frame. Headset pose stays put.
+  function layoutXrsimPanels() {
+    if (!xrsim) return;
+    const w = window.innerWidth;
+    const h = Math.max(1, window.innerHeight);
+    renderer.setSize(w, h);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+
+    const y = state.standing ? STANDING_TABLE_Y : SEATED_TABLE_Y;
+    consolePanel.mesh.scale.setScalar(1);
+    consolePanel.mesh.position.set(0.84, y + 0.08, -1.04);
+    consolePanel.mesh.rotation.set(-0.16, -0.36, 0);
+    telemetryPanel.mesh.scale.setScalar(1);
+
+    setPreviewDolly(0);
+    if (consolePanel.mesh.material) {
+      consolePanel.mesh.material.depthTest = true;
+      consolePanel.mesh.renderOrder = 0;
+    }
+    if (previewPanelsFit()) return;
+
+    // Narrow portrait: stacking keeps the panel larger than pulling the camera far back.
+    if (camera.aspect < 0.75) {
+      consolePanel.mesh.position.set(0, y - 0.45, -1.04);
+      consolePanel.mesh.rotation.set(-0.16, 0, 0);
+      if (consolePanel.mesh.material) {
+        consolePanel.mesh.material.depthTest = false;
+        consolePanel.mesh.renderOrder = 2;
+      }
+      if (previewPanelFits(consolePanel.mesh) && previewPanelFits(telemetryPanel.mesh, 0.98)) return;
+      if (previewPanelFits(consolePanel.mesh)) {
+        let lo = 0.35;
+        let hi = 1;
+        for (let i = 0; i < 12; i++) {
+          const mid = (lo + hi) / 2;
+          telemetryPanel.mesh.scale.setScalar(mid);
+          if (previewPanelFits(telemetryPanel.mesh)) lo = mid;
+          else hi = mid;
+        }
+        telemetryPanel.mesh.scale.setScalar(lo);
+        if (previewPanelFits(consolePanel.mesh)) return;
+      }
+      consolePanel.mesh.position.set(0.84, y + 0.08, -1.04);
+      consolePanel.mesh.rotation.set(-0.16, -0.36, 0);
+      consolePanel.mesh.scale.setScalar(1);
+      telemetryPanel.mesh.scale.setScalar(1);
+      if (consolePanel.mesh.material) {
+        consolePanel.mesh.material.depthTest = true;
+        consolePanel.mesh.renderOrder = 0;
+      }
+    }
+    let lo = 0;
+    let hi = 0.5;
+    while (hi < 8) {
+      setPreviewDolly(hi);
+      if (previewPanelsFit()) break;
+      hi *= 1.6;
+    }
+    for (let i = 0; i < 14; i++) {
+      const mid = (lo + hi) / 2;
+      setPreviewDolly(mid);
+      if (previewPanelsFit()) hi = mid;
+      else lo = mid;
+    }
+    setPreviewDolly(hi);
+  }
+
   function applyStandingPose() {
     const y = state.standing ? STANDING_TABLE_Y : SEATED_TABLE_Y;
     dioramaRoot.position.y = y;
     consolePanel.mesh.position.y = y + 0.08;
     telemetryPanel.mesh.position.y = state.standing ? 1.86 : 1.56;
+    if (xrsim) layoutXrsimPanels();
   }
 
   function adjustSelectedOrTemplate(field, deltaPct) {
@@ -493,7 +591,12 @@ export function mountSpaceSandboxVR({ search = "", xrsim = false } = {}) {
     for (let i = 0; i < 40; i++) stepSpaceSandbox(state, 0.03);
     syncVisuals();
     refreshHUD();
+    layoutXrsimPanels();
     renderer.render(scene, camera);
+    window.addEventListener("resize", () => {
+      layoutXrsimPanels();
+      renderer.render(scene, camera);
+    });
   }
 
   const hook = {
