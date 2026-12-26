@@ -88,7 +88,7 @@ export function mountKeplerLawsVR({ search = "", xrsim = false } = {}) {
     80
   );
   camera.position.set(0, 1.48, 0.42);
-  camera.lookAt(0, 1.28, -0.78);
+  camera.lookAt(0, 1.33, -0.70);
   rig.add(camera);
 
   scene.add(new THREE.HemisphereLight(0xdbe8ff, 0x1e293b, 0.85));
@@ -97,8 +97,8 @@ export function mountKeplerLawsVR({ search = "", xrsim = false } = {}) {
   scene.add(dirLight);
 
   const dioramaRoot = new THREE.Group();
-  dioramaRoot.position.set(0, SEATED_TABLE_Y - 0.10, -1.42);
-  dioramaRoot.scale.setScalar(1.55);
+  dioramaRoot.position.set(0, SEATED_TABLE_Y - 0.38, -1.22);
+  dioramaRoot.scale.setScalar(1.72);
   scene.add(dioramaRoot);
 
   const tableMesh = new THREE.Mesh(
@@ -258,11 +258,15 @@ export function mountKeplerLawsVR({ search = "", xrsim = false } = {}) {
     ];
   }
 
-  const consolePanel = makeCanvasPanel(THREE, 1024, 960, 0.70);
-  const telemetryPanel = makeCanvasPanel(THREE, 1600, 720, 0.78);
+  const consolePanel = makeCanvasPanel(THREE, 1280, 1040, 0.74);
+  const telemetryPanel = makeCanvasPanel(THREE, 1800, 960, 0.86);
   scene.add(consolePanel.mesh, telemetryPanel.mesh);
   let consoleButtons = [];
   let hoverId = null;
+
+  function facePanelToEye(mesh) {
+    mesh.quaternion.copy(camera.quaternion);
+  }
 
   function placePanelsOnArc() {
     const eyeY = camera.position.y;
@@ -280,8 +284,8 @@ export function mountKeplerLawsVR({ search = "", xrsim = false } = {}) {
       panelY,
       camera.position.z - radius * Math.cos(rightAz)
     );
-    telemetryPanel.mesh.lookAt(camera.position.x, eyeY, camera.position.z);
-    consolePanel.mesh.lookAt(camera.position.x, eyeY, camera.position.z);
+    facePanelToEye(telemetryPanel.mesh);
+    facePanelToEye(consolePanel.mesh);
   }
   placePanelsOnArc();
 
@@ -298,7 +302,7 @@ export function mountKeplerLawsVR({ search = "", xrsim = false } = {}) {
 
   function applyStandingPose() {
     const y = state.standing ? STANDING_TABLE_Y : SEATED_TABLE_Y;
-    dioramaRoot.position.y = y - 0.10;
+    dioramaRoot.position.y = y - 0.38;
     placePanelsOnArc();
   }
 

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { layoutConsoleButtons, fitPanelFont, MIN_HIT, MIN_TEXT } from "../public/kepler-laws/vr/kepler-laws-vr-panels.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const pub = (f) => readFileSync(join(root, "public", f), "utf8");
@@ -95,10 +96,30 @@ test("Kepler VR telemetry and sandbox grid meet the visual review floors", () =>
   assert.match(vr, /\(-34 \* Math\.PI\) \/ 180/);
   assert.match(vr, /\(34 \* Math\.PI\) \/ 180/);
   assert.match(vr, /xrsim \? 84 : 60/);
-  assert.match(vr, /makeCanvasPanel\(THREE, 1024, 960, 0\.70\)/);
-  assert.match(vr, /makeCanvasPanel\(THREE, 1600, 720, 0\.78\)/);
+  assert.match(vr, /makeCanvasPanel\(THREE, 1280, 1040, 0\.74\)/);
+  assert.match(vr, /makeCanvasPanel\(THREE, 1800, 960, 0\.86\)/);
+  assert.match(vr, /panelY = eyeY - 0\.15/);
+  assert.match(vr, /mesh\.quaternion\.copy\(camera\.quaternion\)/);
   assert.match(panels, /MIN_HIT = 112/);
   assert.match(panels, /VALUE_CAP = 0\.48/);
   assert.match(panels, /LABEL_GAP = 24/);
   assert.match(panels, /PAL\.danger/);
+  assert.doesNotMatch(panels, /fillText\([^)]+,\s*[^)]+,\s*[^)]+,\s*[^)]+\)/);
+});
+
+test("Kepler sandbox buttons share one width, one height, and one font size", () => {
+  const labels = ["Law 1 Orbits", "Law 2 Areas", "Law 3 Periods", "Pause", "Sim 0.5yr/s", "Scale 1x", "Properties", "Law Tools", "Reset", "Got It"];
+  const laid = layoutConsoleButtons(labels.map((label, i) => ({ id: "b" + i, label })), 1280, 1040);
+  const widths = new Set(laid.map((b) => b.w));
+  const heights = new Set(laid.map((b) => b.h));
+  assert.equal(widths.size, 1);
+  assert.equal(heights.size, 1);
+  assert.ok(laid[0].h >= MIN_HIT);
+  const ctx = {
+    font: "",
+    measureText(text) { return { width: String(text).length * 28 }; },
+  };
+  const fontPx = fitPanelFont(ctx, labels, laid[0].w - 36, 64);
+  assert.ok(fontPx >= MIN_TEXT);
+  assert.equal(new Set([fontPx]).size, 1);
 });
