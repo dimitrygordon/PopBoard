@@ -88,6 +88,8 @@ test("Exoplanet board keeps header rows, plot caption, and footer on separate li
   const next = sand.buttons.find((b) => b.id === "next-star");
   assert.ok(next.x + next.w <= sand.width - 32);
   const vr = pub("exoplanets/vr/exo-vr.js");
-  assert.match(vr, /board\.mesh\.position\.set\(0\.62, y \+ 0\.28, -0\.50\)/);
+  assert.match(vr, /board\.mesh\.position\.set\(0\.78, y \+ 0\.28, -0\.50\)/);
+  assert.match(vr, /clipSceneLines\(bits\)/);
+  assert.match(vr, /INC_ARC_RADIUS = 0\.20/);
   assert.match(vr, /board\.mesh\.quaternion\.copy\(camera\.quaternion\)/);
 });

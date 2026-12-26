@@ -35,6 +35,18 @@ function makePanel(w, h, worldW) {
   return { canvas, ctx: canvas.getContext("2d"), tex, mesh };
 }
 
+const INC_ARC_RADIUS = 0.20;
+
+function clipSceneLines(bits) {
+  const pts = [];
+  for (let i = 0; i <= 24; i++) {
+    const a = (i / 24) * (Math.PI / 2);
+    pts.push(new THREE.Vector3(INC_ARC_RADIUS * Math.cos(a), INC_ARC_RADIUS * Math.sin(a), 0));
+  }
+  bits.arc.geometry.dispose();
+  bits.arc.geometry = new THREE.BufferGeometry().setFromPoints(pts);
+}
+
 export async function startExoplanetsVR() {
   if (bootPromise) return bootPromise;
   bootPromise = boot();
@@ -92,6 +104,7 @@ async function boot() {
 
   const bits = buildExoScene(THREE, state.eyeY);
   scene.add(bits.root);
+  clipSceneLines(bits);
   const con = makePanel(1024, 768, 0.78);
   const board = makePanel(1280, 960, 0.78);
   board.mesh.renderOrder = 8;
@@ -165,7 +178,7 @@ async function boot() {
   function placePanels() {
     const y = state.eyeY;
     con.mesh.position.set(-0.74, y + 0.16, -0.58);
-    board.mesh.position.set(0.62, y + 0.28, -0.50);
+    board.mesh.position.set(0.78, y + 0.28, -0.50);
     con.mesh.quaternion.copy(camera.quaternion);
     board.mesh.quaternion.copy(camera.quaternion);
     con.mesh.visible = panelsVisible;
