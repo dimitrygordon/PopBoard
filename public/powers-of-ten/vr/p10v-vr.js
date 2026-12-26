@@ -274,7 +274,7 @@ export async function initPowersOfTenVR() {
     const radius = 1.20;
     consolePanel.mesh.position.set(radius * Math.sin(az), eyeY - 0.15, -radius * Math.cos(az));
     consolePanel.mesh.lookAt(0, eyeY, 0);
-    boardPanel.mesh.position.set(radius * Math.sin(-az), eyeY - 0.15, -radius * Math.cos(-az));
+    boardPanel.mesh.position.set(radius * Math.sin(-az), eyeY - 0.02, -radius * Math.cos(-az));
     boardPanel.mesh.lookAt(0, eyeY, 0);
     applyViewpoint(state.viewpointIndex);
   }
@@ -828,8 +828,8 @@ export async function initPowersOfTenVR() {
       THREE,
       width: 1024,
       height: 896,
-      worldWidth: 0.50,
-      worldHeight: 0.438,
+      worldWidth: 0.46,
+      worldHeight: 0.402,
     });
     consolePanel.mesh.position.set(1.20 * Math.sin(34 * Math.PI / 180), 1.05, -1.20 * Math.cos(34 * Math.PI / 180));
     consolePanel.mesh.lookAt(0, 1.20, 0);
@@ -839,10 +839,10 @@ export async function initPowersOfTenVR() {
       THREE,
       width: 1024,
       height: 896,
-      worldWidth: 0.54,
-      worldHeight: 0.473,
+      worldWidth: 0.48,
+      worldHeight: 0.360,
     });
-    boardPanel.mesh.position.set(1.20 * Math.sin(-34 * Math.PI / 180), 1.05, -1.20 * Math.cos(-34 * Math.PI / 180));
+    boardPanel.mesh.position.set(1.20 * Math.sin(-34 * Math.PI / 180), 1.18, -1.20 * Math.cos(-34 * Math.PI / 180));
     boardPanel.mesh.lookAt(0, 1.20, 0);
     scene.add(boardPanel.mesh);
 
