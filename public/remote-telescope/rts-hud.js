@@ -7,7 +7,7 @@ import {
   estimateExposureMetrics,
   formatUtcHm,
 } from "./rts-astro.js";
-import { getActiveWeather, REQUEST_STATES } from "./rts-state.js";
+import { getActiveWeather, REQUEST_STATES, MISSIONS } from "./rts-state.js";
 import { synthesizeFitsFrame, parseFits } from "./rts-fits.js";
 import { renderFitsToCanvas, renderCompositeToCanvas, downloadFitsBuffer } from "./rts-viewer.js";
 import { renderVisibilityPanelHtml } from "./rts-visibility.js";
@@ -195,6 +195,18 @@ export function mountHud({ root, store, viewport, onThemeChange = () => {} }) {
       airmassX: geom.airmassX,
     });
 
+    if (state.xrSimMode) {
+      root.innerHTML = `
+        <div class="rts-xrsim-bar" data-testid="xrsim-hud">
+          <button type="button" class="rts-chip-btn" data-action="vr-turn-left" title="Snap turn 30 degrees left">Turn -30&deg;</button>
+          <button type="button" class="rts-chip-btn" data-action="vr-turn-right" title="Snap turn 30 degrees right">Turn +30&deg;</button>
+          <button type="button" class="rts-chip-btn" data-action="vr-recenter" title="Recenter VR cockpit">Recenter</button>
+          <button type="button" class="rts-chip-btn is-active" data-action="exit-xrsim" data-testid="exit-xrsim-btn">Exit VR Preview</button>
+        </div>
+      `;
+      return;
+    }
+
     if (state.mode === "preview") {
       root.innerHTML = `
         <div class="rts-launch-overlay" data-testid="launch-screen">
@@ -208,10 +220,15 @@ export function mountHud({ root, store, viewport, onThemeChange = () => {} }) {
           <div class="rts-launch-hero">
             <p class="rts-kicker">POPBOARD OBSERVATORY NETWORK</p>
             <h1 class="rts-hero-title">REMOTE TELESCOPE</h1>
-            <p class="rts-hero-sub">Open the dome, slew across real sky coordinates, choose filters, and stretch 16-bit FITS frames.</p>
-            <button type="button" class="rts-cta-btn" data-action="enter-sandbox" data-testid="enter-observatory-btn">
-              Enter Observatory
-            </button>
+            <p class="rts-hero-sub">Mission 1: First Light. Open the dome, slew to M 42, expose, and stretch 16-bit FITS frames.</p>
+            <div class="rts-launch-actions">
+              <button type="button" class="rts-cta-btn" data-action="enter-sandbox" data-testid="enter-observatory-btn">
+                Enter Observatory
+              </button>
+              <button type="button" class="rts-vr-cta-btn" data-action="enter-vr" data-testid="enter-vr-launch-btn">
+                Enter VR
+              </button>
+            </div>
           </div>
         </div>
       `;
@@ -483,9 +500,51 @@ export function mountHud({ root, store, viewport, onThemeChange = () => {} }) {
             ? filterDock
             : exposeCard;
 
-    const vrButtonMarkup = state.vrSupported
-      ? '<button type="button" class="rts-chip-btn is-active" data-action="enter-vr" data-testid="enter-vr-btn">Enter VR</button>'
-      : "";
+    const vrButtonMarkup = `<button type="button" class="rts-vr-entry-btn" data-action="enter-vr" data-testid="enter-vr-btn" title="${state.vrSupported ? "Launch Quest 3S immersive VR session" : "Open interactive VR cockpit preview"}">Enter VR</button>`;
+
+    const activeMissionObj = MISSIONS.find((m) => m.id === state.activeMission) || MISSIONS[0];
+    const m1 = state.mission1;
+    const m1DoneCount = [m1.domeOpened, m1.slewed, m1.exposed, m1.stretched].filter(Boolean).length;
+
+    const missionCard = `
+      <section class="rts-panel rts-mission-card" aria-label="Mission Guide" data-testid="mission-guide">
+        <div class="rts-panel-head">
+          <span class="rts-panel-title">MISSIONS 1-3</span>
+          <div class="rts-mission-tabs" role="tablist">
+            ${MISSIONS.map(
+              (m) => `<button type="button" role="tab" aria-selected="${m.id === state.activeMission}" class="rts-chip-btn ${m.id === state.activeMission ? "is-active" : ""}" data-action="select-mission" data-mission="${m.id}">M${m.id}</button>`
+            ).join("")}
+          </div>
+        </div>
+        <p class="rts-mission-title">${activeMissionObj.title}</p>
+        <p class="rts-mission-goal">${activeMissionObj.goal}</p>
+        ${
+          state.activeMission === 1
+            ? `<ul class="rts-mission-steps">
+                <li class="${m1.domeOpened ? "is-done" : ""}">${m1.domeOpened ? "&#10003;" : "1."} Open dome</li>
+                <li class="${m1.slewed ? "is-done" : ""}">${m1.slewed ? "&#10003;" : "2."} Slew to M 42</li>
+                <li class="${m1.exposed ? "is-done" : ""}">${m1.exposed ? "&#10003;" : "3."} Expose frame</li>
+                <li class="${m1.stretched ? "is-done" : ""}">${m1.stretched ? "&#10003;" : "4."} Stretch image</li>
+              </ul>`
+            : `<p class="rts-mission-hint">${activeMissionObj.hint}</p>`
+        }
+      </section>
+    `;
+
+    const completionCardMarkup =
+      m1.complete && !m1.dismissed
+        ? `<div class="rts-completion-card" role="status" data-testid="mission-complete-card">
+            <div class="rts-completion-head">
+              <span class="rts-badge rts-badge--optimal">${statusIconSvg("optimal")} MISSION 1 COMPLETE (${m1DoneCount}/4)</span>
+              <button type="button" class="rts-chip-btn" data-action="dismiss-completion">Hide</button>
+            </div>
+            <p class="rts-completion-text">Mission 1 complete: stretched M 42. Show teacher, then try Mission 2!</p>
+            <div class="rts-completion-actions">
+              <button type="button" class="rts-chip-btn is-active" data-action="select-mission" data-mission="2">Next: Mission 2</button>
+              <button type="button" class="rts-chip-btn" data-action="reset-sandbox">Reset</button>
+            </div>
+          </div>`
+        : "";
 
     root.innerHTML = `
       <div class="rts-hud-shell" data-testid="sandbox-hud">
@@ -496,6 +555,7 @@ export function mountHud({ root, store, viewport, onThemeChange = () => {} }) {
               ${state.viewMode === "interior" ? "Exterior" : "Interior"}
             </button>
             ${vrButtonMarkup}
+            <button type="button" class="rts-back-chip" data-action="reset-sandbox" data-testid="reset-btn" title="Reset dome, target, and mission progress">Reset</button>
             <div class="rts-site-group" role="group" aria-label="Observatory Sites">${siteButtons}</div>
           </div>
           <button type="button" class="rts-target-pill" data-action="toggle-picker" data-testid="target-pill" title="Choose from all 12 catalog objects.">
@@ -515,6 +575,7 @@ export function mountHud({ root, store, viewport, onThemeChange = () => {} }) {
         ${visibilityModalMarkup}
 
         <aside class="rts-rail rts-rail--left">
+          ${missionCard}
           ${slewCard}
           ${airmassCard}
         </aside>
@@ -544,6 +605,7 @@ export function mountHud({ root, store, viewport, onThemeChange = () => {} }) {
           <div class="rts-mobile-body">${activeMobilePanel}</div>
         </section>
 
+        ${completionCardMarkup}
         ${viewerModalMarkup}
       </div>
     `;
@@ -601,8 +663,40 @@ export function mountHud({ root, store, viewport, onThemeChange = () => {} }) {
       return;
     }
     if (action === "enter-vr") {
+      store.dispatch({ type: "ENTER_SANDBOX" });
       store.dispatch({ type: "SET_VIEW_MODE", viewMode: "interior" });
+      viewport.setMode("sim");
       await viewport.enterVR();
+      return;
+    }
+    if (action === "exit-xrsim") {
+      await viewport.exitVR();
+      store.dispatch({ type: "SET_XRSIM_MODE", enabled: false });
+      return;
+    }
+    if (action === "vr-recenter") {
+      viewport.recenterVR();
+      return;
+    }
+    if (action === "vr-turn-left") {
+      viewport.snapTurnVR(1);
+      return;
+    }
+    if (action === "vr-turn-right") {
+      viewport.snapTurnVR(-1);
+      return;
+    }
+    if (action === "select-mission") {
+      store.dispatch({ type: "SET_ACTIVE_MISSION", mission: Number(btn.dataset.mission) });
+      return;
+    }
+    if (action === "dismiss-completion") {
+      store.dispatch({ type: "DISMISS_COMPLETION" });
+      return;
+    }
+    if (action === "reset-sandbox") {
+      store.dispatch({ type: "RESET_SANDBOX" });
+      viewport.send({ type: "CLOSE_DOME" });
       return;
     }
     if (action === "toggle-visibility") {

@@ -48,12 +48,35 @@ export const REQUEST_STATES = {
   CANCELLED: "CANCELLED",
 };
 
+export const MISSIONS = [
+  {
+    id: 1,
+    title: "Mission 1: First Light",
+    goal: "Your picture came out black. Open the dome, slew to M 42, expose, then stretch.",
+    hint: "Raw 16-bit FITS frames look almost black until you stretch the brightness curve.",
+  },
+  {
+    id: 2,
+    title: "Mission 2: Chase the Night",
+    goal: "Open World Map, compare northern and southern sites, and find a >= 30 deg night window.",
+    hint: "Some targets like 47 Tucanae never rise in the north and need Cerro Paranal in Chile.",
+  },
+  {
+    id: 3,
+    title: "Mission 3: Catch More Photons",
+    goal: "Raise Exposure Time or Stack Count to lift SNR above 12 without clipping the detector.",
+    hint: "Stacking N frames boosts signal-to-noise by sqrt(N) without saturating bright stars.",
+  },
+];
+
 export function createInitialState({
   mode = "preview",
   nowMs = Date.now(),
   siteId = "MK",
   targetId = "M42",
   visualTheme = VISUAL_THEMES.STYLIZED,
+  xrSimMode = false,
+  calmMode = false,
 } = {}) {
   const site = SITE_BY_ID[siteId] || SITE_BY_ID.MK;
   const target = TARGET_BY_ID[targetId] || TARGET_BY_ID.M42;
@@ -61,10 +84,12 @@ export function createInitialState({
   const filterId = site.filters.includes("Ha") ? "Ha" : site.filters[0];
 
   return {
-    mode, // "preview" | "sim"
-    viewMode: "exterior", // "exterior" | "interior"
+    mode: xrSimMode ? "sim" : mode, // "preview" | "sim"
+    viewMode: xrSimMode ? "interior" : "exterior", // "exterior" | "interior"
     visualTheme: normalizeVisualTheme(visualTheme), // "stylized" | "hyperreal"
     vrSupported: false,
+    xrSimMode: !!xrSimMode,
+    calmMode: !!calmMode,
     siteId: site.id,
     targetId: target.id,
     simMs,
@@ -82,9 +107,9 @@ export function createInitialState({
     visibilityHours: 24,
     viewerFrameId: null,
     viewer: {
-      stretch: "asinh", // "linear" | "log" | "asinh"
-      blackPct: 0.02,
-      whitePct: 0.995,
+      stretch: "linear", // starts raw so stretching reveals the nebula
+      blackPct: 0.0,
+      whitePct: 1.0,
       invert: false,
       colormap: "gray", // "gray" | "heat" | "dusk"
       compositeMode: "single", // "single" | "composite"
@@ -94,7 +119,25 @@ export function createInitialState({
     nextReqNum: 1,
     slewNonce: 0,
     slewedToTarget: false,
+    activeMission: 1,
+    missionGuideOpen: true,
+    mission1: {
+      domeOpened: false,
+      slewed: false,
+      exposed: false,
+      stretched: false,
+      complete: false,
+      dismissed: false,
+    },
   };
+}
+
+function updateMission1(prev, patch) {
+  const next = { ...prev, ...patch };
+  if (next.domeOpened && next.slewed && next.exposed && next.stretched) {
+    next.complete = true;
+  }
+  return next;
 }
 
 export function getActiveWeather(state) {
@@ -115,7 +158,15 @@ export function reduceState(state, action) {
       return { ...state, mode: "sim" };
 
     case "RETURN_PREVIEW":
-      return { ...state, mode: "preview", viewMode: "exterior", viewerFrameId: null, targetPickerOpen: false, visibilityOpen: false };
+      return { ...state, mode: "preview", viewMode: "exterior", xrSimMode: false, viewerFrameId: null, targetPickerOpen: false, visibilityOpen: false };
+
+    case "SET_XRSIM_MODE":
+      return {
+        ...state,
+        xrSimMode: !!action.enabled,
+        mode: action.enabled ? "sim" : state.mode,
+        viewMode: action.enabled ? "interior" : state.viewMode,
+      };
 
     case "SET_VIEW_MODE":
       return { ...state, viewMode: action.viewMode === "interior" ? "interior" : "exterior" };
@@ -128,6 +179,29 @@ export function reduceState(state, action) {
 
     case "SET_VR_SUPPORTED":
       return { ...state, vrSupported: !!action.supported };
+
+    case "SET_ACTIVE_MISSION":
+      return { ...state, activeMission: Math.max(1, Math.min(3, Number(action.mission) || 1)), missionGuideOpen: true };
+
+    case "TOGGLE_MISSION_GUIDE":
+      return { ...state, missionGuideOpen: action.open ?? !state.missionGuideOpen };
+
+    case "DISMISS_COMPLETION":
+      return { ...state, mission1: { ...state.mission1, dismissed: true } };
+
+    case "RESET_SANDBOX":
+      return {
+        ...createInitialState({
+          mode: state.mode,
+          siteId: "MK",
+          targetId: "M42",
+          visualTheme: state.visualTheme,
+          xrSimMode: state.xrSimMode,
+          calmMode: state.calmMode,
+        }),
+        vrSupported: state.vrSupported,
+        liveWeatherBySite: state.liveWeatherBySite,
+      };
 
     case "TOGGLE_VISIBILITY":
       return { ...state, visibilityOpen: action.open ?? !state.visibilityOpen, targetPickerOpen: false };
@@ -168,13 +242,24 @@ export function reduceState(state, action) {
     case "SET_DOME_OPEN": {
       const wx = evaluateWeather(getActiveWeather(state));
       if (action.open && wx.domeClosed) return state;
-      return { ...state, domeOpen: !!action.open };
+      const open = !!action.open;
+      return {
+        ...state,
+        domeOpen: open,
+        mission1: open ? updateMission1(state.mission1, { domeOpened: true }) : state.mission1,
+      };
     }
 
     case "TRIGGER_SLEW": {
       const wx = evaluateWeather(getActiveWeather(state));
       if (wx.domeClosed) return state;
-      return { ...state, domeOpen: true, slewNonce: state.slewNonce + 1, slewedToTarget: true };
+      return {
+        ...state,
+        domeOpen: true,
+        slewNonce: state.slewNonce + 1,
+        slewedToTarget: true,
+        mission1: updateMission1(state.mission1, { domeOpened: true, slewed: true }),
+      };
     }
 
     case "SET_FILTER": {
@@ -262,6 +347,7 @@ export function reduceState(state, action) {
         viewer: action.openViewer
           ? { stretch: "linear", blackPct: 0.0, whitePct: 1.0, invert: false, colormap: "gray", compositeMode: "single", showHeader: false }
           : state.viewer,
+        mission1: updateMission1(state.mission1, { domeOpened: true, exposed: true }),
       };
     }
 
@@ -275,11 +361,24 @@ export function reduceState(state, action) {
     case "CLOSE_VIEWER":
       return { ...state, viewerFrameId: null };
 
-    case "SET_VIEWER":
-      return { ...state, viewer: { ...state.viewer, ...action.patch } };
+    case "SET_VIEWER": {
+      const nextViewer = { ...state.viewer, ...action.patch };
+      const didStretch =
+        state.mission1.exposed &&
+        (nextViewer.stretch !== "linear" || nextViewer.whitePct < 0.995 || nextViewer.blackPct > 0.005);
+      return {
+        ...state,
+        viewer: nextViewer,
+        mission1: didStretch ? updateMission1(state.mission1, { stretched: true }) : state.mission1,
+      };
+    }
 
     case "AUTO_STRETCH":
-      return { ...state, viewer: { ...state.viewer, stretch: "asinh", blackPct: 0.04, whitePct: 0.992 } };
+      return {
+        ...state,
+        viewer: { ...state.viewer, stretch: "asinh", blackPct: 0.04, whitePct: 0.992 },
+        mission1: state.mission1.exposed ? updateMission1(state.mission1, { stretched: true }) : state.mission1,
+      };
 
     default:
       return state;
