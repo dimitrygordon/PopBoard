@@ -8,13 +8,13 @@ import * as L from "../public/periodic-table/vr/pt-vr-panel-layout.js";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const pub = (f) => readFileSync(join(root, "public", f), "utf8");
 
-test("P2-1: two-column 1152x1152 console with shortened labels and Exit VR", () => {
+test("P2-1: two-column 1152x1152 console with full labels and Exit VR", () => {
   const con = L.consoleLayout();
   assert.equal(con.width, 1152);
   assert.equal(con.height, 1152);
   assert.deepEqual(L.layoutIssues(con), []);
   const labels = con.buttons.map((b) => b.label);
-  for (const need of ["Category", "3D Trends", "Phase (T)", "Prev Elem", "Next Elem", "QM Orbital", "Bohr 3D", "Subshell -", "Subshell +", "Recenter", "Exit VR"]) {
+  for (const need of ["Category", "3D Trends", "Phase (T)", "Prev Element", "Next Element", "QM Orbital", "Bohr 3D", "Prev Subshell", "Next Subshell", "Recenter", "Exit VR"]) {
     assert.ok(labels.includes(need), need);
   }
   assert.equal(L.CON_WORLD_W, 0.56);
@@ -50,6 +50,25 @@ test("mobile CSS keeps the table in a left-aligned scroller with 44 px tools", (
   assert.match(pub("periodic-table/pt-app.js"), /Reset/);
   assert.match(pub("periodic-table/pt-app.js"), /scrollLeft = 0/);
   assert.match(pub("periodic-table/vr/pt-vr-wall.js"), /700 56px/);
+});
+
+test("every Periodic Table VR button label fits inside its button with padding", () => {
+  const con = L.consoleLayout();
+  for (const b of con.buttons) {
+    const maxW = b.w - L.BUTTON_PAD_X * 2;
+    assert.ok(maxW > 0, b.id);
+    assert.equal(L.buttonLabelFits(b), true, b.label + " width " + L.measureLabel(b.label) + " max " + maxW);
+    const fit = L.fitTextLines(b.label, maxW, 56, L.measureLabel, { allowWrap: b.h >= 56 * 2.2, maxLines: 2 });
+    assert.equal(fit.clipped, false, b.label);
+    assert.ok(fit.fontPx >= 56, b.label);
+    for (const line of fit.lines) {
+      assert.ok(L.measureLabel(line, fit.fontPx) <= maxW, b.label + " line " + line);
+      for (const word of line.split(" ")) assert.ok(b.label.includes(word), word);
+    }
+  }
+  const panels = pub("periodic-table/vr/pt-vr-panels.js");
+  assert.match(panels, /fitTextLines/);
+  assert.doesNotMatch(panels, /fillText\(b\.label/);
 });
 
 test("dash hygiene: no em dash, en dash, or dash entities in owned Periodic Table files", () => {
