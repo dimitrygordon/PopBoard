@@ -32,7 +32,7 @@ test("Stars VR side panels sit on the 1.20 m arc at plus and minus 34 deg", () =
   assert.match(vr, /34 \* Math\.PI \/ 180/);
   assert.match(vr, /eye\.y - 0\.15/);
   assert.match(vr, /lookAt\(eye\.x, panelY, eye\.z\)/);
-  assert.match(vr, /hrPlot\.mesh\.position\.set\(0\.62,/);
+  assert.match(vr, /hrPlot\.mesh\.position\.set\(0\.52,/);
   assert.match(vr, /#D55E00/);
   assert.doesNotMatch(vr, /position\.set\(0\.88/);
   assert.doesNotMatch(vr, /position\.set\(-0\.88/);
