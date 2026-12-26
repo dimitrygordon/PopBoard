@@ -258,9 +258,9 @@ export function mountKeplerLawsVR({ search = "", xrsim = false } = {}) {
     ];
   }
 
-  const consolePanel = makeCanvasPanel(THREE, 1280, 1040, 0.62);
-  const telemetryPanel = makeCanvasPanel(THREE, 1800, 960, 0.74);
-  scene.add(consolePanel.mesh, telemetryPanel.mesh);
+  const consolePanel = makeCanvasPanel(THREE, 1280, 1040, 0.78);
+  const telemetryPanel = makeCanvasPanel(THREE, 1280, 1040, 0.78);
+  rig.add(consolePanel.mesh, telemetryPanel.mesh);
   let consoleButtons = [];
   let hoverId = null;
 
