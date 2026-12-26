@@ -45,7 +45,7 @@ export function layoutConsole(state = {}) {
   const bw = (CONSOLE_W - pad * 2 - gap) / 2;
   const bh = 128;
   const col = (i) => pad + i * (bw + gap);
-  const row = (i) => 100 + i * (bh + gap);
+  const row = (i) => 100 + i * (bh + gap) + (i >= 7 ? 16 : 0);
   const buttons = [
     btn("bench-slit", "Double Slit", col(0), row(0), bw, bh),
     btn("bench-well", "Energy Well", col(1), row(0), bw, bh),
