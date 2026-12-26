@@ -331,12 +331,15 @@ function frame(now) {
     if (xrsimOn) {
       const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
       const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
-      panel.mesh.position.copy(camera.position).addScaledVector(fwd, 1.75).addScaledVector(right, 0.55);
-      panel.mesh.position.y -= 0.02;
+      panel.mesh.position.copy(camera.position).addScaledVector(fwd, 1.10).addScaledVector(right, 0.36);
+      panel.mesh.position.y -= 0.01;
+      panel.mesh.scale.setScalar(0.46);
       panel.mesh.lookAt(camera.position);
       panel.mesh.visible = true;
       const Mx = sceneModel(lab); Mx.whyOpen = lab.whyCard; Mx.wrongOpen = lab.wrongCard;
       panel.draw(Mx, controlsFor(lab), tabsOf(), helpsOf());
+    } else if (panel.mesh.scale.x !== 1) {
+      panel.mesh.scale.setScalar(1);
     }
   }
   if (xin) xin.update(dt);
@@ -371,7 +374,6 @@ function setXrsim(on) {
       xrsimHintEl.className = "gf-xrsim-hint";
       xrsimHintEl.textContent = "Grab either sphere or click the 3D console to test Newton's inverse-square law";
       document.body.appendChild(xrsimHintEl);
-      setTimeout(() => { if (xrsimHintEl) xrsimHintEl.style.opacity = "0"; }, 12000);
     }
     panel.mesh.visible = true;
   } else {

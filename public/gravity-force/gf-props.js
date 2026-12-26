@@ -30,7 +30,7 @@ export function numeralTexture(THREE, main, sub, w = 512, h = 256) {
     const px = s ? h * 0.46 : h * 0.6; g.font = `600 ${px}px Inter, system-ui, sans-serif`;
     let fit = px; while (g.measureText(m).width > w * 0.92 && fit > 10) { fit -= 4; g.font = `600 ${fit}px Inter, system-ui, sans-serif`; }
     g.fillText(m, w / 2, s ? h * 0.38 : h / 2);
-    if (s) { g.globalAlpha = 0.7; g.font = `400 ${fit * 0.6}px Inter, system-ui, sans-serif`; g.fillText(s, w / 2, h * 0.78, w * 0.94); g.globalAlpha = 1; }
+    if (s) { g.globalAlpha = 0.7; g.font = `600 ${Math.max(56, Math.round(fit * 0.6))}px Inter, system-ui, sans-serif`; g.fillText(s, w / 2, h * 0.78, w * 0.94); g.globalAlpha = 1; }
     tex.needsUpdate = true;
   };
   tex.userData.draw(main, sub); return tex;
@@ -73,7 +73,7 @@ export function springScale(THREE) {
   const needle = new THREE.Group(); needle.position.set(0, 0.0506, dz);
   const nb = box(THREE, 0.0018, 0.0008, S.dialR * 0.86, C.red); nb.position.z = -S.dialR * 0.36; needle.add(nb); g.add(needle);
   const hub = new THREE.Mesh(new THREE.SphereGeometry(0.0055, 16, 10), mat(THREE, C.brass)); hub.scale.y = 0.6; hub.position.set(0, 0.0508, dz); g.add(hub);
-  const tex = numeralTexture(THREE, "0 N", "about 0 lb", 384, 200);
+  const tex = numeralTexture(THREE, "0 N", "about 0 lb", 512, 256);
   const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.040, 0.021), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
   plate.rotation.x = -Math.PI / 2; plate.position.set(0, 0.0503, dz + 0.027); g.add(plate);
   const lens = new THREE.Mesh(new THREE.CircleGeometry(S.dialR + 0.004, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.08, depthWrite: false })); lens.rotation.x = -Math.PI / 2; lens.position.set(0, 0.0525, dz); g.add(lens);
@@ -227,7 +227,7 @@ export function rigSpringScaleGLB(THREE, root) {
   const needle = root.getObjectByName("needle"), hub = root.getObjectByName("hub"), readout = root.getObjectByName("readout");
   if (!needle || !hub || !readout) return null;
   const P = new THREE.Vector3(hub.position.x, needle.position.y, hub.position.z); const o = needle.position.clone().sub(P); const a0 = -45 * Math.PI / 180;
-  const tex = numeralTexture(THREE, "0 N", "about 0 lb", 384, 192);
+  const tex = numeralTexture(THREE, "0 N", "about 0 lb", 512, 256);
   readout.material = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
   const lens = root.getObjectByName("lens"); if (lens) lens.renderOrder = 2;
   root.userData.setReading = (angleY, main, sub) => {
