@@ -58,6 +58,103 @@ test("2LEO grid, telemetry rows, reset outline, and arc placement", () => {
   assert.match(html, /border-radius:999px/);
 });
 
+async function fitLabelsInChrome(buttons, pad) {
+  const puppeteerMod = await import("puppeteer-core").catch(() =>
+    import("/tmp/pb-verify/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js")
+  );
+  const puppeteer = puppeteerMod.default || puppeteerMod;
+  const chrome = ["/usr/local/bin/google-chrome", "/usr/bin/google-chrome", "/usr/bin/chromium"].find((p) => {
+    try { readFileSync(p); return true; } catch { return false; }
+  });
+  assert.ok(chrome, "Chrome is required to measure VR button labels");
+  const browser = await puppeteer.launch({
+    executablePath: chrome,
+    headless: "new",
+    args: ["--no-sandbox", "--disable-gpu"],
+  });
+  try {
+    const page = await browser.newPage();
+    await page.setContent("<canvas id='c' width='8' height='8'></canvas>");
+    return await page.evaluate((buttons, pad) => {
+      const ctx = document.getElementById("c").getContext("2d");
+      const fonts = ["700 56px Inter, system-ui, sans-serif", "700 56px system-ui, sans-serif"];
+      const results = [];
+      for (const font of fonts) {
+        ctx.font = font;
+        for (const b of buttons) {
+          const maxW = b.w - pad * 2;
+          const words = b.label.split(/\s+/);
+          const lines = [];
+          let line = "";
+          for (const word of words) {
+            const next = line ? line + " " + word : word;
+            if (line && ctx.measureText(next).width > maxW) {
+              lines.push(line);
+              line = word;
+            } else line = next;
+          }
+          if (line) lines.push(line);
+          results.push({
+            font,
+            id: b.id,
+            label: b.label,
+            lines,
+            wordWidths: words.map((word) => ({ word, width: ctx.measureText(word).width, maxW })),
+            lineWidths: lines.map((text) => ({ text, width: ctx.measureText(text).width, maxW })),
+          });
+        }
+      }
+      return results;
+    }, buttons, pad);
+  } finally {
+    await browser.close();
+  }
+}
+
+test("every Spectra VR button label fits its button with padding", async () => {
+  const layouts = [
+    L.layoutConsole({ consolePage: "main", equationsOpen: false, chamberIn: false }),
+    L.layoutConsole({ consolePage: "main", equationsOpen: true, chamberIn: true }),
+    L.layoutConsole({ consolePage: "elem", equationsOpen: false }),
+    L.layoutConsole({ consolePage: "elem", equationsOpen: true }),
+  ];
+  for (const layout of layouts) {
+    assert.equal(new Set(layout.buttons.map((b) => b.w)).size, 1);
+    assert.equal(layout.fontPx, 56);
+    const fitted = await fitLabelsInChrome(layout.buttons, L.BTN_PAD);
+    for (const row of fitted) {
+      assert.equal(row.lines.join(" "), row.label, row.id + " keeps every word");
+      for (const word of row.wordWidths) {
+        assert.ok(word.width <= word.maxW, row.font + " word cut off: " + word.word);
+      }
+      for (const line of row.lineWidths) {
+        assert.ok(line.width <= line.maxW, row.font + " " + row.id + " " + line.text);
+      }
+    }
+  }
+  const panels = pub("spectra/vr/sp-vr-panels.js");
+  assert.match(panels, /wrapLabelLines/);
+  assert.doesNotMatch(panels, /slice\(0, -1\)/);
+  assert.doesNotMatch(pub("spectra/vr/sp-vr.js"), /createVRPanel/);
+});
+
+test("Spectra VR buttons keep a 16 px gap and never overlap", () => {
+  for (const state of [
+    { consolePage: "main", equationsOpen: false },
+    { consolePage: "main", equationsOpen: true },
+    { consolePage: "elem", equationsOpen: false },
+    { consolePage: "elem", equationsOpen: true },
+  ]) {
+    const layout = L.layoutConsole(state);
+    assert.equal(L.layoutHasOverlap(layout.buttons), false);
+    assert.ok(L.minButtonGap(layout.buttons) >= 16);
+    assert.ok(L.layoutMeetsFloors(layout));
+  }
+  const vr = pub("spectra/vr/sp-vr.js");
+  assert.match(vr, /con\.mesh\.position\.set\(CON_POSE\.x, panelY, CON_POSE\.z\)/);
+  assert.match(vr, /board\.mesh\.position\.set\(BOARD_POSE\.x, panelY, BOARD_POSE\.z\)/);
+});
+
 test("spectra mobile CSS and canvas text stay at least 12 px", () => {
   const html = pub("study-spectra.html");
   const sizes = [...html.matchAll(/font-size:\s*([0-9.]+)px/g)].map((m) => Number(m[1]));

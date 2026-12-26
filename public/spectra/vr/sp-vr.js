@@ -10,7 +10,7 @@ import {
   newMystery,
   T_SUN,
 } from "./sp-vr-model.js";
-import { layoutConsole, hitTest, SNAP_TURN_DEG, ALLOW_SMOOTH_YAW, DRAW_CALL_BUDGET, TRIANGLE_BUDGET } from "./sp-vr-panel-layout.js";
+import { layoutConsole, hitTest, SNAP_TURN_DEG, ALLOW_SMOOTH_YAW, DRAW_CALL_BUDGET, TRIANGLE_BUDGET, CONSOLE_W, CONSOLE_H, BOARD_W, BOARD_H } from "./sp-vr-panel-layout.js";
 import { paintConsole, paintBoard } from "./sp-vr-panels.js";
 import { buildSpectraScene, updateSpectraScene } from "./sp-vr-scene.js";
 
@@ -80,8 +80,8 @@ async function boot() {
 
   const bits = buildSpectraScene(THREE, state.eyeY);
   scene.add(bits.root);
-  const con = makePanel(1024, 896, 0.70);
-  const board = makePanel(1280, 1024, 0.66);
+  const con = makePanel(CONSOLE_W, CONSOLE_H, 0.78);
+  const board = makePanel(BOARD_W, BOARD_H, 0.66);
   scene.add(con.mesh, board.mesh);
 
   const viewpoints = [
@@ -198,7 +198,7 @@ async function boot() {
     raycaster.setFromCamera(ndc, camera);
     const hit = raycaster.intersectObject(con.mesh, false)[0];
     if (!hit || !hit.uv) return;
-    const b = hitTest(layoutConsole(state), hit.uv.x * 1024, (1 - hit.uv.y) * 768);
+    const b = hitTest(layoutConsole(state), hit.uv.x * con.canvas.width, (1 - hit.uv.y) * con.canvas.height);
     if (b) applyControl(b.id);
   }
 
@@ -233,7 +233,7 @@ async function boot() {
           raycaster.set(ray.origin, ray.dir);
           const hit = raycaster.intersectObject(con.mesh, false)[0];
           if (hit && hit.uv) {
-            const b = hitTest(layoutConsole(state), hit.uv.x * 1024, (1 - hit.uv.y) * 768);
+            const b = hitTest(layoutConsole(state), hit.uv.x * con.canvas.width, (1 - hit.uv.y) * con.canvas.height);
             if (b) applyControl(b.id);
           }
         },
