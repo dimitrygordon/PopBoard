@@ -4,7 +4,7 @@
 import { INK, CREAM } from "./gf-props.js";
 import { pretty } from "./gf-scenes.js";
 
-export const XRP = { W: 1024, H: 1920, M: 0.8 };   // texture px and panel width in metres (1280 px per metre)
+export const XRP = { W: 1024, H: 1536, M: 0.8 };   // texture px and panel width in metres (1280 px per metre)
 /** World-locked spawn: metres in front of the head, and how far below the eyes. */
 export const PANEL_SPAWN = { dist: 1.05, below: 0.1, minHeadY: 0.4, waitFrames: 8, maxWaitFrames: 45 };
 /** True once the XR viewer pose has settled (not the 0,0,0 origin or a local-floor height guess). */
@@ -97,8 +97,18 @@ export class XRPanel {
     g.fillStyle = "rgba(19,27,38,0.96)"; g.beginPath(); g.roundRect ? g.roundRect(0, 0, W, H, 40) : g.rect(0, 0, W, H); g.fill();
     g.strokeStyle = "#33465E"; g.lineWidth = 3; g.stroke();
     let y = 24;
-    // scene tabs
-    let x = 32; const tw = (W - 64 - (tabs.length - 1) * 6) / tabs.length; for (const t of tabs) { this.btn(t.id, t.label, x, y, tw, 76, t.on, t.disabled); x += tw + 6; } y += 94;
+    // scene tabs (two rows so every label has >= 12 px gap and zero overlap)
+    let x = 32;
+    const tabGap = 12, row1Count = Math.ceil(tabs.length / 2), tabH = 72;
+    for (let r = 0; r < 2; r++) {
+      const slice = r === 0 ? tabs.slice(0, row1Count) : tabs.slice(row1Count);
+      if (!slice.length) continue;
+      const tw = (W - 64 - (slice.length - 1) * tabGap) / slice.length;
+      x = 32;
+      for (const t of slice) { this.btn(t.id, t.label, x, y, tw, tabH, t.on, t.disabled); x += tw + tabGap; }
+      y += tabH + 10;
+    }
+    y += 4;
     g.fillStyle = "#A9B0D0"; g.font = FONT(56, 600); g.fillText(M.kicker || "", 40, y + 52, W - 80); y += 64;
     g.fillStyle = "#FFFFFF"; g.font = FONT(68, 700); g.fillText(M.title || "", 40, y + 64, W - 80); y += 82;
     const bodyPx = M.figure ? 56 : 56; let lead = 1.16;
@@ -190,7 +200,7 @@ export class XRPanel {
     if (by + bh > hy) by = Math.max(y + 4, hy - bh - 4);
     x = 40;
     for (const b of controls.filter((c) => !/^sort:/.test(c.id))) { g.font = FONT(56, 650); const w = Math.max(170, Math.min(460, g.measureText(b.label).width + 44)); if (x + w > W - 30) { x = 40; by += step; } if (by + bh > hy) break; this.btn(b.id, b.label, x, by, w, bh, !!b.on || !!b.primary, b.disabled); x += w + 10; }
-    x = 40; g.fillStyle = "#A9B0D0"; g.font = FONT(56, 600); g.fillText("Help", x, hy + 56, 130); x += 140;
+    x = 64; g.textAlign = "left"; g.fillStyle = "#A9B0D0"; g.font = FONT(56, 600); g.fillText("Help", x, hy + 56, 130); x += 144;
     const hw = Math.floor((W - 40 - x - (helps.length - 1) * 10) / Math.max(1, helps.length));
     for (const h of helps) { this.btn(h.id, h.label, x, hy, hw, 76, h.on, h.disabled); x += hw + 10; }
     this.tex.needsUpdate = true;

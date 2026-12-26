@@ -329,11 +329,14 @@ function frame(now) {
   if (presenting) camPos = xrFrame(); else {
     lab.s3.teleport = null; walkFrame(dt); flatCamera(dt); camPos = camera.position;
     if (xrsimOn) {
+      const aspect = layout.w / Math.max(1, layout.h);
+      const xrFov = aspect < 1.1 ? 84 : 74;
+      if (camera.fov !== xrFov) { camera.fov = xrFov; camera.updateProjectionMatrix(); }
       const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
       const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
-      panel.mesh.position.copy(camera.position).addScaledVector(fwd, 1.10).addScaledVector(right, 0.36);
-      panel.mesh.position.y -= 0.01;
-      panel.mesh.scale.setScalar(0.46);
+      panel.mesh.position.copy(camera.position).addScaledVector(fwd, 1.32).addScaledVector(right, aspect < 1.1 ? 0.28 : 0.44);
+      panel.mesh.position.y -= 0.02;
+      panel.mesh.scale.setScalar(1);
       panel.mesh.lookAt(camera.position);
       panel.mesh.visible = true;
       const Mx = sceneModel(lab); Mx.whyOpen = lab.whyCard; Mx.wrongOpen = lab.wrongCard;
