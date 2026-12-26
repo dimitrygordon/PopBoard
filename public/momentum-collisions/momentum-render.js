@@ -101,10 +101,10 @@ export function drawCart(ctx, V, T, img, o) {
     const len = Math.max(14, Math.min(V.w * 0.18, Math.abs(o.v) * 0.12 * V.s * 2.2)) * Math.sign(o.v);
     const ay = labY - 34;
     arrow(ctx, cx - len / 2, ay, len, 0, o.tint || T.ink);
-    ctx.fillStyle = T.ink; ctx.font = "12px ui-monospace, Menlo, monospace";
+    ctx.fillStyle = T.ink; ctx.font = "13px ui-monospace, Menlo, monospace";
     ctx.fillText(`${num(o.v)} m/s`, cx, ay - 10);
   } else if (o.v !== undefined) {
-    ctx.fillStyle = T.dim; ctx.font = "12px ui-monospace, Menlo, monospace"; ctx.fillText("at rest", cx, labY - 30);
+    ctx.fillStyle = T.dim; ctx.font = "13px ui-monospace, Menlo, monospace"; ctx.fillText("at rest", cx, labY - 30);
   }
   return { left, top, sw, sh, chassisW };
 }
@@ -156,7 +156,7 @@ export function drawCM(ctx, V, T, x, label) {
   const px = V.toX(x), y = V.railY + 22;
   ctx.strokeStyle = T.total; ctx.fillStyle = T.total; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(px, V.railY + 4); ctx.lineTo(px - 7, y); ctx.lineTo(px + 7, y); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = T.ink; ctx.font = "12px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
+  ctx.fillStyle = T.ink; ctx.font = "13px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
   ctx.fillText(label, px, y + 16);
 }
 
@@ -164,7 +164,7 @@ export function drawScale(ctx, V, T) {
   const x = 12, y = V.h - 14, len = V.s * 0.5;
   ctx.strokeStyle = T.ink; ctx.lineWidth = 2; ctx.beginPath();
   ctx.moveTo(x, y - 5); ctx.lineTo(x, y); ctx.lineTo(x + len, y); ctx.lineTo(x + len, y - 5); ctx.stroke();
-  ctx.fillStyle = T.ink; ctx.font = "12px ui-monospace, Menlo, monospace"; ctx.textAlign = "left";
+  ctx.fillStyle = T.ink; ctx.font = "13px ui-monospace, Menlo, monospace"; ctx.textAlign = "left";
   ctx.fillText("0.5 m", x + len + 6, y);
 }
 
@@ -192,11 +192,11 @@ export function drawBars(ctx, w, h, T, s, names = ["A", "B"]) {
         const x = bx + bw * (0.4 + i * 1.25), hgt = v * scale;
         ctx.fillStyle = cols[i];
         ctx.fillRect(x, hgt >= 0 ? mid - hgt : mid, bw, Math.abs(hgt));
-        ctx.fillStyle = T.ink; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
+        ctx.fillStyle = T.ink; ctx.font = "13px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
         ctx.fillText(num(v), x + bw / 2, hgt >= 0 ? mid - hgt - 4 : mid - hgt + 12);
         ctx.fillStyle = T.dim; ctx.fillText(i < 2 ? names[i] : "Tot", x + bw / 2, h - 20);
       });
-      ctx.fillStyle = T.ink; ctx.font = "12px Inter, system-ui, sans-serif"; ctx.fillText(lab, bx + gw / 4, h - 5);
+      ctx.fillStyle = T.ink; ctx.font = "13px Inter, system-ui, sans-serif"; ctx.fillText(lab, bx + gw / 4, h - 5);
     });
     h = h0; ctx.restore();
   });
@@ -222,7 +222,7 @@ export function drawForceTime(ctx, w, h, T, pulse, tNow, extra) {
   // average force line
   ctx.setLineDash([5, 4]); ctx.strokeStyle = T.ink; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(X(0), Y(pulse.Favg)); ctx.lineTo(X(pulse.dt), Y(pulse.Favg)); ctx.stroke(); ctx.setLineDash([]);
-  ctx.fillStyle = T.ink; ctx.font = "12px ui-monospace, Menlo, monospace"; ctx.textAlign = "left";
+  ctx.fillStyle = T.ink; ctx.font = "13px ui-monospace, Menlo, monospace"; ctx.textAlign = "left";
   ctx.fillText(`peak ${sig(pulse.Fpk, "N")}`, X(pulse.dt / 2) + 6, Y(pulse.Fpk) + 4);
   ctx.fillText(`average ${sig(pulse.Favg, "N")}`, X(pulse.dt) + 4 > w - 140 ? w - 150 : X(pulse.dt) + 4, Y(pulse.Favg) - 6);
   ctx.fillText(`area = impulse J = ${num(pulse.J)} N\u00b7s`, X(pulse.dt * 0.12), Y(pulse.Fpk * 0.2));
@@ -268,11 +268,11 @@ export function drawVectorSum(ctx, w, h, T, g, m1, m2) {
   arrow(ctx, ox, oy, g.p0 * s, 0, T.total, 3);
   arrow(ctx, ox, oy, p1.x * s, -p1.y * s, T.b);
   arrow(ctx, ox + p1.x * s, oy - p1.y * s, p2.x * s, -p2.y * s, T.a);
-  ctx.font = "12px Inter, system-ui, sans-serif"; ctx.fillStyle = T.ink; ctx.textAlign = "left";
+  ctx.font = "13px Inter, system-ui, sans-serif"; ctx.fillStyle = T.ink; ctx.textAlign = "left";
   ctx.fillText("red p\u2081'", ox + p1.x * s / 2 + 6, oy - p1.y * s / 2 - 6);
   ctx.fillText("blue p\u2082'", ox + p1.x * s + p2.x * s / 2 + 6, oy - p1.y * s - p2.y * s / 2 + 14);
   ctx.fillText("p before", ox + g.p0 * s - 50, oy + 18);
-  ctx.font = "12px ui-monospace, Menlo, monospace"; ctx.fillStyle = T.ink;
+  ctx.font = "13px ui-monospace, Menlo, monospace"; ctx.fillStyle = T.ink;
   ctx.fillText(`before: ${num(g.p0)} along x`, 10, h - 26);
   ctx.fillText(`after: p\u2081' + p\u2082' = (${num(g.p.x)}, ${num(g.p.y)})`, 10, h - 8);
 }
