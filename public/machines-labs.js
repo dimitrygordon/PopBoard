@@ -2,7 +2,7 @@
  * Wheel, wedge, screw, free-build, identify, and guided labs.
  *
  * Drawings read machines-theme.css every frame through the shared `color`
- * object. A stage card's snap animation is paint only — analyzeBuild()
+ * object. A stage card's snap animation is paint only: analyzeBuild()
  * runs on the real stage list the same frame the card appears.
  *
  * Simplifications drawn on purpose:
@@ -67,7 +67,7 @@ const GUIDED = [
       ["Lt", "L / t"]
     ],
     answer: "Rr",
-    because: "Both circles turn through the same angle, so the distances — and the ideal MA — are the two radii."
+    because: "Both circles turn through the same angle, so the distances and the ideal MA are the two radii."
   },
   {
     id: "wedge",
@@ -371,7 +371,7 @@ function drawWheel(ctx, w, h, result, compact) {
   ctx.arc(cx + Math.cos(rulerAng) * rpx, cy + Math.sin(rulerAng) * rpx, 3.5, 0, Math.PI * 2);
   ctx.fill();
   if (!compact) {
-    ctx.font = "12px " + "JetBrains Mono, ui-monospace, monospace";
+    ctx.font = "13px " + "JetBrains Mono, ui-monospace, monospace";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     api.halo(ctx, "R " + fmt(result.wheelRadius, 3) + " m", cx + Math.cos(rulerAng) * Rpx + 8, cy + Math.sin(rulerAng) * Rpx, color.radiusRuler);
@@ -526,7 +526,7 @@ function drawWedge(ctx, w, h, result, compact) {
     }
   }
   if (!compact) {
-    ctx.font = "11px " + "JetBrains Mono, ui-monospace, monospace";
+    ctx.font = "13px " + "JetBrains Mono, ui-monospace, monospace";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     api.halo(ctx, "friction", mid - halfT - 78, (tipY + backY) / 2, color.workLost);
@@ -639,7 +639,7 @@ function drawScrew(ctx, w, h, result, compact) {
   ctx.strokeStyle = color.canvas;
   ctx.stroke();
   if (!compact) {
-    ctx.font = "11px " + "JetBrains Mono, ui-monospace, monospace";
+    ctx.font = "13px " + "JetBrains Mono, ui-monospace, monospace";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     api.halo(ctx, "2πR " + fmt(result.circumference, 3) + " m", x0 + runPx / 2, y0 + 16, color.effort);
@@ -838,7 +838,7 @@ function makeCard(stage) {
   const chip = document.createElement("span");
   chip.className = "ma-chip";
   chip.dataset.ma = stage.id;
-  chip.textContent = "MA —";
+  chip.textContent = "MA --";
   head.append(h, chip);
   const canvas = document.createElement("canvas");
   canvas.className = "view view-mini";
@@ -1197,10 +1197,10 @@ function mountGuided() {
       row.className = "ghost-row";
       const ghost = document.createElement("div");
       ghost.className = "ghost-val";
-      ghost.innerHTML = "<span>Predicted</span><b id='guidedPred'>—</b>";
+      ghost.innerHTML = "<span>Predicted</span><b id='guidedPred'>--</b>";
       const measured = document.createElement("div");
       measured.className = "measured-val";
-      measured.innerHTML = "<span>Measured</span><b id='guidedMeas'>—</b>";
+      measured.innerHTML = "<span>Measured</span><b id='guidedMeas'>--</b>";
       row.append(ghost, measured);
       const btn = document.createElement("button");
       btn.type = "button";
@@ -1273,10 +1273,10 @@ function mountGuided() {
   const compare = $("guidedCompare");
   const ghost = document.createElement("div");
   ghost.className = "ghost-val";
-  ghost.innerHTML = "<span>Predicted MA</span><b id='guidedPredLive'>—</b>";
+  ghost.innerHTML = "<span>Predicted MA</span><b id='guidedPredLive'>--</b>";
   const measured = document.createElement("div");
   measured.className = "measured-val";
-  measured.innerHTML = "<span>Measured MA</span><b id='guidedMeasLive'>—</b>";
+  measured.innerHTML = "<span>Measured MA</span><b id='guidedMeasLive'>--</b>";
   compare.append(ghost, measured);
   fillJustify();
   buildGuidedControls();
@@ -1411,7 +1411,7 @@ function syncGuided(model) {
     const mark = step.querySelector("[data-check]");
     if (mark) mark.textContent = flags[n - 1] ? "✓" : "";
   });
-  const pred = guided.locked ? fmt(guided.prediction, 2) : "—";
+  const pred = guided.locked ? fmt(guided.prediction, 2) : "--";
   const meas = fmt(result.idealMA, 3);
   for (const id of ["guidedPred", "guidedPredLive"]) {
     const el = $(id);
@@ -1571,7 +1571,7 @@ function statusFor(mode, model, build) {
   if (mode === "wheel-axle") {
     const result = model.wheel;
     return {
-      title: (result.reversed ? "Reversed wheel & axle" : "Wheel & axle") + " — ideal MA " + fmt(result.idealMA, 3),
+      title: (result.reversed ? "Reversed wheel & axle" : "Wheel & axle") + ": ideal MA " + fmt(result.idealMA, 3),
       reason: "R " + fmt(result.wheelRadius, 3) + " m, r " + fmt(result.axleRadius, 3) + " m. Distance ratio " +
         fmt(result.distanceRatio, 3) + ". τ_net " + fmt(result.tauNet, 2) + " N·m. Efficiency " + fmt(result.efficiency, 1) +
         "%." + (result.frictionTorque > 0 ? " Bearing friction makes the real effort larger than the ghost." : " Bearing friction is off.")
@@ -1580,7 +1580,7 @@ function statusFor(mode, model, build) {
   if (mode === "wedge") {
     const result = model.wedge;
     return {
-      title: "Wedge — ideal MA " + fmt(result.idealMA, 3),
+      title: "Wedge: ideal MA " + fmt(result.idealMA, 3),
       reason: "L/t = " + fmt(result.length, 3) + "/" + fmt(result.thickness, 3) + ". Separation " +
         fmt(result.separation, 3) + " m. Friction " + fmt(result.friction, 1) + " N and deformation " +
         fmt(result.deformationForce, 1) + " N are the red slivers. Efficiency " + fmt(result.efficiency, 1) + "%."
@@ -1589,7 +1589,7 @@ function statusFor(mode, model, build) {
   if (mode === "screw") {
     const result = model.screw;
     return {
-      title: "Screw — ideal MA " + fmt(result.idealMA, 2),
+      title: "Screw: ideal MA " + fmt(result.idealMA, 2),
       reason: "2πR/p = " + fmt(result.circumference, 3) + "/" + fmt(result.pitch, 3) + ". " +
         fmt(result.revolutions, 2) + " turns lift the load " + fmt(result.outputDisplacement, 3) + " m. Efficiency " +
         fmt(result.efficiency, 1) + "%." + (result.mu > 0 ? " Thread friction is the loss." : " Friction is off, so the areas match.")
@@ -1600,7 +1600,7 @@ function statusFor(mode, model, build) {
     const forceOk = build.appliedForce < goal.maxForce;
     const effOk = build.efficiency + 1e-9 >= goal.minEfficiency;
     return {
-      title: (forceOk && effOk ? "Goal met — " : "Build — ") + goal.title,
+      title: (forceOk && effOk ? "Goal met: " : "Build: ") + goal.title,
       reason: "Ideal MA " + fmt(build.idealMA, 2) + " = " + build.stages.map((stage) => fmt(stage.idealMA, 2)).join(" × ") +
         ". Efficiency " + fmt(build.efficiency, 1) + "% = product of the stage efficiencies. Effort " +
         fmt(build.appliedForce, 1) + " N."
@@ -1608,7 +1608,7 @@ function statusFor(mode, model, build) {
   }
   if (mode === "identify") {
     return {
-      title: "Identify — " + Object.keys(api.ui.identify.solved).length + " of " + IDENTIFY_ITEMS.length,
+      title: "Identify: " + Object.keys(api.ui.identify.solved).length + " of " + IDENTIFY_ITEMS.length,
       reason: "Tap an object to light its machine part and read the class badge. Then choose the type and lever class and check your answer."
     };
   }
@@ -1616,7 +1616,7 @@ function statusFor(mode, model, build) {
     const spec = GUIDED.find((item) => item.id === api.ui.guided.machine);
     const step = !api.ui.guided.locked ? "Predict" : !api.ui.guided.measured ? "Measure" : !api.ui.guided.graphed ? "Graph" : !api.ui.guided.justified ? "Justify" : "Done";
     return {
-      title: "Guided " + spec.label + " — " + step,
+      title: "Guided " + spec.label + ": " + step,
       reason: spec.formula + ". The dashed number is your locked prediction. The measured ideal MA comes from the same model as the picture."
     };
   }
@@ -1804,7 +1804,7 @@ export function syncLabs(model) {
     return {
       build: null,
       guidedResult: guidedLive,
-      status: { title: "Build — check the stages", reason: buildError }
+      status: { title: "Build: check the stages", reason: buildError }
     };
   }
   return { build, guidedResult: guidedLive, status };
