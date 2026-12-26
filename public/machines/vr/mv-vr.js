@@ -88,7 +88,7 @@ function createOverlay() {
 function createTelemetryBoard() {
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
-  canvas.height = 768;
+  canvas.height = 960;
   const ctx = canvas.getContext("2d");
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -97,73 +97,89 @@ function createTelemetryBoard() {
   tex.magFilter = THREE.LinearFilter;
 
   const mesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.78, 0.58),
+    new THREE.PlaneGeometry(0.78, 0.73),
     new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false })
   );
 
   function draw(state, res) {
     ctx.fillStyle = "#111827";
-    ctx.fillRect(0, 0, 1024, 768);
+    ctx.fillRect(0, 0, 1024, 960);
     ctx.strokeStyle = "#E6B84C";
     ctx.lineWidth = 6;
-    ctx.strokeRect(12, 12, 1000, 744);
+    ctx.strokeRect(12, 12, 1000, 936);
 
     ctx.fillStyle = "#E6B84C";
-    ctx.font = "bold 56px system-ui, sans-serif";
+    ctx.font = "700 68px system-ui, sans-serif";
+    ctx.textAlign = "left";
     ctx.fillText("MA & WORK TELEMETRY", 40, 82);
 
-    ctx.fillStyle = "#56B4E9";
-    ctx.font = "bold 56px system-ui, sans-serif";
-    ctx.fillText("IMA " + res.ima.toFixed(2) + "   AMA " + res.ama.toFixed(2), 40, 162);
-
-    ctx.fillStyle = "#F3EAD6";
-    ctx.font = "600 56px system-ui, sans-serif";
-    ctx.fillText("Eff eta: " + res.eta.toFixed(1) + "%", 40, 236);
-
-    ctx.fillStyle = "#56B4E9";
-    ctx.fillText("F_in " + res.fIn.toFixed(1) + " N  d " + res.dIn.toFixed(2) + " m", 40, 310);
-    ctx.fillStyle = "#E6B84C";
-    ctx.fillText("F_out " + res.fOut.toFixed(1) + " N  d " + res.dOut.toFixed(2) + " m", 40, 384);
+    const rows = [
+      ["IMA", res.ima.toFixed(2), "#56B4E9"],
+      ["AMA", res.ama.toFixed(2), "#56B4E9"],
+      ["Efficiency", res.eta.toFixed(1) + "%", "#F3EAD6"],
+      ["Input force", res.fIn.toFixed(1) + " N", "#56B4E9"],
+      ["Output force", res.fOut.toFixed(1) + " N", "#E6B84C"],
+    ];
+    rows.forEach((row, i) => {
+      const y = 156 + i * 68;
+      ctx.font = "600 56px system-ui, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#B9C4D4";
+      ctx.fillText(row[0], 40, y);
+      ctx.textAlign = "right";
+      ctx.fillStyle = row[2];
+      ctx.fillText(row[1], 984, y);
+    });
+    ctx.textAlign = "left";
 
     // Work bars (W_in Cyan, W_out Brass, W_loss Amber)
     const maxW = Math.max(1, res.wIn, res.wOut);
     const barW = 860;
     ctx.fillStyle = "#1D2432";
-    ctx.fillRect(40, 424, barW, 44);
+    ctx.fillRect(40, 500, barW, 36);
     ctx.fillStyle = "#56B4E9";
-    ctx.fillRect(40, 424, Math.min(barW, (res.wIn / maxW) * barW), 44);
+    ctx.fillRect(40, 500, Math.min(barW, (res.wIn / maxW) * barW), 36);
 
     ctx.fillStyle = "#1D2432";
-    ctx.fillRect(40, 482, barW, 44);
+    ctx.fillRect(40, 548, barW, 36);
     ctx.fillStyle = "#E6B84C";
-    ctx.fillRect(40, 482, Math.min(barW, (res.wOut / maxW) * barW), 44);
+    ctx.fillRect(40, 548, Math.min(barW, (res.wOut / maxW) * barW), 36);
 
     if (res.wLoss > 1e-4) {
       const wOutPx = Math.min(barW, (res.wOut / maxW) * barW);
       const wLossPx = Math.min(barW - wOutPx, (res.wLoss / maxW) * barW);
       ctx.fillStyle = "#E69F00";
-      ctx.fillRect(40 + wOutPx, 482, wLossPx, 44);
+      ctx.fillRect(40 + wOutPx, 548, wLossPx, 36);
     }
 
-    ctx.fillStyle = "#F3EAD6";
-    ctx.font = "600 56px system-ui, sans-serif";
-    ctx.fillText("W_in " + res.wIn.toFixed(1) + "J  W_out " + res.wOut.toFixed(1) + "J", 40, 594);
+    const workRows = [
+      ["Work in", res.wIn.toFixed(1) + " J", "#F3EAD6"],
+      ["Work out", res.wOut.toFixed(1) + " J", "#F3EAD6"],
+      ["Mode", state.mode.toUpperCase() + (state.frictionOn ? " REAL" : " IDEAL"), "#B9C4D4"],
+    ];
+    workRows.forEach((row, i) => {
+      const y = 640 + i * 68;
+      ctx.font = "600 56px system-ui, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#B9C4D4";
+      ctx.fillText(row[0], 40, y);
+      ctx.textAlign = "right";
+      ctx.fillStyle = row[2];
+      ctx.fillText(row[1], 984, y);
+    });
+    ctx.textAlign = "left";
 
     if (res.selfLocking) {
       ctx.fillStyle = "#E69F00";
-      ctx.fillRect(40, 616, 944, 68);
+      ctx.fillRect(40, 820, 944, 68);
       ctx.fillStyle = "#060A14";
-      ctx.font = "bold 56px system-ui, sans-serif";
-      ctx.fillText(res.selfLockingBadge, 64, 668);
-    } else {
-      ctx.fillStyle = "#B8B2A6";
-      ctx.font = "600 56px system-ui, sans-serif";
-      ctx.fillText("Mode: " + state.mode.toUpperCase() + (state.frictionOn ? " (REAL)" : " (IDEAL)"), 40, 690);
+      ctx.font = "700 56px system-ui, sans-serif";
+      ctx.fillText(res.selfLockingBadge, 64, 868);
     }
 
     ctx.fillStyle = "#B9C4D4";
     ctx.font = "600 56px system-ui, sans-serif";
-    ctx.fillText("Tabletop model. Friction shows loss.", 40, 748);
+    ctx.fillText("Tabletop model. Friction shows loss.", 40, 900);
 
     tex.needsUpdate = true;
   }
@@ -311,6 +327,7 @@ export function initMachinesVR() {
       height: 1024,
       worldWidth: 0.62,
       columns: 3,
+      fontPx: 56,
       buttons: getMachinesPanelButtons(state),
       THREE,
     });
