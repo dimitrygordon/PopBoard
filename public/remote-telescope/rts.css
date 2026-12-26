@@ -1533,3 +1533,326 @@ button.rts-badge { cursor: pointer; }
     gap: 8px;
   }
 }
+
+/* === PopBoard VR Audit: Okabe-Ito Colorblind-Safe Badges, Enter VR CTA, Mission 1-3, ?xrsim=1 & Mobile 44px === */
+.rts-badge--optimal {
+  color: #6CE5B1;
+  border-color: rgba(0, 158, 115, 0.75);
+  background: rgba(0, 158, 115, 0.18);
+}
+.rts-badge--active {
+  color: #8FD3F4;
+  border-color: rgba(86, 180, 233, 0.78);
+  background: rgba(86, 180, 233, 0.18);
+}
+.rts-badge--caution {
+  color: #F4C869;
+  border-color: rgba(230, 168, 46, 0.78);
+  background: rgba(230, 168, 46, 0.18);
+}
+.rts-badge--blocked {
+  color: #FF9D6E;
+  border-color: rgba(213, 94, 0, 0.85);
+  background: rgba(213, 94, 0, 0.22);
+}
+
+.rts-launch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: center;
+  align-items: center;
+}
+
+.rts-vr-cta-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 24px;
+  border-radius: 999px;
+  border: 2px solid #56B4E9;
+  background: rgba(11, 16, 27, 0.88);
+  color: #F4EFE6;
+  font-weight: 700;
+  font-size: 15px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.rts-vr-cta-btn:hover {
+  background: #1B2942;
+  border-color: #E6A82E;
+}
+
+.rts-vr-entry-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1.5px solid #E6A82E;
+  background: #E6A82E;
+  color: #0B101B;
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.rts-vr-entry-btn:hover {
+  background: #F4C04E;
+}
+
+.rts-xrsim-bar {
+  position: fixed;
+  top: 14px;
+  right: 14px;
+  z-index: 40;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: rgba(11, 16, 27, 0.88);
+  border: 1px solid #324056;
+  pointer-events: auto;
+}
+.rts-xrsim-bar .rts-chip-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.rts-mission-card {
+  gap: 8px;
+}
+.rts-mission-tabs {
+  display: flex;
+  gap: 6px;
+}
+.rts-mission-tabs .rts-chip-btn {
+  min-height: 30px;
+  padding: 2px 10px;
+  font-size: 12px;
+}
+.rts-mission-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: #E6A82E;
+}
+.rts-mission-goal,
+.rts-mission-hint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #F4EFE6;
+}
+.rts-mission-steps {
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 10px;
+  font-size: 13px;
+  color: #C8D0DC;
+}
+.rts-mission-steps li.is-done {
+  color: #6CE5B1;
+  font-weight: 600;
+}
+
+.rts-completion-card {
+  position: fixed;
+  bottom: 92px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 35;
+  width: min(460px, calc(100vw - 24px));
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(10, 26, 22, 0.95);
+  border: 2px solid #009E73;
+  color: #F4EFE6;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rts-completion-head,
+.rts-completion-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.rts-completion-text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+@media (max-width: 640px) {
+  .rts-topbar {
+    gap: 8px;
+    padding: 8px 10px;
+  }
+  .rts-topbar-left {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    gap: 8px;
+    padding-bottom: 2px;
+    justify-content: flex-start;
+  }
+  .rts-back-chip,
+  .rts-vr-entry-btn,
+  .rts-site-pill,
+  .rts-mobile-tab,
+  .rts-chip-btn {
+    min-height: 44px;
+    font-size: 14px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .rts-site-group {
+    display: inline-flex;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+}
+
+@media (min-width: 641px) and (max-width: 1440px) {
+  .rts-topbar {
+    gap: 6px;
+    padding: 6px 10px;
+  }
+  .rts-topbar-left,
+  .rts-topbar-right {
+    gap: 5px;
+  }
+  .rts-back-chip,
+  .rts-site-pill,
+  .rts-clock,
+  .rts-badge {
+    padding-left: 8px;
+    padding-right: 8px;
+    font-size: 11px;
+  }
+  .rts-vr-entry-btn {
+    min-height: 36px;
+    padding: 0 11px;
+    font-size: 12px;
+  }
+  .rts-target-pill {
+    padding: 4px 10px;
+  }
+}
+
+@media (min-width: 961px) and (max-width: 1380px) {
+  .rts-topbar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 6px;
+    padding: 6px 10px;
+  }
+  .rts-clock {
+    display: none;
+  }
+  .rts-site-pill {
+    min-width: 28px;
+    padding: 0 6px;
+  }
+  .rts-target-name {
+    font-size: 11px;
+  }
+}
+
+
+/* Round 2: left rail fit, one-line headers, limit label, mobile 44px, exit treatment */
+.rts-rail--left {
+  max-height: calc(100vh - 94px);
+  overflow-y: auto;
+  pointer-events: auto;
+  gap: 8px;
+}
+.rts-panel-title {
+  white-space: nowrap;
+  letter-spacing: 0.06em;
+}
+.rts-svg-limit {
+  fill: #E6A82E;
+  font-size: 11px;
+}
+.rts-exit-preview,
+.rts-exit-preview.is-active,
+[data-theme="hyperreal"] .rts-exit-preview,
+[data-theme="hyperreal"] .rts-exit-preview.is-active,
+[data-theme="stylized"] .rts-exit-preview,
+[data-theme="stylized"] .rts-exit-preview.is-active {
+  background: #2A1B18;
+  border: 3px solid #D55E00;
+  color: #F4EFE6;
+  box-shadow: none;
+}
+.rts-action-notice {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #FF9D6E;
+}
+@media (min-width: 961px) and (max-height: 860px) {
+  .rts-rail--left { gap: 6px; }
+  .rts-rail--left .rts-panel { padding: 8px 10px; }
+  .rts-rail--left .rts-mission-goal,
+  .rts-rail--left .rts-mission-hint { font-size: 12px; }
+  .rts-rail--left .rts-sky-dome-svg,
+  .rts-rail--left svg { max-height: 118px; }
+}
+@media (max-width: 960px) {
+  .rts-secondary-btn,
+  .rts-primary-btn,
+  .rts-theme-btn {
+    min-height: 44px;
+    height: auto;
+  }
+  .rts-mobile-body .rts-mission-card {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 8px;
+  }
+}
+
+/* Round 2: mobile text floor, 14px rendered */
+@media (max-width: 960px) {
+  body * {
+    font-size: max(14px, 1em) !important;
+  }
+  svg text,
+  svg .rts-svg-cardinal,
+  svg .rts-svg-val,
+  svg .rts-svg-limit {
+    font-size: 18px !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .rts-topbar {
+    left: 6px;
+    right: 6px;
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+  .rts-topbar-left {
+    gap: 4px;
+  }
+  .rts-topbar .rts-back-chip,
+  .rts-topbar .rts-vr-entry-btn {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+}

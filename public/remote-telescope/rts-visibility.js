@@ -26,7 +26,7 @@ export function computeSiteTimeline(site, target, startMs, { hours = 24, stepMin
     const tMs = startMs + i * stepMin * 60000;
     const g = computeTargetGeometry(site, target, tMs);
     const isSweetSpot = g.isSpace ? g.observable : g.isAstroNight && g.altDeg >= 30 && g.airmassX !== null && g.airmassX <= 2.0;
-    const isObservable = g.isSpace ? g.observable : g.isAstroNight && g.altDeg >= 20;
+    const isObservable = g.isSpace ? g.observable : g.isAstroNight && g.altDeg >= (site.minAltDeg ?? 30);
     if (isObservable) observableMinutes += stepMin;
     if ((g.isAstroNight || g.isSpace) && g.altDeg > bestAlt) {
       bestAlt = g.altDeg;
