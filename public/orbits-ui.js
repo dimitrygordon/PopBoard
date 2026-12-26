@@ -49,9 +49,24 @@ const state = {
 
 // ---------- scene ----------
 
+function bodyCountLabel(n) {
+  return n + (n === 1 ? " body" : " bodies");
+}
+
+function seedStarterOrbits() {
+  if (state.mode !== "sandbox" || state.sys.bodies.length !== 1) return;
+  for (const radius of [0.85, 1.35]) {
+    const vel = circularVelocity(state.sys, radius, 0);
+    const planet = makeBody({ kind: "planet", m: 1e-4, x: radius, y: 0, vx: vel.vx, vy: vel.vy });
+    planet.name = "Planet";
+    state.sys.bodies.push(planet);
+  }
+}
+
 function loadScene(mode) {
   state.mode = PRESETS[mode] ? mode : "sandbox";
   state.sys = buildPreset(state.mode);
+  seedStarterOrbits();
   state.trails.clear();
   state.selectedId = null;
   state.ghost = null;
@@ -63,7 +78,9 @@ function loadScene(mode) {
   const url = new URL(location.href);
   if (state.mode === "sandbox") url.searchParams.delete("mode"); else url.searchParams.set("mode", state.mode);
   history.replaceState(null, "", url);
-  toast(PRESETS[state.mode].label + (state.mode === "challenge" ? ": drop a planet and keep it stable for 10 orbits" : ""));
+  toast(state.mode === "sandbox"
+    ? "Tap the planet tool, then tap the sky to launch a planet"
+    : PRESETS[state.mode].label + (state.mode === "challenge" ? ": drop a planet and keep it stable for 10 orbits" : ""));
 }
 
 function fitCamera() {
@@ -362,7 +379,7 @@ function lagrangeTargets() {
 const fmt = (v, d = 2) => (Number.isFinite(v) ? v.toFixed(d) : "∞");
 
 function updateReadout() {
-  const lines = [`t ${fmt(state.sys.t / (2 * Math.PI), 1)} yr · ${state.sys.bodies.length} bodies${state.paused ? " · paused" : ""}`];
+  const lines = [`t ${fmt(state.sys.t / (2 * Math.PI), 1)} yr · ${bodyCountLabel(state.sys.bodies.length)}${state.paused ? " · paused" : ""}`];
   const sel = selected();
   if (sel) {
     const c = dominantBody(state.sys, sel.x, sel.y, sel);

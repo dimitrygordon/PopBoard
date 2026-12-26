@@ -3,13 +3,17 @@ import * as THREE from "../../vendor/three/three.module.min.js";
 import {
   OKABE_ITO,
   OKABE_ITO_HEX,
-  VR_HUD_PALETTE,
   createVRSession,
   VRInput,
-  createVRPanel,
   createVRComfort,
   isReducedMotion,
 } from "../../shared/vr-kit/index.js";
+import {
+  makeCanvasPanel,
+  paintConsole,
+  paintTelemetry,
+  hitTestButtons,
+} from "./orbits-vr-panels.js";
 
 import {
   ORBITS_WARPS,
@@ -103,9 +107,9 @@ export function mountOrbitsVR({ container = document.body, search = window.locat
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x060a14);
 
-  const camera = new THREE.PerspectiveCamera(60, (window.innerWidth || 1280) / (window.innerHeight || 800), 0.05, 60);
-  camera.position.set(0.18, 1.52, 0.72);
-  camera.lookAt(0.16, 1.15, -0.95);
+  const camera = new THREE.PerspectiveCamera(xrsim ? 84 : 60, (window.innerWidth || 1280) / (window.innerHeight || 800), 0.05, 60);
+  camera.position.set(0, 1.52, 0.48);
+  camera.lookAt(0, 1.28, -0.78);
 
   const rig = new THREE.Group();
   rig.name = "orbits-vr-rig";
@@ -122,7 +126,8 @@ export function mountOrbitsVR({ container = document.body, search = window.locat
 
   // Stationary diorama root (seated 0.95 m / standing 1.25 m).
   const dioramaRoot = new THREE.Group();
-  dioramaRoot.position.set(0, SEATED_TABLE_Y, -0.85);
+  dioramaRoot.position.set(0, SEATED_TABLE_Y - 0.08, -1.18);
+  dioramaRoot.scale.setScalar(1.18);
   scene.add(dioramaRoot);
 
   // Circular slate tabletop (radius 0.60 m).
@@ -183,6 +188,18 @@ export function mountOrbitsVR({ container = document.body, search = window.locat
   lagL5.visible = false;
   dioramaRoot.add(lagL4, lagL5);
 
+  const TRAIL_SEGS = 480;
+  const trailPos = new Float32Array(TRAIL_SEGS * 6);
+  const trailGeo = new THREE.BufferGeometry();
+  trailGeo.setAttribute("position", new THREE.BufferAttribute(trailPos, 3));
+  trailGeo.setDrawRange(0, 0);
+  const trailLines = new THREE.LineSegments(
+    trailGeo,
+    new THREE.LineBasicMaterial({ color: 0xe6a82e, transparent: true, opacity: 0.85 })
+  );
+  dioramaRoot.add(trailLines);
+  const trailHist = new Map();
+
   // Comfort helper (30-deg snap turn only, fixed viewpoints).
   const comfort = createVRComfort({
     rig,
@@ -214,61 +231,50 @@ export function mountOrbitsVR({ container = document.body, search = window.locat
       { id: "toggle_lagrange", label: "Lagrange", active: state.showLagrange },
       { id: "toggle_escape", label: "Escape v", active: state.showEscape },
       { id: "toggle_vectors", label: "Arrows", active: state.showVectors },
-      { id: "reset", label: "Reset" },
+      { id: "reset", label: "Reset", danger: true },
     ];
   }
 
-  const consolePanel = createVRPanel({
-    THREE,
-    title: "Orbital Mechanics",
-    width: 1024,
-    height: 912,
-    worldWidth: 0.72,
-    fontPx: 56,
-    titleFontPx: 72,
-    buttonHeight: 112,
-    columns: 2,
-    buttons: buildConsoleButtons(),
-    palette: VR_HUD_PALETTE,
-  });
-  consolePanel.mesh.position.set(0.96, SEATED_TABLE_Y + 0.08, -0.55);
-  consolePanel.mesh.rotation.set(-0.22, -0.42, 0);
-  consolePanel.render();
-  scene.add(consolePanel.mesh);
+  const consolePanel = makeCanvasPanel(THREE, 1024, 960, 0.70);
+  const telemetryPanel = makeCanvasPanel(THREE, 1600, 720, 0.78);
+  scene.add(consolePanel.mesh, telemetryPanel.mesh);
+  let consoleButtons = [];
 
-  const telemetryPanel = createVRPanel({
-    THREE,
-    title: "Telemetry",
-    width: 1536,
-    height: 580,
-    worldWidth: 1.56,
-    fontPx: 56,
-    titleFontPx: 72,
-    buttonHeight: 112,
-    columns: 1,
-    readouts: getOrbitsTelemetry(state).readouts,
-    palette: VR_HUD_PALETTE,
-  });
-  telemetryPanel.mesh.position.set(0, 1.50, -1.52);
-  telemetryPanel.mesh.lookAt(0.18, 1.52, 0.72);
-  telemetryPanel.render();
-  scene.add(telemetryPanel.mesh);
+  function placePanelsOnArc() {
+    const eyeY = camera.position.y;
+    const panelY = eyeY - 0.15;
+    const radius = 1.20;
+    const leftAz = (-34 * Math.PI) / 180;
+    const rightAz = (34 * Math.PI) / 180;
+    telemetryPanel.mesh.position.set(
+      camera.position.x + radius * Math.sin(leftAz),
+      panelY,
+      camera.position.z - radius * Math.cos(leftAz)
+    );
+    consolePanel.mesh.position.set(
+      camera.position.x + radius * Math.sin(rightAz),
+      panelY,
+      camera.position.z - radius * Math.cos(rightAz)
+    );
+    telemetryPanel.mesh.quaternion.copy(camera.quaternion);
+    consolePanel.mesh.quaternion.copy(camera.quaternion);
+  }
+  placePanelsOnArc();
 
   function refreshHUD() {
     const tel = getOrbitsTelemetry(state);
-    telemetryPanel.setTitle(tel.title);
-    telemetryPanel.setReadouts(tel.readouts);
-    telemetryPanel.render();
-    consolePanel.setButtons(buildConsoleButtons());
-    consolePanel.render();
+    paintTelemetry(telemetryPanel.ctx, tel.title, tel.readouts, tel.disclaimer);
+    telemetryPanel.tex.needsUpdate = true;
+    const layout = paintConsole(consolePanel.ctx, "Orbital Mechanics", buildConsoleButtons(), null);
+    consoleButtons = layout.buttons;
+    consolePanel.tex.needsUpdate = true;
   }
+  refreshHUD();
 
   function applyStandingPose() {
     const y = state.standing ? STANDING_TABLE_Y : SEATED_TABLE_Y;
-    dioramaRoot.position.y = y;
-    consolePanel.mesh.position.y = y + 0.08;
-    telemetryPanel.mesh.position.y = state.standing ? 1.82 : 1.50;
-    telemetryPanel.mesh.lookAt(0.18, state.standing ? 1.70 : 1.52, 0.72);
+    dioramaRoot.position.y = y - 0.08;
+    placePanelsOnArc();
   }
 
   function handleAction(id) {
@@ -305,6 +311,7 @@ export function mountOrbitsVR({ container = document.body, search = window.locat
     } else if (id === "delete_body") {
       deleteSelectedBody(state);
     } else if (id === "reset") {
+      trailHist.clear();
       if (state.solarMode) enterSolarMode(state, state.solarTab);
       else loadPlaygroundPreset(state, state.presetId);
     } else if (id === "viewpoint") {
@@ -338,7 +345,7 @@ export function mountOrbitsVR({ container = document.body, search = window.locat
           if (!hits.length) return;
           const first = hits[0];
           if (first.object === consolePanel.mesh && first.uv) {
-            const btn = consolePanel.hitTestUV(first.uv.x, first.uv.y);
+            const btn = hitTestButtons(consoleButtons, first.uv.x * consolePanel.canvas.width, (1 - first.uv.y) * consolePanel.canvas.height);
             if (btn) handleAction(btn.id);
           } else if (first.object === tableMesh) {
             const localPt = dioramaRoot.worldToLocal(first.point.clone());
@@ -392,6 +399,27 @@ export function mountOrbitsVR({ container = document.body, search = window.locat
         body.kind === "star" ? OKABE_ITO_HEX.yellow : BODY_COLORS[(i - offset) % BODY_COLORS.length]
       );
     }
+
+    let trailCount = 0;
+    if (!state.solarMode) {
+      for (const body of bodies) {
+        if (!body || body.kind === "star") continue;
+        const p = worldToTablePos(body.x, body.y, false, false);
+        let hist = trailHist.get(body.id);
+        if (!hist) trailHist.set(body.id, (hist = []));
+        hist.push(p.x, p.z);
+        if (hist.length > 80) hist.splice(0, hist.length - 80);
+        for (let k = 2; k < hist.length && trailCount < TRAIL_SEGS; k += 2) {
+          const o = trailCount * 6;
+          trailPos[o] = hist[k - 2]; trailPos[o + 1] = 0.012; trailPos[o + 2] = hist[k - 1];
+          trailPos[o + 3] = hist[k]; trailPos[o + 4] = 0.012; trailPos[o + 5] = hist[k + 1];
+          trailCount++;
+        }
+      }
+    }
+    trailGeo.attributes.position.needsUpdate = true;
+    trailGeo.setDrawRange(0, trailCount * 2);
+    trailLines.visible = trailCount > 0;
 
     // Velocity and Gravity arrows on selected body in playground mode.
     const sel = !state.solarMode
@@ -455,8 +483,8 @@ export function mountOrbitsVR({ container = document.body, search = window.locat
     if (now - lastHudMs >= 120) {
       lastHudMs = now;
       const tel = getOrbitsTelemetry(state);
-      telemetryPanel.setReadouts(tel.readouts);
-      telemetryPanel.render();
+      paintTelemetry(telemetryPanel.ctx, tel.title, tel.readouts, tel.disclaimer);
+      telemetryPanel.tex.needsUpdate = true;
     }
     renderer.render(scene, camera);
   });

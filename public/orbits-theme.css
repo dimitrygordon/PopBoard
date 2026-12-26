@@ -47,11 +47,11 @@ canvas#orbitsCanvas { position: fixed; inset: 0; width: 100vw; height: 100vh; he
 button:focus-visible { outline: 2px solid var(--orb-ui-active); outline-offset: 2px; }
 
 .toolbar { position: fixed; z-index: 4; left: 50%; transform: translateX(-50%); bottom: calc(12px + env(safe-area-inset-bottom));
-  display: flex; align-items: center; gap: 6px; padding: 6px; border-radius: 999px; corner-shape: round; --sq: 0; background: var(--orb-ui-bg); border: 1px solid var(--orb-ui-border);
-  max-width: calc(100vw - 16px); overflow-x: auto; scrollbar-width: none; }
+  display: flex; align-items: center; gap: 6px; padding: 6px 8px 14px; border-radius: 999px; corner-shape: round; --sq: 0; background: var(--orb-ui-bg); border: 1px solid var(--orb-ui-border);
+  max-width: calc(100vw - 16px); overflow: visible; scrollbar-width: none; }
 .toolbar .tool { position: relative; padding: 0; width: var(--orb-target); border: 0; background: transparent; flex: 0 0 auto; }
 .toolbar .tool[aria-pressed="true"] { background: var(--orb-ui-active); color: var(--orb-ui-active-text); }
-.tool-badge { position: absolute; right: 1px; bottom: 1px; font: 700 13px var(--orb-mono); padding: 0 3px; border-radius: calc(var(--r-6, 6px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; background: var(--orb-void-edge); color: var(--orb-text); }
+.tool-badge { position: absolute; right: -8px; bottom: -12px; font: 700 13px var(--orb-mono); padding: 0 3px; border-radius: calc(var(--r-6, 6px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; background: #131B26; color: #F4EFE6; }
 .toolbar .sep { width: 1px; height: 28px; background: var(--orb-ui-border); flex: 0 0 auto; }
 #playBtn .ic-play { display: none; }
 #playBtn.paused .ic-play { display: block; }
@@ -63,7 +63,8 @@ button:focus-visible { outline: 2px solid var(--orb-ui-active); outline-offset: 
 .preset-menu button[aria-current="true"] { border-color: var(--orb-ui-active); }
 
 .readout { position: fixed; z-index: 3; left: calc(12px + env(safe-area-inset-left)); top: calc(66px + env(safe-area-inset-top)); margin: 0; max-width: min(320px, 70vw);
-  font: 500 13px/1.5 var(--orb-mono); color: var(--orb-text-dim); white-space: pre-line; pointer-events: none; text-shadow: 0 1px 2px var(--orb-void-edge); }
+  font: 500 14px/1.5 var(--orb-mono); color: #F4EFE6; white-space: pre-line; pointer-events: none;
+  background: rgba(19,27,38,0.92); border: 1px solid #3A4854; border-radius: 999px; padding: 8px 14px; }
 .toast { position: fixed; z-index: 4; left: 50%; transform: translateX(-50%); bottom: calc(82px + env(safe-area-inset-bottom)); margin: 0; padding: 8px 14px; border-radius: 999px; corner-shape: round; --sq: 0;
   background: var(--orb-ui-bg); border: 1px solid var(--orb-ui-border); font-size: 14px; opacity: 0; transition: opacity 0.25s; pointer-events: none; white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis; }
 .toast.show { opacity: 1; }
@@ -80,10 +81,12 @@ button:focus-visible { outline: 2px solid var(--orb-ui-active); outline-offset: 
   /* Two-finger drag pans on touch, so the pan tool can go. */
   .toolbar [data-tool="pan"] { display: none; }
   .toolbar { padding: 4px; }
+  .readout { font-size: 13px; }
 }
 
 /* Icon-only HUD in Leo's ink. */
-.toolbar .tool, .hud button { color: var(--ob-ink-dim); }
+.toolbar .tool, .hud button, .hud-right button, #resetBtn { color: rgba(244,239,230,0.90); }
+.toolbar .tool[aria-pressed="true"], .toolbar .tool:hover, .hud button:hover, #resetBtn:hover { color: #E6A82E; }
 .toolbar .tool svg, .hud-right svg { width: var(--ob-hud-icon-size); height: var(--ob-hud-icon-size); }
 .hud-right button { padding: 0 10px; min-width: var(--orb-target); min-height: var(--orb-target); }
 #resetBtn { width: auto; gap: 6px; font-size: 14px; }
