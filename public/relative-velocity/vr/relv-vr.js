@@ -44,6 +44,10 @@ import {
   stepRelativeVelocityVR,
   stepCalmOnce,
   getRelvConsoleButtons,
+  RELV_CONSOLE_WIDTH,
+  RELV_CONSOLE_HEIGHT,
+  RELV_BOARD_WIDTH,
+  RELV_BOARD_HEIGHT,
 } from "./relv-model.js";
 
 const FONT_STACK = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -164,16 +168,6 @@ function drawButton(ctx, b, hovered) {
   ctx.fillText(label, b.x + b.w / 2, b.y + b.h / 2 + 2);
 }
 
-function fitPanelFont(ctx, labels, maxW, startPx) {
-  let px = startPx;
-  while (px > 56) {
-    ctx.font = "700 " + px + "px " + FONT_STACK;
-    if (labels.every((label) => ctx.measureText(label).width <= maxW)) return px;
-    px -= 2;
-  }
-  return 56;
-}
-
 function wrapFillText(ctx, text, x, y, maxW, lineH) {
   ctx.textBaseline = "top";
   ctx.textAlign = "left";
@@ -251,10 +245,11 @@ export async function initRelativeVelocityVR() {
   let lastHudDrawMs = 0;
   let lastTickMs = performance.now();
 
+  const boardBtnW = Math.floor((RELV_BOARD_WIDTH - 64 - 32) / 3);
   const BOARD_BUTTONS = [
-    { id: "self:got-it", label: "Got It", x: 36, y: 628, w: 300, h: 112 },
-    { id: "self:getting-there", label: "Almost", x: 360, y: 628, w: 304, h: 112 },
-    { id: "self:got-stuck", label: "Stuck", x: 688, y: 628, w: 300, h: 112 },
+    { id: "self:got-it", label: "Got It", x: 32, y: RELV_BOARD_HEIGHT - 144, w: boardBtnW, h: 112 },
+    { id: "self:getting-there", label: "Almost", x: 32 + boardBtnW + 16, y: RELV_BOARD_HEIGHT - 144, w: boardBtnW, h: 112 },
+    { id: "self:got-stuck", label: "Stuck", x: 32 + (boardBtnW + 16) * 2, y: RELV_BOARD_HEIGHT - 144, w: boardBtnW, h: 112 },
   ];
 
   function worldToTableX(worldX, sceneName) {
@@ -514,7 +509,7 @@ export async function initRelativeVelocityVR() {
       statusLine = "Kart " + k.kartSpeedMph + " | Boost " + (k.boostOn ? k.boostSpeedMph : 0) + " | Rival " + k.rivalSpeedMph + " mph";
     }
     if (state.calm) statusLine = CALM_CAPTION + " | " + statusLine;
-    wrapFillText(ctx, statusLine, 34, 690, W - 68, 58);
+    wrapFillText(ctx, statusLine, 34, H - 78, W - 68, 58);
 
     consolePanel.texture.needsUpdate = true;
     consoleDirty = false;
@@ -534,59 +529,49 @@ export async function initRelativeVelocityVR() {
     ctx.lineWidth = 6;
     ctx.strokeRect(4, 4, W - 8, H - 8);
 
-    // Header
     ctx.fillStyle = "#F3EAD6";
     ctx.font = "700 68px " + FONT_STACK;
     ctx.textAlign = "left";
-    ctx.textBaseline = "top";
-    let y = wrapFillText(ctx, SCENE_LABELS[state.scene] + " | " + FRAME_LABELS[f], 36, 28, W - 72, 74) + 8;
+    ctx.textBaseline = "middle";
+    ctx.fillText(SCENE_LABELS[state.scene], 36, 64);
 
-    // Vector addition equation line
-    const eqLine =
-      "v(" + r.names.obj + "/" + f + ") = " +
-      formatVelocityShort(r.objMedium, r.unit) + " + " +
-      formatVelocityShort(r.mediumViewer, r.unit) + " = " +
-      formatVelocityValue(r.objViewer, r.unit);
-    ctx.fillStyle = "#56B4E9";
-    ctx.font = "700 56px " + FONT_STACK;
-    y = wrapFillText(ctx, eqLine, 36, y, W - 72, 62) + 14;
-
-    // Seen by all 3 frames
-    const seenParts = FRAMES[state.scene].map(
-      (fr) => FRAME_LABELS[fr] + ": " + formatVelocityShort(r.viewers[fr], r.unit)
-    );
-    ctx.fillStyle = "#E6B84C";
-    ctx.font = "600 56px " + FONT_STACK;
-    y = wrapFillText(ctx, seenParts.join("   "), 36, y, W - 72, 62) + 14;
-
-    // Scene prompt / River Lab clipboard summary
-    ctx.fillStyle = "#F3EAD6";
-    ctx.font = "600 56px " + FONT_STACK;
+    const rows = [
+      ["Frame", FRAME_LABELS[f], "#F3EAD6"],
+      [r.names.obj + " in medium", formatVelocityShort(r.objMedium, r.unit), "#56B4E9"],
+      ["Medium vs viewer", formatVelocityShort(r.mediumViewer, r.unit), "#56B4E9"],
+      [r.names.obj + " vs viewer", formatVelocityValue(r.objViewer, r.unit), "#56B4E9"],
+    ];
+    FRAMES[state.scene].forEach((fr) => {
+      rows.push([FRAME_LABELS[fr] + " sees", formatVelocityShort(r.viewers[fr], r.unit), "#E6B84C"]);
+    });
     if (state.scene === "river") {
       const sum = computeRiverSummary(state);
       const stillTxt = Number.isFinite(sum.still.measured) ? sum.still.measured.toFixed(2) : "n/a";
       const downTxt = Number.isFinite(sum.down.measured) ? sum.down.measured.toFixed(2) : "n/a";
       const upTxt = Number.isFinite(sum.up.measured) ? sum.up.measured.toFixed(2) : "n/a";
-      y = wrapFillText(
-        ctx,
-        "Step " + state.lab.step + "  Still " + stillTxt + "  Down " + downTxt + "  Up " + upTxt,
-        36,
-        y,
-        W - 72,
-        62
-      ) + 12;
-      ctx.fillStyle = "#B8B2A6";
-      y = wrapFillText(ctx, "Leaf view: boat speed vs leaf.", 36, y, W - 72, 62) + 12;
-    } else {
-      const promptStr = STRINGS[state.scene] ? STRINGS[state.scene].prompt : STRINGS.intro;
-      y = wrapFillText(ctx, promptStr, 36, y, W - 72, 62) + 12;
+      rows.push(["Step", String(state.lab.step), "#F3EAD6"]);
+      rows.push(["Still", stillTxt, "#F3EAD6"]);
+      rows.push(["Down", downTxt, "#F3EAD6"]);
+      rows.push(["Up", upTxt, "#F3EAD6"]);
     }
 
-    // Disclaimer stays on its own footer line above the self-check buttons.
+    rows.forEach((row, i) => {
+      const y = 128 + i * 58;
+      ctx.font = "600 56px " + FONT_STACK;
+      ctx.textBaseline = "middle";
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#B9C4D4";
+      ctx.fillText(row[0], 36, y);
+      ctx.textAlign = "right";
+      ctx.fillStyle = row[2];
+      ctx.fillText(row[1], W - 36, y);
+    });
+
+    ctx.textAlign = "left";
     ctx.fillStyle = "#B9C4D4";
     ctx.font = "600 56px " + FONT_STACK;
-    ctx.textBaseline = "top";
-    ctx.fillText("Stationary 1D frames. Speeds add.", 36, 548);
+    ctx.textBaseline = "middle";
+    ctx.fillText("Stationary 1D frames. Speeds add.", 36, RELV_BOARD_HEIGHT - 228);
 
     // Self-check buttons
     for (const b of BOARD_BUTTONS) {
@@ -1073,20 +1058,21 @@ export async function initRelativeVelocityVR() {
     rivalMesh.position.set(-0.2, 0, -0.80);
     kartGroup.add(rivalMesh);
 
-    // Console Panel (1024 x 768) & Telemetry Board (1024 x 768)
     consolePanel = createVRPanel({
       THREE,
-      width: 1024,
-      height: 768,
+      width: RELV_CONSOLE_WIDTH,
+      height: RELV_CONSOLE_HEIGHT,
       worldWidth: 0.66,
+      fontPx: 56,
     });
     scene.add(consolePanel.mesh);
 
     boardPanel = createVRPanel({
       THREE,
-      width: 1024,
-      height: 768,
-      worldWidth: 0.78,
+      width: RELV_BOARD_WIDTH,
+      height: RELV_BOARD_HEIGHT,
+      worldWidth: 0.62,
+      fontPx: 56,
     });
     scene.add(boardPanel.mesh);
     placeHudPanels();
@@ -1114,8 +1100,8 @@ export async function initRelativeVelocityVR() {
               const hit = pickPanelFromController(ev && ev.controller);
               if (!hit || !hit.uv) return;
               if (hit.object === consolePanel.mesh) {
-                const px = hit.uv.x * 1024;
-                const py = (1 - hit.uv.y) * 768;
+                const px = hit.uv.x * consolePanel.canvas.width;
+                const py = (1 - hit.uv.y) * consolePanel.canvas.height;
                 for (const b of getRelvConsoleButtons(state)) {
                   if (!b.disabled && px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) {
                     handleAction(b.id);
@@ -1123,8 +1109,8 @@ export async function initRelativeVelocityVR() {
                   }
                 }
               } else if (hit.object === boardPanel.mesh) {
-                const px = hit.uv.x * 1024;
-                const py = (1 - hit.uv.y) * 768;
+                const px = hit.uv.x * boardPanel.canvas.width;
+                const py = (1 - hit.uv.y) * boardPanel.canvas.height;
                 for (const b of BOARD_BUTTONS) {
                   if (px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) {
                     handleAction(b.id);
@@ -1173,8 +1159,8 @@ export async function initRelativeVelocityVR() {
       if (hits.length > 0 && hits[0].uv) {
         const hit = hits[0];
         if (hit.object === consolePanel.mesh) {
-          const px = hit.uv.x * 1024;
-          const py = (1 - hit.uv.y) * 768;
+          const px = hit.uv.x * consolePanel.canvas.width;
+          const py = (1 - hit.uv.y) * consolePanel.canvas.height;
           for (const b of getRelvConsoleButtons(state)) {
             if (!b.disabled && px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) {
               handleAction(b.id);
@@ -1182,8 +1168,8 @@ export async function initRelativeVelocityVR() {
             }
           }
         } else if (hit.object === boardPanel.mesh) {
-          const px = hit.uv.x * 1024;
-          const py = (1 - hit.uv.y) * 768;
+          const px = hit.uv.x * boardPanel.canvas.width;
+          const py = (1 - hit.uv.y) * boardPanel.canvas.height;
           for (const b of BOARD_BUTTONS) {
             if (px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) {
               handleAction(b.id);
