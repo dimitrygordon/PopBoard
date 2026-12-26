@@ -82,7 +82,9 @@ function toast(msg) {
   const left = $("studyBackBtn").getBoundingClientRect().right + 8, right = $("soundBtn").getBoundingClientRect().left - 8;
   if (t.parentElement !== document.body) document.body.appendChild(t); // fixed to the viewport, not a transformed box
   t.textContent = msg; t.hidden = false;
-  Object.assign(t.style, { left: (left + right) / 2 + "px", transform: "translateX(-50%)", maxWidth: Math.max(80, right - left) + "px", top: hud.top + "px", minHeight: hud.height + "px" });
+  const narrow = window.innerWidth <= 600;
+  Object.assign(t.style, { left: (narrow ? window.innerWidth / 2 : (left + right) / 2) + "px", transform: "translateX(-50%)", maxWidth: (narrow ? window.innerWidth - 32 : Math.max(80, right - left)) + "px", top: hud.top + "px", minHeight: (narrow ? 44 : hud.height) + "px" });
+  if (narrow) t.style.top = hud.bottom + 8 + "px";
   title.style.visibility = "hidden";
   clearTimeout(toast._t); toast._t = setTimeout(() => { t.hidden = true; title.style.visibility = ""; }, 2200);
 }

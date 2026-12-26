@@ -59,7 +59,7 @@ export function buildScene(THREE) {
   const conTex = applyCanvasTexture(THREE, conCv);
   const brdTex = applyCanvasTexture(THREE, brdCv);
   const consoleMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.58, 0.58 * conLay.height / conLay.width),
+    new THREE.PlaneGeometry(0.50, 0.62),
     new THREE.MeshBasicMaterial({ map: conTex, transparent: true, toneMapped: false })
   );
   const boardMesh = new THREE.Mesh(
@@ -83,7 +83,7 @@ export function buildScene(THREE) {
     const az = 34 * Math.PI / 180;
     const radius = 1.20;
     const panelY = eyeY - 0.15;
-    consoleMesh.position.set(eyeX + radius * Math.sin(az), panelY, eyeZ - radius * Math.cos(az));
+    consoleMesh.position.set(eyeX + radius * Math.sin(az), eyeY - 0.02, eyeZ - radius * Math.cos(az));
     consoleMesh.lookAt(eyeX, eyeY, eyeZ);
     boardMesh.position.set(eyeX + radius * Math.sin(-az), panelY, eyeZ - radius * Math.cos(-az));
     boardMesh.lookAt(eyeX, eyeY, eyeZ);
