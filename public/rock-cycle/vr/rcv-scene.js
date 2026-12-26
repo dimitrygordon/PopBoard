@@ -19,9 +19,19 @@ export function buildRockCycleScene(THREE) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0b1220);
   scene.add(new THREE.AmbientLight(0xffffff, 0.9));
-  const key = new THREE.DirectionalLight(0xffffff, 0.55);
+  const key = new THREE.DirectionalLight(0xfff3dc, 1.25);
   key.position.set(0.6, 2.2, 1.1);
   scene.add(key);
+  const coolFill = new THREE.DirectionalLight(0x8ab4e8, 0.85);
+  coolFill.position.set(-1.4, 1.6, 0.8);
+  scene.add(coolFill);
+  const spotTarget = new THREE.Object3D();
+  spotTarget.position.set(-0.2, 1.15, -0.55);
+  scene.add(spotTarget);
+  const specimenSpot = new THREE.SpotLight(0xfff3dc, 2.4, 6, 0.55, 0.45, 1);
+  specimenSpot.position.set(0.15, 2.35, 0.35);
+  specimenSpot.target = spotTarget;
+  scene.add(specimenSpot);
 
   const root = new THREE.Group();
   scene.add(root);
@@ -154,9 +164,94 @@ export function buildRockCycleScene(THREE) {
     new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0 })
   );
 
+  // 2ANG sculpted Meshopt GLB groups (petrology_lab_suite.glb + rock_specimens.glb)
+  const suiteGroup = new THREE.Group();
+  suiteGroup.name = "RC_Petrology_Lab_Suite";
+  root.add(suiteGroup);
+
+  const specimenModels = { Magma: null, Igneous: null, Sedimentary: null, Metamorphic: null };
+  const specimenAnchor = new THREE.Group();
+  specimenAnchor.name = "RC_Specimen_Archetypes";
+  specimen.add(specimenAnchor);
+
+  const assetsLoaded = { suite: false, specimens: false };
+
+  function buildCenteredGroup(nodes) {
+    const g = new THREE.Group();
+    const box3 = new THREE.Box3();
+    for (const n of nodes) {
+      n.updateWorldMatrix(true, false);
+      const clone = n.clone();
+      clone.position.copy(n.position);
+      clone.quaternion.copy(n.quaternion);
+      clone.scale.copy(n.scale);
+      g.add(clone);
+      box3.expandByObject(clone);
+    }
+    const center = new THREE.Vector3();
+    box3.getCenter(center);
+    for (const ch of g.children) ch.position.sub(center);
+    return g;
+  }
+
+  if (typeof window !== "undefined") {
+    Promise.all([
+      import("../../vendor/three/GLTFLoader.js"),
+      import("../../vendor/three/meshopt_decoder.mjs"),
+    ]).then(([{ GLTFLoader }, { MeshoptDecoder }]) => {
+      const loader = new GLTFLoader();
+      loader.setMeshoptDecoder(MeshoptDecoder);
+
+      const suiteUrl = new URL("../models/petrology_lab_suite.glb", import.meta.url).href;
+      loader.load(
+        suiteUrl,
+        (gltf) => {
+          suiteGroup.add(gltf.scene);
+          pedestal.visible = false;
+          chamber.visible = false;
+          crystalCube.visible = false;
+          litho.visible = false;
+          assetsLoaded.suite = true;
+        },
+        undefined,
+        () => {}
+      );
+
+      const specUrl = new URL("../models/rock_specimens.glb", import.meta.url).href;
+      loader.load(
+        specUrl,
+        (gltf) => {
+          const buckets = { Igneous: [], Sedimentary: [], Metamorphic: [], Magma: [] };
+          gltf.scene.traverse((obj) => {
+            if (!obj.isMesh) return;
+            const n = obj.name || "";
+            if (n.startsWith("Igneous_Body") || n.startsWith("Quartz_Prism")) buckets.Igneous.push(obj);
+            else if (n.startsWith("Sed_Layer")) buckets.Sedimentary.push(obj);
+            else if (n.startsWith("Meta_Body") || n.startsWith("Meta_Foliation")) buckets.Metamorphic.push(obj);
+            else if (n.startsWith("Magma_Core") || n.startsWith("Magma_Plate")) buckets.Magma.push(obj);
+          });
+          for (const key of Object.keys(buckets)) {
+            if (buckets[key].length > 0) {
+              const g = buildCenteredGroup(buckets[key]);
+              g.visible = key === "Igneous";
+              specimenAnchor.add(g);
+              specimenModels[key] = g;
+            }
+          }
+          specimen.material.visible = false;
+          assetsLoaded.specimens = true;
+        },
+        undefined,
+        () => {}
+      );
+    }).catch(() => {});
+  }
+
   function place(height) {
     const y = height;
     pedestal.position.set(0, y, -0.55);
+    suiteGroup.position.set(0, y, -0.55);
+    spotTarget.position.set(-0.2, y + 0.22, -0.55);
     chamber.position.set(0, y + 0.22, -0.55);
     specimen.position.set(0, y + 0.22, -0.55);
     crystalCube.position.set(-0.42, y + 0.2, -0.55);
@@ -180,10 +275,10 @@ export function buildRockCycleScene(THREE) {
   function paintShelf(state) {
     labels.forEach((lb, i) => {
       const ctx = lb.canvas.getContext("2d");
-      ctx.fillStyle = "rgba(17,24,39,0.94)";
+      ctx.fillStyle = "rgba(19,27,38,0.94)";
       ctx.fillRect(0, 0, 512, 128);
-      ctx.fillStyle = "#F8FAFC";
-      ctx.font = "bold 52px system-ui, sans-serif";
+      ctx.fillStyle = "#F4EFE6";
+      ctx.font = "bold 56px system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       const slot = state.shelf[i];
@@ -223,6 +318,12 @@ export function buildRockCycleScene(THREE) {
       sedMesh.setMatrixAt(i, dummy.matrix);
     }
     sedMesh.instanceMatrix.needsUpdate = true;
+    if (assetsLoaded.specimens) {
+      const targetKey = state.node === "Magma" ? "Magma" : state.node === "Metamorphic" ? "Metamorphic" : (state.node === "Sedimentary" || state.node === "Sediment") ? "Sedimentary" : "Igneous";
+      for (const k of Object.keys(specimenModels)) {
+        if (specimenModels[k]) specimenModels[k].visible = k === targetKey;
+      }
+    }
     const lithified = state.node === "Sedimentary" || state.node === "Metamorphic";
     cement.material.opacity = lithified ? 0.45 : 0.0;
     indianaMesh.visible = state.rockId === "limestone" || state.rockId === "marble" || state.sedimentId === "lime";
@@ -233,7 +334,7 @@ export function buildRockCycleScene(THREE) {
   return {
     scene, root, fade, specimen, chamber, consoleMesh, ptMesh, webMesh, indianaMesh, shelf, labels,
     consoleCanvas, ptCanvas, webCanvas, consoleTex, ptTex, webTex,
-    place, paintShelf, updateMeshes,
+    place, paintShelf, updateMeshes, getAssetsLoaded: () => ({ ...assetsLoaded }),
     paintConsole: (state, page, hover, lab) => {
       paintConsole(consoleCanvas.getContext("2d"), state, page, hover, lab);
       consoleTex.needsUpdate = true;

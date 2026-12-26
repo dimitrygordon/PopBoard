@@ -24,15 +24,16 @@ function roundRect(ctx, x, y, w, h, r) {
 }
 
 export function paintConsole(ctx, state, page, hoverId, lab) {
-  const layout = consoleButtons(page);
+  const stepIdx = lab ? (lab.labStep || 0) : 0;
+  const layout = consoleButtons(page, stepIdx);
   ctx.clearRect(0, 0, CONSOLE_W, CONSOLE_H);
-  ctx.fillStyle = "rgba(17,24,39,0.94)";
+  ctx.fillStyle = "rgba(19,27,38,0.94)";
   ctx.fillRect(0, 0, CONSOLE_W, CONSOLE_H);
   roundRect(ctx, 4, 4, CONSOLE_W - 8, CONSOLE_H - 8, 24);
-  ctx.strokeStyle = "#94A3B8";
+  ctx.strokeStyle = "#33465E";
   ctx.lineWidth = 4;
   ctx.stroke();
-  ctx.fillStyle = "#E6B84C";
+  ctx.fillStyle = "#E6A82E";
   ctx.fillRect(0, 0, CONSOLE_W, 6);
 
   const measure = (s) => ctx.measureText(s).width;
@@ -52,13 +53,13 @@ export function paintConsole(ctx, state, page, hoverId, lab) {
       || (it.id === "water" && state.water)
       || (it.id === "gas" && state.gas)
       || (it.id === "page:" + (state.vrPage || "")));
-    ctx.fillStyle = selected ? "#E6B84C" : hover ? "#164E63" : "#1F2937";
+    ctx.fillStyle = selected ? "#E6A82E" : hover ? "#243447" : "#1C2736";
     roundRect(ctx, r.x, r.y, r.w, r.h, 24);
     ctx.fill();
-    ctx.strokeStyle = hover ? "#56B4E9" : "#94A3B8";
-    ctx.lineWidth = hover ? 5 : 4;
+    ctx.strokeStyle = hover ? "#56B4E9" : selected ? "#F0E442" : "#33465E";
+    ctx.lineWidth = hover || selected ? 5 : 3;
     ctx.stroke();
-    ctx.fillStyle = selected ? "#111827" : "#F8FAFC";
+    ctx.fillStyle = selected ? "#0B1018" : "#F4EFE6";
     ctx.font = "600 " + BODY_PX + "px system-ui, sans-serif";
     if (it.kind === "slider") {
       const v = it.id === "temp" ? (state.tempC - 20) / (1300 - 20) : state.depthKm / 40;
@@ -90,17 +91,89 @@ export function paintConsole(ctx, state, page, hoverId, lab) {
       ctx.textAlign = "left";
     }
   }
+  if (page === "forge") {
+    ctx.fillStyle = "#B9C4D4";
+    ctx.font = "600 56px system-ui, sans-serif";
+    ctx.fillText("New here? Press Lab to start.", 32, 1986, 960);
+  }
+  if (page === "comfort") {
+    let cy = 948;
+    ctx.fillStyle = "#E6A82E";
+    ctx.font = "bold 56px system-ui, sans-serif";
+    ctx.fillText("Controls", 32, cy, 960);
+    cy += 76;
+    ctx.fillStyle = "#F4EFE6";
+    ctx.font = "600 56px system-ui, sans-serif";
+    const legend = [
+      "Trigger: Select button or P-T",
+      "Grip: Hold and inspect rock",
+      "R-Stick: 30 deg snap turn",
+      "Left X: Classic circle toggle",
+      "Left Y: Seat or stand height",
+    ];
+    for (const line of legend) {
+      ctx.fillText(line, 32, cy, 960);
+      cy += 74;
+    }
+  }
   if (page === "lab" && lab) {
-    ctx.fillStyle = "#F8FAFC";
+    ctx.fillStyle = "#F4EFE6";
     const d = describeState(state);
     const st = breakCircleStatus(state);
-    ctx.font = "bold 34px system-ui, sans-serif";
-    let statusY = lab.labStep === 4 ? 1776 : 1608;
-    const title = "Step " + ((lab.labStep || 0) + 1) + ": " + (lab.labStep === 0 ? STRINGS.predictPrompt : lab.labStep === 1 ? STRINGS.raceStep1 : lab.labStep === 2 ? STRINGS.indianaStep : lab.labStep === 3 ? STRINGS.breakMeta : STRINGS.exitTicket);
-    wrapText(measure, title, 960).forEach((line) => {
-      ctx.fillText(line, 32, statusY);
-      statusY += 38;
-    });
+    const step = lab.labStep || 0;
+    const lastBtn = layout.items[layout.items.length - 1];
+    let statusY = (lastBtn ? lastBtn.rect.y + lastBtn.rect.h : 720) + 68;
+    ctx.font = "bold 56px system-ui, sans-serif";
+    ctx.fillStyle = "#E6A82E";
+    const stepTitle = "Step " + (step + 1) + "/5: " + (step === 0 ? "Predict" : step === 1 ? "Cooling Race" : step === 2 ? "Indiana" : step === 3 ? "Break the Circle" : "Exit Ticket");
+    ctx.fillText(stepTitle, 32, statusY, 960);
+    statusY += 68;
+
+    ctx.fillStyle = "#F4EFE6";
+    ctx.font = "600 56px system-ui, sans-serif";
+    const promptText = step === 0 ? STRINGS.predictPrompt : step === 1 ? STRINGS.raceStep1 : step === 2 ? STRINGS.indianaStep : step === 3 ? STRINGS.breakMeta : "Answer all 3 exit questions:";
+    const promptLines = wrapText(measure, promptText, 960);
+    const maxPrompt = step === 4 ? 1 : 3;
+    for (let i = 0; i < promptLines.length && i < maxPrompt; i++) {
+      ctx.fillText(promptLines[i], 32, statusY, 960);
+      statusY += 64;
+    }
+
+    if (step === 4) {
+      // 2SOC-P2-4: Show the 3 desktop exit questions in VR step 5 above self-rating / completion
+      ctx.fillStyle = "#B9C4D4";
+      ctx.font = "600 56px system-ui, sans-serif";
+      const qs = [
+        "1) " + STRINGS.exitFast,
+        "2) " + STRINGS.exitSame,
+        "3) " + STRINGS.exitPath,
+      ];
+      for (const q of qs) {
+        const qlines = wrapText(measure, q, 960);
+        for (let i = 0; i < qlines.length && i < 2; i++) {
+          if (statusY <= 1340) ctx.fillText(qlines[i], 32, statusY, 960);
+          statusY += 62;
+        }
+      }
+      statusY += 12;
+      const ratingMap = { got: "Got It", there: "Getting There", stuck: "Got Stuck" };
+      if (lab.exitChoice) {
+        // Teacher Completion Card (2SOC global + P3-7)
+        ctx.fillStyle = "#E6A82E";
+        ctx.font = "bold 56px system-ui, sans-serif";
+        ctx.fillText("DONE 5/5 | " + (ratingMap[lab.exitChoice] || lab.exitChoice) + " | Show teacher", 32, statusY, 960);
+        statusY += 68;
+      } else {
+        ctx.fillStyle = "#56B4E9";
+        ctx.font = "600 56px system-ui, sans-serif";
+        ctx.fillText("Pick Got It, Getting There, or Got Stuck.", 32, statusY, 960);
+        statusY += 68;
+      }
+    }
+
+    // Rock checklist at 56 px
+    ctx.fillStyle = "#F4EFE6";
+    ctx.font = "600 56px system-ui, sans-serif";
     const rocks = [
       ["Granite", lab.seen.granite],
       ["Obsidian", lab.seen.obsidian],
@@ -108,24 +181,35 @@ export function paintConsole(ctx, state, page, hoverId, lab) {
       ["Limestone", lab.seen.limestone],
       ["Marble", lab.seen.marble],
     ];
+    const checkStartY = Math.min(statusY + 8, step === 4 ? 1560 : 1240);
     rocks.forEach((row, i) => {
       const col = i % 2;
       const line = Math.floor(i / 2);
-      ctx.fillText(row[0] + " " + (row[1] ? "Made" : "Not yet"), 32 + col * 480, statusY + line * 36);
+      const yPos = checkStartY + line * 64;
+      if (yPos <= 1860) {
+        ctx.fillStyle = row[1] ? "#56B4E9" : "#B9C4D4";
+        ctx.fillText(row[0] + " " + (row[1] ? "Made" : "Not yet"), 32 + col * 480, yPos, 460);
+      }
     });
-    statusY += 3 * 36;
-    ctx.fillText("Shortcuts " + st.shortcutCount + (st.ok ? "  both paths done" : "  keep going"), 32, statusY);
-    statusY += 36;
-    ctx.fillText(labStepReady(lab, state) ? "Ready for next step" : "Finish this step first", 32, statusY);
-    statusY += 36;
-    const note = lab.feedback || d.note || "";
-    const noteLines = wrapText(measure, note, 960);
-    for (let i = 0; i < noteLines.length && i < 2; i++) {
-      if (statusY <= 2008) ctx.fillText(noteLines[i], 32, statusY);
-      statusY += 34;
-    }
-    if (lab.labStep === 4) {
-      drawExitThumbs(ctx, 108, 1588);
+    statusY = checkStartY + 3 * 64 + 12;
+
+    if (step < 4) {
+      ctx.fillStyle = "#F4EFE6";
+      ctx.fillText("Shortcuts " + st.shortcutCount + (st.ok ? " done" : " keep going"), 32, statusY, 960);
+      statusY += 64;
+      ctx.fillStyle = labStepReady(lab, state) ? "#56B4E9" : "#E6A82E";
+      ctx.fillText(labStepReady(lab, state) ? "Ready for next step" : "Finish this step first", 32, statusY, 960);
+      statusY += 64;
+      const note = lab.feedback || d.note || "";
+      const noteLines = wrapText(measure, note, 960);
+      ctx.fillStyle = "#B9C4D4";
+      for (let i = 0; i < noteLines.length && i < 2; i++) {
+        if (statusY <= 2005) ctx.fillText(noteLines[i], 32, statusY, 960);
+        statusY += 62;
+      }
+    } else if (statusY <= 1980) {
+      ctx.fillStyle = "#B9C4D4";
+      ctx.fillText("Shortcuts " + st.shortcutCount + " | Press Lab status to refresh", 32, Math.min(statusY, 1980), 960);
     }
   }
   return layout;
@@ -191,7 +275,7 @@ function drawExitThumbs(ctx, x, y) {
   ctx.stroke();
   ctx.setLineDash([]);
   ctx.fillStyle = "#E2E8F0";
-  ctx.font = "bold 36px system-ui, sans-serif";
+  ctx.font = "bold 44px system-ui, sans-serif";
   ctx.textAlign = "center";
   const captions = [["Obsidian", x + 42], ["Granite", x + 206], ["Gabbro", x + 370]];
   captions.forEach(([name, cx]) => {
@@ -199,7 +283,7 @@ function drawExitThumbs(ctx, x, y) {
     const left = Math.max(20, cx - tw / 2);
     ctx.fillText(name, left + tw / 2, y + 122);
   });
-  ctx.font = "bold 25px system-ui, sans-serif";
+  ctx.font = "bold 44px system-ui, sans-serif";
   nodes.forEach((n) => ctx.fillText(n.name, n.lx, n.ly));
   ctx.textAlign = "left";
 }
@@ -208,16 +292,21 @@ export function paintIndianaCard(ctx) {
   const w = 1024;
   const h = 640;
   ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = "rgba(17,24,39,0.94)";
+  ctx.fillStyle = "rgba(19,27,38,0.94)";
   ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = "#E6B84C";
+  ctx.fillStyle = "#E6A82E";
   ctx.fillRect(0, 0, w, 8);
-  ctx.fillStyle = "#F8FAFC";
-  ctx.font = "bold 40px system-ui, sans-serif";
-  ctx.fillText("Indiana Field Card", 36, 60);
-  ctx.font = "bold 40px system-ui, sans-serif";
-  const lines = wrapText((s) => ctx.measureText(s).width, INDIANA_FIELD_CARD, w - 56);
-  lines.forEach((line, i) => ctx.fillText(line, 28, 108 + i * 40));
+  ctx.fillStyle = "#F4EFE6";
+  ctx.font = "bold 64px system-ui, sans-serif";
+  ctx.fillText("Indiana Field Card", 36, 84, w - 72);
+  ctx.font = "600 56px system-ui, sans-serif";
+  ctx.fillStyle = "#B9C4D4";
+  const briefLines = [
+    "Salem Limestone: ancient sea floor.",
+    "Karst caves in Dubois County bedrock.",
+    "Missing rock record: an unconformity.",
+  ];
+  briefLines.forEach((line, i) => ctx.fillText(line, 36, 196 + i * 96, w - 72));
 }
 
 function hatchField(ctx, x, y, w, h, kind) {
@@ -437,30 +526,20 @@ export function paintPTBoard(ctx, state) {
   ctx.beginPath();
   ctx.rect(0, 0, 400, h);
   ctx.clip();
-  ctx.font = "600 44px system-ui, sans-serif";
-  const leftMeasure = (s) => ctx.measureText(s).width;
-  const leftLines = [];
+  ctx.font = "600 56px system-ui, sans-serif";
   const rawLeft = [
-    DIAGRAM_LABEL,
-    (d.rockName || d.node) + "  " + d.field,
+    (d.rockName || d.node),
+    d.field,
     d.pressureGPa.toFixed(3) + " GPa",
     d.pressureKbar.toFixed(2) + " kbar",
-    d.crystalSizeMm.toFixed(2) + " mm  " + (d.textureRock || d.texture),
-    STRINGS.coolingSplit,
-    STRINGS.compositionSplit,
+    d.crystalSizeMm.toFixed(2) + " mm",
+    (d.textureRock || d.texture),
+    Math.round(state.tempC) + " C | " + state.depthKm.toFixed(1) + " km",
   ];
-  for (const line of rawLeft) {
-    const wrapped = wrapText(leftMeasure, line, 360);
-    for (let i = 0; i < wrapped.length; i++) leftLines.push(wrapped[i]);
-  }
-  leftLines.forEach((line, i) => ctx.fillText(line, 24, 124 + i * 46));
-  let leftY = 124 + leftLines.length * 46;
-  if (d.note) {
-    const noteLines = wrapText(leftMeasure, d.note, 360);
-    for (let i = 0; i < noteLines.length && i < 2; i++) {
-      ctx.fillText(noteLines[i], 24, leftY);
-      leftY += 48;
-    }
+  rawLeft.forEach((line, i) => ctx.fillText(line, 24, 144 + i * 76, 356));
+  const splitLines = wrapText((s) => ctx.measureText(s).width, STRINGS.coolingSplit, 356);
+  for (let i = 0; i < splitLines.length && i < 3; i++) {
+    ctx.fillText(splitLines[i], 24, 684 + i * 68, 356);
   }
   ctx.restore();
 
@@ -551,23 +630,23 @@ export function paintPTBoard(ctx, state) {
     }
     ctx.textAlign = "left";
   });
-  ctx.font = "600 28px system-ui, sans-serif";
-  ctx.fillStyle = "#F8FAFC";
+  ctx.font = "600 44px system-ui, sans-serif";
+  ctx.fillStyle = "#F4EFE6";
   [0, 10, 20, 30, 40].forEach((z) => {
     const p = diagramPoint(T_MIN_C, z, w, h, pad);
-    ctx.fillText(String(z), 396, p.y + 10);
+    ctx.fillText(String(z), 372, p.y + 14, 54);
     const tick = z === 0 ? "0" : z === 10 ? "0.274" : z === 20 ? "0.549" : z === 30 ? "0.823" : "1.10";
-    ctx.fillText(tick, w - pad.right + 4, p.y + 10);
+    ctx.fillText(tick, w - pad.right + 6, p.y + 14, 118);
   });
   const p35 = diagramPoint(T_MIN_C, 35, w, h, pad);
-  ctx.fillText("0.960", w - pad.right + 4, p35.y + 10);
-  ctx.font = "600 28px system-ui, sans-serif";
+  ctx.fillText("0.960", w - pad.right + 6, p35.y + 14, 118);
+  ctx.font = "600 44px system-ui, sans-serif";
   ctx.fillStyle = "#E69F00";
-  ctx.fillText("Melting begins", pad.left, plotBottom + 62);
-  ctx.fillStyle = "#0072B2";
-  ctx.fillText("Liquidus", pad.left + 290, plotBottom + 62);
+  ctx.fillText("Melting begins", pad.left, plotBottom + 72, 275);
+  ctx.fillStyle = "#56B4E9";
+  ctx.fillText("Liquidus", pad.left + 290, plotBottom + 72, 185);
   ctx.fillStyle = "#F0E442";
-  ctx.fillText("Geotherm", pad.left + 490, plotBottom + 62);
+  ctx.fillText("Geotherm", pad.left + 490, plotBottom + 72, 240);
   if (d.field === FIELD.NOT_TYPICAL) ctx.fillText(STRINGS.notTypical, GUTTER_PX, h - 20);
 }
 
@@ -609,7 +688,7 @@ export function paintWebBoard(ctx, state) {
     ctx.closePath();
     ctx.fill();
     if (e.process) {
-      ctx.font = "bold 44px system-ui, sans-serif";
+      ctx.font = "bold 56px system-ui, sans-serif";
       const tw = ctx.measureText(e.process).width;
       ctx.fillStyle = "rgba(11,16,32,0.82)";
       ctx.fillRect(mx - tw / 2 - 8, my - 52, tw + 16, 50);

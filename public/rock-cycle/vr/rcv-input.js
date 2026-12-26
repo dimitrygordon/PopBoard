@@ -12,7 +12,12 @@ export function createRockCycleInput({ THREE, renderer, scene, rig, onAction, on
   });
 
   let dragging = null;
-  const input = new VRInput(THREE, renderer, scene, {
+  const input = new VRInput(THREE, renderer, rig || scene, {
+    onConnect: (i) => {
+      if (input && input.ctrl && input.ctrl[i] && input.ctrl[i].ray) {
+        input.ctrl[i].ray.visible = true;
+      }
+    },
     onThumbstick: (i, axes) => {
       if (i === 1) comfort.processThumbstick(axes.x);
     },
@@ -48,13 +53,19 @@ export function createRockCycleInput({ THREE, renderer, scene, rig, onAction, on
     comfort,
     snap,
     setDragging(v) { dragging = v; },
-    hitConsole(uv, page) {
-      const layout = consoleButtons(page);
+    hitConsole(uv, page, labStep = 0) {
+      const layout = consoleButtons(page, labStep);
       return hitTest(layout, uv.x * layout.width, (1 - uv.y) * layout.height);
     },
     sliderValue,
     update(dt) {
       input.update(dt);
+      // Local CC-1 fix: keep aim ray visible for hand-tracking users
+      if (input.ctrl) {
+        for (const st of input.ctrl) {
+          if (st && st.source && st.ray) st.ray.visible = true;
+        }
+      }
       const left = input.ctrl && input.ctrl[0];
       const gp = left && left.source && left.source.gamepad;
       const btn = gp && gp.buttons && gp.buttons[4];

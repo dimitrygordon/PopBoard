@@ -161,7 +161,7 @@ test("Round 2 VR parity: water melt, shallow, sediments, lab page, left X", () =
   assert.match(panel, /coolingSplit/);
   const scene = read("public/rock-cycle/vr/rcv-scene.js");
   assert.match(scene, /512, 128/);
-  assert.match(scene, /52px/);
+  assert.match(scene, /56px/);
 
   let s = M.createState({
     node: "Igneous", rockId: "granite", composition: "felsic", water: false,
@@ -366,7 +366,7 @@ test("Round 6 VR: Indiana card draws unconformity with bottom margin", async () 
   const texts = ctx.calls;
   assert.ok(texts.some((c) => c.t.includes("unconformity.") || c.t.includes("Mississippian-Pennsylvanian")));
   for (const c of texts) assert.ok(c.y <= 600, c.t + " baseline " + c.y);
-  assert.match(read("public/rock-cycle/vr/rcv-panel.js"), /bold 40px/);
+  assert.match(read("public/rock-cycle/vr/rcv-panel.js"), /600 56px/);
   const scene = read("public/rock-cycle/vr/rcv-scene.js");
   assert.match(scene, /1024, 640/);
   assert.match(scene, /0\.92, 0\.575/);
@@ -546,5 +546,64 @@ test("VR files contain no em dash or en dash and stay on rcv- prefix", () => {
     assert.equal(text.includes("\u2013"), false, f);
     assert.equal(/(^|[^\w-])pt-/.test(text), false, f + " pt- prefix");
     assert.equal(/(^|[^\w-])pv-/.test(text), false, f + " pv- prefix");
+  }
+});
+
+test("2SOC & 2LEO VR audit: first-entry Lab, step-gated Lab buttons, 56px lab text, Step 5 exit questions & completion card", async () => {
+  const { consoleButtons } = await import("../public/rock-cycle/vr/rcv-layout.js");
+  const { paintConsole, paintIndianaCard } = await import("../public/rock-cycle/vr/rcv-panel.js");
+
+  // 2SOC-P1-1: VR opens on Lab by default
+  const vrSrc = read("public/rock-cycle/vr/rcv-vr.js");
+  assert.match(vrSrc, /let page = "lab"/, "VR must open on Lab on first entry");
+
+  // 2SOC-P1-2: Step-gated Lab buttons show ONLY current step + Next lab step
+  const s0 = consoleButtons("lab", 0).items.map((i) => i.id);
+  assert.ok(s0.includes("lab:predict:granite") && s0.includes("lab:next"));
+  assert.ok(!s0.includes("lab:marble:yes"), "Step 0 must not show Step 2 marble buttons");
+  assert.ok(!s0.includes("exit:got"), "Step 0 must not show Step 4 exit buttons");
+
+  const s2 = consoleButtons("lab", 2).items.map((i) => i.id);
+  assert.ok(s2.includes("lab:marble:yes") && s2.includes("lab:next"));
+  assert.ok(!s2.includes("lab:predict:granite"), "Step 2 must not show Step 0 predict buttons");
+
+  const s4 = consoleButtons("lab", 4).items.map((i) => i.id);
+  assert.ok(s4.includes("exit:got") && s4.includes("exit:there") && s4.includes("exit:stuck"));
+  assert.ok(!s4.includes("lab:predict:granite"), "Step 4 must not show Step 0 predict buttons");
+
+  // 2SOC-P2-4 & Teacher Completion Card on VR Step 5
+  const state = M.createState({ tempC: 180, depthKm: 8, composition: "felsic", water: true, rockId: "marble", node: "Metamorphic" });
+  const lab = M.createLabProgress();
+  lab.labStep = 4;
+  lab.exitChoice = "got";
+  const ctx = mockCanvasCtx(1024, 2048);
+  paintConsole(ctx, state, "lab", null, lab);
+  const drawn = ctx.calls.map((c) => c.t).join(" ");
+  assert.match(drawn, /Show teacher/, "VR completion card must show Show teacher");
+  assert.match(drawn, /DONE 5\/5/, "VR completion card must show DONE 5/5");
+
+  // 2SOC-P2-5: Indiana card is 3 body lines + title (4 total draw calls)
+  const indCtx = mockCanvasCtx(1024, 640);
+  paintIndianaCard(indCtx);
+  assert.equal(indCtx.calls.length, 4, "Indiana card has 1 title + 3 crisp lines");
+
+  // 2SOC-P2-6: Comfort page includes Control Legend
+  const comfCtx = mockCanvasCtx(1024, 2048);
+  paintConsole(comfCtx, state, "comfort", null, lab);
+  const comfDrawn = comfCtx.calls.map((c) => c.t).join(" ");
+  assert.match(comfDrawn, /Trigger:/);
+  assert.match(comfDrawn, /Grip:/);
+  assert.match(comfDrawn, /R-Stick:/);
+
+  // Rehoboam CC-1 & CC-2: rcv-input attaches to rig and forces visible ray for hands
+  const inputSrc = read("public/rock-cycle/vr/rcv-input.js");
+  assert.match(inputSrc, /new VRInput\(THREE, renderer, rig/, "VRInput must attach to rig (CC-2)");
+  assert.match(inputSrc, /st\.ray\.visible = true/, "VRInput must force visible ray for hands (CC-1)");
+
+  // 2LEO RC-1: zero canvas fonts below 44 px across public/rock-cycle/vr/*.js
+  for (const f of ["public/rock-cycle/vr/rcv-panel.js", "public/rock-cycle/vr/rcv-scene.js"]) {
+    const txt = read(f);
+    const pxList = [...txt.matchAll(/(\d+)px/g)].map((m) => Number(m[1]));
+    assert.ok(pxList.every((px) => px >= 44), f + " has font < 44px: " + pxList.filter((p) => p < 44));
   }
 });
