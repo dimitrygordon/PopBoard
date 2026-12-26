@@ -778,7 +778,7 @@ export async function initPowersOfTenVR() {
       new THREE.PlaneGeometry(0.86, 0.215),
       new THREE.MeshBasicMaterial({ map: captionTex })
     );
-    captionMesh.position.set(0, -0.06, -0.28);
+    captionMesh.position.set(0, 0.0, -0.40);
     captionMesh.rotation.x = -Math.PI / 2 + 0.3;
     dioramaGroup.add(captionMesh);
 
