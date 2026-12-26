@@ -69,8 +69,12 @@ test("Orbits telemetry panel is closer and uses 56 px kit text", () => {
   assert.match(vr, /radius = 1\.20/);
   assert.match(vr, /\(-34 \* Math\.PI\) \/ 180/);
   assert.match(vr, /\(34 \* Math\.PI\) \/ 180/);
+  assert.match(vr, /panelY = eyeY - 0\.15/);
+  assert.match(vr, /makeCanvasPanel\(THREE, 1280, 1040, 0\.74\)/);
   assert.match(panels, /MIN_TEXT = 56/);
   assert.match(panels, /MIN_HIT = 112/);
+  assert.match(panels, /const fontPx = 72/);
+  assert.doesNotMatch(panels, /fillText\([^)]+,\s*[^)]+,\s*[^)]+,\s*[^)]+\)/);
 });
 
 test("Orbits mobile metadata stays at or above 13 px", () => {

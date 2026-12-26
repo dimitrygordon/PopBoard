@@ -70,10 +70,10 @@ export function paintConsole(ctx, title, buttons, hoverId) {
   ctx.font = "700 68px system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText(title, 28, 56, width - 56);
+  ctx.fillText(title, 28, 56);
 
   const laid = layoutConsoleButtons(buttons, width, height);
-  const fontPx = fitPanelFont(ctx, laid.map((b) => b.label), laid[0].w - 28, 64);
+  const fontPx = fitPanelFont(ctx, laid.map((b) => b.label), laid[0].w - 36, 64);
   ctx.font = "700 " + fontPx + "px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -85,9 +85,42 @@ export function paintConsole(ctx, title, buttons, hoverId) {
     ctx.strokeStyle = btn.danger ? PAL.danger : btn.active ? PAL.text : PAL.border;
     ctx.stroke();
     ctx.fillStyle = btn.active ? PAL.activeText : PAL.text;
-    ctx.fillText(btn.label, btn.x + btn.w / 2, btn.y + btn.h / 2, btn.w - 24);
+    ctx.fillText(btn.label, btn.x + btn.w / 2, btn.y + btn.h / 2);
   }
   return { buttons: laid, fontPx };
+}
+
+export function wrapValueLines(ctx, text, maxW) {
+  const raw = String(text);
+  if (ctx.measureText(raw).width <= maxW) return [raw];
+  const parts = raw.split(/,\s*/);
+  if (parts.length > 1) {
+    const lines = [];
+    let cur = "";
+    for (const part of parts) {
+      const next = cur ? cur + ", " + part : part;
+      if (ctx.measureText(next).width <= maxW) cur = next;
+      else {
+        if (cur) lines.push(cur);
+        cur = part;
+      }
+    }
+    if (cur) lines.push(cur);
+    if (lines.length <= 2 && lines.every((line) => ctx.measureText(line).width <= maxW)) return lines;
+  }
+  const words = raw.split(/\s+/);
+  const lines = [];
+  let cur = "";
+  for (const word of words) {
+    const next = cur ? cur + " " + word : word;
+    if (ctx.measureText(next).width <= maxW) cur = next;
+    else {
+      if (cur) lines.push(cur);
+      cur = word;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines.slice(0, 2);
 }
 
 export function paintTelemetry(ctx, title, readouts, footer) {
@@ -102,28 +135,34 @@ export function paintTelemetry(ctx, title, readouts, footer) {
   ctx.font = "700 68px system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText(title, 32, 56, width - 64);
+  ctx.fillText(title, 32, 56);
 
-  const rowH = 72;
+  const fontPx = 72;
+  const rowH = 118;
   const valueMax = Math.floor(width * 0.48);
-  let y = 108;
+  let y = 112;
+  ctx.font = "600 " + fontPx + "px system-ui, sans-serif";
+  ctx.textBaseline = "middle";
   for (const row of readouts) {
     const mid = y + rowH / 2;
-    ctx.font = "600 56px system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.fillStyle = PAL.muted;
-    ctx.fillText(String(row.label), 32, mid, width - valueMax - 88);
+    ctx.fillText(String(row.label), 32, mid);
     ctx.textAlign = "right";
     ctx.fillStyle = PAL.text;
-    ctx.fillText(String(row.value), width - 32, mid, valueMax);
+    const lines = wrapValueLines(ctx, row.value, valueMax);
+    const lineH = fontPx + 8;
+    const start = mid - ((lines.length - 1) * lineH) / 2;
+    for (let i = 0; i < lines.length; i++) ctx.fillText(lines[i], width - 32, start + i * lineH);
     y += rowH;
   }
   if (footer) {
     ctx.textAlign = "left";
     ctx.fillStyle = PAL.muted;
-    ctx.font = "600 56px system-ui, sans-serif";
-    ctx.fillText(String(footer), 32, height - 48, width - 64);
+    ctx.font = "600 " + fontPx + "px system-ui, sans-serif";
+    ctx.fillText(String(footer), 32, Math.min(height - 48, y + 28));
   }
+  return { valueMax, fontPx };
 }
 
 export function hitTestButtons(buttons, x, y) {

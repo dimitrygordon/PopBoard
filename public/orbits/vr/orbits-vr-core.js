@@ -99,8 +99,8 @@ export function speedStateLabel(body, sys) {
 }
 
 export function clampDisplayRadius(m, kind) {
-  const raw = defaultRadius(m, kind) * 0.28;
-  return Math.max(0.022, Math.min(0.090, raw));
+  const raw = defaultRadius(m, kind) * 0.78;
+  return Math.max(0.070, Math.min(0.170, raw));
 }
 
 export function worldToTablePos(x, y, solarMode = false, trueAuRuler = false) {

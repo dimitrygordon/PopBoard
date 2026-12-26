@@ -109,7 +109,7 @@ export function mountOrbitsVR({ container = document.body, search = window.locat
 
   const camera = new THREE.PerspectiveCamera(xrsim ? 84 : 60, (window.innerWidth || 1280) / (window.innerHeight || 800), 0.05, 60);
   camera.position.set(0, 1.52, 0.48);
-  camera.lookAt(0, 1.28, -0.78);
+  camera.lookAt(0, 1.33, -0.70);
 
   const rig = new THREE.Group();
   rig.name = "orbits-vr-rig";
@@ -126,8 +126,8 @@ export function mountOrbitsVR({ container = document.body, search = window.locat
 
   // Stationary diorama root (seated 0.95 m / standing 1.25 m).
   const dioramaRoot = new THREE.Group();
-  dioramaRoot.position.set(0, SEATED_TABLE_Y - 0.08, -1.18);
-  dioramaRoot.scale.setScalar(1.18);
+  dioramaRoot.position.set(0, SEATED_TABLE_Y - 0.58, -1.22);
+  dioramaRoot.scale.setScalar(1.55);
   scene.add(dioramaRoot);
 
   // Circular slate tabletop (radius 0.60 m).
@@ -235,8 +235,8 @@ export function mountOrbitsVR({ container = document.body, search = window.locat
     ];
   }
 
-  const consolePanel = makeCanvasPanel(THREE, 1024, 960, 0.70);
-  const telemetryPanel = makeCanvasPanel(THREE, 1600, 720, 0.78);
+  const consolePanel = makeCanvasPanel(THREE, 1280, 1040, 0.74);
+  const telemetryPanel = makeCanvasPanel(THREE, 1280, 1040, 0.74);
   scene.add(consolePanel.mesh, telemetryPanel.mesh);
   let consoleButtons = [];
 
@@ -273,7 +273,7 @@ export function mountOrbitsVR({ container = document.body, search = window.locat
 
   function applyStandingPose() {
     const y = state.standing ? STANDING_TABLE_Y : SEATED_TABLE_Y;
-    dioramaRoot.position.y = y - 0.08;
+    dioramaRoot.position.y = y - 0.58;
     placePanelsOnArc();
   }
 
@@ -378,7 +378,7 @@ export function mountOrbitsVR({ container = document.body, search = window.locat
       const sunMesh = bodyMeshes[0];
       sunMesh.visible = true;
       sunMesh.position.set(0, 0.045, 0);
-      sunMesh.scale.setScalar(0.042);
+      sunMesh.scale.setScalar(0.078);
       sunMesh.material.color.setHex(OKABE_ITO_HEX.yellow);
       offset = 1;
     }
@@ -392,7 +392,7 @@ export function mountOrbitsVR({ container = document.body, search = window.locat
       }
       mesh.visible = true;
       const p = worldToTablePos(body.x, body.y, state.solarMode, state.trueAuRuler);
-      const r = state.solarMode ? 0.018 : clampDisplayRadius(body.m, body.kind);
+      const r = state.solarMode ? 0.036 : clampDisplayRadius(body.m, body.kind);
       mesh.position.set(p.x, r + 0.008, p.z);
       mesh.scale.setScalar(r);
       mesh.material.color.setHex(
@@ -473,6 +473,15 @@ export function mountOrbitsVR({ container = document.body, search = window.locat
 
   let lastFrameMs = performance.now();
   let lastHudMs = 0;
+
+  if (xrsim) {
+    for (let i = 0; i < 48; i++) {
+      stepOrbitsVR(state, 0.04);
+      syncSceneMeshes();
+    }
+    refreshHUD();
+    renderer.render(scene, camera);
+  }
 
   renderer.setAnimationLoop((now) => {
     const dt = Math.min(0.05, Math.max(0, (now - lastFrameMs) / 1000));
