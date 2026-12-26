@@ -3,7 +3,7 @@
 import { PANEL, BOARD, RES, wrapLines } from "./pv-panel-layout.js";
 import { DEPTH_STOPS } from "./pv-geom.js";
 
-export const INK = { slate: "#1d2228", slate2: "#2b3139", line: "#4a525c", brass: "#b9954a", brassHi: "#e2c17a", ink: "#f6efe2", dim: "#cfc6b6", on: "#1a1408", hover: "#3a434e" };
+export const INK = { slate: "#131B26", slate2: "#1C2736", line: "#33465E", border: "#56B4E9", brass: "#E6A82E", brassHi: "#F0E442", ink: "#F4EFE6", dim: "#B9C4D4", on: "#0B1018", hover: "#253447", exitBg: "#2A1B18", exitBorder: "#D55E00" };
 const FONT = (px, w = 700) => w + " " + px + "px system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
 function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 /** Draw a centered label that always fits: wraps to two lines if needed, never shrinks under minPx. */
@@ -23,7 +23,7 @@ export function paintConsole(g, items, hoverId, h) {
   g.setTransform(RES, 0, 0, RES, 0, 0);                 // layout units in, RES-scaled texture pixels out
   g.clearRect(0, 0, W, PANEL.H);
   g.fillStyle = INK.slate; rr(g, 0, 0, W, h, 40); g.fill();
-  g.strokeStyle = INK.brass; g.lineWidth = 6; rr(g, 3, 3, W - 6, h - 6, 38); g.stroke();
+  g.strokeStyle = INK.border; g.lineWidth = 6; rr(g, 3, 3, W - 6, h - 6, 38); g.stroke();
   const report = { clipped: [] };
   for (const it of items) {
     const r = it.rect, hov = hoverId === it.id;
@@ -33,9 +33,10 @@ export function paintConsole(g, items, hoverId, h) {
       for (let k = 0; k < 3; k++) { g.fillStyle = INK.dim; g.fillRect(PANEL.PAD, 40 + k * 16, 72, 6); }
     } else if (it.kind === "button") {
       const on = !!it.on || !!it.primary;
-      g.fillStyle = on ? (hov ? INK.brassHi : INK.brass) : hov ? INK.hover : INK.slate2; rr(g, r.x, r.y, r.w, r.h, 24); g.fill();
-      g.lineWidth = hov ? 4 : 2; g.strokeStyle = hov ? INK.brassHi : INK.line; rr(g, r.x, r.y, r.w, r.h, 24); g.stroke();
-      const lines = label(g, it.label, r, 56, on ? INK.on : INK.ink);
+      const isExit = it.id === "exit" || /^exit/i.test(String(it.label || ""));
+      g.fillStyle = isExit ? INK.exitBg : on ? (hov ? INK.brassHi : INK.brass) : hov ? INK.hover : INK.slate2; rr(g, r.x, r.y, r.w, r.h, 24); g.fill();
+      g.lineWidth = isExit ? 4 : (hov ? 4 : 2); g.strokeStyle = isExit ? INK.exitBorder : (hov ? INK.brassHi : INK.line); rr(g, r.x, r.y, r.w, r.h, 24); g.stroke();
+      const lines = label(g, it.label, r, 56, isExit ? INK.ink : on ? INK.on : INK.ink);
       if (lines.split || lines.length > (r.h >= 112 ? 2 : 1)) report.clipped.push(it.id);
     } else if (it.kind === "slider") {
       const ty = r.y + r.h / 2, tw = r.w - it.thumb, tx = r.x + it.thumb / 2;
@@ -65,7 +66,7 @@ export function paintBoard(g, items) {
   const { W, H } = BOARD, report = { clipped: [] };
   g.setTransform(RES, 0, 0, RES, 0, 0);
   g.fillStyle = INK.slate; g.fillRect(0, 0, W, H);
-  g.strokeStyle = INK.brass; g.lineWidth = 10; g.strokeRect(5, 5, W - 10, H - 10);
+  g.strokeStyle = INK.border; g.lineWidth = 10; g.strokeRect(5, 5, W - 10, H - 10);
   for (const it of items) {
     const r = it.rect;
     if (it.kind === "title") { g.fillStyle = INK.ink; g.font = FONT(64, 800); g.textAlign = "left"; g.textBaseline = "top"; g.fillText(it.text, r.x, r.y); if (g.measureText(it.text).width > r.w) report.clipped.push(it.id); }
@@ -78,7 +79,7 @@ export function paintBoard(g, items) {
       g.fillStyle = INK.dim; g.font = FONT(52, 700); g.textAlign = "left"; g.textBaseline = "middle"; g.fillText(it.label, r.x, r.y + r.h / 2);
       const gx = r.x + 160, gw = r.w - 160 - 290;
       g.fillStyle = INK.line; rr(g, gx, r.y + 14, gw, r.h - 28, 14); g.fill();
-      g.fillStyle = "#ff6b57"; rr(g, gx, r.y + 14, Math.max(0.001, gw * Math.min(1, it.value)), r.h - 28, 14); g.fill();
+      g.fillStyle = "#D55E00"; rr(g, gx, r.y + 14, Math.max(0.001, gw * Math.min(1, it.value)), r.h - 28, 14); g.fill();
       g.fillStyle = INK.ink; g.textAlign = "right"; g.fillText(it.count + (it.count === 1 ? " quake" : " quakes"), r.x + r.w, r.y + r.h / 2);
     } else if (it.kind === "legend") {
       g.fillStyle = INK.ink; g.font = FONT(56, 800); g.textAlign = "left"; g.textBaseline = "top"; g.fillText(it.title, r.x, r.y);
