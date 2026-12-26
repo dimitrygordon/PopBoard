@@ -138,3 +138,28 @@ test("VR specimen labels are narrow children that billboard, and the HUD clears 
   assert.doesNotMatch(vr, /hud\.mesh\.position\.set\(-0\.98/);
   assert.doesNotMatch(vr, /PlaneGeometry\(0\.22, 0\.055\)/);
 });
+
+test("Audit fixes: reveal gating, Deep Time Wall question first, CC-2 rig, CC-1 hand ray, sync requestSession, GLBs, Completion Card", () => {
+  assert.ok(vr.includes("revealed: false"));
+  assert.ok(vr.includes("Pick up a specimen and drop it in the Measure Bay"));
+  assert.ok(vr.includes("Question: How old is the T. rex sandstone?"));
+  assert.ok(vr.includes("new VRInput(THREE, renderer, rig,"));
+  assert.ok(!vr.includes("new VRInput(THREE, renderer, scene,"));
+  assert.ok(vr.includes("st.ray.visible = true"));
+  assert.ok(vr.includes("geochron_lab_bench.glb"));
+  assert.ok(vr.includes("specimens_collection.glb"));
+  assert.ok(vr.includes("MeshoptDecoder"));
+  assert.ok(vr.includes("PMREMGenerator"));
+  assert.ok(vr.includes("est-young"));
+  assert.ok(vr.includes("Show teacher"));
+  assert.ok(vr.includes("Press B/Y to show panels"));
+
+  const dropStart = vr.indexOf("function dropSpecimen()");
+  const dropEnd = vr.indexOf("function loadSpecimen", dropStart);
+  const dropBody = vr.slice(dropStart, dropEnd);
+  assert.ok(!dropBody.includes("state.dated["), "dropSpecimen must NOT auto-date before Measure Bay");
+
+  const ui = readFileSync(new URL("../public/radiometric-dating/rd-ui.js", import.meta.url), "utf8");
+  assert.ok(ui.includes("navigator.xr.requestSession(\"immersive-vr\""));
+  assert.ok(ui.includes("Show teacher"));
+});
