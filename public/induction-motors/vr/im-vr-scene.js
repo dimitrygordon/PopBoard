@@ -23,9 +23,9 @@ export function buildInductionScene(THREE, renderer) {
   scene.add(key);
 
   const bench = new THREE.Group();
-  bench.position.set(0, 0.95, -0.92);
+  bench.position.set(0, 0.70, -1.12);
   root.add(bench);
-  bench.add(new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.05, 0.44), mat(THREE, 0x1D2432)));
+  bench.add(new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.05, 0.36), mat(THREE, 0x1D2432)));
 
   const bayA = new THREE.Group();
   bench.add(bayA);

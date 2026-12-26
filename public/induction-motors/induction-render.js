@@ -69,13 +69,13 @@ function sprite(ctx, img, x, y, s, ax, ay, flip = false, alpha = 1) {
   else ctx.drawImage(img, x - ax * s, y - ay * s, img.naturalWidth * s, img.naturalHeight * s);
   ctx.restore();
 }
-function text(ctx, T, str, x, y, align = "left", color = T.ink, size = 13, bold = false) {
+function text(ctx, T, str, x, y, align = "left", color = T.ink, size = 14, bold = false) {
   ctx.fillStyle = color; ctx.font = `${bold ? "600 " : ""}${size}px ui-monospace, Menlo, monospace`; ctx.textAlign = align; ctx.textBaseline = "alphabetic";
   // Shrink to fit inside the canvas so narrow screens never clip a label.
   const cw = ctx.canvas.width / (ctx.getTransform().a || 1);
   const room = align === "left" ? cw - x - 4 : align === "right" ? x - 4 : 2 * Math.min(x, cw - x) - 8;
   const w = ctx.measureText(str).width;
-  if (room > 0 && w > room) ctx.font = `${bold ? "600 " : ""}${Math.max(8, Math.floor(size * room / w))}px ui-monospace, Menlo, monospace`;
+  if (room > 0 && w > room) ctx.font = `${bold ? "600 " : ""}${Math.max(12, Math.floor(size * room / w))}px ui-monospace, Menlo, monospace`;
   ctx.fillText(str, x, y);
 }
 function arrow(ctx, x0, y0, x1, y1, color, w = 2, head = 8) {
@@ -99,8 +99,8 @@ function graph(ctx, T, x, y, w, h, series, opts = {}) {
     line(ctx, pts, s.color, s.w || 2.5, s.dash || null);
   }
   if (opts.cursor != null) line(ctx, [[x + opts.cursor * w, y], [x + opts.cursor * w, y + h]], T.accent, 1.5);
-  if (opts.title) text(ctx, T, opts.title, x + 6, y + 15, "left", T.dim, 12);
-  if (opts.xlabel) text(ctx, T, opts.xlabel, x + w, y + h + 15, "right", T.dim, 12);
+  if (opts.title) text(ctx, T, opts.title, x + 6, y + 15, "left", T.dim, 14);
+  if (opts.xlabel) text(ctx, T, opts.xlabel, x + w, y + h + 15, "right", T.dim, 14);
 }
 function bulb(ctx, img, x, y, h, glow) {
   const s = h / 1024;
@@ -122,7 +122,7 @@ function galvanometer(ctx, T, img, cx, cy, size, frac, label) {
   const f = Math.max(-1.08, Math.min(1.08, frac)), a = -Math.PI / 2 + f * span;
   line(ctx, [[px, py], [px + L * 0.98 * Math.cos(a), py + L * 0.98 * Math.sin(a)]], "#c62828", 2.2);
   ctx.fillStyle = "#1c1c1c"; ctx.beginPath(); ctx.arc(px, py, 3, 0, TAU); ctx.fill();
-  if (label) text(ctx, T, label, cx, cy + size * 0.5 + 14, "center", T.ink, 12);
+  if (label) text(ctx, T, label, cx, cy + size * 0.5 + 14, "center", T.ink, 14);
   return { t1: [cx - 165 * s, cy - 400 * s], t2: [cx + 165 * s, cy - 400 * s] };
 }
 function poleLabel(ctx, x, y, str, size) {
@@ -167,7 +167,7 @@ export function drawFaraday(ctx, W, H, T, img, s, live) {
   const gx = G.narrow ? W - gs * 0.5 - 8 : W - gs * 0.55 - 12, gy = G.narrow ? G.cy + 130 * G.sc + 60 + gs * 0.5 : H * 0.36;
   const term = galvanometer(ctx, T, img, gx, gy, gs, live.emf / GALVO_FULL, `\u00b1${fmtNum(GALVO_FULL * 1000)} mV full scale`);
   wires(ctx, T, G, term, G.cy + 230 * G.sc + 16);
-  if (Math.abs(live.emf) > GALVO_FULL) text(ctx, T, "OFF SCALE", gx, gy - gs * 0.5 - 4, "center", T.current, 12, true);
+  if (Math.abs(live.emf) > GALVO_FULL) text(ctx, T, "OFF SCALE", gx, gy - gs * 0.5 - 4, "center", T.current, 14, true);
   const gw = G.narrow ? W - 28 : W * 0.56, gh = G.narrow ? Math.max(70, H - gy - gs * 0.5 - 70) : H * 0.26;
   const gx0 = 14, gy0 = H - gh - 34;
   const hist = live.hist || [], n = hist.length;
@@ -182,15 +182,15 @@ export function drawLenz(ctx, W, H, T, img, s, live) {
   const L = lenz(s.pole, s.motion), C = ART.coil;
   const face = G.cx + (C.x0 - 512) * G.sc, py = G.cy - 130 * G.sc - 18;
   ctx.fillStyle = L.face === "N" ? T.north : T.south; ctx.beginPath(); ctx.arc(face, py, 13, 0, TAU); ctx.fill();
-  poleLabel(ctx, face, py, L.face, 13);
-  text(ctx, T, "induced pole", face + 20, py + 4, "left", T.dim, 12);
+  poleLabel(ctx, face, py, L.face, 14);
+  text(ctx, T, "induced pole", face + 20, py + 4, "left", T.dim, 14);
   // motion and the opposing force on the magnet
   const mx = G.toX(live.x), top = G.cy + 40 * G.sc + 22, dir = s.motion === "toward" ? 1 : -1;
   arrow(ctx, mx - 26 * dir, top, mx + 26 * dir, top, T.ink, 2);
-  text(ctx, T, "motion", mx, top + 16, "center", T.dim, 12);
+  text(ctx, T, "motion", mx, top + 16, "center", T.dim, 14);
   const fdir = L.force === "repel" ? -1 : 1;
   arrow(ctx, mx - 22 * fdir, top + 32, mx + 22 * fdir, top + 32, T.force, 3);
-  text(ctx, T, `force (${L.force})`, mx, top + 48, "center", T.force, 12, true);
+  text(ctx, T, `force (${L.force})`, mx, top + 48, "center", T.force, 14, true);
   // end view of the coil as seen from the magnet
   const r = G.narrow ? 40 : 56;
   const ex = G.narrow ? W * 0.27 : W * 0.24, ey = G.narrow ? H * 0.66 : H * 0.72;
@@ -201,9 +201,9 @@ export function drawLenz(ctx, W, H, T, img, s, live) {
   const ae = ccw ? a0 : a1, hx = ex + R * Math.cos(ae), hy = ey + R * Math.sin(ae), tg = ae + (ccw ? -Math.PI / 2 : Math.PI / 2);
   arrow(ctx, hx - 8 * Math.cos(tg), hy - 8 * Math.sin(tg), hx + 4 * Math.cos(tg), hy + 4 * Math.sin(tg), T.current, 2.5, 11);
   ctx.fillStyle = L.face === "N" ? T.north : T.south; ctx.beginPath(); ctx.arc(ex, ey, 14, 0, TAU); ctx.fill();
-  poleLabel(ctx, ex, ey, L.face, 13);
-  text(ctx, T, "coil seen from the magnet", ex, ey + R + 20, "center", T.dim, 12);
-  text(ctx, T, L.sense, ex, ey + R + 36, "center", T.current, 12, true);
+  poleLabel(ctx, ex, ey, L.face, 14);
+  text(ctx, T, "coil seen from the magnet", ex, ey + R + 20, "center", T.dim, 14);
+  text(ctx, T, L.sense, ex, ey + R + 36, "center", T.current, 14, true);
   const gs = G.narrow ? Math.min(140, W * 0.36) : Math.min(180, H * 0.32);
   const gx = G.narrow ? W * 0.74 : W * 0.62, gy = G.narrow ? H * 0.66 : H * 0.72;
   const term = galvanometer(ctx, T, img, gx, gy, gs, live.emf / GALVO_FULL, "");
@@ -227,20 +227,20 @@ export function drawFlux(ctx, W, H, T, img, s) {
     }
   ctx.globalAlpha = 1;
   ctx.strokeStyle = T.wire; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, TAU); ctx.stroke();
-  text(ctx, T, "Looking along B: each dot is a field line", 12, 20, "left", T.dim, 12);
-  text(ctx, T, "coming toward you. Tilted, the loop shows A cos \u03b8.", 12, 36, "left", T.dim, 12);
+  text(ctx, T, "Looking along B: each dot is a field line", 12, 20, "left", T.dim, 14);
+  text(ctx, T, "coming toward you. Tilted, the loop shows A cos \u03b8.", 12, 36, "left", T.dim, 14);
   // side view inset
   const sx = narrow ? 12 : vw + 8, sy = narrow ? vh + 6 : 50, sw = narrow ? W - 24 : W - vw - 20, sh = narrow ? H - vh - 40 : Math.min(280, H * 0.55);
   ctx.strokeStyle = T.grid; ctx.lineWidth = 1; ctx.strokeRect(sx, sy, sw, sh);
-  text(ctx, T, "Side view", sx + 6, sy + 15, "left", T.dim, 12);
-  text(ctx, T, "B \u2192", sx + sw - 8, sy + 15, "right", T.field, 12, true);
+  text(ctx, T, "Side view", sx + 6, sy + 15, "left", T.dim, 14);
+  text(ctx, T, "B \u2192", sx + sw - 8, sy + 15, "right", T.field, 14, true);
   const scx = sx + sw / 2, scy = sy + sh / 2 + 8, lr = Math.min(sw, sh) * 0.32;
   for (let k = -2; k <= 2; k++) arrow(ctx, sx + 10, scy + k * (sh / 6.5), sx + sw - 10, scy + k * (sh / 6.5), T.field, 1.2, 7);
   // loop edge-on: a line perpendicular to its normal; the normal is at theta from B (+x)
   const nx = Math.cos(th), ny = -Math.sin(th);
   line(ctx, [[scx - lr * ny, scy + lr * nx], [scx + lr * ny, scy - lr * nx]], T.wire, 5);
   arrow(ctx, scx, scy, scx + lr * 1.1 * nx, scy + lr * 1.1 * ny, T.ink, 2.5);
-  text(ctx, T, "normal", scx + lr * 1.12 * nx + 4, scy + lr * 1.12 * ny - 4, "left", T.ink, 12, true);
+  text(ctx, T, "normal", scx + lr * 1.12 * nx + 4, scy + lr * 1.12 * ny - 4, "left", T.ink, 14, true);
   ctx.strokeStyle = T.ink; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(scx, scy, lr * 0.5, -th, 0); ctx.stroke();
   text(ctx, T, "\u03b8", scx + lr * 0.6, scy - 4, "left", T.ink, 14, true);
 }
@@ -280,7 +280,7 @@ export function drawGenerator(ctx, W, H, T, img, s, theta) {
   poles(ctx, T, cx, cy, gap, gap * 1.5);
   // emf = N B A w sin(theta): side A current out of the page while sin(theta) > 0
   endLoop(ctx, T, cx, cy, r, theta, Math.sign(Math.sin(theta)), 0);
-  text(ctx, T, "End view of the turning coil", cx, cy + gap * 0.75 + 18, "center", T.dim, 12);
+  text(ctx, T, "End view of the turning coil", cx, cy + gap * 0.75 + 18, "center", T.dim, 14);
   const e0 = genPeak(s.genN, s.genB, GEN_AREA, w), e = genEmf(s.genN, s.genB, GEN_AREA, w, theta / w);
   const glow = (Math.abs(e) / e0) * Math.min(1, e0 / 10);
   if (!narrow) {
@@ -301,8 +301,8 @@ export function drawMotor(ctx, W, H, T, img, s, theta) {
   poles(ctx, T, cx, cy, gap, gap * 1.5);
   const sign = commutatedSign(theta, s.commutator);
   endLoop(ctx, T, cx, cy, r, theta, sign, 10 + 30 * Math.sqrt((s.motorI * s.motorB) / 5));
-  text(ctx, T, "\u2299 current out of the page, \u2297 into it", cx, cy + gap * 0.75 + 18, "center", T.dim, 12);
-  text(ctx, T, "blue arrows: force F on each side", cx, cy + gap * 0.75 + 34, "center", T.force, 12);
+  text(ctx, T, "\u2299 current out of the page, \u2297 into it", cx, cy + gap * 0.75 + 18, "center", T.dim, 14);
+  text(ctx, T, "blue arrows: force F on each side", cx, cy + gap * 0.75 + 34, "center", T.force, 14);
   if (!narrow) sprite(ctx, img["dc-motor-cutaway"], W * 0.74, H * 0.32, Math.min(W * 0.28, H * 0.44) / 1024, 512, 512);
   const gx = 14, gw = W - 28, gh = narrow ? H * 0.36 : H * 0.3, gy = H - gh - 30;
   const a = ((theta % TAU) + TAU) % TAU;
@@ -322,15 +322,15 @@ export function drawTransformer(ctx, W, H, T, img, s) {
   const sr = Math.max(14, 42 * sc);
   ctx.strokeStyle = T.ink; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(srcX, Y(512), sr, 0, TAU); ctx.stroke();
   line(ctx, Array.from({ length: 21 }, (_, i) => [srcX - sr * 0.6 + (1.2 * sr * i) / 20, Y(512) - 0.35 * sr * Math.sin((TAU * i) / 20)]), T.ink, 2);
-  text(ctx, T, "AC", srcX, Y(512) + sr + 14, "center", T.ink, 12, true);
+  text(ctx, T, "AC", srcX, Y(512) + sr + 14, "center", T.ink, 14, true);
   const bh = Math.max(60, size * 0.3);
   line(ctx, [[X(850), Y(372)], [lampX, Y(372)], [lampX, Y(640) - bh]], T.wire, 2);
   line(ctx, [[X(850), Y(652)], [lampX - 8, Y(652)]], T.wire, 2);
   bulb(ctx, img, lampX, Y(700), bh, Math.min(1, Math.log10(1 + r.P) / 3));
-  text(ctx, T, `N\u209a = ${NP}`, X(252), Y(212) - 8, "center", T.ink, 12, true);
-  text(ctx, T, `N\u209b = ${s.ns}`, X(772), Y(212) - 8, "center", T.ink, 12, true);
-  text(ctx, T, `${fmtNum(s.vp)} V`, X(252), Y(812) + 18, "center", T.force, 12, true);
-  text(ctx, T, `${fmtNum(r.Vs)} V`, X(772), Y(812) + 18, "center", T.current, 12, true);
+  text(ctx, T, `N\u209a = ${NP}`, X(252), Y(212) - 8, "center", T.ink, 14, true);
+  text(ctx, T, `N\u209b = ${s.ns}`, X(772), Y(212) - 8, "center", T.ink, 14, true);
+  text(ctx, T, `${fmtNum(s.vp)} V`, X(252), Y(812) + 18, "center", T.force, 14, true);
+  text(ctx, T, `${fmtNum(r.Vs)} V`, X(772), Y(812) + 18, "center", T.current, 14, true);
   const big = Math.max(s.vp, r.Vs), gx = 14, gw = W - 28, gh = narrow ? Math.max(80, H - Y(812) - 80) : H * 0.22, gy = H - gh - 30;
   graph(ctx, T, gx, gy, gw, gh, [
     { fn: (u) => (s.vp / big) * Math.sin(TAU * 3 * u), color: T.force },

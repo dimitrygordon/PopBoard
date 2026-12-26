@@ -11,12 +11,13 @@ import {
 } from "./im-vr-faraday.js";
 import { stepMotor, motorReadouts } from "./im-vr-motor.js";
 import {
-  inductionConsoleLayout, inductionBoardLayout, hitItem, sliderValueAt, CON_W, CON_H, BOARD_W, BOARD_H
+  inductionConsoleLayout, inductionBoardLayout, hitItem, sliderValueAt, CON_W, CON_H, BOARD_W, BOARD_H,
+  panelPose, EYE_Y
 } from "./im-vr-panel-layout.js";
 import { paintLayout, configureTexture } from "./im-vr-panels.js";
 import { buildInductionScene, VIEWPOINTS } from "./im-vr-scene.js";
 
-const CON_WLD = 0.86;
+const CON_WLD = 0.70;
 
 function makePanel(scene, w, h, worldW) {
   const canvas = document.createElement("canvas");
@@ -64,12 +65,15 @@ export async function startInductionVR({ xrsim = false } = {}) {
   scene.add(rig);
   rig.add(camera);
 
+  const eye = new THREE.Vector3(0, EYE_Y, xrsim ? 0.42 : 0);
   const consoleP = makePanel(scene, CON_W, CON_H, CON_WLD);
-  consoleP.mesh.position.set(0.66, 1.08, -0.76);
-  consoleP.mesh.rotation.y = -0.42;
+  const conPose = panelPose(34);
+  consoleP.mesh.position.set(conPose.x, conPose.y, conPose.z);
+  consoleP.mesh.lookAt(eye);
   const boardP = makePanel(scene, BOARD_W, BOARD_H, CON_WLD);
-  boardP.mesh.position.set(-0.66, 1.18, -0.76);
-  boardP.mesh.rotation.y = 0.42;
+  const boardPose = panelPose(-34);
+  boardP.mesh.position.set(boardPose.x, boardPose.y, boardPose.z);
+  boardP.mesh.lookAt(eye);
 
   const comfort = createVRComfort({ rig, viewpoints: VIEWPOINTS });
   let panelsVisible = true;
@@ -115,29 +119,37 @@ export async function startInductionVR({ xrsim = false } = {}) {
     dirty = true;
   }
 
-  function telemetryLines() {
+  function telemetryRows() {
     if (state.mode === "faraday") {
       return [
-        "x = " + (state.magnetX * 100).toFixed(1) + " cm",
-        "v = " + state.magnetV.toFixed(2) + " m/s",
-        "emf = " + (state.emf * 1000).toFixed(2) + " mV"
+        { label: "Position", value: (state.magnetX * 100).toFixed(1) + " cm" },
+        { label: "Speed", value: state.magnetV.toFixed(2) + " m/s" },
+        { label: "EMF", value: (state.emf * 1000).toFixed(2) + " mV" }
       ];
     }
     if (state.mode === "motor") {
       const r = motorReadouts(state.motorI, state.motorB, state.theta, state.commutator);
-      return ["F = " + r.F.toFixed(3) + " N", "tau = " + r.tau.toFixed(4) + " N m", "theta = " + (state.theta * 180 / Math.PI).toFixed(0) + " deg"];
+      return [
+        { label: "Force", value: r.F.toFixed(3) + " N" },
+        { label: "Torque", value: r.tau.toFixed(4) + " N m" },
+        { label: "Angle", value: (state.theta * 180 / Math.PI).toFixed(0) + " deg" }
+      ];
     }
     const w = omega(state.genF);
     const peak = genPeak(state.genN, state.genB, 0.01, w);
-    return ["emf_peak = " + peak.toFixed(2) + " V", "emf_rms = " + rms(peak).toFixed(2) + " V", "f = " + state.genF + " Hz"];
+    return [
+      { label: "Peak EMF", value: peak.toFixed(2) + " V" },
+      { label: "RMS EMF", value: rms(peak).toFixed(2) + " V" },
+      { label: "Frequency", value: state.genF + " Hz" }
+    ];
   }
 
   function redraw() {
     paintLayout(consoleP.canvas, inductionConsoleLayout(state));
     paintLayout(boardP.canvas, inductionBoardLayout(state), {
-      lines: telemetryLines(),
+      rows: telemetryRows(),
       equations: ["emf = -d(N Phi)/dt", "tau = N I A B sin(theta)"],
-      disclaimer: DISCLAIMERS
+      disclaimer: ["Point-dipole magnet model"]
     });
     consoleP.tex.needsUpdate = true;
     boardP.tex.needsUpdate = true;
