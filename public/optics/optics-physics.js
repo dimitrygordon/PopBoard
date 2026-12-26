@@ -339,7 +339,7 @@ export function parseQuery(search) {
 
 // ---------- formatting ----------
 export function sig(x, d = 3) {
-  if (!isFinite(x)) return "\u2013";
+  if (!isFinite(x)) return "--";
   if (x === 0) return "0";
   const s = Number(x.toPrecision(d));
   return String(s);

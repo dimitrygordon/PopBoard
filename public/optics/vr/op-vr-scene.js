@@ -26,10 +26,10 @@ export function buildOpticsScene(THREE, renderer) {
   scene.add(key);
 
   const bench = new THREE.Group();
-  bench.position.set(0, 0.93, -0.95);
+  bench.position.set(0, 0.42, -1.10);
   root.add(bench);
 
-  const rail = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.04, 0.38), mat(THREE, 0x1D2432));
+  const rail = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.04, 0.30), mat(THREE, 0x1D2432));
   rail.position.y = -0.02;
   bench.add(rail);
 
@@ -103,7 +103,7 @@ export function buildOpticsScene(THREE, renderer) {
     }
     if (benchMode) updateBenchRays(rays, state, { x: originX, y: 0.08, z: 0 });
     else updateSceneRays(rays, state, { x: 0, y: 0.08, z: 0 });
-    bench.position.y = 0.93;
+    bench.position.y = 0.42;
   }
 
   return { scene, root, bench, fade, applyState, rays };

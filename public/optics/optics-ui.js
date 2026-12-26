@@ -78,7 +78,7 @@ function itemElements(it) {
     case "plane": return [{ type: "mirror", c, ang: it.ang, half: 6, f: Infinity }];
     case "cmirror": return [{ type: "mirror", c, ang: it.ang, half: 6, f: it.f }];
     case "vmirror": return [{ type: "mirror", c, ang: it.ang, half: 6, f: -it.f }];
-    case "block": return [{ type: "poly", pts: rectPts(it.x, it.y, 12, 7, it.ang), mat: it.mat }];
+    case "block": return [{ type: "poly", pts: rectPts(it.x, it.y, 14, 7, it.ang), mat: it.mat }];
     case "prism": return [{ type: "poly", pts: prismPts(it.x, it.y, 11, it.ang), mat: it.mat }];
     case "screen": return [{ type: "screen", c, ang: it.ang, half: 7 }];
     default: return [];
@@ -314,8 +314,8 @@ function drawReflection() {
   const r = Math.min(70, 9 * V.sx);
   angleArc(ctx, V, [0, 0], 90, 90 + s.angle, r, T.ray, "\u03b8\u1d62");
   angleArc(ctx, V, [0, 0], 90 - s.angle, 90, r * 0.8, T.accent, "\u03b8\u1d63");
-  text(ctx, "normal", V.X(0) + 6, V.Y(15.5), T.dim, "left", 12);
-  text(ctx, "mirror", V.X(17), V.Y(0) + 18, T.dim, "right", 12);
+  text(ctx, "normal", V.X(0) + 6, V.Y(15.5), T.dim, "left", 14);
+  text(ctx, "mirror", V.X(17), V.Y(0) + 18, T.dim, "right", 14);
 }
 function mediumFill(V, y0, y1, id) {
   if (id === "air") return;
@@ -331,8 +331,8 @@ function drawRefraction() {
   const v = shown("refraction", s), r = Math.min(70, 8 * V.sx);
   angleArc(ctx, V, [0, 0], 90, 90 + s.angle, r, T.ray, "\u03b8\u2081");
   if (v.theta2 !== null) angleArc(ctx, V, [0, 0], -90, -90 + v.theta2, r, T.accent, "\u03b8\u2082");
-  text(ctx, `${MATERIALS[s.top].name}, n = ${MATERIALS[s.top].n}`, V.X(20.5), V.Y(13.5), T.ink, "right", 13, 600);
-  text(ctx, `${MATERIALS[s.bottom].name}, n = ${MATERIALS[s.bottom].n}`, V.X(20.5), V.Y(-13.5), T.ink, "right", 13, 600);
+  text(ctx, `${MATERIALS[s.top].name}, n = ${MATERIALS[s.top].n}`, V.X(20.5), V.Y(13.5), T.ink, "right", 14, 600);
+  text(ctx, `${MATERIALS[s.bottom].name}, n = ${MATERIALS[s.bottom].n}`, V.X(20.5), V.Y(-13.5), T.ink, "right", 14, 600);
 }
 function drawTir() {
   const s = st.tir, sc0 = tirScene(s.mat, s.angle), V = fitView(size.w, size.h, sc0.bounds);
@@ -342,13 +342,13 @@ function drawTir() {
   // where the critical angle is
   const tc = v.critical * Math.PI / 180;
   line(ctx, V, [0, 0], [-Math.sin(tc) * 12, -Math.cos(tc) * 12], T.dim, 1.5, [2, 4]);
-  text(ctx, "\u03b8c", V.X(-Math.sin(tc) * 13), V.Y(-Math.cos(tc) * 13), T.dim, "center", 12, 600);
+  text(ctx, "\u03b8c", V.X(-Math.sin(tc) * 13), V.Y(-Math.cos(tc) * 13), T.dim, "center", 14, 600);
   drawRays(ctx, V, T, trace(sc0.els, sc0.rays, sc0.bounds));
   lamp(ctx, V, img, sc0.lamp.p, sc0.lamp.d);
   angleArc(ctx, V, [0, 0], -90 - s.angle, -90, r, T.ray, "\u03b8\u2081");
   if (v.theta2 !== null) angleArc(ctx, V, [0, 0], 90 - v.theta2, 90, r, T.accent, "\u03b8\u2082");
-  text(ctx, `Air, n = ${N_AIR}`, V.X(20.5), V.Y(13.5), T.ink, "right", 13, 600);
-  text(ctx, `${MATERIALS[s.mat].name}, n = ${MATERIALS[s.mat].n}`, V.X(20.5), V.Y(-13.5), T.ink, "right", 13, 600);
+  text(ctx, `Air, n = ${N_AIR}`, V.X(20.5), V.Y(13.5), T.ink, "right", 14, 600);
+  text(ctx, `${MATERIALS[s.mat].name}, n = ${MATERIALS[s.mat].n}`, V.X(20.5), V.Y(-13.5), T.ink, "right", 14, 600);
 }
 function drawDispersion() {
   const s = st.dispersion, sc0 = prismScene(s.mat, s.angle), V = fitView(size.w, size.h, sc0.bounds);
@@ -363,7 +363,7 @@ function drawDispersion() {
   drawRays(ctx, V, T, segs, { width: 2.5 });
   lamp(ctx, V, img, sc0.lamp.p, sc0.lamp.d);
   angleArc(ctx, V, mid, 150, 150 + s.angle, Math.min(60, 5 * V.sx), T.ink, "\u03b8\u2081");
-  text(ctx, `${MATERIALS[s.mat].name} prism, ${PRISM_APEX}\u00b0`, V.X(0), V.Y(-7.5), T.ink, "center", 13, 600);
+  text(ctx, `${MATERIALS[s.mat].name} prism, ${PRISM_APEX}\u00b0`, V.X(0), V.Y(-7.5), T.ink, "center", 14, 600);
 }
 
 // ---------- optical bench (lenses and mirrors) ----------
@@ -419,7 +419,7 @@ function drawBench(mode) {
   for (const [x, lab] of marks) {
     if (x < BENCH.view[mode][0] || x > BENCH.view[mode][1]) continue;
     ctx.save(); ctx.fillStyle = T.ink; ctx.beginPath(); ctx.arc(V.X(x), V.Y(0), 3.5, 0, 2 * Math.PI); ctx.fill(); ctx.restore();
-    text(ctx, lab, V.X(x), V.Y(0) + 14, T.ink, "center", 13, 600);
+    text(ctx, lab, V.X(x), V.Y(0) + 14, T.ink, "center", 14, 600);
   }
   // object
   const art = OBJ_ART[s.object], oimg = img[art.name], ok = (h * V.sy) / (art.bottom - art.top), ox = V.X(-s.dObj);
@@ -441,7 +441,7 @@ function drawBench(mode) {
     const k2 = (Math.abs(top) * V.sy) / (art.bottom - art.top);
     sprite(ctx, oimg, 512, art.bottom, k2, 0, V.X(imgX), V.Y(0), false, top < 0, alpha);
     line(ctx, V, [imgX, 0], [imgX, top], T.accent, 2.5, im.real ? null : [5, 4]);
-    text(ctx, im.real ? "real image" : "virtual image", V.X(imgX) + 8, V.Y(top) + (top < 0 ? 14 : -12), T.accent, "left", 13, 600);
+    text(ctx, im.real ? "real image" : "virtual image", V.X(imgX) + 8, V.Y(top) + (top < 0 ? 14 : -12), T.accent, "left", 14, 600);
   }
   ctx.restore();
   // an eye looks at a virtual image through the lens or into the mirror
@@ -449,8 +449,8 @@ function drawBench(mode) {
     const ex = mode === "lenses" ? V.X(BENCH.view.lenses[1]) - 46 : V.X(BENCH.view.mirrors[0]) + 46, k = 86 / 916;
     sprite(ctx, img["eye-cross-section"], 512, 511, k, 0, ex, V.Y(0), mode === "mirrors");
   }
-  text(ctx, "object", ox, V.Y(h) - 14, T.ink, "center", 13, 600);
-  text(ctx, `vertical scale \u00d7${sig(V.sy / V.sx, 2)}`, 12, 16, T.dim, "left", 12);
+  text(ctx, "object", ox, V.Y(h) - 14, T.ink, "center", 14, 600);
+  text(ctx, `vertical scale \u00d7${sig(V.sy / V.sx, 2)}`, 14, 16, T.dim, "left", 14);
 }
 
 // ---------- sandbox ----------
@@ -463,7 +463,7 @@ function drawSandbox() {
   for (let x = -50; x <= 50; x += 10) { ctx.beginPath(); ctx.moveTo(V.X(x), V.Y(-28)); ctx.lineTo(V.X(x), V.Y(28)); ctx.stroke(); }
   for (let y = -20; y <= 20; y += 10) { ctx.beginPath(); ctx.moveTo(V.X(-50), V.Y(y)); ctx.lineTo(V.X(50), V.Y(y)); ctx.stroke(); }
   ctx.restore();
-  text(ctx, "grid: 10 cm", V.X(-49), V.Y(26.5), T.dim, "left", 12);
+  text(ctx, "grid: 10 cm", V.X(-49), V.Y(26.5), T.dim, "left", 14);
   for (const it of st.sandbox.items) {
     const els = itemElements(it), X = V.X(it.x), Y = V.Y(it.y);
     if (it.type === "block" || it.type === "prism") fillPoly(ctx, V, els[0].pts, T.glass, mediumAlpha(MATERIALS[it.mat].n), T.ink);
