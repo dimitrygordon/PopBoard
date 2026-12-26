@@ -110,14 +110,16 @@ export function paintLayout(canvas, layout, extras = {}) {
       ctx.font = "700 " + px + "px Inter, system-ui, sans-serif";
       ctx.textBaseline = "middle";
       rows.forEach((row, i) => {
-        const y = r.y + 28 + i * 64;
+        const y = r.y + 36 + i * 80;
         const fit = telemetryRowFit(row.label, row.value, r.w, px);
+        ctx.font = "700 " + fit.labelPx + "px Inter, system-ui, sans-serif";
         ctx.fillStyle = PAL.muted;
         ctx.textAlign = "left";
-        ctx.fillText(fit.labelWrap.lines[0], r.x, y);
+        ctx.fillText(fit.labelWrap.lines[0] || row.label, r.x, y);
+        ctx.font = "700 " + fit.valuePx + "px Inter, system-ui, sans-serif";
         ctx.fillStyle = PAL.text;
         ctx.textAlign = "right";
-        ctx.fillText(fit.valueWrap.lines[0], r.x + r.w, y);
+        ctx.fillText(fit.valueWrap.lines[0] || row.value, r.x + r.w, y);
       });
     } else if (it.kind === "note") {
       const px = Math.max(MIN_TEXT, it.fontPx || DISCLAIMER_PX);

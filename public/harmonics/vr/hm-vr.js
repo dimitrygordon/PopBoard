@@ -9,30 +9,29 @@ import {
 } from "./hm-vr-model.js";
 import {
   harmonicsConsoleLayout, harmonicsBoardLayout, hitItem, sliderValueAt, CON_W, CON_H, BOARD_W, BOARD_H,
-  panelPose, EYE_Y
+  panelPose, PANEL_WORLD_H
 } from "./hm-vr-panel-layout.js";
 import { paintLayout, configureTexture } from "./hm-vr-panels.js";
 import { buildHarmonicsScene, VIEWPOINTS } from "./hm-vr-scene.js";
 import { createHarmonicsAudio } from "./hm-vr-audio.js";
 
-const CON_WLD = 0.70;
-
-function makePanel(scene, w, h, worldW) {
+function makePanel(scene, w, h, worldH) {
+  const worldW = worldH * w / h;
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
   const tex = configureTexture(THREE, new THREE.CanvasTexture(canvas));
   const mesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(worldW, worldW * h / w),
+    new THREE.PlaneGeometry(worldW, worldH),
     new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false })
   );
   scene.add(mesh);
   return { canvas, tex, mesh };
 }
 
-function panelPixel(mesh, point, W, H, worldW) {
+function panelPixel(mesh, point, W, H, worldH) {
+  const worldW = worldH * W / H;
   const p = mesh.worldToLocal(point.clone());
-  const worldH = worldW * H / W;
   return { px: (p.x / worldW + 0.5) * W, py: (0.5 - p.y / worldH) * H };
 }
 
@@ -64,18 +63,20 @@ export async function startHarmonicsVR({ xrsim = false } = {}) {
   scene.add(rig);
   rig.add(camera);
 
-  const eye = new THREE.Vector3(0, EYE_Y, xrsim ? 0.42 : 0);
-  function faceEye(mesh) {
-    mesh.lookAt(eye);
+  const eyeZ = xrsim ? 0.42 : 0;
+  function faceEyeYaw(mesh) {
+    mesh.lookAt(0, mesh.position.y, eyeZ);
+    mesh.rotation.x = 0;
+    mesh.rotation.z = 0;
   }
-  const consoleP = makePanel(scene, CON_W, CON_H, CON_WLD);
+  const consoleP = makePanel(scene, CON_W, CON_H, PANEL_WORLD_H);
   const conPose = panelPose(34);
   consoleP.mesh.position.set(conPose.x, conPose.y, conPose.z);
-  faceEye(consoleP.mesh);
-  const boardP = makePanel(scene, BOARD_W, BOARD_H, CON_WLD);
+  faceEyeYaw(consoleP.mesh);
+  const boardP = makePanel(scene, BOARD_W, BOARD_H, PANEL_WORLD_H);
   const boardPose = panelPose(-34);
   boardP.mesh.position.set(boardPose.x, boardPose.y, boardPose.z);
-  faceEye(boardP.mesh);
+  faceEyeYaw(boardP.mesh);
 
   const comfort = createVRComfort({ rig, viewpoints: VIEWPOINTS });
   let panelsVisible = true;
@@ -123,6 +124,13 @@ export async function startHarmonicsVR({ xrsim = false } = {}) {
     } else if (id.startsWith("view:")) {
       state.viewpoint = Number(id.slice(5));
       comfort.setViewpoint(VIEWPOINTS[state.viewpoint].id);
+    } else if (id === "reset") {
+      const fresh = defaultHarmonicsState();
+      Object.assign(state, fresh, { harmonics: fresh.harmonics.slice(), audioMuted: true });
+      audio.mute();
+    } else if (id === "recenter") {
+      state.viewpoint = 0;
+      comfort.setViewpoint(VIEWPOINTS[0].id);
     }
     dirty = true;
   }
@@ -166,8 +174,9 @@ export async function startHarmonicsVR({ xrsim = false } = {}) {
 
   function selectMesh(hit) {
     const layout = hit.object === consoleP.mesh ? harmonicsConsoleLayout(state) : harmonicsBoardLayout(state);
-    const W = CON_W, H = CON_H;
-    const pix = panelPixel(hit.object, hit.point, W, H, CON_WLD);
+    const W = hit.object === consoleP.mesh ? CON_W : BOARD_W;
+    const H = hit.object === consoleP.mesh ? CON_H : BOARD_H;
+    const pix = panelPixel(hit.object, hit.point, W, H, PANEL_WORLD_H);
     const item = hitItem(layout, pix.px, pix.py);
     if (item) applyControl(item.id, pix.px);
   }
@@ -230,6 +239,9 @@ export async function startHarmonicsVR({ xrsim = false } = {}) {
       };
     },
     get panels() { return { console: harmonicsConsoleLayout(state), board: harmonicsBoardLayout(state) }; },
+    panelPNG() {
+      return { console: consoleP.canvas.toDataURL("image/png"), board: boardP.canvas.toDataURL("image/png") };
+    },
     viewpoints: VIEWPOINTS,
     selectControl(id) { applyControl(id); return handle.state; },
     setViewpoint(index) { applyControl("view:" + index); return state.viewpoint; },

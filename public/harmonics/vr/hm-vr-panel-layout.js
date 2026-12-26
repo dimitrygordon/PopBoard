@@ -1,9 +1,9 @@
 // Harmonics VR HUD layout. Pure, node-testable.
 
 export const CON_W = 1024;
-export const CON_H = 1600;
+export const CON_H = 1536;
 export const BOARD_W = 1024;
-export const BOARD_H = 1600;
+export const BOARD_H = 1536;
 export const MIN_TEXT = 56;
 export const MIN_HIT = 112;
 export const TITLE_PX = 68;
@@ -20,8 +20,9 @@ export const EYE_Y = 1.22;
 export const PANEL_RADIUS = 1.20;
 export const PANEL_AZIMUTH_DEG = 34;
 export const PANEL_Y = EYE_Y - 0.15;
-export const BENCH_POS = Object.freeze([0, 0.48, -1.05]);
-export const BENCH_SIZE = Object.freeze([0.78, 0.06, 0.38]);
+export const BENCH_POS = Object.freeze([0, 1.02, -1.08]);
+export const BENCH_SIZE = Object.freeze([0.74, 0.05, 0.22]);
+export const PANEL_WORLD_H = 0.70;
 export const LABEL_PAD = 20;
 export const LABEL_GAP = 24;
 export const INTER_BOLD_UNITS = 2048;
@@ -53,103 +54,82 @@ function gridRows(count, cols = COLS) {
   return Math.ceil(count / cols);
 }
 
-export function harmonicsConsoleLayout(state) {
-  const items = [];
-  let y = 20;
-  items.push({ id: "title", kind: "title", label: "Harmonics", rect: R(PAD, y, 420, 68), fontPx: TITLE_PX });
-  items.push({
-    id: "audio",
-    kind: "button",
-    label: state.audioMuted ? "MUTED" : "AUDIO ON",
-    on: !state.audioMuted,
-    rect: R(CON_W - PAD - 280, y, 280, MIN_HIT)
-  });
-  y += MIN_HIT + GAP;
-  const modeRow = [
+function consoleButtons(state) {
+  const buttons = [
+    { id: "audio", kind: "button", label: state.audioMuted ? "MUTED" : "AUDIO ON", on: !state.audioMuted },
     { id: "mode:string", kind: "button", label: "String Lab", on: state.mode === "string" },
     { id: "mode:air", kind: "button", label: "Air Column", on: state.mode === "air" },
-    { id: "mode:timbre", kind: "button", label: "Fourier", on: state.mode === "timbre" }
-  ];
-  items.push(...grid(modeRow, y));
-  y += gridRows(modeRow.length) * (MIN_HIT + GAP);
-  const playRow = [
+    { id: "mode:timbre", kind: "button", label: "Fourier", on: state.mode === "timbre" },
     { id: "play", kind: "button", label: state.playing ? "Pause" : "Play", on: !!state.playing },
     { id: "pluck", kind: "button", label: "Pluck", on: false },
     { id: "eqToggle", kind: "button", label: state.equationsOpen ? "Hide equations" : "Equations", on: !!state.equationsOpen }
   ];
-  items.push(...grid(playRow, y));
-  y += gridRows(playRow.length) * (MIN_HIT + GAP);
-
   if (state.mode === "string") {
-    const chips = [1, 2, 3, 4, 5, 6].map((n) => ({ id: "n:" + n, kind: "button", label: "n=" + n, on: state.n === n }));
-    items.push(...grid(chips, y));
-    y += gridRows(chips.length) * (MIN_HIT + GAP);
-    const tools = [
+    buttons.push(...[1, 2, 3, 4, 5, 6].map((n) => ({ id: "n:" + n, kind: "button", label: "n=" + n, on: state.n === n })));
+    buttons.push(
       { id: "travel", kind: "button", label: "Traveling", on: !!state.showTraveling },
       { id: "snap", kind: "button", label: "Snap f_n", on: false },
       { id: "nodes", kind: "button", label: "Node Rings", on: !!state.showNodes }
-    ];
-    items.push(...grid(tools, y));
-    y += gridRows(tools.length) * (MIN_HIT + GAP);
+    );
   } else if (state.mode === "air") {
     const closed = state.airType === "openclosed";
-    const modes = (closed ? [1, 3, 5, 7] : [1, 2, 3, 4, 5, 6]).map((h) => ({
+    buttons.push(...(closed ? [1, 3, 5, 7] : [1, 2, 3, 4, 5, 6]).map((h) => ({
       id: "airn:" + h,
       kind: "button",
       label: "n=" + h,
       on: (closed ? 2 * state.airMode - 1 : state.airMode) === h
-    }));
-    items.push(...grid(modes, y));
-    y += gridRows(modes.length) * (MIN_HIT + GAP);
-    const airTools = [
+    })));
+    buttons.push(
       { id: "airType", kind: "button", label: closed ? "Open-Closed" : "Open-Open", on: closed },
       { id: "airView", kind: "button", label: state.airView === "disp" ? "Displacement" : state.airView === "press" ? "Pressure" : "Both views", on: true }
-    ];
-    items.push(...grid(airTools, y));
-    y += gridRows(airTools.length) * (MIN_HIT + GAP);
+    );
   } else {
-    const presets = [
+    buttons.push(
       { id: "preset:pure", kind: "button", label: "Pure", on: false },
       { id: "preset:string", kind: "button", label: "String", on: false },
       { id: "preset:clarinet", kind: "button", label: "Clarinet", on: false },
       { id: "preset:bright", kind: "button", label: "Bright", on: false }
-    ];
-    items.push(...grid(presets, y));
-    y += gridRows(presets.length) * (MIN_HIT + GAP);
-    const sliders = [1, 2, 3, 4, 5, 6].map((k) => ({
+    );
+    buttons.push(...[1, 2, 3, 4, 5, 6].map((k) => ({
       id: "A:" + k, kind: "slider", label: "A" + k, min: 0, max: 1, value: state.harmonics[k - 1]
-    }));
-    items.push(...grid(sliders, y));
-    y += gridRows(sliders.length) * (MIN_HIT + GAP);
+    })));
   }
-  const views = [
+  buttons.push(
     { id: "view:0", kind: "button", label: "1 Bench", on: state.viewpoint === 0 },
     { id: "view:1", kind: "button", label: "2 Close", on: state.viewpoint === 1 },
-    { id: "view:2", kind: "button", label: "3 End-On", on: state.viewpoint === 2 }
-  ];
-  items.push(...grid(views, y));
+    { id: "view:2", kind: "button", label: "3 End-On", on: state.viewpoint === 2 },
+    { id: "reset", kind: "button", label: "Reset", on: false, danger: true }
+  );
+  if (buttons.length % 2 === 1) {
+    buttons.push({ id: "recenter", kind: "button", label: "Recenter", on: false });
+  }
+  return buttons;
+}
+
+export function harmonicsConsoleLayout(state) {
+  const items = [];
+  items.push({ id: "title", kind: "title", label: "Harmonics", rect: R(PAD, 16, CON_W - 2 * PAD, 68), fontPx: TITLE_PX });
+  items.push(...grid(consoleButtons(state), 104));
   return { w: CON_W, h: CON_H, items, minText: MIN_TEXT, minHit: MIN_HIT, cols: COLS };
 }
 
 export function harmonicsBoardLayout(state) {
   const items = [];
   items.push({ id: "title", kind: "title", label: "Harmonics Telemetry", rect: R(PAD, 20, BOARD_W - 2 * PAD, 68), fontPx: TITLE_PX });
-  items.push({ id: "readout", kind: "readout", label: "Live", rect: R(PAD, 104, BOARD_W - 2 * PAD, 280), fontPx: READOUT_PX });
+  items.push({ id: "readout", kind: "readout", label: "Live", rect: R(PAD, 112, BOARD_W - 2 * PAD, 280), fontPx: READOUT_PX });
   items.push({
     id: "eqToggle",
     kind: "button",
     label: state.equationsOpen ? "Hide equations" : "Equations",
     on: !!state.equationsOpen,
-    rect: R(PAD, 400, BOARD_W - 2 * PAD, MIN_HIT)
+    rect: R(PAD, 430, BOARD_W - 2 * PAD, MIN_HIT)
   });
-  if (state.equationsOpen) {
-    items.push({ id: "equations", kind: "note", label: "Equations", rect: R(PAD, 528, BOARD_W - 2 * PAD, 120), fontPx: MIN_TEXT });
-  }
+  items.push({ id: "equations", kind: "note", label: "Equations", rect: R(PAD, 580, BOARD_W - 2 * PAD, 180), fontPx: MIN_TEXT });
   items.push({
     id: "disclaimer",
     kind: "note",
     label: "Slow-motion visual: motion slowed to 0.9 Hz",
-    rect: R(PAD, 1028, BOARD_W - 2 * PAD, 96),
+    rect: R(PAD, 800, BOARD_W - 2 * PAD, 180),
     fontPx: DISCLAIMER_PX
   });
   return { w: BOARD_W, h: BOARD_H, items, minText: MIN_TEXT, minHit: MIN_HIT };
@@ -233,7 +213,7 @@ export function panelLabelPx(layout) {
 }
 
 export function equalColumnWidths(layout) {
-  const buttons = layout.items.filter((it) => it.kind === "button" && it.id !== "audio");
+  const buttons = layout.items.filter((it) => it.kind === "button" || it.kind === "slider");
   if (buttons.length < 2) return true;
   const widths = buttons.map((it) => Math.round(it.rect.w * 1000) / 1000);
   return widths.every((w) => Math.abs(w - widths[0]) < 0.01);
