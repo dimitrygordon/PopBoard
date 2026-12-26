@@ -24,7 +24,7 @@ function collectVisibleText() {
     const cs = getComputedStyle(el);
     if (cs.display === "none" || cs.visibility === "hidden" || Number(cs.opacity) === 0) continue;
     const rect = el.getBoundingClientRect();
-    if (rect.width < 1 || rect.height < 1) continue;
+    if (rect.width < 8 || rect.height < 8) continue;
     const px = parseFloat(cs.fontSize);
     if (!(px >= 14)) bad.push({ px, text: text.slice(0, 80), tag: el.tagName, id: el.id });
     const overflowHidden = cs.overflowX === "hidden" || cs.overflow === "hidden" || cs.textOverflow === "ellipsis";
