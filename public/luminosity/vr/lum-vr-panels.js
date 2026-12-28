@@ -1,7 +1,7 @@
 // Luminosity VR canvas painters for the world-space console and telemetry board.
 // Own layout, no dependency on #295.
 
-import { derivedStar, BOLOMETRIC_CAPTION } from "./lum-vr-model.js";
+import { derivedStar, BOLOMETRIC_CAPTION, CATALOG_MV_CAPTION } from "./lum-vr-model.js";
 import { layoutConsole, layoutBoard, wrapLabelLines, MIN_TEXT, BTN_PAD } from "./lum-vr-panel-layout.js";
 
 const PAL = {
@@ -172,7 +172,7 @@ export function paintBoard(ctx, state) {
   ctx.font = "600 56px Inter, system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
-  wrapText(ctx, BOLOMETRIC_CAPTION, 36, layout.captionY, layout.textMaxW, layout.captionLineH);
+  wrapText(ctx, A.catalog ? CATALOG_MV_CAPTION : BOLOMETRIC_CAPTION, 36, layout.captionY, layout.textMaxW, layout.captionLineH);
 
   if (state.compare) {
     ctx.fillStyle = PAL.orchid;

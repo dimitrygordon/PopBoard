@@ -13,6 +13,8 @@ export const PC_M = 3.085677581491367e16;
 export const M_BOL_SUN = 4.74;
 export const BOLOMETRIC_CAPTION =
   "This magnitude is calculated from the star's total light, using the Sun's 4.83. Cool stars give off much of their light as infrared we can't see, so their visible M_V is fainter. Proxima's visible M_V is 15.60, even though its total luminosity is 0.0017 times the Sun's. M_bol,Sun is 4.74.";
+export const CATALOG_MV_CAPTION =
+  "This board shows catalog visible M_V. Cool stars emit mostly infrared, so visible M_V is fainter than a magnitude from total light.";
 export const MAG_FROM_TOTAL_LIGHT = "Magnitude from total light";
 
 export const REAL_STARS = Object.freeze([

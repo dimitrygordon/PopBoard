@@ -99,17 +99,34 @@ function stubBoardContext(calls) {
 }
 
 test("VR board draws the cool star caveat with fillText", () => {
-  const calls = [];
-  paintBoard(stubBoardContext(calls), M.defaultState());
-  const drawn = calls.join(" ");
-  assert.match(drawn, /total light/);
-  assert.match(drawn, /infrared/);
-  assert.match(drawn, /15\.60/);
-  assert.match(drawn, /4\.74/);
+  const presetCalls = [];
+  paintBoard(stubBoardContext(presetCalls), M.defaultState());
+  const presetDrawn = presetCalls.join(" ");
+  assert.match(presetDrawn, /catalog visible M_V/);
+  assert.match(presetDrawn, /mostly infrared/);
+  assert.match(presetDrawn, /fainter than a magnitude from total light/);
+  assert.doesNotMatch(presetDrawn, /This magnitude is calculated from the star's total light/);
+
+  const builder = M.defaultState();
+  builder.starA.preset = null;
+  builder.starA.name = "Custom";
+  builder.starA.L = 2;
+  const builderCalls = [];
+  paintBoard(stubBoardContext(builderCalls), builder);
+  const builderDrawn = builderCalls.join(" ");
+  assert.match(builderDrawn, /This magnitude is calculated from the star's total light/);
+  assert.match(builderDrawn, /15\.60/);
+  assert.match(builderDrawn, /4\.74/);
+  assert.doesNotMatch(builderDrawn, /catalog visible M_V/);
+
+  const html = pub("study-luminosity.html");
+  assert.match(html, /This table shows each star's catalog visible M_V\. Proxima's visible M_V is 15\.60\. Its total luminosity is 0\.0017 times the Sun's, so a magnitude computed from total light is much brighter than 15\.60\./);
+
   const panels = pub("luminosity/vr/lum-vr-panels.js");
   assert.match(panels, /fillText/);
+  assert.match(panels, /CATALOG_MV_CAPTION/);
   assert.match(panels, /BOLOMETRIC_CAPTION/);
-  assert.match(panels, /wrapText\(ctx, BOLOMETRIC_CAPTION/);
+  assert.match(panels, /A\.catalog \? CATALOG_MV_CAPTION : BOLOMETRIC_CAPTION/);
 });
 
 test("IAU 2015 T_sun = 5772 K in Module 28 (Tesla Q2)", () => {
