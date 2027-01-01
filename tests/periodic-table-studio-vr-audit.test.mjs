@@ -123,7 +123,8 @@ test("mobile 390x844 visible text is at least 14 px and the page does not overfl
     try { puppeteer = (await import("/tmp/pptr/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js")).default; } catch {}
   }
   const exe = chromePath();
-  if (!puppeteer || !exe) return;
+  assert.ok(puppeteer, "puppeteer-core is required");
+  assert.ok(exe, "a Chrome or Chromium browser is required");
   const { server, base } = await serve();
   const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox"] });
   try {
@@ -194,7 +195,8 @@ test("xrsim panel fillText draws stay at least 56 effective px", { timeout: 6000
     try { puppeteer = (await import("/tmp/pptr/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js")).default; } catch {}
   }
   const exe = chromePath();
-  if (!puppeteer || !exe) return;
+  assert.ok(puppeteer, "puppeteer-core is required");
+  assert.ok(exe, "a Chrome or Chromium browser is required");
   const { server, base } = await serve();
   const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
   try {
@@ -238,7 +240,8 @@ test("element names stay whole and all 18 groups fit at 1280x800", { timeout: 60
     try { puppeteer = (await import("/tmp/pptr/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js")).default; } catch {}
   }
   const exe = chromePath();
-  if (!puppeteer || !exe) return;
+  assert.ok(puppeteer, "puppeteer-core is required");
+  assert.ok(exe, "a Chrome or Chromium browser is required");
   const { server, base } = await serve();
   const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox"] });
   try {
@@ -292,7 +295,8 @@ test("tile names stay below the symbol and inside the tile", { timeout: 60000 },
     try { puppeteer = (await import("/tmp/pptr/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js")).default; } catch {}
   }
   const exe = chromePath();
-  if (!puppeteer || !exe) return;
+  assert.ok(puppeteer, "puppeteer-core is required");
+  assert.ok(exe, "a Chrome or Chromium browser is required");
   const { server, base } = await serve();
   const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox"] });
   try {
@@ -349,7 +353,8 @@ test("every element name fits without truncation at 1280x800 and 390x844", { tim
     try { puppeteer = (await import("/tmp/pptr/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js")).default; } catch {}
   }
   const exe = chromePath();
-  if (!puppeteer || !exe) return;
+  assert.ok(puppeteer, "puppeteer-core is required");
+  assert.ok(exe, "a Chrome or Chromium browser is required");
   const { server, base } = await serve();
   const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox"] });
   try {
@@ -377,7 +382,8 @@ test("desktop modes at 1280x800 keep tile text unclipped", { timeout: 60000 }, a
     try { puppeteer = (await import("/tmp/pptr/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js")).default; } catch {}
   }
   const exe = chromePath();
-  if (!puppeteer || !exe) return;
+  assert.ok(puppeteer, "puppeteer-core is required");
+  assert.ok(exe, "a Chrome or Chromium browser is required");
   const { server, base } = await serve();
   const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox"] });
   try {
@@ -419,7 +425,8 @@ test("every element in every VR mode keeps fillText inside a 28 px margin", { ti
     try { puppeteer = (await import("/tmp/pptr/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js")).default; } catch {}
   }
   const exe = chromePath();
-  if (!puppeteer || !exe) return;
+  assert.ok(puppeteer, "puppeteer-core is required");
+  assert.ok(exe, "a Chrome or Chromium browser is required");
   const { server, base } = await serve();
   const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
   try {
@@ -565,7 +572,8 @@ test("tile text contrast stays at least 4.5 to 1 in every mode", { timeout: 9000
     try { puppeteer = (await import("/tmp/pptr/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js")).default; } catch {}
   }
   const exe = chromePath();
-  if (!puppeteer || !exe) return;
+  assert.ok(puppeteer, "puppeteer-core is required");
+  assert.ok(exe, "a Chrome or Chromium browser is required");
   const { server, base } = await serve();
   const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox"] });
   try {
