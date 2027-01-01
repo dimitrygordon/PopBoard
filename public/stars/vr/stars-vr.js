@@ -245,8 +245,8 @@ export function initStarsVR() {
       title: "Build a Star",
       width: 1280,
       height: 1240,
-      worldWidth: 0.36,
-      worldHeight: 0.40,
+      worldWidth: 0.39,
+      worldHeight: 0.38,
       readouts: [],
       buttons: [
         { id: "m_red", label: "0.2 Msun" },
@@ -270,7 +270,7 @@ export function initStarsVR() {
       width: 1280,
       height: 980,
       worldWidth: 0.36,
-      worldHeight: 0.40,
+      worldHeight: 0.36,
       readouts: [],
       buttons: [
         { id: "mode_next", label: "Next Mode" },
@@ -502,6 +502,8 @@ export function initStarsVR() {
     consolePanel.mesh.lookAt(eye.x, panelY, eye.z);
     telemetryPanel.mesh.rotation.set(0, telemetryPanel.mesh.rotation.y, 0);
     consolePanel.mesh.rotation.set(0, consolePanel.mesh.rotation.y, 0);
+    telemetryPanel.mesh.scale.set(1, 1.28, 1);
+    consolePanel.mesh.scale.set(1, 1.08, 1);
   }
 
   function tick(ts) {
