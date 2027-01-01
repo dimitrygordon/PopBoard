@@ -147,8 +147,14 @@ export function createTelemetryPanel({
   let currentTitle = String(title);
   let currentReadouts = readouts.map((row) => ({ ...row }));
 
+  let currentSubtitle = "";
+
   function setTitle(next) {
     currentTitle = String(next || "");
+  }
+
+  function setSubtitle(next) {
+    currentSubtitle = String(next || "");
   }
 
   function setReadouts(next) {
@@ -170,9 +176,14 @@ export function createTelemetryPanel({
     ctx.fillStyle = "#F3EAD6";
     const titleH = Math.ceil(fontPx * 1.25);
     ctx.fillText(currentTitle, padding, padding + titleH / 2);
+    let headerH = titleH;
+    if (currentSubtitle) {
+      ctx.fillText(currentSubtitle, padding, padding + titleH + titleH / 2);
+      headerH += titleH;
+    }
 
     const rowH = Math.ceil(fontPx * 1.3);
-    let y = padding + titleH + gap;
+    let y = padding + headerH + gap;
     ctx.font = "600 " + fontPx + "px system-ui, sans-serif";
     let labelCol = 0;
     for (const row of currentReadouts) {
@@ -192,5 +203,5 @@ export function createTelemetryPanel({
     texture.needsUpdate = true;
   }
 
-  return { mesh, canvas, render, setTitle, setReadouts };
+  return { mesh, canvas, render, setTitle, setSubtitle, setReadouts };
 }

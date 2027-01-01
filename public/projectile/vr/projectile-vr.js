@@ -50,6 +50,9 @@ export function mountProjectileVR({ container = document.body, search = window.l
   const params = new URLSearchParams(search);
   const calm = params.get("calm") === "1" || isReducedMotion(window);
   const state = createProjectileVRState(search, { calm });
+  if (state.activePath && state.activePath.tFlight) {
+    state.playbackT = state.activePath.tFlight * 0.42;
+  }
 
   const overlay = document.createElement("div");
   overlay.className = "vr-track-d-overlay";
@@ -91,34 +94,58 @@ export function mountProjectileVR({ container = document.body, search = window.l
   scene.add(dirLight);
   scene.add(buildStarfield(800));
 
-  // Range tabletop (1.20 m x 0.50 m, seated y = 0.95 m).
+  // Range tabletop sits in the open lower center so the shot is the hero of the xrsim view.
+  const SEATED_DIORAMA_Y = 0.52;
+  const STANDING_DIORAMA_Y = 0.82;
   const dioramaRoot = new THREE.Group();
-  dioramaRoot.position.set(0, 0.95, -0.85);
+  dioramaRoot.position.set(0.50, SEATED_DIORAMA_Y, -0.50);
+  dioramaRoot.scale.setScalar(1.12);
   scene.add(dioramaRoot);
 
   const groundMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(1.24, 0.03, 0.50),
-    new THREE.MeshStandardMaterial({ color: 0x18222e, roughness: 0.9 })
+    new THREE.BoxGeometry(1.28, 0.04, 0.56),
+    new THREE.MeshStandardMaterial({ color: 0x6b5a3e, roughness: 0.82 })
   );
-  groundMesh.position.y = -0.015;
+  groundMesh.position.y = -0.02;
   dioramaRoot.add(groundMesh);
 
-  const launchX = -0.55;
+  const rangeRail = new THREE.Mesh(
+    new THREE.BoxGeometry(1.22, 0.018, 0.04),
+    new THREE.MeshBasicMaterial({ color: 0xf3ead6, toneMapped: false })
+  );
+  rangeRail.position.set(0, 0.012, 0.24);
+  dioramaRoot.add(rangeRail);
+
+  const launchX = -0.36;
   const pedestalMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(0.10, 1, 0.14),
-    new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 })
+    new THREE.BoxGeometry(0.16, 1, 0.18),
+    new THREE.MeshStandardMaterial({ color: 0x8b9bb0, roughness: 0.7 })
   );
   dioramaRoot.add(pedestalMesh);
 
+  const carriageMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(0.16, 0.07, 0.14),
+    new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55 })
+  );
+  dioramaRoot.add(carriageMesh);
+
   const barrelMesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.016, 0.020, 0.10, 16),
-    new THREE.MeshStandardMaterial({ color: OKABE_ITO_HEX.skyBlue, roughness: 0.4 })
+    new THREE.CylinderGeometry(0.040, 0.052, 0.26, 18),
+    new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.32, metalness: 0.18 })
   );
   dioramaRoot.add(barrelMesh);
 
+  const wheelGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.028, 16);
+  const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.6 });
+  const leftWheel = new THREE.Mesh(wheelGeo, wheelMat);
+  const rightWheel = new THREE.Mesh(wheelGeo, wheelMat);
+  leftWheel.rotation.z = Math.PI / 2;
+  rightWheel.rotation.z = Math.PI / 2;
+  dioramaRoot.add(leftWheel, rightWheel);
+
   const ballMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(0.020, 16, 12),
-    new THREE.MeshStandardMaterial({ color: OKABE_ITO_HEX.orange, roughness: 0.4 })
+    new THREE.SphereGeometry(0.055, 20, 16),
+    new THREE.MeshStandardMaterial({ color: OKABE_ITO_HEX.orange, roughness: 0.32, emissive: 0x5a2a00, emissiveIntensity: 0.25 })
   );
   dioramaRoot.add(ballMesh);
 
@@ -134,6 +161,24 @@ export function mountProjectileVR({ container = document.body, search = window.l
   trajGeo.setAttribute("position", new THREE.BufferAttribute(trajPositions, 3));
   const trajLine = new THREE.Line(trajGeo, new THREE.LineBasicMaterial({ color: OKABE_ITO_HEX.skyBlue }));
   dioramaRoot.add(trajLine);
+  const trajMarks = [];
+  for (let i = 0; i < 18; i++) {
+    const mark = new THREE.Mesh(
+      new THREE.SphereGeometry(0.028, 12, 10),
+      new THREE.MeshBasicMaterial({ color: OKABE_ITO_HEX.skyBlue, toneMapped: false })
+    );
+    mark.visible = false;
+    dioramaRoot.add(mark);
+    trajMarks.push(mark);
+  }
+  for (let i = 0; i <= 5; i++) {
+    const tick = new THREE.Mesh(
+      new THREE.BoxGeometry(0.028, 0.07, 0.05),
+      new THREE.MeshBasicMaterial({ color: 0xffd166, toneMapped: false })
+    );
+    tick.position.set(-0.50 + i * 0.22, 0.04, 0.24);
+    dioramaRoot.add(tick);
+  }
 
   const noAirPositions = new Float32Array(MAX_TRAJ_PTS * 3);
   const noAirGeo = new THREE.BufferGeometry();
@@ -210,7 +255,9 @@ export function mountProjectileVR({ container = document.body, search = window.l
 
   function refreshHUD() {
     const tel = getProjectileTelemetry(state);
-    telemetryPanel.setTitle(tel.title);
+    const cut = tel.title.indexOf(" (");
+    telemetryPanel.setTitle(cut > 0 ? tel.title.slice(0, cut) : tel.title);
+    telemetryPanel.setSubtitle(cut > 0 ? tel.title.slice(cut + 2, tel.title.endsWith(")") ? -1 : undefined) : "");
     telemetryPanel.setReadouts(tel.readouts);
     telemetryPanel.render();
     consolePanel.setButtons(buildConsoleButtons());
@@ -268,7 +315,7 @@ export function mountProjectileVR({ container = document.body, search = window.l
         onSecondaryButton: (index) => {
           if (index === 0) {
             state.standing = !state.standing;
-            dioramaRoot.position.y = state.standing ? 1.25 : 0.95;
+            dioramaRoot.position.y = state.standing ? STANDING_DIORAMA_Y : SEATED_DIORAMA_Y;
           } else {
             comfort.cycleViewpoint();
           }
@@ -301,11 +348,14 @@ export function mountProjectileVR({ container = document.body, search = window.l
     pedestalMesh.scale.y = hDisplay;
     pedestalMesh.position.set(launchX, hDisplay / 2, 0);
 
-    barrelMesh.position.set(launchX, hDisplay + 0.01, 0);
+    carriageMesh.position.set(launchX, hDisplay + 0.035, 0);
+    barrelMesh.position.set(launchX, hDisplay + 0.09, 0);
     barrelMesh.rotation.z = -((90 - state.angle) * Math.PI) / 180;
+    leftWheel.position.set(launchX, hDisplay + 0.055, 0.09);
+    rightWheel.position.set(launchX, hDisplay + 0.055, -0.09);
 
     // Update trajectory line using uniform isotropic scale.
-    const pts = state.activePath && state.activePath.pts ? state.activePath.pts : [];
+    const pts = state.activePath ? (state.activePath.path || state.activePath.pts || []) : [];
     const count = Math.min(pts.length, MAX_TRAJ_PTS);
     for (let i = 0; i < count; i++) {
       const idx = Math.min(pts.length - 1, Math.floor((i / Math.max(1, count - 1)) * (pts.length - 1)));
@@ -315,6 +365,16 @@ export function mountProjectileVR({ container = document.body, search = window.l
     }
     trajGeo.setDrawRange(0, count);
     trajGeo.attributes.position.needsUpdate = true;
+    for (let i = 0; i < trajMarks.length; i++) {
+      const mark = trajMarks[i];
+      if (count < 2) {
+        mark.visible = false;
+        continue;
+      }
+      const idx = Math.round((i / (trajMarks.length - 1)) * (count - 1));
+      mark.visible = true;
+      mark.position.set(trajPositions[idx * 3], trajPositions[idx * 3 + 1], 0.01);
+    }
 
     noAirLine.visible = Boolean(state.showNoAir && state.noAirPath && state.noAirPath.pts);
     if (noAirLine.visible) {
@@ -332,8 +392,8 @@ export function mountProjectileVR({ container = document.body, search = window.l
     if (pts.length > 0) {
       const s = sampleAt(pts, Math.min(state.playbackT, state.activePath.tFlight));
       const bx = launchX + s.x * scaleX;
-      const by = Math.max(0.015, s.y * scaleY);
-      ballMesh.position.set(bx, by, 0);
+      const by = Math.max(0.055, s.y * scaleY);
+      ballMesh.position.set(bx, by, 0.02);
 
       const showVec = state.showComponents;
       vxArrow.visible = showVec;
