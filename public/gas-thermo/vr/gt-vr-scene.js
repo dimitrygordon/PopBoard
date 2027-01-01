@@ -74,6 +74,8 @@ export function buildScene(THREE, eyeZ = 0) {
   const brdLay = boardLayout();
   const conCv = makeCanvas(conLay.width, conLay.height);
   const brdCv = makeCanvas(brdLay.width, brdLay.height);
+  conCv.dataset.vrPanel = "1";
+  brdCv.dataset.vrPanel = "1";
   const conTex = applyCanvasTexture(THREE, conCv);
   const brdTex = applyCanvasTexture(THREE, brdCv);
   const conWorldW = PANEL_WORLD_H * conLay.width / conLay.height;
@@ -103,8 +105,8 @@ export function buildScene(THREE, eyeZ = 0) {
     const faceZ = eyeZ;
     const conPose = panelPose(34);
     const brdPose = panelPose(-34);
-    bench.position.set(0, 0.42, -1.28);
-    chamber.root.position.set(0, 0.46, -1.28);
+    bench.position.set(0, 0.42, -2.20);
+    chamber.root.position.set(0, 0.46, -2.20);
     chamber.root.scale.setScalar(CHAMBER_SCALE);
     consoleMesh.position.set(conPose.x, conPose.y, conPose.z);
     boardMesh.position.set(brdPose.x, brdPose.y, brdPose.z);

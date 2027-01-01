@@ -339,6 +339,32 @@ async function boot({ xrsim = false } = {}) {
       ctrl.updateMatrix();
       ctrl.updateMatrixWorld(true);
     },
+    redrawNow() { S.redraw(boardState(), state.hoverId); },
+    controller(i) { return renderer.xr.getController(i); },
+    clearance() {
+      S.scene.updateMatrixWorld(true);
+      camera.updateMatrixWorld(true);
+      const cam = new THREE.Vector3();
+      camera.getWorldPosition(cam);
+      const raycaster = new THREE.Raycaster();
+      const panels = [S.consoleMesh, S.boardMesh];
+      const blocked = [];
+      for (const mesh of panels) {
+        const w = mesh.geometry.parameters.width;
+        const h = mesh.geometry.parameters.height;
+        for (const u of [-0.42, 0, 0.42]) {
+          for (const v of [-0.42, 0, 0.42]) {
+            const target = mesh.localToWorld(new THREE.Vector3(u * w, v * h, 0));
+            const dir = target.clone().sub(cam);
+            const dist = dir.length();
+            raycaster.set(cam, dir.normalize());
+            const hit = raycaster.intersectObjects(S.scene.children, true).find((row) => row.object.isMesh && row.object.visible && row.object !== S.consoleMesh && row.object !== S.boardMesh && !(row.object.material && row.object.material.transparent && row.object.material.opacity < 0.05) && row.distance < dist - 0.02);
+            if (hit) blocked.push({ panel: mesh === S.consoleMesh ? "console" : "board", distance: hit.distance, panelDistance: dist });
+          }
+        }
+      }
+      return blocked;
+    },
     fireKitSelect(i) {
       const ctrl = renderer.xr.getController(i);
       ctrl.updateMatrixWorld(true);

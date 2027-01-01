@@ -99,7 +99,7 @@ export function drawConsole(canvas, state, hoverId) {
   consoleProbe.wrap(ctx);
   consoleProbe.reset();
   paintChrome(ctx, layout.width, layout.height);
-  paintTitle(ctx, CONSOLE_TITLE, 28, 62, layout.width - 56);
+  paintTitle(ctx, CONSOLE_TITLE, 28, 84, layout.width - 56);
   const labelPx = panelLabelPx(layout);
   const active = {
     ["gas-" + state.gasId]: true,
@@ -147,7 +147,7 @@ export function drawBoard(canvas, state) {
   boardProbe.wrap(ctx);
   boardProbe.reset();
   paintChrome(ctx, layout.width, layout.height);
-  paintTitle(ctx, BOARD_TITLE, 28, 62, layout.width - 56);
+  paintTitle(ctx, BOARD_TITLE, 28, 84, layout.width - 56);
   const px = MIN_FONT_PX;
   const rows = state.rows || [];
   const rowW = layout.width - 56;

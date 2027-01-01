@@ -236,6 +236,6 @@ test("both panels stay fully inside the 1280x800 and 1832x1920 preview frames", 
       assert.ok(projectedInside(panel.pose, panel.w, panel.h, cam, L.PREVIEW_FOV, width, height), width + "x" + height);
     }
   }
-  assert.equal(L.PANEL_RADIUS, 1.20);
+  assert.equal(L.PANEL_RADIUS, 1.70);
   assert.match(pub("gas-thermo/vr/gt-vr.js"), /1\.60/);
 });

@@ -173,7 +173,7 @@ export function drawThermometer(ctx, V, T, img, temp) {
   if (ready(img["thermometer-body"])) place(ctx, V, img["thermometer-body"], t.x, t.y, t.s);
   // ticks every 50 K, labels every 100 K, drawn left of the tube
   ctx.strokeStyle = T.ink; ctx.fillStyle = T.ink; ctx.lineWidth = Math.max(1, 2 * V.s);
-  ctx.font = `${Math.max(12, Math.round(30 * V.s))}px ui-monospace, Menlo, monospace`;
+  ctx.font = `${Math.max(14, Math.round(30 * V.s))}px ui-monospace, Menlo, monospace`;
   ctx.textAlign = "right"; ctx.textBaseline = "middle";
   for (let k = T_MIN; k <= T_MAX; k += 50) {
     const y = fy(thermoY(k)), major = k % 100 === 0;
@@ -199,7 +199,7 @@ export function drawGauge(ctx, V, T, img, P, full) {
   const faceInk = "#1c1c1c";
   ctx.strokeStyle = faceInk; ctx.fillStyle = faceInk;
   const major = full / 4, minor = full / 20;
-  ctx.font = `${Math.max(12, Math.round(r * 0.16))}px ui-monospace, Menlo, monospace`;
+  ctx.font = `${Math.max(14, Math.round(r * 0.16))}px ui-monospace, Menlo, monospace`;
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   for (let i = 0; i <= 20; i++) {
     const v = i * minor, ang = gaugeAngle(v, full), isMajor = i % 5 === 0;
@@ -208,7 +208,7 @@ export function drawGauge(ctx, V, T, img, P, full) {
     ctx.beginPath(); ctx.moveTo(cx + r0 * Math.cos(ang), cy + r0 * Math.sin(ang)); ctx.lineTo(cx + r1 * Math.cos(ang), cy + r1 * Math.sin(ang)); ctx.stroke();
     if (isMajor) ctx.fillText(String(Math.round(v / 1000)), cx + r * 0.62 * Math.cos(ang), cy + r * 0.62 * Math.sin(ang));
   }
-  ctx.font = `${Math.max(12, Math.round(r * 0.14))}px system-ui, sans-serif`;
+  ctx.font = `${Math.max(14, Math.round(r * 0.14))}px system-ui, sans-serif`;
   ctx.fillText("kPa", cx, cy + r * 0.66);
   const ang = gaugeAngle(P, full);
   ctx.strokeStyle = "#c0261b"; ctx.lineWidth = Math.max(2, r * 0.035); ctx.lineCap = "round";

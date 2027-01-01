@@ -11,19 +11,19 @@ export const TITLE_FONT_PX = 100;
 export const DRAW_CALL_BUDGET = 80;
 export const TRIANGLE_BUDGET = 50000;
 export const CON_W = 2200;
-export const CON_H = 1664;
+export const CON_H = 1700;
 export const BOARD_W = 2200;
-export const BOARD_H = 1536;
+export const BOARD_H = 1528;
 export const STANDARD_PANEL_PX = 1024;
 export const STANDARD_PANEL_M = 0.80;
 export const PREVIEW_FOV = 70;
 export const PREVIEW_CAMERA_Z = 1.60;
 export const COLS = 2;
-export const PAD = 24;
+export const PAD = 28;
 export const GAP = 16;
 export const LABEL_PAD = 20;
 export const LABEL_GAP = 24;
-export const PANEL_RADIUS = 1.20;
+export const PANEL_RADIUS = 1.70;
 export const PANEL_AZIMUTH_DEG = 34;
 export const PANEL_Y = 1.05;
 export const PANEL_WORLD_W = CON_W * STANDARD_PANEL_M / STANDARD_PANEL_PX;
@@ -32,6 +32,10 @@ export const BOARD_WORLD_W = BOARD_W * STANDARD_PANEL_M / STANDARD_PANEL_PX;
 export const BOARD_WORLD_H = BOARD_H * STANDARD_PANEL_M / STANDARD_PANEL_PX;
 export const EYE_Y = 1.20;
 export const CHAMBER_SCALE = 1.12;
+export const SUBJECT_POS = Object.freeze([0, 0.46, -2.20]);
+export const SUBJECT_BOX = Object.freeze({
+  minX: -0.42, maxX: 0.42, minY: 0.12, maxY: 0.90, minZ: -2.62, maxZ: -1.78
+});
 export const EQ_DRAWER_DEFAULT_OPEN = false;
 export const CONSOLE_TITLE = "Gas Lab";
 export const BOARD_TITLE = "Live telemetry";
@@ -183,8 +187,8 @@ function gridButtons(items, y) {
 
 export function consoleLayout() {
   const items = consoleButtons();
-  const buttons = gridButtons(items, 120);
-  const exitY = 120 + Math.ceil(items.length / COLS) * (MIN_HIT_PX + GAP);
+  const buttons = gridButtons(items, 152);
+  const exitY = 152 + Math.ceil(items.length / COLS) * (MIN_HIT_PX + GAP);
   buttons.push(rect("exit", PAD, exitY, CON_W - 2 * PAD, MIN_HIT_PX, {
     label: "Exit VR", fontPx: MIN_FONT_PX, kind: "button", exit: true
   }));
@@ -203,8 +207,8 @@ export function consoleLayout() {
 
 export function boardLayout() {
   const buttons = [
-    rect("plot-mb", PAD, 1420, (BOARD_W - 2 * PAD - GAP) / 2, 112, { label: HISTOGRAM_LABEL, fontPx: MIN_FONT_PX, kind: "button" }),
-    rect("plot-pv", PAD + (BOARD_W - 2 * PAD - GAP) / 2 + GAP, 1420, (BOARD_W - 2 * PAD - GAP) / 2, 112, { label: "PV diagram", fontPx: MIN_FONT_PX, kind: "button" }),
+    rect("plot-mb", PAD, 1388, (BOARD_W - 2 * PAD - GAP) / 2, 112, { label: HISTOGRAM_LABEL, fontPx: MIN_FONT_PX, kind: "button" }),
+    rect("plot-pv", PAD + (BOARD_W - 2 * PAD - GAP) / 2 + GAP, 1388, (BOARD_W - 2 * PAD - GAP) / 2, 112, { label: "PV diagram", fontPx: MIN_FONT_PX, kind: "button" }),
   ];
   return {
     width: BOARD_W,
@@ -215,11 +219,11 @@ export function boardLayout() {
     title: rect("board-title", PAD, 16, BOARD_W - 2 * PAD, 92, { fontPx: TITLE_FONT_PX, kind: "title", label: BOARD_TITLE }),
     buttons,
     captions: [
-      rect("ideal", PAD, 960, BOARD_W - 2 * PAD, 108, { fontPx: CAPTION_FONT_PX, kind: "caption", text: DISCLAIMER_IDEAL }),
+      rect("ideal", PAD, 1028, BOARD_W - 2 * PAD, 108, { fontPx: CAPTION_FONT_PX, kind: "caption", text: DISCLAIMER_IDEAL }),
     ],
-    histogram: rect("histogram", 140, 1168, BOARD_W - 520, 140, { kind: "plot" }),
-    rowsTop: 188,
-    rowH: 96,
+    histogram: rect("histogram", 140, 1244, BOARD_W - 520, 140, { kind: "plot" }),
+    rowsTop: 200,
+    rowH: 108,
   };
 }
 
