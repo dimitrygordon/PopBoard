@@ -106,14 +106,15 @@ export function createRocketTelemetryPanel(THREE) {
       const label = String(row.label);
       const value = String(row.value);
       const labelWidth = ctx.measureText(label).width;
-      const valueX = pad + labelWidth + ROW_GAP;
+      const valueWidth = ctx.measureText(value).width;
       registerCell(ctx, { id: "label-" + row.label, x: pad, y, w: labelWidth + 4, h: rowH, role: "label" });
-      registerCell(ctx, { id: "value-" + row.label, x: valueX, y, w: width - pad - valueX, h: rowH, role: "value" });
+      registerCell(ctx, { id: "value-" + row.label, x: width - pad - valueWidth - 4, y, w: valueWidth + 8, h: rowH, role: "value" });
       ctx.textAlign = "left";
       ctx.fillStyle = PAL.muted;
       ctx.fillText(label, pad, mid);
+      ctx.textAlign = "right";
       ctx.fillStyle = PAL.text;
-      ctx.fillText(value, valueX, mid);
+      ctx.fillText(value, width - pad, mid);
       y += rowH;
     }
 
