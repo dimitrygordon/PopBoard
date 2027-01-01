@@ -24,7 +24,7 @@ button[aria-pressed="true"], button[aria-selected="true"], button.primary { back
 button:focus-visible, canvas:focus-visible { outline: 3px solid var(--gw-accent); outline-offset: 2px; }
 
 .hud { position: fixed; z-index: 6; top: max(8px, env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; gap: 8px; align-items: center; }
-.hud .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; margin: 0 auto 0 4px; font-weight: 700; font-size: 1.05rem; letter-spacing: -0.02em; line-height: 1.05; }
+.hud .title { white-space: normal; overflow: visible; text-overflow: clip; min-width: 0; flex: 1 1 auto; margin: 0 auto 0 4px; font-weight: 700; font-size: 1.05rem; letter-spacing: -0.02em; line-height: 1.15; }
 .hud .fun-help { min-width: var(--gw-hit) !important; min-height: var(--gw-hit) !important; }
 .study-back-btn { display: inline-flex; gap: 4px; align-items: center; }
 .scorecard { position: fixed; z-index: 4; top: calc(max(8px, env(safe-area-inset-top)) + 56px); left: 16px; pointer-events: none; }

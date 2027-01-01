@@ -5,13 +5,12 @@ import { createRequire } from "node:module";
 import { serve } from "./responsive-lib.mjs";
 
 const require = createRequire(new URL("./package.json", import.meta.url));
-let puppeteer = null;
-try { puppeteer = require("puppeteer-core"); } catch {}
-const exe = "/usr/local/bin/google-chrome";
-const skip = !puppeteer ? "needs puppeteer-core and Chrome" : false;
+const puppeteer = require("puppeteer-core");
+const exe = process.env.PUPPETEER || process.env.PUPPETEER_EXECUTABLE_PATH || undefined;
 
 function collectVisibleText() {
   const bad = [];
+  const clipped = [];
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   let node;
   while ((node = walker.nextNode())) {
@@ -25,17 +24,26 @@ function collectVisibleText() {
     if (rect.width < 8 || rect.height < 8) continue;
     const px = parseFloat(cs.fontSize);
     if (!(px >= 14)) bad.push({ px, text: text.slice(0, 80), tag: el.tagName, id: el.id });
+    const ellipsis = cs.textOverflow === "ellipsis" || cs.overflowX === "hidden" || cs.overflow === "hidden";
+    if (ellipsis && el.scrollWidth > el.clientWidth + 1) {
+      clipped.push({ text: text.slice(0, 80), id: el.id, className: el.className, scroll: el.scrollWidth, client: el.clientWidth });
+    }
   }
-  return { bad, overflow: document.documentElement.scrollWidth > window.innerWidth + 1 };
+  const title = document.querySelector(".hud .title");
+  if (title && title.scrollWidth > title.clientWidth + 1) {
+    clipped.push({ text: title.textContent, id: title.id, className: title.className, scroll: title.scrollWidth, client: title.clientWidth });
+  }
+  return { bad, clipped, overflow: document.documentElement.scrollWidth > window.innerWidth + 1 };
 }
 
 async function assertFloor(page, label) {
   const report = await page.evaluate(collectVisibleText);
   assert.equal(report.bad.length, 0, label + " text under 14 px: " + JSON.stringify(report.bad));
+  assert.equal(report.clipped.length, 0, label + " clipped text: " + JSON.stringify(report.clipped));
   assert.equal(report.overflow, false, label + " overflows 390 px");
 }
 
-test("Gravity Well Golf mobile text stays at or above 14 px across every view", { skip, timeout: 90000 }, async () => {
+test("Gravity Well Golf mobile text stays at or above 14 px across every view", { timeout: 90000 }, async () => {
   const { server, base } = await serve();
   const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
   try {
@@ -52,6 +60,8 @@ test("Gravity Well Golf mobile text stays at or above 14 px across every view", 
       await new Promise((r) => setTimeout(r, 200));
     }
     await assertFloor(page, "course");
+    const title = await page.evaluate(() => document.querySelector(".hud .title").textContent.trim());
+    assert.equal(title, "Gravity Well Golf");
     await page.click('.tabs [data-mode="sandbox"]');
     await new Promise((r) => setTimeout(r, 250));
     await assertFloor(page, "sandbox tab");
