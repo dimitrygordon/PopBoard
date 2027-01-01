@@ -256,6 +256,6 @@ html.pf-vr-sim, html.pf-vr-sim body { overflow: hidden; }
 /* ?xrsim=1 VR preview: hide 2D desktop chrome so Exit VR Preview has zero overlap */
 body.pf-xrsim .pf-top, body.pf-xrsim .pf-modes, body.pf-xrsim .pf-grid { display: none !important; }
 .pf-vrbar { position: fixed; top: 14px; right: 14px; left: auto; z-index: 999; display: flex; flex-direction: row-reverse; align-items: center; gap: 12px; }
-.pf-vrbar .pf-btn { border: 2px solid #D55E00; background: #2A1B18; color: #F4EFE6; min-height: 44px; }
+.pf-vrbar .pf-btn { border: 3px solid #D55E00; background: #2A1B18; color: #F4EFE6; min-height: 44px; }
 .pf-vrbar .pf-btn:hover { background: #42261E; border-color: #E6A82E; }
 .pf-vrtip { padding: 10px 14px; border-radius: 10px; border: 1px solid #E6A82E; background: rgba(19, 27, 38, 0.92); color: #F4EFE6; font: 600 14px var(--px); }

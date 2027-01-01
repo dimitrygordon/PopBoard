@@ -498,12 +498,14 @@ export function paint(g, items, hoverId = null) {
     const hov = it.id === hoverId;
     if (it.kind === "handle") {
       g.fillStyle = hov ? C.hi : "#0E1828"; g.fillRect(it.x + 8, it.y + 8, it.w - 16, it.h - 16);
-      g.fillStyle = hov ? C.cyan : C.label; g.font = font(PANEL.FONT, 700); g.textAlign = "center"; g.fillText(it.label, it.x + it.w / 2, it.y + it.h / 2 + 2);
-      for (let k = 0; k < 3; k++) { g.fillRect(it.x + 28, it.y + 36 + k * 16, 40, 6); g.fillRect(it.x + it.w - 68, it.y + 36 + k * 16, 40, 6); }
+      g.fillStyle = hov ? C.cyan : C.label; g.font = font(68, 700); g.textAlign = "center"; g.fillText(it.label, it.x + it.w / 2, it.y + it.h / 2 + 2);
+      const titleW = g.measureText(it.label).width;
+      const gapL = it.x + it.w / 2 - titleW / 2 - (it.x + 28);
+      if (gapL >= 48) for (let k = 0; k < 3; k++) { g.fillRect(it.x + 28, it.y + 36 + k * 16, 40, 6); g.fillRect(it.x + it.w - 68, it.y + 36 + k * 16, 40, 6); }
     } else if (it.kind === "btn") {
       const ins = it.tabBtn ? 4 : PANEL.INSET, bx = it.x + ins, by = it.y + ins, bw = it.w - 2 * ins, bh = it.h - 2 * ins; // the hit area stays full size; the drawn button leaves air around it
       const primary = it.tone === "primary", warn = it.tone === "warn";
-      g.fillStyle = it.swatch && !it.label ? it.swatch : primary ? (it.disabled ? C.hi : C.gold) : hov ? "#16284A" : C.hi;
+      g.fillStyle = it.swatch && !it.label ? it.swatch : primary ? (it.disabled ? C.hi : C.gold) : warn ? "#2A1B18" : hov ? "#16284A" : C.hi;
       g.fillRect(bx, by, bw, bh);
       g.lineWidth = it.on || hov ? 6 : 3;
       g.strokeStyle = it.disabled ? C.hair : hov ? C.cyan : it.on ? C.gold : warn ? C.pink : C.hair2;
@@ -512,7 +514,7 @@ export function paint(g, items, hoverId = null) {
       g.setLineDash([]);
       if (it.swatch && it.label) { g.fillStyle = it.swatch; g.fillRect(bx + 10, by + 10, 18, bh - 20); }
       if (it.label) {
-        g.fillStyle = it.disabled ? C.dim : primary ? C.void : it.on ? C.gold : warn ? C.pink : C.text;
+        g.fillStyle = it.disabled ? C.dim : primary ? C.void : it.on ? C.gold : warn ? C.text : C.text;
         g.textAlign = "center"; const label = fit(it.label, it.short, bw, PANEL.FONT);
         g.font = font(PANEL.FONT); g.fillText(label, bx + bw / 2 + (it.swatch ? 10 : 0), by + bh / 2 + 2);
       }
