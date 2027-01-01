@@ -1,4 +1,4 @@
-// Owned Rocket Mission VR panels: labels and values share one font, never under 56 px.
+// Owned Rocket Mission VR panels: labels and values share one font and one baseline.
 
 import { instrumentFillText, resetTextMeter, registerCell } from "./rocket-vr-text-meter.js";
 
@@ -14,17 +14,20 @@ const PAL = {
 
 export const MIN_TEXT = 56;
 export const MIN_HIT = 112;
-export const VALUE_CAP = 0.46;
-export const TELEMETRY_FONT = 88;
+export const VALUE_CAP = 0.42;
+export const TELEMETRY_FONT = 80;
 export const CONSOLE_FONT = 76;
 export const TELEMETRY_W = 1400;
 export const TELEMETRY_H = 720;
 export const CONSOLE_W = 1200;
-export const CONSOLE_H = 768;
+export const CONSOLE_H = 800;
 export const CONSOLE_WORLD_W = 0.94;
 export const TELEMETRY_WORLD_W = 0.94;
 export const STD_PANEL_PX = 1024;
 export const STD_PANEL_M = 0.80;
+export const PANEL_RADIUS = 1.36;
+export const PANEL_AZ_DEG = 28;
+export const ROW_GAP = 24;
 
 export function buttonStdPx(canvasBtnH, worldWidthM = CONSOLE_WORLD_W, canvasWidthPx = CONSOLE_W) {
   return canvasBtnH * (worldWidthM / canvasWidthPx) * (STD_PANEL_PX / STD_PANEL_M);
@@ -39,24 +42,6 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.arcTo(x, y + h, x, y, rr);
   ctx.arcTo(x, y, x + w, y, rr);
   ctx.closePath();
-}
-
-export function wrapValueLines(ctx, text, maxW) {
-  const raw = String(text);
-  if (ctx.measureText(raw).width <= maxW) return [raw];
-  const words = raw.split(/\s+/);
-  const lines = [];
-  let cur = "";
-  for (const word of words) {
-    const next = cur ? cur + " " + word : word;
-    if (ctx.measureText(next).width <= maxW) cur = next;
-    else {
-      if (cur) lines.push(cur);
-      cur = word;
-    }
-  }
-  if (cur) lines.push(cur);
-  return lines.slice(0, 2);
 }
 
 function makeMesh(THREE, canvas, worldWidth) {
@@ -97,11 +82,12 @@ export function createRocketTelemetryPanel(THREE) {
     const height = canvas.height;
     const fontPx = TELEMETRY_FONT;
     const pad = 32;
-    const gap = 16;
-    const labelW = Math.floor((width - pad * 2 - gap) * (1 - VALUE_CAP));
-    const valueW = Math.floor((width - pad * 2 - gap) * VALUE_CAP);
+    const labelW = Math.floor((width - pad * 2 - ROW_GAP) * (1 - VALUE_CAP));
+    const valueW = Math.floor((width - pad * 2 - ROW_GAP) * VALUE_CAP);
     const footerRows = readouts.filter(isFooterRow);
     const rows = readouts.filter((row) => !isFooterRow(row));
+    const titleH = fontPx + 28;
+    const rowH = fontPx + 40;
     ctx.fillStyle = PAL.bg;
     ctx.fillRect(0, 0, width, height);
     ctx.strokeStyle = PAL.border;
@@ -111,27 +97,21 @@ export function createRocketTelemetryPanel(THREE) {
     ctx.font = "700 " + fontPx + "px system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    registerCell(ctx, { id: "title", x: pad, y: 12, w: width - pad * 2, h: 96, role: "title" });
-    ctx.fillText(title, pad, 60);
+    registerCell(ctx, { id: "title", x: pad, y: 16, w: width - pad * 2, h: titleH, role: "title" });
+    ctx.fillText(title, pad, 16 + titleH / 2);
 
-    let y = 112;
-    ctx.font = "600 " + fontPx + "px system-ui, sans-serif";
+    let y = 16 + titleH;
     for (const row of rows) {
-      const labelLines = wrapValueLines(ctx, row.label, labelW);
-      const valueLines = wrapValueLines(ctx, row.value, valueW);
-      const lineCount = Math.max(labelLines.length, valueLines.length, 1);
-      const rowH = Math.max(112, 20 + lineCount * (fontPx + 8));
+      const mid = y + rowH / 2;
       registerCell(ctx, { id: "label-" + row.label, x: pad, y, w: labelW, h: rowH, role: "label" });
       registerCell(ctx, { id: "value-" + row.label, x: width - pad - valueW, y, w: valueW, h: rowH, role: "value" });
-      const blockH = lineCount * (fontPx + 8);
-      const startY = y + (rowH - blockH) / 2 + (fontPx + 8) / 2;
       ctx.textAlign = "left";
       ctx.fillStyle = PAL.muted;
-      for (let i = 0; i < labelLines.length; i++) ctx.fillText(labelLines[i], pad, startY + i * (fontPx + 8));
+      ctx.fillText(String(row.label), pad, mid);
       ctx.textAlign = "right";
       ctx.fillStyle = PAL.text;
-      for (let i = 0; i < valueLines.length; i++) ctx.fillText(valueLines[i], width - pad, startY + i * (fontPx + 8));
-      y += rowH + 10;
+      ctx.fillText(String(row.value), width - pad, mid);
+      y += rowH;
     }
 
     const footer = footerRows[0] ? String(footerRows[0].value) : "";
@@ -168,12 +148,10 @@ export function createRocketConsolePanel(THREE, buttons) {
     const height = canvas.height;
     const pad = 28;
     const gap = 16;
-    const titleH = 88;
+    const titleH = CONSOLE_FONT + 28;
     const cols = 2;
     const innerW = width - pad * 2;
     const colW = Math.floor((innerW - gap) / cols);
-    const rows = Math.ceil(currentButtons.length / cols);
-    const availH = height - pad - titleH - pad;
     const btnH = MIN_HIT;
     ctx.fillStyle = PAL.bg;
     ctx.fillRect(0, 0, width, height);
@@ -184,12 +162,13 @@ export function createRocketConsolePanel(THREE, buttons) {
     ctx.font = "700 " + CONSOLE_FONT + "px system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    registerCell(ctx, { id: "title", x: pad, y: 12, w: width - pad * 2, h: 80, role: "title" });
-    ctx.fillText("Rocket Mission", pad, 52);
+    registerCell(ctx, { id: "title", x: pad, y: 16, w: width - pad * 2, h: titleH, role: "title" });
+    ctx.fillText("Rocket Mission", pad, 16 + titleH / 2);
 
     const fontPx = CONSOLE_FONT;
     ctx.font = "700 " + fontPx + "px system-ui, sans-serif";
     ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
     const gridButtons = currentButtons.filter((btn) => btn.id !== "exit_vr");
     const exitButton = currentButtons.find((btn) => btn.id === "exit_vr");
     layoutButtons = gridButtons.map((btn, i) => {
@@ -198,7 +177,7 @@ export function createRocketConsolePanel(THREE, buttons) {
       return {
         ...btn,
         x: pad + col * (colW + gap),
-        y: pad + titleH + row * (btnH + gap),
+        y: 16 + titleH + row * (btnH + gap),
         w: colW,
         h: btnH,
       };
@@ -208,7 +187,7 @@ export function createRocketConsolePanel(THREE, buttons) {
       layoutButtons.push({
         ...exitButton,
         x: pad,
-        y: pad + titleH + rows * (btnH + gap),
+        y: 16 + titleH + rows * (btnH + gap),
         w: innerW,
         h: btnH,
       });
@@ -238,6 +217,12 @@ export function createRocketConsolePanel(THREE, buttons) {
     return null;
   }
 
+  function buttonUV(id) {
+    const btn = layoutButtons.find((b) => b.id === id);
+    if (!btn) return null;
+    return { u: (btn.x + btn.w / 2) / canvas.width, v: 1 - (btn.y + btn.h / 2) / canvas.height };
+  }
+
   render();
-  return { canvas, ctx, mesh, setButtons, render, hitTestUV };
+  return { canvas, ctx, mesh, setButtons, render, hitTestUV, buttonUV };
 }

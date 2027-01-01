@@ -25,7 +25,7 @@ import {
   getRocketTelemetry,
   getHohmannApsisLabels,
 } from "./rocket-vr-core.js";
-import { createRocketConsolePanel, createRocketTelemetryPanel } from "./rocket-vr-panels.js";
+import { createRocketConsolePanel, createRocketTelemetryPanel, PANEL_RADIUS, PANEL_AZ_DEG } from "./rocket-vr-panels.js";
 import { panelEffectiveReport, panelTextLayoutReport } from "./rocket-vr-text-meter.js";
 
 function buildStarfield(count = 900) {
@@ -270,9 +270,9 @@ export function mountRocketVR({ container = document.body, search = window.locat
     dioramaRoot.position.set(0.16, eyeY - 0.50, -1.28);
     const eye = camera.position;
     const panelY = eye.y - 0.15;
-    const radius = 1.20;
-    const leftAz = (-24 * Math.PI) / 180;
-    const rightAz = (24 * Math.PI) / 180;
+    const radius = PANEL_RADIUS;
+    const leftAz = (-PANEL_AZ_DEG * Math.PI) / 180;
+    const rightAz = (PANEL_AZ_DEG * Math.PI) / 180;
     telemetryPanel.mesh.position.set(
       eye.x + radius * Math.sin(leftAz),
       panelY,
@@ -296,6 +296,21 @@ export function mountRocketVR({ container = document.body, search = window.locat
     telemetryPanel.render();
     consolePanel.setButtons(buildConsoleButtons());
     consolePanel.render();
+  }
+
+  function selectFromKit(index, ray) {
+    if (!ray || !ray.origin || !ray.dir) return null;
+    const raycaster = new THREE.Raycaster();
+    raycaster.set(ray.origin, ray.dir);
+    const hit = raycaster.intersectObject(consolePanel.mesh, false)[0];
+    if (hit && hit.uv) {
+      const btn = consolePanel.hitTestUV(hit.uv.x, hit.uv.y);
+      if (btn) {
+        handleAction(btn.id);
+        return btn.id;
+      }
+    }
+    return null;
   }
 
   function handleAction(id) {
@@ -335,8 +350,9 @@ export function mountRocketVR({ container = document.body, search = window.locat
     } else if (id === "self_check") {
       state.selfCheck = SELF_CHECK_LEVELS[(SELF_CHECK_LEVELS.indexOf(state.selfCheck) + 1) % SELF_CHECK_LEVELS.length];
     } else if (id === "exit_vr") {
+      window.__VR_EXIT_COUNT__ = (window.__VR_EXIT_COUNT__ || 0) + 1;
       if (sessionController && typeof sessionController.exitVR === "function") sessionController.exitVR();
-      if (xrsim) {
+      if (xrsim && !window.__POPBOARD_VR_TEST__) {
         const url = new URL(window.location.href);
         url.searchParams.delete("xrsim");
         window.location.href = url.pathname + url.search + url.hash;
@@ -372,14 +388,7 @@ export function mountRocketVR({ container = document.body, search = window.locat
             comfort.cycleViewpoint();
           }
         },
-        onSelectStart: (_index, ray) => {
-          if (!vrInput) return;
-          const hit = vrInput.hitTest(ray, [consolePanel.mesh])[0];
-          if (hit && hit.uv) {
-            const btn = consolePanel.hitTestUV(hit.uv.x, hit.uv.y);
-            if (btn) handleAction(btn.id);
-          }
-        },
+        onSelectStart: (index, ray) => { selectFromKit(index, ray); },
       });
     },
     onSessionEnd: () => {
@@ -512,6 +521,29 @@ export function mountRocketVR({ container = document.body, search = window.locat
       return { console: measure(consolePanel.mesh), telemetry: measure(telemetryPanel.mesh) };
     },
     pressButton: handleAction,
+    selectFromKit: (i, ray) => selectFromKit(i, ray),
+    getButtonAim: (id) => {
+      const uv = consolePanel.buttonUV(id);
+      if (!uv) return null;
+      consolePanel.mesh.updateMatrixWorld(true);
+      const local = new THREE.Vector3((uv.u - 0.5) * consolePanel.mesh.geometry.parameters.width, (uv.v - 0.5) * consolePanel.mesh.geometry.parameters.height, 0);
+      const world = local.applyMatrix4(consolePanel.mesh.matrixWorld);
+      const eye = new THREE.Vector3();
+      camera.getWorldPosition(eye);
+      return { origin: eye.toArray(), target: world.toArray(), dir: world.clone().sub(eye).normalize().toArray() };
+    },
+    getWorldBounds: () => {
+      const boxOf = (obj) => {
+        obj.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(obj);
+        return { minX: box.min.x, minY: box.min.y, minZ: box.min.z, maxX: box.max.x, maxY: box.max.y, maxZ: box.max.z };
+      };
+      return { console: boxOf(consolePanel.mesh), telemetry: boxOf(telemetryPanel.mesh), subject: boxOf(rocketGroup) };
+    },
+    getTextDraws: () => ({
+      console: (consolePanel.ctx.__textMeter && consolePanel.ctx.__textMeter.draws) || [],
+      telemetry: (telemetryPanel.ctx.__textMeter && telemetryPanel.ctx.__textMeter.draws) || [],
+    }),
     setMode: (mode) => { setRocketMode(state, mode); refreshHUD(); },
     step: (dt) => { stepRocketVR(state, dt); syncMeshes(); refreshHUD(); },
     snapTurn: (dir) => comfort.snapTurn(dir),
