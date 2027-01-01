@@ -201,7 +201,7 @@ export function evaluateMomentumVR(state) {
     pulse,
     glancing: gl,
     glancingSepDeg: angleSep,
-    wallModeLabel: state.eWall > 0.5 ? "Elastic Stops (e_w=1)" : "Sticky Stops (e_w=0)",
+    wallModeLabel: state.eWall > 0.5 ? "Elastic" : "Sticky",
     wallImpulseNote: WALL_IMPULSE_NOTE,
     glancingCaveat: GLANCING_CAVEAT,
   };
