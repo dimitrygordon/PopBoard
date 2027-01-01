@@ -28,13 +28,14 @@ function roundRect(ctx, x, y, w, h, r) {
 }
 
 function drawButton(ctx, b, active, hover) {
+  const isExit = b.id === "exit-vr";
   roundRect(ctx, b.x, b.y, b.w, b.h, 16);
-  ctx.fillStyle = active ? PAL.brass : hover ? "#24344D" : PAL.surface;
+  ctx.fillStyle = isExit ? "#2A1B18" : active ? PAL.brass : hover ? "#24344D" : PAL.surface;
   ctx.fill();
-  ctx.lineWidth = hover || active ? 5 : 3;
-  ctx.strokeStyle = active ? PAL.text : hover ? PAL.ice : PAL.slate;
+  ctx.lineWidth = isExit ? 3 : hover || active ? 5 : 3;
+  ctx.strokeStyle = isExit ? "#D55E00" : active ? PAL.text : hover ? PAL.ice : PAL.slate;
   ctx.stroke();
-  ctx.fillStyle = active ? "#0B1130" : PAL.text;
+  ctx.fillStyle = isExit ? "#F4EFE6" : active ? "#0B1130" : PAL.text;
   ctx.font = "700 " + CONSOLE_FONT + "px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";

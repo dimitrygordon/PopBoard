@@ -87,13 +87,14 @@ test("Exoplanet board keeps header rows, plot caption, and footer on separate li
   assert.match(panels, /Table sizes enlarged\./);
   assert.match(panels, /<< BLUE/);
   assert.doesNotMatch(panels, /<< BLUE \(v < 0\)/);
-  assert.equal(L.BOARD_H, 800);
+  assert.equal(L.BOARD_H, 1040);
   assert.equal(L.BOARD_FONT, 74);
   const sand = L.layoutConsole({ mode: "sandbox", equationsOpen: false, trueK: true, playing: true, showHZ: true });
   const next = sand.buttons.find((b) => b.id === "next-star");
   assert.ok(next.x + next.w <= sand.width - 32);
-  const widths = new Set(sand.buttons.map((b) => b.w));
-  const heights = new Set(sand.buttons.map((b) => b.h));
+  const grid = sand.buttons.filter((b) => b.id !== "exit-vr");
+  const widths = new Set(grid.map((b) => b.w));
+  const heights = new Set(grid.map((b) => b.h));
   assert.equal(widths.size, 1);
   assert.equal(heights.size, 1);
   const vr = pub("exoplanets/vr/exo-vr.js");
@@ -111,7 +112,7 @@ test("Exoplanet panel normals face the eye within 5 degrees", async () => {
   const eye = new THREE.Vector3(0, 1.38, 0.55);
   const panelY = eye.y - 0.15;
   const radius = 1.20;
-  const panels = [-24, 24].map((azDeg) => {
+  const panels = [-30, 30].map((azDeg) => {
     const az = (azDeg * Math.PI) / 180;
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.82, 0.390));
     mesh.position.set(eye.x + radius * Math.sin(az), panelY, eye.z - radius * Math.cos(az));
@@ -168,8 +169,8 @@ test("Exoplanet runtime fillText meter keeps each panel at 56 effective px or mo
   const samples = { flux: new Float32Array(96).fill(1), rv: new Float32Array(96) };
   const derived = { depthPpm: 18432, k: 0.123, K: 133.8, b: 0, densityGcm3: 0.72, T14Hours: 3.1, rv: -1 };
   const panels = [
-    { name: "console", canvasW: 1600, canvasH: 800, worldW: 1.02, paint(ctx) { paintConsole(ctx, { mode: "sandbox", equationsOpen: true, trueK: false, playing: true, showHZ: true, presetId: "hot-jupiter", showNoise: false, incDeg: 90 }, null); } },
-    { name: "board", canvasW: 1600, canvasH: 800, worldW: 1.02, paint(ctx) { paintBoard(ctx, { incDeg: 90, kind: "planet" }, derived, samples); } },
+    { name: "console", canvasW: 1600, canvasH: 1040, worldW: 1.06, paint(ctx) { paintConsole(ctx, { mode: "sandbox", equationsOpen: true, trueK: false, playing: true, showHZ: true, presetId: "hot-jupiter", showNoise: false, incDeg: 90 }, null); } },
+    { name: "board", canvasW: 1600, canvasH: 1040, worldW: 1.06, paint(ctx) { paintBoard(ctx, { incDeg: 90, kind: "planet" }, derived, samples); } },
   ];
   for (const spec of panels) {
     const canvas = { width: spec.canvasW, height: spec.canvasH };
@@ -207,8 +208,48 @@ test("Exoplanet fillText widths fit each cell and panel text boxes do not overla
     assert.equal(report.overlaps.length, 0, job.name + " overlap " + JSON.stringify(report.overlaps));
   }
   const sand = L.layoutConsole({ mode: "sandbox", equationsOpen: false, trueK: true, playing: true, showHZ: true, standing: true });
-  assert.equal(sand.buttons.length % 4, 0);
-  assert.equal(sand.buttons.length, 20);
+  assert.equal(sand.buttons.filter((b) => b.id !== "exit-vr").length % 4, 0);
+  assert.equal(sand.buttons.length, 21);
+  const exit = sand.buttons.find((b) => b.id === "exit-vr");
+  assert.ok(exit);
+  assert.equal(exit.label, "Exit VR");
+  assert.ok(exit.h >= 140);
+  assert.ok(L.buttonStdPx(exit.h, L.PANEL_WORLD_W, L.CONSOLE_W) >= 112);
+});
+
+test("Exoplanet console Exit VR uses the kit exit API and Vermillion paint", () => {
+  const vr = pub("exoplanets/vr/exo-vr.js");
+  const panels = pub("exoplanets/vr/exo-vr-panels.js");
+  assert.match(vr, /session\.exitVR\(\)/);
+  assert.match(panels, /#2A1B18/);
+  assert.match(panels, /#D55E00/);
+  assert.match(panels, /#F4EFE6/);
+  assert.match(panels, /lineWidth = isExit \? 3/);
+});
+
+test("Exoplanet portrait preview keeps both panels inside 1832 by 1920", async () => {
+  const THREE = await import("../public/vendor/three/three.module.min.js");
+  const eye = new THREE.Vector3(0, 1.38, 0.55);
+  const panelY = eye.y - 0.15;
+  const radius = 1.20;
+  const camera = new THREE.PerspectiveCamera(110, 1832 / 1920, 0.05, 20);
+  camera.position.copy(eye);
+  camera.lookAt(0, eye.y - 0.2, -0.95);
+  camera.updateMatrixWorld(true);
+  const worldH = L.PANEL_WORLD_W * (L.CONSOLE_H / L.CONSOLE_W);
+  for (const azDeg of [-26, 26]) {
+    const az = (azDeg * Math.PI) / 180;
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(L.PANEL_WORLD_W, worldH));
+    mesh.position.set(eye.x + radius * Math.sin(az), panelY, eye.z - radius * Math.cos(az));
+    mesh.rotation.set(0, Math.atan2(eye.x - mesh.position.x, eye.z - mesh.position.z), 0);
+    mesh.updateMatrixWorld(true);
+    const hw = L.PANEL_WORLD_W / 2;
+    const hh = worldH / 2;
+    for (const [x, y] of [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]]) {
+      const v = new THREE.Vector3(x, y, 0).applyMatrix4(mesh.matrixWorld).project(camera);
+      assert.ok(v.x >= -1 && v.x <= 1 && v.y >= -1 && v.y <= 1, "panel corner " + v.x + "," + v.y);
+    }
+  }
 });
 
 test("Exoplanet xrsim keeps one owned Exit VR Preview control", () => {

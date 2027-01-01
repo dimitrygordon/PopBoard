@@ -3,12 +3,15 @@
 export const MIN_TEXT = 56;
 export const MIN_HIT = 112;
 export const CONSOLE_W = 1600;
-export const CONSOLE_H = 800;
+export const CONSOLE_H = 1040;
 export const BOARD_W = 1600;
-export const BOARD_H = 800;
+export const BOARD_H = 1040;
+export const PANEL_WORLD_W = 1.06;
+export const STD_PANEL_PX = 1024;
+export const STD_PANEL_M = 0.80;
 export const CONSOLE_FONT = 74;
 export const BOARD_FONT = 74;
-export const CONSOLE_BTN_H = 112;
+export const CONSOLE_BTN_H = 140;
 export const DRAW_CALL_BUDGET = 80;
 export const TRIANGLE_BUDGET = 50000;
 export const SNAP_TURN_DEG = 30;
@@ -78,6 +81,7 @@ export function layoutConsole(state = {}) {
     { id: "next-star", label: "Next" },
     { id: "height", label: state.standing === false ? "Sit" : "Stand" },
   ], 4);
+  sandboxButtons.push(btn("exit-vr", "Exit VR", 12, 876, CONSOLE_W - 24, CONSOLE_BTN_H));
   const mysteryButtons = equalGrid([
     { id: "mode-sandbox", label: "Sandbox" },
     { id: "mode-mystery", label: "Mystery" },
@@ -96,6 +100,7 @@ export function layoutConsole(state = {}) {
     { id: "hz", label: state.showHZ ? "HZ on" : "HZ off" },
     { id: "height", label: state.standing === false ? "Sit" : "Stand" },
   ], 4);
+  mysteryButtons.push(btn("exit-vr", "Exit VR", 12, 732, CONSOLE_W - 24, CONSOLE_BTN_H));
   return {
     width: CONSOLE_W,
     height: CONSOLE_H,
@@ -130,6 +135,10 @@ export function layoutBoard() {
       note: { id: "note", x: 24, y: 752, w: 1552, h: 40, role: "label" },
     },
   };
+}
+
+export function buttonStdPx(canvasBtnH, worldWidthM, canvasWidthPx) {
+  return canvasBtnH * (worldWidthM / canvasWidthPx) * (STD_PANEL_PX / STD_PANEL_M);
 }
 
 export function hitTest(layout, x, y) {

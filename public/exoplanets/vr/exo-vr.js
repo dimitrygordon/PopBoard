@@ -10,7 +10,7 @@ import {
   orbitState,
 } from "../../exoplanets-physics.js";
 import { buildSandboxTarget, derivedSandbox } from "./exo-vr-system.js";
-import { layoutConsole, hitTest, SNAP_TURN_DEG, ALLOW_SMOOTH_YAW, DRAW_CALL_BUDGET, TRIANGLE_BUDGET, CONSOLE_W, CONSOLE_H, BOARD_W, BOARD_H } from "./exo-vr-panel-layout.js";
+import { layoutConsole, hitTest, SNAP_TURN_DEG, ALLOW_SMOOTH_YAW, DRAW_CALL_BUDGET, TRIANGLE_BUDGET, CONSOLE_W, CONSOLE_H, BOARD_W, BOARD_H, PANEL_WORLD_W } from "./exo-vr-panel-layout.js";
 import { paintConsole, paintBoard } from "./exo-vr-panels.js";
 import { instrumentFillText, resetTextMeter, panelEffectiveReport, panelTextLayoutReport } from "./exo-vr-text-meter.js";
 import { buildExoScene, updateExoScene } from "./exo-vr-scene.js";
@@ -108,8 +108,8 @@ async function boot() {
   const bits = buildExoScene(THREE, state.eyeY);
   scene.add(bits.root);
   clipSceneLines(bits);
-  const con = makePanel(CONSOLE_W, CONSOLE_H, 1.02);
-  const board = makePanel(BOARD_W, BOARD_H, 1.02);
+  const con = makePanel(CONSOLE_W, CONSOLE_H, PANEL_WORLD_W);
+  const board = makePanel(BOARD_W, BOARD_H, PANEL_WORLD_W);
   board.mesh.renderOrder = 8;
   con.mesh.renderOrder = 8;
   rig.add(con.mesh, board.mesh);
@@ -191,8 +191,10 @@ async function boot() {
     const eye = camera.position;
     const panelY = eye.y - 0.15;
     const radius = 1.20;
-    const leftAz = (-24 * Math.PI) / 180;
-    const rightAz = (24 * Math.PI) / 180;
+    const portrait = ((canvas.clientWidth || 1280) / Math.max(1, canvas.clientHeight || 800)) < 1.05;
+    const azDeg = portrait ? 26 : 30;
+    const leftAz = (-azDeg * Math.PI) / 180;
+    const rightAz = (azDeg * Math.PI) / 180;
     con.mesh.position.set(
       eye.x + radius * Math.sin(leftAz),
       panelY,
@@ -231,7 +233,7 @@ async function boot() {
 
   function applySimCamera() {
     const y = state.eyeY;
-    camera.fov = 72;
+    camera.fov = (canvas.clientWidth / Math.max(1, canvas.clientHeight)) < 1.05 ? 110 : 96;
     camera.updateProjectionMatrix();
     if (state.viewIndex === 0) {
       camera.position.set(0, y + 0.18, 0.55);
@@ -261,6 +263,14 @@ async function boot() {
     else if (id === "view-1") setView(0);
     else if (id === "view-2") setView(1);
     else if (id === "view-3") setView(2);
+    else if (id === "exit-vr") {
+      if (session && typeof session.exitVR === "function") session.exitVR();
+      if (sim) {
+        const url = new URL(location.href);
+        url.searchParams.delete("xrsim");
+        location.href = url.pathname + url.search + url.hash;
+      }
+    }
     else if (id === "height") {
       state.standing = !state.standing;
       state.eyeY = state.standing ? EYE_STANDING : EYE_SEATED;
@@ -438,14 +448,16 @@ async function boot() {
         mesh.updateMatrixWorld(true);
         const hw = mesh.geometry.parameters.width / 2;
         const hh = mesh.geometry.parameters.height / 2;
+        const vw = canvas.clientWidth || 1280;
+        const vh = canvas.clientHeight || 800;
         const corners = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([x, y]) => {
           const v = new THREE.Vector3(x, y, 0).applyMatrix4(mesh.matrixWorld).project(camera);
-          return { x: (v.x * 0.5 + 0.5) * 1280, y: (-v.y * 0.5 + 0.5) * 800 };
+          return { x: (v.x * 0.5 + 0.5) * vw, y: (-v.y * 0.5 + 0.5) * vh };
         });
         const ys = corners.map((c) => c.y);
         const xs = corners.map((c) => c.x);
         return {
-          heightPct: ((Math.max(...ys) - Math.min(...ys)) / 800) * 100,
+          heightPct: ((Math.max(...ys) - Math.min(...ys)) / vh) * 100,
           minX: Math.min(...xs),
           maxX: Math.max(...xs),
           minY: Math.min(...ys),
