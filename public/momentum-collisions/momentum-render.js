@@ -95,16 +95,16 @@ export function drawCart(ctx, V, T, img, o) {
   }
   ctx.restore();
   const labY = top + sh * (o.m < 0.75 ? 0.3 : o.m < 1.75 ? 0.1 : -0.06);
-  ctx.fillStyle = T.ink; ctx.textAlign = "center"; ctx.font = "600 13px Inter, system-ui, sans-serif";
+  ctx.fillStyle = T.ink; ctx.textAlign = "center"; ctx.font = "600 14px Inter, system-ui, sans-serif";
   ctx.fillText(`${o.label} ${num(o.m)} kg`, cx, labY - 6);
   if (o.v !== undefined && Math.abs(o.v) > 1e-6) {
     const len = Math.max(14, Math.min(V.w * 0.18, Math.abs(o.v) * 0.12 * V.s * 2.2)) * Math.sign(o.v);
     const ay = labY - 34;
     arrow(ctx, cx - len / 2, ay, len, 0, o.tint || T.ink);
-    ctx.fillStyle = T.ink; ctx.font = "13px ui-monospace, Menlo, monospace";
+    ctx.fillStyle = T.ink; ctx.font = "14px ui-monospace, Menlo, monospace";
     ctx.fillText(`${num(o.v)} m/s`, cx, ay - 10);
   } else if (o.v !== undefined) {
-    ctx.fillStyle = T.dim; ctx.font = "13px ui-monospace, Menlo, monospace"; ctx.fillText("at rest", cx, labY - 30);
+    ctx.fillStyle = T.dim; ctx.font = "14px ui-monospace, Menlo, monospace"; ctx.fillText("at rest", cx, labY - 30);
   }
   return { left, top, sw, sh, chassisW };
 }
@@ -156,7 +156,7 @@ export function drawCM(ctx, V, T, x, label) {
   const px = V.toX(x), y = V.railY + 22;
   ctx.strokeStyle = T.total; ctx.fillStyle = T.total; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(px, V.railY + 4); ctx.lineTo(px - 7, y); ctx.lineTo(px + 7, y); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = T.ink; ctx.font = "13px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
+  ctx.fillStyle = T.ink; ctx.font = "14px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
   ctx.fillText(label, px, y + 16);
 }
 
@@ -164,7 +164,7 @@ export function drawScale(ctx, V, T) {
   const x = 12, y = V.h - 14, len = V.s * 0.5;
   ctx.strokeStyle = T.ink; ctx.lineWidth = 2; ctx.beginPath();
   ctx.moveTo(x, y - 5); ctx.lineTo(x, y); ctx.lineTo(x + len, y); ctx.lineTo(x + len, y - 5); ctx.stroke();
-  ctx.fillStyle = T.ink; ctx.font = "13px ui-monospace, Menlo, monospace"; ctx.textAlign = "left";
+  ctx.fillStyle = T.ink; ctx.font = "14px ui-monospace, Menlo, monospace"; ctx.textAlign = "left";
   ctx.fillText("0.5 m", x + len + 6, y);
 }
 
@@ -179,7 +179,7 @@ export function drawBars(ctx, w, h, T, s, names = ["A", "B"]) {
     const gwFull = stack ? w : w / 2, gh = stack ? h / 2 : h, y0 = stack ? gi * gh : 0;
     const x0 = (stack ? 0 : gi * gwFull) + pad, gw = gwFull - 2 * pad;
     ctx.save(); ctx.translate(0, y0); const h0 = h; h = gh;
-    ctx.fillStyle = T.ink; ctx.font = "600 13px Inter, system-ui, sans-serif"; ctx.textAlign = "left";
+    ctx.fillStyle = T.ink; ctx.font = "600 14px Inter, system-ui, sans-serif"; ctx.textAlign = "left";
     ctx.fillText(g.title, x0, 18);
     const all = [...g.before, ...g.after].map(Math.abs), max = Math.max(1e-9, ...all);
     const top = stack ? 36 : 44, bottom = h - 36, mid = g.signed ? (top + bottom) / 2 : bottom;
@@ -192,11 +192,11 @@ export function drawBars(ctx, w, h, T, s, names = ["A", "B"]) {
         const x = bx + bw * (0.4 + i * 1.25), hgt = v * scale;
         ctx.fillStyle = cols[i];
         ctx.fillRect(x, hgt >= 0 ? mid - hgt : mid, bw, Math.abs(hgt));
-        ctx.fillStyle = T.ink; ctx.font = "13px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
+        ctx.fillStyle = T.ink; ctx.font = "14px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
         ctx.fillText(num(v), x + bw / 2, hgt >= 0 ? mid - hgt - 4 : mid - hgt + 12);
         ctx.fillStyle = T.dim; ctx.fillText(i < 2 ? names[i] : "Tot", x + bw / 2, h - 20);
       });
-      ctx.fillStyle = T.ink; ctx.font = "13px Inter, system-ui, sans-serif"; ctx.fillText(lab, bx + gw / 4, h - 5);
+      ctx.fillStyle = T.ink; ctx.font = "14px Inter, system-ui, sans-serif"; ctx.fillText(lab, bx + gw / 4, h - 5);
     });
     h = h0; ctx.restore();
   });
@@ -207,7 +207,7 @@ export function drawForceTime(ctx, w, h, T, pulse, tNow, extra) {
   const L = 54, R = 12, top = 26, bottom = h - 34;
   const tMax = pulse.dt * 1.25, fMax = pulse.Fpk * 1.15;
   const X = (t) => L + (t / tMax) * (w - L - R), Y = (f) => bottom - (f / fMax) * (bottom - top);
-  ctx.fillStyle = T.ink; ctx.font = "600 13px Inter, system-ui, sans-serif"; ctx.textAlign = "left";
+  ctx.fillStyle = T.ink; ctx.font = "600 14px Inter, system-ui, sans-serif"; ctx.textAlign = "left";
   ctx.fillText("Force on the cart from the barrier, F(t)", L, 16);
   ctx.strokeStyle = T.grid; ctx.lineWidth = 1; ctx.beginPath();
   ctx.moveTo(L, top); ctx.lineTo(L, bottom); ctx.lineTo(w - R, bottom); ctx.stroke();
@@ -222,7 +222,7 @@ export function drawForceTime(ctx, w, h, T, pulse, tNow, extra) {
   // average force line
   ctx.setLineDash([5, 4]); ctx.strokeStyle = T.ink; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(X(0), Y(pulse.Favg)); ctx.lineTo(X(pulse.dt), Y(pulse.Favg)); ctx.stroke(); ctx.setLineDash([]);
-  ctx.fillStyle = T.ink; ctx.font = "13px ui-monospace, Menlo, monospace"; ctx.textAlign = "left";
+  ctx.fillStyle = T.ink; ctx.font = "14px ui-monospace, Menlo, monospace"; ctx.textAlign = "left";
   ctx.fillText(`peak ${sig(pulse.Fpk, "N")}`, X(pulse.dt / 2) + 6, Y(pulse.Fpk) + 4);
   ctx.fillText(`average ${sig(pulse.Favg, "N")}`, X(pulse.dt) + 4 > w - 140 ? w - 150 : X(pulse.dt) + 4, Y(pulse.Favg) - 6);
   ctx.fillText(`area = impulse J = ${num(pulse.J)} N\u00b7s`, X(pulse.dt * 0.12), Y(pulse.Fpk * 0.2));
@@ -248,7 +248,7 @@ export function drawPuck(ctx, V, T, img, p, name, label, color) {
   const im = img[name];
   if (ok(im)) { const size = 2 * r * ART.puck.size / (2 * ART.puck.r); ctx.drawImage(im, x - size / 2, y - size / 2, size, size); }
   else { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
-  ctx.fillStyle = T.ink; ctx.font = "600 13px Inter, system-ui, sans-serif"; ctx.textAlign = "center";
+  ctx.fillStyle = T.ink; ctx.font = "600 14px Inter, system-ui, sans-serif"; ctx.textAlign = "center";
   ctx.fillText(label, x, y - r - 8);
 }
 export function drawTrail(ctx, V, pts, color) {
@@ -259,7 +259,7 @@ export function drawTrail(ctx, V, pts, color) {
 }
 // p1' + p2' drawn tip to tail next to p before.
 export function drawVectorSum(ctx, w, h, T, g, m1, m2) {
-  ctx.fillStyle = T.ink; ctx.font = "600 13px Inter, system-ui, sans-serif"; ctx.textAlign = "left";
+  ctx.fillStyle = T.ink; ctx.font = "600 14px Inter, system-ui, sans-serif"; ctx.textAlign = "left";
   ctx.fillText("Momentum vectors (kg\u00b7m/s)", 10, 18);
   const maxp = Math.max(g.p0, 1e-9), ox = 30, oy = h - 52;
   const up = Math.max(0.1 * maxp, Math.abs(m1 * g.v1.y));
@@ -268,11 +268,11 @@ export function drawVectorSum(ctx, w, h, T, g, m1, m2) {
   arrow(ctx, ox, oy, g.p0 * s, 0, T.total, 3);
   arrow(ctx, ox, oy, p1.x * s, -p1.y * s, T.b);
   arrow(ctx, ox + p1.x * s, oy - p1.y * s, p2.x * s, -p2.y * s, T.a);
-  ctx.font = "13px Inter, system-ui, sans-serif"; ctx.fillStyle = T.ink; ctx.textAlign = "left";
+  ctx.font = "14px Inter, system-ui, sans-serif"; ctx.fillStyle = T.ink; ctx.textAlign = "left";
   ctx.fillText("red p\u2081'", ox + p1.x * s / 2 + 6, oy - p1.y * s / 2 - 6);
   ctx.fillText("blue p\u2082'", ox + p1.x * s + p2.x * s / 2 + 6, oy - p1.y * s - p2.y * s / 2 + 14);
   ctx.fillText("p before", ox + g.p0 * s - 50, oy + 18);
-  ctx.font = "13px ui-monospace, Menlo, monospace"; ctx.fillStyle = T.ink;
+  ctx.font = "14px ui-monospace, Menlo, monospace"; ctx.fillStyle = T.ink;
   ctx.fillText(`before: ${num(g.p0)} along x`, 10, h - 26);
   ctx.fillText(`after: p\u2081' + p\u2082' = (${num(g.p.x)}, ${num(g.p.y)})`, 10, h - 8);
 }

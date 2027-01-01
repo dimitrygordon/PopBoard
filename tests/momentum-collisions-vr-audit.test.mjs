@@ -53,4 +53,8 @@ test("momentum VR audit: mobile toolbar labels are 14 px and tabs stay 44 px tal
   const css = read("public/momentum-collisions/momentum-theme.css");
   assert.match(css, /\.toolbar \.tool \{ padding: 6px 2px; font-size: 14px;/);
   assert.match(css, /min-height: 44px/);
+  assert.doesNotMatch(css, /text-overflow:\s*ellipsis/);
+  const render = read("public/momentum-collisions/momentum-render.js");
+  assert.doesNotMatch(render, /1[0-3]px/);
+  assert.match(render, /14px/);
 });
