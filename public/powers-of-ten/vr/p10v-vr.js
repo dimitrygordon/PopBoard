@@ -303,16 +303,16 @@ export async function initPowersOfTenVR() {
     ctx.lineWidth = 6;
     ctx.strokeRect(4, 4, captionCanvas.width - 8, captionCanvas.height - 8);
 
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    const maxW = captionCanvas.width - 56;
     ctx.fillStyle = "#F3EAD6";
     ctx.font = "700 56px " + FONT_STACK;
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    ctx.fillText(plate.name + "  |  About " + plainSize(plate.size), 28, 52);
-
-    ctx.fillStyle = "#B8B2A6";
+    let y = wrapFill(ctx, plate.name, 28, 28, maxW, 58) + 58;
     ctx.font = "600 56px " + FONT_STACK;
-    ctx.textBaseline = "top";
-    wrapFill(ctx, plate.caption, 28, 96, captionCanvas.width - 56, 58);
+    y = wrapFill(ctx, "About " + plainSize(plate.size), 28, y, maxW, 58) + 58;
+    ctx.fillStyle = "#B8B2A6";
+    wrapFill(ctx, plate.caption, 28, y, maxW, 58);
     captionTex.needsUpdate = true;
   }
 
@@ -769,11 +769,11 @@ export async function initPowersOfTenVR() {
     // Caption strip on table in front of plate
     captionCanvas = document.createElement("canvas");
     captionCanvas.width = 1024;
-    captionCanvas.height = 220;
+    captionCanvas.height = 284;
     captionTex = new THREE.CanvasTexture(captionCanvas);
     captionTex.colorSpace = THREE.SRGBColorSpace;
     captionMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.96, 0.20),
+      new THREE.PlaneGeometry(0.96, 0.26625),
       new THREE.MeshBasicMaterial({ map: captionTex })
     );
     // Below both side panels, the figure, and the nested label.
