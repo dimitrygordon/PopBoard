@@ -19,8 +19,9 @@ import {
   generateBackgroundStars,
   getHRPanelButtons,
   createHRVRState,
+  layoutHRConsole,
 } from "../public/hrdiagram/vr/hr-vr-model.js";
-import { createVRPanel, MIN_FONT_PX, MIN_BUTTON_PX } from "../public/shared/vr-kit/panel.js";
+import { MIN_FONT_PX, MIN_BUTTON_PX } from "../public/shared/vr-kit/panel.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const vrDir = path.resolve(__dirname, "../public/hrdiagram/vr");
@@ -82,19 +83,55 @@ test("Background field has 250 stars and VR panel enforces >= 56 px font and >= 
   const bg = generateBackgroundStars();
   assert.equal(bg.length, 250);
   const state = createHRVRState();
-  const panel = createVRPanel({
-    title: "3D H-R Diagram Controls",
-    width: 1024,
-    height: 768,
-    columns: 3,
-    buttons: getHRPanelButtons(state),
-  });
+  const panel = { getLayout: () => layoutHRConsole(state) };
   assert.ok(HR_BUDGET.minFontPx >= MIN_FONT_PX);
   assert.ok(HR_BUDGET.minButtonPx >= MIN_BUTTON_PX);
   assert.equal(HR_BUDGET.snapTurnDeg, 30);
   assert.equal(HR_VIEWPOINTS.length, 3);
   for (const rect of panel.getLayout().buttons) {
     assert.ok(rect.width >= 112 && rect.height >= 112, "Button too small: " + rect.id);
+  }
+});
+
+test("xrsim effective px stays at least 56 for student facing panel labels", async () => {
+  const { createServer } = await import("node:http");
+  const root = path.resolve(__dirname, "..");
+  const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".json": "application/json" };
+  const server = createServer((req, res) => {
+    const url = decodeURIComponent((req.url || "/").split("?")[0]);
+    const file = path.normalize(path.join(root, "public", url === "/" ? "study-hrdiagram.html" : url));
+    if (!file.startsWith(path.join(root, "public")) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+      res.writeHead(404);
+      res.end("missing");
+      return;
+    }
+    res.writeHead(200, { "content-type": mime[path.extname(file)] || "application/octet-stream" });
+    res.end(fs.readFileSync(file));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = server.address().port;
+  const puppeteerMod = await import("puppeteer-core").catch(() =>
+    import("/tmp/pb-verify/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js")
+  );
+  const puppeteer = puppeteerMod.default || puppeteerMod;
+  const browser = await puppeteer.launch({
+    executablePath: "/usr/local/bin/google-chrome",
+    headless: "new",
+    args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"],
+  });
+  try {
+    const page = await browser.newPage();
+    await page.setViewport({ width: 1280, height: 800 });
+    await page.goto("http://127.0.0.1:" + port + "/study-hrdiagram.html?xrsim=1", { waitUntil: "domcontentloaded", timeout: 45000 });
+    await new Promise((r) => setTimeout(r, 2800));
+    const report = await page.evaluate(() => window.__hrVR.effective());
+    for (const panel of [report.console, report.board, report.chips]) {
+      assert.ok(panel.samples > 0, panel.panel + " drew labels");
+      assert.ok(panel.minEffectivePx >= 56, panel.panel + " min " + panel.minEffectivePx + " for " + panel.worstText);
+    }
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
   }
 });
 

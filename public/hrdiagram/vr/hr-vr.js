@@ -6,7 +6,6 @@ import {
   createVRSession,
   isWebXRSupported,
   VRInput,
-  createVRPanel,
   createVRComfort,
   isReducedMotion,
 } from "../../shared/vr-kit/index.js";
@@ -28,7 +27,22 @@ import {
   getHRPanelButtons,
   createHRVRState,
   formatLum,
+  layoutHRConsole,
+  hitTestHRConsole,
+  HR_PANEL_FONT,
+  HR_CONSOLE_W,
+  HR_BOARD_W,
+  HR_BOARD_H,
 } from "./hr-vr-model.js";
+import { PX_PER_M, instrumentContext, summarizeSamples } from "./hr-vr-effective.js";
+
+const TARGET_EFFECTIVE = 56.5;
+
+function worldWidthForCanvas(canvasW) {
+  return (TARGET_EFFECTIVE * canvasW) / (HR_PANEL_FONT * PX_PER_M);
+}
+
+const hudSamples = { console: [], board: [], chips: [] };
 
 function isSimFlag() {
   return new URLSearchParams(window.location.search).get("xrsim") === "1";
@@ -99,8 +113,8 @@ function createOverlay() {
 
 function createTelemetryBoard() {
   const canvas = document.createElement("canvas");
-  canvas.width = 1024;
-  canvas.height = 1280;
+  canvas.width = HR_BOARD_W;
+  canvas.height = HR_BOARD_H;
   const ctx = canvas.getContext("2d");
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -109,7 +123,9 @@ function createTelemetryBoard() {
   tex.magFilter = THREE.LinearFilter;
 
   const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.33, 0.44), mat);
+  const boardWorldW = worldWidthForCanvas(HR_BOARD_W);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(boardWorldW, boardWorldW * (HR_BOARD_H / HR_BOARD_W)), mat);
+  instrumentContext(ctx, canvas, "board", boardWorldW, hudSamples.board);
 
   function draw(state) {
     const star = HERO_STARS.find((s) => s.id === state.selectedId) || HERO_STARS[0];
@@ -117,15 +133,16 @@ function createTelemetryBoard() {
     const resPct = (computeSBResidual(star) * 100).toFixed(2);
 
     ctx.fillStyle = HR_PALETTE.hudBg;
-    ctx.fillRect(0, 0, 1024, 1280);
+    hudSamples.board.length = 0;
+    ctx.fillRect(0, 0, HR_BOARD_W, HR_BOARD_H);
     ctx.strokeStyle = HR_PALETTE.accentCool;
     ctx.lineWidth = 6;
-    ctx.strokeRect(10, 10, 1004, 1260);
+    ctx.strokeRect(10, 10, HR_BOARD_W - 20, HR_BOARD_H - 20);
 
     ctx.fillStyle = HR_PALETTE.accentWarm;
-    ctx.font = "700 68px Inter, system-ui, sans-serif";
+    ctx.font = "700 " + HR_PANEL_FONT + "px Inter, system-ui, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText(star.name, 36, 88);
+    ctx.fillText(star.name, 28, 96);
 
     const rows = [
       ["Class", star.spectral],
@@ -136,14 +153,14 @@ function createTelemetryBoard() {
       ["SB L", formatLum(lCalc)],
       ["Residual", resPct + "%"],
     ];
-    const rowW = 952;
+    const rowW = HR_BOARD_W - 56;
     const valueMax = rowW * 0.48;
-    let rowY = 168;
+    let rowY = 190;
     rows.forEach((row) => {
-      ctx.font = "600 56px Inter, system-ui, sans-serif";
+      ctx.font = "700 " + HR_PANEL_FONT + "px Inter, system-ui, sans-serif";
       ctx.fillStyle = HR_PALETTE.textSecondary;
       ctx.textAlign = "left";
-      ctx.fillText(row[0], 36, rowY);
+      ctx.fillText(row[0], 28, rowY);
       ctx.fillStyle = HR_PALETTE.textPrimary;
       ctx.textAlign = "right";
       const words = String(row[1]).split(/\s+/);
@@ -157,20 +174,38 @@ function createTelemetryBoard() {
         } else line = next;
       }
       if (line) lines.push(line);
-      lines.forEach((text, li) => ctx.fillText(text, 36 + rowW, rowY + li * 60));
-      rowY += Math.max(68, lines.length * 60 + 8);
+      lines.forEach((text, li) => ctx.fillText(text, 28 + rowW, rowY + li * HR_PANEL_FONT));
+      rowY += Math.max(88, lines.length * HR_PANEL_FONT + 16);
     });
     ctx.textAlign = "left";
 
     ctx.fillStyle = HR_PALETTE.accentWarm;
-    ctx.font = "700 56px Inter, system-ui, sans-serif";
-    ctx.fillText("Radius compressed, log scale.", 36, 720);
-    ctx.fillStyle = HR_PALETTE.textSecondary;
-    ctx.font = "600 56px Inter, system-ui, sans-serif";
-    ctx.fillText("Not a 3D galaxy map.", 36, 800);
-    ctx.fillText("Betelgeuse is wider than Sirius B.", 36, 880);
-    ctx.fillText("M stars shown amber gold.", 36, 960);
-    ctx.fillText("Size marks: small, mid, large.", 36, 1040);
+    ctx.font = "700 " + HR_PANEL_FONT + "px Inter, system-ui, sans-serif";
+    const notes = [
+      "Radius compressed, log scale.",
+      "Not a 3D galaxy map.",
+      "Betelgeuse is wider than Sirius B.",
+      "M stars shown amber gold.",
+      "Size marks: small, mid, large.",
+    ];
+    let noteY = Math.max(rowY + 36, 860);
+    for (const note of notes) {
+      ctx.fillStyle = HR_PALETTE.textSecondary;
+      const words = note.split(" ");
+      let line = "";
+      for (const word of words) {
+        const next = line ? line + " " + word : word;
+        if (line && ctx.measureText(next).width > HR_BOARD_W - 56) {
+          ctx.fillText(line, 28, noteY);
+          line = word;
+          noteY += HR_PANEL_FONT + 12;
+        } else line = next;
+      }
+      if (line) {
+        ctx.fillText(line, 28, noteY);
+        noteY += HR_PANEL_FONT + 28;
+      }
+    }
 
     tex.needsUpdate = true;
   }
@@ -178,27 +213,87 @@ function createTelemetryBoard() {
   return { mesh, draw, dispose: () => { tex.dispose(); mat.dispose(); mesh.geometry.dispose(); } };
 }
 
+function createOwnedHRPanel(state) {
+  const layout0 = layoutHRConsole(state);
+  const canvas = document.createElement("canvas");
+  canvas.width = layout0.width;
+  canvas.height = layout0.height;
+  const ctx = canvas.getContext("2d");
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  const worldW = worldWidthForCanvas(layout0.width);
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(worldW, worldW * (layout0.height / layout0.width)),
+    new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })
+  );
+  instrumentContext(ctx, canvas, "console", worldW, hudSamples.console);
+  let layout = layout0;
+
+  function render(nextState) {
+    layout = layoutHRConsole(nextState || state);
+    hudSamples.console.length = 0;
+    ctx.fillStyle = "#131B26";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = "#56B4E9";
+    ctx.lineWidth = 6;
+    ctx.strokeRect(8, 8, canvas.width - 16, canvas.height - 16);
+    ctx.fillStyle = "#F4EFE6";
+    ctx.font = "700 " + HR_PANEL_FONT + "px Inter, system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText("3D H-R Controls", 20, 56);
+    for (const b of layout.buttons) {
+      ctx.fillStyle = b.active ? "#E6A82E" : "#1C2736";
+      ctx.fillRect(b.x, b.y, b.width, b.height);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = b.active ? "#F0E442" : "#33465E";
+      ctx.strokeRect(b.x, b.y, b.width, b.height);
+      ctx.fillStyle = b.active ? "#0B1018" : "#F4EFE6";
+      ctx.font = "700 " + HR_PANEL_FONT + "px Inter, system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(b.label, b.x + b.width / 2, b.y + b.height / 2);
+    }
+    tex.needsUpdate = true;
+  }
+
+  return {
+    mesh,
+    canvas,
+    render,
+    setButtons() {},
+    hitTestUV(u, v) {
+      return hitTestHRConsole(layout, u * canvas.width, (1 - v) * canvas.height);
+    },
+  };
+}
+
 function createTextSprite(text, color = HR_PALETTE.textPrimary) {
   const c = document.createElement("canvas");
-  c.width = 112;
-  c.height = 112;
+  c.width = 160;
+  c.height = 160;
   const ctx = c.getContext("2d");
   ctx.fillStyle = "rgba(17,24,39,0.88)";
-  ctx.fillRect(4, 4, 104, 104);
+  ctx.fillRect(4, 4, 152, 152);
   ctx.strokeStyle = HR_PALETTE.structuralCool;
   ctx.lineWidth = 4;
-  ctx.strokeRect(4, 4, 104, 104);
+  ctx.strokeRect(4, 4, 152, 152);
   ctx.fillStyle = color;
-  ctx.font = "700 56px system-ui, sans-serif";
+  ctx.font = "700 " + HR_PANEL_FONT + "px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(text, 56, 58);
+  const chipWorldW = worldWidthForCanvas(160);
+  instrumentContext(ctx, c, "chips", chipWorldW, hudSamples.chips);
+  ctx.fillText(text, 80, 82);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.generateMipmaps = false;
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
   const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(0.11, 0.11, 1);
+  sprite.scale.set(chipWorldW, chipWorldW, 1);
   return sprite;
 }
 
@@ -221,7 +316,7 @@ export function initHRDiagramVR() {
     scene = new THREE.Scene();
     scene.background = new THREE.Color(HR_PALETTE.spaceVoid);
 
-    camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.05, 40);
+    camera = new THREE.PerspectiveCamera(74, window.innerWidth / window.innerHeight, 0.05, 40);
     camera.position.set(0, 1.44, 0.92);
     camera.lookAt(0, HR_DIORAMA.originY, HR_DIORAMA.originZ);
 
@@ -376,18 +471,9 @@ export function initHRDiagramVR() {
     );
     scene.add(dropLines);
 
-    // World-space Control Console via vr-kit createVRPanel (>= 56 px text, >= 112 px buttons)
-    panel = createVRPanel({
-      title: "3D H-R Controls",
-      width: 1024,
-      height: 1024,
-      worldWidth: 0.41,
-      columns: 2,
-      buttons: getHRPanelButtons(state),
-      THREE,
-    });
+    panel = createOwnedHRPanel(state);
     const arcR = 1.20;
-    const arcYaw = 34 * Math.PI / 180;
+    const arcYaw = 30 * Math.PI / 180;
     const eyeY = camera.position.y;
     const panelY = eyeY - 0.15;
     const ahead = arcR * Math.cos(arcYaw);
@@ -462,8 +548,7 @@ export function initHRDiagramVR() {
   }
 
   function refreshHUD() {
-    panel.setButtons(getHRPanelButtons(state));
-    panel.render();
+    panel.render(state);
     telemetry.draw(state);
     panel.mesh.visible = state.hudVisible;
     telemetry.mesh.visible = state.hudVisible;
@@ -621,6 +706,11 @@ export function initHRDiagramVR() {
         drawCalls: renderer.info.render.calls,
         triangles: renderer.info.render.triangles,
         state: { ...state },
+        effective: () => ({
+          console: summarizeSamples(hudSamples.console, "console", worldWidthForCanvas(HR_CONSOLE_W), panel.canvas),
+          board: summarizeSamples(hudSamples.board, "board", worldWidthForCanvas(HR_BOARD_W), { width: HR_BOARD_W, height: HR_BOARD_H }),
+          chips: summarizeSamples(hudSamples.chips, "chips", worldWidthForCanvas(160), { width: 160, height: 160 }),
+        }),
       };
     }
 

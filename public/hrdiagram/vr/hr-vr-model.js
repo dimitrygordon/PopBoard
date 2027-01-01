@@ -199,6 +199,48 @@ export function generateBackgroundStars(count = HR_BUDGET.backgroundStarCount, s
   return stars;
 }
 
+export const HR_PANEL_FONT = 72;
+export const HR_CONSOLE_W = 980;
+export const HR_BOARD_W = 940;
+export const HR_BOARD_H = 1720;
+
+export function layoutHRConsole(state = createHRVRState()) {
+  const buttonsIn = getHRPanelButtons(state);
+  const pad = 16;
+  const gap = 16;
+  const cols = 2;
+  const btnH = 160;
+  const top = 108;
+  const btnW = Math.floor((HR_CONSOLE_W - pad * 2 - gap * (cols - 1)) / cols);
+  const buttons = buttonsIn.map((item, i) => {
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    return {
+      id: item.id,
+      label: item.label,
+      active: !!item.active,
+      x: pad + col * (btnW + gap),
+      y: top + row * (btnH + gap),
+      width: btnW,
+      height: btnH,
+    };
+  });
+  const last = buttons[buttons.length - 1];
+  return {
+    width: HR_CONSOLE_W,
+    height: last.y + last.height + pad,
+    fontPx: HR_PANEL_FONT,
+    buttons,
+  };
+}
+
+export function hitTestHRConsole(layout, x, y) {
+  for (const b of layout.buttons) {
+    if (x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height) return b;
+  }
+  return null;
+}
+
 export function getHRPanelButtons(state) {
   return [
     { id: "filter-all", label: "All Stars", active: state.branchFilter === "all" },

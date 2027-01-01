@@ -11,9 +11,8 @@ const DASH = new RegExp("[\\u2014\\u2013]|&m" + "dash;|&n" + "dash;|&" + "#8212;
 test("H-R VR canvas text stays at least 56 px", () => {
   const vr = read("public/hrdiagram/vr/hr-vr.js");
   assert.doesNotMatch(vr, /(?:^|[^\d])(22|24)px system-ui/);
-  assert.match(vr, /700 56px Inter/);
-  assert.match(vr, /600 56px Inter/);
-  assert.match(vr, /sprite\.scale\.set\(0\.11, 0\.11, 1\)/);
+  assert.match(vr, /HR_PANEL_FONT/);
+  assert.match(vr, /worldWidthForCanvas/);
 });
 
 test("H-R preview hides the desktop Enter VR button", () => {
@@ -34,7 +33,7 @@ test("H-R mobile header keeps Enter VR and Pause apart", () => {
   assert.match(html, /\.bar button#clearBtn\{border-color:#D55E00;\}/);
   const vr = read("public/hrdiagram/vr/hr-vr.js");
   assert.match(vr, /arcR = 1\.20/);
-  assert.match(vr, /34 \* Math\.PI \/ 180/);
+  assert.match(vr, /30 \* Math\.PI \/ 180/);
   assert.match(vr, /#D55E00/);
   assert.match(vr, /valueMax/);
 });
@@ -58,7 +57,7 @@ async function fitLabelsInChrome(buttons, pad) {
     await page.setContent("<canvas id='c' width='8' height='8'></canvas>");
     return await page.evaluate((buttons, pad) => {
       const ctx = document.getElementById("c").getContext("2d");
-      const fonts = ["700 56px system-ui, sans-serif", "700 56px Inter, system-ui, sans-serif"];
+      const fonts = ["700 72px system-ui, sans-serif", "700 72px Inter, system-ui, sans-serif"];
       const results = [];
       for (const font of fonts) {
         ctx.font = font;
@@ -84,21 +83,13 @@ async function fitLabelsInChrome(buttons, pad) {
 }
 
 test("every H-R VR button label fits its button with padding", async () => {
-  const { createVRPanel } = await import("../public/shared/vr-kit/panel.js");
-  const { getHRPanelButtons, createHRVRState } = await import("../public/hrdiagram/vr/hr-vr-model.js");
+  const { layoutHRConsole, createHRVRState } = await import("../public/hrdiagram/vr/hr-vr-model.js");
   const states = [
     createHRVRState(),
     { ...createHRVRState(), branchFilter: "supergiants", showIsoPlanes: true, showSBPlane: true, flatten2D: true, comparePair: "betelgeuse-siriusb", seated: true },
   ];
   for (const state of states) {
-    const panel = createVRPanel({
-      title: "3D H-R Controls",
-      width: 1024,
-      height: 1024,
-      columns: 2,
-      buttons: getHRPanelButtons(state),
-    });
-    const layout = panel.getLayout();
+    const layout = layoutHRConsole(state);
     assert.ok(layout.fontPx >= 56);
     assert.equal(new Set(layout.buttons.map((b) => b.width)).size, 1);
     assert.equal(new Set(layout.buttons.map((b) => b.height)).size, 1);
@@ -114,20 +105,12 @@ test("every H-R VR button label fits its button with padding", async () => {
   }
   const vr = read("public/hrdiagram/vr/hr-vr.js");
   assert.doesNotMatch(vr, /slice\(0, -1\)/);
-  assert.match(vr, /600 56px Inter/);
+  assert.match(vr, /HR_PANEL_FONT/);
 });
 
 test("H-R VR buttons keep a 16 px gap and never overlap", async () => {
-  const { createVRPanel } = await import("../public/shared/vr-kit/panel.js");
-  const { getHRPanelButtons, createHRVRState } = await import("../public/hrdiagram/vr/hr-vr-model.js");
-  const panel = createVRPanel({
-    title: "3D H-R Controls",
-    width: 1024,
-    height: 1024,
-    columns: 2,
-    buttons: getHRPanelButtons(createHRVRState()),
-  });
-  const buttons = panel.getLayout().buttons;
+  const { layoutHRConsole, createHRVRState } = await import("../public/hrdiagram/vr/hr-vr-model.js");
+  const buttons = layoutHRConsole(createHRVRState()).buttons;
   for (let i = 0; i < buttons.length; i++) {
     for (let j = i + 1; j < buttons.length; j++) {
       const a = buttons[i];
@@ -142,7 +125,7 @@ test("H-R VR buttons keep a 16 px gap and never overlap", async () => {
   const vr = read("public/hrdiagram/vr/hr-vr.js");
   assert.match(vr, /panel\.mesh\.lookAt\(camera\.position\.x, panelY, camera\.position\.z\)/);
   assert.match(vr, /telemetry\.mesh\.lookAt\(camera\.position\.x, panelY, camera\.position\.z\)/);
-  assert.match(vr, /sprite\.scale\.set\(0\.11, 0\.11, 1\)/);
+  assert.match(vr, /worldWidthForCanvas\(160\)/);
   assert.match(vr, /const x = -0\.42 \+ i \* 0\.14/);
 });
 
