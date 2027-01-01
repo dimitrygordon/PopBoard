@@ -321,6 +321,8 @@ export function mountEMSpectrumVR({ search = "", xrsim = false } = {}) {
     consolePanel.setButtons(buildConsoleButtons());
     consolePanel.render();
     updateWaveAndAtmosphere();
+    // Taller modes grow the telemetry panel upward; re-fit the preview so its top stays in frame.
+    frameXrsimPreview();
   }
 
   function applyStandingPose() {
@@ -329,6 +331,7 @@ export function mountEMSpectrumVR({ search = "", xrsim = false } = {}) {
     consolePanel.mesh.position.y = y + 0.04;
     telemetryPanel.mesh.position.set(-0.78, state.standing ? 2.28 : 1.98, -1.05);
     telemetryPanel.mesh.rotation.set(0, 0.50, 0);
+    frameXrsimPreview();
   }
 
   function handleAction(id) {
