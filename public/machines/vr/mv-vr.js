@@ -6,9 +6,10 @@ import {
   createVRSession,
   isWebXRSupported,
   VRInput,
-  createVRPanel,
   createVRComfort,
 } from "../../shared/vr-kit/index.js";
+import { installEffectiveTextProbe, publishEffectiveText } from "./effective-text.js";
+import { createHudPanel } from "./hud-panel.js";
 import {
   MV_VIEWPOINTS,
   MV_DISCLAIMER,
@@ -17,6 +18,8 @@ import {
   evaluateMachinesVR,
   getMachinesPanelButtons,
 } from "./mv-vr-model.js";
+
+installEffectiveTextProbe();
 
 function isSimFlag() {
   return new URLSearchParams(window.location.search).get("xrsim") === "1";
@@ -58,7 +61,7 @@ function createOverlay() {
     border: "1px solid #56B4E9",
     borderRadius: "8px",
     padding: "8px 12px",
-    font: "600 13px/1.3 system-ui, sans-serif",
+    font: "600 14px/1.3 system-ui, sans-serif",
     pointerEvents: "auto",
   });
 
@@ -69,10 +72,11 @@ function createOverlay() {
   Object.assign(exitBtn.style, {
     background: "#1D2432",
     color: "#F3EAD6",
-    border: "2px solid #E6B84C",
+    border: "2px solid #D55E00",
     borderRadius: "8px",
-    padding: "8px 14px",
-    font: "700 13px/1.2 system-ui, sans-serif",
+    padding: "10px 16px",
+    minHeight: "44px",
+    font: "700 14px/1.2 system-ui, sans-serif",
     cursor: "pointer",
     pointerEvents: "auto",
   });
@@ -87,7 +91,7 @@ function createOverlay() {
 function createTelemetryBoard() {
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
-  canvas.height = 768;
+  canvas.height = 940;
   const ctx = canvas.getContext("2d");
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -96,78 +100,96 @@ function createTelemetryBoard() {
   tex.magFilter = THREE.LinearFilter;
 
   const mesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.92, 0.69),
+    new THREE.PlaneGeometry(0.94, 0.863),
     new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false })
   );
 
   function draw(state, res) {
+    ctx.textBaseline = "alphabetic";
     ctx.fillStyle = "#111827";
-    ctx.fillRect(0, 0, 1024, 768);
+    ctx.fillRect(0, 0, 1024, 940);
     ctx.strokeStyle = "#E6B84C";
     ctx.lineWidth = 6;
-    ctx.strokeRect(12, 12, 1000, 744);
+    ctx.strokeRect(12, 12, 1000, 916);
 
     ctx.fillStyle = "#E6B84C";
-    ctx.font = "bold 56px system-ui, sans-serif";
+    ctx.font = "700 70px system-ui, sans-serif";
+    ctx.textAlign = "left";
     ctx.fillText("MA & WORK TELEMETRY", 40, 82);
 
-    ctx.fillStyle = "#56B4E9";
-    ctx.font = "bold 56px system-ui, sans-serif";
-    ctx.fillText("IMA " + res.ima.toFixed(2) + "   AMA " + res.ama.toFixed(2), 40, 162);
-
-    ctx.fillStyle = "#F3EAD6";
-    ctx.font = "600 56px system-ui, sans-serif";
-    ctx.fillText("Eff eta: " + res.eta.toFixed(1) + "%", 40, 236);
-
-    ctx.fillStyle = "#56B4E9";
-    ctx.fillText("F_in " + res.fIn.toFixed(1) + " N  d " + res.dIn.toFixed(2) + " m", 40, 310);
-    ctx.fillStyle = "#E6B84C";
-    ctx.fillText("F_out " + res.fOut.toFixed(1) + " N  d " + res.dOut.toFixed(2) + " m", 40, 384);
+    const rows = [
+      ["IMA", res.ima.toFixed(2), "#56B4E9"],
+      ["AMA", res.ama.toFixed(2), "#56B4E9"],
+      ["Efficiency", res.eta.toFixed(1) + "%", "#F3EAD6"],
+      ["Input force", res.fIn.toFixed(1) + " N", "#56B4E9"],
+      ["Output force", res.fOut.toFixed(1) + " N", "#E6B84C"],
+    ];
+    rows.forEach((row, i) => {
+      const y = 146 + i * 70;
+      ctx.font = "600 70px system-ui, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#B9C4D4";
+      ctx.fillText(row[0], 40, y);
+      ctx.textAlign = "right";
+      ctx.fillStyle = row[2];
+      ctx.fillText(row[1], 984, y);
+    });
+    ctx.textAlign = "left";
 
     // Work bars (W_in Cyan, W_out Brass, W_loss Amber)
     const maxW = Math.max(1, res.wIn, res.wOut);
     const barW = 860;
     ctx.fillStyle = "#1D2432";
-    ctx.fillRect(40, 424, barW, 44);
+    ctx.fillRect(40, 500, barW, 18);
     ctx.fillStyle = "#56B4E9";
-    ctx.fillRect(40, 424, Math.min(barW, (res.wIn / maxW) * barW), 44);
+    ctx.fillRect(40, 500, Math.min(barW, (res.wIn / maxW) * barW), 18);
 
     ctx.fillStyle = "#1D2432";
-    ctx.fillRect(40, 482, barW, 44);
+    ctx.fillRect(40, 526, barW, 18);
     ctx.fillStyle = "#E6B84C";
-    ctx.fillRect(40, 482, Math.min(barW, (res.wOut / maxW) * barW), 44);
+    ctx.fillRect(40, 526, Math.min(barW, (res.wOut / maxW) * barW), 18);
 
     if (res.wLoss > 1e-4) {
       const wOutPx = Math.min(barW, (res.wOut / maxW) * barW);
       const wLossPx = Math.min(barW - wOutPx, (res.wLoss / maxW) * barW);
       ctx.fillStyle = "#E69F00";
-      ctx.fillRect(40 + wOutPx, 482, wLossPx, 44);
+      ctx.fillRect(40 + wOutPx, 526, wLossPx, 18);
     }
 
-    ctx.fillStyle = "#F3EAD6";
-    ctx.font = "600 56px system-ui, sans-serif";
-    ctx.fillText("W_in " + res.wIn.toFixed(1) + "J  W_out " + res.wOut.toFixed(1) + "J", 40, 594);
+    const workRows = [
+      ["Work in", res.wIn.toFixed(1) + " J", "#F3EAD6"],
+      ["Work out", res.wOut.toFixed(1) + " J", "#F3EAD6"],
+      ["Mode", state.mode.toUpperCase() + (state.frictionOn ? " REAL" : " IDEAL"), "#B9C4D4"],
+    ];
+    workRows.forEach((row, i) => {
+      const y = 620 + i * 72;
+      ctx.font = "600 70px system-ui, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#B9C4D4";
+      ctx.fillText(row[0], 40, y);
+      ctx.textAlign = "right";
+      ctx.fillStyle = row[2];
+      ctx.fillText(row[1], 984, y);
+    });
+    ctx.textAlign = "left";
 
+    ctx.textBaseline = "middle";
     if (res.selfLocking) {
       ctx.fillStyle = "#E69F00";
-      ctx.fillRect(40, 616, 944, 68);
+      ctx.fillRect(40, 800, 944, 68);
       ctx.fillStyle = "#060A14";
-      ctx.font = "bold 56px system-ui, sans-serif";
-      ctx.fillText(res.selfLockingBadge, 64, 668);
-    } else {
-      ctx.fillStyle = "#B8B2A6";
-      ctx.font = "600 56px system-ui, sans-serif";
-      ctx.fillText("Mode: " + state.mode.toUpperCase() + (state.frictionOn ? " (REAL)" : " (IDEAL)"), 40, 666);
+      ctx.font = "700 70px system-ui, sans-serif";
+      ctx.fillText(res.selfLockingBadge, 64, 834);
     }
 
-    ctx.fillStyle = "#94A3B8";
-    ctx.font = "600 20px system-ui, sans-serif";
-    ctx.fillText(MV_DISCLAIMER, 40, 732);
+    ctx.fillStyle = "#B9C4D4";
+    ctx.font = "600 70px system-ui, sans-serif";
+    ctx.fillText("Friction shows loss.", 40, res.selfLocking ? 900 : 840);
 
     tex.needsUpdate = true;
   }
 
-  return { mesh, draw };
+  return { mesh, canvas, draw };
 }
 
 export function initMachinesVR() {
@@ -201,6 +223,7 @@ export function initMachinesVR() {
   let effortArrow = null;
   let loadArrow = null;
   let lossArrow = null;
+  let diorama = null;
 
   const presetOrder = ["seesaw", "wheelbarrow", "tweezers"];
   let presetIdx = 0;
@@ -209,9 +232,9 @@ export function initMachinesVR() {
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0x060a14);
 
-    camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.05, 40);
-    camera.position.set(0, 1.42, 1.06);
-    camera.lookAt(0, originY + 0.04, originZ);
+    camera = new THREE.PerspectiveCamera(82, window.innerWidth / window.innerHeight, 0.05, 40);
+    camera.position.set(0, 1.42, 1.16);
+    camera.lookAt(0, 1.10, -0.20);
 
     rig = new THREE.Group();
     rig.add(camera);
@@ -222,13 +245,18 @@ export function initMachinesVR() {
     keyLight.position.set(2.0, 3.5, 2.0);
     scene.add(keyLight);
 
+    diorama = new THREE.Group();
+    diorama.position.set(0, -0.74, 1.02);
+    diorama.scale.setScalar(1.42);
+    scene.add(diorama);
+
     // Tabletop workbench
     const bench = new THREE.Mesh(
       new THREE.BoxGeometry(1.12, 0.06, 0.64),
-      new THREE.MeshLambertMaterial({ color: 0x1d2432 })
+      new THREE.MeshLambertMaterial({ color: 0x3d4a5c })
     );
     bench.position.set(0, originY - 0.18, originZ);
-    scene.add(bench);
+    diorama.add(bench);
 
     // Back stroke ruler bar
     const ruler = new THREE.Mesh(
@@ -236,7 +264,7 @@ export function initMachinesVR() {
       new THREE.MeshLambertMaterial({ color: 0x94a3b8 })
     );
     ruler.position.set(0, originY - 0.13, originZ - 0.24);
-    scene.add(ruler);
+    diorama.add(ruler);
 
     // Fulcrum / wedge prism
     leverFulcrum = new THREE.Mesh(
@@ -244,7 +272,7 @@ export function initMachinesVR() {
       new THREE.MeshLambertMaterial({ color: 0xe6b84c })
     );
     leverFulcrum.position.set(0, originY - 0.07, originZ);
-    scene.add(leverFulcrum);
+    diorama.add(leverFulcrum);
 
     // Lever / ramp beam
     leverBeam = new THREE.Mesh(
@@ -252,7 +280,7 @@ export function initMachinesVR() {
       new THREE.MeshLambertMaterial({ color: 0x94a3b8 })
     );
     leverBeam.position.set(0, originY + 0.03, originZ);
-    scene.add(leverBeam);
+    diorama.add(leverBeam);
 
     // Inclined plane / wedge body
     planeRamp = new THREE.Mesh(
@@ -261,7 +289,7 @@ export function initMachinesVR() {
     );
     planeRamp.position.set(0, originY - 0.03, originZ);
     planeRamp.visible = false;
-    scene.add(planeRamp);
+    diorama.add(planeRamp);
 
     // Pulley / wheel-axle drum
     pulleyWheel = new THREE.Mesh(
@@ -270,7 +298,7 @@ export function initMachinesVR() {
     );
     pulleyWheel.position.set(0, originY + 0.24, originZ);
     pulleyWheel.visible = false;
-    scene.add(pulleyWheel);
+    diorama.add(pulleyWheel);
 
     // Screw helix cylinder
     screwHelix = new THREE.Mesh(
@@ -279,7 +307,7 @@ export function initMachinesVR() {
     );
     screwHelix.position.set(0, originY + 0.06, originZ);
     screwHelix.visible = false;
-    scene.add(screwHelix);
+    diorama.add(screwHelix);
 
     // Brass Load Mass (F_out)
     loadCube = new THREE.Mesh(
@@ -287,7 +315,7 @@ export function initMachinesVR() {
       new THREE.MeshLambertMaterial({ color: 0xe6b84c })
     );
     loadCube.position.set(-0.28, originY + 0.11, originZ);
-    scene.add(loadCube);
+    diorama.add(loadCube);
 
     // Cyan Effort Handle (F_in)
     effortHandle = new THREE.Mesh(
@@ -295,32 +323,51 @@ export function initMachinesVR() {
       new THREE.MeshLambertMaterial({ color: 0x56b4e9 })
     );
     effortHandle.position.set(0.32, originY + 0.11, originZ);
-    scene.add(effortHandle);
+    diorama.add(effortHandle);
 
     // Colorblind-safe 3D Force Arrows
     effortArrow = new THREE.ArrowHelper(new THREE.Vector3(0, -1, 0), new THREE.Vector3(), 0.22, 0x56b4e9);
     loadArrow = new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(), 0.22, 0xe6b84c);
     lossArrow = new THREE.ArrowHelper(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(), 0.16, 0xe69f00);
-    scene.add(effortArrow, loadArrow, lossArrow);
+    diorama.add(effortArrow, loadArrow, lossArrow);
 
     // World-space Control Console
-    panel = createVRPanel({
+    panel = createHudPanel({
       title: "Simple Machines",
-      width: 1024,
-      height: 1024,
-      worldWidth: 0.78,
+      width: 780,
+      height: 880,
+      worldWidth: 0.84,
       columns: 3,
+      fontPx: 56,
+      buttonHeight: 112,
+      padding: 16,
+      gap: 8,
       buttons: getMachinesPanelButtons(state),
       THREE,
     });
-    panel.mesh.position.set(1.04, originY + 0.06, -0.88);
-    panel.mesh.rotation.y = -28 * (Math.PI / 180);
     scene.add(panel.mesh);
 
     telemetry = createTelemetryBoard();
-    telemetry.mesh.position.set(-1.06, originY + 0.08, -0.90);
-    telemetry.mesh.rotation.y = 26 * (Math.PI / 180);
     scene.add(telemetry.mesh);
+    placeHudPanels();
+
+    function placeHudPanels() {
+      const eye = new THREE.Vector3();
+      camera.getWorldPosition(eye);
+      const forward = new THREE.Vector3();
+      camera.getWorldDirection(forward);
+      const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+      const place = (mesh, azDeg) => {
+        const az = (azDeg * Math.PI) / 180;
+        mesh.position.copy(eye)
+          .addScaledVector(forward, Math.cos(az) * 1.88)
+          .addScaledVector(right, Math.sin(az) * 1.88);
+        mesh.position.y = eye.y + 0.18;
+        mesh.lookAt(eye.x, mesh.position.y, eye.z);
+      };
+      place(telemetry.mesh, -20);
+      place(panel.mesh, 20);
+    }
 
     comfort = createVRComfort({
       snapAngleDeg: 30,
@@ -390,12 +437,73 @@ export function initMachinesVR() {
     dirtyHUD = false;
     panel.mesh.visible = state.hudVisible;
     telemetry.mesh.visible = state.hudVisible;
-    panel.setButtons(getMachinesPanelButtons(state));
+    panel.setButtons([...getMachinesPanelButtons(state), { id: "exit", label: "Exit VR" }]);
     panel.render();
     telemetry.draw(state, evaluateMachinesVR(state));
+    publishEffectiveText([
+      { id: "telemetry", mesh: telemetry.mesh, canvas: telemetry.canvas },
+      { id: "console", mesh: panel.mesh, canvas: panel.canvas },
+    ]);
+    const rects = panel.getRects();
+    const canvasW = panel.canvas.width;
+    const worldW = panel.mesh.geometry.parameters.width;
+    const minCanvasH = Math.min(...rects.map((rect) => rect.height));
+    window.__vrButtons = {
+      minCanvasH,
+      canvasW,
+      worldW,
+      standardPx: minCanvasH * (worldW / canvasW) * (1024 / 0.80),
+    };
+    window.__vrPreview = {
+      camera,
+      panels: [telemetry.mesh, panel.mesh],
+      subjectRoot: diorama,
+      controlMesh: panel.mesh,
+      controlCanvas: panel.canvas,
+      telemetryCanvas: telemetry.canvas,
+      getControlButtons: () => panel.getRects(),
+    };
+    window.__vrSessionApi = {
+      get input() { return vrInput; },
+      isSessionActive: () => !!(sessionCtrl && sessionCtrl.isActive()),
+      getState: () => ({
+        mode: state.mode,
+        exited: !(overlayRefs && overlayRefs.overlay.style.display !== "none"),
+      }),
+      rayForButton(id) {
+        const button = panel.getRects().find((rect) => rect.id === id);
+        if (!button) return null;
+        panel.mesh.updateWorldMatrix(true, false);
+        const u = (button.x + button.width / 2) / panel.canvas.width;
+        const v = 1 - (button.y + button.height / 2) / panel.canvas.height;
+        const local = new THREE.Vector3(
+          (u - 0.5) * panel.mesh.geometry.parameters.width,
+          (v - 0.5) * panel.mesh.geometry.parameters.height,
+          0
+        );
+        const target = local.applyMatrix4(panel.mesh.matrixWorld);
+        const origin = new THREE.Vector3();
+        camera.getWorldPosition(origin);
+        return { origin, dir: target.clone().sub(origin).normalize() };
+      },
+    };
+    window.__vrContrastPairs = [
+      ["#F3EAD6", "#111827"],
+      ["#B9C4D4", "#111827"],
+      ["#E6B84C", "#111827"],
+      ["#56B4E9", "#111827"],
+      ["#0B1130", "#E6B84C"],
+      ["#F4EFE6", "#2A1B18"],
+      ["#F3EAD6", "#1D2432"],
+    ];
   }
 
   function handleAction(id) {
+    if (id === "exit") {
+      if (sessionCtrl && sessionCtrl.isActive()) sessionCtrl.exitVR();
+      if (overlayRefs && overlayRefs.exitBtn) overlayRefs.exitBtn.click();
+      return;
+    }
     if (id.startsWith("mode:")) {
       state.mode = id.slice(5);
       if (state.mode === "pulley") state.loadMass = 40;
@@ -445,14 +553,18 @@ export function initMachinesVR() {
     buildScene();
 
     vrInput = new VRInput(THREE, renderer, rig, {
-      interactables: [panel.mesh],
-      onSelect: (hit) => {
+      onSelectStart: (_index, ray) => {
+        if (!vrInput || !ray) return;
+        const hit = vrInput.hitTest(ray, [panel.mesh])[0];
         if (hit && hit.object === panel.mesh && hit.uv) {
           const btn = panel.hitTestUV(hit.uv.x, hit.uv.y);
           if (btn) handleAction(btn.id);
         }
       },
-      onSecondaryPress: () => {
+      onThumbstick: (index, axes) => {
+        if (index === 1 && axes) comfort.processThumbstick(axes.x);
+      },
+      onSecondaryButton: () => {
         state.hudVisible = !state.hudVisible;
         dirtyHUD = true;
       },
@@ -483,6 +595,7 @@ export function initMachinesVR() {
     overlayRefs.exitBtn.addEventListener("click", () => {
       simActive = false;
       overlayRefs.overlay.style.display = "none";
+      enterBtn.hidden = false;
       renderer.setAnimationLoop(null);
       if (sessionCtrl.isActive()) sessionCtrl.exitVR();
     });
@@ -504,10 +617,7 @@ export function initMachinesVR() {
       }
 
       if (vrInput && sessionCtrl.isActive()) {
-        const axes = vrInput.update();
-        if (axes && Math.abs(axes.rightX || 0) > 0.01) {
-          comfort.updateSnapTurn(axes.rightX, ts);
-        }
+        vrInput.update(frameDt);
       }
 
       if (dirtyHUD) refreshHUD();
@@ -529,6 +639,7 @@ export function initMachinesVR() {
     } else {
       simActive = true;
       overlayRefs.overlay.style.display = "flex";
+      enterBtn.hidden = true;
     }
   });
 
@@ -536,6 +647,7 @@ export function initMachinesVR() {
     ensureRenderer();
     simActive = true;
     overlayRefs.overlay.style.display = "flex";
+    enterBtn.hidden = true;
   }
 
   return { state };
