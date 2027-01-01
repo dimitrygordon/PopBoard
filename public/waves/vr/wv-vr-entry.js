@@ -56,21 +56,6 @@ if (xrsim) {
     "border:1.5px solid #56B4E9;font:600 14px/1.3 system-ui,sans-serif;pointer-events:none;" +
     "max-width:calc(100vw - 32px);text-align:center;";
   document.body.appendChild(bar);
-  const exitBtn = document.createElement("button");
-  exitBtn.type = "button";
-  exitBtn.className = "wv-vr-exit";
-  exitBtn.textContent = "Exit VR Preview";
-  exitBtn.style.cssText =
-    "position:fixed;top:14px;right:16px;z-index:10000;min-height:44px;padding:0 18px;" +
-    "border-radius:999px;border:2px solid #D55E00;background:#2A1B18;color:#F4EFE6;" +
-    "font:700 15px/1 system-ui,sans-serif;cursor:pointer;";
-  exitBtn.addEventListener("click", () => {
-    const q = new URLSearchParams(window.location.search);
-    q.delete("xrsim");
-    const qs = q.toString();
-    window.location.href = window.location.pathname + (qs ? "?" + qs : "");
-  });
-  document.body.appendChild(exitBtn);
   launchVR({ startSession: false }).catch((err) => console.error("[wv-vr]", err));
 } else {
   isWebXRSupported(navigator, "immersive-vr").then((res) => {

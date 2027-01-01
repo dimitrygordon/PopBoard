@@ -207,7 +207,7 @@ export class WellView {
   tex(canvas, srgb = true) { const t = new this.T.CanvasTexture(canvas); if (srgb) t.colorSpace = this.T.SRGBColorSpace; t.anisotropy = 4; return t; }
   label(text, h = 0.024) {
     h *= this.opts.labelScale || 1; const T = this.T, L = labelCanvas(text), m = new T.SpriteMaterial({ map: this.tex(L.canvas), transparent: true, depthWrite: false, depthTest: true });
-    const s = new T.Sprite(m); s.scale.set(h * L.aspect, h, 1); s.renderOrder = 6; s.userData.isLabel = true; s.raycast = () => {}; s.center.set(0.5, 0); return s;
+    const s = new T.Sprite(m); s.scale.set(h * L.aspect, h, 1); s.renderOrder = 6; s.userData.isLabel = true; s.userData.labelAspect = L.aspect; s.raycast = () => {}; s.center.set(0.5, 0); return s;
   }
   /** A tray-slot name: hidden until a hand, pointer, or grab comes near, then a quick fade. */
   trayLabel(text, y) {

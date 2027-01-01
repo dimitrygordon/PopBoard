@@ -62,7 +62,7 @@ const vrTelem = createVRPanel({
   title: "Well Telemetry",
   width: 1024,
   height: 540,
-  worldWidth: 0.48,
+  worldWidth: 0.86,
   fontPx: 56,
   titleFontPx: 68,
   buttonHeight: 112,
@@ -79,7 +79,7 @@ const vrCtrl = createVRPanel({
   title: "Launch Controls",
   width: 1024,
   height: 620,
-  worldWidth: 0.48,
+  worldWidth: 0.86,
   fontPx: 56,
   titleFontPx: 68,
   buttonHeight: 112,
@@ -89,7 +89,7 @@ const vrCtrl = createVRPanel({
     { id: "wedges", label: "Kepler Fans", active: !!S.wedgesOn },
     { id: "pause", label: S.paused ? "Resume" : "Pause", active: !!S.paused },
     { id: "reset", label: "Reset Well" },
-    { id: "exit", label: "Exit VR" },
+    { id: "exit", label: "Exit VR", variant: "danger" },
   ],
   THREE,
 });
@@ -121,7 +121,7 @@ function syncVrPanels(force = false) {
     { id: "wedges", label: "Kepler Fans", active: !!S.wedgesOn },
     { id: "pause", label: S.paused ? "Resume" : "Pause", active: !!S.paused },
     { id: "reset", label: "Reset Well" },
-    { id: "exit", label: "Exit VR" },
+    { id: "exit", label: "Exit VR", variant: "danger" },
   ]);
   vrTelem.render();
   vrCtrl.render();
@@ -392,12 +392,110 @@ function xrFrame(dt) {
   return { held, lift };
 }
 
+// VR name labels: 56 px text on a canvas 1.6x the font height needs a sprite about 0.076 m tall to reach
+// 56 effective px at 1204.7 px/m. Grow every label sprite to that height while the VR panels are shown;
+// the flat desktop and mobile views keep their original label sizes.
+const GW_VR_LABEL_H = 0.076;
+const gwLabelA = new THREE.Vector3(), gwLabelB = new THREE.Vector3(), gwLabelC = new THREE.Vector3();
+let gwVrLabelsOn = null;
+function syncVrLabelSize(on) {
+  gwVrLabelsOn = on;
+  scene.traverse((o) => {
+    if (!o.userData || !o.userData.isLabel || !o.userData.labelAspect) return;
+    // setActiveSun() and newly spawned marbles reset a label to its flat size, so re-check every frame.
+    if (o.userData.labelBaseH == null || Math.abs(o.scale.y - o.userData.labelAppliedH) > 1e-6) o.userData.labelBaseH = o.scale.y;
+    const h0 = o.userData.labelBaseH;
+    const h = on ? Math.max(h0, GW_VR_LABEL_H) : h0;
+    if (Math.abs(o.scale.y - h) > 1e-6) o.scale.set(h * o.userData.labelAspect, h, 1);
+    o.userData.labelAppliedH = h;
+    // Enlarged marble names grow sideways into the star name. Push them outward from the star in VR.
+    const marble = o.parent && String(o.parent.name || "").startsWith("marble_");
+    if (marble) {
+      if (o.userData.labelBaseX == null) { o.userData.labelBaseX = o.position.x; o.userData.labelBaseZ = o.position.z; }
+      o.position.x = o.userData.labelBaseX;
+      o.position.z = o.userData.labelBaseZ;
+      if (on) {
+        const mw = o.parent.getWorldPosition(gwLabelA);
+        const sw = view.sunG.getWorldPosition(gwLabelB);
+        let dx = mw.x - sw.x, dz = mw.z - sw.z;
+        const len = Math.hypot(dx, dz);
+        if (len > 1e-4) {
+          dx /= len; dz /= len;
+          const push = 0.07;
+          gwLabelC.set(mw.x + dx * push, mw.y, mw.z + dz * push);
+          o.parent.worldToLocal(gwLabelC);
+          o.position.x = gwLabelC.x;
+          o.position.z = gwLabelC.z;
+        }
+      }
+    }
+  });
+}
+
 // ---------------- loop ----------------
 let last = performance.now();
 const stereo = new THREE.StereoCamera(); stereo.eyeSep = 0.064;
+// Preview only: pull the simulated head back along its view direction until both VR panels fit inside
+// each eye view (0.96 of the frame), as Vectors does in frameXrsimPreview(). Headset placement is unchanged.
+const gwPreviewCorner = new THREE.Vector3(), gwPreviewBack = new THREE.Vector3();
+let gwPreviewDolly = 0, gwPreviewKey = "";
+function gwPanelFits(mesh, cams, margin = 0.96) {
+  mesh.updateWorldMatrix(true, false);
+  const pos = mesh.geometry.attributes.position;
+  for (const cam of cams) {
+    // Stereo eye cameras keep their pose in matrixWorld directly (matrixAutoUpdate off), so do not recompute it.
+    if (cam === camera) cam.updateWorldMatrix(true, false);
+    cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
+    for (let i = 0; i < pos.count; i++) {
+      gwPreviewCorner.fromBufferAttribute(pos, i);
+      mesh.localToWorld(gwPreviewCorner);
+      gwPreviewCorner.project(cam);
+      if (gwPreviewCorner.z > 1 || Math.abs(gwPreviewCorner.x) > margin || Math.abs(gwPreviewCorner.y) > margin) return false;
+    }
+  }
+  return true;
+}
+function gwPreviewCams() {
+  if (xrMono) return [camera];
+  stereo.update(camera);
+  return [stereo.cameraL, stereo.cameraR];
+}
+function gwPanelsFit() {
+  const cams = gwPreviewCams();
+  return (!vrTelem.mesh || gwPanelFits(vrTelem.mesh, cams)) && (!vrCtrl.mesh || gwPanelFits(vrCtrl.mesh, cams));
+}
+function placeSimHead(dolly) {
+  camera.position.set(SIM.x, SIM.eye, SIM.z);
+  camera.rotation.set(-SIM.pitch * Math.PI / 180, SIM.yaw * Math.PI / 180, 0, "YXZ");
+  camera.updateMatrixWorld();
+  if (dolly > 0) {
+    camera.getWorldDirection(gwPreviewBack);
+    camera.position.addScaledVector(gwPreviewBack, -dolly);
+    camera.updateMatrixWorld();
+  }
+}
+function frameGwPreview() {
+  if (!gwVrRig.visible || !vrTelem.mesh || !vrCtrl.mesh) { gwPreviewDolly = 0; return; }
+  placeSimHead(0);
+  if (gwPanelsFit()) { gwPreviewDolly = 0; return; }
+  let lo = 0, hi = 0.5;
+  while (hi < 12) {
+    placeSimHead(hi);
+    if (gwPanelsFit()) break;
+    hi *= 1.6;
+  }
+  for (let i = 0; i < 14; i++) {
+    const mid = (lo + hi) / 2;
+    placeSimHead(mid);
+    if (gwPanelsFit()) hi = mid; else lo = mid;
+  }
+  gwPreviewDolly = hi + 0.75;
+}
 function simHead() {
   camera.fov = SIM.fov; camera.aspect = xrMono ? layout.w / layout.h : (layout.w / 2) / layout.h; camera.updateProjectionMatrix();
-  camera.position.set(SIM.x, SIM.eye, SIM.z); camera.rotation.set(-SIM.pitch * Math.PI / 180, SIM.yaw * Math.PI / 180, 0, "YXZ"); camera.updateMatrixWorld();
+  const key = [layout.w, layout.h, gwVrRig.visible ? 1 : 0].join("|");
+  if (key !== gwPreviewKey) { gwPreviewKey = key; frameGwPreview(); }
+  placeSimHead(gwPreviewDolly);
 }
 function frame(now) {
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
@@ -412,6 +510,7 @@ function frame(now) {
   if (Array.isArray(window.__gw.nearPoints)) for (const q of window.__gw.nearPoints) if (q) near.push(q);
   view.update(dt, { held, sunLift: lift, wide: presenting || xrSim, camera: cam, hover, near });
   const showVrPanels = presenting || (xrSim && document.body.classList.contains("gw-xrsim"));
+  syncVrLabelSize(showVrPanels);
   gwVrRig.visible = showVrPanels;
   if (showVrPanels) syncVrPanels();
   if (mpLayer) { const g = scene.getObjectByName("vr-mp"), on = presenting || xrSim; if (g) g.visible = on; if (on) mpLayer.frame(dt, presenting ? renderer.xr.getCamera() : camera); } // classmates only in the headset (or ?xrsim=1)
