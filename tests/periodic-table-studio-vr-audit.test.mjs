@@ -44,7 +44,7 @@ test("CC-2 is owned by shared vr-kit; Periodic Table keeps the existing VRInput 
 test("mobile CSS keeps the table in a left-aligned scroller with 44 px tools", () => {
   const css = pub("periodic-table/pt.css");
   assert.match(css, /overflow-x:\s*auto/);
-  assert.match(css, /repeat\(18, 44px\)/);
+  assert.match(css, /repeat\(18, 78px\)/);
   assert.match(css, /min-height: 44px/);
   assert.match(css, /\.pt-range \{[^}]*min-height: 44px/);
   assert.match(css, /\.pt-sel select \{[^}]*min-height: 44px/);
@@ -131,7 +131,7 @@ test("mobile 390x844 visible text is at least 14 px and the page does not overfl
     await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
     await page.goto(base + "/study-periodic-table-studio.html", { waitUntil: "networkidle0", timeout: 30000 });
     await new Promise((r) => setTimeout(r, 800));
-    const scan = await page.evaluate(() => {
+    const scanView = async (label) => page.evaluate((view) => {
       const small = [];
       let min = Infinity;
       const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -147,13 +147,34 @@ test("mobile 390x844 visible text is at least 14 px and the page does not overfl
         if (box.width < 1 || box.height < 1) continue;
         const px = parseFloat(cs.fontSize);
         if (px < min) min = px;
-        if (px < 14) small.push({ px, text: text.slice(0, 48) });
+        if (px < 14) small.push({ view, px, text: text.slice(0, 48) });
       }
       return { min, small, overflow: document.documentElement.scrollWidth > innerWidth + 1 };
+    }, label);
+    const visit = async (label) => {
+      await new Promise((r) => setTimeout(r, 200));
+      const scan = await scanView(label);
+      assert.equal(scan.overflow, false, label);
+      assert.deepEqual(scan.small, [], label + " " + JSON.stringify(scan.small));
+      assert.ok(scan.min >= 14, label + " min mobile px " + scan.min);
+    };
+    await visit("category");
+    for (const mode of ["temperature", "trends", "year", "isotopes", "filters"]) {
+      await page.click('.pt-tab[data-mode="' + mode + '"]');
+      await visit(mode);
+    }
+    await page.evaluate(() => {
+      const tile = document.querySelector(".pt-tile");
+      tile.dispatchEvent(new Event("pointerenter", { bubbles: true }));
+      tile.dispatchEvent(new FocusEvent("focus"));
     });
-    assert.equal(scan.overflow, false);
-    assert.deepEqual(scan.small, []);
-    assert.ok(scan.min >= 14, "min mobile px " + scan.min);
+    await visit("flyout");
+    await page.click(".pt-tile");
+    await visit("drawer");
+    for (const view of ["bohr2d", "bohr3d", "qm"]) {
+      await page.click('.pt-drawer [data-view="' + view + '"]');
+      await visit("drawer-" + view);
+    }
   } finally {
     await browser.close();
     server.close();
@@ -202,6 +223,34 @@ test("in-world Exit VR uses the Vermillion spec and calls the shared exit API", 
   const vr = pub("periodic-table/vr/pt-vr.js");
   assert.match(vr, /session\.exitVR\(\)/);
   assert.match(vr, /id === "exit-vr"/);
+});
+
+test("every element name fits without truncation at 1280x800 and 390x844", { timeout: 60000 }, async () => {
+  const { serve, chromePath } = await import("./responsive-lib.mjs");
+  let puppeteer = null;
+  try { puppeteer = (await import("puppeteer-core")).default; } catch {
+    try { puppeteer = (await import("/tmp/pptr/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js")).default; } catch {}
+  }
+  const exe = chromePath();
+  if (!puppeteer || !exe) return;
+  const { server, base } = await serve();
+  const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox"] });
+  try {
+    for (const size of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+      const page = await browser.newPage();
+      await page.setViewport({ ...size, deviceScaleFactor: 1 });
+      await page.goto(base + "/study-periodic-table-studio.html", { waitUntil: "networkidle0", timeout: 30000 });
+      await page.evaluate(() => document.fonts.ready);
+      const bad = await page.evaluate(() => [...document.querySelectorAll(".pt-name")]
+        .filter((el) => el.scrollWidth > el.clientWidth + 0.5)
+        .map((el) => el.textContent + " " + el.scrollWidth + ">" + el.clientWidth));
+      assert.deepEqual(bad, [], size.width + " truncated " + bad.slice(0, 6).join(", "));
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+    server.close();
+  }
 });
 
 test("dash hygiene: no em dash, en dash, or dash entities in owned Periodic Table files", () => {

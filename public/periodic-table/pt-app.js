@@ -71,7 +71,7 @@ export async function mountPeriodicTable(root, opts = {}) {
       e.iso.length ? h("ul", {}, e.iso.slice(0, 8).map((i) => h("li", { className: i.hl === "Stable" ? "st" : "rad" }, h("b", { textContent: `${e.sym}-${i.A}` }), ` ${i.ab != null ? i.ab + "%" : ""} ${i.hl === "Stable" || i.st === "observationally_stable" ? isoHl(i).toLowerCase() : isoHl(i) + " " + (DM[i.dm] || i.dm || "")}`))) : h("p", { textContent: "No measured isotopes listed" }),
       h("p", { className: "pt-fly-f", textContent: "Click for full detail" }));
     flyout.hidden = false;
-    flyout.style.left = Math.min(r.left - rr.left, rr.width - 220) + "px"; flyout.style.top = (r.bottom - rr.top + 6) + "px";
+    flyout.style.left = Math.min(r.left - rr.left, rr.width - 260) + "px"; flyout.style.top = (r.bottom - rr.top + 6) + "px";
   }
   const cap = (s) => s[0].toUpperCase() + s.slice(1);
 

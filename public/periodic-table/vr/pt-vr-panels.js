@@ -162,9 +162,9 @@ export function drawBoard(canvas, state) {
   ctx.fillStyle = PALETTE.muted;
   ctx.font = "600 56px system-ui, sans-serif";
   ctx.textBaseline = "top";
-  fillWrapped(ctx, state.inspector === "qm" ? DISCLAIMER_QM : DISCLAIMER_BOHR, 36, 540, 952, 62);
-  fillWrapped(ctx, "Z_eff = Z - S: radius shrinks across a period.", 36, 668, 952, 62);
-  fillWrapped(ctx, "Phases at 1 atm. Missing EA is never shown as 0.", 36, 796, 952, 62);
+  fillWrapped(ctx, state.inspector === "qm" ? DISCLAIMER_QM : DISCLAIMER_BOHR, 36, 540, 952, 70);
+  fillWrapped(ctx, "Z_eff = Z - S: radius shrinks across a period.", 36, 680, 952, 70);
+  fillWrapped(ctx, "Phases at 1 atm. Missing EA is never shown as 0.", 36, 820, 952, 70);
   return layout;
 }
 
