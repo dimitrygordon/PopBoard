@@ -26,7 +26,7 @@ export function buildOpticsScene(THREE, renderer) {
   scene.add(key);
 
   const bench = new THREE.Group();
-  bench.position.set(0, 0.42, -1.10);
+  bench.position.set(0, 0.42, -1.50);
   root.add(bench);
 
   const rail = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.04, 0.30), mat(THREE, 0x1D2432));

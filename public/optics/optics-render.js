@@ -48,6 +48,7 @@ export function line(ctx, V, a, b, color, width = 2, dash = null, alpha = 1) {
   ctx.beginPath(); ctx.moveTo(V.X(a[0]), V.Y(a[1])); ctx.lineTo(V.X(b[0]), V.Y(b[1])); ctx.stroke(); ctx.restore();
 }
 export function text(ctx, s, x, y, color, align = "left", size = 14, weight = 500) {
+  size = Math.max(14, size);
   ctx.save(); ctx.fillStyle = color; ctx.font = `${weight} ${size}px Inter, system-ui, sans-serif`;
   ctx.textAlign = align; ctx.textBaseline = "middle"; ctx.fillText(s, x, y); ctx.restore();
 }

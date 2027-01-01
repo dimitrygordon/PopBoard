@@ -47,12 +47,12 @@ test("disclaimer is the short 56 px banner and layouts fit", () => {
     assert.equal(L.undersizedHits(con).length, 0, mode);
     assert.equal(L.overlappingHits(con).length, 0, mode);
     const maxY = Math.max(...con.items.map((it) => it.rect.y + it.rect.h));
-    assert.ok(maxY <= L.CON_H, mode + " overflow " + maxY);
+    assert.ok(maxY <= con.h, mode + " overflow " + maxY);
   }
 });
 
 test("bench and right panel match the audit placement", () => {
-  assert.deepEqual([...L.BENCH_POS], [0, 0.42, -1.10]);
+  assert.deepEqual([...L.BENCH_POS], [0, 0.42, -1.50]);
   assert.equal(L.BENCH_LEN, 0.88);
   const right = L.panelPose(34);
   assert.ok(Math.abs(Math.hypot(right.x, right.z) - 1.20) < 1e-9);
@@ -326,7 +326,8 @@ test("runtime fillText stays at least 56 effective px on each panel", () => {
     equations: ["1/f = 1/d_o + 1/d_i", "m = -d_i / d_o"],
     disclaimer: ["Paraxial Thin-Element Model"]
   };
-  const con = recordingCanvas(L.CON_W, L.CON_H);
+  const conLayout = L.opticsConsoleLayout(B.defaultOpticsState());
+  const con = recordingCanvas(conLayout.w, conLayout.h);
   paintLayout(con.canvas, L.opticsConsoleLayout(state));
   const board = recordingCanvas(L.BOARD_W, L.BOARD_H);
   paintLayout(board.canvas, L.opticsBoardLayout(state), extras);
@@ -400,7 +401,7 @@ test("both panels stay fully inside the 1280x800 and 1832x1920 preview frames", 
   const board = L.opticsBoardLayout(B.defaultOpticsState());
   const panels = [
     { pose: L.panelPose(-34), w: L.PANEL_WORLD_W, h: L.PANEL_WORLD_W * board.h / L.BOARD_W },
-    { pose: L.panelPose(34), w: L.PANEL_WORLD_W, h: L.PANEL_WORLD_W * L.CON_H / L.CON_W }
+    { pose: L.panelPose(34), w: L.PANEL_WORLD_W, h: L.PANEL_WORLD_W * L.opticsConsoleLayout(B.defaultOpticsState()).h / L.CON_W }
   ];
   for (const [width, height] of [[1280, 800], [1832, 1920]]) {
     for (const panel of panels) {
