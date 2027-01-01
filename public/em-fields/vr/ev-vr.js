@@ -15,7 +15,7 @@ import * as IN from "./ev-input.js";
 const MP_HUD_POSE = { pos: [-0.6, 1.84, -0.75], yaw: 0.67, pitch: 0.2 }; // Class Session strip (room frame): upper left, clear of the bench, board and console
 const EYE = 1.6, SLOW_MS = 1000 / 60, SLOW_FRAMES = 60, BOARD_MS = 150;
 // The console hangs from a fixed top edge, so its lowest possible edge stays above 0.95 m (clear of the bench corner)
-const CON = { x: 1.16, top: 1.92, z: -0.34, w: 0.58 }, BRD = { x: 0, y: 1.38, z: -1.32, w: 0.95 };
+const CON = { x: 1.02, top: 1.92, z: -0.34, w: 0.86 }, BRD = { x: 0, y: 1.38, z: -1.32, w: 0.95 };
 CON.y = CON.top - CON.w * PANEL.HMAX / PANEL.W / 2;
 // Canvas textures are stored at 5/8 resolution (drawn in logical pixels through a scaled context): keeps GPU texture memory under 12 MiB.
 const TEX_SCALE = 0.625;
@@ -44,7 +44,7 @@ export function createFieldsVR(api) {
   canvas.className = "ev-vrcanvas"; canvas.setAttribute("aria-label", "E and M vector bench preview. Drag to orbit, click the console, hold Shift and drag to grab.");
   canvas.hidden = true;
   const simBar = document.createElement("div"); simBar.className = "ev-vrbar"; simBar.hidden = true;
-  const simExit = document.createElement("button"); simExit.type = "button"; simExit.textContent = "Exit preview";
+  const simExit = document.createElement("button"); simExit.type = "button"; simExit.textContent = "Exit VR Preview";
   simBar.append(simExit); document.body.append(canvas, simBar);
   simExit.addEventListener("click", () => exitSim());
 
@@ -336,11 +336,60 @@ export function createFieldsVR(api) {
       items = L.items; itemsH = L.h; stats.console = paintConsole(cg, items, ui.hover, itemsH); consoleTex.needsUpdate = true; consoleDirty = false; lastPaint = now;
     }
   }
+
+  // Preview only: pull the preview camera back along its view direction until the console and board fit
+  // inside 0.96 of the frame, as Vectors does in frameXrsimPreview(). The headset placement is unchanged,
+  // and the orbit pose is restored before the next controls update so dragging still orbits normally.
+  const previewCorner = new THREE.Vector3();
+  const previewBack = new THREE.Vector3();
+  const previewOrbit = new THREE.Vector3();
+  let previewApplied = false;
+  function previewPanelFits(mesh, margin = 0.96) {
+    if (!mesh || !mesh.visible) return true;
+    mesh.updateWorldMatrix(true, false);
+    camera.updateWorldMatrix(true, false);
+    const pos = mesh.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      previewCorner.fromBufferAttribute(pos, i);
+      mesh.localToWorld(previewCorner);
+      previewCorner.project(camera);
+      if (previewCorner.z > 1 || Math.abs(previewCorner.x) > margin || Math.abs(previewCorner.y) > margin) return false;
+    }
+    return true;
+  }
+  function setPreviewDolly(dist) {
+    camera.position.copy(previewOrbit);
+    camera.getWorldDirection(previewBack);
+    camera.position.addScaledVector(previewBack, -dist);
+    camera.updateWorldMatrix(true, false);
+  }
+  function frameXrsimPreview() {
+    previewOrbit.copy(camera.position);
+    const fits = () => previewPanelFits(consoleMesh) && previewPanelFits(boardMesh);
+    if (fits()) return;
+    let lo = 0, hi = 0.5;
+    while (hi < 8) {
+      setPreviewDolly(hi);
+      if (fits()) break;
+      hi *= 1.6;
+    }
+    for (let i = 0; i < 14; i++) {
+      const mid = (lo + hi) / 2;
+      setPreviewDolly(mid);
+      if (fits()) hi = mid; else lo = mid;
+    }
+    setPreviewDolly(hi);
+    previewApplied = true;
+  }
   function frameLoop(t, xrFrame) {
     const now = performance.now(), dt = Math.min(0.1, (now - (stats.last || now)) / 1000); stats.last = now;
     if (forceMs) { const end = performance.now() + forceMs; while (performance.now() < end) { /* forced slow frame for the fallback test */ } }
     if (mode === "xr") { if (!placed && xrFrame) placeAtHead(xrFrame); xrInputFrame(); input.update(dt); }
-    else if (controls) controls.update();
+    else if (controls) {
+      if (previewApplied) { camera.position.copy(previewOrbit); previewApplied = false; }
+      controls.update();
+    }
+    if (mode === "sim") frameXrsimPreview();
     update(now, dt);
     if (mp) mp.frame(dt, mode === "xr" ? renderer.xr.getCamera() : camera);
     renderer.render(scene, camera);

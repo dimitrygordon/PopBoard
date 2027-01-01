@@ -7,7 +7,7 @@ import { MODE_SLIDERS, PARTICLES_FOR, NOTES, VR_TEXT } from "./ev-core.js";
 
 export const PANEL = Object.freeze({ W: 1024, HMAX: 1664, PAD: 48, GAP: 16, ROW: 112, TAB: 112, SECTION: 32, FONT: 56, REPAINT_MS: 100 });
 export const BOARD = Object.freeze({ W: 1024, H: 768, PAD: 48, LINE: 66, FONT: 56 });
-export const COLORS = Object.freeze({ E: "#b6ff3b", B: "#19d3ff", I: "#ffc21a", F: "#ff4f7b", ink: "#e8edf3", dim: "#9aa6b4", copper: "#b87333", copperHi: "#e0a368" });
+export const COLORS = Object.freeze({ E: "#E6A82E", B: "#CC79A7", I: "#56B4E9", F: "#F4EFE6", ink: "#F4EFE6", dim: "#B9C4D4", copper: "#E6A82E", copperHi: "#F0E442" });
 export const TABS = Object.freeze([
   { id: "field", label: "E field" }, { id: "potential", label: "Potential" }, { id: "magnetic", label: "B field" },
   { id: "cyclotron", label: "Circles" }, { id: "selector", label: "Selector" }, { id: "sandbox", label: "Sandbox" }

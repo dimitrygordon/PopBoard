@@ -3,7 +3,7 @@
 // ctx.measureText and wrapped, never clipped; anything that would clip is reported (the browser check fails on it).
 import { PANEL, BOARD, COLORS, wrapLines } from "./ev-panel-layout.js";
 
-export const INK = { bg: "#0d0f13", bg2: "#171a21", line: "#2c313b", hover: "#232a35", ink: COLORS.ink, dim: COLORS.dim, on: "#14100a", copper: COLORS.copper, copperHi: COLORS.copperHi };
+export const INK = { bg: "#131B26", bg2: "#1C2736", line: "#33465E", border: "#56B4E9", hover: "#253447", ink: COLORS.ink, dim: COLORS.dim, on: "#0B1018", copper: COLORS.copper, copperHi: COLORS.copperHi, exitBg: "#2A1B18", exitBorder: "#D55E00" };
 export const FONT = (px, w = 700) => w + " " + px + "px system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
 const roleColor = (r) => (r && COLORS[r]) || (r === "dim" ? INK.dim : INK.ink);
 export function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
@@ -21,7 +21,7 @@ export function paintConsole(g, items, hoverId, h) {
   const W = PANEL.W, report = { clipped: [], minFont: 56 };
   g.clearRect(0, 0, W, PANEL.HMAX);
   g.fillStyle = INK.bg; rr(g, 0, 0, W, h, 40); g.fill();
-  g.strokeStyle = INK.copper; g.lineWidth = 6; rr(g, 3, 3, W - 6, h - 6, 38); g.stroke();
+  g.strokeStyle = INK.border; g.lineWidth = 6; rr(g, 3, 3, W - 6, h - 6, 38); g.stroke();
   for (const it of items) {
     const r = it.rect, hov = hoverId === it.id && !it.disabled;
     if (it.kind === "handle") {
@@ -29,9 +29,10 @@ export function paintConsole(g, items, hoverId, h) {
       for (let k = 0; k < 3; k++) { g.fillStyle = INK.dim; g.fillRect(PANEL.PAD, 38 + k * 16, 72, 6); }
     } else if (it.kind === "button") {
       const on = (!!it.on || !!it.primary) && !it.disabled;
-      g.fillStyle = it.disabled ? INK.bg : on ? (hov ? INK.copperHi : INK.copper) : hov ? INK.hover : INK.bg2; rr(g, r.x, r.y, r.w, r.h, 24); g.fill();
-      g.lineWidth = hov ? 4 : 2; g.strokeStyle = hov ? INK.copperHi : INK.line; rr(g, r.x, r.y, r.w, r.h, 24); g.stroke();
-      centered(g, it.label, r, it.disabled ? "#5b6472" : on ? INK.on : INK.ink, report, it.id);
+      const isExit = it.id === "exit" || /^exit/i.test(String(it.label || ""));
+      g.fillStyle = it.disabled ? INK.bg : isExit ? INK.exitBg : on ? (hov ? INK.copperHi : INK.copper) : hov ? INK.hover : INK.bg2; rr(g, r.x, r.y, r.w, r.h, 24); g.fill();
+      g.lineWidth = isExit ? 4 : (hov ? 4 : 2); g.strokeStyle = isExit ? INK.exitBorder : (hov ? INK.copperHi : INK.line); rr(g, r.x, r.y, r.w, r.h, 24); g.stroke();
+      centered(g, it.label, r, it.disabled ? "#6E7B8B" : (isExit ? INK.ink : on ? INK.on : INK.ink), report, it.id);
     } else if (it.kind === "slider") {
       const ty = r.y + r.h / 2, tw = r.w - it.thumb, tx = r.x + it.thumb / 2, col = it.disabled ? INK.line : roleColor(it.role === "ink" ? null : it.role);
       g.fillStyle = INK.line; rr(g, tx, ty - 8, tw, 16, 8); g.fill();
@@ -54,7 +55,7 @@ export function paintConsole(g, items, hoverId, h) {
 export function paintBoard(g, items, hoverId) {
   const { W, H } = BOARD, report = { clipped: [] };
   g.fillStyle = INK.bg; g.fillRect(0, 0, W, H);
-  g.strokeStyle = INK.copper; g.lineWidth = 8; g.strokeRect(4, 4, W - 8, H - 8);
+  g.strokeStyle = INK.border; g.lineWidth = 8; g.strokeRect(4, 4, W - 8, H - 8);
   for (const it of items) {
     const r = it.rect, hov = hoverId === it.id && !it.disabled;
     if (it.kind === "title") {

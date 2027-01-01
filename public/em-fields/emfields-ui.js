@@ -66,6 +66,12 @@ const panel = () => $$(`[data-panel="${st.mode}"]`)[0];
 const selCharge = () => core.selCharge();
 
 for (const b of $$("[data-preset]")) b.addEventListener("click", () => { core.applyPreset(b.dataset.preset); sync(); });
+document.getElementById("resetBtn")?.addEventListener("click", () => {
+  if (st.mode === "magnetic") core.applyWirePreset("parallel");
+  else if (st.mode === "cyclotron" || st.mode === "selector" || st.mode === "sandbox") core.reset();
+  else core.applyPreset("dipole");
+  sync();
+});
 for (const b of $$("[data-wpreset]")) b.addEventListener("click", () => { core.applyWirePreset(b.dataset.wpreset); sync(); });
 for (const b of $$("[data-add]")) b.addEventListener("click", () => { if (core.addCharge(b.dataset.add)) sync(); });
 for (const b of $$("[data-flip]")) b.addEventListener("click", () => { core.flipCharge(); sync(); });
