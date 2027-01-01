@@ -238,6 +238,44 @@ export function hrPlotCoords(L, teff) {
   return { x, y, logT, logL };
 }
 
+export const STARS_PANEL_FONT = 64;
+export const STARS_PANEL_W = 780;
+
+export function layoutStarsPanel(buttons, readoutCount = 0) {
+  const pad = 16;
+  const gap = 16;
+  const cols = 2;
+  const btnH = 156;
+  const top = 108 + readoutCount * 78;
+  const btnW = Math.floor((STARS_PANEL_W - pad * 2 - gap * (cols - 1)) / cols);
+  const placed = buttons.map((item, i) => {
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    return {
+      id: item.id,
+      label: item.label,
+      x: pad + col * (btnW + gap),
+      y: top + row * (btnH + gap),
+      width: btnW,
+      height: btnH,
+    };
+  });
+  const last = placed[placed.length - 1];
+  return {
+    width: STARS_PANEL_W,
+    height: last.y + last.height + pad,
+    fontPx: STARS_PANEL_FONT,
+    buttons: placed,
+  };
+}
+
+export function hitTestStarsPanel(layout, x, y) {
+  for (const b of layout.buttons) {
+    if (x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height) return b;
+  }
+  return null;
+}
+
 export function createStarsVRState({ search = "", calm = false } = {}) {
   const parsed = paramsFromSearch(search);
   const mode = modeFromSearch(search) || "build";

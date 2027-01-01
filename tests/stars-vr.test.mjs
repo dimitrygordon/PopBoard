@@ -80,6 +80,49 @@ test("Stars VR: hydrostatic equilibrium, HR coordinates, and remnant thresholds 
   assert.equal(vr.fate(45, 0.001).direct, true);
 });
 
+test("xrsim effective px stays at least 56 for student facing panel labels", async () => {
+  const { createServer } = await import("node:http");
+  const root = path.resolve(".");
+  const pubRoot = path.resolve("public");
+  const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".json": "application/json" };
+  const server = createServer((req, res) => {
+    const url = decodeURIComponent((req.url || "/").split("?")[0]);
+    const file = path.normalize(path.join(pubRoot, url === "/" ? "study-stars.html" : url));
+    if (!file.startsWith(pubRoot) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+      res.writeHead(404);
+      res.end("missing");
+      return;
+    }
+    res.writeHead(200, { "content-type": mime[path.extname(file)] || "application/octet-stream" });
+    res.end(fs.readFileSync(file));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = server.address().port;
+  const puppeteerMod = await import("puppeteer-core").catch(() =>
+    import("/tmp/pb-verify/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js")
+  );
+  const puppeteer = puppeteerMod.default || puppeteerMod;
+  const browser = await puppeteer.launch({
+    executablePath: "/usr/local/bin/google-chrome",
+    headless: "new",
+    args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"],
+  });
+  try {
+    const page = await browser.newPage();
+    await page.setViewport({ width: 1280, height: 800 });
+    await page.goto("http://127.0.0.1:" + port + "/study-stars.html?xrsim=1", { waitUntil: "domcontentloaded", timeout: 45000 });
+    await new Promise((r) => setTimeout(r, 2800));
+    const report = await page.evaluate(() => window.__starsVR.effective());
+    for (const panel of [report.console, report.telemetry, report.hr]) {
+      assert.ok(panel.samples > 0, panel.panel + " drew labels");
+      assert.ok(panel.minEffectivePx >= 56, panel.panel + " min " + panel.minEffectivePx + " for " + panel.worstText);
+    }
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 test("Stars VR: zero em dashes and vendored Three.js only", () => {
   const files = [
     "public/stars/vr/stars-vr-model.js",

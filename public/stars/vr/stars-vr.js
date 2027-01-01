@@ -6,7 +6,6 @@ import {
   createVRSession,
   isWebXRSupported,
   VRInput,
-  createVRPanel,
   createVRComfort,
   isReducedMotion,
 } from "../../shared/vr-kit/index.js";
@@ -21,7 +20,120 @@ import {
   hrPlotCoords,
   formatSci,
   createStarsVRState,
+  layoutStarsPanel,
+  hitTestStarsPanel,
+  STARS_PANEL_FONT,
+  STARS_PANEL_W,
 } from "./stars-vr-model.js";
+import { PX_PER_M, instrumentContext, summarizeSamples } from "./stars-vr-effective.js";
+
+const TARGET_EFFECTIVE = 56.5;
+const hudSamples = { console: [], telemetry: [], hr: [] };
+
+function worldWidthForCanvas(canvasW) {
+  return (TARGET_EFFECTIVE * canvasW) / (STARS_PANEL_FONT * PX_PER_M);
+}
+
+const CONSOLE_BUTTONS = [
+  { id: "m_red", label: "0.2 Msun" },
+  { id: "m_sun", label: "1.0 Msun" },
+  { id: "m_mass", label: "10 Msun" },
+  { id: "m_down", label: "Mass -" },
+  { id: "m_up", label: "Mass +" },
+  { id: "squeeze", label: "Squeeze" },
+  { id: "cutaway", label: "Cutaway" },
+  { id: "life", label: "Play Life" },
+  { id: "view", label: "Viewpoint" },
+  { id: "height", label: "Stand/Sit" },
+];
+const TELEMETRY_BUTTONS = [
+  { id: "mode_next", label: "Next Mode" },
+  { id: "explode", label: "Explode" },
+  { id: "got_it", label: "Got It" },
+  { id: "getting_there", label: "Getting There" },
+];
+
+function createOwnedStarsPanel(name, buttons, readoutCount) {
+  const layout0 = layoutStarsPanel(buttons, readoutCount);
+  const canvas = document.createElement("canvas");
+  canvas.width = layout0.width;
+  canvas.height = layout0.height;
+  const ctx = canvas.getContext("2d");
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  const worldW = worldWidthForCanvas(layout0.width);
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(worldW, worldW * (layout0.height / layout0.width)),
+    new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })
+  );
+  instrumentContext(ctx, canvas, name, worldW, hudSamples[name]);
+  let layout = layout0;
+  let title = "";
+  let readouts = [];
+
+  function render() {
+    layout = layoutStarsPanel(buttons, readouts.length);
+    hudSamples[name].length = 0;
+    ctx.fillStyle = "#131B26";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = "#56B4E9";
+    ctx.lineWidth = 6;
+    ctx.strokeRect(8, 8, canvas.width - 16, canvas.height - 16);
+    ctx.fillStyle = "#F4EFE6";
+    ctx.font = "700 " + STARS_PANEL_FONT + "px Inter, system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(title, 20, 52);
+    readouts.forEach((row, i) => {
+      const y = 112 + i * 78;
+      ctx.fillStyle = "#F4EFE6";
+      ctx.textAlign = "left";
+      ctx.fillText(row.label, 20, y);
+      ctx.textAlign = "right";
+      ctx.fillText(String(row.value), canvas.width - 20, y);
+    });
+    for (const b of layout.buttons) {
+      ctx.fillStyle = "#1C2736";
+      ctx.fillRect(b.x, b.y, b.width, b.height);
+      ctx.strokeStyle = "#33465E";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(b.x, b.y, b.width, b.height);
+      ctx.fillStyle = "#F4EFE6";
+      ctx.font = "700 " + STARS_PANEL_FONT + "px Inter, system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const words = b.label.split(/\s+/);
+      const lines = [];
+      let line = "";
+      for (const word of words) {
+        const next = line ? line + " " + word : word;
+        if (line && ctx.measureText(next).width > b.width - 24) {
+          lines.push(line);
+          line = word;
+        } else line = next;
+      }
+      if (line) lines.push(line);
+      const lineH = STARS_PANEL_FONT + 6;
+      const startY = b.y + b.height / 2 - ((lines.length - 1) * lineH) / 2;
+      lines.forEach((text, i) => ctx.fillText(text, b.x + b.width / 2, startY + i * lineH));
+    }
+    tex.needsUpdate = true;
+  }
+
+  return {
+    mesh,
+    canvas,
+    render,
+    setTitle(next) { title = next; },
+    setReadouts(next) { readouts = next; },
+    hitTestUV(u, v) {
+      return hitTestStarsPanel(layout, u * canvas.width, (1 - v) * canvas.height);
+    },
+  };
+}
 
 function parseCalmFlag() {
   const params = new URLSearchParams(window.location.search);
@@ -98,8 +210,8 @@ function createOverlayContainer() {
 
 function createHRMiniPlotMesh() {
   const canvas = document.createElement("canvas");
-  canvas.width = 1024;
-  canvas.height = 1024;
+  canvas.width = 800;
+  canvas.height = 800;
   const ctx = canvas.getContext("2d");
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -107,23 +219,26 @@ function createHRMiniPlotMesh() {
   tex.minFilter = THREE.LinearFilter;
   tex.magFilter = THREE.LinearFilter;
   const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.72), mat);
+  const hrWorldW = worldWidthForCanvas(800);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(hrWorldW, hrWorldW), mat);
+  instrumentContext(ctx, canvas, "hr", hrWorldW, hudSamples.hr);
 
   function redraw(snap) {
     ctx.fillStyle = "#0B1220";
-    ctx.fillRect(0, 0, 1024, 1024);
+    hudSamples.hr.length = 0;
+    ctx.fillRect(0, 0, 800, 800);
     ctx.strokeStyle = "#94A3B8";
     ctx.lineWidth = 3;
-    ctx.strokeRect(88, 120, 860, 780);
+    ctx.strokeRect(70, 100, 660, 600);
 
     // Spectral class letters O B A F G K M along the top
     const classes = ["O", "B", "A", "F", "G", "K", "M"];
     ctx.fillStyle = "#F3EAD6";
-    ctx.font = "700 56px Inter, system-ui, sans-serif";
+    ctx.font = "700 " + STARS_PANEL_FONT + "px Inter, system-ui, sans-serif";
     ctx.textAlign = "center";
     classes.forEach((cls, i) => {
-      const px = 144 + (i / (classes.length - 1)) * 748;
-      ctx.fillText(cls, px, 84);
+      const px = 110 + (i / (classes.length - 1)) * 580;
+      ctx.fillText(cls, px, 72);
     });
 
     // Main sequence band
@@ -135,16 +250,16 @@ function createHRMiniPlotMesh() {
     masses.forEach((m, i) => {
       const ms = mainSequence(m);
       const pt = hrPlotCoords(ms.L, ms.teff);
-      const px = 88 + pt.x * 860;
-      const py = 900 - pt.y * 780;
+      const px = 70 + pt.x * 660;
+      const py = 700 - pt.y * 600;
       if (i === 0) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
     });
     ctx.stroke();
 
     // Current star crosshair (Ice Cyan)
-    const cx = 88 + snap.hr.x * 860;
-    const cy = 900 - snap.hr.y * 780;
+    const cx = 70 + snap.hr.x * 660;
+    const cy = 700 - snap.hr.y * 600;
     ctx.strokeStyle = STARS_PALETTE.hrCrosshair;
     ctx.lineWidth = 4;
     ctx.beginPath();
@@ -158,9 +273,9 @@ function createHRMiniPlotMesh() {
     ctx.stroke();
 
     ctx.fillStyle = "#B8B2A6";
-    ctx.font = "600 56px Inter, system-ui, sans-serif";
+    ctx.font = "700 " + STARS_PANEL_FONT + "px Inter, system-ui, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText("H-R: log L vs T", 88, 980);
+    ctx.fillText("H-R: log L vs T", 70, 760);
     tex.needsUpdate = true;
   }
 
@@ -205,7 +320,7 @@ export function initStarsVR() {
     scene = new THREE.Scene();
     scene.background = new THREE.Color(STARS_PALETTE.voidHex);
 
-    camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.05, 50);
+    camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.05, 50);
     camera.position.set(0, 1.38, 0.82);
     camera.lookAt(0, model.getDioramaCenterY(), DIORAMA_Z);
 
@@ -236,49 +351,15 @@ export function initStarsVR() {
 
     // World-space H-R Diagram mini-plot
     hrPlot = createHRMiniPlotMesh();
-    hrPlot.mesh.position.set(0.62, model.getDioramaCenterY() - 0.62, DIORAMA_Z + 0.55);
+    hrPlot.mesh.position.set(0.18, model.getDioramaCenterY() - 0.72, DIORAMA_Z + 0.35);
     scene.add(hrPlot.mesh);
 
     // Console HUD
-    consolePanel = createVRPanel({
-      THREE,
-      title: "Build a Star",
-      width: 1280,
-      height: 1240,
-      worldWidth: 0.39,
-      worldHeight: 0.38,
-      readouts: [],
-      buttons: [
-        { id: "m_red", label: "0.2 Msun" },
-        { id: "m_sun", label: "1.0 Msun" },
-        { id: "m_mass", label: "10 Msun" },
-        { id: "m_down", label: "Mass -" },
-        { id: "m_up", label: "Mass +" },
-        { id: "squeeze", label: "Squeeze" },
-        { id: "cutaway", label: "Cutaway" },
-        { id: "life", label: "Play Life" },
-        { id: "view", label: "Viewpoint" },
-        { id: "height", label: "Stand/Sit" },
-      ],
-    });
+    consolePanel = createOwnedStarsPanel("console", CONSOLE_BUTTONS, 5);
     scene.add(consolePanel.mesh);
 
     // Telemetry Board
-    telemetryPanel = createVRPanel({
-      THREE,
-      title: "Interior & Fate",
-      width: 1280,
-      height: 980,
-      worldWidth: 0.36,
-      worldHeight: 0.36,
-      readouts: [],
-      buttons: [
-        { id: "mode_next", label: "Next Mode" },
-        { id: "explode", label: "Explode" },
-        { id: "got_it", label: "Got It" },
-        { id: "getting_there", label: "Getting There" },
-      ],
-    });
+    telemetryPanel = createOwnedStarsPanel("telemetry", TELEMETRY_BUTTONS, 4);
     scene.add(telemetryPanel.mesh);
     placeSidePanels();
 
@@ -419,10 +500,11 @@ export function initStarsVR() {
   function refreshPanels() {
     const snap = model.getSnapshot();
     const ms = snap.mainSequence;
-    consolePanel.setTitle("Star: " + ms.mass.toFixed(2) + " Msun (" + ms.spectral + ")");
+    consolePanel.setTitle(ms.mass.toFixed(2) + " Msun (" + ms.spectral + ")");
     consolePanel.setReadouts([
-      { label: "T_eff", value: Math.round(ms.teff) + " K (" + ms.spectral + ")" },
-      { label: "L / R", value: formatSci(ms.L) + " L / " + ms.R.toFixed(2) + " R" },
+      { label: "T_eff", value: Math.round(ms.teff) + " K" },
+      { label: "L", value: formatSci(ms.L) + " Lsun" },
+      { label: "R", value: ms.R.toFixed(2) + " Rsun" },
       { label: "Lifetime", value: snap.lifetimeText },
       { label: "Scale", value: snap.sizeClampLabel === "none" ? "1:1 solar" : snap.sizeClampLabel },
     ]);
@@ -477,7 +559,7 @@ export function initStarsVR() {
     else eye.set(0, model.getDioramaCenterY() + 0.08, 0.82);
     const panelY = eye.y - 0.15;
     const arcR = 1.20;
-    const yaw = 34 * Math.PI / 180;
+    const yaw = 30 * Math.PI / 180;
     const forward = new THREE.Vector3(0, 0, -1);
     if (camera) {
       camera.getWorldDirection(forward);
@@ -502,8 +584,8 @@ export function initStarsVR() {
     consolePanel.mesh.lookAt(eye.x, panelY, eye.z);
     telemetryPanel.mesh.rotation.set(0, telemetryPanel.mesh.rotation.y, 0);
     consolePanel.mesh.rotation.set(0, consolePanel.mesh.rotation.y, 0);
-    telemetryPanel.mesh.scale.set(1, 1.28, 1);
-    consolePanel.mesh.scale.set(1, 1.08, 1);
+    telemetryPanel.mesh.scale.set(1, 1, 1);
+    consolePanel.mesh.scale.set(1, 1, 1);
   }
 
   function tick(ts) {
@@ -586,6 +668,11 @@ export function initStarsVR() {
       drawCalls: renderer ? renderer.info.render.calls : 0,
       triangles: renderer ? renderer.info.render.triangles : 0,
       limits: STARS_BUDGET,
+    }),
+    effective: () => ({
+      console: summarizeSamples(hudSamples.console, "console", worldWidthForCanvas(STARS_PANEL_W), consolePanel ? consolePanel.canvas : { width: STARS_PANEL_W, height: 1 }),
+      telemetry: summarizeSamples(hudSamples.telemetry, "telemetry", worldWidthForCanvas(STARS_PANEL_W), telemetryPanel ? telemetryPanel.canvas : { width: STARS_PANEL_W, height: 1 }),
+      hr: summarizeSamples(hudSamples.hr, "hr", worldWidthForCanvas(800), { width: 800, height: 800 }),
     }),
     enterPreview,
     exitPreview,
