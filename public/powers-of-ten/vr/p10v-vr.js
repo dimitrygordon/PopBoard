@@ -247,7 +247,7 @@ export async function initPowersOfTenVR() {
 
   let renderer, scene, camera, rig, dioramaGroup;
   let plateMat, fadeMat, nestedGroup, nestedLabelTex, nestedLabelCanvas;
-  let captionTex, captionCanvas, starfield, railMarker, stampMesh, tickMesh;
+  let captionTex, captionCanvas, captionMesh, plateMesh, nestedLabelMesh, starfield, railMarker, stampMesh, tickMesh;
   let consolePanel, boardPanel, vrInput, comfort, sessionCtrl;
   let state, texCache;
   let hoveredConsoleId = null;
@@ -307,12 +307,12 @@ export async function initPowersOfTenVR() {
     ctx.font = "700 56px " + FONT_STACK;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText(plate.name + "  |  About " + plainSize(plate.size), 28, 78);
+    ctx.fillText(plate.name + "  |  About " + plainSize(plate.size), 28, 52);
 
     ctx.fillStyle = "#B8B2A6";
     ctx.font = "600 56px " + FONT_STACK;
     ctx.textBaseline = "top";
-    wrapFill(ctx, plate.caption, 28, 150, captionCanvas.width - 56, 62);
+    wrapFill(ctx, plate.caption, 28, 96, captionCanvas.width - 56, 58);
     captionTex.needsUpdate = true;
   }
 
@@ -707,7 +707,7 @@ export async function initPowersOfTenVR() {
     });
 
     plateMat = new THREE.MeshBasicMaterial({ map: texCache.getTexture(plateForPower(state.power).plate) });
-    const plateMesh = new THREE.Mesh(new THREE.PlaneGeometry(PLATE_SIDE_M, PLATE_SIDE_M), plateMat);
+    plateMesh = new THREE.Mesh(new THREE.PlaneGeometry(PLATE_SIDE_M, PLATE_SIDE_M), plateMat);
     plateAssembly.add(plateMesh);
 
     // Discrete fade-blink overlay quad over plate only
@@ -759,7 +759,7 @@ export async function initPowersOfTenVR() {
     nestedLabelCanvas.height = 112;
     nestedLabelTex = new THREE.CanvasTexture(nestedLabelCanvas);
     nestedLabelTex.colorSpace = THREE.SRGBColorSpace;
-    const nestedLabelMesh = new THREE.Mesh(
+    nestedLabelMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(0.46, 0.10),
       new THREE.MeshBasicMaterial({ map: nestedLabelTex })
     );
@@ -769,15 +769,16 @@ export async function initPowersOfTenVR() {
     // Caption strip on table in front of plate
     captionCanvas = document.createElement("canvas");
     captionCanvas.width = 1024;
-    captionCanvas.height = 384;
+    captionCanvas.height = 220;
     captionTex = new THREE.CanvasTexture(captionCanvas);
     captionTex.colorSpace = THREE.SRGBColorSpace;
-    const captionMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.96, 0.36),
+    captionMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.96, 0.20),
       new THREE.MeshBasicMaterial({ map: captionTex })
     );
-    captionMesh.position.set(0, 0.02, -0.08);
-    captionMesh.rotation.x = -0.35;
+    // Below both side panels, the figure, and the nested label.
+    captionMesh.position.set(0, -0.16, 0.28);
+    captionMesh.rotation.x = -0.55;
     dioramaGroup.add(captionMesh);
 
     // Log Rail (1.10 m, 44 ticks -16..27)
@@ -847,13 +848,10 @@ export async function initPowersOfTenVR() {
     // Comfort (30-deg snap turn only) & VRInput built strictly before setSession
     comfort = createVRComfort({ rig, snapTurnDeg: 30 });
     const xrRaycaster = new THREE.Raycaster();
-    const xrMat = new THREE.Matrix4();
 
-    function pickPanelFromController(controller) {
-      if (!controller) return null;
-      xrMat.identity().extractRotation(controller.matrixWorld);
-      xrRaycaster.ray.origin.setFromMatrixPosition(controller.matrixWorld);
-      xrRaycaster.ray.direction.set(0, 0, -1).applyMatrix4(xrMat);
+    function pickPanelFromRay(ray) {
+      if (!ray || !ray.origin || !ray.dir) return null;
+      xrRaycaster.set(ray.origin, ray.dir);
       const hits = xrRaycaster.intersectObjects([consolePanel.mesh, boardPanel.mesh], false);
       return hits.length > 0 ? hits[0] : null;
     }
@@ -863,8 +861,8 @@ export async function initPowersOfTenVR() {
       onBuildRig: () => {
         if (!vrInput) {
           vrInput = new VRInput(THREE, renderer, rig, {
-            onSelectStart: (ev) => {
-              const hit = pickPanelFromController(ev && ev.controller);
+            onSelectStart: (i, ray) => {
+              const hit = pickPanelFromRay(ray);
               if (!hit || !hit.uv) return;
               if (hit.object === consolePanel.mesh) {
                 const px = hit.uv.x * 1024;
@@ -886,10 +884,8 @@ export async function initPowersOfTenVR() {
                 }
               }
             },
-            onThumbstick: (ev) => {
-              if (ev && ev.handedness === "right") {
-                comfort.processThumbstick(ev.x || 0, performance.now());
-              }
+            onThumbstick: (i, axes) => {
+              if (i === 1) comfort.processThumbstick((axes && axes.x) || 0, performance.now());
             },
           });
         }
@@ -982,10 +978,45 @@ export async function initPowersOfTenVR() {
         rotY: rig.rotation.y,
       }),
       pressButton: (id) => handleAction(id),
+      setHeightMode: (mode) => {
+        state.heightMode = mode === "standing" ? "standing" : "seated";
+        applyHeightMode();
+      },
+      getWorldBounds: () => {
+        const boxOf = (mesh) => {
+          if (!mesh) return null;
+          mesh.updateWorldMatrix(true, false);
+          const box = new THREE.Box3().setFromObject(mesh);
+          return { min: box.min.toArray(), max: box.max.toArray() };
+        };
+        return {
+          card: boxOf(captionMesh),
+          console: boxOf(consolePanel && consolePanel.mesh),
+          board: boxOf(boardPanel && boardPanel.mesh),
+          figure: boxOf(plateMesh),
+          nested: boxOf(nestedLabelMesh),
+          heightMode: state.heightMode,
+        };
+      },
       jumpTo: (n) => {
         requestPowerTransition(state, n, performance.now(), getStorage());
       },
       setMode: (m) => handleAction("mode:" + m),
+      getInputController: (i) => (vrInput && vrInput.ctrl[i] ? vrInput.ctrl[i].c : null),
+      getButtonPoint: (id) => {
+        const buttons = id === "exit-vr" || String(id).startsWith("self:")
+          ? BOARD_BUTTONS.concat(EXIT_BUTTON)
+          : getP10ConsoleButtons(state);
+        const button = buttons.find((b) => b.id === id);
+        const panel = id === "exit-vr" || String(id).startsWith("self:") ? boardPanel : consolePanel;
+        if (!button || !panel) return null;
+        const uvx = (button.x + button.w / 2) / panel.canvas.width;
+        const uvy = 1 - (button.y + button.h / 2) / panel.canvas.height;
+        const geo = panel.mesh.geometry.parameters;
+        const local = new THREE.Vector3((uvx - 0.5) * geo.width, (uvy - 0.5) * geo.height, 0);
+        panel.mesh.updateWorldMatrix(true, false);
+        return panel.mesh.localToWorld(local).toArray();
+      },
     };
   }
 

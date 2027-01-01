@@ -13,8 +13,8 @@ test("owned Powers of Ten VR canvas fonts are at least 56 px", () => {
   assert.deepEqual(small, []);
   assert.ok(fonts.length >= 10);
   assert.match(src, /700 56px/);
-  assert.match(src, /captionCanvas\.height = 384/);
-  assert.match(src, /PlaneGeometry\(0\.96, 0\.36\)/);
+  assert.match(src, /captionCanvas\.height = 220/);
+  assert.match(src, /PlaneGeometry\(0\.96, 0\.20\)/);
   assert.match(src, /height: 1344/);
   assert.match(src, /height: 1344/);
 });
@@ -30,8 +30,8 @@ test("board self-check buttons share one equal grid and keep Getting There whole
   const src = read("public/powers-of-ten/vr/p10v-vr.js");
   assert.match(src, /eyeY - 0\.15/);
   assert.match(src, /railMarker\.position\.z = -0\.54/);
-  assert.match(src, /captionMesh\.position\.set\(0, 0\.02, -0\.08\)/);
-  assert.match(src, /PlaneGeometry\(0\.96, 0\.36\)/);
+  assert.match(src, /captionMesh\.position\.set\(0, -0\.16, 0\.28\)/);
+  assert.match(src, /PlaneGeometry\(0\.96, 0\.20\)/);
   assert.match(src, /mesh\.lookAt\(0, y, 0\)/);
   assert.doesNotMatch(src, /platformTop \+ 0\.06 \+ half/);
 });
@@ -131,6 +131,144 @@ test("xrsim Exit VR press leaves the preview and panel text stays at least 56 ef
       return overlay && overlay.style.display === "none";
     });
     assert.equal(hidden, true);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
+function boxesOverlap(a, b) {
+  if (!a || !b) return true;
+  return a.min[0] < b.max[0] && a.max[0] > b.min[0]
+    && a.min[1] < b.max[1] && a.max[1] > b.min[1]
+    && a.min[2] < b.max[2] && a.max[2] > b.min[2];
+}
+
+test("Person card world bounds clear both panels, the figure, and the nested label", { timeout: 60000 }, async () => {
+  const { serve, chromePath } = await import("./responsive-lib.mjs");
+  let puppeteer = null;
+  try { puppeteer = (await import("puppeteer-core")).default; } catch {
+    try { puppeteer = (await import("/tmp/pptr/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js")).default; } catch {}
+  }
+  const exe = chromePath();
+  if (!puppeteer || !exe) return;
+  const { server, base } = await serve();
+  const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
+  try {
+    const page = await browser.newPage();
+    await page.setViewport({ width: 1280, height: 800 });
+    await page.goto(base + "/study-powers-of-ten.html?xrsim=1", { waitUntil: "networkidle0", timeout: 30000 });
+    await page.waitForFunction(() => window.__powersOfTenVR && window.__powersOfTenVR.getWorldBounds, { timeout: 20000 });
+    for (const mode of ["seated", "standing"]) {
+      await page.evaluate((m) => window.__powersOfTenVR.setHeightMode(m), mode);
+      await new Promise((r) => setTimeout(r, 200));
+      const bounds = await page.evaluate(() => window.__powersOfTenVR.getWorldBounds());
+      assert.equal(bounds.heightMode, mode);
+      for (const key of ["console", "board", "figure", "nested"]) {
+        assert.equal(boxesOverlap(bounds.card, bounds[key]), false, mode + " card intersects " + key + " " + JSON.stringify({ card: bounds.card, other: bounds[key] }));
+      }
+    }
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
+test("mocked immersive select uses the kit ray and activates Exit VR and another button", { timeout: 60000 }, async () => {
+  const src = read("public/powers-of-ten/vr/p10v-vr.js");
+  assert.match(src, /onSelectStart: \(i, ray\)/);
+  assert.match(src, /onThumbstick: \(i, axes\)/);
+  assert.doesNotMatch(src, /ev\.controller/);
+  assert.doesNotMatch(src, /ev\.handedness/);
+  const { serve, chromePath } = await import("./responsive-lib.mjs");
+  let puppeteer = null;
+  try { puppeteer = (await import("puppeteer-core")).default; } catch {
+    try { puppeteer = (await import("/tmp/pptr/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js")).default; } catch {}
+  }
+  const exe = chromePath();
+  if (!puppeteer || !exe) return;
+  const { server, base } = await serve();
+  const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
+  try {
+    const page = await browser.newPage();
+    await page.setViewport({ width: 1280, height: 800 });
+    await page.evaluateOnNewDocument(() => {
+      const listeners = new Map();
+      const session = {
+        renderState: {},
+        inputSources: [],
+        addEventListener(type, fn) {
+          if (!listeners.has(type)) listeners.set(type, []);
+          listeners.get(type).push(fn);
+        },
+        removeEventListener() {},
+        updateRenderState() {},
+        requestAnimationFrame(cb) {
+          return requestAnimationFrame((t) => cb(t, { getViewerPose() { return null; }, getPose() { return null; } }));
+        },
+        cancelAnimationFrame(id) { cancelAnimationFrame(id); },
+        async requestReferenceSpace() {
+          return { getOffsetReferenceSpace() { return this; } };
+        },
+        async end() {
+          session.ended = true;
+          for (const fn of listeners.get("end") || []) fn({});
+        },
+      };
+      window.__mockXrSession = session;
+      Object.defineProperty(navigator, "xr", {
+        configurable: true,
+        value: {
+          async isSessionSupported(mode) { return mode === "immersive-vr"; },
+          async requestSession() { return session; },
+        },
+      });
+      Object.defineProperty(window, "XRWebGLLayer", {
+        configurable: true,
+        writable: true,
+        value: class {
+          constructor() {
+            this.framebufferWidth = 1280;
+            this.framebufferHeight = 800;
+          }
+        },
+      });
+      const orig = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (type, attrs) {
+        const ctx = orig.call(this, type, attrs);
+        if (ctx && (type === "webgl2" || type === "webgl")) {
+          try { Object.defineProperty(ctx, "xrCompatible", { configurable: true, get() { return true; } }); } catch {}
+          ctx.makeXRCompatible = async () => {};
+        }
+        return ctx;
+      };
+    });
+    await page.goto(base + "/study-powers-of-ten.html", { waitUntil: "networkidle0", timeout: 30000 });
+    await page.waitForFunction(() => window.__powersOfTenVR || document.getElementById("vrEnterBtn"), { timeout: 20000 });
+    await page.click("#vrEnterBtn");
+    await page.waitForFunction(() => window.__powersOfTenVR && window.__mockXrSession, { timeout: 20000 });
+    await new Promise((r) => setTimeout(r, 400));
+    await page.waitForFunction(() => window.__powersOfTenVR.getInputController(1), { timeout: 10000 });
+    const before = await page.evaluate(() => window.__powersOfTenVR.getState().mode);
+    assert.equal(before, "zoom");
+    const result = await page.evaluate(() => {
+      const hook = window.__powersOfTenVR;
+      const controller = hook.getInputController(1);
+      const aim = (id) => {
+        const point = hook.getButtonPoint(id);
+        // XR controllers ignore Object3D position, so write the world ray directly.
+        controller.matrixWorld.identity();
+        controller.matrixWorld.setPosition(point[0], point[1], point[2] + 0.35);
+        controller.matrix.copy(controller.matrixWorld);
+        controller.dispatchEvent({ type: "selectstart" });
+      };
+      aim("mode:hunt");
+      const mode = hook.getState().mode;
+      aim("exit-vr");
+      return { mode, ended: !!window.__mockXrSession.ended };
+    });
+    assert.equal(result.mode, "hunt");
+    assert.equal(result.ended, true);
   } finally {
     await browser.close();
     server.close();
