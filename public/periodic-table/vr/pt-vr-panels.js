@@ -44,13 +44,14 @@ function fitPanelFont(ctx, buttons) {
 }
 
 function paintButton(ctx, b, active, hover, fontPx) {
+  const exit = b.id === "exit-vr";
   roundRect(ctx, b.x, b.y, b.w, b.h, 22);
-  ctx.fillStyle = active ? PALETTE.gold : hover ? "#243447" : "#1C2736";
+  ctx.fillStyle = exit ? "#2A1B18" : active ? PALETTE.gold : hover ? "#243447" : "#1C2736";
   ctx.fill();
-  ctx.lineWidth = hover || active || DANGER_IDS.has(b.id) ? 4 : 3;
-  ctx.strokeStyle = DANGER_IDS.has(b.id) ? "#D55E00" : hover ? "#56B4E9" : active ? "#F0E442" : "#33465E";
+  ctx.lineWidth = exit ? 3 : hover || active || DANGER_IDS.has(b.id) ? 4 : 3;
+  ctx.strokeStyle = exit || DANGER_IDS.has(b.id) ? "#D55E00" : hover ? "#56B4E9" : active ? "#F0E442" : "#33465E";
   ctx.stroke();
-  ctx.fillStyle = active ? "#0B1018" : "#F4EFE6";
+  ctx.fillStyle = exit ? "#F4EFE6" : active ? "#0B1018" : "#F4EFE6";
   const measure = canvasMeasure(ctx);
   const fit = fitTextLines(b.label, b.w - BUTTON_PAD_X * 2, fontPx, measure, { allowWrap: b.h >= fontPx * 2.2, maxLines: 2 });
   ctx.font = "700 " + fontPx + "px system-ui, sans-serif";
