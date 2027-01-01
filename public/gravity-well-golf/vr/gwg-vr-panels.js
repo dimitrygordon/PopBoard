@@ -134,14 +134,17 @@ export function createGwgPanel({ THREE, title, width, height, worldWidth, worldH
     let y = pad + titleH;
     for (const row of currentReadouts) {
       const mid = y + rowH / 2;
-      registerCell(ctx, { id: "label-" + row.label, x: pad, y: y, w: labelW, h: rowH, role: "label" });
-      registerCell(ctx, { id: "value-" + row.label, x: canvas.width - pad - valueW, y: y, w: valueW, h: rowH, role: "value" });
+      const label = String(row.label);
+      const value = String(row.value);
+      const labelWidth = ctx.measureText(label).width;
+      const valueX = pad + labelWidth + ROW_GAP;
+      registerCell(ctx, { id: "label-" + row.label, x: pad, y: y, w: labelWidth + 4, h: rowH, role: "label" });
+      registerCell(ctx, { id: "value-" + row.label, x: valueX, y: y, w: canvas.width - pad - valueX, h: rowH, role: "value" });
       ctx.textAlign = "left";
       ctx.fillStyle = PAL.muted;
-      ctx.fillText(String(row.label), pad, mid);
-      ctx.textAlign = "right";
+      ctx.fillText(label, pad, mid);
       ctx.fillStyle = PAL.text;
-      ctx.fillText(String(row.value), canvas.width - pad, mid);
+      ctx.fillText(value, valueX, mid);
       y += rowH;
     }
 

@@ -252,18 +252,20 @@ test("Gravity Well Golf fillText pairs share a baseline and button labels share 
     panel.setReadouts(spec.readouts);
     panel.render();
     const draws = panel.ctx.__textMeter.draws;
+    const fontPx = (draw) => {
+      const m = String(draw.font).match(/(\d+(?:\.\d+)?)px/);
+      return m ? Number(m[1]) : 0;
+    };
+    assert.equal(new Set(draws.map(fontPx)).size, 1, spec.title + " fonts " + draws.map((d) => d.font).join(" | "));
+    for (const draw of draws) assert.equal(draw.drawnPx, fontPx(draw), draw.text);
     for (const row of spec.readouts) {
       const label = draws.find((d) => d.text === row.label);
       const value = draws.find((d) => d.text === row.value);
       assert.ok(label && value, spec.title + " " + row.label);
+      assert.equal(fontPx(label), fontPx(value), row.label + " font");
       assert.ok(Math.abs(label.y - value.y) <= 2, row.label + " y " + label.y + " vs " + value.y);
       assert.ok(value.left - label.right >= 24, row.label + " gap " + (value.left - label.right));
     }
-    const buttonTexts = new Set(spec.buttons.map((b) => b.label));
-    const buttonDraws = draws.filter((d) => buttonTexts.has(d.text));
-    assert.equal(new Set(buttonDraws.map((d) => d.font)).size, 1);
-    const title = draws.find((d) => d.text === spec.title);
-    assert.equal(title.font, buttonDraws[0].font);
   }
 });
 
