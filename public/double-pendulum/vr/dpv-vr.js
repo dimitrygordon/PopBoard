@@ -163,7 +163,7 @@ function superscriptExp(n) {
 function createTelemetryBoard() {
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
-  canvas.height = 768;
+  canvas.height = 848;
   const ctx = canvas.getContext("2d");
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -172,17 +172,17 @@ function createTelemetryBoard() {
   tex.magFilter = THREE.LinearFilter;
 
   const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 0.66), mat);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 0.72875), mat);
 
   function draw(state) {
     const en = doublePendulumEnergy(state.rigA, state);
     const sep = state.twinEnabled ? butterflySeparation(state.rigA, state.rigB) : 0;
 
     ctx.fillStyle = "#131B26";
-    ctx.fillRect(0, 0, 1024, 768);
+    ctx.fillRect(0, 0, 1024, 848);
     ctx.strokeStyle = "#56B4E9";
     ctx.lineWidth = 6;
-    ctx.strokeRect(10, 10, 1004, 748);
+    ctx.strokeRect(10, 10, 1004, 828);
 
     ctx.fillStyle = "#E6B84C";
     ctx.font = "700 58px system-ui, sans-serif";
@@ -245,10 +245,10 @@ function createTelemetryBoard() {
 
     ctx.fillStyle = "#56B4E9";
     ctx.font = "600 56px Inter, system-ui, sans-serif";
-    ctx.fillText("Preset: " + presetLabel(state.presetId), 36, 720, 952);
+    ctx.fillText("Preset: " + presetLabel(state.presetId), 36, 800, 952);
     if (!state.dampingEnabled) {
       ctx.textAlign = "right";
-      ctx.fillText("energy drift " + superscriptExp(state.maxRelDrift), 988, 624);
+      ctx.fillText("energy drift " + superscriptExp(state.maxRelDrift), 988, 712);
       ctx.textAlign = "left";
     }
 
