@@ -155,7 +155,7 @@ export async function mountPeriodicTable(root, opts = {}) {
       if (m === "temperature") { const st = stateAt(e, S.T); counts[st]++; k = "st-" + st; badge = PHASE[st]; }
       else if (m === "trends") { const lv = trendLevel(e, tr[3], rng); k = lv == null ? "tr-none" : "tr-" + lv; badge = e[tr[3]] == null ? "" : fmt(e[tr[3]]); }
       else if (m === "year") { dim = !knownBy(e, S.year); badge = e.ancient ? "" : (e.year || ""); }
-      else if (m === "isotopes") { k = "dc-" + e.decay; badge = e.decay === "stable" ? (e.nStable > 1 ? String(e.nStable) : "Stable") : { alpha: "\u03b1", "beta-": "\u03b2\u207b", ec: "EC", sf: "SF" }[e.decay] || "?"; }
+      else if (m === "isotopes") { k = "dc-" + e.decay; badge = e.decay === "stable" ? String(e.nStable || 1) : { alpha: "\u03b1", "beta-": "\u03b2\u207b", ec: "EC", sf: "SF" }[e.decay] || "?"; }
       else if (m === "filters") { const f = S.filter, ok = (!f.cat || e.cat === f.cat) && (!f.block || e.block === f.block) && (!f.phase || stateAt(e, 293) === f.phase.toLowerCase()); dim = !ok; match += ok; }
       t.dataset.k = k; t.classList.toggle("is-dim", dim); b.textContent = badge;
     });

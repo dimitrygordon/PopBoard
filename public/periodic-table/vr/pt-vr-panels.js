@@ -78,8 +78,21 @@ function drawTelemetryRow(ctx, label, value, x, y, w) {
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
   ctx.fillText(label, x, y);
-  ctx.fillText(valueText, x + ctx.measureText(label).width + 24, y);
-  return ctx.measureText(label).width + 24 + ctx.measureText(valueText).width <= w;
+  const labelW = ctx.measureText(label).width;
+  const fit = labelW + 24 + ctx.measureText(valueText).width <= w;
+  if (fit) {
+    ctx.fillText(valueText, x + labelW + 24, y);
+    return y + 64;
+  }
+  ctx.textBaseline = "top";
+  const lines = wrapLines(ctx, valueText, w);
+  let yy = y + 36;
+  for (const ln of lines) {
+    ctx.fillText(ln, x, yy);
+    yy += 64;
+  }
+  ctx.textBaseline = "middle";
+  return yy;
 }
 
 function wrapLines(ctx, text, maxW) {
@@ -98,7 +111,9 @@ function wrapLines(ctx, text, maxW) {
 }
 
 function fillWrapped(ctx, text, x, y, maxW, lineH) {
-  wrapLines(ctx, text, maxW).forEach((ln, i) => ctx.fillText(ln, x, y + i * lineH));
+  const lines = wrapLines(ctx, text, maxW);
+  lines.forEach((ln, i) => ctx.fillText(ln, x, y + i * lineH));
+  return lines.length;
 }
 
 export function makeCanvas(w, h) {
@@ -149,22 +164,31 @@ export function drawBoard(canvas, state) {
   ctx.fillText(e ? (e.z + "  " + e.sym + "  " + e.name) : "Select an element", 36, 58);
   ctx.font = "600 56px system-ui, sans-serif";
   ctx.fillStyle = "#F4EFE6";
+  let rowY = 140;
   if (e) {
-    drawTelemetryRow(ctx, "Mass", e.mass + " u", 36, 140, 952);
-    drawTelemetryRow(ctx, "Config", formatConfig(e.config), 36, 204, 952);
-    drawTelemetryRow(ctx, "Shells", (e.shells || []).join(", "), 36, 268, 952);
-    drawTelemetryRow(ctx, "Phase", state.phaseLabel + " at " + state.T + " K", 36, 332, 952);
-    drawTelemetryRow(ctx, "Trend", state.trendLabel, 36, 396, 952);
-    drawTelemetryRow(ctx, "Orbital", state.orbitalLabel, 36, 460, 952);
+    rowY = drawTelemetryRow(ctx, "Mass", e.mass + " u", 36, rowY, 952);
+    rowY = drawTelemetryRow(ctx, "Config", formatConfig(e.config), 36, rowY, 952);
+    rowY = drawTelemetryRow(ctx, "Shells", (e.shells || []).join(", "), 36, rowY, 952);
+    rowY = drawTelemetryRow(ctx, "Phase", state.phaseLabel + " at " + state.T + " K", 36, rowY, 952);
+    rowY = drawTelemetryRow(ctx, "Trend", state.trendLabel, 36, rowY, 952);
+    rowY = drawTelemetryRow(ctx, "Orbital", state.orbitalLabel, 36, rowY, 952);
   } else {
     ctx.fillText("Point at a tile on the curved wall.", 36, 140);
+    rowY = 204;
   }
   ctx.fillStyle = PALETTE.muted;
   ctx.font = "600 56px system-ui, sans-serif";
   ctx.textBaseline = "top";
-  fillWrapped(ctx, state.inspector === "qm" ? DISCLAIMER_QM : DISCLAIMER_BOHR, 36, 540, 952, 70);
-  fillWrapped(ctx, "Z_eff = Z - S: radius shrinks across a period.", 36, 680, 952, 70);
-  fillWrapped(ctx, "Phases at 1 atm. Missing EA is never shown as 0.", 36, 820, 952, 70);
+  let paraY = Math.max(540, rowY + 24);
+  const paragraphs = [
+    state.inspector === "qm" ? DISCLAIMER_QM : DISCLAIMER_BOHR,
+    "Z_eff = Z - S: radius shrinks across a period.",
+    "Phases at 1 atm. Missing EA is never shown as 0.",
+  ];
+  for (const para of paragraphs) {
+    const lines = fillWrapped(ctx, para, 36, paraY, 952, 70);
+    paraY += lines * 70;
+  }
   return layout;
 }
 
