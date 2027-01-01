@@ -6,9 +6,10 @@ import {
   createVRSession,
   isWebXRSupported,
   VRInput,
-  createVRPanel,
   createVRComfort,
 } from "../../shared/vr-kit/index.js";
+import { installEffectiveTextProbe, publishEffectiveText } from "./effective-text.js";
+import { createHudPanel } from "./hud-panel.js";
 import {
   TRACK_VISUAL_SCALE,
   MCV_VIEWPOINTS,
@@ -22,6 +23,8 @@ import {
   evaluateMomentumVR,
   getMomentumPanelButtons,
 } from "./mcv-vr-model.js";
+
+installEffectiveTextProbe();
 
 function isSimFlag() {
   return new URLSearchParams(window.location.search).get("xrsim") === "1";
@@ -63,7 +66,7 @@ function createOverlay() {
     border: "1px solid #56B4E9",
     borderRadius: "8px",
     padding: "8px 12px",
-    font: "600 13px/1.3 system-ui, sans-serif",
+    font: "600 14px/1.3 system-ui, sans-serif",
     pointerEvents: "auto",
   });
 
@@ -74,10 +77,11 @@ function createOverlay() {
   Object.assign(exitBtn.style, {
     background: "#1D2432",
     color: "#F3EAD6",
-    border: "2px solid #E6B84C",
+    border: "2px solid #D55E00",
     borderRadius: "8px",
-    padding: "8px 14px",
-    font: "700 13px/1.2 system-ui, sans-serif",
+    padding: "10px 16px",
+    minHeight: "44px",
+    font: "700 14px/1.2 system-ui, sans-serif",
     cursor: "pointer",
     pointerEvents: "auto",
   });
@@ -89,10 +93,28 @@ function createOverlay() {
   return { overlay, exitBtn };
 }
 
+function wrapCanvasText(ctx, text, x, y, maxW, lineH) {
+  const words = String(text).split(/\s+/);
+  let line = "";
+  let yy = y;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+  for (const word of words) {
+    const trial = line ? line + " " + word : word;
+    if (ctx.measureText(trial).width <= maxW) line = trial;
+    else {
+      if (line) ctx.fillText(line, x, yy);
+      line = word;
+      yy += lineH;
+    }
+  }
+  if (line) ctx.fillText(line, x, yy);
+}
+
 function createTelemetryBoard() {
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
-  canvas.height = 768;
+  canvas.height = 840;
   const ctx = canvas.getContext("2d");
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -101,103 +123,96 @@ function createTelemetryBoard() {
   tex.magFilter = THREE.LinearFilter;
 
   const mesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.92, 0.69),
+    new THREE.PlaneGeometry(0.94, 0.771),
     new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false })
   );
 
   function draw(state, ev) {
     ctx.fillStyle = "#111827";
-    ctx.fillRect(0, 0, 1024, 768);
+    ctx.fillRect(0, 0, 1024, 840);
     ctx.strokeStyle = "#E6B84C";
     ctx.lineWidth = 6;
-    ctx.strokeRect(12, 12, 1000, 744);
+    ctx.strokeRect(12, 12, 1000, 816);
 
     ctx.fillStyle = "#E6B84C";
-    ctx.font = "bold 56px system-ui, sans-serif";
+    ctx.font = "700 70px system-ui, sans-serif";
+    ctx.textAlign = "left";
     ctx.fillText("MOMENTUM & IMPULSE", 40, 80);
+
+    const drawRow = (label, value, y, valueColor) => {
+      ctx.font = "600 70px system-ui, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#B9C4D4";
+      ctx.fillText(label, 40, y);
+      ctx.textAlign = "right";
+      ctx.fillStyle = valueColor;
+      ctx.fillText(value, 984, y);
+      ctx.textAlign = "left";
+    };
 
     if (state.mode === "impulse") {
       const pu = ev.pulse;
-      ctx.fillStyle = "#56B4E9";
-      ctx.font = "bold 56px system-ui, sans-serif";
-      ctx.fillText("J = " + pu.J.toFixed(2) + " N*s   dt=" + Math.round(pu.dt * 1000) + "ms", 40, 156);
-      ctx.fillStyle = "#E69F00";
-      ctx.fillText("F_pk = " + pu.Fpk.toFixed(1) + " N", 40, 232);
-      ctx.fillStyle = "#F3EAD6";
-      ctx.fillText("F_avg = " + pu.Favg.toFixed(1) + " N", 40, 308);
+      drawRow("Impulse J", pu.J.toFixed(2) + " N*s", 150, "#56B4E9");
+      drawRow("Contact dt", Math.round(pu.dt * 1000) + " ms", 222, "#56B4E9");
+      drawRow("Peak force", pu.Fpk.toFixed(1) + " N", 294, "#E69F00");
+      drawRow("Average force", pu.Favg.toFixed(1) + " N", 366, "#F3EAD6");
 
-      // Draw half-sine F(t) pulse curve
       ctx.strokeStyle = "#56B4E9";
       ctx.lineWidth = 6;
       ctx.beginPath();
       for (let i = 0; i <= 40; i++) {
         const u = i / 40;
         const px = 80 + u * 840;
-        const py = 540 - Math.sin(Math.PI * u) * 180;
+        const py = 620 - Math.sin(Math.PI * u) * 160;
         if (i === 0) ctx.moveTo(px, py);
         else ctx.lineTo(px, py);
       }
       ctx.stroke();
 
-      // F_avg dashed reference line
       ctx.strokeStyle = "#E6B84C";
       ctx.setLineDash([14, 10]);
       ctx.beginPath();
-      const yAvg = 540 - (2 / Math.PI) * 180;
+      const yAvg = 620 - (2 / Math.PI) * 160;
       ctx.moveTo(80, yAvg);
       ctx.lineTo(920, yAvg);
       ctx.stroke();
       ctx.setLineDash([]);
     } else if (state.mode === "glancing") {
       const g = ev.glancing;
-      ctx.fillStyle = "#56B4E9";
-      ctx.font = "bold 56px system-ui, sans-serif";
-      ctx.fillText("2D Pucks  b/(2R)=" + state.bFrac.toFixed(2), 40, 156);
-      ctx.fillStyle = "#F3EAD6";
-      ctx.fillText("a1=" + g.angle1.toFixed(1) + " deg  a2=" + g.angle2.toFixed(1) + " deg", 40, 236);
-      ctx.fillStyle = "#7CE8E0";
-      ctx.fillText("Sep = " + ev.glancingSepDeg.toFixed(1) + " deg", 40, 316);
-      ctx.fillStyle = "#E6B84C";
-      ctx.fillText("px=" + g.p.x.toFixed(2) + "  py=" + g.p.y.toFixed(2), 40, 396);
+      drawRow("Impact b/(2R)", state.bFrac.toFixed(2), 150, "#56B4E9");
+      drawRow("Angle 1", g.angle1.toFixed(1) + " deg", 222, "#F3EAD6");
+      drawRow("Angle 2", g.angle2.toFixed(1) + " deg", 294, "#F3EAD6");
+      drawRow("Separation", ev.glancingSepDeg.toFixed(1) + " deg", 366, "#7CE8E0");
+      drawRow("px", g.p.x.toFixed(2), 438, "#E6B84C");
+      drawRow("py", g.p.y.toFixed(2), 510, "#E6B84C");
       ctx.fillStyle = "#B8B2A6";
-      ctx.font = "600 32px system-ui, sans-serif";
-      ctx.fillText(GLANCING_CAVEAT.slice(0, 56), 40, 500);
-      ctx.fillText(GLANCING_CAVEAT.slice(56), 40, 544);
+      ctx.font = "600 70px system-ui, sans-serif";
+      wrapCanvasText(ctx, "Ideal pucks. Real balls can leave 90 deg.", 40, 580, 944, 70);
     } else {
-      ctx.fillStyle = "#56B4E9";
-      ctx.font = "bold 56px system-ui, sans-serif";
-      ctx.fillText("p1=" + ev.p1.toFixed(2) + "  p2=" + ev.p2.toFixed(2), 40, 156);
-      ctx.fillStyle = "#E6B84C";
-      ctx.fillText("p_tot=" + ev.pTot.toFixed(2) + " kg*m/s", 40, 232);
-      ctx.fillStyle = "#F3EAD6";
-      ctx.font = "600 56px system-ui, sans-serif";
-      ctx.fillText("v_cm=" + ev.vCm.toFixed(2) + " m/s  e=" + state.e.toFixed(2), 40, 308);
-      ctx.fillStyle = "#7CE8E0";
-      ctx.fillText("K=" + ev.kNow.toFixed(2) + "J  dK=" + (ev.summary.keTotAfter - ev.summary.keTotBefore).toFixed(2) + "J", 40, 384);
-      ctx.fillStyle = "#B8B2A6";
-      ctx.fillText(ev.wallModeLabel, 40, 464);
-
+      drawRow("p1", ev.p1.toFixed(2), 148, "#56B4E9");
+      drawRow("p2", ev.p2.toFixed(2), 214, "#56B4E9");
+      drawRow("Total p", ev.pTot.toFixed(2) + " kg*m/s", 280, "#E6B84C");
+      drawRow("v_cm", ev.vCm.toFixed(2) + " m/s", 346, "#F3EAD6");
+      drawRow("e", state.e.toFixed(2), 412, "#F3EAD6");
+      drawRow("K", ev.kNow.toFixed(2) + " J", 478, "#7CE8E0");
+      drawRow("dK", (ev.summary.keTotAfter - ev.summary.keTotBefore).toFixed(2) + " J", 544, "#7CE8E0");
+      drawRow("Wall", ev.wallModeLabel, 610, "#B8B2A6");
       if (state.wallHits > 0) {
-        ctx.fillStyle = "#E69F00";
-        ctx.fillRect(40, 496, 944, 66);
-        ctx.fillStyle = "#060A14";
-        ctx.font = "bold 36px system-ui, sans-serif";
-        ctx.fillText(WALL_IMPULSE_NOTE + " (" + state.wallImpulseTotal.toFixed(2) + " N*s)", 56, 542);
+        drawRow("Wall hit", state.wallImpulseTotal.toFixed(2) + " N*s", 676, "#E69F00");
       } else {
-        ctx.fillStyle = "#B8B2A6";
-        ctx.font = "600 56px system-ui, sans-serif";
-        ctx.fillText("Preset: " + state.presetId.toUpperCase(), 40, 550);
+        drawRow("Preset", state.presetId.toUpperCase(), 676, "#B8B2A6");
       }
     }
 
-    ctx.fillStyle = "#94A3B8";
-    ctx.font = "600 20px system-ui, sans-serif";
-    ctx.fillText(MCV_DISCLAIMER, 40, 732);
+    ctx.fillStyle = "#B9C4D4";
+    ctx.font = "600 70px system-ui, sans-serif";
+    wrapCanvasText(ctx, "Track scaled for VR.", 40, 790, 944, 70);
+    ctx.textBaseline = "alphabetic";
 
     tex.needsUpdate = true;
   }
 
-  return { mesh, draw };
+  return { mesh, canvas, draw };
 }
 
 export function initMomentumVR() {
@@ -233,14 +248,15 @@ export function initMomentumVR() {
   let comMarker = null;
   let arrowP1 = null;
   let arrowP2 = null;
+  let diorama = null;
 
   function buildScene() {
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0x060a14);
 
-    camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.05, 40);
-    camera.position.set(0, 1.42, 1.06);
-    camera.lookAt(0, originY + 0.02, originZ);
+    camera = new THREE.PerspectiveCamera(82, window.innerWidth / window.innerHeight, 0.05, 40);
+    camera.position.set(0, 1.42, 1.10);
+    camera.lookAt(0, 1.05, -0.55);
 
     rig = new THREE.Group();
     rig.add(camera);
@@ -251,13 +267,25 @@ export function initMomentumVR() {
     keyLight.position.set(2.0, 3.5, 2.0);
     scene.add(keyLight);
 
+    diorama = new THREE.Group();
+    diorama.position.set(-0.40, -2.08, 0.96);
+    diorama.scale.setScalar(1.96);
+    scene.add(diorama);
+
+    const table = new THREE.Mesh(
+      new THREE.BoxGeometry(1.34, 0.05, 0.50),
+      new THREE.MeshLambertMaterial({ color: 0x243044 })
+    );
+    table.position.set(0, originY - 0.14, originZ);
+    diorama.add(table);
+
     // 1.12 m machined aluminum 1D air track
     trackMesh = new THREE.Mesh(
       new THREE.BoxGeometry(1.16, 0.05, 0.18),
-      new THREE.MeshLambertMaterial({ color: 0x1d2432 })
+      new THREE.MeshLambertMaterial({ color: 0x8b97a8 })
     );
     trackMesh.position.set(0, originY - 0.08, originZ);
-    scene.add(trackMesh);
+    diorama.add(trackMesh);
 
     // End-stop bumpers
     const stopMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
@@ -265,7 +293,7 @@ export function initMomentumVR() {
     leftStop.position.set(-0.57, originY - 0.02, originZ);
     const rightStop = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.12, 0.18), stopMat);
     rightStop.position.set(0.57, originY - 0.02, originZ);
-    scene.add(leftStop, rightStop);
+    diorama.add(leftStop, rightStop);
 
     // 0.84 x 0.64 m 2D glancing air table
     airTableMesh = new THREE.Mesh(
@@ -274,21 +302,21 @@ export function initMomentumVR() {
     );
     airTableMesh.position.set(0, originY - 0.08, originZ);
     airTableMesh.visible = false;
-    scene.add(airTableMesh);
+    diorama.add(airTableMesh);
 
     // Cart 1 (Observatory Cyan bevel-box)
     cart1Mesh = new THREE.Mesh(
       new THREE.BoxGeometry(0.16, 0.09, 0.11),
       new THREE.MeshLambertMaterial({ color: 0x56b4e9 })
     );
-    scene.add(cart1Mesh);
+    diorama.add(cart1Mesh);
 
     // Cart 2 (Signal Amber rounded-hood cylinder-capped box)
     cart2Mesh = new THREE.Mesh(
       new THREE.CylinderGeometry(0.065, 0.075, 0.10, 12),
       new THREE.MeshLambertMaterial({ color: 0xe69f00 })
     );
-    scene.add(cart2Mesh);
+    diorama.add(cart2Mesh);
 
     // 2D Glancing Pucks (Cyan cylinder vs Amber octagon)
     puck1Mesh = new THREE.Mesh(
@@ -301,37 +329,56 @@ export function initMomentumVR() {
     );
     puck1Mesh.visible = false;
     puck2Mesh.visible = false;
-    scene.add(puck1Mesh, puck2Mesh);
+    diorama.add(puck1Mesh, puck2Mesh);
 
     // CoM Brass Gold Diamond Reticle
     comMarker = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.032, 0),
       new THREE.MeshBasicMaterial({ color: 0xe6b84c, toneMapped: false })
     );
-    scene.add(comMarker);
+    diorama.add(comMarker);
 
     // Momentum arrows
     arrowP1 = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(), 0.2, 0x56b4e9);
     arrowP2 = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(), 0.2, 0xe69f00);
-    scene.add(arrowP1, arrowP2);
+    diorama.add(arrowP1, arrowP2);
 
-    panel = createVRPanel({
+    panel = createHudPanel({
       title: "Momentum Lab",
-      width: 1024,
-      height: 1024,
-      worldWidth: 0.78,
-      columns: 3,
+      width: 680,
+      height: 1100,
+      worldWidth: 0.80,
+      columns: 2,
+      fontPx: 56,
+      buttonHeight: 112,
+      padding: 16,
+      gap: 8,
       buttons: getMomentumPanelButtons(state),
       THREE,
     });
-    panel.mesh.position.set(1.04, originY + 0.06, -0.88);
-    panel.mesh.rotation.y = -28 * (Math.PI / 180);
     scene.add(panel.mesh);
 
     telemetry = createTelemetryBoard();
-    telemetry.mesh.position.set(-1.06, originY + 0.08, -0.90);
-    telemetry.mesh.rotation.y = 26 * (Math.PI / 180);
     scene.add(telemetry.mesh);
+    placeHudPanels();
+
+    function placeHudPanels() {
+      const eye = new THREE.Vector3();
+      camera.getWorldPosition(eye);
+      const forward = new THREE.Vector3();
+      camera.getWorldDirection(forward);
+      const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+      const place = (mesh, azDeg) => {
+        const az = (azDeg * Math.PI) / 180;
+        mesh.position.copy(eye)
+          .addScaledVector(forward, Math.cos(az) * 1.72)
+          .addScaledVector(right, Math.sin(az) * 1.72);
+        mesh.position.y = eye.y + 0.02;
+        mesh.lookAt(eye.x, mesh.position.y, eye.z);
+      };
+      place(telemetry.mesh, -18);
+      place(panel.mesh, 18);
+    }
 
     comfort = createVRComfort({
       snapAngleDeg: 30,
@@ -408,12 +455,73 @@ export function initMomentumVR() {
     dirtyHUD = false;
     panel.mesh.visible = state.hudVisible;
     telemetry.mesh.visible = state.hudVisible;
-    panel.setButtons(getMomentumPanelButtons(state));
+    panel.setButtons([...getMomentumPanelButtons(state), { id: "exit", label: "Exit VR" }]);
     panel.render();
     telemetry.draw(state, evaluateMomentumVR(state));
+    publishEffectiveText([
+      { id: "telemetry", mesh: telemetry.mesh, canvas: telemetry.canvas },
+      { id: "console", mesh: panel.mesh, canvas: panel.canvas },
+    ]);
+    const rects = panel.getRects();
+    const canvasW = panel.canvas.width;
+    const worldW = panel.mesh.geometry.parameters.width;
+    const minCanvasH = Math.min(...rects.map((rect) => rect.height));
+    window.__vrButtons = {
+      minCanvasH,
+      canvasW,
+      worldW,
+      standardPx: minCanvasH * (worldW / canvasW) * (1024 / 0.80),
+    };
+    window.__vrPreview = {
+      camera,
+      panels: [telemetry.mesh, panel.mesh],
+      subjectRoot: diorama,
+      controlMesh: panel.mesh,
+      controlCanvas: panel.canvas,
+      telemetryCanvas: telemetry.canvas,
+      getControlButtons: () => panel.getRects(),
+    };
+    window.__vrSessionApi = {
+      get input() { return vrInput; },
+      isSessionActive: () => !!(sessionCtrl && sessionCtrl.isActive()),
+      getState: () => ({
+        playing: state.playing,
+        exited: !(overlayRefs && overlayRefs.overlay.style.display !== "none"),
+      }),
+      rayForButton(id) {
+        const button = panel.getRects().find((rect) => rect.id === id);
+        if (!button) return null;
+        panel.mesh.updateWorldMatrix(true, false);
+        const u = (button.x + button.width / 2) / panel.canvas.width;
+        const v = 1 - (button.y + button.height / 2) / panel.canvas.height;
+        const local = new THREE.Vector3(
+          (u - 0.5) * panel.mesh.geometry.parameters.width,
+          (v - 0.5) * panel.mesh.geometry.parameters.height,
+          0
+        );
+        const target = local.applyMatrix4(panel.mesh.matrixWorld);
+        const origin = new THREE.Vector3();
+        camera.getWorldPosition(origin);
+        return { origin, dir: target.clone().sub(origin).normalize() };
+      },
+    };
+    window.__vrContrastPairs = [
+      ["#F3EAD6", "#111827"],
+      ["#B9C4D4", "#111827"],
+      ["#E6B84C", "#111827"],
+      ["#56B4E9", "#111827"],
+      ["#0B1130", "#E6B84C"],
+      ["#F4EFE6", "#2A1B18"],
+      ["#F3EAD6", "#1D2432"],
+    ];
   }
 
   function handleAction(id) {
+    if (id === "exit") {
+      if (sessionCtrl && sessionCtrl.isActive()) sessionCtrl.exitVR();
+      if (overlayRefs && overlayRefs.exitBtn) overlayRefs.exitBtn.click();
+      return;
+    }
     if (id.startsWith("mode:")) {
       state.mode = id.slice(5);
       applyMomentumPreset(state, state.presetId);
@@ -461,14 +569,18 @@ export function initMomentumVR() {
     buildScene();
 
     vrInput = new VRInput(THREE, renderer, rig, {
-      interactables: [panel.mesh],
-      onSelect: (hit) => {
+      onSelectStart: (_index, ray) => {
+        if (!vrInput || !ray) return;
+        const hit = vrInput.hitTest(ray, [panel.mesh])[0];
         if (hit && hit.object === panel.mesh && hit.uv) {
           const btn = panel.hitTestUV(hit.uv.x, hit.uv.y);
           if (btn) handleAction(btn.id);
         }
       },
-      onSecondaryPress: () => {
+      onThumbstick: (index, axes) => {
+        if (index === 1 && axes) comfort.processThumbstick(axes.x);
+      },
+      onSecondaryButton: () => {
         state.hudVisible = !state.hudVisible;
         dirtyHUD = true;
       },
@@ -499,6 +611,7 @@ export function initMomentumVR() {
     overlayRefs.exitBtn.addEventListener("click", () => {
       simActive = false;
       overlayRefs.overlay.style.display = "none";
+      enterBtn.hidden = false;
       renderer.setAnimationLoop(null);
       if (sessionCtrl.isActive()) sessionCtrl.exitVR();
     });
@@ -525,10 +638,7 @@ export function initMomentumVR() {
       }
 
       if (vrInput && sessionCtrl.isActive()) {
-        const axes = vrInput.update();
-        if (axes && Math.abs(axes.rightX || 0) > 0.01) {
-          comfort.updateSnapTurn(axes.rightX, ts);
-        }
+        vrInput.update(frameDt);
       }
 
       if (dirtyHUD) refreshHUD();
@@ -550,6 +660,7 @@ export function initMomentumVR() {
     } else {
       simActive = true;
       overlayRefs.overlay.style.display = "flex";
+      enterBtn.hidden = true;
     }
   });
 
@@ -557,6 +668,7 @@ export function initMomentumVR() {
     ensureRenderer();
     simActive = true;
     overlayRefs.overlay.style.display = "flex";
+    enterBtn.hidden = true;
   }
 
   return { state };
