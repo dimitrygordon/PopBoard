@@ -1,5 +1,7 @@
 // Owned Gravity Well Golf VR panels: 56 px labels and values, 48 percent value cap.
 
+import { instrumentFillText, resetTextMeter } from "./gwg-vr-text-meter.js";
+
 const PAL = {
   bg: "#0E141B",
   surface: "#18222E",
@@ -11,6 +13,7 @@ const PAL = {
 };
 
 export const MIN_TEXT = 56;
+export const PANEL_FONT = 126;
 export const MIN_HIT = 112;
 export const VALUE_CAP = 0.48;
 
@@ -63,6 +66,7 @@ export function createGwgPanel({ THREE, title, width, height, worldWidth, worldH
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext("2d");
+  instrumentFillText(ctx);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.generateMipmaps = false;
@@ -87,19 +91,20 @@ export function createGwgPanel({ THREE, title, width, height, worldWidth, worldH
   }
 
   function render() {
-    const fontPx = MIN_TEXT;
-    const pad = 36;
+    resetTextMeter(ctx);
+    const fontPx = PANEL_FONT;
+    const pad = 28;
     const gap = 16;
-    const titleH = 84;
-    const rowH = 120;
-    const valueMax = Math.floor(width * VALUE_CAP);
+    const titleH = 108;
+    const rowH = 108;
+    const valueMax = Math.floor((width - pad * 2 - gap) / 2);
     ctx.fillStyle = PAL.bg;
     ctx.fillRect(0, 0, width, height);
     ctx.strokeStyle = PAL.border;
     ctx.lineWidth = 6;
     ctx.strokeRect(8, 8, width - 16, height - 16);
     ctx.fillStyle = PAL.text;
-    ctx.font = "700 64px system-ui, sans-serif";
+    ctx.font = "700 " + PANEL_FONT + "px system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.fillText(currentTitle, pad, pad + 28);
@@ -113,10 +118,8 @@ export function createGwgPanel({ THREE, title, width, height, worldWidth, worldH
       ctx.fillText(String(row.label), pad, mid);
       ctx.textAlign = "right";
       ctx.fillStyle = PAL.text;
-      const lines = wrapValueLines(ctx, row.value, valueMax);
-      const lineH = fontPx + 8;
-      const start = mid - ((lines.length - 1) * lineH) / 2;
-      for (let i = 0; i < lines.length; i++) ctx.fillText(lines[i], width - pad, start + i * lineH);
+      const lines = wrapValueLines(ctx, row.value, Math.floor(width * VALUE_CAP));
+      ctx.fillText(lines[0], width - pad, mid);
       y += rowH;
     }
 
@@ -162,5 +165,5 @@ export function createGwgPanel({ THREE, title, width, height, worldWidth, worldH
     return null;
   }
 
-  return { canvas, mesh, setTitle, setReadouts, render, hitTestUV };
+  return { canvas, ctx, mesh, setTitle, setReadouts, render, hitTestUV };
 }

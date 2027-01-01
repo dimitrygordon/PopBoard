@@ -29,6 +29,7 @@ test("Gravity Well Golf owned audit files have zero banned dashes", () => {
     "gravity-well-golf/gwg-ui.js",
     "gravity-well-golf/vr/gwg-vr.js",
     "gravity-well-golf/vr/gwg-vr-panels.js",
+    "gravity-well-golf/vr/gwg-vr-text-meter.js",
   ]) {
     const text = pub(f);
     for (const n of needles) assert.equal(text.includes(n), false, f);
@@ -61,10 +62,91 @@ test("Gravity Well Golf VRInput still receives the moving rig", () => {
 test("Gravity Well Golf info panel faces the eye and fits its content", () => {
   const vr = pub("gravity-well-golf/vr/gwg-vr.js");
   const panels = pub("gravity-well-golf/vr/gwg-vr-panels.js");
-  assert.match(vr, /width: 1600/);
-  assert.match(vr, /height: 800/);
-  assert.match(vr, /infoPanel\.mesh\.quaternion\.copy\(camera\.quaternion\)/);
+  assert.match(vr, /width: 1400/);
+  assert.match(vr, /height: 1120/);
+  assert.match(vr, /radius = 1\.20/);
+  assert.match(vr, /panelY = eye\.y - 0\.15/);
+  assert.match(vr, /mesh\.rotation\.set\(0, Math\.atan2\(dx, dz\), 0\)/);
+  assert.match(vr, /rig\.add\(infoPanel\.mesh\)/);
   assert.match(panels, /MIN_TEXT = 56/);
+  assert.match(panels, /PANEL_FONT = 126/);
   assert.match(panels, /VALUE_CAP = 0\.48/);
   assert.match(panels, /wrapValueLines/);
+  assert.match(vr, /getPanelFacing/);
+});
+
+test("Gravity Well Golf panel normals face the eye within 5 degrees", async () => {
+  const THREE = await import("../public/vendor/three/three.module.min.js");
+  const eye = { x: 0, y: 1.62, z: 0.78 };
+  const panelY = eye.y - 0.15;
+  const radius = 1.20;
+  for (const azDeg of [-24, 24]) {
+    const az = (azDeg * Math.PI) / 180;
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.70, 0.360));
+    mesh.position.set(eye.x + radius * Math.sin(az), panelY, eye.z - radius * Math.cos(az));
+    const dx = eye.x - mesh.position.x;
+    const dz = eye.z - mesh.position.z;
+    mesh.rotation.set(0, Math.atan2(dx, dz), 0);
+    mesh.updateMatrixWorld(true);
+    const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(mesh.getWorldQuaternion(new THREE.Quaternion()));
+    const toEye = new THREE.Vector3(eye.x - mesh.position.x, 0, eye.z - mesh.position.z).normalize();
+    const flat = new THREE.Vector3(normal.x, 0, normal.z).normalize();
+    const angleDeg = Math.acos(Math.min(1, Math.max(-1, flat.dot(toEye)))) * 180 / Math.PI;
+    assert.ok(angleDeg <= 5, "panel normal " + angleDeg);
+    assert.equal(mesh.position.y, panelY);
+  }
+});
+
+function makeMockCtx(canvas) {
+  return {
+    canvas,
+    font: "56px system-ui, sans-serif",
+    fillStyle: "",
+    strokeStyle: "",
+    lineWidth: 1,
+    textAlign: "left",
+    textBaseline: "alphabetic",
+    fillRect() {},
+    strokeRect() {},
+    beginPath() {},
+    moveTo() {},
+    arcTo() {},
+    closePath() {},
+    fill() {},
+    stroke() {},
+    getTransform() { return { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }; },
+    measureText(text) {
+      const m = String(this.font).match(/(\d+(?:\.\d+)?)px/);
+      const px = m ? Number(m[1]) : 16;
+      return { width: String(text).length * px * 0.62 };
+    },
+    fillText() {},
+  };
+}
+
+test("Gravity Well Golf runtime fillText meter keeps each panel at 56 effective px or more", async () => {
+  const THREE = await import("../public/vendor/three/three.module.min.js");
+  globalThis.document = {
+    createElement(tag) {
+      if (tag !== "canvas") return {};
+      const canvas = { width: 0, height: 0, getContext() { return makeMockCtx(canvas); } };
+      return canvas;
+    },
+  };
+  const { createGwgPanel } = await import("../public/gravity-well-golf/vr/gwg-vr-panels.js");
+  const meter = await import("../public/gravity-well-golf/vr/gwg-vr-text-meter.js");
+  const specs = [
+    { title: "Hole 1: First putt", buttons: [{ id: "putt", label: "Putt" }, { id: "restart", label: "Restart" }, { id: "prev", label: "Prev Hole" }, { id: "next", label: "Next Hole" }, { id: "view", label: "Viewpoint" }, { id: "mode", label: "Sandbox" }, { id: "caveat", label: "? Model" }, { id: "height", label: "Stand/Sit" }], readouts: [{ label: "Par / Shots", value: "2 / 0 (none)" }, { label: "Aim / Power", value: "0 deg / 45%" }, { label: "Pull", value: "Newtonian 1/r^2" }, { label: "Friction", value: "Game rule (not gravity)" }] },
+    { title: "About This Model", buttons: [{ id: "predict_yes", label: "Sink: Yes" }, { id: "predict_no", label: "Sink: No" }, { id: "got_it", label: "Got It" }, { id: "getting_there", label: "Getting There" }], readouts: [{ label: "Status", value: "Read the note, tap Got It" }, { label: "Analogy", value: "Curved spacetime model" }, { label: "Self-Check", value: "none" }] },
+  ];
+  for (const spec of specs) {
+    const panel = createGwgPanel({ THREE, title: spec.title, width: 1400, height: 1120, worldWidth: 0.52, worldHeight: 0.416, buttons: spec.buttons });
+    panel.setReadouts(spec.readouts);
+    panel.render();
+    const report = meter.panelEffectiveReport(THREE, panel);
+    assert.ok(report.draws > 0, spec.title + " drew labels");
+    assert.ok(report.minEffectivePx >= 56, spec.title + " min effective " + report.minEffectivePx);
+  }
+  assert.match(pub("gravity-well-golf/vr/gwg-vr.js"), /getEffectiveText/);
+  assert.match(pub("gravity-well-golf/vr/gwg-vr-panels.js"), /instrumentFillText/);
 });

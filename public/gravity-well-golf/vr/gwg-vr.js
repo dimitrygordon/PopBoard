@@ -31,6 +31,7 @@ import {
   createGwgVRState,
 } from "./gwg-vr-model.js";
 import { createGwgPanel } from "./gwg-vr-panels.js";
+import { panelEffectiveReport } from "./gwg-vr-text-meter.js";
 
 function parseCalmFlag() {
   const params = new URLSearchParams(window.location.search);
@@ -127,6 +128,7 @@ export function initGwgVR() {
   let infoPanel = null;
   let comfort = null;
   let vrInput = null;
+  let placePanelsOnArc = () => {};
   let vrSession = null;
   let previewActive = false;
   let lastTs = 0;
@@ -236,10 +238,10 @@ export function initGwgVR() {
     consolePanel = createGwgPanel({
       THREE,
       title: "Gravity Well Golf",
-      width: 1600,
-      height: 1180,
-      worldWidth: 0.78,
-      worldHeight: 0.58,
+      width: 1400,
+      height: 1120,
+      worldWidth: 0.52,
+      worldHeight: 0.416,
       buttons: [
         { id: "putt", label: "Putt" },
         { id: "restart", label: "Restart" },
@@ -251,17 +253,15 @@ export function initGwgVR() {
         { id: "height", label: "Stand/Sit" },
       ],
     });
-    consolePanel.mesh.position.set(0.88, model.getDioramaCenterY() + 0.24, -0.92);
-    consolePanel.mesh.quaternion.copy(camera.quaternion);
-    scene.add(consolePanel.mesh);
+    rig.add(consolePanel.mesh);
 
     infoPanel = createGwgPanel({
       THREE,
       title: "Model Caveat & Lab",
-      width: 1600,
-      height: 800,
-      worldWidth: 0.78,
-      worldHeight: 0.39,
+      width: 1400,
+      height: 1120,
+      worldWidth: 0.52,
+      worldHeight: 0.416,
       buttons: [
         { id: "predict_yes", label: "Sink: Yes" },
         { id: "predict_no", label: "Sink: No" },
@@ -269,9 +269,35 @@ export function initGwgVR() {
         { id: "getting_there", label: "Getting There" },
       ],
     });
-    infoPanel.mesh.position.set(-0.88, model.getDioramaCenterY() + 0.24, -0.92);
-    infoPanel.mesh.quaternion.copy(camera.quaternion);
-    scene.add(infoPanel.mesh);
+    rig.add(infoPanel.mesh);
+    tableGroup.scale.setScalar(1.35);
+
+    function facePanelToEye(mesh, eye) {
+      const dx = eye.x - mesh.position.x;
+      const dz = eye.z - mesh.position.z;
+      mesh.rotation.set(0, Math.atan2(dx, dz), 0);
+    }
+
+    placePanelsOnArc = function placePanelsOnArc() {
+      const eye = camera.position;
+      const panelY = eye.y - 0.15;
+      const radius = 1.20;
+      const leftAz = (-24 * Math.PI) / 180;
+      const rightAz = (24 * Math.PI) / 180;
+      infoPanel.mesh.position.set(
+        eye.x + radius * Math.sin(leftAz),
+        panelY,
+        eye.z - radius * Math.cos(leftAz)
+      );
+      consolePanel.mesh.position.set(
+        eye.x + radius * Math.sin(rightAz),
+        panelY,
+        eye.z - radius * Math.cos(rightAz)
+      );
+      facePanelToEye(infoPanel.mesh, eye);
+      facePanelToEye(consolePanel.mesh, eye);
+    };
+    placePanelsOnArc();
 
     vrSession = createVRSession({
       renderer,
@@ -301,8 +327,7 @@ export function initGwgVR() {
             } else {
               const y = model.toggleHeight();
               tableGroup.position.y = y;
-              consolePanel.mesh.position.y = y + 0.08;
-              infoPanel.mesh.position.y = y + 0.14;
+              placePanelsOnArc();
             }
           },
         });
@@ -474,8 +499,7 @@ export function initGwgVR() {
     } else if (id === "height") {
       const y = model.toggleHeight();
       tableGroup.position.y = y;
-      consolePanel.mesh.position.y = y + 0.08;
-      infoPanel.mesh.position.y = y + 0.14;
+      placePanelsOnArc();
     } else if (id === "predict_yes") {
       model.setPrediction(true);
     } else if (id === "predict_no") {
@@ -510,6 +534,7 @@ export function initGwgVR() {
       hudAccum = 0;
       refreshPanels();
     }
+    placePanelsOnArc();
     renderer.render(scene, camera);
   }
 
@@ -573,6 +598,51 @@ export function initGwgVR() {
       triangles: renderer ? renderer.info.render.triangles : 0,
       limits: GWG_BUDGET,
     }),
+    getEffectiveText: () => {
+      if (!consolePanel || !infoPanel) return null;
+      return {
+        console: panelEffectiveReport(THREE, consolePanel),
+        info: panelEffectiveReport(THREE, infoPanel),
+      };
+    },
+    getPanelFrame: () => {
+      if (!camera || !consolePanel || !infoPanel) return null;
+      camera.updateMatrixWorld(true);
+      const measure = (mesh) => {
+        mesh.updateMatrixWorld(true);
+        const hw = mesh.geometry.parameters.width / 2;
+        const hh = mesh.geometry.parameters.height / 2;
+        const corners = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([x, y]) => {
+          const v = new THREE.Vector3(x, y, 0).applyMatrix4(mesh.matrixWorld).project(camera);
+          return { x: (v.x * 0.5 + 0.5) * 1280, y: (-v.y * 0.5 + 0.5) * 800 };
+        });
+        const ys = corners.map((c) => c.y);
+        const xs = corners.map((c) => c.x);
+        return {
+          heightPct: ((Math.max(...ys) - Math.min(...ys)) / 800) * 100,
+          minX: Math.min(...xs),
+          maxX: Math.max(...xs),
+          minY: Math.min(...ys),
+          maxY: Math.max(...ys),
+        };
+      };
+      return { console: measure(consolePanel.mesh), info: measure(infoPanel.mesh), fov: camera.fov, cam: camera.position.toArray() };
+    },
+    getPanelFacing: () => {
+      if (!camera || !consolePanel || !infoPanel) return null;
+      camera.updateMatrixWorld(true);
+      const eye = camera.getWorldPosition(new THREE.Vector3());
+      const measure = (mesh) => {
+        mesh.updateMatrixWorld(true);
+        const pos = mesh.getWorldPosition(new THREE.Vector3());
+        const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(mesh.getWorldQuaternion(new THREE.Quaternion()));
+        const toEye = new THREE.Vector3(eye.x - pos.x, 0, eye.z - pos.z).normalize();
+        const flat = new THREE.Vector3(normal.x, 0, normal.z).normalize();
+        const dot = Math.min(1, Math.max(-1, flat.dot(toEye)));
+        return { angleDeg: Math.acos(dot) * 180 / Math.PI, y: pos.y };
+      };
+      return { console: measure(consolePanel.mesh), info: measure(infoPanel.mesh) };
+    },
     enterPreview,
     exitPreview,
     caveat: CAVEAT,
