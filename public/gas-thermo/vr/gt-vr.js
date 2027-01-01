@@ -12,8 +12,10 @@ import {
 } from "./gt-vr-particles.js";
 import {
   MODULE_ID, VIEWPOINTS, consoleLayout, boardLayout, hitTest, originHeight, ALLOW_SMOOTH_YAW, SNAP_TURN_DEG,
-  QUASI_STATIC_CAPTION, DIATOMIC_CAPTION, HE_VRMS_LABEL,
+  QUASI_STATIC_CAPTION, DIATOMIC_CAPTION, HE_VRMS_LABEL, PANEL_WORLD_W,
 } from "./gt-vr-panel-layout.js";
+import { panelTextDraws } from "./gt-vr-panels.js";
+import { effectivePx, meshWorldWidth } from "./gt-vr-text.js";
 
 let runtime = null;
 function query() { return new URLSearchParams(location.search); }
@@ -292,6 +294,19 @@ async function boot({ xrsim = false } = {}) {
     get panels() { return { console: consoleLayout(), board: boardLayout(), eqOpen: state.eqOpen }; },
     panelPNG() {
       return { console: S.conCv.toDataURL("image/png"), board: S.brdCv.toDataURL("image/png") };
+    },
+    textMetrics() {
+      const draws = panelTextDraws();
+      const pack = (mesh, canvas, rows) => {
+        const worldW = meshWorldWidth(mesh) || PANEL_WORLD_W;
+        const mapped = rows.map((d) => ({ ...d, effectivePx: effectivePx(d.drawnPx, worldW, canvas.width) }));
+        const minEffectivePx = mapped.length ? Math.min(...mapped.map((r) => r.effectivePx)) : 0;
+        return { worldWidthM: worldW, canvasWidth: canvas.width, canvasHeight: canvas.height, minEffectivePx, draws: mapped };
+      };
+      return {
+        console: pack(S.consoleMesh, S.conCv, draws.console),
+        board: pack(S.boardMesh, S.brdCv, draws.board),
+      };
     },
     viewpoints: VIEWPOINTS,
     selectControl: (id) => press(id),

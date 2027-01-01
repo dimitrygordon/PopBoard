@@ -4,6 +4,10 @@ import {
   CONSOLE_TITLE, BOARD_TITLE, MIN_FONT_PX, TITLE_FONT_PX,
   wrapLabelWords, measureLabelWidth, panelLabelPx, buttonTextWidth, telemetryRowFit
 } from "./gt-vr-panel-layout.js";
+import { createFillTextProbe } from "./gt-vr-text.js";
+
+const consoleProbe = createFillTextProbe();
+const boardProbe = createFillTextProbe();
 
 function roundRect(ctx, x, y, w, h, r) {
   const rad = Math.min(r, w / 2, h / 2);
@@ -92,8 +96,10 @@ export function makeCanvas(w, h) {
 export function drawConsole(canvas, state, hoverId) {
   const layout = consoleLayout();
   const ctx = canvas.getContext("2d");
+  consoleProbe.wrap(ctx);
+  consoleProbe.reset();
   paintChrome(ctx, layout.width, layout.height);
-  paintTitle(ctx, CONSOLE_TITLE, 28, 60, layout.width - 56);
+  paintTitle(ctx, CONSOLE_TITLE, 28, 62, layout.width - 56);
   const labelPx = panelLabelPx(layout);
   const active = {
     ["gas-" + state.gasId]: true,
@@ -127,24 +133,26 @@ function paintHistogram(ctx, layout, state) {
     ctx.fillRect(plot.x + 10 + i * (barW + 6), plot.y + plot.h - h, barW, h);
   });
   ctx.fillStyle = PALETTE.text;
-  ctx.font = "700 56px Inter, system-ui, sans-serif";
+  ctx.font = "700 " + MIN_FONT_PX + "px Inter, system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText("Count", plot.x, plot.y - 40);
-  ctx.textAlign = "center";
-  ctx.fillText("Speed m/s", plot.x + plot.w / 2, plot.y + plot.h + 36);
+  ctx.fillText("Count", plot.x, plot.y - 58);
+  ctx.textAlign = "right";
+  ctx.fillText("Speed m/s", layout.width - 36, plot.y - 58);
 }
 
 export function drawBoard(canvas, state) {
   const layout = boardLayout();
   const ctx = canvas.getContext("2d");
+  boardProbe.wrap(ctx);
+  boardProbe.reset();
   paintChrome(ctx, layout.width, layout.height);
-  paintTitle(ctx, BOARD_TITLE, 28, 52, layout.width - 56);
+  paintTitle(ctx, BOARD_TITLE, 28, 62, layout.width - 56);
   const px = MIN_FONT_PX;
   const rows = state.rows || [];
   const rowW = layout.width - 56;
   rows.forEach((row, i) => {
-    const y = 128 + i * 72;
+    const y = layout.rowsTop + i * layout.rowH;
     const label = typeof row === "string" ? row : row.label;
     const value = typeof row === "string" ? "" : row.value;
     const fit = telemetryRowFit(label, value, rowW, px);
@@ -158,16 +166,20 @@ export function drawBoard(canvas, state) {
     ctx.textAlign = "right";
     ctx.fillText(fit.valueWrap.lines[0] || value, layout.width - 28, y);
   });
-  ctx.font = "600 56px Inter, system-ui, sans-serif";
+  ctx.font = "700 " + MIN_FONT_PX + "px Inter, system-ui, sans-serif";
   ctx.fillStyle = PALETTE.muted;
   ctx.textAlign = "left";
-  ctx.fillText(DISCLAIMER_IDEAL, 28, 712);
-  if (state.quasi) ctx.fillText(QUASI_STATIC_CAPTION, 28, 776);
-  if (state.diatomic) ctx.fillText("Diatomic f = 5", 28, 776);
+  ctx.textBaseline = "middle";
+  const caption = state.diatomic ? "Diatomic f = 5" : state.quasi ? QUASI_STATIC_CAPTION : DISCLAIMER_IDEAL;
+  ctx.fillText(caption, 28, layout.captions[0].y + 40);
   paintHistogram(ctx, layout, state);
   const labelPx = panelLabelPx(layout);
   for (const b of layout.buttons) paintButton(ctx, b, (b.id === "plot-mb") === (state.plot !== "pv"), false, labelPx);
   return layout;
+}
+
+export function panelTextDraws() {
+  return { console: consoleProbe.draws.slice(), board: boardProbe.draws.slice() };
 }
 
 export function applyCanvasTexture(THREE, canvas) {

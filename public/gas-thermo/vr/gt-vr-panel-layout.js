@@ -3,16 +3,16 @@
 export const MODULE_ID = "gas-thermo";
 export const SNAP_TURN_DEG = 30;
 export const ALLOW_SMOOTH_YAW = false;
-export const MIN_FONT_PX = 56;
+export const MIN_FONT_PX = 100;
 export const MIN_HIT_PX = 112;
 export const MIN_GUTTER_PX = 16;
-export const CAPTION_FONT_PX = 56;
-export const TITLE_FONT_PX = 68;
+export const CAPTION_FONT_PX = 100;
+export const TITLE_FONT_PX = 100;
 export const DRAW_CALL_BUDGET = 80;
 export const TRIANGLE_BUDGET = 50000;
-export const CON_W = 1024;
+export const CON_W = 2200;
 export const CON_H = 1536;
-export const BOARD_W = 1024;
+export const BOARD_W = 2200;
 export const BOARD_H = 1536;
 export const COLS = 2;
 export const PAD = 24;
@@ -22,7 +22,8 @@ export const LABEL_GAP = 24;
 export const PANEL_RADIUS = 1.20;
 export const PANEL_AZIMUTH_DEG = 34;
 export const PANEL_Y = 1.05;
-export const PANEL_WORLD_H = 0.70;
+export const PANEL_WORLD_H = 0.72;
+export const PANEL_WORLD_W = PANEL_WORLD_H * CON_W / CON_H;
 export const EYE_Y = 1.20;
 export const CHAMBER_SCALE = 1.12;
 export const EQ_DRAWER_DEFAULT_OPEN = false;
@@ -114,7 +115,7 @@ export function buttonTextWidth(btn) {
 export function panelLabelPx(layout) {
   const buttons = layout.buttons || [];
   if (!buttons.length) return MIN_FONT_PX;
-  for (const px of [64, 60, MIN_FONT_PX]) {
+  for (const px of [MIN_FONT_PX]) {
     const ok = buttons.every((btn) => {
       const wrapped = wrapLabelWords(btn.label, buttonTextWidth(btn), px);
       const maxLines = Math.max(1, Math.floor((btn.h - 16) / (px + 6)));
@@ -176,14 +177,14 @@ function gridButtons(items, y) {
 
 export function consoleLayout() {
   const items = consoleButtons();
-  const buttons = gridButtons(items, 112);
+  const buttons = gridButtons(items, 120);
   return {
     width: CON_W,
     height: CON_H,
     titleFontPx: TITLE_FONT_PX,
     bodyFontPx: MIN_FONT_PX,
     captionFontPx: CAPTION_FONT_PX,
-    title: rect("title", PAD, 20, CON_W - 2 * PAD, 80, { fontPx: TITLE_FONT_PX, kind: "title", label: CONSOLE_TITLE }),
+    title: rect("title", PAD, 16, CON_W - 2 * PAD, 92, { fontPx: TITLE_FONT_PX, kind: "title", label: CONSOLE_TITLE }),
     buttons,
     eqDrawerOpen: EQ_DRAWER_DEFAULT_OPEN,
     cols: COLS
@@ -192,8 +193,8 @@ export function consoleLayout() {
 
 export function boardLayout() {
   const buttons = [
-    rect("plot-mb", PAD, 1392, (BOARD_W - 2 * PAD - GAP) / 2, 112, { label: HISTOGRAM_LABEL, fontPx: 56, kind: "button" }),
-    rect("plot-pv", PAD + (BOARD_W - 2 * PAD - GAP) / 2 + GAP, 1392, (BOARD_W - 2 * PAD - GAP) / 2, 112, { label: "PV diagram", fontPx: 56, kind: "button" }),
+    rect("plot-mb", PAD, 1420, (BOARD_W - 2 * PAD - GAP) / 2, 112, { label: HISTOGRAM_LABEL, fontPx: MIN_FONT_PX, kind: "button" }),
+    rect("plot-pv", PAD + (BOARD_W - 2 * PAD - GAP) / 2 + GAP, 1420, (BOARD_W - 2 * PAD - GAP) / 2, 112, { label: "PV diagram", fontPx: MIN_FONT_PX, kind: "button" }),
   ];
   return {
     width: BOARD_W,
@@ -201,12 +202,14 @@ export function boardLayout() {
     titleFontPx: TITLE_FONT_PX,
     bodyFontPx: MIN_FONT_PX,
     captionFontPx: CAPTION_FONT_PX,
-    title: rect("board-title", PAD, 16, BOARD_W - 2 * PAD, 72, { fontPx: TITLE_FONT_PX, kind: "title", label: BOARD_TITLE }),
+    title: rect("board-title", PAD, 16, BOARD_W - 2 * PAD, 92, { fontPx: TITLE_FONT_PX, kind: "title", label: BOARD_TITLE }),
     buttons,
     captions: [
-      rect("ideal", PAD, 712, BOARD_W - 2 * PAD, 64, { fontPx: CAPTION_FONT_PX, kind: "caption", text: DISCLAIMER_IDEAL }),
+      rect("ideal", PAD, 960, BOARD_W - 2 * PAD, 108, { fontPx: CAPTION_FONT_PX, kind: "caption", text: DISCLAIMER_IDEAL }),
     ],
-    histogram: rect("histogram", 88, 1040, BOARD_W - 176, 200, { kind: "plot" }),
+    histogram: rect("histogram", 140, 1168, BOARD_W - 520, 140, { kind: "plot" }),
+    rowsTop: 188,
+    rowH: 96,
   };
 }
 

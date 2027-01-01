@@ -4,6 +4,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join, dirname } from "node:path";
 import * as L from "../public/gas-thermo/vr/gt-vr-panel-layout.js";
+import { drawConsole, drawBoard } from "../public/gas-thermo/vr/gt-vr-panels.js";
+import { effectivePx, recordingCanvas } from "../public/gas-thermo/vr/gt-vr-text.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const pub = (f) => readFileSync(join(root, "public", f), "utf8");
@@ -23,8 +25,8 @@ test("owned gas-thermo files have zero banned dashes", () => {
 
 test("VR captions meet the 56 px floor", () => {
   assert.ok(L.CAPTION_FONT_PX >= 56);
-  assert.equal(L.boardLayout().captionFontPx, 56);
-  assert.match(pub("gas-thermo/vr/gt-vr-panels.js"), /600 56px/);
+  assert.ok(L.boardLayout().captionFontPx >= 56);
+  assert.match(pub("gas-thermo/vr/gt-vr-panels.js"), /700 " \+ MIN_FONT_PX/);
   assert.doesNotMatch(pub("gas-thermo/vr/gt-vr-panels.js"), /44px/);
 });
 
@@ -43,6 +45,54 @@ test("panels face the eye on the 1.20 m arc and the chamber is the hero", () => 
 
 test("VRInput parent is left unchanged for the shared kit fix", () => {
   assert.match(pub("gas-thermo/vr/gt-vr.js"), /new VRInput\(THREE, renderer, S\.scene/);
+});
+
+test("Gas Thermo VRInput on S.scene attaches once to the comfort rig and follows snap turns", async () => {
+  const THREE = await import("../public/vendor/three/three.module.min.js");
+  const { VRInput, createVRComfort } = await import("../public/shared/vr-kit/index.js");
+  assert.match(pub("gas-thermo/vr/gt-vr.js"), /new VRInput\(THREE, renderer, S\.scene/);
+  assert.match(pub("gas-thermo/vr/gt-vr.js"), /S\.scene\.add\(rig\)/);
+
+  const scene = new THREE.Scene();
+  const rig = new THREE.Group();
+  const camera = new THREE.PerspectiveCamera();
+  rig.add(camera);
+  scene.add(rig);
+  const comfort = createVRComfort({
+    rig,
+    viewpoints: [{ id: "bench", label: "Lab bench front", position: [0, 0, 0], yawDeg: 0 }],
+  });
+
+  const controllers = [new THREE.Group(), new THREE.Group()];
+  const grips = [new THREE.Group(), new THREE.Group()];
+  const hands = [new THREE.Group(), new THREE.Group()];
+  const renderer = {
+    xr: {
+      getController: (i) => controllers[i],
+      getControllerGrip: (i) => grips[i],
+      getHand: (i) => hands[i],
+    },
+  };
+
+  const input = new VRInput(THREE, renderer, scene, {});
+  assert.equal(input.resolveAttachParent(), rig);
+  assert.equal(input.getAttachParent(), rig);
+  assert.equal(controllers[0].parent, rig);
+  assert.equal(controllers[1].parent, rig);
+  assert.equal(scene.children.includes(controllers[0]), false);
+  assert.equal(rig.children.filter((child) => child === controllers[0]).length, 1);
+
+  const turned = comfort.snapTurn(1);
+  rig.rotation.y = ((turned && turned.yawDeg) || 30) * Math.PI / 180;
+  input.update(0.016);
+  scene.updateMatrixWorld(true);
+  const cam = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
+  const ctrl = new THREE.Vector3().setFromMatrixPosition(controllers[0].matrixWorld);
+  assert.ok(ctrl.distanceTo(cam) < 1e-6, "controller follows the snap turned rig");
+  assert.equal(controllers[0].parent, rig);
+  assert.equal(rig.children.filter((child) => child === controllers[0]).length, 1);
+  input.dispose();
+  assert.equal(controllers[0].parent, null);
 });
 
 test("button panels use equal column widths and 56 px labels", () => {
@@ -76,16 +126,46 @@ test("telemetry labels and values share 56 px with a 24 px gap", () => {
     { label: "Helium speed", value: "1367 m/s" }
   ];
   for (const row of rows) {
-    const fit = L.telemetryRowFit(row.label, row.value, rowW, 56);
+    const fit = L.telemetryRowFit(row.label, row.value, rowW, L.MIN_FONT_PX);
     assert.equal(fit.labelPx, fit.valuePx);
-    assert.equal(fit.labelPx, 56);
+    assert.equal(fit.labelPx, L.MIN_FONT_PX);
     assert.ok(fit.fits, JSON.stringify(fit));
-    const labelW = L.measureLabelWidth(row.label, 56);
-    const valueW = L.measureLabelWidth(row.value, 56);
+    const labelW = L.measureLabelWidth(row.label, L.MIN_FONT_PX);
+    const valueW = L.measureLabelWidth(row.value, L.MIN_FONT_PX);
     assert.ok(rowW - labelW - valueW >= 24, row.label);
   }
 });
 
 test("mobile toolbar type is 14 px", () => {
   assert.match(pub("gas-thermo/gas-theme.css"), /font-size: 14px; min-width: 0/);
+});
+
+test("runtime fillText stays at least 56 effective px on each panel", () => {
+  const worldW = L.PANEL_WORLD_W;
+  const con = recordingCanvas(L.CON_W, L.CON_H);
+  drawConsole(con.canvas, { gasId: "n2", piston: "isothermal", source: "none", eqOpen: false, highN: false }, null);
+  const board = recordingCanvas(L.BOARD_W, L.BOARD_H);
+  drawBoard(board.canvas, {
+    plot: "mb",
+    bins: [1, 2, 3, 2, 1],
+    quasi: false,
+    diatomic: true,
+    rows: [
+      { label: "Ideal pressure", value: "99.8 kPa" },
+      { label: "Wall pressure", value: "77.5 kPa" },
+      { label: "Volume", value: "2.00 L" },
+      { label: "Temperature", value: "300 K" },
+      { label: "Amount", value: "0.080 mol" },
+      { label: "RMS speed", value: "517 m/s" },
+      { label: "Mean KE", value: "6.21e-21 J" },
+      { label: "Helium speed", value: "1367 m/s" },
+    ],
+  });
+  for (const [name, rec, canvasW] of [["console", con, L.CON_W], ["board", board, L.BOARD_W]]) {
+    assert.ok(rec.draws.length > 0, name + " drew no text");
+    const min = Math.min(...rec.draws.map((d) => effectivePx(d.drawnPx, worldW, canvasW)));
+    assert.ok(min >= 56, name + " min effective px " + min);
+    const sizes = new Set(rec.draws.map((d) => Math.round(d.drawnPx)));
+    assert.equal(sizes.size, 1, name + " fonts " + [...sizes]);
+  }
 });
