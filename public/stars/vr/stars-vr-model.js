@@ -239,7 +239,7 @@ export function hrPlotCoords(L, teff) {
 }
 
 export const STARS_PANEL_FONT = 64;
-export const STARS_PANEL_W = 920;
+export const STARS_PANEL_W = 1024;
 export const STARS_BTN_H = 156;
 export const EXIT_VR_ID = "exit-vr";
 export const EXIT_VR_LABEL = "Exit VR";
@@ -258,7 +258,10 @@ export function layoutStarsPanel(buttons, readoutCount = 0, withExit = true) {
   const gap = 16;
   const cols = 2;
   const btnH = STARS_BTN_H;
-  const top = 108 + readoutCount * 78;
+  const rowPitch = STARS_PANEL_FONT + 24;
+  const top = readoutCount > 0
+    ? 128 + (readoutCount - 1) * rowPitch + Math.ceil(STARS_PANEL_FONT / 2) + 24
+    : 108;
   const btnW = Math.floor((STARS_PANEL_W - pad * 2 - gap * (cols - 1)) / cols);
   const placed = buttons.map((item, i) => {
     const col = i % cols;

@@ -102,6 +102,7 @@ test("every Stars VR button label fits its button with padding", async () => {
     const fitted = await fitLabelsInChrome(layout.buttons, 16);
     for (const row of fitted) {
       for (const word of row.words) assert.ok(word.width <= row.maxW, "word cut off: " + word.word);
+      assert.ok(row.width <= row.maxW, row.id + " label padding under 16 px: " + row.label);
     }
   }
 });

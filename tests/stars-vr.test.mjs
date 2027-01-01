@@ -282,7 +282,7 @@ test("telemetry label and value pairs share a fillText baseline within 2 px", as
       window.__fillPairs = [];
       const orig = CanvasRenderingContext2D.prototype.fillText;
       CanvasRenderingContext2D.prototype.fillText = function(text, x, y, maxWidth) {
-        if (this.canvas && this.canvas.width === 920) {
+        if (this.canvas && this.canvas.width === 1024) {
           window.__fillPairs.push({ text: String(text), y, align: this.textAlign, font: this.font, w: this.canvas.width });
         }
         if (maxWidth == null) return orig.call(this, text, x, y);
@@ -361,6 +361,128 @@ test("mocked immersive select fires kit args at Exit VR and another button", asy
     assert.match(vr, /onSelectStart: \(handIndex, ray\) => handleControllerSelect\(handIndex, ray\)/);
     assert.match(vr, /onThumbstick: \(handIndex, axes\) =>/);
     assert.doesNotMatch(vr, /ev\.controller/);
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("Stars panel text bounds stay clear and button labels keep 16 px padding", async () => {
+  const { createServer } = await import("node:http");
+  const pubRoot = path.resolve("public");
+  const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".json": "application/json" };
+  const server = createServer((req, res) => {
+    const url = decodeURIComponent((req.url || "/").split("?")[0]);
+    const file = path.normalize(path.join(pubRoot, url === "/" ? "study-stars.html" : url));
+    if (!file.startsWith(pubRoot) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+      res.writeHead(404);
+      res.end("missing");
+      return;
+    }
+    res.writeHead(200, { "content-type": mime[path.extname(file)] || "application/octet-stream" });
+    res.end(fs.readFileSync(file));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = server.address().port;
+  const puppeteerMod = await import("puppeteer-core").catch(() =>
+    import("/tmp/pb-verify/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js")
+  );
+  const puppeteer = puppeteerMod.default || puppeteerMod;
+  const browser = await puppeteer.launch({
+    executablePath: "/usr/local/bin/google-chrome",
+    headless: "new",
+    args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"],
+  });
+  try {
+    const page = await browser.newPage();
+    await page.evaluateOnNewDocument(() => {
+      window.__textBoxes = [];
+      let canvasSeq = 0;
+      const orig = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function(text, x, y, maxWidth) {
+        if (this.canvas && this.canvas.width === 1024) {
+          if (!this.canvas.__boxId) this.canvas.__boxId = ++canvasSeq;
+          const metrics = this.measureText(String(text));
+          const width = metrics.width;
+          const ascent = metrics.actualBoundingBoxAscent || 50;
+          const descent = metrics.actualBoundingBoxDescent || 14;
+          let left = x;
+          if (this.textAlign === "center") left = x - width / 2;
+          if (this.textAlign === "right" || this.textAlign === "end") left = x - width;
+          const top = this.textBaseline === "top" ? y : y - ascent;
+          window.__textBoxes.push({
+            text: String(text),
+            canvasId: this.canvas.__boxId,
+            left,
+            right: left + width,
+            top,
+            bottom: top + ascent + descent,
+          });
+        }
+        if (maxWidth == null) return orig.call(this, text, x, y);
+        return orig.call(this, text, x, y, maxWidth);
+      };
+    });
+    await page.setViewport({ width: 1280, height: 800 });
+    await page.goto("http://127.0.0.1:" + port + "/study-stars.html?xrsim=1", { waitUntil: "domcontentloaded", timeout: 45000 });
+    await new Promise((r) => setTimeout(r, 2800));
+    const vr = await import("../public/stars/vr/stars-vr-model.js");
+    const consoleButtons = vr.layoutStarsPanel([
+      { id: "m_red", label: "0.2 Msun" },
+      { id: "m_sun", label: "1.0 Msun" },
+      { id: "m_mass", label: "10 Msun" },
+      { id: "m_down", label: "Mass -" },
+      { id: "m_up", label: "Mass +" },
+      { id: "squeeze", label: "Squeeze" },
+      { id: "cutaway", label: "Cutaway" },
+      { id: "life", label: "Play Life" },
+      { id: "view", label: "Viewpoint" },
+      { id: "height", label: "Stand/Sit" },
+    ], 5, true).buttons;
+    const telemetryButtons = vr.layoutStarsPanel([
+      { id: "mode_next", label: "Next Mode" },
+      { id: "explode", label: "Explode" },
+      { id: "got_it", label: "Got It" },
+      { id: "getting_there", label: "Getting There" },
+    ], 4, false).buttons;
+    const boxes = await page.evaluate(() => window.__textBoxes.slice(-60));
+    const hits = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+    const scale = boxes.find((item) => item.text === "1:1 solar");
+    assert.ok(scale, "Scale value drawn");
+    const lum = boxes.find((item) => item.text === "1.00 Lsun");
+    assert.ok(lum, "Sun luminosity reads 1.00 Lsun");
+    const getting = boxes.filter((item) => item.text === "Getting There" || item.text === "Getting" || item.text === "There");
+    assert.equal(getting.length, 1);
+    assert.equal(getting[0].text, "Getting There");
+    const groups = new Map();
+    for (const box of boxes) {
+      if (!groups.has(box.canvasId)) groups.set(box.canvasId, []);
+      groups.get(box.canvasId).push(box);
+    }
+    assert.equal(groups.size, 2);
+    const panels = [...groups.values()].map((group) => ({
+      group,
+      buttons: group.some((item) => item.text === "Exit VR") ? consoleButtons : telemetryButtons,
+    }));
+    for (const panel of panels) {
+      for (const box of panel.group) {
+        const owner = panel.buttons.find((b) => box.left >= b.x && box.right <= b.x + b.width && box.top >= b.y && box.bottom <= b.y + b.height);
+        if (!owner) {
+          for (const b of panel.buttons) {
+            const rect = { left: b.x, right: b.x + b.width, top: b.y, bottom: b.y + b.height };
+            assert.equal(hits(box, rect), false, box.text + " intersects button " + b.id);
+          }
+          continue;
+        }
+        assert.ok(box.left - owner.x >= 16, owner.id + " left pad " + (box.left - owner.x));
+        assert.ok(owner.x + owner.width - box.right >= 16, owner.id + " right pad");
+      }
+      for (let i = 0; i < panel.group.length; i++) {
+        for (let j = i + 1; j < panel.group.length; j++) {
+          assert.equal(hits(panel.group[i], panel.group[j]), false, panel.group[i].text + " intersects " + panel.group[j].text);
+        }
+      }
+    }
   } finally {
     await browser.close();
     await new Promise((resolve) => server.close(resolve));

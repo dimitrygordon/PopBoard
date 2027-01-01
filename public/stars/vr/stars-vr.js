@@ -58,6 +58,12 @@ const TELEMETRY_BUTTONS = [
   { id: "getting_there", label: "Getting There" },
 ];
 
+function formatPanelLum(L) {
+  const exponent = Math.floor(Math.log10(Math.max(L, 1e-12)));
+  if (exponent === 0) return L.toFixed(2) + " Lsun";
+  return formatSci(L) + " Lsun";
+}
+
 function createOwnedStarsPanel(name, buttons, readoutCount, withExit) {
   const layout0 = layoutStarsPanel(buttons, readoutCount, withExit);
   const canvas = document.createElement("canvas");
@@ -114,20 +120,7 @@ function createOwnedStarsPanel(name, buttons, readoutCount, withExit) {
       ctx.font = "700 " + STARS_PANEL_FONT + "px Inter, system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      const words = b.label.split(/\s+/);
-      const lines = [];
-      let line = "";
-      for (const word of words) {
-        const next = line ? line + " " + word : word;
-        if (line && ctx.measureText(next).width > b.width - 24) {
-          lines.push(line);
-          line = word;
-        } else line = next;
-      }
-      if (line) lines.push(line);
-      const lineH = STARS_PANEL_FONT + 6;
-      const startY = b.y + b.height / 2 - ((lines.length - 1) * lineH) / 2;
-      lines.forEach((text, i) => ctx.fillText(text, b.x + b.width / 2, startY + i * lineH));
+      ctx.fillText(b.label, b.x + b.width / 2, b.y + b.height / 2);
     }
     tex.needsUpdate = true;
   }
@@ -561,7 +554,7 @@ export function initStarsVR() {
     consolePanel.setTitle(ms.mass.toFixed(2) + " Msun (" + ms.spectral + ")");
     consolePanel.setReadouts([
       { label: "T_eff", value: Math.round(ms.teff) + " K" },
-      { label: "L", value: formatSci(ms.L) + " Lsun" },
+      { label: "L", value: formatPanelLum(ms.L) },
       { label: "R", value: ms.R.toFixed(2) + " Rsun" },
       { label: "Lifetime", value: snap.lifetimeText },
       { label: "Scale", value: snap.sizeClampLabel === "none" ? "1:1 solar" : snap.sizeClampLabel },
