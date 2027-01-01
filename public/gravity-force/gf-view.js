@@ -123,7 +123,7 @@ export class LabView {
     const lPull = this.label("Pull: the same as the start", { size: 0.036, color: "#FFE3A6" }); lPull.position.set(-0.40, 1.38, z - 0.05); g.add(lPull);
     // Pin it graph
     const gc = document.createElement("canvas"); gc.width = 800; gc.height = 550; const gtex = new T.CanvasTexture(gc); gtex.colorSpace = T.SRGBColorSpace;
-    const graph = new T.Mesh(new T.PlaneGeometry(0.68, 0.468), new T.MeshBasicMaterial({ map: gtex, transparent: true, toneMapped: false })); graph.position.set(0.58, 1.12, z - 0.14); graph.rotation.y = -0.22; g.add(graph);
+    const graph = new T.Mesh(new T.PlaneGeometry(0.68, 0.468), new T.MeshBasicMaterial({ map: gtex, transparent: true, toneMapped: false })); graph.position.set(0.62, 1.40, z - 0.14); graph.rotation.y = -0.22; g.add(graph);
     this.s1 = { earth, moon, aE, aM, gE, gM, lE, lM, lPull, pegM, gc, gtex, graph, x0, y, z, pinsKey: "" };
   }
   drawPins(pins) {
@@ -143,7 +143,7 @@ export class LabView {
     const yE = s.y + 0.1, yM = s.y + 0.17;
     s.aE.position.set(s.x0 + 0.06, yE, s.z); s.gE.position.copy(s.aE.position); s.aE.userData.setLength(m.arrowM, m.keepsGoing); s.gE.userData.setLength(m.ghostM);
     s.aM.position.set(mx - 0.03, yM, s.z); s.gM.position.copy(s.aM.position); s.aM.userData.setLength(m.arrowM, m.keepsGoing); s.gM.userData.setLength(m.ghostM);
-    s.lE.position.set(s.x0 + 0.08, yE + 0.08, s.z + 0.01); s.lM.position.set(mx + 0.04, yM + 0.04, s.z + 0.01);
+    s.lE.position.set(s.x0 + 0.08, yE + 0.08, s.z + 0.01); s.lM.position.set(mx - 0.22, yM + 0.16, s.z + 0.01);
     s.lPull.userData.set(m.lines[0]); s.lE.userData.set(pretty(m.labels.earth)); s.lM.userData.set(pretty(m.labels.moon));
     const key = JSON.stringify(lab.pins); if (key !== s.pinsKey) { s.pinsKey = key; this.drawPins(lab.pins); }
   }
@@ -352,17 +352,17 @@ export class LabView {
     const cards = {};
     {
       SORT_CARDS.forEach((c, i) => {
-        const cv = document.createElement("canvas"); cv.width = 512; cv.height = 360; const cg = cv.getContext("2d");
+        const cv = document.createElement("canvas"); cv.width = 512; cv.height = 440; const cg = cv.getContext("2d");
         cg.fillStyle = "#F3E9D2"; cg.fillRect(0, 0, cv.width, cv.height);
         cg.strokeStyle = "#2A2420"; cg.lineWidth = 8; cg.strokeRect(8, 8, cv.width - 16, cv.height - 16);
         cg.fillStyle = "#2A2420"; cg.font = FONT(60, 600); cg.textBaseline = "top";
         const words = c.text.split(" "); let line = "", yy = 28; for (const wd of words) { const t = line ? line + " " + wd : wd; if (cg.measureText(t).width > 448) { cg.fillText(line, 32, yy); yy += 74; line = wd; } else line = t; } cg.fillText(line, 32, yy);
         const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4;
-        const cardW = 0.40, cardH = 0.281, gap = 0.03, cols = 3, row = Math.floor(i / cols), col = i % cols;
+        const cardW = 0.40, cardH = 0.344, gap = 0.03, cols = 3, row = Math.floor(i / cols), col = i % cols;
         const card = new T.Mesh(new T.PlaneGeometry(cardW, cardH), new T.MeshBasicMaterial({ map: tex, toneMapped: false, side: T.DoubleSide }));
         card.userData.noPaint = true;
         const t = col - 1;
-        const home = new T.Vector3(t * (cardW + gap), 1.48 - row * (cardH + 0.03), z - 0.08 + 0.03 * t * t);
+        const home = new T.Vector3(t * (cardW + gap) - (this.vrLayout ? (this.vrPortrait ? 0.78 : 0.55) : 0), 1.52 - row * (cardH + 0.03), z - 0.08 + 0.03 * t * t);
         card.position.copy(home); card.rotation.set(-0.18, t * 0.1, 0); card.userData.home = home; card.userData.homeRot = [-0.18, t * 0.1, 0];
         g.add(card); cards[c.id] = card;
       });
@@ -372,14 +372,14 @@ export class LabView {
   updateSort(m, lab, dt) {
     const S = this.sortV; const T = this.T; const count = { real: 0, model: 0 };
     const floating = Object.entries(S.cards).filter(([id]) => !lab.sortPicks[id]);
-    const cardW = 0.40, cardH = 0.281, gap = 0.03, cols = 3;
+    const cardW = 0.40, cardH = 0.344, gap = 0.03, cols = 3;
     let fi = 0;
     for (const [id, card] of Object.entries(S.cards)) {
       const bin = lab.sortPicks[id]; let tgt, rot;
       if (bin) { const n = count[bin]++; const b = S.bins[bin].position; tgt = new T.Vector3(b.x + ((n % 2) ? 0.08 : -0.08), S.y + 0.16 + n * 0.045, b.z + 0.04 - n * 0.02); rot = [-0.48, 0, 0]; }
       else {
         const row = Math.floor(fi / cols), col = fi % cols, t = col - 1;
-        tgt = new T.Vector3(t * (cardW + gap), 1.48 - row * (cardH + 0.03), S.z - 0.08 + 0.03 * t * t);
+        tgt = new T.Vector3(t * (cardW + gap) - (this.vrLayout ? (this.vrPortrait ? 0.78 : 0.55) : 0), 1.52 - row * (cardH + 0.03), S.z - 0.08 + 0.03 * t * t);
         rot = [-0.18, t * 0.1, 0]; fi++;
       }
       const k = this.calm ? 1 : Math.min(1, dt * 6); card.position.lerp(tgt, k);
@@ -429,6 +429,9 @@ export class LabView {
   /** cam: { pos, quat, fov, hCss, phone, xr }. */
   update(m, lab, dt, cam) {
     this.t += this.paused ? 0 : dt; const sc = lab.url.scene; const view = m.view || null; this.show(sc, view);
+    this.vrLayout = !!(cam && (cam.xr || cam.xrsim));
+    this.vrPortrait = !!(cam && cam.xrsim && cam.wCss && cam.hCss && cam.wCss / cam.hCss < 1.1);
+    if (this.s1 && this.s1.graph) this.s1.graph.position.set(this.vrLayout ? -0.40 : 0.62, this.vrLayout ? 1.78 : 1.40, this.s1.z - 0.14);
     this.calm = !!lab.calm; this.U.uBoil.value = this.calm ? 0 : 1; if (!this.calm && !this.paused) this.U.uBoilT.value += dt;
     if (sc === "pull") this.updatePull(m, lab); else if (sc === "mass") this.updateMass(m, lab); else if (sc === "weigh") this.updateWeigh(m, lab, dt, !!(cam && cam.xr)); else if (sc === "iss") this.updateIss(m, lab, this.paused ? 0 : dt); else if (view === "sort") this.updateSort(m, lab, dt); else this.updateWell(m, lab, dt);
     if (cam) this.placeLabels(cam);

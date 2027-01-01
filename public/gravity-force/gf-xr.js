@@ -4,7 +4,7 @@
 import { INK, CREAM } from "./gf-props.js";
 import { pretty } from "./gf-scenes.js";
 
-export const XRP = { W: 1024, H: 1536, M: 0.85 };  // 56 px on 1024 px canvas = 56.0 effective px at 1204.7 px/m
+export const XRP = { W: 1024, H: 1792, M: 0.85 };  // 56 px on 1024 px canvas = 56.0 effective px at 1204.7 px/m
 /** World-locked spawn: metres in front of the head, and how far below the eyes. */
 export const PANEL_SPAWN = { dist: 1.05, below: 0.04, minHeadY: 0.4, waitFrames: 8, maxWaitFrames: 45 };
 /** True once the XR viewer pose has settled (not the 0,0,0 origin or a local-floor height guess). */
@@ -129,7 +129,7 @@ export class XRPanel {
     if (M.reveal) { wrap(`You picked: ${M.reveal.picked}`, 56, "#C9BDFF", 2); wrap(`The model: ${M.reveal.model}`, 56, "#AACDFF", 2); if (M.result) wrap(M.result, 56, "#F2F4FF", 3, 600); y += 6; }
     // readout dial (Leo): Inter semibold tabular figures, warm ink on a cream dial, 2% inner shadow, no glow
     if (M.readout) {
-      const second = M.readout.second; const dw = second ? (W - 100) * 0.62 : W - 80, dh = M.readout.sub ? 256 : 196;
+      const second = M.readout.second; const dw = second ? (W - 100) * 0.62 : W - 80, dh = (M.readout.sub || M.readout.unit) ? 256 : 196;
       this.dial(40, y, dw, dh, M.readout.label, M.readout.main, M.readout.sub || M.readout.unit, !M.readout.sub);
       if (second) this.dial(40 + dw + 20, y, W - 100 - dw, dh, second.label, second.main, null);
       y += dh + 16;
