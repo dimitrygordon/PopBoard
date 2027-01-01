@@ -40,17 +40,7 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function panelLabelPx(ctx, buttons) {
-  let px = 64;
-  while (px > MIN_TEXT) {
-    ctx.font = "700 " + px + "px Inter, system-ui, sans-serif";
-    const fits = buttons.every((b) => {
-      const lines = wrapLabelLines(b.label, b.w - BTN_PAD * 2, (text) => ctx.measureText(text).width);
-      return lines.every((line) => ctx.measureText(line).width <= b.w - BTN_PAD * 2);
-    });
-    if (fits) return px;
-    px -= 1;
-  }
+function panelLabelPx() {
   return MIN_TEXT;
 }
 
@@ -90,7 +80,7 @@ export function paintConsole(ctx, state, hoverId) {
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   ctx.fillText("Spectra Console", 36, 48);
-  const labelPx = panelLabelPx(ctx, layout.buttons);
+  const labelPx = panelLabelPx();
   for (const b of layout.buttons) {
     const active =
       b.id === "mode-" + state.mode ||

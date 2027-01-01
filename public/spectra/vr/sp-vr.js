@@ -19,8 +19,8 @@ const EYE_STANDING = 1.2;
 const ARC_R = 1.20;
 const ARC_YAW = 34 * Math.PI / 180;
 const PANEL_Y_OFF = -0.15;
-const CON_WORLD_H = 0.48;
-const BOARD_WORLD_H = 0.44;
+const CON_WORLD_H = 0.50;
+const BOARD_WORLD_H = 0.49;
 
 let bootPromise = null;
 
@@ -123,6 +123,8 @@ async function boot() {
     );
     con.mesh.lookAt(eye.x, panelY, eye.z);
     board.mesh.lookAt(eye.x, panelY, eye.z);
+    con.mesh.rotation.set(0, con.mesh.rotation.y, 0);
+    board.mesh.rotation.set(0, board.mesh.rotation.y, 0);
     con.mesh.visible = panelsVisible;
     board.mesh.visible = panelsVisible;
   }
