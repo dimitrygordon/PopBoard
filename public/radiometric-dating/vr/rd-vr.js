@@ -352,7 +352,8 @@ async function boot(opts = {}) {
             const box = new THREE.Box3().setFromObject(bk.group);
             const center = new THREE.Vector3();
             box.getCenter(center);
-            bk.group.children.forEach((c) => c.position.sub(center));
+            const offset = new THREE.Vector3(center.x, box.min.y, center.z);
+            bk.group.children.forEach((c) => c.position.sub(offset));
             const target = specimens.find((sp) => sp.userData.specimenId === bk.id);
             if (target) {
               target.add(bk.group);
@@ -483,9 +484,9 @@ async function boot(opts = {}) {
     specimens.forEach((mesh, i) => {
       if (state.heldId === mesh.userData.specimenId) return;
       if (state.inBay === mesh.userData.specimenId) {
-        mesh.position.set(0.42, y + 0.16, -0.62);
+        mesh.position.set(0.42, y + 0.10, -0.62);
       } else {
-        mesh.position.set(SPECIMEN_ROW_X0 + i * SPECIMEN_SPACING, y + 0.10, -0.48);
+        mesh.position.set(SPECIMEN_ROW_X0 + i * SPECIMEN_SPACING, y + 0.032, -0.48);
       }
     });
     const trap = state.measurement && state.measurement.trap;
@@ -494,7 +495,7 @@ async function boot(opts = {}) {
     hud.mesh.position.set(-1.04, y + 0.34, -0.62);
     hud.mesh.rotation.set(-0.08, 0.48, 0);
     board.mesh.position.set(0.94, y + 0.56, -0.62);
-    board.mesh.rotation.set(-0.08, -0.48, 0);
+    board.mesh.rotation.set(0, -0.44, 0);
     hud.mesh.visible = state.panelsVisible;
     board.mesh.visible = state.panelsVisible;
     const maxY = state.standing ? 1.7 : VR_BENCH.seatedMaxY;
@@ -577,8 +578,8 @@ async function boot(opts = {}) {
       { id: "view-bench", label: "Bench", x: 944, y: 632, w: 416, h: 112 },
       { id: "view-crystal", label: "Crystal", x: 48, y: 776, w: 416, h: 112 },
       { id: "view-wall", label: "Wall", x: 496, y: 776, w: 416, h: 112 },
-      { id: "turn-left", label: "Turn L (-30 deg)", x: 48, y: 920, w: 416, h: 112 },
-      { id: "turn-right", label: "Turn R (+30 deg)", x: 496, y: 920, w: 416, h: 112 },
+      { id: "turn-left", label: "Turn L (-30 deg)", x: 48, y: 920, w: 640, h: 112 },
+      { id: "turn-right", label: "Turn R (+30 deg)", x: 720, y: 920, w: 640, h: 112 },
     ];
     hud.buttons = buttons;
     for (const b of buttons) {
@@ -593,7 +594,7 @@ async function boot(opts = {}) {
       ctx.font = "700 56px Segoe UI, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2);
+      ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2, b.w - 24);
     }
     ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
