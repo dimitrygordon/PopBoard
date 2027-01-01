@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import { existsSync, statSync, readFileSync } from "node:fs";
 import { extname, join, normalize, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { findChrome, CHROME_ARGS } from "./vr-launch.mjs";
+import { findChrome, CHROME_ARGS } from "./hrdiagram-vr-launch.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -93,5 +93,17 @@ test("phone preview, viewpoints, hidden panels, and angular size stay readable",
       return { before, after: window.__hrVR.state.branchFilter };
     });
     assert.equal(hidden.after, hidden.before);
+    const turned = await page.evaluate(async () => {
+      const before = window.__hrVR.panelPose();
+      window.__hrVR.rotateHead(30);
+      await new Promise((r) => setTimeout(r, 400));
+      return { before, after: window.__hrVR.panelPose() };
+    });
+    const same = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-6);
+    assert.equal(same(turned.before.console, turned.after.console), true, "console moved after a head turn");
+    assert.equal(same(turned.before.board, turned.after.board), true, "board moved after a head turn");
+    turned.before.chips.forEach((chip, i) => {
+      assert.equal(same(chip, turned.after.chips[i]), true, "chip moved after a head turn");
+    });
   });
 });

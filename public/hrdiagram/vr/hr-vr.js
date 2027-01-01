@@ -570,6 +570,7 @@ export function initHRDiagramVR() {
       viewpoints: HR_VIEWPOINTS,
       initialViewpointId: "front",
       rig,
+      onSnapTurn: () => placePanels(),
     });
 
     updateStarPositions(0);
@@ -676,7 +677,6 @@ export function initHRDiagramVR() {
     telemetry.draw(state);
     panel.mesh.visible = state.hudVisible;
     telemetry.mesh.visible = state.hudVisible;
-    placeSpectralStrip();
     dirtyHUD = false;
   }
 
@@ -840,6 +840,7 @@ export function initHRDiagramVR() {
       onSessionStart: () => {
         active = true;
         overlayRefs.overlay.style.display = "flex";
+        placePanels();
         startLoop();
       },
       onSessionEnd: () => {
@@ -980,13 +981,11 @@ export function initHRDiagramVR() {
     function fitPortraitPreview() {
       camera.fov = 74;
       camera.updateProjectionMatrix();
-      placePanels();
       if (camera.aspect >= 1) return;
       const chips = chipSprites();
       for (let fov = 74; fov <= 140; fov += 1) {
         camera.fov = fov;
         camera.updateProjectionMatrix();
-        placePanels();
         if (meshInFrame(panel.mesh, 0.02) && meshInFrame(telemetry.mesh, 0.02) && chips.every((s) => spriteInFrame(s, 0.02)) && stripClearance().allClear) return;
       }
     }
@@ -1006,7 +1005,6 @@ export function initHRDiagramVR() {
       const t0 = performance.now();
       const dt = Math.min(0.05, (ts - lastTs) / 1000);
       lastTs = ts;
-      placePanels();
 
       // Smooth 0.6s Z-flatten transition
       const targetFlat = state.flatten2D ? 1 : 0;
@@ -1135,6 +1133,15 @@ export function initHRDiagramVR() {
           controller.updateMatrixWorld(true);
           controller.matrixAutoUpdate = auto;
         },
+        panelPose: () => ({
+          console: panel.mesh.position.toArray(),
+          board: telemetry.mesh.position.toArray(),
+          chips: tickGroup.children.map((sp) => sp.position.toArray()),
+        }),
+        rotateHead: (deg) => {
+          camera.rotation.y += (Number(deg) || 0) * Math.PI / 180;
+          camera.updateMatrixWorld(true);
+        },
         exited: () => !simActive && overlayRefs && overlayRefs.overlay.style.display === "none",
         buttons: () => {
           const conLayout = layoutHRConsole(state);
@@ -1172,6 +1179,7 @@ export function initHRDiagramVR() {
       enterBtn.hidden = true;
       document.querySelectorAll(".bar").forEach((el) => { el.style.display = "none"; });
       overlayRefs.overlay.style.display = "flex";
+      placePanels();
       startLoop();
     }
   });
@@ -1183,6 +1191,7 @@ export function initHRDiagramVR() {
     simActive = true;
     active = true;
     overlayRefs.overlay.style.display = "flex";
+    placePanels();
   }
 
   return { state };
