@@ -84,4 +84,7 @@ test("relative-velocity VR audit: mobile metadata is at least 14 px", () => {
   assert.doesNotMatch(css, /font-size: 13px/);
   assert.match(css, /\.rv-valve-tag[\s\S]*font-size: 14px/);
   assert.match(css, /\.rv-eq sub, \.rv sub \{ font-size: 14px; \}/);
+  assert.doesNotMatch(css, /text-overflow:\s*ellipsis/);
+  assert.match(css, /\.rv-svg-small \{[^}]*68px/);
+  assert.match(css, /\.rv-svg-text \{[^}]*68px/);
 });
