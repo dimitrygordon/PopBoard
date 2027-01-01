@@ -89,7 +89,7 @@ input[type="range"] { width: 100%; min-height: var(--gt-hit); margin: 0; accent-
   .stage { overflow: visible; grid-template-columns: 1fr; }
   .left { grid-template-rows: 420px 260px; }
   .toolbar { position: sticky; bottom: 0; z-index: 5; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
-  .toolbar .tool { padding: 6px 2px; font-size: 13px; min-width: 0; }
+  .toolbar .tool { padding: 6px 2px; font-size: 14px; min-width: 0; min-height: 44px; }
   .title { font-size: 15px; }
   .hud button { padding: 8px 10px; }
 }

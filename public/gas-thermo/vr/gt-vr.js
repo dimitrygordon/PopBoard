@@ -11,9 +11,11 @@ import {
   createImpulseWindow, pushImpulse, windowPressure, clampInside, particleSpeeds, isDiatomic,
 } from "./gt-vr-particles.js";
 import {
-  MODULE_ID, VIEWPOINTS, consoleLayout, hitTest, originHeight, ALLOW_SMOOTH_YAW, SNAP_TURN_DEG,
-  QUASI_STATIC_CAPTION, DIATOMIC_CAPTION, HE_VRMS_LABEL,
+  MODULE_ID, VIEWPOINTS, consoleLayout, boardLayout, hitTest, originHeight, ALLOW_SMOOTH_YAW, SNAP_TURN_DEG,
+  QUASI_STATIC_CAPTION, DIATOMIC_CAPTION, HE_VRMS_LABEL, PANEL_WORLD_W,
 } from "./gt-vr-panel-layout.js";
+import { panelTextDraws } from "./gt-vr-panels.js";
+import { effectivePx, meshWorldWidth } from "./gt-vr-text.js";
 
 let runtime = null;
 function query() { return new URLSearchParams(location.search); }
@@ -36,10 +38,10 @@ async function boot({ xrsim = false } = {}) {
   try { renderer.xr.setFoveation(1); } catch { /* optional */ }
 
   const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 20);
-  camera.position.set(0, 1.2, xrsim ? 0.35 : 0);
+  camera.position.set(0, 1.2, xrsim ? 1.60 : 0);
   const rig = new THREE.Group();
   rig.add(camera);
-  const S = buildScene(THREE);
+  const S = buildScene(THREE, xrsim ? 1.60 : 0);
   S.scene.add(rig);
   camera.add(S.fade);
   S.fade.position.set(0, 0, -0.2);
@@ -90,11 +92,14 @@ async function boot({ xrsim = false } = {}) {
       diatomic: isDiatomic(g),
       bins,
       rows: [
-        "P_ideal: " + (Pideal() / 1000).toFixed(1) + " kPa",
-        "P_wall: " + (state.Pwall / 1000).toFixed(1) + " kPa",
-        "V: " + (state.V / L).toFixed(2) + " L    T: " + state.T.toFixed(0) + " K",
-        "n: " + state.n.toFixed(3) + " mol    v_rms: " + vRms(g, state.T).toFixed(0) + " m/s",
-        "<KE>: " + meanKE(state.T).toExponential(2) + " J    He: " + he + " m/s",
+        { label: "Ideal pressure", value: (Pideal() / 1000).toFixed(1) + " kPa" },
+        { label: "Wall pressure", value: (state.Pwall / 1000).toFixed(1) + " kPa" },
+        { label: "Volume", value: (state.V / L).toFixed(2) + " L" },
+        { label: "Temperature", value: state.T.toFixed(0) + " K" },
+        { label: "Amount", value: state.n.toFixed(3) + " mol" },
+        { label: "RMS speed", value: vRms(g, state.T).toFixed(0) + " m/s" },
+        { label: "Mean KE", value: meanKE(state.T).toExponential(2) + " J" },
+        { label: "Helium speed", value: he + " m/s" },
       ],
     };
   }
@@ -163,6 +168,32 @@ async function boot({ xrsim = false } = {}) {
       setViewpoint(idx + 1);
     }
     if (id === "equations") state.eqOpen = !state.eqOpen;
+    if (id === "reset") {
+      state.gasId = "n2";
+      state.n = 0.08;
+      state.T = 300;
+      state.V = 2 * L;
+      state.piston = "isothermal";
+      state.source = "none";
+      state.weights = [];
+      state.highN = false;
+      state.eqOpen = false;
+      state.plot = "mb";
+      state.slider = "T";
+      rebuildParticles();
+    }
+    if (id === "recenter") {
+      state.Oy = originHeight(1.2);
+      comfort.setViewpoint("bench", { blink: true });
+    }
+    if (id === "exit") {
+      if (session && session.isActive()) session.exitVR();
+      else if (xrsim) {
+        const q = new URLSearchParams(location.search);
+        q.delete("xrsim");
+        location.assign(location.pathname + (q.toString() ? "?" + q.toString() : "") + location.hash);
+      }
+    }
     applyLayout();
   }
 
@@ -192,7 +223,7 @@ async function boot({ xrsim = false } = {}) {
     raycaster.set(ray.origin, ray.dir);
     const hits = raycaster.intersectObjects([S.consoleMesh, S.boardMesh], false);
     if (hits[0] && hits[0].uv) {
-      const lay = hits[0].object === S.consoleMesh ? consoleLayout() : { buttons: [], width: 1024, height: 768 };
+      const lay = hits[0].object === S.consoleMesh ? consoleLayout() : boardLayout();
       const btn = hitTest(lay, hits[0].uv.x * lay.width, (1 - hits[0].uv.y) * lay.height);
       state.hoverId = btn && btn.id;
       if (select && btn) press(btn.id);
@@ -268,10 +299,77 @@ async function boot({ xrsim = false } = {}) {
     get drawCalls() { return renderer.info.render.calls; },
     get triangles() { return renderer.info.render.triangles; },
     get state() { return boardState(); },
-    get panels() { return { console: consoleLayout(), eqOpen: state.eqOpen }; },
+    get panels() { return { console: consoleLayout(), board: boardLayout(), eqOpen: state.eqOpen }; },
+    panelPNG() {
+      return { console: S.conCv.toDataURL("image/png"), board: S.brdCv.toDataURL("image/png") };
+    },
+    textMetrics() {
+      const draws = panelTextDraws();
+      const pack = (mesh, canvas, rows) => {
+        const worldW = meshWorldWidth(mesh) || PANEL_WORLD_W;
+        const mapped = rows.map((d) => ({ ...d, effectivePx: effectivePx(d.drawnPx, worldW, canvas.width) }));
+        const minEffectivePx = mapped.length ? Math.min(...mapped.map((r) => r.effectivePx)) : 0;
+        return { worldWidthM: worldW, canvasWidth: canvas.width, canvasHeight: canvas.height, minEffectivePx, draws: mapped };
+      };
+      return {
+        console: pack(S.consoleMesh, S.conCv, draws.console),
+        board: pack(S.boardMesh, S.brdCv, draws.board),
+      };
+    },
     viewpoints: VIEWPOINTS,
     selectControl: (id) => press(id),
     setViewpoint: (i) => setViewpoint(i),
+    sessionActive() { return !!(session && session.isActive()); },
+    enterVR: () => session.enterVR(),
+    aimController(i, px, py) {
+      const mesh = S.consoleMesh;
+      mesh.updateWorldMatrix(true, false);
+      const worldW = mesh.geometry.parameters.width;
+      const worldH = mesh.geometry.parameters.height;
+      const local = new THREE.Vector3((px / S.conCv.width - 0.5) * worldW, (0.5 - py / S.conCv.height) * worldH, 0.02);
+      const world = mesh.localToWorld(local);
+      const normal = new THREE.Vector3(0, 0, 1).transformDirection(mesh.matrixWorld);
+      const ctrl = renderer.xr.getController(i);
+      if (ctrl.parent) ctrl.parent.updateWorldMatrix(true, true);
+      const origin = world.clone().addScaledVector(normal, 0.35);
+      if (ctrl.parent) ctrl.position.copy(ctrl.parent.worldToLocal(origin.clone()));
+      else ctrl.position.copy(origin);
+      ctrl.matrixAutoUpdate = true;
+      ctrl.lookAt(origin.clone().sub(world).add(origin));
+      ctrl.updateMatrix();
+      ctrl.updateMatrixWorld(true);
+    },
+    redrawNow() { S.redraw(boardState(), state.hoverId); },
+    controller(i) { return renderer.xr.getController(i); },
+    clearance() {
+      S.scene.updateMatrixWorld(true);
+      camera.updateMatrixWorld(true);
+      const cam = new THREE.Vector3();
+      camera.getWorldPosition(cam);
+      const raycaster = new THREE.Raycaster();
+      const panels = [S.consoleMesh, S.boardMesh];
+      const blocked = [];
+      for (const mesh of panels) {
+        const w = mesh.geometry.parameters.width;
+        const h = mesh.geometry.parameters.height;
+        for (const u of [-0.42, 0, 0.42]) {
+          for (const v of [-0.42, 0, 0.42]) {
+            const target = mesh.localToWorld(new THREE.Vector3(u * w, v * h, 0));
+            const dir = target.clone().sub(cam);
+            const dist = dir.length();
+            raycaster.set(cam, dir.normalize());
+            const hit = raycaster.intersectObjects(S.scene.children, true).find((row) => row.object.isMesh && row.object.visible && row.object !== S.consoleMesh && row.object !== S.boardMesh && !(row.object.material && row.object.material.transparent && row.object.material.opacity < 0.05) && row.distance < dist - 0.02);
+            if (hit) blocked.push({ panel: mesh === S.consoleMesh ? "console" : "board", distance: hit.distance, panelDistance: dist });
+          }
+        }
+      }
+      return blocked;
+    },
+    fireKitSelect(i) {
+      const ctrl = renderer.xr.getController(i);
+      ctrl.updateMatrixWorld(true);
+      ctrl.dispatchEvent({ type: "selectstart" });
+    },
     allowSmoothYaw: ALLOW_SMOOTH_YAW,
     snapTurnDeg: SNAP_TURN_DEG,
     quasiCaption: QUASI_STATIC_CAPTION,

@@ -77,7 +77,7 @@ export function buildChamber(THREE) {
   const needleWall = new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.065, 0.004), new THREE.MeshBasicMaterial({ color: 0x7CE8E0, transparent: true, opacity: 0.8, toneMapped: false }));
   needleWall.position.y = 0.028;
   gauge.add(bezel, face, needleIdeal, needleWall);
-  gauge.position.set(-0.30, 0.26, 0);
+  gauge.position.set(0, 0.42, -0.24);
   root.add(gauge);
 
   const thermo = new THREE.Group();
@@ -85,7 +85,7 @@ export function buildChamber(THREE) {
   const fill = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.24, 0.018), new THREE.MeshBasicMaterial({ color: 0x56B4E9, toneMapped: false }));
   fill.position.y = 0;
   thermo.add(tube, fill);
-  thermo.position.set(0.28, 0.26, 0);
+  thermo.position.set(0.20, 0.26, -0.18);
   root.add(thermo);
 
   function setVolume(V) {

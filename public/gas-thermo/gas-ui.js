@@ -373,7 +373,7 @@ function drawGraph(ctx, w, h, cur) {
   if (st.mode === "kinetic") {
     const Pk = kineticPressure(cur.n * NA, moleculeMass(g), meanSquare(parts), cur.V);
     bars(ctx, w, h, T, [{ label: "nRT/V", value: cur.P / 1000, color: T.iso }, { label: "From the dots", value: Pk / 1000, color: T.accent }], "kPa", { min: 0, max: 900 });
-    ctx.fillStyle = T.ink; ctx.font = "13px system-ui, sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "top";
+    ctx.fillStyle = T.ink; ctx.font = "14px system-ui, sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "top";
     ctx.fillText("Pressure two ways (kPa)", 10, 8);
   } else if (st.mode === "laws") {
     const lw = st.law;
@@ -413,10 +413,11 @@ function drawGraph(ctx, w, h, cur) {
     line(ctx, G, curve(Tk), T.hot, 2.5);
     const marks = [[vProbable(g, Tk), "v\u209a"], [vMean(g, Tk), "\u27e8v\u27e9"], [vRms(g, Tk), "v_rms"]];
     const top = mbPdf(g, Tk, vProbable(g, Tk));
-    marks.forEach(([v, t], i) => {
-      line(ctx, G, [[v, 0], [v, top * (1.04 + 0.1 * i)]], T.ink, 1);
-      label(ctx, G, v, top * (1.04 + 0.1 * i), t, T.ink, "left", 4, -2);
+    marks.forEach(([v]) => {
+      line(ctx, G, [[v, 0], [v, top * 1.08]], T.ink, 1);
     });
+    ctx.font = "14px system-ui, sans-serif"; ctx.fillStyle = T.ink; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    ctx.fillText("v\u209a   \u27e8v\u27e9   v_rms", 64, h - 16);
     legend(ctx, w, T, [{ text: `${sig(Tk)} K`, color: T.hot }, { text: "300 K", color: T.dim, dash: [5, 5] }]);
   } else if (st.mode === "energy") {
     const G = axes(ctx, w, h, T, { xmin: 0, xmax: 620, ymin: 0, ymax: 1.4e-20, xticks: [0, 100, 200, 300, 400, 500, 600], yticks: [0, 0.4e-20, 0.8e-20, 1.2e-20], yfmt: (v) => (v * 1e21).toFixed(0), xlabel: "Temperature T (K)", ylabel: "Average KE (10\u207b\u00b2\u00b9 J)" });
