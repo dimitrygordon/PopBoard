@@ -2,10 +2,8 @@
 import * as THREE from "../../vendor/three/three.module.min.js";
 import {
   OKABE_ITO_HEX,
-  VR_HUD_PALETTE,
   createVRSession,
   VRInput,
-  createVRPanel,
   createVRComfort,
   isReducedMotion,
 } from "../../shared/vr-kit/index.js";
@@ -27,6 +25,8 @@ import {
   getRocketTelemetry,
   getHohmannApsisLabels,
 } from "./rocket-vr-core.js";
+import { createRocketConsolePanel, createRocketTelemetryPanel, PANEL_RADIUS, PANEL_AZ_DEG } from "./rocket-vr-panels.js";
+import { panelEffectiveReport, panelTextLayoutReport } from "./rocket-vr-text-meter.js";
 
 function buildStarfield(count = 900) {
   const pos = new Float32Array(count * 3);
@@ -60,11 +60,47 @@ export function mountRocketVR({ container = document.body, search = window.locat
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.shadowMap.enabled = false;
   overlay.appendChild(renderer.domElement);
+  window.addEventListener("resize", () => {
+    const w = window.innerWidth || 1280;
+    const h = window.innerHeight || 800;
+    renderer.setSize(w, h);
+    camera.aspect = w / Math.max(1, h);
+    camera.fov = camera.aspect < 1.05 ? 104 : 80;
+    camera.updateProjectionMatrix();
+  });
+
+  if (xrsim) {
+    const exitWrap = document.createElement("div");
+    exitWrap.id = "rmVrExitWrap";
+    exitWrap.style.cssText = "position:fixed;top:12px;right:12px;z-index:10001;";
+    const exitBtn = document.createElement("button");
+    exitBtn.type = "button";
+    exitBtn.id = "rmVrExitBtn";
+    exitBtn.textContent = "Exit VR Preview";
+    exitBtn.style.cssText =
+      "position:relative;min-height:44px;min-width:44px;padding:10px 16px;" +
+      "border-radius:8px;border:2px solid #E6A82E;background:#1C2736;color:#F4EFE6;" +
+      "font:700 14px/1.2 system-ui,sans-serif;cursor:pointer;";
+    exitBtn.addEventListener("click", () => {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("xrsim");
+      window.location.href = url.pathname + url.search + url.hash;
+    });
+    exitWrap.appendChild(exitBtn);
+    document.body.appendChild(exitWrap);
+    const sweepKitExit = () => {
+      for (const el of document.querySelectorAll(".vr-kit-exit-preview")) el.remove();
+    };
+    sweepKitExit();
+    const sweepTimer = setInterval(sweepKitExit, 250);
+    setTimeout(() => clearInterval(sweepTimer), 12000);
+  }
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x060a14);
 
-  const camera = new THREE.PerspectiveCamera(60, (window.innerWidth || 1280) / (window.innerHeight || 800), 0.05, 60);
+  const startAspect = (window.innerWidth || 1280) / (window.innerHeight || 800);
+  const camera = new THREE.PerspectiveCamera(startAspect < 1.05 ? 104 : 80, startAspect, 0.05, 60);
   camera.position.set(0.18, 1.50, 0.72);
   camera.lookAt(0.16, 1.15, -0.95);
 
@@ -79,9 +115,10 @@ export function mountRocketVR({ container = document.body, search = window.locat
   scene.add(dirLight);
   scene.add(buildStarfield(900));
 
+  const EYE_Y = 1.50;
   const dioramaRoot = new THREE.Group();
-  dioramaRoot.position.set(0, 0.95, -0.95);
-  scene.add(dioramaRoot);
+  dioramaRoot.position.set(0.30, EYE_Y - 0.50, -1.62);
+  rig.add(dioramaRoot);
 
   // 1) Launch / Thrust / Equation / Staging / Sandbox rocket group
   const rocketGroup = new THREE.Group();
@@ -140,6 +177,7 @@ export function mountRocketVR({ container = document.body, search = window.locat
     new THREE.MeshBasicMaterial({ color: OKABE_ITO_HEX.bluishGreen })
   );
   orbitGroup.add(transferShip);
+  orbitGroup.scale.setScalar(0.72);
   dioramaRoot.add(orbitGroup);
 
   // 3) Mars Lander terrain slab (0.96 m wide x 0.60 m deep, 0.004 m per m)
@@ -183,7 +221,7 @@ export function mountRocketVR({ container = document.body, search = window.locat
     const modeIdx = ROCKET_ALL_MODES.indexOf(state.mode);
     const nextMode = ROCKET_ALL_MODES[(modeIdx + 1) % ROCKET_ALL_MODES.length];
     const buttons = [
-      { id: "mode_next", label: "Mode: " + nextMode },
+      { id: "mode_next", label: nextMode === "mars-lander" ? "Lander" : nextMode },
       { id: "mode_hohmann", label: "To Mars", active: state.mode === "hohmann" },
       { id: "mode_lander", label: "Mars Lander", active: state.mode === "mars-lander" },
       { id: "play_pause", label: state.paused ? "Play" : "Pause", active: !state.paused },
@@ -210,43 +248,47 @@ export function mountRocketVR({ container = document.body, search = window.locat
         { id: "self_check", label: state.selfCheck || "Got It" }
       );
     }
+    buttons.push({ id: "exit_vr", label: "Exit VR" });
     return buttons;
   }
 
-  const consolePanel = createVRPanel({
-    THREE,
-    title: "Rocket Mission",
-    width: 1024,
-    height: 768,
-    worldWidth: 0.72,
-    fontPx: 56,
-    titleFontPx: 72,
-    buttonHeight: 112,
-    columns: 2,
-    buttons: buildConsoleButtons(),
-    palette: VR_HUD_PALETTE,
-  });
-  consolePanel.mesh.position.set(0.94, 1.02, -0.55);
-  consolePanel.mesh.rotation.set(-0.22, -0.42, 0);
-  consolePanel.render();
-  scene.add(consolePanel.mesh);
+  const consolePanel = createRocketConsolePanel(THREE, buildConsoleButtons());
+  rig.add(consolePanel.mesh);
 
-  const telemetryPanel = createVRPanel({
-    THREE,
-    title: "Mission Telemetry",
-    width: 1680,
-    height: 580,
-    worldWidth: 1.50,
-    fontPx: 56,
-    titleFontPx: 72,
-    buttonHeight: 112,
-    columns: 1,
-    readouts: getRocketTelemetry(state).readouts,
-    palette: VR_HUD_PALETTE,
-  });
-  telemetryPanel.mesh.position.set(0, 1.54, -1.82);
+  const telemetryPanel = createRocketTelemetryPanel(THREE);
+  telemetryPanel.setReadouts(getRocketTelemetry(state).readouts);
+  rig.add(telemetryPanel.mesh);
+  vehicle.scale.setScalar(1.85);
+
+  function facePanelToEye(mesh, eye) {
+    const dx = eye.x - mesh.position.x;
+    const dz = eye.z - mesh.position.z;
+    mesh.rotation.set(0, Math.atan2(dx, dz), 0);
+  }
+
+  function placeRocketLayout() {
+    const eyeY = state.standing ? 1.70 : EYE_Y;
+    dioramaRoot.position.set(0.30, eyeY - 0.50, -1.62);
+    const eye = camera.position;
+    const panelY = eye.y - 0.15;
+    const radius = PANEL_RADIUS;
+    const leftAz = (-PANEL_AZ_DEG * Math.PI) / 180;
+    const rightAz = (PANEL_AZ_DEG * Math.PI) / 180;
+    telemetryPanel.mesh.position.set(
+      eye.x + radius * Math.sin(leftAz),
+      panelY,
+      eye.z - radius * Math.cos(leftAz)
+    );
+    consolePanel.mesh.position.set(
+      eye.x + radius * Math.sin(rightAz),
+      panelY,
+      eye.z - radius * Math.cos(rightAz)
+    );
+    facePanelToEye(telemetryPanel.mesh, eye);
+    facePanelToEye(consolePanel.mesh, eye);
+  }
+  placeRocketLayout();
   telemetryPanel.render();
-  scene.add(telemetryPanel.mesh);
 
   function refreshHUD() {
     const tel = getRocketTelemetry(state);
@@ -255,6 +297,21 @@ export function mountRocketVR({ container = document.body, search = window.locat
     telemetryPanel.render();
     consolePanel.setButtons(buildConsoleButtons());
     consolePanel.render();
+  }
+
+  function selectFromKit(index, ray) {
+    if (!ray || !ray.origin || !ray.dir) return null;
+    const raycaster = new THREE.Raycaster();
+    raycaster.set(ray.origin, ray.dir);
+    const hit = raycaster.intersectObject(consolePanel.mesh, false)[0];
+    if (hit && hit.uv) {
+      const btn = consolePanel.hitTestUV(hit.uv.x, hit.uv.y);
+      if (btn) {
+        handleAction(btn.id);
+        return btn.id;
+      }
+    }
+    return null;
   }
 
   function handleAction(id) {
@@ -290,9 +347,18 @@ export function mountRocketVR({ container = document.body, search = window.locat
       else if (state.mode === "equation") state.massRatio = Math.max(1.1, state.massRatio - 1);
       else if (state.mode === "orbits") state.orbitSpeedKms = Math.max(6, state.orbitSpeedKms - 0.3);
     } else if (id === "viewpoint") {
-      comfort.cycleViewpoint();
+      comfort.nextViewpoint();
     } else if (id === "self_check") {
       state.selfCheck = SELF_CHECK_LEVELS[(SELF_CHECK_LEVELS.indexOf(state.selfCheck) + 1) % SELF_CHECK_LEVELS.length];
+    } else if (id === "exit_vr") {
+      window.__VR_EXIT_COUNT__ = (window.__VR_EXIT_COUNT__ || 0) + 1;
+      if (sessionController && typeof sessionController.exitVR === "function") sessionController.exitVR();
+      if (xrsim && !window.__POPBOARD_VR_TEST__) {
+        const url = new URL(window.location.href);
+        url.searchParams.delete("xrsim");
+        window.location.href = url.pathname + url.search + url.hash;
+      }
+      return;
     }
     refreshHUD();
   }
@@ -318,19 +384,12 @@ export function mountRocketVR({ container = document.body, search = window.locat
         onSecondaryButton: (index) => {
           if (index === 0) {
             state.standing = !state.standing;
-            dioramaRoot.position.y = state.standing ? 1.25 : 0.95;
+            placeRocketLayout();
           } else {
-            comfort.cycleViewpoint();
+            comfort.nextViewpoint();
           }
         },
-        onSelectStart: (_index, ray) => {
-          if (!vrInput) return;
-          const hit = vrInput.hitTest(ray, [consolePanel.mesh])[0];
-          if (hit && hit.uv) {
-            const btn = consolePanel.hitTestUV(hit.uv.x, hit.uv.y);
-            if (btn) handleAction(btn.id);
-          }
-        },
+        onSelectStart: (index, ray) => { selectFromKit(index, ray); },
       });
     },
     onSessionEnd: () => {
@@ -383,9 +442,11 @@ export function mountRocketVR({ container = document.body, search = window.locat
     if (vrInput) vrInput.update();
     stepRocketVR(state, dt);
     syncMeshes();
+    placeRocketLayout();
     if (now - lastHudMs >= 120) {
       lastHudMs = now;
       const tel = getRocketTelemetry(state);
+      telemetryPanel.setTitle(tel.title);
       telemetryPanel.setReadouts(tel.readouts);
       telemetryPanel.render();
     }
@@ -414,11 +475,84 @@ export function mountRocketVR({ container = document.body, search = window.locat
       maxDrawCalls: 80,
       maxTriangles: 50000,
     }),
+    getEffectiveText: () => ({
+      console: panelEffectiveReport(THREE, consolePanel),
+      telemetry: panelEffectiveReport(THREE, telemetryPanel),
+    }),
+    getTextLayout: () => ({
+      console: panelTextLayoutReport(consolePanel.ctx),
+      telemetry: panelTextLayoutReport(telemetryPanel.ctx),
+    }),
+    getPanelFrame: () => {
+      camera.updateMatrixWorld(true);
+      const measure = (mesh) => {
+        mesh.updateMatrixWorld(true);
+        const hw = mesh.geometry.parameters.width / 2;
+        const hh = mesh.geometry.parameters.height / 2;
+        const vw = window.innerWidth || 1280;
+        const vh = window.innerHeight || 800;
+        const corners = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([x, y]) => {
+          const v = new THREE.Vector3(x, y, 0).applyMatrix4(mesh.matrixWorld).project(camera);
+          return { x: (v.x * 0.5 + 0.5) * vw, y: (-v.y * 0.5 + 0.5) * vh };
+        });
+        const ys = corners.map((c) => c.y);
+        const xs = corners.map((c) => c.x);
+        return {
+          heightPct: ((Math.max(...ys) - Math.min(...ys)) / vh) * 100,
+          minX: Math.min(...xs),
+          maxX: Math.max(...xs),
+          minY: Math.min(...ys),
+          maxY: Math.max(...ys),
+        };
+      };
+      return { console: measure(consolePanel.mesh), telemetry: measure(telemetryPanel.mesh), fov: camera.fov, cam: camera.position.toArray() };
+    },
+    getPanelFacing: () => {
+      camera.updateMatrixWorld(true);
+      const eye = camera.getWorldPosition(new THREE.Vector3());
+      const measure = (mesh) => {
+        mesh.updateMatrixWorld(true);
+        const pos = mesh.getWorldPosition(new THREE.Vector3());
+        const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(mesh.getWorldQuaternion(new THREE.Quaternion()));
+        const toEye = new THREE.Vector3(eye.x - pos.x, 0, eye.z - pos.z).normalize();
+        const flat = new THREE.Vector3(normal.x, 0, normal.z).normalize();
+        const dot = Math.min(1, Math.max(-1, flat.dot(toEye)));
+        return { angleDeg: Math.acos(dot) * 180 / Math.PI, y: pos.y };
+      };
+      return { console: measure(consolePanel.mesh), telemetry: measure(telemetryPanel.mesh) };
+    },
     pressButton: handleAction,
+    selectFromKit: (i, ray) => selectFromKit(i, ray),
+    getButtonAim: (id) => {
+      const uv = consolePanel.buttonUV(id);
+      if (!uv) return null;
+      consolePanel.mesh.updateMatrixWorld(true);
+      const local = new THREE.Vector3((uv.u - 0.5) * consolePanel.mesh.geometry.parameters.width, (uv.v - 0.5) * consolePanel.mesh.geometry.parameters.height, 0);
+      const world = local.applyMatrix4(consolePanel.mesh.matrixWorld);
+      const eye = new THREE.Vector3();
+      camera.getWorldPosition(eye);
+      return { origin: eye.toArray(), target: world.toArray(), dir: world.clone().sub(eye).normalize().toArray() };
+    },
+    getWorldBounds: () => {
+      const boxOf = (obj) => {
+        obj.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(obj);
+        return { minX: box.min.x, minY: box.min.y, minZ: box.min.z, maxX: box.max.x, maxY: box.max.y, maxZ: box.max.z };
+      };
+      return { console: boxOf(consolePanel.mesh), telemetry: boxOf(telemetryPanel.mesh), subject: boxOf(rocketGroup) };
+    },
+    getTextDraws: () => ({
+      console: (consolePanel.ctx.__textMeter && consolePanel.ctx.__textMeter.draws) || [],
+      telemetry: (telemetryPanel.ctx.__textMeter && telemetryPanel.ctx.__textMeter.draws) || [],
+    }),
+    getCanvasSize: () => ({
+      console: { width: consolePanel.canvas.width, height: consolePanel.canvas.height },
+      telemetry: { width: telemetryPanel.canvas.width, height: telemetryPanel.canvas.height },
+    }),
     setMode: (mode) => { setRocketMode(state, mode); refreshHUD(); },
     step: (dt) => { stepRocketVR(state, dt); syncMeshes(); refreshHUD(); },
     snapTurn: (dir) => comfort.snapTurn(dir),
-    cycleViewpoint: () => comfort.cycleViewpoint(),
+    cycleViewpoint: () => comfort.nextViewpoint(),
     dispose,
   };
 

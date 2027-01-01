@@ -227,9 +227,9 @@ export function getRocketTelemetry(state) {
       title: "Thrust & Newton's 3rd Law",
       caption: "Thrust comes from throwing exhaust backward (Newton's third law).",
       readouts: [
-        { id: "force", label: "Thrust F = mdot * ve", value: fmtClean(F / 1000, 3) + " kN" },
-        { id: "weight", label: "Weight m * g0", value: fmtClean(W / 1000, 3) + " kN" },
-        { id: "twr", label: "TWR", value: fmtClean(ratio, 3) + (lifts ? " [OK] Lifts off" : " [!] Stays on pad") },
+        { id: "force", label: "Thrust", value: fmtClean(F / 1000, 3) + " kN" },
+        { id: "weight", label: "Weight", value: fmtClean(W / 1000, 3) + " kN" },
+        { id: "twr", label: "TWR", value: fmtClean(ratio, 3) + (lifts ? " lifts" : " stays") },
         { id: "scale", label: "Note", value: ROCKET_SCALE_NOTE },
       ],
     };
