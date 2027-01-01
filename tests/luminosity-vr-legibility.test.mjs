@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import { existsSync, statSync, readFileSync } from "node:fs";
 import { extname, join, normalize, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { findChrome, CHROME_ARGS } from "./vr-launch.mjs";
+import { findChrome, CHROME_ARGS } from "./luminosity-vr-launch.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
