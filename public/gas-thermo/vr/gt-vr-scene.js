@@ -6,7 +6,7 @@ import {
 } from "./gt-vr-particles.js";
 import {
   VIEWPOINTS, originHeight, consoleLayout, boardLayout, panelPose,
-  PANEL_WORLD_H, CHAMBER_SCALE
+  PANEL_WORLD_H, BOARD_WORLD_H, CHAMBER_SCALE, PREVIEW_CAMERA_Z
 } from "./gt-vr-panel-layout.js";
 import { drawConsole, drawBoard, makeCanvas, applyCanvasTexture } from "./gt-vr-panels.js";
 import { vRms, speedOf, L } from "../gas-physics.js";
@@ -17,7 +17,7 @@ function faceEyeYaw(mesh, eyeX, eyeZ) {
   mesh.rotation.z = 0;
 }
 
-export function buildScene(THREE) {
+export function buildScene(THREE, eyeZ = 0) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x060A14);
   scene.add(new THREE.AmbientLight(0x8AA0C0, 0.55));
@@ -77,13 +77,13 @@ export function buildScene(THREE) {
   const conTex = applyCanvasTexture(THREE, conCv);
   const brdTex = applyCanvasTexture(THREE, brdCv);
   const conWorldW = PANEL_WORLD_H * conLay.width / conLay.height;
-  const brdWorldW = PANEL_WORLD_H * brdLay.width / brdLay.height;
+  const brdWorldW = BOARD_WORLD_H * brdLay.width / brdLay.height;
   const consoleMesh = new THREE.Mesh(
     new THREE.PlaneGeometry(conWorldW, PANEL_WORLD_H),
     new THREE.MeshBasicMaterial({ map: conTex, transparent: true, toneMapped: false })
   );
   const boardMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(brdWorldW, PANEL_WORLD_H),
+    new THREE.PlaneGeometry(brdWorldW, BOARD_WORLD_H),
     new THREE.MeshBasicMaterial({ map: brdTex, transparent: true, toneMapped: false })
   );
   scene.add(consoleMesh, boardMesh);
@@ -100,7 +100,7 @@ export function buildScene(THREE) {
   let flashHead = 0;
 
   function placeDiorama(Oy) {
-    const eyeZ = 0.35;
+    const faceZ = eyeZ;
     const conPose = panelPose(34);
     const brdPose = panelPose(-34);
     bench.position.set(0, 0.42, -1.28);
@@ -108,8 +108,8 @@ export function buildScene(THREE) {
     chamber.root.scale.setScalar(CHAMBER_SCALE);
     consoleMesh.position.set(conPose.x, conPose.y, conPose.z);
     boardMesh.position.set(brdPose.x, brdPose.y, brdPose.z);
-    faceEyeYaw(consoleMesh, 0, eyeZ);
-    faceEyeYaw(boardMesh, 0, eyeZ);
+    faceEyeYaw(consoleMesh, 0, faceZ);
+    faceEyeYaw(boardMesh, 0, faceZ);
   }
 
   function syncParticles(parts, gas) {

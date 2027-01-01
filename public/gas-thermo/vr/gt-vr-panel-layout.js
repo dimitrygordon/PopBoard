@@ -11,9 +11,13 @@ export const TITLE_FONT_PX = 100;
 export const DRAW_CALL_BUDGET = 80;
 export const TRIANGLE_BUDGET = 50000;
 export const CON_W = 2200;
-export const CON_H = 1536;
+export const CON_H = 1664;
 export const BOARD_W = 2200;
 export const BOARD_H = 1536;
+export const STANDARD_PANEL_PX = 1024;
+export const STANDARD_PANEL_M = 0.80;
+export const PREVIEW_FOV = 70;
+export const PREVIEW_CAMERA_Z = 1.60;
 export const COLS = 2;
 export const PAD = 24;
 export const GAP = 16;
@@ -22,8 +26,10 @@ export const LABEL_GAP = 24;
 export const PANEL_RADIUS = 1.20;
 export const PANEL_AZIMUTH_DEG = 34;
 export const PANEL_Y = 1.05;
-export const PANEL_WORLD_H = 0.72;
-export const PANEL_WORLD_W = PANEL_WORLD_H * CON_W / CON_H;
+export const PANEL_WORLD_W = CON_W * STANDARD_PANEL_M / STANDARD_PANEL_PX;
+export const PANEL_WORLD_H = CON_H * STANDARD_PANEL_M / STANDARD_PANEL_PX;
+export const BOARD_WORLD_W = BOARD_W * STANDARD_PANEL_M / STANDARD_PANEL_PX;
+export const BOARD_WORLD_H = BOARD_H * STANDARD_PANEL_M / STANDARD_PANEL_PX;
 export const EYE_Y = 1.20;
 export const CHAMBER_SCALE = 1.12;
 export const EQ_DRAWER_DEFAULT_OPEN = false;
@@ -178,6 +184,10 @@ function gridButtons(items, y) {
 export function consoleLayout() {
   const items = consoleButtons();
   const buttons = gridButtons(items, 120);
+  const exitY = 120 + Math.ceil(items.length / COLS) * (MIN_HIT_PX + GAP);
+  buttons.push(rect("exit", PAD, exitY, CON_W - 2 * PAD, MIN_HIT_PX, {
+    label: "Exit VR", fontPx: MIN_FONT_PX, kind: "button", exit: true
+  }));
   return {
     width: CON_W,
     height: CON_H,
@@ -261,7 +271,7 @@ export function layoutIssues(layout) {
       rows.get(key).push(b);
     }
     for (const row of rows.values()) {
-      if (row.length !== COLS) issues.push("row count " + row.length);
+      if (row.length !== COLS && !(row.length === 1 && row[0].exit)) issues.push("row count " + row.length);
       const ys = new Set(row.map((b) => Math.round(b.y)));
       const hs = new Set(row.map((b) => Math.round(b.h)));
       if (ys.size !== 1 || hs.size !== 1) issues.push("row baseline");
@@ -275,6 +285,10 @@ export function unfitButtonLabels(layout, px = panelLabelPx(layout)) {
     const wrapped = wrapLabelWords(btn.label, buttonTextWidth(btn), px);
     return !wrapped.ok || wrapped.lines.join(" ") !== String(btn.label).trim().replace(/\s+/g, " ");
   });
+}
+
+export function standardHitPx(buttonCanvasPx, worldWidthM, canvasWidthPx) {
+  return buttonCanvasPx * worldWidthM / canvasWidthPx * (STANDARD_PANEL_PX / STANDARD_PANEL_M);
 }
 
 export function panelPose(azimuthDeg, radius = PANEL_RADIUS, eyeY = EYE_Y) {

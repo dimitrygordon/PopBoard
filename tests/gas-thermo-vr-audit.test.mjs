@@ -98,10 +98,10 @@ test("Gas Thermo VRInput on S.scene attaches once to the comfort rig and follows
 test("button panels use equal column widths and 56 px labels", () => {
   const con = L.consoleLayout();
   const board = L.boardLayout();
-  const widths = new Set(con.buttons.filter((b) => b.id !== "slider").map((b) => Math.round(b.w)));
+  const widths = new Set(con.buttons.filter((b) => b.id !== "slider" && b.id !== "exit").map((b) => Math.round(b.w)));
   assert.equal(widths.size, 1);
   assert.ok(con.buttons.every((b) => b.fontPx >= 56 && b.h >= 112));
-  assert.equal(con.buttons.length % 2, 0);
+  assert.equal(con.buttons.filter((b) => b.id !== "exit").length % 2, 0);
   assert.deepEqual(L.layoutIssues(con), []);
   assert.equal(board.buttons[0].w, board.buttons[1].w);
   assert.equal(board.buttons[0].label, "Speed histogram");
@@ -168,4 +168,74 @@ test("runtime fillText stays at least 56 effective px on each panel", () => {
     const sizes = new Set(rec.draws.map((d) => Math.round(d.drawnPx)));
     assert.equal(sizes.size, 1, name + " fonts " + [...sizes]);
   }
+});
+
+function panelCorners(pose, worldW, worldH, eye) {
+  const dx = eye.x - pose.x;
+  const dz = eye.z - pose.z;
+  const len = Math.hypot(dx, dz) || 1;
+  const wx = dz / len;
+  const wz = -dx / len;
+  const hw = worldW / 2;
+  const hh = worldH / 2;
+  return [
+    { x: pose.x - hw * wx, y: pose.y + hh, z: pose.z - hw * wz },
+    { x: pose.x + hw * wx, y: pose.y + hh, z: pose.z + hw * wz },
+    { x: pose.x + hw * wx, y: pose.y - hh, z: pose.z + hw * wz },
+    { x: pose.x - hw * wx, y: pose.y - hh, z: pose.z - hw * wz }
+  ];
+}
+
+function projectedInside(pose, worldW, worldH, cam, fov, width, height) {
+  const tanV = Math.tan(fov * Math.PI / 360);
+  const tanH = tanV * (width / height);
+  return panelCorners(pose, worldW, worldH, cam).every((point) => {
+    const rel = { x: point.x - cam.x, y: point.y - cam.y, z: point.z - cam.z };
+    const depth = -rel.z;
+    const x = ((rel.x / depth) / tanH + 1) / 2 * width;
+    const y = (1 - (rel.y / depth) / tanV) / 2 * height;
+    return depth > 0.05 && x >= 4 && x <= width - 4 && y >= 4 && y <= height - 4;
+  });
+}
+
+test("in-world Exit VR button exists and calls the shared exit API", () => {
+  const exit = L.consoleLayout().buttons.find((b) => b.id === "exit");
+  assert.ok(exit);
+  assert.equal(exit.label, "Exit VR");
+  assert.equal(exit.exit, true);
+  assert.ok(exit.h >= 112);
+  const src = pub("gas-thermo/vr/gt-vr.js");
+  assert.match(src, /id === "exit"/);
+  assert.match(src, /session\.exitVR\(\)/);
+  const paint = pub("gas-thermo/vr/gt-vr-panels.js");
+  assert.match(paint, /#2A1B18/);
+  assert.match(paint, /#D55E00/);
+  assert.match(paint, /#F4EFE6/);
+  assert.match(paint, /b\.exit \? 3/);
+});
+
+test("buttons are at least 112 px tall at the standard panel scale", () => {
+  const con = L.consoleLayout();
+  const board = L.boardLayout();
+  for (const b of con.buttons) {
+    assert.ok(L.standardHitPx(b.h, L.PANEL_WORLD_W, L.CON_W) >= 112 - 1e-6, b.id);
+  }
+  for (const b of board.buttons) {
+    assert.ok(L.standardHitPx(b.h, L.BOARD_WORLD_W, L.BOARD_W) >= 112 - 1e-6, b.id);
+  }
+});
+
+test("both panels stay fully inside the 1280x800 and 1832x1920 preview frames", () => {
+  const cam = { x: 0, y: 1.2, z: L.PREVIEW_CAMERA_Z };
+  const panels = [
+    { pose: L.panelPose(-34), w: L.BOARD_WORLD_W, h: L.BOARD_WORLD_H },
+    { pose: L.panelPose(34), w: L.PANEL_WORLD_W, h: L.PANEL_WORLD_H }
+  ];
+  for (const [width, height] of [[1280, 800], [1832, 1920]]) {
+    for (const panel of panels) {
+      assert.ok(projectedInside(panel.pose, panel.w, panel.h, cam, L.PREVIEW_FOV, width, height), width + "x" + height);
+    }
+  }
+  assert.equal(L.PANEL_RADIUS, 1.20);
+  assert.match(pub("gas-thermo/vr/gt-vr.js"), /1\.60/);
 });

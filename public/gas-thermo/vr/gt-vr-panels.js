@@ -59,12 +59,12 @@ function wrapWithCanvas(ctx, text, maxW, px) {
 
 function paintButton(ctx, b, active, hover, labelPx) {
   roundRect(ctx, b.x, b.y, b.w, b.h, 16);
-  ctx.fillStyle = active ? PALETTE.gold : hover ? "#24344D" : PALETTE.raised;
+  ctx.fillStyle = b.exit ? "#2A1B18" : active ? PALETTE.gold : hover ? "#24344D" : PALETTE.raised;
   ctx.fill();
-  ctx.lineWidth = hover || active || b.danger ? 5 : 3;
-  ctx.strokeStyle = b.danger ? PALETTE.danger : hover ? PALETTE.cyan : active ? PALETTE.text : PALETTE.slate;
+  ctx.lineWidth = b.exit ? 3 : hover || active || b.danger ? 5 : 3;
+  ctx.strokeStyle = b.exit ? "#D55E00" : b.danger ? PALETTE.danger : hover ? PALETTE.cyan : active ? PALETTE.text : PALETTE.slate;
   ctx.stroke();
-  ctx.fillStyle = active ? "#0B1130" : PALETTE.text;
+  ctx.fillStyle = b.exit ? "#F4EFE6" : active ? "#0B1130" : PALETTE.text;
   ctx.font = "700 " + labelPx + "px Inter, system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";

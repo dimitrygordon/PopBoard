@@ -38,10 +38,10 @@ async function boot({ xrsim = false } = {}) {
   try { renderer.xr.setFoveation(1); } catch { /* optional */ }
 
   const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 20);
-  camera.position.set(0, 1.2, xrsim ? 0.35 : 0);
+  camera.position.set(0, 1.2, xrsim ? 1.60 : 0);
   const rig = new THREE.Group();
   rig.add(camera);
-  const S = buildScene(THREE);
+  const S = buildScene(THREE, xrsim ? 1.60 : 0);
   S.scene.add(rig);
   camera.add(S.fade);
   S.fade.position.set(0, 0, -0.2);
@@ -186,6 +186,14 @@ async function boot({ xrsim = false } = {}) {
       state.Oy = originHeight(1.2);
       comfort.setViewpoint("bench", { blink: true });
     }
+    if (id === "exit") {
+      if (session && session.isActive()) session.exitVR();
+      else if (xrsim) {
+        const q = new URLSearchParams(location.search);
+        q.delete("xrsim");
+        location.assign(location.pathname + (q.toString() ? "?" + q.toString() : "") + location.hash);
+      }
+    }
     applyLayout();
   }
 
@@ -311,6 +319,31 @@ async function boot({ xrsim = false } = {}) {
     viewpoints: VIEWPOINTS,
     selectControl: (id) => press(id),
     setViewpoint: (i) => setViewpoint(i),
+    sessionActive() { return !!(session && session.isActive()); },
+    enterVR: () => session.enterVR(),
+    aimController(i, px, py) {
+      const mesh = S.consoleMesh;
+      mesh.updateWorldMatrix(true, false);
+      const worldW = mesh.geometry.parameters.width;
+      const worldH = mesh.geometry.parameters.height;
+      const local = new THREE.Vector3((px / S.conCv.width - 0.5) * worldW, (0.5 - py / S.conCv.height) * worldH, 0.02);
+      const world = mesh.localToWorld(local);
+      const normal = new THREE.Vector3(0, 0, 1).transformDirection(mesh.matrixWorld);
+      const ctrl = renderer.xr.getController(i);
+      if (ctrl.parent) ctrl.parent.updateWorldMatrix(true, true);
+      const origin = world.clone().addScaledVector(normal, 0.35);
+      if (ctrl.parent) ctrl.position.copy(ctrl.parent.worldToLocal(origin.clone()));
+      else ctrl.position.copy(origin);
+      ctrl.matrixAutoUpdate = true;
+      ctrl.lookAt(origin.clone().sub(world).add(origin));
+      ctrl.updateMatrix();
+      ctrl.updateMatrixWorld(true);
+    },
+    fireKitSelect(i) {
+      const ctrl = renderer.xr.getController(i);
+      ctrl.updateMatrixWorld(true);
+      ctrl.dispatchEvent({ type: "selectstart" });
+    },
     allowSmoothYaw: ALLOW_SMOOTH_YAW,
     snapTurnDeg: SNAP_TURN_DEG,
     quasiCaption: QUASI_STATIC_CAPTION,
