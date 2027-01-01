@@ -24,7 +24,7 @@ export function createScene(canvas, imgs) {
   function layout() {
     const { x, y, w, h } = box;
     const capH = 34, trayW = Math.min(150, (w - 24) / 3), S0 = Math.min(64, trayW * 0.42);
-    const trayH = Math.round(S0 * 1.35);
+    const trayH = Math.max(44, Math.round(S0 * 1.35));
     const R = Math.max(60, Math.min(w / 2 - 6, (h - trayH - 12 - 22 - 18 - 12 - capH) / 2));
     const cx = x + w / 2, cy = y + R + 4;
     const S = Math.max(26, Math.min(56, R * 0.22));

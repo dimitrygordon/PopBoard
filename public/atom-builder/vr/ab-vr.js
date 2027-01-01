@@ -8,8 +8,11 @@ import { createDecay, chargeBadge, chargeNote, meterLevel } from "../ab-decay.js
 import { buildScene } from "./ab-vr-scene.js";
 import {
   MODULE_ID, VIEWPOINTS, consoleLayout, hitTest, originHeight, ALLOW_SMOOTH_YAW, SNAP_TURN_DEG,
-  UNBOUND_TEXT, SHELL_CAP_DISCLAIMER,
+  UNBOUND_TEXT, SHELL_CAP_DISCLAIMER, PANEL_WORLD_W, PANEL_WORLD_H, BOARD_W, BOARD_H,
 } from "./ab-vr-panel-layout.js";
+import { installFillTextProbe } from "./ab-vr-text-metrics.js";
+
+const textProbe = installFillTextProbe();
 
 let runtime = null;
 const PRESETS = {
@@ -41,8 +44,9 @@ async function boot({ xrsim = false } = {}) {
   renderer.xr.setFramebufferScaleFactor(1.0);
   try { renderer.xr.setFoveation(1); } catch { /* optional */ }
 
-  const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 20);
-  camera.position.set(0, 1.2, xrsim ? 0.35 : 0);
+  const camera = new THREE.PerspectiveCamera(xrsim ? 134 : 70, window.innerWidth / window.innerHeight, 0.05, 20);
+  camera.position.set(0, 1.2, xrsim ? 1.35 : 0);
+  if (xrsim) camera.lookAt(0, 1.05, 1.35 - 1.20);
   const rig = new THREE.Group();
   rig.add(camera);
   const S = buildScene(THREE);
@@ -51,7 +55,7 @@ async function boot({ xrsim = false } = {}) {
   S.fade.position.set(0, 0, -0.2);
 
   const state = {
-    atom: { p: 6, n: 6, e: 6 },
+    atom: { p: 1, n: 0, e: 1 },
     history: [],
     eqOpen: false,
     hoverId: null,
@@ -76,14 +80,14 @@ async function boot({ xrsim = false } = {}) {
     const info = decay.decayOf(a.p, a.n);
     const unbound = !!(info && info.unbound);
     const badge = chargeBadge(a.p, a.e);
-    let stabilityLine = d.el ? (d.stable ? "[STABLE] Stable nucleus" : "! [UNSTABLE] " + (info && info.mode ? info.mode.label : "radioactive")) : "";
+    let stabilityLine = d.el ? (d.stable ? "Stable nucleus" : "Unstable: " + (info && info.mode ? info.mode.label : "radioactive")) : "Add a proton to start";
     if (unbound) stabilityLine = UNBOUND_TEXT;
     return {
       ...state,
       p: a.p, n: a.n, e: a.e,
       A: massNumber(a),
       header: d.el ? (d.el.symbol + "-" + d.A + "  (" + d.el.name + ")") : "Empty atom",
-      chargeLine: badge.text + "  " + (badge.ion || "neutral"),
+      chargeLine: (badge.q > 0 ? "+" + badge.q : String(badge.q)) + " " + (badge.ion || "neutral"),
       stabilityLine,
       stable: d.stable,
       unbound,
@@ -99,8 +103,13 @@ async function boot({ xrsim = false } = {}) {
     S.consoleMesh.visible = S.boardMesh.visible = state.panels;
   }
 
+  function eyePose() {
+    const p = camera.getWorldPosition(new THREE.Vector3());
+    return { x: p.x, y: p.y || 1.2, z: p.z };
+  }
+
   function applyLayout() {
-    S.placeDiorama(state.Oy);
+    S.placeDiorama(state.Oy, eyePose());
     syncAtom(false);
   }
 
@@ -113,6 +122,7 @@ async function boot({ xrsim = false } = {}) {
   function setViewpoint(i) {
     const vp = VIEWPOINTS[(i + VIEWPOINTS.length) % VIEWPOINTS.length];
     comfort.setViewpoint(vp.id, { blink: true });
+    applyLayout();
   }
 
   function press(id) {
@@ -150,12 +160,20 @@ async function boot({ xrsim = false } = {}) {
     }
     if (id === "equations") { state.eqOpen = !state.eqOpen; S.redraw(boardState(), state.hoverId); }
     if (id === "recenter") { state.Oy = originHeight(camera.position.y || 1.2); applyLayout(); }
+    if (id === "exit-vr") {
+      if (xrsim) {
+        const url = new URL(location.href);
+        url.searchParams.delete("xrsim");
+        location.href = url.pathname + url.search + url.hash;
+      } else session.exitVR();
+    }
   }
 
   applyLayout();
 
   let vrInput = null;
-  const session = createVRSession({
+  let session = null;
+  session = createVRSession({
     renderer,
     onBuildRig: () => {
       vrInput = new VRInput(THREE, renderer, S.scene, {
@@ -197,6 +215,16 @@ async function boot({ xrsim = false } = {}) {
   });
 
   if (xrsim) {
+    const exitBtn = document.createElement("button");
+    exitBtn.type = "button";
+    exitBtn.textContent = "Exit VR Preview";
+    exitBtn.style.cssText = "position:fixed;top:12px;right:12px;z-index:90;min-height:44px;padding:8px 14px;border-radius:8px;border:2px solid #E6B84C;background:#1D2432;color:#F3EAD6;font:700 14px/1.2 system-ui,sans-serif;cursor:pointer";
+    exitBtn.addEventListener("click", () => {
+      const url = new URL(location.href);
+      url.searchParams.delete("xrsim");
+      location.href = url.pathname + url.search + url.hash;
+    });
+    document.body.appendChild(exitBtn);
     canvas.addEventListener("pointerdown", (ev) => {
       const ndc = new THREE.Vector2((ev.clientX / innerWidth) * 2 - 1, -(ev.clientY / innerHeight) * 2 + 1);
       const origin = camera.getWorldPosition(new THREE.Vector3());
@@ -233,9 +261,25 @@ async function boot({ xrsim = false } = {}) {
     get triangles() { return renderer.info.render.triangles; },
     get state() { return boardState(); },
     get panels() { return { console: consoleLayout(), eqOpen: state.eqOpen }; },
+    textReport: () => textProbe.report([
+      { id: "console", canvas: S.conCv, mesh: S.consoleMesh, worldWidth: PANEL_WORLD_W },
+      { id: "board", canvas: S.brdCv, mesh: S.boardMesh, worldWidth: PANEL_WORLD_H * BOARD_W / BOARD_H },
+    ]),
     viewpoints: VIEWPOINTS,
     selectControl: (id) => press(id),
     setViewpoint: (i) => setViewpoint(i),
+    getInputController: (i) => (vrInput && vrInput.ctrl[i] ? vrInput.ctrl[i].c : null),
+    getButtonPoint: (id) => {
+      const lay = consoleLayout();
+      const button = lay.buttons.find((b) => b.id === id);
+      if (!button || !S.consoleMesh) return null;
+      const uvx = (button.x + button.w / 2) / lay.width;
+      const uvy = 1 - (button.y + button.h / 2) / lay.height;
+      const geo = S.consoleMesh.geometry.parameters;
+      const local = new THREE.Vector3((uvx - 0.5) * geo.width, (uvy - 0.5) * geo.height, 0);
+      S.consoleMesh.updateWorldMatrix(true, false);
+      return S.consoleMesh.localToWorld(local).toArray();
+    },
     allowSmoothYaw: ALLOW_SMOOTH_YAW,
     snapTurnDeg: SNAP_TURN_DEG,
     unboundText: UNBOUND_TEXT,

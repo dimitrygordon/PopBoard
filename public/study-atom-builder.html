@@ -94,7 +94,8 @@
     try { return !!(navigator.xr && await navigator.xr.isSessionSupported("immersive-vr")); }
     catch { return false; }
   }
-  xrOk().then((ok) => { if (ok && btn) btn.hidden = false; });
+  xrOk().then((ok) => { if (ok && btn && !xrsim) btn.hidden = false; });
+  if (xrsim && btn) btn.hidden = true;
   btn?.addEventListener("click", async () => {
     const mod = await import("./atom-builder/vr/ab-vr.js");
     await mod.enterFromPage();
