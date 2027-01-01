@@ -173,7 +173,7 @@ function createTelemetryBoard() {
     const rowPitch = HR_PANEL_FONT + 24;
     const noteLineH = HR_PANEL_FONT + 24;
     const lines = noteLines(notes);
-    const lastRowY = 168 + 6 * rowPitch;
+    const lastRowY = 188 + 6 * rowPitch;
     const noteStart = lastRowY + rowPitch + 36;
     const boardH = noteStart + Math.max(0, lines.length - 1) * noteLineH + 48;
     fitBoard(boardH);
@@ -189,7 +189,7 @@ function createTelemetryBoard() {
     ctx.font = "700 " + HR_PANEL_FONT + "px Inter, system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText(star.name, 28, 72);
+    ctx.fillText(star.name, 28, 92);
 
     const rows = [
       ["Class", star.spectral],
@@ -202,9 +202,9 @@ function createTelemetryBoard() {
     ];
     const rowW = HR_BOARD_W - 56;
     const valueMax = rowW * 0.48;
-    let rowY = 168;
+    let rowY = 188;
     rows.forEach((row, i) => {
-      rowY = 168 + i * rowPitch;
+      rowY = 188 + i * rowPitch;
       ctx.font = "700 " + HR_PANEL_FONT + "px Inter, system-ui, sans-serif";
       ctx.textBaseline = "middle";
       ctx.fillStyle = HR_PALETTE.textSecondary;
@@ -272,7 +272,7 @@ function createOwnedHRPanel(state) {
     ctx.font = "700 " + HR_PANEL_FONT + "px Inter, system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText("3D H-R Controls", 20, 56);
+    ctx.fillText("3D H-R Controls", 28, 92);
     for (const b of layout.buttons) {
       const exit = b.id === EXIT_VR_ID;
       ctx.fillStyle = exit ? EXIT_VR_FILL : b.active ? "#E6A82E" : "#1C2736";
@@ -339,7 +339,62 @@ export function initHRDiagramVR() {
   let dirtyHUD = true;
   let frameTimes = [];
   let simActive = false;
+  let startLoop = () => {};
   const bgStars = generateBackgroundStars();
+
+  function placePanels() {
+    if (!camera || !panel || !telemetry) return;
+    camera.updateMatrixWorld(true);
+    const eye = new THREE.Vector3();
+    camera.getWorldPosition(eye);
+    const panelY = eye.y - 0.15;
+    const forward = new THREE.Vector3();
+    camera.getWorldDirection(forward);
+    forward.y = 0;
+    if (forward.lengthSq() < 1e-6) forward.set(0, 0, -1);
+    forward.normalize();
+    const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+    const arcR = 1.20;
+    const arcYaw = 30 * Math.PI / 180;
+    const ahead = arcR * Math.cos(arcYaw);
+    const side = arcR * Math.sin(arcYaw);
+    const face = (mesh, y) => {
+      mesh.lookAt(eye.x, y, eye.z);
+      mesh.rotation.set(0, mesh.rotation.y, 0);
+      if (simActive || isSimFlag()) {
+        const viewQ = new THREE.Quaternion();
+        camera.getWorldQuaternion(viewQ);
+        mesh.quaternion.copy(viewQ);
+      }
+    };
+    if (camera.aspect < 1) {
+      const conH = panel.mesh.geometry.parameters.height;
+      const boardH = telemetry.mesh.geometry.parameters.height;
+      const gap = 0.04;
+      const boardY = panelY + (conH + gap) / 2;
+      const conY = panelY - (boardH + gap) / 2;
+      const cx = eye.x + forward.x * arcR;
+      const cz = eye.z + forward.z * arcR;
+      telemetry.mesh.position.set(cx, boardY, cz);
+      panel.mesh.position.set(cx, conY, cz);
+      face(telemetry.mesh, boardY);
+      face(panel.mesh, conY);
+    } else {
+      panel.mesh.position.set(
+        eye.x + forward.x * ahead + right.x * side,
+        panelY,
+        eye.z + forward.z * ahead + right.z * side,
+      );
+      telemetry.mesh.position.set(
+        eye.x + forward.x * ahead - right.x * side,
+        panelY,
+        eye.z + forward.z * ahead - right.z * side,
+      );
+      face(panel.mesh, panelY);
+      face(telemetry.mesh, panelY);
+    }
+    if (tickGroup) placeSpectralStrip();
+  }
 
   function buildScene() {
     scene = new THREE.Scene();
@@ -502,34 +557,13 @@ export function initHRDiagramVR() {
     scene.add(dropLines);
 
     panel = createOwnedHRPanel(state);
-    const arcR = 1.48;
-    const arcYaw = 30 * Math.PI / 180;
-    const eyeY = camera.position.y;
-    const panelY = eyeY - 0.15;
-    const ahead = arcR * Math.cos(arcYaw);
-    const side = arcR * Math.sin(arcYaw);
-    panel.mesh.position.set(camera.position.x + side, panelY, camera.position.z - ahead);
-    panel.mesh.lookAt(camera.position.x, panelY, camera.position.z);
-    panel.mesh.rotation.set(0, panel.mesh.rotation.y, 0);
-    if (simActive || isSimFlag()) {
-      const viewQ = new THREE.Quaternion();
-      camera.getWorldQuaternion(viewQ);
-      panel.mesh.quaternion.copy(viewQ);
-    }
     panel.mesh.userData.isControlPanel = true;
     scene.add(panel.mesh);
 
     // World-space Star Telemetry & SB Board
     telemetry = createTelemetryBoard();
-    telemetry.mesh.position.set(camera.position.x - side, panelY, camera.position.z - ahead);
-    telemetry.mesh.lookAt(camera.position.x, panelY, camera.position.z);
-    telemetry.mesh.rotation.set(0, telemetry.mesh.rotation.y, 0);
-    if (simActive || isSimFlag()) {
-      const viewQ = new THREE.Quaternion();
-      camera.getWorldQuaternion(viewQ);
-      telemetry.mesh.quaternion.copy(viewQ);
-    }
     scene.add(telemetry.mesh);
+    placePanels();
 
     comfort = createVRComfort({
       snapAngleDeg: 30,
@@ -588,14 +622,52 @@ export function initHRDiagramVR() {
   }
 
   function placeSpectralStrip() {
-    if (!tickGroup.children.length || !panel || !telemetry) return;
+    if (!tickGroup.children.length || !panel || !telemetry || !camera) return;
     panel.mesh.updateWorldMatrix(true, false);
     telemetry.mesh.updateWorldMatrix(true, false);
+    camera.updateMatrixWorld(true);
     const panelBox = new THREE.Box3().setFromObject(panel.mesh);
     const boardBox = new THREE.Box3().setFromObject(telemetry.mesh);
-    const chipHalf = tickGroup.children[0].scale.y / 2;
-    const y = Math.min(panelBox.min.y, boardBox.min.y) - chipHalf - 0.04;
-    for (const sp of tickGroup.children) sp.position.y = y;
+    const eye = new THREE.Vector3();
+    camera.getWorldPosition(eye);
+    const forward = new THREE.Vector3();
+    camera.getWorldDirection(forward);
+    forward.y = 0;
+    if (forward.lengthSq() < 1e-6) forward.set(0, 0, -1);
+    forward.normalize();
+    const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+    const need = worldWidthForCanvas(160);
+    const chipGap = camera.aspect < 1 ? 0.008 : 0.025;
+    const chipDist = 1.15;
+    for (const sp of tickGroup.children) sp.scale.set(need, need, 1);
+    const y = Math.min(panelBox.min.y, boardBox.min.y) - need / 2 - 0.02;
+    const dy = y - eye.y;
+    const ahead = Math.sqrt(Math.max(0.25, chipDist * chipDist - dy * dy));
+    const origin = eye.clone().addScaledVector(forward, ahead);
+    tickGroup.children.forEach((sp, i) => {
+      const x = (i - 3) * (need + chipGap);
+      sp.position.set(origin.x + right.x * x, y, origin.z + right.z * x);
+    });
+    tickGroup.updateMatrixWorld(true);
+    if (camera.aspect < 1) {
+      const lower = Math.min(panelBox.min.y, boardBox.min.y);
+      const chipY = lower - need / 2 - 0.08;
+      const chipDy = chipY - eye.y;
+      const chipAhead = Math.sqrt(Math.max(0.25, chipDist * chipDist - chipDy * chipDy));
+      const chipOrigin = eye.clone().addScaledVector(forward, chipAhead);
+      tickGroup.children.forEach((sp, i) => {
+        const x = (i - 3) * (need + chipGap);
+        sp.position.set(chipOrigin.x + right.x * x, chipY, chipOrigin.z + right.z * x);
+      });
+      tickGroup.updateMatrixWorld(true);
+    }
+    for (const sp of tickGroup.children) {
+      const pos = new THREE.Vector3();
+      sp.getWorldPosition(pos);
+      const dist = pos.distanceTo(eye);
+      const scale = need * (dist / 1.15);
+      sp.scale.set(scale, scale, 1);
+    }
     tickGroup.updateMatrixWorld(true);
   }
 
@@ -633,6 +705,7 @@ export function initHRDiagramVR() {
     } else if (id === "cycle-view") {
       state.viewpointIndex = (state.viewpointIndex + 1) % HR_VIEWPOINTS.length;
       comfort.setViewpoint(HR_VIEWPOINTS[state.viewpointIndex].id);
+      placePanels();
     } else if (id === "compare-bs") {
       state.comparePair = "betelgeuse-siriusb";
       state.selectedId = state.selectedId === "betelgeuse" ? "sirius-b" : "betelgeuse";
@@ -644,28 +717,35 @@ export function initHRDiagramVR() {
     } else if (id === "recenter") {
       state.seated = !state.seated;
       comfort.setHeightOffset(state.seated ? -0.35 : 0);
+      placePanels();
     }
     dirtyHUD = true;
   }
 
   function handleControllerSelect(i, ray) {
     if (!ray) return null;
+    const targets = [];
+    if (panel.mesh.visible) targets.push(panel.mesh);
+    if (telemetry.mesh.visible) targets.push(telemetry.mesh);
+    targets.push(...heroMeshes);
     let hits = [];
     if (vrInput) {
-      hits = vrInput.hitTest(ray, [panel.mesh, telemetry.mesh, ...heroMeshes]);
+      hits = vrInput.hitTest(ray, targets);
     } else {
       const raycaster = new THREE.Raycaster();
       raycaster.set(ray.origin, ray.dir);
-      hits = raycaster.intersectObjects([panel.mesh, telemetry.mesh, ...heroMeshes], false);
+      hits = raycaster.intersectObjects(targets, false);
     }
     if (!hits.length) return null;
     const hit = hits[0];
     if (hit.object === panel.mesh && hit.uv) {
+      if (!panel.mesh.visible) return null;
       const btn = panel.hitTestUV(hit.uv.x, hit.uv.y);
       if (btn) handleAction(btn.id);
       return btn;
     }
     if (hit.object === telemetry.mesh && hit.uv) {
+      if (!telemetry.mesh.visible) return null;
       const btn = telemetry.hitTestUV(hit.uv.x, hit.uv.y);
       if (btn) handleAction(btn.id);
       return btn;
@@ -696,7 +776,10 @@ export function initHRDiagramVR() {
   }
 
   function ensureRenderer() {
-    if (renderer) return;
+    if (renderer) {
+      startLoop();
+      return;
+    }
     overlayRefs = createOverlay();
     renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -708,11 +791,14 @@ export function initHRDiagramVR() {
 
     vrInput = new VRInput(THREE, renderer, rig, {
       onSelectStart: (i, ray) => handleControllerSelect(i, ray),
-      onThumbstick: (i, axes) => {
-        if (i === 1 && axes) comfort.processThumbstick(axes.x);
+      onThumbstick: (i, axes, dt, source) => {
+        const hand = source && source.handedness;
+        if ((hand === "right" || (!hand && i === 1)) && axes) comfort.processThumbstick(axes.x);
       },
       onSecondaryButton: () => {
         state.hudVisible = !state.hudVisible;
+        if (panel) panel.mesh.visible = state.hudVisible;
+        if (telemetry) telemetry.mesh.visible = state.hudVisible;
         dirtyHUD = true;
       },
     });
@@ -726,13 +812,17 @@ export function initHRDiagramVR() {
       pointer.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
-      const hits = raycaster.intersectObjects([panel.mesh, telemetry.mesh, ...heroMeshes], false);
+      const targets = [];
+      if (panel.mesh.visible) targets.push(panel.mesh);
+      if (telemetry.mesh.visible) targets.push(telemetry.mesh);
+      targets.push(...heroMeshes);
+      const hits = raycaster.intersectObjects(targets, false);
       if (!hits.length) return;
       const hit = hits[0];
-      if (hit.object === panel.mesh && hit.uv) {
+      if (hit.object === panel.mesh && hit.uv && panel.mesh.visible) {
         const btn = panel.hitTestUV(hit.uv.x, hit.uv.y);
         if (btn) handleAction(btn.id);
-      } else if (hit.object === telemetry.mesh && hit.uv) {
+      } else if (hit.object === telemetry.mesh && hit.uv && telemetry.mesh.visible) {
         const btn = telemetry.hitTestUV(hit.uv.x, hit.uv.y);
         if (btn) handleAction(btn.id);
       } else if (hit.object.userData.starId) {
@@ -750,6 +840,7 @@ export function initHRDiagramVR() {
       onSessionStart: () => {
         active = true;
         overlayRefs.overlay.style.display = "flex";
+        startLoop();
       },
       onSessionEnd: () => {
         active = false;
@@ -889,12 +980,14 @@ export function initHRDiagramVR() {
     function fitPortraitPreview() {
       camera.fov = 74;
       camera.updateProjectionMatrix();
+      placePanels();
       if (camera.aspect >= 1) return;
       const chips = chipSprites();
-      for (let fov = 74; fov <= 120; fov += 1) {
+      for (let fov = 74; fov <= 140; fov += 1) {
         camera.fov = fov;
         camera.updateProjectionMatrix();
-        if (meshInFrame(panel.mesh, 0.02) && meshInFrame(telemetry.mesh, 0.02) && chips.every((s) => spriteInFrame(s, 0.02))) return;
+        placePanels();
+        if (meshInFrame(panel.mesh, 0.02) && meshInFrame(telemetry.mesh, 0.02) && chips.every((s) => spriteInFrame(s, 0.02)) && stripClearance().allClear) return;
       }
     }
 
@@ -913,6 +1006,7 @@ export function initHRDiagramVR() {
       const t0 = performance.now();
       const dt = Math.min(0.05, (ts - lastTs) / 1000);
       lastTs = ts;
+      placePanels();
 
       // Smooth 0.6s Z-flatten transition
       const targetFlat = state.flatten2D ? 1 : 0;
@@ -952,8 +1046,95 @@ export function initHRDiagramVR() {
         }),
         framing: () => framingReport(),
         stripClearance: () => stripClearance(),
+        setHudVisible: (on) => {
+          state.hudVisible = !!on;
+          if (panel) panel.mesh.visible = state.hudVisible;
+          if (telemetry) telemetry.mesh.visible = state.hudVisible;
+          dirtyHUD = true;
+        },
+        legibility: () => {
+          const eye = new THREE.Vector3();
+          camera.getWorldPosition(eye);
+          const rows = [];
+          const addPanel = (name, mesh, canvas, samples) => {
+            mesh.updateWorldMatrix(true, false);
+            const center = new THREE.Vector3();
+            mesh.getWorldPosition(center);
+            const dist = center.distanceTo(eye);
+            const worldH = mesh.geometry.parameters.height;
+            for (const sample of samples) {
+              const glyphM = sample.drawn * worldH / canvas.height;
+              rows.push({ kind: "panel", name, text: sample.text, dist, deg: Math.atan(glyphM / dist) * 180 / Math.PI });
+            }
+          };
+          addPanel("console", panel.mesh, panel.canvas, hudSamples.console);
+          addPanel("board", telemetry.mesh, telemetry.canvas, hudSamples.board);
+          for (const sp of tickGroup.children) {
+            const pos = new THREE.Vector3();
+            sp.getWorldPosition(pos);
+            const dist = pos.distanceTo(eye);
+            const glyphM = HR_PANEL_FONT * sp.scale.y / 160;
+            rows.push({
+              kind: "sprite",
+              name: sp.userData.chipLabel || "",
+              dist,
+              deg: Math.atan(glyphM / dist) * 180 / Math.PI,
+              effective: HR_PANEL_FONT * (sp.scale.y * 1204.7 / 160) * (1.15 / dist),
+            });
+          }
+          return rows;
+        },
+        panelClear: () => {
+          if (!camera || !panel || !telemetry) return false;
+          camera.updateMatrixWorld(true);
+          scene.traverse((obj) => {
+            if (!obj.matrixWorld) obj.matrixWorld = new THREE.Matrix4();
+            obj.updateMatrixWorld(true);
+          });
+          const eye = new THREE.Vector3();
+          camera.getWorldPosition(eye);
+          const raycaster = new THREE.Raycaster();
+          for (const mesh of [panel.mesh, telemetry.mesh]) {
+            mesh.updateWorldMatrix(true, false);
+            const center = new THREE.Vector3();
+            mesh.getWorldPosition(center);
+            const dir = center.clone().sub(eye);
+            const dist = dir.length();
+            raycaster.set(eye, dir.normalize());
+            const hittable = [];
+            scene.traverse((obj) => {
+              if (!obj.matrixWorld) obj.matrixWorld = new THREE.Matrix4();
+              if (obj.isMesh || obj.isSprite || obj.isLine || obj.isPoints) hittable.push(obj);
+            });
+            scene.updateMatrixWorld(true);
+            raycaster.camera = camera;
+            const hits = raycaster.intersectObjects(hittable, false);
+            for (const hit of hits) {
+              if (hit.object === mesh) break;
+              if (hit.object === panel.mesh || hit.object === telemetry.mesh) continue;
+              if (hit.point && hit.point.y < eye.y - 0.7) continue;
+              if (hit.distance < dist - 0.02) return false;
+            }
+          }
+          return true;
+        },
+        selectControl: (id) => handleAction(id),
+        selectStar: (id) => { state.selectedId = id; dirtyHUD = true; },
         selectRay: (i, ray) => handleControllerSelect(i, ray),
         rayAtButton: (id) => rayAtButton(id),
+        aimKit: (i, id) => {
+          const ray = rayAtButton(id);
+          const controller = renderer.xr.getController(i);
+          window.__vrKitTarget0 = renderer.xr.getController(0);
+          window.__vrKitTarget1 = renderer.xr.getController(1);
+          const auto = controller.matrixAutoUpdate;
+          controller.matrixAutoUpdate = true;
+          controller.position.copy(ray.origin);
+          const aim = new THREE.Matrix4().lookAt(ray.origin, ray.origin.clone().add(ray.dir), new THREE.Vector3(0, 1, 0));
+          controller.quaternion.setFromRotationMatrix(aim);
+          controller.updateMatrixWorld(true);
+          controller.matrixAutoUpdate = auto;
+        },
         exited: () => !simActive && overlayRefs && overlayRefs.overlay.style.display === "none",
         buttons: () => {
           const conLayout = layoutHRConsole(state);
@@ -972,20 +1153,26 @@ export function initHRDiagramVR() {
       };
     }
 
-    renderer.setAnimationLoop(renderLoop);
+    startLoop = () => {
+      lastTs = performance.now();
+      renderer.setAnimationLoop(renderLoop);
+    };
+    startLoop();
   }
 
   enterBtn.addEventListener("click", async () => {
     ensureRenderer();
     const supported = await isWebXRSupported(navigator);
-    if (supported) {
+    if (supported && supported.supported) {
       await sessionCtrl.enterVR();
+      startLoop();
     } else {
       simActive = true;
       active = true;
       enterBtn.hidden = true;
       document.querySelectorAll(".bar").forEach((el) => { el.style.display = "none"; });
       overlayRefs.overlay.style.display = "flex";
+      startLoop();
     }
   });
 

@@ -1,3 +1,4 @@
+import { findChrome, CHROME_ARGS } from "./vr-launch.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -32,7 +33,7 @@ test("H-R mobile header keeps Enter VR and Pause apart", () => {
   assert.match(html, /@media \(max-width:520px\)\{[\s\S]*#pauseBtn\{margin-left:auto;\}/);
   assert.match(html, /\.bar button#clearBtn\{border-color:#D55E00;\}/);
   const vr = read("public/hrdiagram/vr/hr-vr.js");
-  assert.match(vr, /arcR = 1\.48/);
+  assert.match(vr, /arcR = 1\.20/);
   assert.match(vr, /30 \* Math\.PI \/ 180/);
   assert.match(vr, /#D55E00/);
   assert.match(vr, /valueMax/);
@@ -50,7 +51,7 @@ async function fitLabelsInChrome(buttons, pad) {
   const browser = await puppeteer.launch({
     executablePath: chrome,
     headless: "new",
-    args: ["--no-sandbox", "--disable-gpu"],
+    args: CHROME_ARGS,
   });
   try {
     const page = await browser.newPage();
@@ -122,8 +123,8 @@ test("H-R VR buttons keep a 16 px gap and never overlap", async () => {
     }
   }
   const vr = read("public/hrdiagram/vr/hr-vr.js");
-  assert.match(vr, /panel\.mesh\.lookAt\(camera\.position\.x, panelY, camera\.position\.z\)/);
-  assert.match(vr, /telemetry\.mesh\.lookAt\(camera\.position\.x, panelY, camera\.position\.z\)/);
+  assert.match(vr, /function placePanels/);
+  assert.match(vr, /mesh\.lookAt\(eye\.x, y, eye\.z\)/);
   assert.match(vr, /worldWidthForCanvas\(160\)/);
   assert.match(vr, /const x = -0\.42 \+ i \* 0\.14/);
 });

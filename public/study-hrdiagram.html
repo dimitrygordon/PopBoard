@@ -866,7 +866,7 @@ function drawSpectralClassStrip(r) {
     ctx.fillStyle = colorForSpectralClass(boundaries[i].cls);
     ctx.globalAlpha = 0.85;
     // Phones: the letters get their own row above the chart, clear of the region labels.
-    ctx.fillText(boundaries[i].cls, p.x, window.innerWidth <= 480 ? r.y - 8 : r.y + 16);
+    ctx.fillText(boundaries[i].cls, p.x, r.y - 8);
   }
   ctx.restore();
 }
@@ -2067,28 +2067,37 @@ document.addEventListener("click", function(e){
   if (!sb || !hud) return;
   var scrub = document.getElementById("starScrubBar");
   function place() {
+    var topBar = document.querySelector(".bar-top");
+    var botBar = document.querySelector(".bar-bottom");
+    var tc = document.getElementById("timeControl");
+    var topBottom = topBar ? topBar.getBoundingClientRect().bottom : 0;
+    var botTop = botBar ? botBar.getBoundingClientRect().top : innerHeight;
+    sb.style.top = Math.round(topBottom + 8) + "px";
+    if (tc) tc.style.bottom = Math.round(innerHeight - botTop + 8) + "px";
     hud.style.top = ""; if (scrub) scrub.style.top = "";
     var b = sb.getBoundingClientRect().bottom; if (hud.getBoundingClientRect().top < b + 8) hud.style.top = Math.round(b + 8) + "px";
     var hb = hud.getBoundingClientRect().bottom; if (scrub && scrub.offsetHeight && scrub.getBoundingClientRect().top < hb + 8) scrub.style.top = Math.round(hb + 8) + "px";
-    // On phones the chart starts below the readout stack, so its top labels are never covered.
     var PM = window.HR_PLOT_MARGIN; if (PM) {
-      var low = Math.max(b, hud.offsetHeight ? hud.getBoundingClientRect().bottom : 0, scrub && scrub.offsetHeight ? scrub.getBoundingClientRect().bottom : 0);
+      var low = Math.max(topBottom, b, hud.offsetHeight ? hud.getBoundingClientRect().bottom : 0, scrub && scrub.offsetHeight ? scrub.getBoundingClientRect().bottom : 0);
       var phone = innerWidth <= 480;
-      PM.top = phone ? Math.round(low + 32) : 30;
-      // Phones: the chart (and its axis labels) ends above the time slider and the bottom nav.
-      var tc = document.getElementById("timeControl"), nav = document.querySelector(".bar-bottom");
+      PM.top = Math.round(low + 28);
       var floor = innerHeight;
       if (tc && tc.offsetHeight) floor = Math.min(floor, tc.getBoundingClientRect().top);
-      if (nav) { var nb = nav.querySelector("button"); if (nb) floor = Math.min(floor, nb.getBoundingClientRect().top); }
-      PM.bottom = phone ? Math.round(innerHeight - floor + 44) : 50;
-      // Phones: star / zoom buttons sit in the chart's top-right corner, off the track.
+      if (botBar) floor = Math.min(floor, botBar.getBoundingClientRect().top);
+      PM.bottom = Math.round(innerHeight - floor + 44);
       var sc = document.getElementById("stageControls");
-      // A slim gutter on the right keeps them off the plotted track and its labels.
       PM.right = phone ? 56 : 30;
       if (sc) { sc.style.top = phone ? PM.top + "px" : ""; sc.style.bottom = phone ? "auto" : ""; sc.style.right = phone ? "8px" : ""; }
     }
   }
-  if (window.ResizeObserver) { var ro = new ResizeObserver(place); ro.observe(sb); ro.observe(hud); if (scrub) ro.observe(scrub); }
+  if (window.ResizeObserver) {
+    var ro = new ResizeObserver(place);
+    ro.observe(sb); ro.observe(hud); if (scrub) ro.observe(scrub);
+    var topBar = document.querySelector(".bar-top");
+    var botBar = document.querySelector(".bar-bottom");
+    if (topBar) ro.observe(topBar);
+    if (botBar) ro.observe(botBar);
+  }
   addEventListener("resize", place); place();
 })();
 </script>

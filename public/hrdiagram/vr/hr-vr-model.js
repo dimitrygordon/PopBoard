@@ -234,7 +234,7 @@ export function layoutHRConsole(state = createHRVRState()) {
   const gap = 16;
   const cols = 2;
   const btnH = HR_BTN_H;
-  const top = 108;
+  const top = 148;
   const btnW = Math.floor((HR_CONSOLE_W - pad * 2 - gap * (cols - 1)) / cols);
   const buttons = buttonsIn.map((item, i) => {
     const col = i % cols;

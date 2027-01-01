@@ -1,3 +1,4 @@
+import { findChrome, CHROME_ARGS } from "./vr-launch.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -123,9 +124,9 @@ test("xrsim effective px stays at least 56 for student facing panel labels", asy
   );
   const puppeteer = puppeteerMod.default || puppeteerMod;
   const browser = await puppeteer.launch({
-    executablePath: "/usr/local/bin/google-chrome",
+    executablePath: findChrome(),
     headless: "new",
-    args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"],
+    args: CHROME_ARGS,
   });
   try {
     const page = await browser.newPage();
@@ -185,9 +186,9 @@ test("portrait xrsim keeps every panel in frame at 1832x1920", async () => {
   );
   const puppeteer = puppeteerMod.default || puppeteerMod;
   const browser = await puppeteer.launch({
-    executablePath: "/usr/local/bin/google-chrome",
+    executablePath: findChrome(),
     headless: "new",
-    args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"],
+    args: CHROME_ARGS,
   });
   try {
     const page = await browser.newPage();
@@ -226,9 +227,9 @@ test("mobile study page text stays at least 14 px", async () => {
   );
   const puppeteer = puppeteerMod.default || puppeteerMod;
   const browser = await puppeteer.launch({
-    executablePath: "/usr/local/bin/google-chrome",
+    executablePath: findChrome(),
     headless: "new",
-    args: ["--no-sandbox", "--disable-gpu"],
+    args: CHROME_ARGS,
   });
   try {
     const page = await browser.newPage();
@@ -293,9 +294,9 @@ test("telemetry label and value pairs share a fillText baseline within 2 px", as
   );
   const puppeteer = puppeteerMod.default || puppeteerMod;
   const browser = await puppeteer.launch({
-    executablePath: "/usr/local/bin/google-chrome",
+    executablePath: findChrome(),
     headless: "new",
-    args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"],
+    args: CHROME_ARGS,
   });
   try {
     const page = await browser.newPage();
@@ -355,29 +356,29 @@ test("mocked immersive select fires kit args at Exit VR and another button", asy
   );
   const puppeteer = puppeteerMod.default || puppeteerMod;
   const browser = await puppeteer.launch({
-    executablePath: "/usr/local/bin/google-chrome",
+    executablePath: findChrome(),
     headless: "new",
-    args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"],
+    args: CHROME_ARGS,
   });
   try {
     const page = await browser.newPage();
     await page.setViewport({ width: 1280, height: 800 });
     await page.goto("http://127.0.0.1:" + port + "/study-hrdiagram.html?xrsim=1", { waitUntil: "domcontentloaded", timeout: 45000 });
-    await new Promise((r) => setTimeout(r, 2800));
+    await page.waitForFunction(() => window.__hrVR && window.__hrVR.drawCalls > 0, { timeout: 15000 });
     const result = await page.evaluate(() => {
       const diag = window.__hrVR;
-      const other = diag.selectRay(0, diag.rayAtButton("filter-main"));
+      diag.aimKit(0, "filter-main");
+      window.__vrKitTarget0.dispatchEvent({ type: "selectstart" });
       const filter = diag.state.branchFilter;
-      const exit = diag.selectRay(1, diag.rayAtButton("exit-vr"));
-      return { other: other && other.id, filter, exit: exit && exit.id, exited: diag.exited() };
+      diag.aimKit(1, "exit-vr");
+      window.__vrKitTarget1.dispatchEvent({ type: "selectstart" });
+      return { filter, exited: diag.exited() };
     });
-    assert.equal(result.other, "filter-main");
     assert.equal(result.filter, "main");
-    assert.equal(result.exit, "exit-vr");
     assert.equal(result.exited, true);
     const vr = fs.readFileSync(path.join(vrDir, "hr-vr.js"), "utf8");
     assert.match(vr, /onSelectStart: \(i, ray\) => handleControllerSelect\(i, ray\)/);
-    assert.match(vr, /onThumbstick: \(i, axes\) =>/);
+    assert.match(vr, /onThumbstick: \(i, axes, dt, source\) =>/);
     assert.doesNotMatch(vr, /ev\.controller/);
     assert.doesNotMatch(vr, /updateSnapTurn/);
     assert.doesNotMatch(vr, /onSelect:/);
@@ -409,9 +410,9 @@ test("H-R panel text bounds stay clear and button labels keep 16 px padding", as
   );
   const puppeteer = puppeteerMod.default || puppeteerMod;
   const browser = await puppeteer.launch({
-    executablePath: "/usr/local/bin/google-chrome",
+    executablePath: findChrome(),
     headless: "new",
-    args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"],
+    args: CHROME_ARGS,
   });
   try {
     const page = await browser.newPage();
