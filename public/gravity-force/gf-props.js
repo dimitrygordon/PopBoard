@@ -16,7 +16,7 @@ export const INK = "#2A2420", CREAM = "#F3E9D2";
 const C = { navy: 0x1F2D5C, navy2: 0x283A72, brass: 0xB8893A, cream: 0xF3E9D2, mat: 0x3A3530, red: 0xC8453A, wood: 0xD9B98A, wood2: 0xC4A06C, ink: 0x2A2420, suit: 0xC9D0E6, suit2: 0x8E98BE, visor: 0x141A33 };
 
 /** Canvas texture with numerals in Leo's readout style: Inter semibold, tabular figures, warm ink on cream. */
-export function numeralTexture(THREE, main, sub, w = 512, h = 256) {
+export function numeralTexture(THREE, main, sub, w = 256, h = 144) {
   const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d");
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   let last = null;
@@ -27,10 +27,9 @@ export function numeralTexture(THREE, main, sub, w = 512, h = 256) {
     const sh = g.createLinearGradient(0, 0, 0, h * 0.18); sh.addColorStop(0, "rgba(42,36,32,0.02)"); sh.addColorStop(1, "rgba(42,36,32,0)"); g.fillStyle = sh; g.fillRect(0, 0, w, h);
     g.fillStyle = INK; g.textAlign = "center"; g.textBaseline = "middle";
     if ("fontVariantNumeric" in g) g.fontVariantNumeric = "tabular-nums";
-    const px = s ? h * 0.46 : h * 0.6; g.font = `600 ${px}px Inter, system-ui, sans-serif`;
-    let fit = px; while (g.measureText(m).width > w * 0.92 && fit > 10) { fit -= 4; g.font = `600 ${fit}px Inter, system-ui, sans-serif`; }
-    g.fillText(m, w / 2, s ? h * 0.38 : h / 2);
-    if (s) { g.globalAlpha = 0.7; g.font = `400 ${fit * 0.6}px Inter, system-ui, sans-serif`; g.fillText(s, w / 2, h * 0.78, w * 0.94); g.globalAlpha = 1; }
+    const px = s ? 60 : 68; g.font = `600 ${px}px Inter, system-ui, sans-serif`;
+    g.fillText(m, w / 2, s ? h * 0.34 : h / 2);
+    if (s) { g.globalAlpha = 0.7; g.font = `600 56px Inter, system-ui, sans-serif`; g.fillText(s, w / 2, h * 0.76); g.globalAlpha = 1; }
     tex.needsUpdate = true;
   };
   tex.userData.draw(main, sub); return tex;
@@ -73,8 +72,8 @@ export function springScale(THREE) {
   const needle = new THREE.Group(); needle.position.set(0, 0.0506, dz);
   const nb = box(THREE, 0.0018, 0.0008, S.dialR * 0.86, C.red); nb.position.z = -S.dialR * 0.36; needle.add(nb); g.add(needle);
   const hub = new THREE.Mesh(new THREE.SphereGeometry(0.0055, 16, 10), mat(THREE, C.brass)); hub.scale.y = 0.6; hub.position.set(0, 0.0508, dz); g.add(hub);
-  const tex = numeralTexture(THREE, "0 N", "about 0 lb", 384, 200);
-  const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.040, 0.021), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+  const tex = numeralTexture(THREE, "0 N", "about 0 lb", 256, 144);
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.124), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); g.userData.plate = plate;
   plate.rotation.x = -Math.PI / 2; plate.position.set(0, 0.0503, dz + 0.027); g.add(plate);
   const lens = new THREE.Mesh(new THREE.CircleGeometry(S.dialR + 0.004, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.08, depthWrite: false })); lens.rotation.x = -Math.PI / 2; lens.position.set(0, 0.0525, dz); g.add(lens);
   g.userData.setReading = (angleY, main, sub) => { needle.rotation.y = -dialClockDeg(angleY) * Math.PI / 180; tex.userData.draw(main, sub); };
@@ -101,8 +100,8 @@ export function balance(THREE) {
   }
   // 50 kg of standard masses in the left pan would not fit at real size; the pans hold a small brass weight set as a sign
   const wt = cyl(THREE, 0.014, 0.016, 0.022, C.brass, 16); wt.position.set(-B.beam / 2 * 0.94, -0.155, 0); beam.add(wt);
-  const tex = numeralTexture(THREE, "50 kg", null, 512, 180);
-  const plate = new THREE.Mesh(new THREE.PlaneGeometry(B.plate[0], B.plate[1]), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+  const tex = numeralTexture(THREE, "50 kg", null, 256, 144);
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.124), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
   plate.position.set(0, 0.0433 + 0.004, 0.066); plate.rotation.x = -Math.PI / 2 + 0.525; g.add(plate);
   g.userData.plateTex = tex;
   return g;
@@ -227,8 +226,9 @@ export function rigSpringScaleGLB(THREE, root) {
   const needle = root.getObjectByName("needle"), hub = root.getObjectByName("hub"), readout = root.getObjectByName("readout");
   if (!needle || !hub || !readout) return null;
   const P = new THREE.Vector3(hub.position.x, needle.position.y, hub.position.z); const o = needle.position.clone().sub(P); const a0 = -45 * Math.PI / 180;
-  const tex = numeralTexture(THREE, "0 N", "about 0 lb", 384, 192);
+  const tex = numeralTexture(THREE, "0 N", "about 0 lb", 256, 144);
   readout.material = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
+  if (readout.geometry) { readout.geometry.computeBoundingBox(); const bb = readout.geometry.boundingBox; const w0 = bb ? (bb.max.x - bb.min.x) : 0.04; if (w0 > 0 && w0 < 0.22) { const s = 0.22 / w0; readout.scale.multiplyScalar(s); } }
   const lens = root.getObjectByName("lens"); if (lens) lens.renderOrder = 2;
   root.userData.setReading = (angleY, main, sub) => {
     const a = angleY * Math.PI / 180; const d = a - a0; const c = Math.cos(d), s = Math.sin(d);
@@ -242,6 +242,6 @@ export function rigBalanceGLB(THREE, root) {
   const beam = root.getObjectByName("beam"), pl = root.getObjectByName("pan_left"), pr = root.getObjectByName("pan_right"), readout = root.getObjectByName("readout");
   if (!beam) return null;
   root.userData.setTilt = (theta) => { beam.rotation.z = theta; if (pl) pl.rotation.z = -theta; if (pr) pr.rotation.z = -theta; };
-  if (readout) { const tex = numeralTexture(THREE, "50 kg", null, 512, 256); readout.material = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }); root.userData.plateTex = tex; }
+  if (readout) { const tex = numeralTexture(THREE, "50 kg", null, 256, 144); readout.material = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }); if (readout.geometry) { readout.geometry.computeBoundingBox(); const bb = readout.geometry.boundingBox; const w0 = bb ? (bb.max.x - bb.min.x) : 0.08; if (w0 > 0 && w0 < 0.22) { const s = 0.22 / w0; readout.scale.multiplyScalar(s); } } root.userData.plateTex = tex; }
   return root;
 }
