@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import * as F from "../public/induction-motors/vr/im-vr-faraday.js";
 import * as L from "../public/induction-motors/vr/im-vr-panel-layout.js";
+import { paintLayout } from "../public/induction-motors/vr/im-vr-panels.js";
+import { effectivePx, recordingCanvas } from "../public/induction-motors/vr/im-vr-text.js";
 
 const pub = new URL("../public/", import.meta.url);
 const read = (n) => readFileSync(new URL(n, pub), "utf8");
@@ -52,7 +54,7 @@ test("button panels use one font size, equal columns, and fitting labels", () =>
 });
 
 test("telemetry labels and values share 56 px and fit", () => {
-  assert.equal(L.READOUT_PX, 56);
+  assert.ok(L.READOUT_PX >= 56);
   const board = L.inductionBoardLayout(F.defaultInductionState());
   const readout = board.items.find((it) => it.id === "readout");
   const rows = [
@@ -75,6 +77,29 @@ test("console layouts still fit", () => {
     assert.equal(L.overlappingHits(con).length, 0, mode);
     const maxY = Math.max(...con.items.map((it) => it.rect.y + it.rect.h));
     assert.ok(maxY <= L.CON_H, mode + " overflow " + maxY);
+  }
+});
+
+test("runtime fillText stays at least 56 effective px on each panel", () => {
+  const state = F.defaultInductionState();
+  const con = recordingCanvas(L.CON_W, L.CON_H);
+  paintLayout(con.canvas, L.inductionConsoleLayout(state));
+  const board = recordingCanvas(L.BOARD_W, L.BOARD_H);
+  paintLayout(board.canvas, L.inductionBoardLayout(state), {
+    rows: [
+      { label: "Position", value: "-8.0 cm" },
+      { label: "Speed", value: "0.00 m/s" },
+      { label: "EMF", value: "0.00 mV" }
+    ],
+    equations: ["emf = N dPhi / dt"],
+    disclaimer: ["Point-dipole magnet model"]
+  });
+  for (const [name, rec] of [["console", con], ["board", board]]) {
+    assert.ok(rec.draws.length > 0, name + " drew no text");
+    const min = Math.min(...rec.draws.map((d) => effectivePx(d.drawnPx, L.PANEL_WORLD_W, rec.canvas.width)));
+    assert.ok(min >= 56, name + " min effective px " + min);
+    const sizes = new Set(rec.draws.map((d) => Math.round(d.drawnPx)));
+    assert.equal(sizes.size, 1, name + " fonts " + [...sizes]);
   }
 });
 

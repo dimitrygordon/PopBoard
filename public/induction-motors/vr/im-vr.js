@@ -14,10 +14,11 @@ import {
   inductionConsoleLayout, inductionBoardLayout, hitItem, sliderValueAt, CON_W, CON_H, BOARD_W, BOARD_H,
   panelPose, EYE_Y
 } from "./im-vr-panel-layout.js";
-import { paintLayout, configureTexture } from "./im-vr-panels.js";
+import { paintLayout, configureTexture, canvasTextDraws } from "./im-vr-panels.js";
+import { effectivePx, meshWorldWidth } from "./im-vr-text.js";
 import { buildInductionScene, VIEWPOINTS } from "./im-vr-scene.js";
 
-const CON_WLD = 0.70;
+const CON_WLD = 0.82;
 
 function makePanel(scene, w, h, worldW) {
   const canvas = document.createElement("canvas");
@@ -69,11 +70,15 @@ export async function startInductionVR({ xrsim = false } = {}) {
   const consoleP = makePanel(scene, CON_W, CON_H, CON_WLD);
   const conPose = panelPose(34);
   consoleP.mesh.position.set(conPose.x, conPose.y, conPose.z);
-  consoleP.mesh.lookAt(eye);
+  consoleP.mesh.lookAt(eye.x, consoleP.mesh.position.y, eye.z);
+  consoleP.mesh.rotation.x = 0;
+  consoleP.mesh.rotation.z = 0;
   const boardP = makePanel(scene, BOARD_W, BOARD_H, CON_WLD);
   const boardPose = panelPose(-34);
   boardP.mesh.position.set(boardPose.x, boardPose.y, boardPose.z);
-  boardP.mesh.lookAt(eye);
+  boardP.mesh.lookAt(eye.x, boardP.mesh.position.y, eye.z);
+  boardP.mesh.rotation.x = 0;
+  boardP.mesh.rotation.z = 0;
 
   const comfort = createVRComfort({ rig, viewpoints: VIEWPOINTS });
   let panelsVisible = true;
@@ -115,6 +120,12 @@ export async function startInductionVR({ xrsim = false } = {}) {
     } else if (id.startsWith("view:")) {
       state.viewpoint = Number(id.slice(5));
       comfort.setViewpoint(VIEWPOINTS[state.viewpoint].id);
+    } else if (id === "reset") {
+      Object.assign(state, defaultInductionState(location.search));
+      comfort.setViewpoint(VIEWPOINTS[0].id);
+    } else if (id === "recenter") {
+      state.viewpoint = 0;
+      comfort.setViewpoint(VIEWPOINTS[0].id);
     }
     dirty = true;
   }
@@ -242,6 +253,15 @@ export async function startInductionVR({ xrsim = false } = {}) {
     viewpoints: VIEWPOINTS,
     selectControl(id) { applyControl(id); return handle.state; },
     setViewpoint(index) { applyControl("view:" + index); return state.viewpoint; },
+    textMetrics() {
+      const pack = (mesh, canvas) => {
+        const worldW = meshWorldWidth(mesh) || CON_WLD;
+        const mapped = canvasTextDraws(canvas).map((d) => ({ ...d, effectivePx: effectivePx(d.drawnPx, worldW, canvas.width) }));
+        const minEffectivePx = mapped.length ? Math.min(...mapped.map((r) => r.effectivePx)) : 0;
+        return { worldWidthM: worldW, canvasWidth: canvas.width, canvasHeight: canvas.height, minEffectivePx, draws: mapped };
+      };
+      return { console: pack(consoleP.mesh, consoleP.canvas), board: pack(boardP.mesh, boardP.canvas) };
+    },
     peakMv: expectedPeakMv(2, 10, 1),
     linkageNow: () => linkage(mSign(), state.turns, state.magnetX),
     current: () => state.emf / CIRCUIT_R,
@@ -256,5 +276,24 @@ export async function startInductionVR({ xrsim = false } = {}) {
 
 if (typeof window !== "undefined") {
   const xrsim = new URLSearchParams(location.search).get("xrsim") === "1";
-  if (xrsim) startInductionVR({ xrsim: true });
+  if (xrsim) {
+    startInductionVR({ xrsim: true });
+    if (!document.querySelector(".vr-kit-exit-preview, #im-exit-preview")) {
+      const exit = document.createElement("button");
+      exit.id = "im-exit-preview";
+      exit.type = "button";
+      exit.textContent = "Exit VR Preview";
+      Object.assign(exit.style, {
+        position: "fixed", top: "12px", right: "12px", zIndex: "10000", minHeight: "44px",
+        padding: "8px 16px", borderRadius: "999px", background: "#2A1B18", border: "2px solid #D55E00",
+        color: "#F4EFE6", font: "600 14px/1.2 Inter, system-ui, sans-serif", cursor: "pointer"
+      });
+      exit.addEventListener("click", () => {
+        const q = new URLSearchParams(location.search);
+        q.delete("xrsim");
+        location.assign(location.pathname + (q.toString() ? "?" + q.toString() : "") + location.hash);
+      });
+      document.body.appendChild(exit);
+    }
+  }
 }

@@ -3,6 +3,14 @@ import {
   MIN_TEXT, TITLE_PX, DISCLAIMER_PX, READOUT_PX, LABEL_PAD,
   wrapLabelWords, measureLabelWidth, panelLabelPx, buttonTextWidth, telemetryRowFit
 } from "./im-vr-panel-layout.js";
+import { createFillTextProbe } from "./im-vr-text.js";
+
+const probes = new WeakMap();
+
+export function canvasTextDraws(canvas) {
+  const probe = probes.get(canvas);
+  return probe ? probe.draws.slice() : [];
+}
 
 const PAL = {
   bg: "#131B26", surface: "#1C2736", text: "#F4EFE6", muted: "#B9C4D4",
@@ -57,6 +65,13 @@ function drawWrapped(ctx, lines, cx, cy, lineH) {
 export function paintLayout(canvas, layout, extras = {}) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
+  let probe = probes.get(canvas);
+  if (!probe) {
+    probe = createFillTextProbe();
+    probes.set(canvas, probe);
+  }
+  probe.wrap(ctx);
+  probe.reset();
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   roundRect(ctx, 4, 4, canvas.width - 8, canvas.height - 8, 44);
   ctx.fillStyle = PAL.bg;
@@ -100,10 +115,10 @@ export function paintLayout(canvas, layout, extras = {}) {
       ctx.textBaseline = "middle";
       const sliderLabel = it.label + " " + Number(it.value).toFixed(2);
       const wrapped = wrapWithCanvas(ctx, sliderLabel, r.w - 2 * LABEL_PAD, labelPx);
-      ctx.fillText(wrapped.lines[0], r.x + LABEL_PAD, r.y + 32);
+      ctx.fillText(wrapped.lines[0], r.x + LABEL_PAD, r.y + 40);
       const u = (it.value - it.min) / Math.max(1e-9, it.max - it.min);
       ctx.fillStyle = PAL.cyan;
-      ctx.fillRect(r.x + 16, r.y + 72, Math.max(8, (r.w - 32) * u), 20);
+      ctx.fillRect(r.x + 16, r.y + 80, Math.max(8, (r.w - 32) * u), 20);
     } else if (it.kind === "readout") {
       const rows = extras.rows || [];
       const px = Math.max(MIN_TEXT, READOUT_PX);
