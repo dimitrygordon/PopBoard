@@ -371,7 +371,7 @@ function drawWheel(ctx, w, h, result, compact) {
   ctx.arc(cx + Math.cos(rulerAng) * rpx, cy + Math.sin(rulerAng) * rpx, 3.5, 0, Math.PI * 2);
   ctx.fill();
   if (!compact) {
-    ctx.font = "13px " + "JetBrains Mono, ui-monospace, monospace";
+    ctx.font = "14px " + "JetBrains Mono, ui-monospace, monospace";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     api.halo(ctx, "R " + fmt(result.wheelRadius, 3) + " m", cx + Math.cos(rulerAng) * Rpx + 8, cy + Math.sin(rulerAng) * Rpx, color.radiusRuler);
@@ -526,7 +526,7 @@ function drawWedge(ctx, w, h, result, compact) {
     }
   }
   if (!compact) {
-    ctx.font = "13px " + "JetBrains Mono, ui-monospace, monospace";
+    ctx.font = "14px " + "JetBrains Mono, ui-monospace, monospace";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     api.halo(ctx, "friction", mid - halfT - 78, (tipY + backY) / 2, color.workLost);
@@ -639,7 +639,7 @@ function drawScrew(ctx, w, h, result, compact) {
   ctx.strokeStyle = color.canvas;
   ctx.stroke();
   if (!compact) {
-    ctx.font = "13px " + "JetBrains Mono, ui-monospace, monospace";
+    ctx.font = "14px " + "JetBrains Mono, ui-monospace, monospace";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     api.halo(ctx, "2πR " + fmt(result.circumference, 3) + " m", x0 + runPx / 2, y0 + 16, color.effort);

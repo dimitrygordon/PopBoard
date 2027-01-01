@@ -386,7 +386,7 @@ function drawRuler(ctx, x, y, ang, len, stroke, text) {
     ctx.stroke();
   }
   if (text) {
-    ctx.font = "13px " + FONT;
+    ctx.font = "14px " + FONT;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     halo(ctx, text, (x + x2) / 2 + nx * 12, (y + y2) / 2 + ny * 12, stroke);
@@ -479,7 +479,7 @@ function drawLever(ctx, w, h, result, compact) {
   drawRuler(ctx, xl + lox, barY, loadAng, dLen(dOut), color.load, compact ? "" : fmt(dOut, 2) + " m");
 
   if (!compact) {
-    ctx.font = "13px " + FONT;
+    ctx.font = "14px " + FONT;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     if (result.leverClass === 1) {
@@ -555,7 +555,7 @@ function drawPulley(ctx, w, h, result, compact) {
     ctx.strokeStyle = color.effort;
     ctx.stroke();
     ctx.fillStyle = color.text;
-    ctx.font = (compact ? 10 : 13) + "px " + FONT;
+    ctx.font = "14px " + FONT;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(String(i + 1), xs[i], y + 0.5);
@@ -600,7 +600,7 @@ function drawPulley(ctx, w, h, result, compact) {
   ctx.fillStyle = color.load;
   ctx.fillRect(loadX, loadY, loadW, loadH);
   if (!compact) {
-    ctx.font = "13px " + FONT;
+    ctx.font = "14px " + FONT;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#10211e";
@@ -689,7 +689,7 @@ function drawPlane(ctx, w, h, result, compact) {
     if (result.friction > 0.2) {
       drawArrow(ctx, bx, by, down, fLen(result.friction), color.workLost, 4, false);
     }
-    ctx.font = "13px " + FONT;
+    ctx.font = "14px " + FONT;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     halo(ctx, "mg", center.x + 8, center.y + fLen(result.weight) * 0.55, color.load);
@@ -704,7 +704,7 @@ function drawPlane(ctx, w, h, result, compact) {
 
   if (compare) {
     const col = Math.min(w - 78, x1 + 78);
-    ctx.font = "13px " + FONT;
+    ctx.font = "14px " + FONT;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     halo(ctx, "straight up", col, 28, color.load);
@@ -756,7 +756,7 @@ function drawWork(ctx, w, h, result) {
     ctx.fillStyle = color.workLost;
     ctx.fillRect(xIn, bottom - usefulH - lostH, inW, lostH);
     if (lostH > 12 && inW > 26) {
-      ctx.font = "13px " + FONT;
+      ctx.font = "14px " + FONT;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       halo(ctx, "lost", xIn + Math.max(inW, 28) / 2, bottom - usefulH - lostH / 2, color.workLost);
@@ -778,7 +778,7 @@ function drawWork(ctx, w, h, result) {
   ctx.fillRect(xOut, bottom - outH, outW, outH);
   ctx.globalAlpha = 1;
 
-  ctx.font = "13px " + FONT;
+  ctx.font = "14px " + FONT;
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
   halo(ctx, "input", xIn + colW / 2, h - 8, color.effort);

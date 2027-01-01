@@ -66,4 +66,7 @@ test("machines VR audit: mobile tabs wrap and sliders are 44 px tall", () => {
   const css = read("public/machines-theme.css");
   assert.match(css, /\.tabs \{ flex-wrap: wrap;/);
   assert.match(css, /input\[type="range"\] \{[\s\S]*height: 44px;/);
+  assert.doesNotMatch(read("public/machines-ui.js"), /1[0-3]px/);
+  assert.doesNotMatch(read("public/machines-labs.js"), /1[0-3]px/);
+  assert.doesNotMatch(read("public/machines-ui.js"), /compact \? 10/);
 });
