@@ -109,7 +109,7 @@ function createTelemetryBoard() {
   tex.magFilter = THREE.LinearFilter;
 
   const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.45), mat);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.33, 0.44), mat);
 
   function draw(state) {
     const star = HERO_STARS.find((s) => s.id === state.selectedId) || HERO_STARS[0];
@@ -381,7 +381,7 @@ export function initHRDiagramVR() {
       title: "3D H-R Controls",
       width: 1024,
       height: 1024,
-      worldWidth: 0.40,
+      worldWidth: 0.41,
       columns: 2,
       buttons: getHRPanelButtons(state),
       THREE,
@@ -394,6 +394,7 @@ export function initHRDiagramVR() {
     const side = arcR * Math.sin(arcYaw);
     panel.mesh.position.set(camera.position.x + side, panelY, camera.position.z - ahead);
     panel.mesh.lookAt(camera.position.x, panelY, camera.position.z);
+    panel.mesh.rotation.set(0, panel.mesh.rotation.y, 0);
     panel.mesh.userData.isControlPanel = true;
     scene.add(panel.mesh);
 
@@ -401,6 +402,7 @@ export function initHRDiagramVR() {
     telemetry = createTelemetryBoard();
     telemetry.mesh.position.set(camera.position.x - side, panelY, camera.position.z - ahead);
     telemetry.mesh.lookAt(camera.position.x, panelY, camera.position.z);
+    telemetry.mesh.rotation.set(0, telemetry.mesh.rotation.y, 0);
     scene.add(telemetry.mesh);
 
     comfort = createVRComfort({
