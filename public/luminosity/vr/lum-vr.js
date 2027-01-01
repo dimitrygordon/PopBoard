@@ -10,7 +10,7 @@ import {
   clearCatalogPreset,
   T_SUN,
 } from "./lum-vr-model.js";
-import { layoutConsole, hitTest, SNAP_TURN_DEG, ALLOW_SMOOTH_YAW, DRAW_CALL_BUDGET, TRIANGLE_BUDGET, CONSOLE_W, BOARD_W, BOARD_H, PANEL_FONT } from "./lum-vr-panel-layout.js";
+import { layoutConsole, layoutBoard, hitTest, SNAP_TURN_DEG, ALLOW_SMOOTH_YAW, DRAW_CALL_BUDGET, TRIANGLE_BUDGET, CONSOLE_W, BOARD_W, BOARD_H, PANEL_FONT, EXIT_VR_ID, hitPxAtStandardScale } from "./lum-vr-panel-layout.js";
 import { paintConsole, paintBoard } from "./lum-vr-panels.js";
 import { instrumentPanel, summarizePanel, PX_PER_M } from "./lum-vr-effective.js";
 import { buildLuminosityScene, updateLuminosityScene, railDistanceFromX } from "./lum-vr-scene.js";
@@ -22,6 +22,7 @@ const ARC_R = 1.20;
 const ARC_YAW = 30 * Math.PI / 180;
 const PANEL_Y_OFF = -0.15;
 const TARGET_EFFECTIVE = 56.5;
+const SIM_FOV = 72;
 
 function worldHeightForCanvas(canvasH) {
   return (TARGET_EFFECTIVE * canvasH) / (PANEL_FONT * PX_PER_M);
@@ -137,6 +138,7 @@ async function boot() {
   let fadeT = 0;
   let grabbing = false;
   let vrInput = null;
+  let session = null;
   const raycaster = new THREE.Raycaster();
 
   function placePanels() {
@@ -246,6 +248,11 @@ async function boot() {
       applyPreset(state, map[id.slice(7)]);
       state.shellMode = false;
     }
+    else if (id === EXIT_VR_ID) {
+      if (session && session.isActive()) session.exitVR();
+      else if (sim) canvas.style.display = "none";
+      return;
+    }
     dirty = true;
     updateLuminosityScene(bits, state);
   }
@@ -258,9 +265,48 @@ async function boot() {
     placePanels();
   }
 
+  function panelInFrame(mesh, margin) {
+    mesh.updateWorldMatrix(true, false);
+    camera.updateMatrixWorld(true);
+    const pos = mesh.geometry.attributes.position;
+    const v = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld).project(camera);
+      if (v.x < -1 + margin || v.x > 1 - margin || v.y < -1 + margin || v.y > 1 - margin) return false;
+    }
+    return true;
+  }
+
+  function framingReport() {
+    const panels = [
+      { name: "console", mesh: con.mesh },
+      { name: "board", mesh: board.mesh },
+    ];
+    return {
+      width: canvas.clientWidth || window.innerWidth,
+      height: canvas.clientHeight || window.innerHeight,
+      fov: camera.fov,
+      aspect: camera.aspect,
+      panels: panels.map((p) => ({ name: p.name, inFrame: panelInFrame(p.mesh, 0.02) })),
+      allInFrame: panels.every((p) => panelInFrame(p.mesh, 0.02)),
+    };
+  }
+
+  function fitPortraitPreview() {
+    if (!sim) return;
+    camera.fov = SIM_FOV;
+    camera.updateProjectionMatrix();
+    if (camera.aspect >= 1) return;
+    for (let fov = SIM_FOV; fov <= 120; fov += 1) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+      if (panelInFrame(con.mesh, 0.02) && panelInFrame(board.mesh, 0.02)) return;
+    }
+  }
+
   function applySimCamera() {
     const y = state.eyeY;
-    camera.fov = 72;
+    camera.fov = SIM_FOV;
     camera.updateProjectionMatrix();
     if (state.viewIndex === 0) {
       camera.position.set(0, y, 0.72);
@@ -272,6 +318,7 @@ async function boot() {
       camera.position.set(-0.28, y + 0.08, -0.25);
       camera.lookAt(-0.28, y - 0.02, -1.2);
     }
+    fitPortraitPreview();
   }
 
   function resize() {
@@ -280,24 +327,32 @@ async function boot() {
     renderer.setSize(w, h, false);
     camera.aspect = w / Math.max(1, h);
     camera.updateProjectionMatrix();
+    if (sim) {
+      applySimCamera();
+      placePanels();
+    }
   }
 
-  function hitPanel(mesh, origin, dir, panel) {
+  function hitPanel(mesh, origin, dir, panel, layout) {
     raycaster.set(origin, dir);
     const hit = raycaster.intersectObject(mesh, false)[0];
     if (!hit || !hit.uv) return null;
-    return hitTest(layoutConsole(state), hit.uv.x * panel.canvas.width, (1 - hit.uv.y) * panel.canvas.height);
+    return hitTest(layout, hit.uv.x * panel.canvas.width, (1 - hit.uv.y) * panel.canvas.height);
   }
 
   function selectAt(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
     const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     raycaster.setFromCamera(ndc, camera);
-    const hits = raycaster.intersectObjects([con.mesh, bits.sled], true);
+    const hits = raycaster.intersectObjects([con.mesh, board.mesh, bits.sled], true);
     if (!hits.length) return;
     if (hits[0].object === con.mesh || hits[0].object.parent === con.mesh) {
       const uv = hits[0].uv;
       const b = hitTest(layoutConsole(state), uv.x * con.canvas.width, (1 - uv.y) * con.canvas.height);
+      if (b) applyControl(b.id);
+    } else if (hits[0].object === board.mesh || hits[0].object.parent === board.mesh) {
+      const uv = hits[0].uv;
+      const b = hitTest(layoutBoard(), uv.x * board.canvas.width, (1 - uv.y) * board.canvas.height);
       if (b) applyControl(b.id);
     }
   }
@@ -345,13 +400,18 @@ async function boot() {
     });
   }
 
-  const session = createVRSession({
+  session = createVRSession({
     renderer,
     onBuildRig: () => {
       vrInput = new VRInput(THREE, renderer, scene, {
         onSelectStart: (i, ray) => {
-          const b = hitPanel(con.mesh, ray.origin, ray.dir, con);
-          if (b) applyControl(b.id);
+          const conHit = hitPanel(con.mesh, ray.origin, ray.dir, con, layoutConsole(state));
+          if (conHit) {
+            applyControl(conHit.id);
+            return;
+          }
+          const boardHit = hitPanel(board.mesh, ray.origin, ray.dir, board, layoutBoard());
+          if (boardHit) applyControl(boardHit.id);
         },
         onSqueezeStart: () => { grabbing = true; },
         onSqueezeEnd: () => { grabbing = false; },
@@ -419,6 +479,34 @@ async function boot() {
       console: summarizePanel(con, "console"),
       board: summarizePanel(board, "board"),
     }),
+    framing: () => framingReport(),
+    buttons: () => {
+      const conLayout = layoutConsole(state);
+      const boardLayout = layoutBoard();
+      const conWorldW = worldHeightForCanvas(con.canvas.height) * (CONSOLE_W / con.canvas.height);
+      const boardWorldW = worldHeightForCanvas(BOARD_H) * (BOARD_W / BOARD_H);
+      const rows = [];
+      for (const b of conLayout.buttons) {
+        rows.push({
+          panel: "console",
+          id: b.id,
+          canvasH: b.h,
+          standardPx: hitPxAtStandardScale(b.h, CONSOLE_W, conWorldW),
+        });
+      }
+      for (const b of boardLayout.buttons) {
+        rows.push({
+          panel: "board",
+          id: b.id,
+          canvasH: b.h,
+          standardPx: hitPxAtStandardScale(b.h, BOARD_W, boardWorldW),
+        });
+      }
+      return {
+        minStandardPx: Math.min(...rows.map((r) => r.standardPx)),
+        rows,
+      };
+    },
   };
   window.__POPBOARD_XRSIM__ = diag;
 

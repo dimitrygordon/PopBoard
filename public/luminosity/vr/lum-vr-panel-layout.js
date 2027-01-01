@@ -4,10 +4,17 @@
 export const MIN_TEXT = 56;
 export const PANEL_FONT = 72;
 export const MIN_HIT = 112;
+export const STANDARD_CANVAS_PX = 1024;
+export const STANDARD_WORLD_M = 0.80;
+export const EXIT_VR_ID = "exit-vr";
+export const EXIT_VR_LABEL = "Exit VR";
+export const EXIT_VR_FILL = "#2A1B18";
+export const EXIT_VR_BORDER = "#D55E00";
+export const EXIT_VR_TEXT = "#F4EFE6";
 export const CONSOLE_W = 900;
 export const CONSOLE_H = 1400;
 export const BOARD_W = 900;
-export const BOARD_H = 1320;
+export const BOARD_H = 1520;
 export const DRAW_CALL_BUDGET = 80;
 export const TRIANGLE_BUDGET = 50000;
 export const SNAP_TURN_DEG = 30;
@@ -69,12 +76,17 @@ export function wrapLabelLines(label, maxW, measure) {
   return lines;
 }
 
+export function hitPxAtStandardScale(buttonCanvasPx, canvasPx, worldM) {
+  return buttonCanvasPx * (worldM / canvasPx) * (STANDARD_CANVAS_PX / STANDARD_WORLD_M);
+}
+
 export function layoutMeetsFloors(layout) {
   if (layout.fontPx < MIN_TEXT) return false;
   if (layout.captionPx < MIN_TEXT) return false;
-  const widths = new Set(layout.buttons.map((b) => b.w));
-  const heights = new Set(layout.buttons.map((b) => b.h));
-  if (widths.size !== 1 || heights.size !== 1) return false;
+  const grid = layout.buttons.filter((b) => b.id !== EXIT_VR_ID);
+  const widths = new Set(grid.map((b) => b.w));
+  const heights = new Set(grid.map((b) => b.h));
+  if (grid.length && (widths.size !== 1 || heights.size !== 1)) return false;
   for (const b of layout.buttons) {
     if (b.w < MIN_HIT || b.h < MIN_HIT) return false;
     if (b.x < PANEL_PAD || b.x + b.w > layout.width - PANEL_PAD) return false;
@@ -82,6 +94,17 @@ export function layoutMeetsFloors(layout) {
   }
   if (layoutHasOverlap(layout.buttons)) return false;
   return minButtonGap(layout.buttons) >= GRID_GAP;
+}
+
+function exitButton(width, y) {
+  return {
+    id: EXIT_VR_ID,
+    label: EXIT_VR_LABEL,
+    x: PANEL_PAD,
+    y,
+    w: width - PANEL_PAD * 2,
+    h: BTN_H,
+  };
 }
 
 function place(items) {
@@ -155,9 +178,12 @@ export function layoutConsole(state = {}) {
       ["reset", "Reset"],
     );
   }
-  const buttons = place(items);
-  const last = buttons[buttons.length - 1];
-  const contentH = state.equationsOpen ? last.y + last.h + 200 : last.y + last.h + PANEL_PAD;
+  const grid = place(items);
+  const last = grid[grid.length - 1];
+  const exitY = last.y + last.h + GRID_GAP;
+  const buttons = grid.concat([exitButton(CONSOLE_W, exitY)]);
+  const exit = buttons[buttons.length - 1];
+  const contentH = state.equationsOpen ? exit.y + exit.h + 200 : exit.y + exit.h + PANEL_PAD;
   return {
     width: CONSOLE_W,
     height: contentH,
@@ -166,18 +192,19 @@ export function layoutConsole(state = {}) {
     captionPx: PANEL_FONT,
     buttons,
     equationsOpen: !!state.equationsOpen,
-    footerY: last.y + last.h + 72,
+    footerY: exit.y + exit.h + 72,
   };
 }
 
 export function layoutBoard() {
+  const exitY = BOARD_H - PANEL_PAD - BTN_H;
   return {
     width: BOARD_W,
     height: BOARD_H,
     fontPx: PANEL_FONT,
     titlePx: PANEL_FONT,
     captionPx: PANEL_FONT,
-    buttons: [],
+    buttons: [exitButton(BOARD_W, exitY)],
     plot: { x: 20, y: 1040, w: 860, h: 250 },
     captionY: 140,
     captionLineH: 88,

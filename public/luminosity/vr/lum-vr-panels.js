@@ -2,7 +2,17 @@
 // Own layout, no dependency on #295.
 
 import { derivedStar, BOLOMETRIC_CAPTION, CATALOG_MV_CAPTION } from "./lum-vr-model.js";
-import { layoutConsole, layoutBoard, wrapLabelLines, PANEL_FONT, BTN_PAD } from "./lum-vr-panel-layout.js";
+import {
+  layoutConsole,
+  layoutBoard,
+  wrapLabelLines,
+  PANEL_FONT,
+  BTN_PAD,
+  EXIT_VR_ID,
+  EXIT_VR_FILL,
+  EXIT_VR_BORDER,
+  EXIT_VR_TEXT,
+} from "./lum-vr-panel-layout.js";
 
 const PAL = {
   bg: "#131B26",
@@ -37,17 +47,18 @@ function panelLabelPx() {
 }
 
 function drawButton(ctx, b, active, hover, labelPx) {
+  const exit = b.id === EXIT_VR_ID;
   roundRect(ctx, b.x, b.y, b.w, b.h, 24);
-  ctx.fillStyle = active ? PAL.brass : hover ? "#243447" : PAL.surface;
+  ctx.fillStyle = exit ? EXIT_VR_FILL : active ? PAL.brass : hover ? "#243447" : PAL.surface;
   ctx.fill();
-  ctx.lineWidth = hover || active || b.id === "reset" ? 4 : 2;
-  ctx.strokeStyle = b.id === "reset" ? "#D55E00" : active ? "#F0E442" : hover ? PAL.cyan : PAL.slate;
+  ctx.lineWidth = exit ? 3 : hover || active || b.id === "reset" ? 4 : 2;
+  ctx.strokeStyle = exit ? EXIT_VR_BORDER : b.id === "reset" ? "#D55E00" : active ? "#F0E442" : hover ? PAL.cyan : PAL.slate;
   ctx.stroke();
   ctx.save();
   ctx.beginPath();
   ctx.rect(b.x + BTN_PAD, b.y + 8, b.w - BTN_PAD * 2, b.h - 16);
   ctx.clip();
-  ctx.fillStyle = active ? "#0B1018" : PAL.text;
+  ctx.fillStyle = exit ? EXIT_VR_TEXT : active ? "#0B1018" : PAL.text;
   ctx.font = "700 " + labelPx + "px Inter, system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -131,6 +142,7 @@ export function paintBoard(ctx, state) {
     ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
     wrapText(ctx, A.catalog ? CATALOG_MV_CAPTION : BOLOMETRIC_CAPTION, 20, layout.captionY, layout.textMaxW, layout.captionLineH);
+    for (const b of layout.buttons) drawButton(ctx, b, false, false, panelLabelPx());
     return layout;
   }
   ctx.fillStyle = PAL.text;
@@ -179,6 +191,7 @@ export function paintBoard(ctx, state) {
     ctx.font = "700 " + PANEL_FONT + "px Inter, system-ui, sans-serif";
     ctx.fillText("Star B " + state.starB.name, 20, 128);
   }
+  for (const b of layout.buttons) drawButton(ctx, b, false, false, panelLabelPx());
   return layout;
 }
 
