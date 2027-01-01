@@ -137,8 +137,8 @@ export function paintBoard(ctx, state) {
   ctx.fillStyle = PAL.text;
   ctx.font = "700 " + PANEL_FONT + "px Inter, system-ui, sans-serif";
   ctx.textAlign = "left";
-  ctx.textBaseline = "alphabetic";
-  ctx.fillText("Spectrometer", 20, 72);
+  ctx.textBaseline = "middle";
+  ctx.fillText("Spectrometer", 20, 64);
 
   const badge = dopplerBadge(state.z);
   const rows = [
@@ -150,35 +150,33 @@ export function paintBoard(ctx, state) {
   ];
   const rowW = layout.rowW;
   const valueMax = rowW * layout.valueMaxFrac;
+  const rowPitch = PANEL_FONT + 24;
   rows.forEach((row, i) => {
-    const y = 160 + i * 76;
+    const y = 156 + i * rowPitch;
     ctx.font = "700 " + PANEL_FONT + "px Inter, system-ui, sans-serif";
     ctx.fillStyle = PAL.text;
+    ctx.textBaseline = "middle";
     ctx.textAlign = "left";
     ctx.fillText(row[0], 20, y);
     ctx.fillStyle = i === 0 ? badge.color : PAL.text;
     ctx.textAlign = "right";
-    const value = row[1];
-    const lines = wrapLabelLines(value, valueMax, (text) => ctx.measureText(text).width);
-    lines.forEach((line, li) => {
-      ctx.fillText(line, 20 + rowW, y + li * PANEL_FONT);
-    });
+    ctx.fillText(row[1], 20 + rowW, y);
     ctx.textAlign = "left";
   });
+  if (valueMax < layout.labelValueGap) return layout;
 
   const plot = layout.plot;
   drawSpectrum(ctx, state, plot.x, plot.y, plot.w, plot.h);
   ctx.fillStyle = PAL.bg;
-  ctx.fillRect(16, 860, layout.width - 32, layout.height - 876);
+  ctx.fillRect(16, 940, layout.width - 32, layout.height - 956);
   ctx.fillStyle = PAL.text;
   ctx.font = "700 " + PANEL_FONT + "px Inter, system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
   const warn = lowZWarning(state.z);
-  let noteY = wrapText(ctx, warn ? "Low-z: v ~ z c differs from v_rel." : "Schematic strengths only.", 20, 940, layout.width - 40, PANEL_FONT + 12);
-  noteY = wrapText(ctx, "Bohr model rounded to 13.6 eV.", 20, noteY + PANEL_FONT + 16, layout.width - 40, PANEL_FONT + 12);
-  if (state.checkMsg) wrapText(ctx, state.checkMsg, 20, noteY + PANEL_FONT + 16, layout.width - 40, PANEL_FONT + 12);
-  for (const b of layout.buttons) drawButton(ctx, b, false, false, panelLabelPx());
+  let noteY = wrapText(ctx, warn ? "Low-z: v ~ z c differs from v_rel." : "Schematic strengths only.", 20, 1000, layout.width - 40, PANEL_FONT + 24);
+  noteY = wrapText(ctx, "Bohr model rounded to 13.6 eV.", 20, noteY + PANEL_FONT + 24, layout.width - 40, PANEL_FONT + 24);
+  if (state.checkMsg) wrapText(ctx, state.checkMsg, 20, noteY + PANEL_FONT + 24, layout.width - 40, PANEL_FONT + 24);
   return layout;
 }
 

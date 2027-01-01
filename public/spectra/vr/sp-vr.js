@@ -142,6 +142,12 @@ async function boot() {
     board.mesh.lookAt(eye.x, panelY, eye.z);
     con.mesh.rotation.set(0, con.mesh.rotation.y, 0);
     board.mesh.rotation.set(0, board.mesh.rotation.y, 0);
+    if (sim) {
+      const viewQ = new THREE.Quaternion();
+      camera.getWorldQuaternion(viewQ);
+      con.mesh.quaternion.copy(viewQ);
+      board.mesh.quaternion.copy(viewQ);
+    }
     con.mesh.visible = panelsVisible;
     board.mesh.visible = panelsVisible;
   }
@@ -304,6 +310,33 @@ async function boot() {
     }
   }
 
+  function handleControllerSelect(i, ray) {
+    if (!ray) return null;
+    raycaster.set(ray.origin, ray.dir);
+    const hits = raycaster.intersectObjects([con.mesh, board.mesh], false);
+    if (!hits.length || !hits[0].uv) return null;
+    const target = hits[0].object === board.mesh ? board : con;
+    const layout = hits[0].object === board.mesh ? layoutBoard() : layoutConsole(state);
+    const b = hitTest(layout, hits[0].uv.x * target.canvas.width, (1 - hits[0].uv.y) * target.canvas.height);
+    if (b) applyControl(b.id);
+    return b;
+  }
+
+  function rayAtButton(id) {
+    const layout = layoutConsole(state);
+    const b = layout.buttons.find((item) => item.id === id);
+    if (!b) return null;
+    con.mesh.updateWorldMatrix(true, false);
+    camera.updateMatrixWorld(true);
+    const u = (b.x + b.w / 2) / con.canvas.width;
+    const v = 1 - (b.y + b.h / 2) / con.canvas.height;
+    const local = new THREE.Vector3((u - 0.5) * con.mesh.geometry.parameters.width, (v - 0.5) * con.mesh.geometry.parameters.height, 0);
+    const world = local.applyMatrix4(con.mesh.matrixWorld);
+    const origin = new THREE.Vector3();
+    camera.getWorldPosition(origin);
+    return { origin, dir: world.sub(origin).normalize() };
+  }
+
   function selectAt(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
     const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
@@ -343,15 +376,7 @@ async function boot() {
     renderer,
     onBuildRig: () => {
       vrInput = new VRInput(THREE, renderer, scene, {
-        onSelectStart: (i, ray) => {
-          raycaster.set(ray.origin, ray.dir);
-          const hits = raycaster.intersectObjects([con.mesh, board.mesh], false);
-          if (!hits.length || !hits[0].uv) return;
-          const panel = hits[0].object === board.mesh ? board : con;
-          const layout = hits[0].object === board.mesh ? layoutBoard() : layoutConsole(state);
-          const b = hitTest(layout, hits[0].uv.x * panel.canvas.width, (1 - hits[0].uv.y) * panel.canvas.height);
-          if (b) applyControl(b.id);
-        },
+        onSelectStart: (i, ray) => handleControllerSelect(i, ray),
         onThumbstick: (i, axes) => {
           if (i === 1) comfort.processThumbstick(axes.x);
           if (i === 0 && Math.abs(axes.y) > 0.55) {
@@ -405,6 +430,9 @@ async function boot() {
     panels: { console: true, board: true },
     viewpoints: viewpoints.map((v) => v.id),
     selectControl: (id) => applyControl(id),
+    selectRay: (i, ray) => handleControllerSelect(i, ray),
+    rayAtButton: (id) => rayAtButton(id),
+    exited: () => canvas.style.display === "none",
     setViewpoint: (i) => setView(i),
     budget: { drawCalls: DRAW_CALL_BUDGET, triangles: TRIANGLE_BUDGET },
     allowSmoothYaw: ALLOW_SMOOTH_YAW,
