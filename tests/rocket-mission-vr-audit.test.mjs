@@ -280,10 +280,17 @@ test("Rocket fillText pairs share a baseline and button labels share one font", 
   telemetry.setReadouts(rows);
   telemetry.render();
   const draws = telemetry.ctx.__textMeter.draws;
+  const fontPx = (draw) => {
+    const m = String(draw.font).match(/(\d+(?:\.\d+)?)px/);
+    return m ? Number(m[1]) : 0;
+  };
+  assert.equal(new Set(draws.map(fontPx)).size, 1, "telemetry fonts " + draws.map((d) => d.font).join(" | "));
+  for (const draw of draws) assert.equal(draw.drawnPx, fontPx(draw), draw.text);
   for (const row of rows.filter((r) => r.id !== "scale")) {
     const label = draws.find((d) => d.text === row.label);
     const value = draws.find((d) => d.text === row.value);
     assert.ok(label && value, row.label);
+    assert.equal(fontPx(label), fontPx(value), row.label + " font");
     assert.ok(Math.abs(label.y - value.y) <= 2, row.label + " y " + label.y + " vs " + value.y);
     assert.ok(value.left - label.right >= 24, row.label + " gap " + (value.left - label.right));
   }
@@ -300,10 +307,9 @@ test("Rocket fillText pairs share a baseline and button labels share one font", 
   ];
   const consolePanel = panels.createRocketConsolePanel(THREE, buttons);
   consolePanel.render();
-  const buttonTexts = new Set(buttons.map((b) => b.label));
-  const buttonDraws = consolePanel.ctx.__textMeter.draws.filter((d) => buttonTexts.has(d.text));
-  assert.equal(buttonDraws.length, buttons.length);
-  assert.equal(new Set(buttonDraws.map((d) => d.font)).size, 1);
+  const consoleDraws = consolePanel.ctx.__textMeter.draws;
+  assert.equal(new Set(consoleDraws.map(fontPx)).size, 1, "console fonts " + consoleDraws.map((d) => d.font).join(" | "));
+  for (const draw of consoleDraws) assert.equal(draw.drawnPx, fontPx(draw), draw.text);
 });
 
 test("Rocket panel world bounds stay clear of the rocket bounds", async () => {
