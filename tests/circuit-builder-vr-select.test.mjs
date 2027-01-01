@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join } from "node:path";
-import { spawn } from "node:child_process";
+import puppeteer from "puppeteer";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 
@@ -92,6 +92,18 @@ function buttonCenter(layout, id) {
   return { x: r.x + (r.w || r.width) / 2, y: r.y + (r.h || r.height) / 2 };
 }
 
+
+async function launchChrome(userDir) {
+  const options = {
+    headless: true,
+    userDataDir: userDir,
+    args: ["--no-sandbox", "--disable-dev-shm-usage", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--remote-debugging-port=0"]
+  };
+  if (process.env.PUPPETEER_EXECUTABLE_PATH) options.executablePath = process.env.PUPPETEER_EXECUTABLE_PATH;
+  const browser = await puppeteer.launch(options);
+  return { browser, debugPort: Number(new URL(browser.wsEndpoint()).port) };
+}
+
 test("circuit builder select uses kit (i, ray) and thumbstick (i, axes)", () => {
   assert.match(SRC, /onSelectStart:\s*\(i,\s*ray\)/);
   assert.match(SRC, /onThumbstick:\s*\(i,\s*axes\)/);
@@ -105,21 +117,8 @@ test("mocked immersive session fires kit select at another button and Exit VR", 
   const server = await startServer();
   const port = server.address().port;
   const userDir = mkdtempSync(join(tmpdir(), "cb-select-"));
-  const chrome = spawn("google-chrome", [
-    "--headless=new", "--disable-gpu", "--no-sandbox", "--disable-dev-shm-usage",
-    "--enable-unsafe-swiftshader", "--use-gl=angle", "--use-angle=swiftshader",
-    "--remote-debugging-port=0", "--user-data-dir=" + userDir, "about:blank"
-  ], { stdio: ["ignore", "pipe", "pipe"] });
-  const portReady = new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("chrome debug port timeout")), 20000);
-    chrome.stderr.on("data", (buf) => {
-      const m = String(buf).match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/);
-      if (m) { clearTimeout(timer); resolve(Number(m[1])); }
-    });
-    chrome.on("exit", (code) => { clearTimeout(timer); reject(new Error("chrome exited " + code)); });
-  });
+  const { browser, debugPort } = await launchChrome(userDir);
   try {
-    const debugPort = await portReady;
     const targets = await fetch("http://127.0.0.1:" + debugPort + "/json/list").then((r) => r.json());
     const pageTarget = targets.find((t) => t.type === "page") || targets[0];
     const ws = new WebSocket(pageTarget.webSocketDebuggerUrl);
@@ -163,7 +162,7 @@ test("mocked immersive session fires kit select at another button and Exit VR", 
     assert.equal(ended, true, "Exit VR did not end the mock session");
     ws.close();
   } finally {
-    chrome.kill("SIGKILL");
+    await browser.close();
     server.close();
   }
 });

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join } from "node:path";
-import { spawn } from "node:child_process";
+import puppeteer from "puppeteer";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 
@@ -125,27 +125,26 @@ async function clickEach(ws, selector, label) {
   return minPx;
 }
 
+
+async function launchChrome(userDir) {
+  const options = {
+    headless: true,
+    userDataDir: userDir,
+    args: ["--no-sandbox", "--disable-dev-shm-usage", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--remote-debugging-port=0"]
+  };
+  if (process.env.PUPPETEER_EXECUTABLE_PATH) options.executablePath = process.env.PUPPETEER_EXECUTABLE_PATH;
+  const browser = await puppeteer.launch(options);
+  return { browser, debugPort: Number(new URL(browser.wsEndpoint()).port) };
+}
+
 test("mobile 390x844 visible text is at least 14 px and the page does not overflow", async () => {
   const html = readFileSync(join(ROOT, PAGE), "utf8");
   assert.doesNotMatch(html, /font-size:\s*13px/);
   const server = await startServer();
   const port = server.address().port;
   const userDir = mkdtempSync(join(tmpdir(), "cb-mobile-"));
-  const chrome = spawn("google-chrome", [
-    "--headless=new", "--disable-gpu", "--no-sandbox", "--disable-dev-shm-usage",
-    "--remote-debugging-port=0", "--user-data-dir=" + userDir, "about:blank"
-  ], { stdio: ["ignore", "pipe", "pipe"] });
-  let debugPort = 0;
-  const portReady = new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("chrome debug port timeout")), 15000);
-    chrome.stderr.on("data", (buf) => {
-      const m = String(buf).match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/);
-      if (m) { clearTimeout(timer); resolve(Number(m[1])); }
-    });
-    chrome.on("exit", (code) => { clearTimeout(timer); reject(new Error("chrome exited " + code)); });
-  });
+  const { browser, debugPort } = await launchChrome(userDir);
   try {
-    debugPort = await portReady;
     const targets = await fetch("http://127.0.0.1:" + debugPort + "/json/list").then((r) => r.json());
     const pageTarget = targets.find((t) => t.type === "page") || targets[0];
     const ws = new WebSocket(pageTarget.webSocketDebuggerUrl);
@@ -175,7 +174,7 @@ test("mobile 390x844 visible text is at least 14 px and the page does not overfl
 
     ws.close();
   } finally {
-    chrome.kill("SIGKILL");
+    await browser.close();
     server.close();
   }
 });
