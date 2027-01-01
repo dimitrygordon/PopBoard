@@ -20,7 +20,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--cb-bg)
 button { font: inherit; color: var(--cb-ink); background: var(--cb-btn); border: 1px solid var(--cb-border); border-radius: calc(var(--r-12, 12px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;
   min-width: var(--cb-hit); min-height: var(--cb-hit); padding: 0 12px; cursor: pointer; }
 button:disabled { opacity: 0.45; cursor: default; }
-button[aria-pressed="true"], button[aria-selected="true"], button.primary { background: var(--cb-accent); border-color: var(--cb-accent); color: #fff; font-weight: 700; }
+button[aria-pressed="true"], button[aria-selected="true"], button.primary { background: var(--cb-accent); border-color: var(--cb-accent); color: #041816; font-weight: 700; }
 button:focus-visible, canvas:focus-visible { outline: 3px solid var(--cb-accent); outline-offset: 2px; }
 
 .hud { position: fixed; z-index: 6; top: max(8px, env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; gap: 8px; align-items: center; background: rgba(19, 27, 38, 0.94); padding: 12px; }

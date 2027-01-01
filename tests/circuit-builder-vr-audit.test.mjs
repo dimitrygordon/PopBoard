@@ -34,10 +34,12 @@ test("VR telemetry canvas text is at least 56 px", () => {
   assert.doesNotMatch(src, /ctx\.font = "[^"]*(?:20|21|22|24)px/);
 });
 
-test("Standing is paired with Exit VR", () => {
+test("Standing is paired with Reset and Exit VR is the full width bottom row", () => {
   const buttons = getCircuitPanelButtons(createCircuitVRState("series"));
-  assert.equal(buttons.at(-2).id, "recenter");
+  assert.equal(buttons.at(-3).id, "recenter");
+  assert.equal(buttons.at(-2).id, "reset-circuit");
   assert.equal(buttons.at(-1).id, "exit-vr");
+  assert.equal(buttons.at(-1).colSpan, 2);
   assert.equal(buttons.at(-1).label, "Exit VR");
   assert.match(read("circuit-builder/vr/cbv-vr.js"), /columns: 2/);
 });
@@ -57,8 +59,9 @@ test("every button label fits inside its button with padding and whole words", (
   for (const state of states) {
     const buttons = getCircuitPanelButtons(state);
     const layout = circuitButtonLayout(buttons);
-    const widths = new Set(layout.map((btn) => btn.width));
+    const widths = new Set(layout.filter((btn) => btn.colSpan !== 2).map((btn) => btn.width));
     assert.equal(widths.size, 1);
+    assert.equal(layout.at(-1).width, CBV_PANEL.width - 2 * CBV_PANEL.pad);
     assert.equal(unfitCircuitLabels(buttons).length, 0, JSON.stringify(unfitCircuitLabels(buttons)));
     for (const btn of layout) {
       const maxW = btn.width - 2 * CBV_PANEL.labelPad;
@@ -216,7 +219,7 @@ test("runtime text and control rects do not overlap and fillText fits its cell",
   }
 });
 
-function projectCircuitPanel(pose, world, cam, look, fov, width, height) {
+function projectCircuitPanel(pose, world, cam, look, fov, width, height, worldH = world) {
   const fwd = (() => {
     const v = [look[0] - cam[0], look[1] - cam[1], look[2] - cam[2]];
     const n = Math.hypot(...v) || 1;
@@ -236,11 +239,12 @@ function projectCircuitPanel(pose, world, cam, look, fov, width, height) {
   const wx = dz / len;
   const wz = -dx / len;
   const hw = world / 2;
+  const hh = worldH / 2;
   const corners = [
-    [pose.x - hw * wx, pose.y + hw, pose.z - hw * wz],
-    [pose.x + hw * wx, pose.y + hw, pose.z + hw * wz],
-    [pose.x + hw * wx, pose.y - hw, pose.z + hw * wz],
-    [pose.x - hw * wx, pose.y - hw, pose.z - hw * wz]
+    [pose.x - hw * wx, pose.y + hh, pose.z - hw * wz],
+    [pose.x + hw * wx, pose.y + hh, pose.z + hw * wz],
+    [pose.x + hw * wx, pose.y - hh, pose.z + hw * wz],
+    [pose.x - hw * wx, pose.y - hh, pose.z - hw * wz]
   ];
   const tanV = Math.tan(fov * Math.PI / 360);
   const tanH = tanV * (width / height);
@@ -280,11 +284,14 @@ test("buttons are at least 112 px tall at the standard panel scale", () => {
 
 test("both panels stay fully inside the 1280x800 and 1832x1920 preview frames", () => {
   const cam = [0, 1.48, CBV_PANEL.previewCameraZ];
-  const look = [0, 1.05, -1.16];
-  const panels = [panelPose(-CBV_PANEL.azimuthDeg), panelPose(CBV_PANEL.azimuthDeg)];
+  const look = [0, 1.05, -1.50];
+  const panels = [
+    { pose: panelPose(-CBV_PANEL.azimuthDeg), h: CBV_PANEL.worldWidth * CBV_PANEL.boardHeight / CBV_PANEL.width },
+    { pose: panelPose(CBV_PANEL.azimuthDeg), h: CBV_PANEL.worldWidth * CBV_PANEL.height / CBV_PANEL.width }
+  ];
   for (const [width, height] of [[1280, 800], [1832, 1920]]) {
-    for (const pose of panels) {
-      assert.ok(projectCircuitPanel(pose, CBV_PANEL.worldWidth, cam, look, CBV_PANEL.previewFov, width, height), width + "x" + height);
+    for (const panel of panels) {
+      assert.ok(projectCircuitPanel(panel.pose, CBV_PANEL.worldWidth, cam, look, CBV_PANEL.previewFov, width, height, panel.h), width + "x" + height);
     }
   }
   assert.equal(CBV_PANEL.radius, 1.20);

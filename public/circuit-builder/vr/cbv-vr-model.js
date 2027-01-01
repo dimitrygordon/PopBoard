@@ -39,12 +39,13 @@ export const CBV_DISCLAIMERS = Object.freeze({
 
 export const CBV_PANEL = Object.freeze({
   width: 1024,
-  height: 1024,
+  height: 1146,
+  boardHeight: 1024,
   pad: 32,
   gap: 12,
   cols: 2,
-  minText: 64,
-  titlePx: 64,
+  minText: 72,
+  titlePx: 72,
   worldWidth: 0.80,
   standardPanelPx: 1024,
   standardPanelM: 0.80,
@@ -108,14 +109,36 @@ export function circuitButtonLayout(buttons) {
   const inner = CBV_PANEL.width - 2 * CBV_PANEL.pad;
   const colW = Math.floor((inner - CBV_PANEL.gap * (CBV_PANEL.cols - 1)) / CBV_PANEL.cols);
   const titleH = Math.ceil(CBV_PANEL.titlePx * 1.25);
-  const top = CBV_PANEL.pad + titleH + CBV_PANEL.gap;
-  return buttons.map((btn, i) => ({
-    ...btn,
-    x: CBV_PANEL.pad + (i % CBV_PANEL.cols) * (colW + CBV_PANEL.gap),
-    y: top + Math.floor(i / CBV_PANEL.cols) * (112 + CBV_PANEL.gap),
-    width: colW,
-    height: 112
-  }));
+  let y = CBV_PANEL.pad + titleH + CBV_PANEL.gap;
+  let col = 0;
+  const placed = [];
+  for (const btn of buttons) {
+    const span = btn.colSpan === 2 ? 2 : 1;
+    if (col + span > CBV_PANEL.cols) {
+      col = 0;
+      y += 112 + CBV_PANEL.gap;
+    }
+    const width = span === 2 ? inner : colW;
+    placed.push({
+      ...btn,
+      x: CBV_PANEL.pad + col * (colW + CBV_PANEL.gap),
+      y,
+      width,
+      height: 112
+    });
+    col += span;
+    if (col >= CBV_PANEL.cols) {
+      col = 0;
+      y += 112 + CBV_PANEL.gap;
+    }
+  }
+  return placed;
+}
+
+export function circuitPanelHeight(buttons) {
+  const layout = circuitButtonLayout(buttons);
+  const last = layout[layout.length - 1];
+  return last.y + last.height + CBV_PANEL.pad;
 }
 
 export function unfitCircuitLabels(buttons, px = CBV_PANEL.minText) {
@@ -129,7 +152,7 @@ export function unfitCircuitLabels(buttons, px = CBV_PANEL.minText) {
 
 export function telemetryRowFit(label, value, rowW, px = CBV_PANEL.minText) {
   const size = Math.max(CBV_PANEL.minText, px);
-  const valueMax = rowW * 0.48;
+  const valueMax = rowW * 0.54;
   const labelMax = rowW - valueMax - CBV_PANEL.labelGap;
   const labelWrap = wrapLabelWords(label, labelMax, size);
   const valueWrap = wrapLabelWords(String(value), valueMax, size);
@@ -593,9 +616,15 @@ export function getCircuitPanelButtons(state) {
       active: state.solution.fuseTripped,
     },
     { id: "cycle-probe", label: "Probe V", active: false },
-    { id: "toggle-eq", label: state.showEquations ? "Hide equations" : "Equations", active: state.showEquations },
+    { id: "toggle-eq", label: state.showEquations ? "Hide eq" : "Equations", active: state.showEquations },
     { id: "cycle-view", label: "View", active: false },
     { id: "recenter", label: state.seated ? "Seated" : "Standing", active: false },
-    { id: "exit-vr", label: "Exit VR", active: false },
+    { id: "reset-circuit", label: "Reset", active: false },
+    { id: "exit-vr", label: "Exit VR", active: false, colSpan: 2 },
   ];
 }
+
+export const CBV_BOARD_Z = -1.50;
+export const CBV_SUBJECT_BOX = Object.freeze({
+  minX: -0.39, maxX: 0.39, minY: 0.76, maxY: 0.96, minZ: -1.76, maxZ: -1.24
+});

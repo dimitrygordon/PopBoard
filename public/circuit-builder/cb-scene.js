@@ -141,7 +141,7 @@ export function createScene(canvas, imgs) {
     const c = toScreen(p.x, p.y), s = S(), k = artKey(p);
     return { c, s, left: c.x - s / 2, top: c.y - s / 2 + (ART_TOP[k] / 256) * s, bottom: c.y - s / 2 + (ART_BOTTOM[k] / 256) * s, right: c.x + s / 2 };
   }
-  const labelFont = () => `700 ${view.u * PART_U < 70 ? 11 : 13}px system-ui, sans-serif`;
+  const labelFont = () => "700 14px system-ui, sans-serif";
   // A label sits CAPTION_GAP under its art. If that box would touch a wire or a lead, it moves to
   // the first free side: above the art, then right, then left.
   function labelGeo(p, c = null) {
@@ -183,11 +183,11 @@ export function createScene(canvas, imgs) {
   function meter(p, x, y, s, angle, reading) {
     const px = x + ((DIAL.cx - 128) / 256) * s, py = y + ((DIAL.cy - 128) / 256) * s, L = (DIAL.r / 256) * s;
     ctx.fillStyle = pal.board_ink; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.font = `800 ${Math.round(s * 0.1)}px system-ui, sans-serif`; ctx.fillText(p.kind === "voltmeter" ? "V" : "A", px - L * 0.78, py - L * 0.16);
+    ctx.font = `800 ${Math.max(14, Math.round(s * 0.1))}px system-ui, sans-serif`; ctx.fillText(p.kind === "voltmeter" ? "V" : "A", px - L * 0.78, py - L * 0.16);
     ctx.strokeStyle = pal.needle; ctx.lineWidth = Math.max(1.5, s * 0.014); ctx.lineCap = "round";
     ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + Math.sin(angle) * L, py - Math.cos(angle) * L); ctx.stroke();
     ctx.fillStyle = pal.board_ink; ctx.beginPath(); ctx.arc(px, py, Math.max(2, s * 0.018), 0, Math.PI * 2); ctx.fill();
-    ctx.font = `700 ${Math.round(Math.max(10, s * 0.085))}px system-ui, sans-serif`; ctx.fillText(reading, px, py + s * 0.11);
+    ctx.font = `700 ${Math.max(14, Math.round(s * 0.085))}px system-ui, sans-serif`; ctx.fillText(reading, px, py + s * 0.11);
   }
   function label(p, c) {
     const l = labelGeo(p, c);
