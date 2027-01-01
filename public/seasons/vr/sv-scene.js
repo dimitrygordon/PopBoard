@@ -252,7 +252,7 @@ export function buildScene(renderer, { seed = 7, mapUrl } = {}) {
   };
   for (const k of ["obs", "tilt", "beam", "umbra", "timeNote", "squeeze"]) earthG.parent.add(L[k]);
   orr.add(L.ring);
-  L.scale.position.set(0, G.S.TABLE_Y + 0.05, 0.62); app.add(L.scale);
+  L.scale.position.set(0, G.S.TABLE_Y + 0.02, 0.79); app.add(L.scale);
 
   // ---------- dome overlays: sky view and precession ----------
   const skyG = new THREE.Group(); skyG.position.copy(DOME_C); scene.add(skyG);
@@ -296,7 +296,7 @@ export function buildScene(renderer, { seed = 7, mapUrl } = {}) {
     const ga = gauge.geometry.attributes.position, pv = V(o.pole), r = 0.072;
     for (let i = 0; i <= 32; i++) { tmp.copy(yAxis).lerp(pv, i / 32); if (tmp.lengthSq() < 1e-8) tmp.copy(yAxis); tmp.normalize().multiplyScalar(r); ga.setXYZ(i, tmp.x, tmp.y, tmp.z); }
     ga.needsUpdate = true;
-    L.tilt.userData.setText(G.tiltLabel(st.tilt)); L.tilt.visible = !["eclipses", "nodes", "sky"].includes(st.mode); L.tilt.position.copy(E).addScaledVector(tmp2.set(E.x, 0, E.z).normalize(), 0.06).add(tmp2.set(0, 0.11, 0));
+    L.tilt.userData.setText(G.tiltLabel(st.tilt)); L.tilt.visible = !["eclipses", "nodes", "sky"].includes(st.mode); L.tilt.position.copy(E).addScaledVector(tmp2.set(E.x, 0, E.z).normalize(), 0.06).add(tmp2.set(0, 0.34, 0));
     // arm and pointer
     const lonR = Math.atan2(o.earth[0], o.earth[2]);
     pointer.rotation.y = lonR; pointer.position.x = Math.sin(lonR) * 0.22; pointer.position.z = Math.cos(lonR) * 0.22;
@@ -375,9 +375,9 @@ export function buildScene(renderer, { seed = 7, mapUrl } = {}) {
         beams.instanceMatrix.needsUpdate = true;
         m4.makeBasis(C.clone().multiplyScalar(fp.across), A.clone().multiplyScalar(fp.along), Z.clone().multiplyScalar(1)); m4.setPosition(Ob.clone().addScaledVector(Z, 0.0012)); foot.matrix.copy(m4);
       }
-      L.beam.position.copy(V(o.observer)).addScaledVector(V(o.sunDir), 0.14).add(tmp2.set(0, -0.035, 0)); // under the strands; declutter lifts it above them when the camera sees the ecliptic edge on
+      L.beam.position.copy(V(o.observer)).addScaledVector(V(o.sunDir), 0.34).add(tmp2.set(0, 0.38, 0)); // under the strands; declutter lifts it above them when the camera sees the ecliptic edge on
     }
-    L.obs.userData.setText("You, " + P.fmtLat(st.lat)); L.obs.position.copy(V(o.observer)).addScaledVector(V(o.zenith), 0.03).add(tmp2.set(0, 0.035, 0));
+    L.obs.userData.setText("You, " + P.fmtLat(st.lat)); L.obs.position.copy(V(o.observer)).addScaledVector(V(o.zenith), 0.03).add(tmp2.set(-0.10, 0.22, 0));
     L.obs.visible = st.mode !== "eclipses" && st.mode !== "nodes";
     L.timeNote.visible = !!view.moonGrab; L.timeNote.position.copy(E).add(tmp2.set(0, 0.085, 0));
     // sky view
@@ -522,20 +522,21 @@ function polarRing(r0, r1, seg) {
 /** Rim engraving strip: brass inlay band (0.45 to 0.50 m) with day ticks every 5 days, then month names outside it. */
 function rimTexture() {
   const H = 192, r0 = 0.44, r1 = 0.72, span = r1 - r0;
-  const labelR = 0.68;                                   // month band radius, clear of the Earth and the sunlight card in the default view
+  const labelR = 0.65;                                   // centered between brass inlay (0.50) and outer rim (0.72), clear of Earth
   const W = Math.round(H / span * 2 * Math.PI * labelR);   // canvas x and y map to equal metres, so glyphs stay isotropic
   const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const c = cv.getContext("2d");
-  const y = (r) => (r - r0) / span * H, x = (lon) => P.norm360(lon) / 360 * W;
-  const grd = c.createLinearGradient(0, y(0.45), 0, y(0.5)); grd.addColorStop(0, "#a8832f"); grd.addColorStop(0.5, "#e1bd62"); grd.addColorStop(1, "#a8832f");
-  c.fillStyle = grd; c.fillRect(0, y(0.45), W, y(0.5) - y(0.45));
+  // polarRing maps r0->v=0 (canvas bottom y=H) and r1->v=1 (canvas top y=0) with CanvasTexture flipY=true
+  const y = (r) => (r1 - r) / span * H, x = (lon) => P.norm360(lon) / 360 * W;
+  const grd = c.createLinearGradient(0, y(0.5), 0, y(0.45)); grd.addColorStop(0, "#a8832f"); grd.addColorStop(0.5, "#e1bd62"); grd.addColorStop(1, "#a8832f");
+  c.fillStyle = grd; c.fillRect(0, y(0.5), W, y(0.45) - y(0.5));
   c.fillStyle = "#0a0f2a";
-  for (let d = 0; d < 365; d += 5) { const lx = x(P.sunAt(d + 0.5).lon + 180), big = P.dateParts(d).label.endsWith(" 1"); c.fillRect(lx - 1, y(0.45), 2, (big ? 1 : 0.55) * (y(0.5) - y(0.45))); }
+  for (let d = 0; d < 365; d += 5) { const lx = x(P.sunAt(d + 0.5).lon + 180), big = P.dateParts(d).label.endsWith(" 1"); c.fillRect(lx - 1, y(0.5), 2, (big ? 1 : 0.55) * (y(0.45) - y(0.5))); }
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   c.fillStyle = "#e3c77a"; c.textAlign = "center"; c.textBaseline = "middle";
   // Month names stand upright for someone at the front of the table (and in the top view): each glyph's right maps to world +x
   // and its down to world +z, whatever the month's place on the ring. Strip axes: canvas x runs along increasing longitude
   // (scene tangent [cos lon, -sin lon]); canvas y runs inward (scene -[sin lon, cos lon]).
-  c.font = "700 46px system-ui, sans-serif";
+  c.font = "700 36px system-ui, sans-serif";
   const yc = y(labelR);
   MONTHS.forEach((m, i) => {
     const lon = P.norm360(P.sunAt(P.dayOfYear(i, 15)).lon + 180), L0 = lon * Math.PI / 180, cs = Math.cos(L0), sn = Math.sin(L0);
