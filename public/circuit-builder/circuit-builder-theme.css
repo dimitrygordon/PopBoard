@@ -70,8 +70,8 @@ button:focus-visible, canvas:focus-visible { outline: 3px solid var(--cb-accent)
   .canvas-box .fun-chip, .canvas-box .fun-pop { right: 404px; }
   }
 @media (max-width: 600px) {
-  .hud { gap: 6px; }
-  .hud .title { font-size: 0.95rem; }
+  .hud { gap: 6px; flex-wrap: wrap; }
+  .hud .title { font-size: 0.95rem; flex: 1 1 100%; order: 3; }
   .hud button { padding: 0 8px; font-size: 14px; white-space: nowrap; flex: none; min-height: 44px; }
   .hud .back-label { display: none; }
   .status .big { font-size: 1.25rem; }

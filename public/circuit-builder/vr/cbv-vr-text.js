@@ -56,10 +56,15 @@ export function createFillTextProbe() {
     if (!ctx || ctx.__vrFillTextWrapped) return ctx;
     const orig = ctx.fillText.bind(ctx);
     ctx.fillText = function fillTextInstrumented(text, x, y, maxWidth) {
+      const label = String(text == null ? "" : text);
       draws.push({
-        text: String(text == null ? "" : text),
+        text: label,
         drawnPx: drawnCanvasPx(ctx, text, arguments.length > 3 ? maxWidth : undefined),
         font: ctx.font,
+        x, y,
+        width: typeof ctx.measureText === "function" ? ctx.measureText(label).width : 0,
+        textAlign: ctx.textAlign,
+        textBaseline: ctx.textBaseline,
         squeezed: arguments.length > 3 && maxWidth != null,
       });
       if (arguments.length > 3) return orig(text, x, y, maxWidth);
@@ -117,11 +122,15 @@ export function recordingCanvas(width, height) {
       return { width: String(text || "").length * px * 0.56 };
     },
     fillText(text, x, y, maxWidth) {
+      const label = String(text == null ? "" : text);
       draws.push({
-        text: String(text == null ? "" : text),
+        text: label,
         drawnPx: drawnCanvasPx(this, text, arguments.length > 3 ? maxWidth : undefined),
         font: this.font,
         x, y,
+        width: this.measureText(label).width,
+        textAlign: this.textAlign,
+        textBaseline: this.textBaseline,
       });
     },
   };

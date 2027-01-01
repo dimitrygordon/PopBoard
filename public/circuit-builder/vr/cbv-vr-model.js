@@ -40,12 +40,16 @@ export const CBV_DISCLAIMERS = Object.freeze({
 export const CBV_PANEL = Object.freeze({
   width: 1024,
   height: 1024,
-  pad: 48,
-  gap: 20,
+  pad: 32,
+  gap: 12,
   cols: 2,
   minText: 64,
   titlePx: 64,
-  worldWidth: 0.78,
+  worldWidth: 0.80,
+  standardPanelPx: 1024,
+  standardPanelM: 0.80,
+  previewFov: 62,
+  previewCameraZ: 1.20,
   labelPad: 20,
   labelGap: 24,
   eyeY: 1.48,
@@ -103,10 +107,12 @@ export function wrapLabelWords(text, maxW, px = CBV_PANEL.minText) {
 export function circuitButtonLayout(buttons) {
   const inner = CBV_PANEL.width - 2 * CBV_PANEL.pad;
   const colW = Math.floor((inner - CBV_PANEL.gap * (CBV_PANEL.cols - 1)) / CBV_PANEL.cols);
+  const titleH = Math.ceil(CBV_PANEL.titlePx * 1.25);
+  const top = CBV_PANEL.pad + titleH + CBV_PANEL.gap;
   return buttons.map((btn, i) => ({
     ...btn,
     x: CBV_PANEL.pad + (i % CBV_PANEL.cols) * (colW + CBV_PANEL.gap),
-    y: 0,
+    y: top + Math.floor(i / CBV_PANEL.cols) * (112 + CBV_PANEL.gap),
     width: colW,
     height: 112
   }));
@@ -135,6 +141,10 @@ export function telemetryRowFit(label, value, rowW, px = CBV_PANEL.minText) {
     valueWrap,
     fits: labelWrap.ok && valueWrap.ok
   };
+}
+
+export function standardHitPx(buttonCanvasPx, worldWidthM = CBV_PANEL.worldWidth, canvasWidthPx = CBV_PANEL.width) {
+  return buttonCanvasPx * worldWidthM / canvasWidthPx * (CBV_PANEL.standardPanelPx / CBV_PANEL.standardPanelM);
 }
 
 export function panelPose(azimuthDeg, radius = CBV_PANEL.radius) {

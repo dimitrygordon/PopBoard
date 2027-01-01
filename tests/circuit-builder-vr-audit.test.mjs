@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   createCircuitVRState, getCircuitPanelButtons, unfitCircuitLabels, circuitButtonLayout,
-  telemetryRowFit, wrapLabelWords, measureLabelWidth, panelPose, CBV_PANEL
+  telemetryRowFit, wrapLabelWords, measureLabelWidth, panelPose, CBV_PANEL, standardHitPx
 } from "../public/circuit-builder/vr/cbv-vr-model.js";
 import { createVRPanel } from "../public/shared/vr-kit/index.js";
 import { effectivePx, recordingCanvas } from "../public/circuit-builder/vr/cbv-vr-text.js";
@@ -97,6 +97,8 @@ test("runtime fillText stays at least 56 effective px on the console panel", () 
     title: "Circuit Controls",
     width: CBV_PANEL.width,
     height: CBV_PANEL.height,
+    padding: CBV_PANEL.pad,
+    gap: CBV_PANEL.gap,
     worldWidth: CBV_PANEL.worldWidth,
     fontPx: CBV_PANEL.minText,
     titleFontPx: CBV_PANEL.titlePx,
@@ -110,6 +112,183 @@ test("runtime fillText stays at least 56 effective px on the console panel", () 
   assert.ok(min >= 56, "console min effective px " + min);
   const sizes = new Set(rec.draws.map((d) => Math.round(d.drawnPx)));
   assert.equal(sizes.size, 1, "console fonts " + [...sizes]);
+});
+
+function textRect(draw) {
+  const w = Number(draw.width) || 0;
+  const h = Number(draw.drawnPx) || 0;
+  let x = Number(draw.x) || 0;
+  let y = Number(draw.y) || 0;
+  if (draw.textAlign === "center") x -= w / 2;
+  else if (draw.textAlign === "right" || draw.textAlign === "end") x -= w;
+  if (draw.textBaseline === "middle") y -= h / 2;
+  else if (draw.textBaseline !== "top" && draw.textBaseline !== "hanging") y -= h;
+  return { x, y, w, h, text: draw.text };
+}
+
+function overlaps(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+test("every circuit button rect stays fully inside the canvas with padding", () => {
+  const states = [
+    createCircuitVRState("series"),
+    { ...createCircuitVRState("series"), flowMode: "electron", showEquations: true, seated: true },
+    { ...createCircuitVRState("shortTest"), solution: { ...createCircuitVRState("shortTest").solution, fuseTripped: true } }
+  ];
+  for (const state of states) {
+    const rec = recordingCanvas(CBV_PANEL.width, CBV_PANEL.height);
+    const panel = createVRPanel({
+      canvas: rec.canvas,
+      title: "Circuit Controls",
+      width: CBV_PANEL.width,
+      height: CBV_PANEL.height,
+      padding: CBV_PANEL.pad,
+      gap: CBV_PANEL.gap,
+      worldWidth: CBV_PANEL.worldWidth,
+      fontPx: CBV_PANEL.minText,
+      titleFontPx: CBV_PANEL.titlePx,
+      columns: 2,
+      buttons: getCircuitPanelButtons(state),
+    });
+    const layout = panel.getLayout();
+    assert.ok(layout.buttons.length >= 14);
+    for (const btn of layout.buttons) {
+      assert.ok(btn.x >= CBV_PANEL.pad, btn.id + " left " + btn.x);
+      assert.ok(btn.y >= CBV_PANEL.pad, btn.id + " top " + btn.y);
+      assert.ok(btn.x + btn.width <= CBV_PANEL.width - CBV_PANEL.pad, btn.id + " right " + (btn.x + btn.width));
+      assert.ok(btn.y + btn.height <= CBV_PANEL.height - CBV_PANEL.pad, btn.id + " bottom " + (btn.y + btn.height));
+      assert.ok(btn.x >= 0 && btn.y >= 0 && btn.x + btn.width <= CBV_PANEL.width && btn.y + btn.height <= CBV_PANEL.height, btn.id);
+    }
+    const model = circuitButtonLayout(getCircuitPanelButtons(state));
+    for (const btn of model) {
+      assert.ok(btn.y + btn.height <= CBV_PANEL.height - CBV_PANEL.pad, btn.id + " model bottom");
+    }
+  }
+  assert.match(read("circuit-builder/vr/cbv-vr.js"), /padding: CBV_PANEL\.pad/);
+  assert.match(read("circuit-builder/vr/cbv-vr.js"), /gap: CBV_PANEL\.gap/);
+});
+
+test("runtime text and control rects do not overlap and fillText fits its cell", () => {
+  const state = createCircuitVRState("series");
+  const rec = recordingCanvas(CBV_PANEL.width, CBV_PANEL.height);
+  const panel = createVRPanel({
+    canvas: rec.canvas,
+    title: "Circuit Controls",
+    width: CBV_PANEL.width,
+    height: CBV_PANEL.height,
+    padding: CBV_PANEL.pad,
+    gap: CBV_PANEL.gap,
+    worldWidth: CBV_PANEL.worldWidth,
+    fontPx: CBV_PANEL.minText,
+    titleFontPx: CBV_PANEL.titlePx,
+    columns: 2,
+    buttons: getCircuitPanelButtons(state),
+  });
+  panel.render();
+  const layout = panel.getLayout();
+  const controls = layout.buttons.map((btn) => ({ id: btn.id, x: btn.x, y: btn.y, w: btn.width, h: btn.height }));
+  for (let i = 0; i < controls.length; i++) {
+    for (let j = i + 1; j < controls.length; j++) {
+      assert.equal(overlaps(controls[i], controls[j]), false, controls[i].id + " overlaps " + controls[j].id);
+    }
+  }
+  const texts = rec.draws.map(textRect);
+  assert.ok(texts.length > 0);
+  for (let i = 0; i < texts.length; i++) {
+    for (let j = i + 1; j < texts.length; j++) {
+      assert.equal(overlaps(texts[i], texts[j]), false, "text overlap " + texts[i].text + " / " + texts[j].text);
+    }
+    const title = layout.titleRect;
+    const button = controls.find((btn) => {
+      const cx = texts[i].x + texts[i].w / 2;
+      const cy = texts[i].y + texts[i].h / 2;
+      return cx >= btn.x && cx <= btn.x + btn.w && cy >= btn.y && cy <= btn.y + btn.h;
+    });
+    const cell = button || (title && texts[i].text === "Circuit Controls" ? { id: "title", x: title.x, y: title.y, w: title.width, h: title.height } : null);
+    assert.ok(cell, "text has no cell: " + texts[i].text);
+    const pad = button ? CBV_PANEL.labelPad : 0;
+    assert.ok(texts[i].w <= cell.w - 2 * pad + 0.5, texts[i].text + " wider than " + cell.id);
+    assert.ok(texts[i].x >= cell.x - 1, texts[i].text);
+    assert.ok(texts[i].x + texts[i].w <= cell.x + cell.w + 1, texts[i].text);
+    assert.ok(texts[i].y >= cell.y - 1, texts[i].text + " above " + cell.id);
+    assert.ok(texts[i].y + texts[i].h <= cell.y + cell.h + 1, texts[i].text + " below " + cell.id);
+  }
+});
+
+function projectCircuitPanel(pose, world, cam, look, fov, width, height) {
+  const fwd = (() => {
+    const v = [look[0] - cam[0], look[1] - cam[1], look[2] - cam[2]];
+    const n = Math.hypot(...v) || 1;
+    return v.map((x) => x / n);
+  })();
+  const rightRaw = [fwd[1] * 0 - fwd[2] * 1, fwd[2] * 0 - fwd[0] * 0, fwd[0] * 1 - fwd[1] * 0];
+  const rn = Math.hypot(...rightRaw) || 1;
+  const right = rightRaw.map((x) => x / rn);
+  const up = [
+    right[1] * fwd[2] - right[2] * fwd[1],
+    right[2] * fwd[0] - right[0] * fwd[2],
+    right[0] * fwd[1] - right[1] * fwd[0]
+  ];
+  const dx = cam[0] - pose.x;
+  const dz = cam[2] - pose.z;
+  const len = Math.hypot(dx, dz) || 1;
+  const wx = dz / len;
+  const wz = -dx / len;
+  const hw = world / 2;
+  const corners = [
+    [pose.x - hw * wx, pose.y + hw, pose.z - hw * wz],
+    [pose.x + hw * wx, pose.y + hw, pose.z + hw * wz],
+    [pose.x + hw * wx, pose.y - hw, pose.z + hw * wz],
+    [pose.x - hw * wx, pose.y - hw, pose.z - hw * wz]
+  ];
+  const tanV = Math.tan(fov * Math.PI / 360);
+  const tanH = tanV * (width / height);
+  return corners.every((point) => {
+    const rel = [point[0] - cam[0], point[1] - cam[1], point[2] - cam[2]];
+    const depth = rel[0] * fwd[0] + rel[1] * fwd[1] + rel[2] * fwd[2];
+    const x = rel[0] * right[0] + rel[1] * right[1] + rel[2] * right[2];
+    const y = rel[0] * up[0] + rel[1] * up[1] + rel[2] * up[2];
+    const px = ((x / depth) / tanH + 1) / 2 * width;
+    const py = (1 - (y / depth) / tanV) / 2 * height;
+    return depth > 0.05 && px >= 4 && px <= width - 4 && py >= 4 && py <= height - 4;
+  });
+}
+
+test("in-world Exit VR button exists and calls the shared exit API", () => {
+  const buttons = getCircuitPanelButtons(createCircuitVRState("series"));
+  const exit = buttons.find((b) => b.id === "exit-vr");
+  assert.ok(exit);
+  assert.equal(exit.label, "Exit VR");
+  const src = read("circuit-builder/vr/cbv-vr.js");
+  assert.match(src, /id === "exit-vr"/);
+  assert.match(src, /sessionCtrl\.exitVR\(\)/);
+  assert.match(src, /paintExitButton/);
+  assert.match(src, /#2A1B18/);
+  assert.match(src, /#D55E00/);
+  assert.match(src, /#F4EFE6/);
+  assert.match(src, /lineWidth = 3/);
+});
+
+test("buttons are at least 112 px tall at the standard panel scale", () => {
+  const layout = circuitButtonLayout(getCircuitPanelButtons(createCircuitVRState("series")));
+  for (const btn of layout) {
+    assert.ok(standardHitPx(btn.height) >= 112 - 1e-6, btn.id + " " + standardHitPx(btn.height));
+  }
+  assert.equal(CBV_PANEL.worldWidth, 0.80);
+});
+
+test("both panels stay fully inside the 1280x800 and 1832x1920 preview frames", () => {
+  const cam = [0, 1.48, CBV_PANEL.previewCameraZ];
+  const look = [0, 1.05, -1.16];
+  const panels = [panelPose(-CBV_PANEL.azimuthDeg), panelPose(CBV_PANEL.azimuthDeg)];
+  for (const [width, height] of [[1280, 800], [1832, 1920]]) {
+    for (const pose of panels) {
+      assert.ok(projectCircuitPanel(pose, CBV_PANEL.worldWidth, cam, look, CBV_PANEL.previewFov, width, height), width + "x" + height);
+    }
+  }
+  assert.equal(CBV_PANEL.radius, 1.20);
+  assert.match(read("circuit-builder/vr/cbv-vr.js"), /previewCameraZ/);
 });
 
 test("both panel centers share the same y on the 1.20 m arc", () => {

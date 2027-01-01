@@ -195,6 +195,31 @@ function createTelemetryBoard() {
   return { mesh, draw, canvas };
 }
 
+function paintExitButton(panel) {
+  const btn = panel.getLayout().buttons.find((b) => b.id === "exit-vr");
+  const ctx = panel.canvas && panel.canvas.getContext("2d");
+  if (!btn || !ctx) return;
+  const r = 22;
+  ctx.beginPath();
+  ctx.moveTo(btn.x + r, btn.y);
+  ctx.arcTo(btn.x + btn.width, btn.y, btn.x + btn.width, btn.y + btn.height, r);
+  ctx.arcTo(btn.x + btn.width, btn.y + btn.height, btn.x, btn.y + btn.height, r);
+  ctx.arcTo(btn.x, btn.y + btn.height, btn.x, btn.y, r);
+  ctx.arcTo(btn.x, btn.y, btn.x + btn.width, btn.y, r);
+  ctx.closePath();
+  ctx.fillStyle = "#2A1B18";
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "#D55E00";
+  ctx.stroke();
+  ctx.fillStyle = "#F4EFE6";
+  ctx.font = "700 " + CBV_PANEL.minText + "px Inter, system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(btn.label, btn.x + btn.width / 2, btn.y + btn.height / 2);
+  if (panel.texture) panel.texture.needsUpdate = true;
+}
+
 function gridToLocal(col, row) {
   return new THREE.Vector3((col - 3.5) * 0.085, 0.025, (row - 2.5) * 0.085);
 }
@@ -317,8 +342,8 @@ export function initCircuitBuilderVR() {
     scene = new THREE.Scene();
     scene.background = new THREE.Color("#060A14");
 
-    camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.05, 40);
-    camera.position.set(0, 1.48, 0.85);
+    camera = new THREE.PerspectiveCamera(CBV_PANEL.previewFov, window.innerWidth / window.innerHeight, 0.05, 40);
+    camera.position.set(0, 1.48, CBV_PANEL.previewCameraZ);
     camera.lookAt(0, 1.05, originZ);
 
     rig = new THREE.Group();
@@ -376,8 +401,10 @@ export function initCircuitBuilderVR() {
     // World-space Control Console
     panel = createVRPanel({
       title: "Circuit Controls",
-      width: 1024,
-      height: 1024,
+      width: CBV_PANEL.width,
+      height: CBV_PANEL.height,
+      padding: CBV_PANEL.pad,
+      gap: CBV_PANEL.gap,
       worldWidth: CBV_PANEL.worldWidth,
       columns: 2,
       fontPx: CBV_PANEL.minText,
@@ -388,7 +415,7 @@ export function initCircuitBuilderVR() {
     consoleProbe.wrap(panel.canvas.getContext("2d"));
     const conPose = panelPose(CBV_PANEL.azimuthDeg);
     panel.mesh.position.set(conPose.x, conPose.y, conPose.z);
-    panel.mesh.lookAt(0, panel.mesh.position.y, 0.42);
+    panel.mesh.lookAt(0, panel.mesh.position.y, isSimFlag() ? CBV_PANEL.previewCameraZ : 0);
     panel.mesh.rotation.x = 0;
     panel.mesh.rotation.z = 0;
     scene.add(panel.mesh);
@@ -396,7 +423,7 @@ export function initCircuitBuilderVR() {
     telemetry = createTelemetryBoard();
     const boardPose = panelPose(-CBV_PANEL.azimuthDeg);
     telemetry.mesh.position.set(boardPose.x, boardPose.y, boardPose.z);
-    telemetry.mesh.lookAt(0, telemetry.mesh.position.y, 0.42);
+    telemetry.mesh.lookAt(0, telemetry.mesh.position.y, isSimFlag() ? CBV_PANEL.previewCameraZ : 0);
     telemetry.mesh.rotation.x = 0;
     telemetry.mesh.rotation.z = 0;
     scene.add(telemetry.mesh);
@@ -416,6 +443,7 @@ export function initCircuitBuilderVR() {
     consoleProbe.reset();
     panel.setButtons(getCircuitPanelButtons(state));
     panel.render();
+    paintExitButton(panel);
     telemetry.draw(state);
     panel.mesh.visible = state.hudVisible;
     telemetry.mesh.visible = state.hudVisible;
@@ -487,19 +515,16 @@ export function initCircuitBuilderVR() {
 
     buildScene();
 
-    vrInput = new VRInput(THREE, renderer, rig, {
-      interactables: [panel.mesh],
-      onSelect: (hit) => {
-        if (hit && hit.object === panel.mesh && hit.uv) {
-          const btn = panel.hitTestUV(hit.uv.x, hit.uv.y);
-          if (btn) handleAction(btn.id);
-        }
-      },
-      onSecondaryPress: () => {
-        state.hudVisible = !state.hudVisible;
-        dirtyHUD = true;
-      },
-    });
+    const selectRay = new THREE.Raycaster();
+    function onKitSelect(i, ray) {
+      if (!ray || !ray.origin || !ray.dir) return;
+      selectRay.set(ray.origin, ray.dir);
+      const hits = selectRay.intersectObjects([panel.mesh], false);
+      if (hits[0] && hits[0].uv) {
+        const btn = panel.hitTestUV(hits[0].uv.x, hits[0].uv.y);
+        if (btn) handleAction(btn.id);
+      }
+    }
 
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
@@ -518,9 +543,23 @@ export function initCircuitBuilderVR() {
 
     sessionCtrl = createVRSession({
       renderer,
-      onBuildRig: () => { if (!rig.parent) scene.add(rig); },
+      onBuildRig: () => {
+        if (!rig.parent) scene.add(rig);
+        vrInput = new VRInput(THREE, renderer, rig, {
+          onSelectStart: (i, ray) => onKitSelect(i, ray),
+          onThumbstick: (i, axes) => { if (i === 1) comfort.processThumbstick(axes.x); },
+          onTogglePanel: () => {
+            state.hudVisible = !state.hudVisible;
+            dirtyHUD = true;
+          },
+        });
+      },
       onSessionStart: () => { overlayRefs.overlay.style.display = "flex"; },
-      onSessionEnd: () => { if (!simActive) overlayRefs.overlay.style.display = "none"; },
+      onSessionEnd: () => {
+        if (vrInput) vrInput.dispose();
+        vrInput = null;
+        if (!simActive) overlayRefs.overlay.style.display = "none";
+      },
     });
 
     overlayRefs.exitBtn.addEventListener("click", () => {
@@ -543,12 +582,7 @@ export function initCircuitBuilderVR() {
 
       updateChevrons(frameDt);
 
-      if (vrInput && sessionCtrl.isActive()) {
-        const axes = vrInput.update();
-        if (axes && Math.abs(axes.rightX || 0) > 0.01) {
-          comfort.updateSnapTurn(axes.rightX, ts);
-        }
-      }
+      if (vrInput && sessionCtrl.isActive()) vrInput.update(frameDt);
 
       if (dirtyHUD) refreshHUD();
       renderer.render(scene, camera);
@@ -562,7 +596,33 @@ export function initCircuitBuilderVR() {
       window.__circuitBuilderVR = {
         drawCalls: renderer.info.render.calls,
         triangles: renderer.info.render.triangles,
-        state: { presetId: state.presetId, flowMode: state.flowMode, fuseTripped: state.solution.fuseTripped },
+        get state() { return { presetId: state.presetId, flowMode: state.flowMode, fuseTripped: state.solution.fuseTripped }; },
+        panels() { return { console: panel.getLayout(), board: null }; },
+        sessionActive() { return !!(sessionCtrl && sessionCtrl.isActive()); },
+        enterVR: () => sessionCtrl.enterVR(),
+        aimController(i, px, py) {
+          const mesh = panel.mesh;
+          mesh.updateWorldMatrix(true, false);
+          const worldW = mesh.geometry.parameters.width;
+          const worldH = mesh.geometry.parameters.height;
+          const local = new THREE.Vector3((px / panel.canvas.width - 0.5) * worldW, (0.5 - py / panel.canvas.height) * worldH, 0.02);
+          const world = mesh.localToWorld(local);
+          const normal = new THREE.Vector3(0, 0, 1).transformDirection(mesh.matrixWorld);
+          const ctrl = renderer.xr.getController(i);
+          if (ctrl.parent) ctrl.parent.updateWorldMatrix(true, true);
+          const origin = world.clone().addScaledVector(normal, 0.35);
+          if (ctrl.parent) ctrl.position.copy(ctrl.parent.worldToLocal(origin.clone()));
+          else ctrl.position.copy(origin);
+          ctrl.matrixAutoUpdate = true;
+          ctrl.lookAt(origin.clone().sub(world).add(origin));
+          ctrl.updateMatrix();
+          ctrl.updateMatrixWorld(true);
+        },
+        fireKitSelect(i) {
+          const ctrl = renderer.xr.getController(i);
+          ctrl.updateMatrixWorld(true);
+          ctrl.dispatchEvent({ type: "selectstart" });
+        },
         textMetrics() {
           return {
             console: pack(panel.mesh, panel.canvas, consoleProbe),
