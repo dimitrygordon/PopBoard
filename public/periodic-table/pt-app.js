@@ -29,10 +29,34 @@ export async function mountPeriodicTable(root, opts = {}) {
   const flyout = h("div", { className: "pt-flyout", id: "ptFlyout", hidden: true });
   const drawer = h("aside", { className: "pt-drawer", id: "ptDrawer", hidden: true, role: "dialog", ariaModal: "true", ariaLabel: "Element details" });
   const scrim = h("div", { className: "pt-scrim", hidden: true, onclick: () => closeDrawer() });
+  const SYLLABLES = {
+    Hydrogen: "Hy-dro-gen", Helium: "He-li-um", Lithium: "Lith-i-um", Beryllium: "Be-ryl-li-um", Boron: "Bo-ron", Carbon: "Car-bon",
+    Nitrogen: "Ni-tro-gen", Oxygen: "Ox-y-gen", Fluorine: "Flu-o-rine", Neon: "Ne-on", Sodium: "So-di-um", Magnesium: "Mag-ne-si-um",
+    Aluminum: "A-lu-mi-num", Silicon: "Sil-i-con", Phosphorus: "Phos-pho-rus", Sulfur: "Sul-fur", Chlorine: "Chlo-rine", Argon: "Ar-gon",
+    Potassium: "Po-tas-si-um", Calcium: "Cal-ci-um", Scandium: "Scan-di-um", Titanium: "Ti-ta-ni-um", Vanadium: "Va-na-di-um", Chromium: "Chro-mi-um",
+    Manganese: "Man-ga-nese", Iron: "I-ron", Cobalt: "Co-balt", Nickel: "Nick-el", Copper: "Cop-per", Zinc: "Zinc", Gallium: "Gal-li-um",
+    Germanium: "Ger-ma-ni-um", Arsenic: "Ar-se-nic", Selenium: "Se-le-ni-um", Bromine: "Bro-mine", Krypton: "Kryp-ton", Rubidium: "Ru-bid-i-um",
+    Strontium: "Stron-ti-um", Yttrium: "Yt-tri-um", Zirconium: "Zir-co-ni-um", Niobium: "Ni-o-bi-um", Molybdenum: "Mo-lyb-de-num",
+    Technetium: "Tech-ne-ti-um", Ruthenium: "Ru-the-ni-um", Rhodium: "Rho-di-um", Palladium: "Pal-la-di-um", Silver: "Sil-ver", Cadmium: "Cad-mi-um",
+    Indium: "In-di-um", Tin: "Tin", Antimony: "An-ti-mo-ny", Tellurium: "Tel-lu-ri-um", Iodine: "I-o-dine", Xenon: "Xe-non", Cesium: "Ce-si-um",
+    Barium: "Bar-i-um", Lanthanum: "Lan-tha-num", Cerium: "Ce-ri-um", Praseodymium: "Pra-se-o-dym-i-um", Neodymium: "Ne-o-dym-i-um",
+    Promethium: "Pro-me-thi-um", Samarium: "Sa-mar-i-um", Europium: "Eu-ro-pi-um", Gadolinium: "Gad-o-lin-i-um", Terbium: "Ter-bi-um",
+    Dysprosium: "Dys-pro-si-um", Holmium: "Hol-mi-um", Erbium: "Er-bi-um", Thulium: "Thu-li-um", Ytterbium: "Yt-ter-bi-um", Lutetium: "Lu-te-ti-um",
+    Hafnium: "Haf-ni-um", Tantalum: "Tan-ta-lum", Tungsten: "Tung-sten", Rhenium: "Rhe-ni-um", Osmium: "Os-mi-um", Iridium: "I-rid-i-um",
+    Platinum: "Plat-i-num", Gold: "Gold", Mercury: "Mer-cu-ry", Thallium: "Thal-li-um", Lead: "Lead", Bismuth: "Bis-muth", Polonium: "Po-lo-ni-um",
+    Astatine: "As-ta-tine", Radon: "Ra-don", Francium: "Fran-ci-um", Radium: "Ra-di-um", Actinium: "Ac-tin-i-um", Thorium: "Tho-ri-um",
+    Protactinium: "Pro-tac-tin-i-um", Uranium: "U-ra-ni-um", Neptunium: "Nep-tu-ni-um", Plutonium: "Plu-to-ni-um", Americium: "Am-er-i-ci-um",
+    Curium: "Cu-ri-um", Berkelium: "Berke-li-um", Californium: "Cal-i-for-ni-um", Einsteinium: "Ein-stein-i-um", Fermium: "Fer-mi-um",
+    Mendelevium: "Men-de-le-vi-um", Nobelium: "No-be-li-um", Lawrencium: "Law-ren-ci-um", Rutherfordium: "Ruth-er-ford-i-um", Dubnium: "Dub-ni-um",
+    Seaborgium: "Sea-borg-i-um", Bohrium: "Bohr-i-um", Hassium: "Has-si-um", Meitnerium: "Meit-ner-i-um", Darmstadtium: "Darm-stadt-i-um",
+    Roentgenium: "Roent-gen-i-um", Copernicium: "Co-per-ni-ci-um", Nihonium: "Ni-ho-ni-um", Flerovium: "Fle-ro-vi-um", Moscovium: "Mos-co-vi-um",
+    Livermorium: "Liv-er-mor-i-um", Tennessine: "Ten-nes-sine", Oganesson: "Og-a-nes-son",
+  };
+  const hyphenName = (name) => (SYLLABLES[name] || name).replace(/-/g, "\u00AD");
   const tiles = els.map((e) => {
     const t = h("button", { type: "button", className: "pt-tile cat-" + catKey(e.cat), dataset: { z: e.z }, ariaLabel: `${e.name}, ${e.z}` },
       h("span", { className: "pt-z", textContent: e.z }), h("span", { className: "pt-badge" }), h("span", { className: "pt-sym", textContent: e.sym }),
-      h("span", { className: "pt-name", textContent: e.name }), h("span", { className: "pt-mass", textContent: fmt(e.mass, 3) }));
+      h("span", { className: "pt-name", lang: "en", textContent: hyphenName(e.name) }), h("span", { className: "pt-mass", textContent: fmt(e.mass, 3) }));
     t.style.gridColumn = e.x; t.style.gridRow = e.y;
     t.addEventListener("pointerenter", () => hover(e, t)); t.addEventListener("focus", () => hover(e, t));
     t.addEventListener("pointerleave", () => { flyout.hidden = true; });

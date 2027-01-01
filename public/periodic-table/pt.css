@@ -43,7 +43,7 @@ body { background-image: var(--pencil); }
 .pt-caption { margin: 0; text-align: center; font-size: 14px; }
 .pt-sel select { font: inherit; min-height: 44px; min-width: 44px; padding: 6px; border-radius: calc(var(--r-8, 8px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; background: var(--pt-bg); color: var(--pt-ink); border: 1.5px solid var(--pt-line); }
 .pt-scroll { overflow-x: auto; overflow-y: hidden; padding-bottom: 6px; max-width: 100%; -webkit-overflow-scrolling: touch; }
-.pt-grid { display: grid; grid-template-columns: repeat(18, minmax(78px, 1fr)); grid-template-rows: repeat(7, auto) 18px repeat(2, auto); gap: 4px; min-width: 1472px; position: relative; justify-content: start; }
+.pt-grid { display: grid; grid-template-columns: repeat(18, minmax(0, 1fr)); grid-template-rows: repeat(7, auto) 18px repeat(2, auto); gap: 4px; min-width: 0; width: 100%; position: relative; justify-content: stretch; }
 .pt-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
 .pt-scroll-hint { margin: 0 0 8px; font-size: 14px; color: var(--pt-dim); }
 @media (min-width: 701px) { .pt-scroll-hint { display: none; } }
@@ -57,7 +57,7 @@ body { background-image: var(--pencil); }
 .pt-z { top: 3px; left: 4px; font-size: 13px; color: var(--pt-dim); }
 .pt-badge { top: 3px; right: 4px; font-size: 13px; font-weight: 700; }
 .pt-sym { left: 0; right: 0; top: 24%; text-align: center; font-family: var(--f-title); font-size: clamp(1rem, 1.8vw, 1.55rem); font-weight: 700; }
-.pt-name { font-family: var(--f-label); left: 2px; right: 2px; bottom: 2px; font-size: 14px; color: var(--pt-ink); white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; line-height: 1.05; text-align: center; }
+.pt-name { font-family: var(--f-label); left: 1px; right: 1px; bottom: 2px; font-size: 14px; color: var(--pt-ink); white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: normal; word-break: normal; hyphens: auto; line-height: 1.05; text-align: center; }
 .pt-mass { display: none; }
 .pt-tile.is-dim { opacity: .14; }
 .cat-alkali { --c: var(--c-alkali); } .cat-alkaline { --c: var(--c-alkaline); } .cat-transition { --c: var(--c-transition); } .cat-post { --c: var(--c-post); }

@@ -225,6 +225,60 @@ test("in-world Exit VR uses the Vermillion spec and calls the shared exit API", 
   assert.match(vr, /id === "exit-vr"/);
 });
 
+test("element names stay whole and all 18 groups fit at 1280x800", { timeout: 60000 }, async () => {
+  const { serve, chromePath } = await import("./responsive-lib.mjs");
+  let puppeteer = null;
+  try { puppeteer = (await import("puppeteer-core")).default; } catch {
+    try { puppeteer = (await import("/tmp/pptr/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js")).default; } catch {}
+  }
+  const exe = chromePath();
+  if (!puppeteer || !exe) return;
+  const { server, base } = await serve();
+  const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox"] });
+  try {
+    const page = await browser.newPage();
+    await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
+    await page.goto(base + "/study-periodic-table-studio.html", { waitUntil: "networkidle0", timeout: 30000 });
+    await page.evaluate(() => document.fonts.ready);
+    const report = await page.evaluate(() => {
+      const scroll = document.querySelector(".pt-scroll");
+      const tiles = [...document.querySelectorAll(".pt-tile")];
+      const groups = new Set(tiles.map((tile) => tile.style.gridColumn));
+      const offscreen = tiles.filter((tile) => {
+        const r = tile.getBoundingClientRect();
+        return r.left < -1 || r.right > innerWidth + 1;
+      }).map((tile) => tile.getAttribute("aria-label"));
+      const splits = [];
+      for (const el of document.querySelectorAll(".pt-name")) {
+        const cs = getComputedStyle(el);
+        const plain = (el.textContent || "").replace(/\u00AD/g, "");
+        if (cs.overflowWrap !== "normal" || cs.wordBreak !== "normal") splits.push(plain + " wrap " + cs.overflowWrap);
+        if (el.lang !== "en") splits.push(plain + " missing lang");
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const tops = [...range.getClientRects()].map((r) => r.top).filter((top, i, all) => all.findIndex((t) => Math.abs(t - top) < 2) === i);
+        if (tops.length > 1 && !(el.textContent || "").includes("\u00AD")) splits.push(plain + " split without a syllable break");
+        if (el.scrollWidth > el.clientWidth + 0.5) splits.push(plain + " overflow " + el.scrollWidth + ">" + el.clientWidth);
+      }
+      return {
+        scrollW: scroll.scrollWidth,
+        clientW: scroll.clientWidth,
+        groups: groups.size,
+        offscreen,
+        splits,
+      };
+    });
+    assert.ok(report.scrollW <= report.clientW, "table scroll " + report.scrollW + " > " + report.clientW);
+    assert.equal(report.groups, 18);
+    assert.deepEqual(report.offscreen, []);
+    assert.deepEqual(report.splits, []);
+    await page.close();
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
 test("every element name fits without truncation at 1280x800 and 390x844", { timeout: 60000 }, async () => {
   const { serve, chromePath } = await import("./responsive-lib.mjs");
   let puppeteer = null;
