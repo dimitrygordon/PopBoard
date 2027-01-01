@@ -122,6 +122,9 @@ export function recordingCanvas(width, height) {
         drawnPx: drawnCanvasPx(this, text, arguments.length > 3 ? maxWidth : undefined),
         font: this.font,
         x, y,
+        width: this.measureText(String(text == null ? "" : text)).width,
+        textAlign: this.textAlign,
+        textBaseline: this.textBaseline,
       });
     },
   };

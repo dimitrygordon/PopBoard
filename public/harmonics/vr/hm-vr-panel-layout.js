@@ -26,7 +26,10 @@ export const EYE_Y = 1.22;
 export const PANEL_RADIUS = 1.20;
 export const PANEL_AZIMUTH_DEG = 34;
 export const PANEL_Y = EYE_Y - 0.15;
-export const BENCH_POS = Object.freeze([0, 1.02, -1.08]);
+export const BENCH_POS = Object.freeze([0, 1.02, -1.30]);
+export const SUBJECT_BOX = Object.freeze({
+  minX: -0.37, maxX: 0.37, minY: 0.82, maxY: 1.30, minZ: -1.41, maxZ: -1.19
+});
 export const BENCH_SIZE = Object.freeze([0.74, 0.05, 0.22]);
 export const PANEL_WORLD_W = CON_W * STANDARD_PANEL_M / STANDARD_PANEL_PX;
 export const PANEL_WORLD_H = CON_H * STANDARD_PANEL_M / STANDARD_PANEL_PX;
@@ -107,8 +110,7 @@ function consoleButtons(state) {
     { id: "view:0", kind: "button", label: "1 Bench", on: state.viewpoint === 0 },
     { id: "view:1", kind: "button", label: "2 Close", on: state.viewpoint === 1 },
     { id: "view:2", kind: "button", label: "3 End-On", on: state.viewpoint === 2 },
-    { id: "reset", kind: "button", label: "Reset", on: false, danger: true },
-    { id: "exit", kind: "button", label: "Exit VR", on: false, exit: true }
+    { id: "reset", kind: "button", label: "Reset", on: false, danger: true }
   );
   if (buttons.length % 2 === 1) {
     buttons.push({ id: "recenter", kind: "button", label: "Recenter", on: false });
@@ -118,14 +120,18 @@ function consoleButtons(state) {
 
 export function harmonicsConsoleLayout(state) {
   const items = [];
-  items.push({ id: "title", kind: "title", label: "Harmonics", rect: R(PAD, 16, CON_W - 2 * PAD, 88), fontPx: TITLE_PX });
-  items.push(...grid(consoleButtons(state), 116));
-  return { w: CON_W, h: CON_H, items, minText: MIN_TEXT, minHit: MIN_HIT, cols: COLS };
+  items.push({ id: "title", kind: "title", label: "Harmonics", rect: R(PAD, 36, CON_W - 2 * PAD, 108), fontPx: TITLE_PX });
+  const buttons = consoleButtons(state);
+  items.push(...grid(buttons, 156));
+  const exitY = 156 + Math.ceil(buttons.length / COLS) * (MIN_HIT + GAP);
+  items.push({ id: "exit", kind: "button", label: "Exit VR", on: false, exit: true, rect: R(PAD, exitY, CON_W - 2 * PAD, MIN_HIT) });
+  const h = exitY + MIN_HIT + PAD;
+  return { w: CON_W, h, items, minText: MIN_TEXT, minHit: MIN_HIT, cols: COLS };
 }
 
 export function harmonicsBoardLayout(state) {
   const items = [];
-  items.push({ id: "title", kind: "title", label: "Harmonics Telemetry", rect: R(PAD, 20, BOARD_W - 2 * PAD, 96), fontPx: BOARD_TITLE_PX });
+  items.push({ id: "title", kind: "title", label: "Harmonics Telemetry", rect: R(PAD, 32, BOARD_W - 2 * PAD, 96), fontPx: BOARD_TITLE_PX });
   items.push({ id: "readout", kind: "readout", label: "Live", rect: R(PAD, 132, BOARD_W - 2 * PAD, 360), fontPx: READOUT_PX });
   items.push({
     id: "eqToggle",
@@ -134,15 +140,20 @@ export function harmonicsBoardLayout(state) {
     on: !!state.equationsOpen,
     rect: R(PAD, 516, BOARD_W - 2 * PAD, MIN_HIT)
   });
-  items.push({ id: "equations", kind: "note", label: "Equations", rect: R(PAD, 656, BOARD_W - 2 * PAD, 280), fontPx: BOARD_TEXT });
+  let y = 516 + MIN_HIT + GAP;
+  if (state.equationsOpen) {
+    items.push({ id: "equations", kind: "note", label: "Equations", rect: R(PAD, y, BOARD_W - 2 * PAD, 280), fontPx: BOARD_TEXT });
+    y += 280 + GAP;
+  }
   items.push({
     id: "disclaimer",
     kind: "note",
     label: "Slow-motion visual: motion slowed to 0.9 Hz",
-    rect: R(PAD, 980, BOARD_W - 2 * PAD, 260),
+    rect: R(PAD, y, BOARD_W - 2 * PAD, 300),
     fontPx: DISCLAIMER_PX
   });
-  return { w: BOARD_W, h: BOARD_H, items, minText: BOARD_TEXT, minHit: MIN_HIT };
+  const h = y + 300 + PAD;
+  return { w: BOARD_W, h, items, minText: BOARD_TEXT, minHit: MIN_HIT };
 }
 
 export function hitItem(layout, px, py) {
@@ -224,7 +235,7 @@ export function panelLabelPx(layout) {
 }
 
 export function equalColumnWidths(layout) {
-  const buttons = layout.items.filter((it) => it.kind === "button" || it.kind === "slider");
+  const buttons = layout.items.filter((it) => (it.kind === "button" || it.kind === "slider") && !it.exit);
   if (buttons.length < 2) return true;
   const widths = buttons.map((it) => Math.round(it.rect.w * 1000) / 1000);
   return widths.every((w) => Math.abs(w - widths[0]) < 0.01);

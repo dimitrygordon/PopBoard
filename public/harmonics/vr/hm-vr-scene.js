@@ -1,5 +1,6 @@
 // Harmonics VR acoustic bench.
 import { createWaveBank, updateString, parcelOffset, pressureValue, STRING_SPAN } from "./hm-vr-wave.js";
+import { BENCH_POS } from "./hm-vr-panel-layout.js";
 
 export const VIEWPOINTS = Object.freeze([
   { id: "bench", label: "Bench", position: [0, 0, 0], yawDeg: 0 },
@@ -22,7 +23,7 @@ export function buildHarmonicsScene(THREE, renderer) {
   scene.add(key);
 
   const bench = new THREE.Group();
-  bench.position.set(0, 1.02, -1.08);
+  bench.position.set(BENCH_POS[0], BENCH_POS[1], BENCH_POS[2]);
   root.add(bench);
   bench.add(new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.05, 0.22), mat(THREE, 0x1D2432)));
 

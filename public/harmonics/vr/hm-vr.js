@@ -17,18 +17,28 @@ import { PANEL_WORLD_W, BOARD_WORLD_W } from "./hm-vr-panel-layout.js";
 import { buildHarmonicsScene, VIEWPOINTS } from "./hm-vr-scene.js";
 import { createHarmonicsAudio } from "./hm-vr-audio.js";
 
-function makePanel(scene, w, h, worldH) {
-  const worldW = worldH * w / h;
+function makePanel(scene, w, h, worldW) {
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
+  canvas.dataset.vrPanel = "1";
   const tex = configureTexture(THREE, new THREE.CanvasTexture(canvas));
   const mesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(worldW, worldH),
+    new THREE.PlaneGeometry(worldW, worldW * h / w),
     new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false })
   );
   scene.add(mesh);
-  return { canvas, tex, mesh };
+  return { canvas, tex, mesh, worldW };
+}
+
+function fitPanel(panel, layout) {
+  if (panel.canvas.width === layout.w && panel.canvas.height === layout.h) return;
+  panel.canvas.width = layout.w;
+  panel.canvas.height = layout.h;
+  panel.canvas.dataset.vrPanel = "1";
+  panel.mesh.geometry.dispose();
+  panel.mesh.geometry = new THREE.PlaneGeometry(panel.worldW, panel.worldW * layout.h / layout.w);
+  panel.tex.needsUpdate = true;
 }
 
 function panelPixel(mesh, point, W, H, worldH) {
@@ -71,11 +81,11 @@ export async function startHarmonicsVR({ xrsim = false } = {}) {
     mesh.rotation.x = 0;
     mesh.rotation.z = 0;
   }
-  const consoleP = makePanel(scene, CON_W, CON_H, PANEL_WORLD_H);
+  const consoleP = makePanel(scene, CON_W, CON_H, PANEL_WORLD_W);
   const conPose = panelPose(34);
   consoleP.mesh.position.set(conPose.x, conPose.y, conPose.z);
   faceEyeYaw(consoleP.mesh);
-  const boardP = makePanel(scene, BOARD_W, BOARD_H, BOARD_WORLD_H);
+  const boardP = makePanel(scene, BOARD_W, BOARD_H, BOARD_WORLD_W);
   const boardPose = panelPose(-34);
   boardP.mesh.position.set(boardPose.x, boardPose.y, boardPose.z);
   faceEyeYaw(boardP.mesh);
@@ -170,8 +180,12 @@ export async function startHarmonicsVR({ xrsim = false } = {}) {
   }
 
   function redraw() {
-    paintLayout(consoleP.canvas, harmonicsConsoleLayout(state));
-    paintLayout(boardP.canvas, harmonicsBoardLayout(state), {
+    const consoleLayout = harmonicsConsoleLayout(state);
+    const boardLayout = harmonicsBoardLayout(state);
+    fitPanel(consoleP, consoleLayout);
+    fitPanel(boardP, boardLayout);
+    paintLayout(consoleP.canvas, consoleLayout);
+    paintLayout(boardP.canvas, boardLayout, {
       rows: telemetryRows(),
       equations: ["v = sqrt(T/mu)", "f_n = n v / 2L"],
       disclaimer: ["Slow-motion visual: motion slowed to 0.9 Hz"]
@@ -182,11 +196,9 @@ export async function startHarmonicsVR({ xrsim = false } = {}) {
   }
 
   function selectMesh(hit) {
+    const panel = hit.object === consoleP.mesh ? consoleP : boardP;
     const layout = hit.object === consoleP.mesh ? harmonicsConsoleLayout(state) : harmonicsBoardLayout(state);
-    const W = hit.object === consoleP.mesh ? CON_W : BOARD_W;
-    const H = hit.object === consoleP.mesh ? CON_H : BOARD_H;
-    const worldH = hit.object === consoleP.mesh ? PANEL_WORLD_H : BOARD_WORLD_H;
-    const pix = panelPixel(hit.object, hit.point, W, H, worldH);
+    const pix = panelPixel(hit.object, hit.point, panel.canvas.width, panel.canvas.height, panel.worldW * panel.canvas.height / panel.canvas.width);
     const item = hitItem(layout, pix.px, pix.py);
     if (item) applyControl(item.id, pix.px);
   }
@@ -287,10 +299,36 @@ export async function startHarmonicsVR({ xrsim = false } = {}) {
       ctrl.updateMatrix();
       ctrl.updateMatrixWorld(true);
     },
+    redrawNow() { dirty = true; redraw(); },
+    controller(i) { return renderer.xr.getController(i); },
     fireKitSelect(i) {
       const ctrl = renderer.xr.getController(i);
       ctrl.updateMatrixWorld(true);
       ctrl.dispatchEvent({ type: "selectstart" });
+    },
+    clearance() {
+      scene.updateMatrixWorld(true);
+      camera.updateMatrixWorld(true);
+      const cam = new THREE.Vector3();
+      camera.getWorldPosition(cam);
+      const raycaster = new THREE.Raycaster();
+      const panels = [consoleP.mesh, boardP.mesh];
+      const blocked = [];
+      for (const mesh of panels) {
+        const w = mesh.geometry.parameters.width;
+        const h = mesh.geometry.parameters.height;
+        for (const u of [-0.42, 0, 0.42]) {
+          for (const v of [-0.42, 0, 0.42]) {
+            const target = mesh.localToWorld(new THREE.Vector3(u * w, v * h, 0));
+            const dir = target.clone().sub(cam);
+            const dist = dir.length();
+            raycaster.set(cam, dir.normalize());
+            const hit = raycaster.intersectObjects(scene.children, true).find((row) => row.object.isMesh && row.object.visible && row.object !== mesh && row.object !== consoleP.mesh && row.object !== boardP.mesh && !(row.object.material && row.object.material.transparent && row.object.material.opacity < 0.05) && row.distance < dist - 0.02);
+            if (hit) blocked.push({ panel: mesh === consoleP.mesh ? "console" : "board", distance: hit.distance, panelDistance: dist });
+          }
+        }
+      }
+      return blocked;
     },
     enterVR: () => session.enterVR()
   };

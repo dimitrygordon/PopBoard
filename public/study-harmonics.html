@@ -32,7 +32,7 @@ canvas.view{width:100%;display:block;border-radius:calc(var(--r-12, 12px) * var(
 .wave{height:300px}.graph{height:220px}.scope{height:220px}.smallwave{height:190px}@media(max-width:520px){.wave{height:260px}}
 .readouts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}@media(max-width:520px){.readouts{grid-template-columns:1fr 1fr}}
 .tile{background:rgba(0,0,0,.25);border:1px solid var(--border);border-radius:calc(var(--r-10, 10px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;padding:8px;text-align:center}.tile .l{font-family:'Oswald',sans-serif;font-size:14px;letter-spacing:.07em;text-transform:uppercase;color:#F4EFE6}.tile .v{font-family:'JetBrains Mono',monospace;font-size:15px;font-weight:700;margin-top:2px;color:#F4EFE6}.tile .s{font-size:14px;color:#F4EFE6;font-family:'JetBrains Mono',monospace}
-.panel-label{font-size:14px;color:#e5e5e7;margin-bottom:6px}.panel-row{margin-bottom:13px}.panel-hint{font-size:14px;color:#B9C4D4;line-height:1.6}.panel-section-title{text-align:center;font-size:14px;letter-spacing:.06em;text-transform:uppercase;color:#F4EFE6;margin:14px 0 8px}
+.panel-label{font-size:14px;color:#e5e5e7;margin-bottom:6px}.panel-row{margin-bottom:14px}.panel-hint{font-size:14px;color:#B9C4D4;line-height:1.6}.panel-section-title{text-align:center;font-size:14px;letter-spacing:.06em;text-transform:uppercase;color:#F4EFE6;margin:14px 0 8px}
 input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:44px;border-radius:2px; corner-shape: round; --sq: 0;background:transparent;outline:none}
 input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:2px;background:#48484a}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;margin-top:-11px;border-radius:50%; corner-shape: round; --sq: 0;background:#fff;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.4)}
@@ -246,19 +246,19 @@ function drawString(){
       for(var i=0;i<=160;i++){ var xf=i/160; var y=cy-0.5*driveAmp*ampMax*Math.sin(nearN*Math.PI*xf + pair[1]*state.phase*2*Math.PI*0.9); if(i===0)ctx.moveTo(x0+xf*(x1-x0),y); else ctx.lineTo(x0+xf*(x1-x0),y); }
       ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha=1;
     });
-    ctx.fillStyle="#5FD3C4"; ctx.font="13px 'JetBrains Mono',monospace"; ctx.textAlign="left"; ctx.fillText("incident →",x0,18);
+    ctx.fillStyle="#5FD3C4"; ctx.font="14px 'JetBrains Mono',monospace"; ctx.textAlign="left"; ctx.fillText("incident →",x0,18);
     ctx.fillStyle="#B07CFF"; ctx.fillText("← reflected",x0+90,18);
   }
   ctx.strokeStyle="#FFB300"; ctx.lineWidth=2.6; ctx.beginPath();
   for(var i=0;i<=200;i++){ var xf=i/200; var y=Y(xf); if(i===0)ctx.moveTo(x0,y); else ctx.lineTo(x0+xf*(x1-x0),y); }
   ctx.stroke(); ctx.lineWidth=1;
   ctx.fillStyle="#E9E6DE"; ctx.fillRect(x0-5,cy-26,6,52); ctx.fillRect(x1-1,cy-26,6,52);
-  ctx.font="13px 'JetBrains Mono',monospace"; ctx.textAlign="center";
+  ctx.font="14px 'JetBrains Mono',monospace"; ctx.textAlign="center";
   if(state.showLabels){
     for(var nd=0;nd<=nearN;nd++){ var nx=x0+(nd/nearN)*(x1-x0); ctx.fillStyle="#D55E00"; ctx.beginPath(); ctx.arc(nx,cy,4,0,Math.PI*2); ctx.fill(); ctx.fillText("N",nx,cy+ampMax+22); }
     for(var an=0;an<nearN;an++){ var ax=x0+((an+0.5)/nearN)*(x1-x0); ctx.fillStyle="#56B4E9"; ctx.beginPath(); ctx.arc(ax,cy,4,0,Math.PI*2); ctx.fill(); ctx.fillText("A",ax,cy-ampMax-10); }
   }
-  ctx.fillStyle="rgba(255,255,255,0.65)"; ctx.fillText("fixed end (node)",x0,cy+ampMax+38); ctx.fillText("fixed end (node)",x1,cy+ampMax+38);
+  ctx.fillStyle="rgba(255,255,255,0.65)"; var endLabel=w<520?"node":"fixed end (node)"; ctx.textAlign="left"; ctx.fillText(endLabel,x0,cy+ampMax+38); ctx.textAlign="right"; ctx.fillText(endLabel,x1,cy+ampMax+38); ctx.textAlign="center";
   $("roV").textContent=fmt(v,1)+" m/s"; $("roF1").textContent=fmt(f1,1)+" Hz"; $("roFn").textContent=fmt(fn,1)+" Hz (n="+state.n+")";
   $("roLambda").textContent=fmt(stringWavelength(state.n,state.L),2)+" m"; $("roNodes").textContent=(nearN+1)+" / "+nearN;
   $("roSeg").textContent=nearN+" segment"+(nearN>1?"s":"")+" · dominant mode n="+nearN; $("roResp").textContent=Math.round(resp*100)+"%";
@@ -268,7 +268,7 @@ function drawString(){
 function drawSpectrum(){
   var f=fitCanvas($("spectrumCanvas")); if(!f) return; var ctx=f.ctx,w=f.w,h=f.h; bg(ctx,w,h); axes(ctx,w,h,44,28);
   var f1=stringFundamental(state.L,state.T,state.mu), fMax=Math.max(120,f1*8.6), padL=44,padB=28,gw=w-padL-14,gh=h-16-padB;
-  ctx.fillStyle="rgba(255,255,255,0.6)"; ctx.font="13px 'JetBrains Mono',monospace"; ctx.textAlign="center";
+  ctx.fillStyle="rgba(255,255,255,0.6)"; ctx.font="14px 'JetBrains Mono',monospace"; ctx.textAlign="center";
   for(var n=1;n<=8;n++){ var fx=padL+(n*f1/fMax)*gw; ctx.strokeStyle="rgba(95,211,196,0.5)"; ctx.setLineDash([3,4]); ctx.beginPath(); ctx.moveTo(fx,10); ctx.lineTo(fx,10+gh); ctx.stroke(); ctx.setLineDash([]); ctx.fillText("f"+n,fx,h-14); }
   ctx.strokeStyle="#5FD3C4"; ctx.lineWidth=2; ctx.beginPath();
   for(var i=0;i<=220;i++){ var fr=fMax*i/220; var y=10+gh-resonanceResponse(fr,f1,state.Q)*gh*0.92; var x=padL+i/220*gw; if(i===0)ctx.moveTo(x,y); else ctx.lineTo(x,y); }
@@ -281,7 +281,7 @@ function drawAir(){
   var x0=60,x1=w-40,cy=h/2,amp=h*0.30;
   ctx.strokeStyle="rgba(255,255,255,0.55)"; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(x0,cy-amp-18); ctx.lineTo(x1,cy-amp-18); ctx.moveTo(x0,cy+amp+18); ctx.lineTo(x1,cy+amp+18); ctx.stroke(); ctx.lineWidth=1;
   if(closed){ ctx.fillStyle="#E9E6DE"; ctx.fillRect(x0-7,cy-amp-20,7,amp*2+40); }
-  ctx.fillStyle="rgba(255,255,255,0.7)"; ctx.font="13px 'JetBrains Mono',monospace"; ctx.textAlign="center";
+  ctx.fillStyle="rgba(255,255,255,0.7)"; ctx.font="14px 'JetBrains Mono',monospace"; ctx.textAlign="center";
   if(closed){ ctx.fillText("CLOSED",x0,cy-amp-26); ctx.fillText("OPEN",x1,cy-amp-26); } else { ctx.fillText("OPEN",x0,cy-amp-26); ctx.fillText("OPEN",x1,cy-amp-26); }
   function shape(xf){ return closed ? Math.sin(harm*Math.PI*xf/2) : Math.cos(harm*Math.PI*xf); }
   ctx.strokeStyle="#FFB300"; ctx.lineWidth=2.6; ctx.beginPath();
@@ -289,7 +289,7 @@ function drawAir(){
   ctx.stroke(); ctx.lineWidth=1;
   ctx.strokeStyle="rgba(255,255,255,0.35)"; ctx.setLineDash([4,4]); ctx.beginPath();
   for(var j=0;j<=200;j++){ var xf2=j/200; var ye=cy-Math.abs(shape(xf2))*amp; if(j===0)ctx.moveTo(x0+xf2*(x1-x0),ye); else ctx.lineTo(x0+xf2*(x1-x0),ye); } ctx.stroke(); ctx.setLineDash([]);
-  ctx.font="13px 'JetBrains Mono',monospace"; ctx.textAlign="center";
+  ctx.font="14px 'JetBrains Mono',monospace"; ctx.textAlign="center";
   var pos=[];
   if(!closed){ for(var qa=0;qa<=harm;qa++){ pos.push({x:qa/harm,type:"A"}); } for(var qn=0;qn<harm;qn++){ pos.push({x:(qn+0.5)/harm,type:"N"}); } }
   else { for(var qk=0;;qk++){ var xn=2*qk/harm; if(xn>1.001) break; pos.push({x:Math.min(1,xn),type:"N"}); var xa=(2*qk+1)/harm; if(xa<=1.001) pos.push({x:Math.min(1,xa),type:"A"}); } }
@@ -317,7 +317,7 @@ function drawTimbre(){
     $("timPeak").textContent=fmt(peak,2);
   }
   var f2=fitCanvas($("timbreSpecCanvas")); if(f2){ var c2=f2.ctx,w2=f2.w,h2=f2.h; bg(c2,w2,h2); var maxA=Math.max.apply(null,state.harmonics.concat([0.01])); var bw=(w2-70)/6;
-    state.harmonics.forEach(function(a,i){ var bh=(a/maxA)*(h2-60); var x=44+i*bw+bw*0.2; c2.fillStyle=i===0?"#FFB300":"#5FD3C4"; c2.fillRect(x,h2-28-bh,bw*0.6,bh); c2.fillStyle="rgba(255,255,255,0.7)"; c2.font="13px 'JetBrains Mono',monospace"; c2.textAlign="center"; c2.fillText((i+1)+"f₁",x+bw*0.3,h2-10); c2.fillText(fmt(a,2),x+bw*0.3,h2-32-bh); });
+    state.harmonics.forEach(function(a,i){ var bh=(a/maxA)*(h2-60); var x=44+i*bw+bw*0.2; c2.fillStyle=i===0?"#FFB300":"#5FD3C4"; c2.fillRect(x,h2-28-bh,bw*0.6,bh); c2.fillStyle="rgba(255,255,255,0.7)"; c2.font="14px 'JetBrains Mono',monospace"; c2.textAlign="center"; c2.fillText((i+1)+"f₁",x+bw*0.3,h2-10); c2.fillText(fmt(a,2),x+bw*0.3,h2-32-bh); });
   }
   $("timF0").textContent=fmt(state.timF,0)+" Hz";
   var loud=state.harmonics.indexOf(Math.max.apply(null,state.harmonics)); $("timLoud").textContent="Harmonic "+(loud+1)+" ("+fmt((loud+1)*state.timF,0)+" Hz)";
@@ -332,22 +332,22 @@ function drawInterference(){
   ctx.strokeStyle="rgba(255,255,255,0.4)"; ctx.setLineDash([5,4]); [-1,1].forEach(function(sgn){ ctx.beginPath(); for(var i=0;i<=260;i++){ var t=D*i/260; var env=Math.abs(Math.cos(Math.PI*beat*t))*(state.iA1+state.iA2); var y=mid-sgn*env*amp*0.85; if(i===0)ctx.moveTo(12,y); else ctx.lineTo(12+(w-24)*i/260,y); } ctx.stroke(); }); ctx.setLineDash([]);
   [["#5FD3C4",state.iF1,state.iA1,0],["#B07CFF",state.iF2,state.iA2,ph2]].forEach(function(cfg){ ctx.strokeStyle=cfg[0]; ctx.globalAlpha=0.8; ctx.beginPath(); for(var i=0;i<=260;i++){ var t=D*i/260; var y=mid-val(cfg[1],cfg[2],cfg[3],t)*amp; if(i===0)ctx.moveTo(12,y); else ctx.lineTo(12+(w-24)*i/260,y); } ctx.stroke(); ctx.globalAlpha=1; });
   ctx.strokeStyle="#FFB300"; ctx.lineWidth=2.6; ctx.beginPath(); for(var i4=0;i4<=260;i4++){ var t4=D*i4/260; var y4=mid-(val(state.iF1,state.iA1,0,t4)+val(state.iF2,state.iA2,ph2,t4))*amp*0.75; if(i4===0)ctx.moveTo(12,y4); else ctx.lineTo(12+(w-24)*i4/260,y4); } ctx.stroke(); ctx.lineWidth=1;
-  ctx.fillStyle="rgba(255,255,255,0.6)"; ctx.font="13px 'JetBrains Mono',monospace"; ctx.textAlign="left"; ctx.fillText("time window "+fmt(D,3)+" s · dashed = beat envelope",12,16);
+  ctx.fillStyle="rgba(255,255,255,0.6)"; ctx.font="14px 'JetBrains Mono',monospace"; ctx.textAlign="left"; ctx.fillText(w<520?"window "+fmt(D,3)+" s":"time window "+fmt(D,3)+" s · dashed = beat envelope",12,16);
   $("intBeat").textContent=fmt(beat,1)+" Hz"; $("intPeak").textContent=fmt(state.iA1+state.iA2,2)+" (if in phase)"; $("intPhase").textContent=fmt(state.iPhase,0)+"°";
   if(state.mode==="interference"){ $("statusType").textContent="Interference: Beat "+fmt(beat,1)+" Hz"; $("statusReason").textContent=fmt(state.iF1,0)+" Hz + "+fmt(state.iF2,0)+" Hz · phase "+fmt(state.iPhase,0)+"° · f_beat=|f₁−f₂|="+fmt(beat,1)+" Hz"; }
   var f2=fitCanvas($("resCanvas")); if(f2){ var c2=f2.ctx,w2=f2.w,h2=f2.h; bg(c2,w2,h2); axes(c2,w2,h2,44,28); var f0=440,fMax=600,padL=44,padB=28,gw=w2-padL-14,gh=h2-16-padB;
     c2.strokeStyle="#5FD3C4"; c2.lineWidth=2; c2.beginPath(); for(var i5=0;i5<=220;i5++){ var fr=380+(fMax-380)*i5/220; var d=(fr-f0)/(f0/(2*state.iQ)); var r=1/Math.sqrt(1+d*d); var x=padL+i5/220*gw, y=10+gh-r*gh*0.92; if(i5===0)c2.moveTo(x,y); else c2.lineTo(x,y); } c2.stroke(); c2.lineWidth=1;
-    c2.fillStyle="#FFB300"; c2.font="13px 'JetBrains Mono',monospace"; c2.textAlign="center"; c2.fillText("f₀ = 440 Hz · Q="+state.iQ+(state.iQ<6?" (heavy damping: low, wide)":state.iQ>20?" (light damping: tall, sharp)":""),w2/2,16);
+    c2.fillStyle="#FFB300"; c2.font="14px 'JetBrains Mono',monospace"; c2.textAlign="center"; c2.fillText("f₀ = 440 Hz · Q="+state.iQ+(state.iQ<6?" (heavy damping: low, wide)":state.iQ>20?" (light damping: tall, sharp)":""),w2/2,16);
   }
 }
 var guided={pred:null,unknownN:3,infer:null};
 function newPredict(){ var Ls=[0.5,0.65,0.8,1,1.25],Ts=[40,80,100,160,250],mus=[0.004,0.006,0.01,0.015,0.02]; guided.pred={L:Ls[Math.floor(Math.random()*Ls.length)],T:Ts[Math.floor(Math.random()*Ts.length)],mu:mus[Math.floor(Math.random()*mus.length)],n:1+Math.floor(Math.random()*6)}; $("predPrompt").textContent="A string has L = "+guided.pred.L+" m, T = "+guided.pred.T+" N, μ = "+guided.pred.mu+" kg/m. Predict f"+guided.pred.n+" before revealing. (First find v = √(T/μ), then f₁ = v/2L, then multiply by n.)"; $("predFeedback").textContent=""; $("predInput").value=""; }
 function newUnknown(){ guided.unknownN=1+Math.floor(Math.random()*6); $("idFeedback").textContent=""; drawGuided(); var chips=$("idChips"); chips.innerHTML=""; for(var n=1;n<=6;n++){ (function(nn){ var b=document.createElement("button"); b.type="button"; b.className="chip"; b.textContent="n = "+nn; b.addEventListener("click",function(){ state.score.total++; var good=nn===guided.unknownN; if(good)state.score.ok++; var fb=$("idFeedback"); fb.textContent=good?"Correct: "+guided.unknownN+(guided.unknownN===1?" antinode, ":" antinodes, ")+(guided.unknownN+1)+" nodes. That is harmonic "+guided.unknownN+".":"Not quite: count antinodes: there are "+guided.unknownN+", so n = "+guided.unknownN+"."; fb.className="feedback "+(good?"good":"bad"); updateScore(); }); chips.appendChild(b); })(n); } }
-function drawGuided(){ if(state.mode==="guided"){ $("statusType").textContent="Guided Lab: Predict, Identify, Infer"; $("statusReason").textContent="Score "+state.score.ok+" / "+state.score.total+" · record tension points, plot f₁ vs √T, and work each problem before revealing"; } var f=fitCanvas($("guidedCanvas")); if(!f)return; var ctx=f.ctx,w=f.w,h=f.h; bg(ctx,w,h); var x0=44,x1=w-30,cy=h/2,amp=h*0.32,n=guided.unknownN; ctx.strokeStyle="#FFB300"; ctx.lineWidth=2.6; ctx.beginPath(); for(var i=0;i<=200;i++){ var xf=i/200; var y=cy-Math.sin(n*Math.PI*xf)*Math.cos(state.phase*2*Math.PI*0.9)*amp; if(i===0)ctx.moveTo(x0,y); else ctx.lineTo(x0+xf*(x1-x0),y); } ctx.stroke(); ctx.lineWidth=1; ctx.fillStyle="#E9E6DE"; ctx.fillRect(x0-5,cy-22,6,44); ctx.fillRect(x1-1,cy-22,6,44); ctx.font="13px 'JetBrains Mono',monospace"; ctx.textAlign="center"; for(var nd=0;nd<=n;nd++){ var nx=x0+nd/n*(x1-x0); ctx.fillStyle="#D55E00"; ctx.beginPath(); ctx.arc(nx,cy,4,0,Math.PI*2); ctx.fill(); ctx.fillText("N",nx,cy+amp+18); } for(var an=0;an<n;an++){ var ax=x0+(an+0.5)/n*(x1-x0); ctx.fillStyle="#56B4E9"; ctx.beginPath(); ctx.arc(ax,cy,4,0,Math.PI*2); ctx.fill(); ctx.fillText("A",ax,cy-amp-8); } }
+function drawGuided(){ if(state.mode==="guided"){ $("statusType").textContent="Guided Lab: Predict, Identify, Infer"; $("statusReason").textContent="Score "+state.score.ok+" / "+state.score.total+" · record tension points, plot f₁ vs √T, and work each problem before revealing"; } var f=fitCanvas($("guidedCanvas")); if(!f)return; var ctx=f.ctx,w=f.w,h=f.h; bg(ctx,w,h); var x0=44,x1=w-30,cy=h/2,amp=h*0.32,n=guided.unknownN; ctx.strokeStyle="#FFB300"; ctx.lineWidth=2.6; ctx.beginPath(); for(var i=0;i<=200;i++){ var xf=i/200; var y=cy-Math.sin(n*Math.PI*xf)*Math.cos(state.phase*2*Math.PI*0.9)*amp; if(i===0)ctx.moveTo(x0,y); else ctx.lineTo(x0+xf*(x1-x0),y); } ctx.stroke(); ctx.lineWidth=1; ctx.fillStyle="#E9E6DE"; ctx.fillRect(x0-5,cy-22,6,44); ctx.fillRect(x1-1,cy-22,6,44); ctx.font="14px 'JetBrains Mono',monospace"; ctx.textAlign="center"; for(var nd=0;nd<=n;nd++){ var nx=x0+nd/n*(x1-x0); ctx.fillStyle="#D55E00"; ctx.beginPath(); ctx.arc(nx,cy,4,0,Math.PI*2); ctx.fill(); ctx.fillText("N",nx,cy+amp+18); } for(var an=0;an<n;an++){ var ax=x0+(an+0.5)/n*(x1-x0); ctx.fillStyle="#56B4E9"; ctx.beginPath(); ctx.arc(ax,cy,4,0,Math.PI*2); ctx.fill(); ctx.fillText("A",ax,cy-amp-8); } }
 function newInfer(){ var useMu=Math.random()<0.5; var L=[0.6,0.8,1,1.2][Math.floor(Math.random()*4)], T=[60,100,180][Math.floor(Math.random()*3)], mu=[0.005,0.01,0.02][Math.floor(Math.random()*3)]; var f1=stringFundamental(L,T,mu); guided.infer={kind:useMu?"mu":"T",L:L,T:T,mu:mu,f1:f1,answer:useMu?mu:T}; $("inferPrompt").textContent=useMu?("Measured f₁ = "+fmt(f1,1)+" Hz for L = "+L+" m under T = "+T+" N. Infer μ (kg/m). Steps: μ = T / (2L·f₁)².") : ("Measured f₁ = "+fmt(f1,1)+" Hz for L = "+L+" m with μ = "+mu+" kg/m. Infer T (N). Steps: T = μ·(2L·f₁)²."); $("inferFeedback").textContent=""; $("inferInput").value=""; }
 function updateScore(){ $("scoreReadout").textContent="Guided score: "+state.score.ok+" / "+state.score.total; }
 function drawData(){ var tb=$("dataTable"); tb.innerHTML=""; state.data.forEach(function(d,i){ var tr=document.createElement("tr"); tr.innerHTML="<td>"+(i+1)+"</td><td>"+fmt(d.T,0)+"</td><td>"+fmt(Math.sqrt(d.T),2)+"</td><td>"+fmt(d.f1,1)+"</td><td>"+fmt(d.L,2)+"</td><td>"+d.mu+"</td>"; tb.appendChild(tr); });
-  var f=fitCanvas($("dataCanvas")); if(!f)return; var ctx=f.ctx,w=f.w,h=f.h; bg(ctx,w,h); axes(ctx,w,h,48,30); ctx.fillStyle="rgba(255,255,255,0.65)"; ctx.font="13px 'JetBrains Mono',monospace"; ctx.textAlign="center"; ctx.fillText("f₁ (Hz) vs √T (√N): straight line ⇒ f₁ ∝ √T",w/2,16);
+  var f=fitCanvas($("dataCanvas")); if(!f)return; var ctx=f.ctx,w=f.w,h=f.h; bg(ctx,w,h); axes(ctx,w,h,48,30); ctx.fillStyle="rgba(255,255,255,0.65)"; ctx.font="14px 'JetBrains Mono',monospace"; ctx.textAlign="center"; ctx.fillText(w<520?"f₁ vs √T":"f₁ (Hz) vs √T (√N): straight line ⇒ f₁ ∝ √T",w/2,16);
   if(state.data.length){ var maxX=Math.max.apply(null,state.data.map(function(d){return Math.sqrt(d.T);}).concat([10])); var maxY=Math.max.apply(null,state.data.map(function(d){return d.f1;}).concat([10])); var padL=48,padB=30,gw=w-padL-16,gh=h-30-padB;
     var d0=state.data[0]; ctx.strokeStyle="rgba(95,211,196,0.7)"; ctx.setLineDash([5,4]); ctx.beginPath(); ctx.moveTo(padL,10+gh); ctx.lineTo(padL+gw,10+gh-((1/(2*d0.L*Math.sqrt(d0.mu)))*maxX)/maxY*gh); ctx.stroke(); ctx.setLineDash([]);
     state.data.forEach(function(d){ var x=padL+Math.sqrt(d.T)/maxX*gw, y=10+gh-d.f1/maxY*gh; ctx.fillStyle="#FFB300"; ctx.beginPath(); ctx.arc(x,y,5,0,Math.PI*2); ctx.fill(); });

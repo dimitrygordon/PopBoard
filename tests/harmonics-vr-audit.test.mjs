@@ -61,7 +61,7 @@ test("console layouts still fit and keep 112 px hits", () => {
     assert.equal(L.undersizedHits(con).length, 0, mode);
     assert.equal(L.overlappingHits(con).length, 0, mode);
     const maxY = Math.max(...con.items.map((it) => it.rect.y + it.rect.h));
-    assert.ok(maxY <= L.CON_H, mode + " overflow " + maxY);
+    assert.ok(maxY <= con.h, mode + " overflow " + maxY);
   }
 });
 
@@ -72,7 +72,7 @@ test("button panels use one font size, equal columns, and fitting labels", () =>
     assert.ok(L.panelLabelPx(con) >= 56, mode);
     assert.ok(L.equalColumnWidths(con), mode);
     assert.equal(L.unfitButtonLabels(con).length, 0, mode + " " + JSON.stringify(L.unfitButtonLabels(con)));
-    const hits = con.items.filter((it) => it.kind === "button" || it.kind === "slider");
+    const hits = con.items.filter((it) => (it.kind === "button" || it.kind === "slider") && !it.exit);
     assert.equal(hits.length % 2, 0, mode);
     const rows = new Map();
     for (const it of hits) {
@@ -80,6 +80,8 @@ test("button panels use one font size, equal columns, and fitting labels", () =>
       rows.set(key, (rows.get(key) || 0) + 1);
     }
     for (const count of rows.values()) assert.equal(count, 2, mode);
+    const exit = con.items.find((it) => it.id === "exit");
+    assert.equal(exit.rect.w, L.CON_W - 2 * L.PAD);
   }
   const src = read("harmonics/vr/hm-vr-panels.js");
   assert.match(src, /panelLabelPx\(layout\)/);
@@ -104,18 +106,21 @@ test("telemetry labels and values share 56 px and fit with padding", () => {
     const gap = readout.rect.w - L.measureLabelWidth(row.label, L.READOUT_PX) - L.measureLabelWidth(row.value, L.READOUT_PX);
     assert.ok(gap >= 24, row.label + " gap " + gap);
   }
-  assert.ok(board.items.some((it) => it.id === "equations"));
+  const openBoard = L.harmonicsBoardLayout({ ...M.defaultHarmonicsState(), equationsOpen: true });
+  assert.ok(openBoard.items.some((it) => it.id === "equations"));
   const maxY = Math.max(...board.items.map((it) => it.rect.y + it.rect.h));
-  assert.ok(maxY <= L.BOARD_H, "board overflow " + maxY);
-  assert.ok(L.BOARD_H < L.CON_H);
+  assert.ok(maxY <= board.h, "board overflow " + maxY);
+  assert.ok(board.h < L.harmonicsConsoleLayout(M.defaultHarmonicsState()).h);
 });
 
 test("runtime fillText stays at least 56 effective px on each panel", () => {
   const state = M.defaultHarmonicsState();
-  const con = recordingCanvas(L.CON_W, L.CON_H);
-  paintLayout(con.canvas, L.harmonicsConsoleLayout(state));
-  const board = recordingCanvas(L.BOARD_W, L.BOARD_H);
-  paintLayout(board.canvas, L.harmonicsBoardLayout(state), {
+  const conLayout = L.harmonicsConsoleLayout(state);
+  const boardLayout = L.harmonicsBoardLayout(state);
+  const con = recordingCanvas(conLayout.w, conLayout.h);
+  paintLayout(con.canvas, conLayout);
+  const board = recordingCanvas(boardLayout.w, boardLayout.h);
+  paintLayout(board.canvas, boardLayout, {
     rows: [
       { label: "Wave speed", value: "100.0 m/s" },
       { label: "Frequency", value: "50.0 Hz" },
@@ -229,9 +234,12 @@ test("buttons are at least 112 px tall at the standard panel scale", () => {
 
 test("both panels stay fully inside the 1280x800 and 1832x1920 preview frames", () => {
   const cam = { x: 0, y: 1.22, z: L.PREVIEW_CAMERA_Z };
+  const state = M.defaultHarmonicsState();
+  const conLayout = L.harmonicsConsoleLayout(state);
+  const boardLayout = L.harmonicsBoardLayout(state);
   const panels = [
-    { pose: L.panelPose(-L.PANEL_AZIMUTH_DEG), w: L.BOARD_WORLD_W, h: L.BOARD_WORLD_H },
-    { pose: L.panelPose(L.PANEL_AZIMUTH_DEG), w: L.PANEL_WORLD_W, h: L.PANEL_WORLD_H }
+    { pose: L.panelPose(-L.PANEL_AZIMUTH_DEG), w: L.BOARD_WORLD_W, h: L.BOARD_WORLD_W * boardLayout.h / boardLayout.w },
+    { pose: L.panelPose(L.PANEL_AZIMUTH_DEG), w: L.PANEL_WORLD_W, h: L.PANEL_WORLD_W * conLayout.h / conLayout.w }
   ];
   for (const [width, height] of [[1280, 800], [1832, 1920]]) {
     for (const panel of panels) {
