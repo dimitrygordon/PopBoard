@@ -202,14 +202,38 @@ export function generateBackgroundStars(count = HR_BUDGET.backgroundStarCount, s
 export const HR_PANEL_FONT = 72;
 export const HR_CONSOLE_W = 980;
 export const HR_BOARD_W = 940;
-export const HR_BOARD_H = 1720;
+export const HR_BOARD_H = 1920;
+export const HR_BTN_H = 160;
+export const EXIT_VR_ID = "exit-vr";
+export const EXIT_VR_LABEL = "Exit VR";
+export const EXIT_VR_FILL = "#2A1B18";
+export const EXIT_VR_BORDER = "#D55E00";
+export const EXIT_VR_TEXT = "#F4EFE6";
+export const STANDARD_CANVAS_PX = 1024;
+export const STANDARD_WORLD_M = 0.80;
+
+export function hitPxAtStandardScale(buttonCanvasPx, canvasPx, worldM) {
+  return buttonCanvasPx * (worldM / canvasPx) * (STANDARD_CANVAS_PX / STANDARD_WORLD_M);
+}
+
+function exitButton(width, y) {
+  return {
+    id: EXIT_VR_ID,
+    label: EXIT_VR_LABEL,
+    active: false,
+    x: 16,
+    y,
+    width: width - 32,
+    height: HR_BTN_H,
+  };
+}
 
 export function layoutHRConsole(state = createHRVRState()) {
   const buttonsIn = getHRPanelButtons(state);
   const pad = 16;
   const gap = 16;
   const cols = 2;
-  const btnH = 160;
+  const btnH = HR_BTN_H;
   const top = 108;
   const btnW = Math.floor((HR_CONSOLE_W - pad * 2 - gap * (cols - 1)) / cols);
   const buttons = buttonsIn.map((item, i) => {
@@ -226,11 +250,22 @@ export function layoutHRConsole(state = createHRVRState()) {
     };
   });
   const last = buttons[buttons.length - 1];
+  buttons.push(exitButton(HR_CONSOLE_W, last.y + last.height + gap));
+  const exit = buttons[buttons.length - 1];
   return {
     width: HR_CONSOLE_W,
-    height: last.y + last.height + pad,
+    height: exit.y + exit.height + pad,
     fontPx: HR_PANEL_FONT,
     buttons,
+  };
+}
+
+export function layoutHRBoard() {
+  return {
+    width: HR_BOARD_W,
+    height: HR_BOARD_H,
+    fontPx: HR_PANEL_FONT,
+    buttons: [exitButton(HR_BOARD_W, HR_BOARD_H - 16 - HR_BTN_H)],
   };
 }
 
@@ -239,6 +274,10 @@ export function hitTestHRConsole(layout, x, y) {
     if (x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height) return b;
   }
   return null;
+}
+
+export function hitTestHRBoard(layout, x, y) {
+  return hitTestHRConsole(layout, x, y);
 }
 
 export function getHRPanelButtons(state) {

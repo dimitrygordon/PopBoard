@@ -20,6 +20,12 @@ import {
   getHRPanelButtons,
   createHRVRState,
   layoutHRConsole,
+  layoutHRBoard,
+  EXIT_VR_ID,
+  hitPxAtStandardScale,
+  HR_CONSOLE_W,
+  HR_BOARD_W,
+  HR_PANEL_FONT,
 } from "../public/hrdiagram/vr/hr-vr-model.js";
 import { MIN_FONT_PX, MIN_BUTTON_PX } from "../public/shared/vr-kit/panel.js";
 
@@ -91,6 +97,8 @@ test("Background field has 250 stars and VR panel enforces >= 56 px font and >= 
   for (const rect of panel.getLayout().buttons) {
     assert.ok(rect.width >= 112 && rect.height >= 112, "Button too small: " + rect.id);
   }
+  assert.ok(panel.getLayout().buttons.some((b) => b.id === EXIT_VR_ID && b.label === "Exit VR"));
+  assert.ok(layoutHRBoard().buttons.some((b) => b.id === EXIT_VR_ID));
 });
 
 test("xrsim effective px stays at least 56 for student facing panel labels", async () => {
@@ -129,6 +137,124 @@ test("xrsim effective px stays at least 56 for student facing panel labels", asy
       assert.ok(panel.samples > 0, panel.panel + " drew labels");
       assert.ok(panel.minEffectivePx >= 56, panel.panel + " min " + panel.minEffectivePx + " for " + panel.worstText);
     }
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("Exit VR uses Vermillion paint, shared exitVR, and 112 px standard hits", () => {
+  const model = fs.readFileSync(path.join(vrDir, "hr-vr-model.js"), "utf8");
+  const vr = fs.readFileSync(path.join(vrDir, "hr-vr.js"), "utf8");
+  assert.match(model, /#2A1B18/);
+  assert.match(model, /#D55E00/);
+  assert.match(model, /#F4EFE6/);
+  assert.match(vr, /EXIT_VR_FILL/);
+  assert.match(vr, /sessionCtrl\.exitVR\(\)/);
+  const worldW = (56.5 * HR_CONSOLE_W) / (HR_PANEL_FONT * 1204.7);
+  for (const b of layoutHRConsole().buttons) {
+    assert.ok(hitPxAtStandardScale(b.height, HR_CONSOLE_W, worldW) >= 112, b.id);
+  }
+  const boardWorldW = (56.5 * HR_BOARD_W) / (HR_PANEL_FONT * 1204.7);
+  for (const b of layoutHRBoard().buttons) {
+    assert.ok(hitPxAtStandardScale(b.height, HR_BOARD_W, boardWorldW) >= 112, b.id);
+  }
+  const html = fs.readFileSync(path.resolve(__dirname, "../public/study-hrdiagram.html"), "utf8");
+  assert.doesNotMatch(html, /font-size:13px/);
+  assert.doesNotMatch(html, /font-size:13\.5px/);
+});
+
+test("portrait xrsim keeps every panel in frame at 1832x1920", async () => {
+  const { createServer } = await import("node:http");
+  const root = path.resolve(__dirname, "..");
+  const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".json": "application/json" };
+  const server = createServer((req, res) => {
+    const url = decodeURIComponent((req.url || "/").split("?")[0]);
+    const file = path.normalize(path.join(root, "public", url === "/" ? "study-hrdiagram.html" : url));
+    if (!file.startsWith(path.join(root, "public")) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+      res.writeHead(404);
+      res.end("missing");
+      return;
+    }
+    res.writeHead(200, { "content-type": mime[path.extname(file)] || "application/octet-stream" });
+    res.end(fs.readFileSync(file));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = server.address().port;
+  const puppeteerMod = await import("puppeteer-core").catch(() =>
+    import("/tmp/pb-verify/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js")
+  );
+  const puppeteer = puppeteerMod.default || puppeteerMod;
+  const browser = await puppeteer.launch({
+    executablePath: "/usr/local/bin/google-chrome",
+    headless: "new",
+    args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"],
+  });
+  try {
+    const page = await browser.newPage();
+    await page.setViewport({ width: 1832, height: 1920 });
+    await page.goto("http://127.0.0.1:" + port + "/study-hrdiagram.html?xrsim=1", { waitUntil: "domcontentloaded", timeout: 45000 });
+    await new Promise((r) => setTimeout(r, 2800));
+    const framing = await page.evaluate(() => window.__hrVR.framing());
+    assert.equal(framing.allInFrame, true, JSON.stringify(framing));
+    const buttons = await page.evaluate(() => window.__hrVR.buttons());
+    assert.ok(buttons.minStandardPx >= 112, "min button " + buttons.minStandardPx);
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("mobile study page text stays at least 14 px", async () => {
+  const { createServer } = await import("node:http");
+  const root = path.resolve(__dirname, "..");
+  const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".json": "application/json" };
+  const server = createServer((req, res) => {
+    const url = decodeURIComponent((req.url || "/").split("?")[0]);
+    const file = path.normalize(path.join(root, "public", url === "/" ? "study-hrdiagram.html" : url));
+    if (!file.startsWith(path.join(root, "public")) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+      res.writeHead(404);
+      res.end("missing");
+      return;
+    }
+    res.writeHead(200, { "content-type": mime[path.extname(file)] || "application/octet-stream" });
+    res.end(fs.readFileSync(file));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = server.address().port;
+  const puppeteerMod = await import("puppeteer-core").catch(() =>
+    import("/tmp/pb-verify/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js")
+  );
+  const puppeteer = puppeteerMod.default || puppeteerMod;
+  const browser = await puppeteer.launch({
+    executablePath: "/usr/local/bin/google-chrome",
+    headless: "new",
+    args: ["--no-sandbox", "--disable-gpu"],
+  });
+  try {
+    const page = await browser.newPage();
+    await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+    await page.goto("http://127.0.0.1:" + port + "/study-hrdiagram.html", { waitUntil: "domcontentloaded", timeout: 45000 });
+    await new Promise((r) => setTimeout(r, 1200));
+    const minPx = await page.evaluate(() => {
+      let min = Infinity;
+      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      let node = walk.nextNode();
+      while (node) {
+        const text = (node.textContent || "").trim();
+        const el = node.parentElement;
+        if (text && el) {
+          const style = getComputedStyle(el);
+          if (style.display !== "none" && style.visibility !== "hidden" && Number(style.opacity) !== 0) {
+            const px = parseFloat(style.fontSize);
+            if (px < min) min = px;
+          }
+        }
+        node = walk.nextNode();
+      }
+      return min;
+    });
+    assert.ok(minPx >= 14, "min mobile text " + minPx);
   } finally {
     await browser.close();
     await new Promise((resolve) => server.close(resolve));

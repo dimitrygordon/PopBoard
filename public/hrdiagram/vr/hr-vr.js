@@ -28,11 +28,18 @@ import {
   createHRVRState,
   formatLum,
   layoutHRConsole,
+  layoutHRBoard,
   hitTestHRConsole,
+  hitTestHRBoard,
   HR_PANEL_FONT,
   HR_CONSOLE_W,
   HR_BOARD_W,
   HR_BOARD_H,
+  EXIT_VR_ID,
+  EXIT_VR_FILL,
+  EXIT_VR_BORDER,
+  EXIT_VR_TEXT,
+  hitPxAtStandardScale,
 } from "./hr-vr-model.js";
 import { PX_PER_M, instrumentContext, summarizeSamples } from "./hr-vr-effective.js";
 
@@ -207,10 +214,32 @@ function createTelemetryBoard() {
       }
     }
 
+    const boardLayout = layoutHRBoard();
+    for (const b of boardLayout.buttons) {
+      ctx.fillStyle = EXIT_VR_FILL;
+      ctx.fillRect(b.x, b.y, b.width, b.height);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = EXIT_VR_BORDER;
+      ctx.strokeRect(b.x, b.y, b.width, b.height);
+      ctx.fillStyle = EXIT_VR_TEXT;
+      ctx.font = "700 " + HR_PANEL_FONT + "px Inter, system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(b.label, b.x + b.width / 2, b.y + b.height / 2);
+    }
+
     tex.needsUpdate = true;
   }
 
-  return { mesh, draw, dispose: () => { tex.dispose(); mat.dispose(); mesh.geometry.dispose(); } };
+  return {
+    mesh,
+    canvas,
+    draw,
+    hitTestUV(u, v) {
+      return hitTestHRBoard(layoutHRBoard(), u * canvas.width, (1 - v) * canvas.height);
+    },
+    dispose: () => { tex.dispose(); mat.dispose(); mesh.geometry.dispose(); },
+  };
 }
 
 function createOwnedHRPanel(state) {
@@ -246,12 +275,13 @@ function createOwnedHRPanel(state) {
     ctx.textBaseline = "middle";
     ctx.fillText("3D H-R Controls", 20, 56);
     for (const b of layout.buttons) {
-      ctx.fillStyle = b.active ? "#E6A82E" : "#1C2736";
+      const exit = b.id === EXIT_VR_ID;
+      ctx.fillStyle = exit ? EXIT_VR_FILL : b.active ? "#E6A82E" : "#1C2736";
       ctx.fillRect(b.x, b.y, b.width, b.height);
       ctx.lineWidth = 3;
-      ctx.strokeStyle = b.active ? "#F0E442" : "#33465E";
+      ctx.strokeStyle = exit ? EXIT_VR_BORDER : b.active ? "#F0E442" : "#33465E";
       ctx.strokeRect(b.x, b.y, b.width, b.height);
-      ctx.fillStyle = b.active ? "#0B1018" : "#F4EFE6";
+      ctx.fillStyle = exit ? EXIT_VR_TEXT : b.active ? "#0B1018" : "#F4EFE6";
       ctx.font = "700 " + HR_PANEL_FONT + "px Inter, system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
@@ -556,6 +586,16 @@ export function initHRDiagramVR() {
   }
 
   function handleAction(id) {
+    if (id === EXIT_VR_ID) {
+      simActive = false;
+      active = false;
+      if (overlayRefs) overlayRefs.overlay.style.display = "none";
+      enterBtn.hidden = false;
+      document.querySelectorAll(".bar").forEach((el) => { el.style.display = ""; });
+      if (renderer) renderer.setAnimationLoop(null);
+      if (sessionCtrl && sessionCtrl.isActive()) sessionCtrl.exitVR();
+      return;
+    }
     if (id.startsWith("filter-")) {
       state.branchFilter = id.replace("filter-", "");
       updateStarPositions(state.flattenProgress);
@@ -597,11 +637,14 @@ export function initHRDiagramVR() {
     buildScene();
 
     vrInput = new VRInput(THREE, renderer, rig, {
-      interactables: [panel.mesh, ...heroMeshes],
+      interactables: [panel.mesh, telemetry.mesh, ...heroMeshes],
       onSelect: (hit) => {
         if (!hit) return;
         if (hit.object === panel.mesh && hit.uv) {
           const btn = panel.hitTestUV(hit.uv.x, hit.uv.y);
+          if (btn) handleAction(btn.id);
+        } else if (hit.object === telemetry.mesh && hit.uv) {
+          const btn = telemetry.hitTestUV(hit.uv.x, hit.uv.y);
           if (btn) handleAction(btn.id);
         } else if (hit.object.userData.starId) {
           state.selectedId = hit.object.userData.starId;
@@ -624,11 +667,14 @@ export function initHRDiagramVR() {
       pointer.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
-      const hits = raycaster.intersectObjects([panel.mesh, ...heroMeshes], false);
+      const hits = raycaster.intersectObjects([panel.mesh, telemetry.mesh, ...heroMeshes], false);
       if (!hits.length) return;
       const hit = hits[0];
       if (hit.object === panel.mesh && hit.uv) {
         const btn = panel.hitTestUV(hit.uv.x, hit.uv.y);
+        if (btn) handleAction(btn.id);
+      } else if (hit.object === telemetry.mesh && hit.uv) {
+        const btn = telemetry.hitTestUV(hit.uv.x, hit.uv.y);
         if (btn) handleAction(btn.id);
       } else if (hit.object.userData.starId) {
         state.selectedId = hit.object.userData.starId;
@@ -662,11 +708,78 @@ export function initHRDiagramVR() {
       if (sessionCtrl.isActive()) sessionCtrl.exitVR();
     });
 
+    function meshInFrame(mesh, margin) {
+      mesh.updateWorldMatrix(true, false);
+      camera.updateMatrixWorld(true);
+      const pos = mesh.geometry.attributes.position;
+      const v = new THREE.Vector3();
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld).project(camera);
+        if (v.x < -1 + margin || v.x > 1 - margin || v.y < -1 + margin || v.y > 1 - margin) return false;
+      }
+      return true;
+    }
+
+    function spriteInFrame(sprite, margin) {
+      camera.updateMatrixWorld(true);
+      sprite.updateWorldMatrix(true, false);
+      const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(sprite.scale.x / 2);
+      const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1).multiplyScalar(sprite.scale.y / 2);
+      const center = new THREE.Vector3();
+      sprite.getWorldPosition(center);
+      const v = new THREE.Vector3();
+      for (const sx of [-1, 1]) {
+        for (const sy of [-1, 1]) {
+          v.copy(center).addScaledVector(right, sx).addScaledVector(up, sy).project(camera);
+          if (v.x < -1 + margin || v.x > 1 - margin || v.y < -1 + margin || v.y > 1 - margin) return false;
+        }
+      }
+      return true;
+    }
+
+    function chipSprites() {
+      const chips = [];
+      scene.traverse((obj) => { if (obj.isSprite) chips.push(obj); });
+      return chips;
+    }
+
+    function framingReport() {
+      const chips = chipSprites();
+      const panels = [
+        { name: "console", inFrame: meshInFrame(panel.mesh, 0.02) },
+        { name: "board", inFrame: meshInFrame(telemetry.mesh, 0.02) },
+        { name: "chips", inFrame: chips.every((s) => spriteInFrame(s, 0.02)) },
+      ];
+      return {
+        width: window.innerWidth,
+        height: window.innerHeight,
+        fov: camera.fov,
+        aspect: camera.aspect,
+        panels,
+        allInFrame: panels.every((p) => p.inFrame),
+      };
+    }
+
+    function fitPortraitPreview() {
+      camera.fov = 74;
+      camera.updateProjectionMatrix();
+      if (camera.aspect >= 1) return;
+      const chips = chipSprites();
+      for (let fov = 74; fov <= 120; fov += 1) {
+        camera.fov = fov;
+        camera.updateProjectionMatrix();
+        if (meshInFrame(panel.mesh, 0.02) && meshInFrame(telemetry.mesh, 0.02) && chips.every((s) => spriteInFrame(s, 0.02))) return;
+      }
+    }
+
+    fitPortraitPreview();
+
     window.addEventListener("resize", () => {
       if (!renderer || !camera) return;
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(window.innerWidth, window.innerHeight);
+      fitPortraitPreview();
     });
 
     let lastTs = performance.now();
@@ -711,6 +824,21 @@ export function initHRDiagramVR() {
           board: summarizeSamples(hudSamples.board, "board", worldWidthForCanvas(HR_BOARD_W), { width: HR_BOARD_W, height: HR_BOARD_H }),
           chips: summarizeSamples(hudSamples.chips, "chips", worldWidthForCanvas(160), { width: 160, height: 160 }),
         }),
+        framing: () => framingReport(),
+        buttons: () => {
+          const conLayout = layoutHRConsole(state);
+          const boardLayout = layoutHRBoard();
+          const conWorldW = worldWidthForCanvas(HR_CONSOLE_W);
+          const boardWorldW = worldWidthForCanvas(HR_BOARD_W);
+          const rows = [];
+          for (const b of conLayout.buttons) {
+            rows.push({ panel: "console", id: b.id, canvasH: b.height, standardPx: hitPxAtStandardScale(b.height, HR_CONSOLE_W, conWorldW) });
+          }
+          for (const b of boardLayout.buttons) {
+            rows.push({ panel: "board", id: b.id, canvasH: b.height, standardPx: hitPxAtStandardScale(b.height, HR_BOARD_W, boardWorldW) });
+          }
+          return { minStandardPx: Math.min(...rows.map((r) => r.standardPx)), rows };
+        },
       };
     }
 
