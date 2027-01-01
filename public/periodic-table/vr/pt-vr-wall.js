@@ -28,7 +28,7 @@ export function bakeAtlas(elements) {
     ctx.lineWidth = 4;
     ctx.strokeRect(x + 6, y + 6, cell - 12, cell - 12);
     ctx.fillStyle = "#F3EAD6";
-    ctx.font = "700 36px system-ui, sans-serif";
+    ctx.font = "700 56px system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.fillText(String(e.z), x + 16, y + 44);
     ctx.font = "700 72px system-ui, sans-serif";

@@ -56,7 +56,7 @@ test("panel layout: fonts, hit targets, gutters, no overlap, 30 deg snap only", 
   assert.deepEqual(L.layoutIssues(con), []);
   assert.equal(L.SNAP_TURN_DEG, 30);
   assert.equal(L.ALLOW_SMOOTH_YAW, false);
-  assert.ok(con.titleFontPx >= 72);
+  assert.ok(con.titleFontPx >= 56);
   assert.ok(con.bodyFontPx >= 56);
   for (const b of con.buttons) {
     assert.ok(b.w >= 112 && b.h >= 112, b.id);

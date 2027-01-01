@@ -1,6 +1,6 @@
 // Tabletop Bohr 3D schematic and QM orbital clouds. Reuses orbitalCloud() (Tesla Q1).
 import { orbitalCloud, defaultOrbital } from "../pt-core.js";
-import { DISCLAIMER_QM } from "./pt-vr-panel-layout.js";
+import { DISCLAIMER_QM, ORBITAL_MAX_R } from "./pt-vr-panel-layout.js";
 
 export { DISCLAIMER_QM };
 
@@ -19,8 +19,9 @@ function splitCloud(l, m, n) {
   const count = l === "s" ? 2400 : 3600;
   const pts = orbitalCloud(l, m, count, 11 + n);
   const plus = [], minus = [];
+  const scale = Math.min(0.22, ORBITAL_MAX_R);
   for (const [x, y, z, s] of pts) {
-    (s >= 0 ? plus : minus).push(x * 0.22, y * 0.22, z * 0.22);
+    (s >= 0 ? plus : minus).push(x * scale, y * scale, z * scale);
   }
   return { plus, minus };
 }
@@ -30,7 +31,7 @@ export function buildInspector(THREE) {
   root.name = "pt-inspector";
 
   const pedestal = new THREE.Mesh(
-    new THREE.TorusGeometry(0.30, 0.018, 8, 32),
+    new THREE.TorusGeometry(0.30, 0.018, 8, 32), // outer radius 0.318 m, under the 0.36 m clamp
     new THREE.MeshBasicMaterial({ color: 0x2B6CB0, toneMapped: false })
   );
   pedestal.rotation.x = Math.PI / 2;

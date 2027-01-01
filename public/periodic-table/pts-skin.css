@@ -28,7 +28,7 @@
 .pts-tile.is-dim{opacity:.28}
 .pts-tab{font-family:var(--f-label);border:var(--pts-border) solid var(--pts-line);border-radius:calc(var(--r-10, 10px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;padding:4px 12px;background:transparent;color:var(--pts-ink)}
 .pts-tab.is-on{background:var(--pts-ink);color:var(--pts-paper)}
-.pts-chip{font-family:var(--f-label);font-size:13px;border:1px dashed currentColor;border-radius:999px; corner-shape: round; --sq: 0;padding:2px 10px}
+.pts-chip{font-family:var(--f-label);font-size:14px;border:1px dashed currentColor;border-radius:999px; corner-shape: round; --sq: 0;padding:2px 10px}
 .pts-chip.is-on{border-style:solid;background:color-mix(in srgb,var(--pts-ochre) 35%,transparent)}
 .pts-note{font-family:var(--f-note);color:var(--pts-ink)}
 .pts-bohr .ring{animation:pts-spin var(--dur,12s) linear infinite;transform-origin:center;transform-box:view-box}

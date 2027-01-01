@@ -6,12 +6,16 @@ import { occupiedOrbitals } from "./pt-vr-orbitals.js";
 import { buildScene } from "./pt-vr-scene.js";
 import {
   MODULE_ID, VIEWPOINTS, consoleLayout, hitTest, originHeight, ALLOW_SMOOTH_YAW, SNAP_TURN_DEG,
-  DISCLAIMER_QM,
+  DISCLAIMER_QM, CON_WORLD_W, BOARD_WORLD_W, TILE_W,
 } from "./pt-vr-panel-layout.js";
+import { installFillTextProbe } from "./pt-vr-text-metrics.js";
+
+const textProbe = installFillTextProbe();
 
 const TREND_FIELDS = ["cov", "ie1kj", "en", "eakj", "density", "mp", "mass"];
 
 let runtime = null;
+let bootPromise = null;
 
 function query() {
   return new URLSearchParams(location.search);
@@ -30,10 +34,17 @@ function phaseLabel(el, T) {
 function trendText(el, field) {
   if (field === "eakj" && el.eakj == null) return "EA: " + eaMissing(el);
   const v = el[field];
-  return v == null ? "Trend: missing (flush bar)" : "Trend: " + field + " " + v;
+  return v == null ? "missing (flush bar)" : field + " " + v;
 }
 
 async function boot({ xrsim = false } = {}) {
+  if (runtime) return runtime;
+  if (bootPromise) return bootPromise;
+  bootPromise = bootInner({ xrsim });
+  return bootPromise;
+}
+
+async function bootInner({ xrsim = false } = {}) {
   if (runtime) return runtime;
   const elements = await loadElements();
   const canvas = document.createElement("canvas");
@@ -52,8 +63,9 @@ async function boot({ xrsim = false } = {}) {
   renderer.xr.setFramebufferScaleFactor(1.0);
   try { renderer.xr.setFoveation(1); } catch { /* optional */ }
 
-  const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 20);
-  camera.position.set(0, 1.2, xrsim ? 0.35 : 0);
+  const camera = new THREE.PerspectiveCamera(xrsim ? 126 : 70, window.innerWidth / window.innerHeight, 0.05, 20);
+  camera.position.set(0, 1.2, xrsim ? 1.45 : 0);
+  if (xrsim) camera.lookAt(0, 1.05, 1.45 - 1.20);
   const rig = new THREE.Group();
   rig.add(camera);
   const S = buildScene(THREE, elements);
@@ -113,8 +125,13 @@ async function boot({ xrsim = false } = {}) {
     };
   }
 
+  function eyePose() {
+    const p = camera.getWorldPosition(new THREE.Vector3());
+    return { x: p.x, y: p.y || 1.2, z: p.z };
+  }
+
   function applyLayout() {
-    S.placeDiorama(state.Oy);
+    S.placeDiorama(state.Oy, eyePose());
     S.wall.place(state.Oy, snapshot());
     refreshInspector();
     S.redraw(snapshot(), state.hoverId);
@@ -129,7 +146,19 @@ async function boot({ xrsim = false } = {}) {
 
   function press(id) {
     if (!id) return;
-    if (id.startsWith("mode-")) state.mode = id.slice(5);
+    if (id.startsWith("mode-")) {
+      const next = id.slice(5);
+      if (next === "trends" && state.mode === "trends") {
+        const i = TREND_FIELDS.indexOf(state.trendField);
+        state.trendField = TREND_FIELDS[(i + 1) % TREND_FIELDS.length];
+      }
+      if (next === "phase" && state.mode === "phase") {
+        const presets = [0, 273, 293, 373, 1811, 5778];
+        const i = presets.indexOf(state.T);
+        state.T = presets[(i + 1 + presets.length) % presets.length];
+      }
+      state.mode = next;
+    }
     if (id === "trend-next" || id === "trend-prev") {
       const i = TREND_FIELDS.indexOf(state.trendField);
       const d = id === "trend-next" ? 1 : -1;
@@ -137,6 +166,8 @@ async function boot({ xrsim = false } = {}) {
       state.mode = "trends";
     }
     if (id.startsWith("preset-")) state.T = Number(id.slice(7));
+    if (id === "elem-prev") { state.z = state.z <= 1 ? 118 : state.z - 1; state.orbIndex = defaultOrbIndex(currentEl()); }
+    if (id === "elem-next") { state.z = state.z >= 118 ? 1 : state.z + 1; state.orbIndex = defaultOrbIndex(currentEl()); }
     if (id === "insp-qm") state.inspector = "qm";
     if (id === "insp-bohr") state.inspector = "bohr";
     if (id === "sub-next") state.orbIndex++;
@@ -147,6 +178,22 @@ async function boot({ xrsim = false } = {}) {
     }
     if (id === "equations") state.eqOpen = !state.eqOpen;
     if (id === "recenter") state.Oy = originHeight(camera.position.y || 1.2);
+    if (id === "reset") {
+      state.mode = "category";
+      state.T = 293;
+      state.trendField = "cov";
+      state.inspector = "qm";
+      state.z = 6;
+      state.orbIndex = defaultOrbIndex(currentEl());
+      state.eqOpen = false;
+    }
+    if (id === "exit-vr") {
+      if (xrsim) {
+        const url = new URL(location.href);
+        url.searchParams.delete("xrsim");
+        location.href = url.pathname + url.search + url.hash;
+      } else session.exitVR();
+    }
     if (id === "slider") {
       if (state.mode === "phase") state.T = Math.min(6000, state.T + 250);
       else {
@@ -162,7 +209,8 @@ async function boot({ xrsim = false } = {}) {
   applyLayout();
 
   let vrInput = null;
-  const session = createVRSession({
+  let session = null;
+  session = createVRSession({
     renderer,
     onBuildRig: () => {
       vrInput = new VRInput(THREE, renderer, S.scene, {
@@ -211,6 +259,16 @@ async function boot({ xrsim = false } = {}) {
   window.addEventListener("resize", onResize);
 
   if (xrsim) {
+    const exitBtn = document.createElement("button");
+    exitBtn.type = "button";
+    exitBtn.textContent = "Exit VR Preview";
+    exitBtn.style.cssText = "position:fixed;top:12px;right:12px;z-index:90;min-height:44px;padding:8px 14px;border-radius:8px;border:2px solid #E6B84C;background:#1D2432;color:#F3EAD6;font:700 14px/1.2 system-ui,sans-serif;cursor:pointer";
+    exitBtn.addEventListener("click", () => {
+      const url = new URL(location.href);
+      url.searchParams.delete("xrsim");
+      location.href = url.pathname + url.search + url.hash;
+    });
+    document.body.appendChild(exitBtn);
     const mouse = { x: 0, y: 0 };
     canvas.addEventListener("pointermove", (ev) => {
       mouse.x = (ev.clientX / window.innerWidth) * 2 - 1;
@@ -256,9 +314,26 @@ async function boot({ xrsim = false } = {}) {
     viewpoints: VIEWPOINTS,
     selectControl: (id) => press(id),
     setViewpoint: (i) => setViewpoint(i),
+    getInputController: (i) => (vrInput && vrInput.ctrl[i] ? vrInput.ctrl[i].c : null),
+    getButtonPoint: (id) => {
+      const lay = consoleLayout();
+      const button = lay.buttons.find((b) => b.id === id);
+      if (!button || !S.consoleMesh) return null;
+      const uvx = (button.x + button.w / 2) / lay.width;
+      const uvy = 1 - (button.y + button.h / 2) / lay.height;
+      const geo = S.consoleMesh.geometry.parameters;
+      const local = new THREE.Vector3((uvx - 0.5) * geo.width, (uvy - 0.5) * geo.height, 0);
+      S.consoleMesh.updateWorldMatrix(true, false);
+      return S.consoleMesh.localToWorld(local).toArray();
+    },
     allowSmoothYaw: ALLOW_SMOOTH_YAW,
     snapTurnDeg: SNAP_TURN_DEG,
     disclaimer: DISCLAIMER_QM,
+    textReport: () => textProbe.report([
+      { id: "console", canvas: S.conCv, mesh: S.consoleMesh, worldWidth: CON_WORLD_W },
+      { id: "board", canvas: S.brdCv, mesh: S.boardMesh, worldWidth: BOARD_WORLD_W },
+      { id: "wall", canvasWidth: 2048, worldWidth: TILE_W * 2048 / 186 },
+    ]),
   };
   return runtime;
 }
