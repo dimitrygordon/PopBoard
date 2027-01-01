@@ -389,7 +389,7 @@ export function mountEMSpectrumVR({ search = "", xrsim = false } = {}) {
           if (!vrInput) return;
           const hits = vrInput.hitTest(ray, [consolePanel.mesh]);
           if (hits.length && hits[0].uv) {
-            const btn = consolePanel.hitTest(hits[0].uv.x, hits[0].uv.y);
+            const btn = consolePanel.hitTestUV(hits[0].uv.x, hits[0].uv.y);
             if (btn) handleAction(btn.id);
           }
         },
