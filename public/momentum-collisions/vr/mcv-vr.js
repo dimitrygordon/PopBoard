@@ -248,14 +248,15 @@ export function initMomentumVR() {
   let comMarker = null;
   let arrowP1 = null;
   let arrowP2 = null;
+  let diorama = null;
 
   function buildScene() {
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0x060a14);
 
     camera = new THREE.PerspectiveCamera(82, window.innerWidth / window.innerHeight, 0.05, 40);
-    camera.position.set(0, 1.42, 1.06);
-    camera.lookAt(0, originY + 0.02, originZ);
+    camera.position.set(0, 1.42, 1.10);
+    camera.lookAt(0, 1.05, -0.55);
 
     rig = new THREE.Group();
     rig.add(camera);
@@ -266,13 +267,25 @@ export function initMomentumVR() {
     keyLight.position.set(2.0, 3.5, 2.0);
     scene.add(keyLight);
 
+    diorama = new THREE.Group();
+    diorama.position.set(-0.40, -2.08, 0.96);
+    diorama.scale.setScalar(1.96);
+    scene.add(diorama);
+
+    const table = new THREE.Mesh(
+      new THREE.BoxGeometry(1.34, 0.05, 0.50),
+      new THREE.MeshLambertMaterial({ color: 0x243044 })
+    );
+    table.position.set(0, originY - 0.14, originZ);
+    diorama.add(table);
+
     // 1.12 m machined aluminum 1D air track
     trackMesh = new THREE.Mesh(
       new THREE.BoxGeometry(1.16, 0.05, 0.18),
-      new THREE.MeshLambertMaterial({ color: 0x1d2432 })
+      new THREE.MeshLambertMaterial({ color: 0x8b97a8 })
     );
     trackMesh.position.set(0, originY - 0.08, originZ);
-    scene.add(trackMesh);
+    diorama.add(trackMesh);
 
     // End-stop bumpers
     const stopMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
@@ -280,7 +293,7 @@ export function initMomentumVR() {
     leftStop.position.set(-0.57, originY - 0.02, originZ);
     const rightStop = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.12, 0.18), stopMat);
     rightStop.position.set(0.57, originY - 0.02, originZ);
-    scene.add(leftStop, rightStop);
+    diorama.add(leftStop, rightStop);
 
     // 0.84 x 0.64 m 2D glancing air table
     airTableMesh = new THREE.Mesh(
@@ -289,21 +302,21 @@ export function initMomentumVR() {
     );
     airTableMesh.position.set(0, originY - 0.08, originZ);
     airTableMesh.visible = false;
-    scene.add(airTableMesh);
+    diorama.add(airTableMesh);
 
     // Cart 1 (Observatory Cyan bevel-box)
     cart1Mesh = new THREE.Mesh(
       new THREE.BoxGeometry(0.16, 0.09, 0.11),
       new THREE.MeshLambertMaterial({ color: 0x56b4e9 })
     );
-    scene.add(cart1Mesh);
+    diorama.add(cart1Mesh);
 
     // Cart 2 (Signal Amber rounded-hood cylinder-capped box)
     cart2Mesh = new THREE.Mesh(
       new THREE.CylinderGeometry(0.065, 0.075, 0.10, 12),
       new THREE.MeshLambertMaterial({ color: 0xe69f00 })
     );
-    scene.add(cart2Mesh);
+    diorama.add(cart2Mesh);
 
     // 2D Glancing Pucks (Cyan cylinder vs Amber octagon)
     puck1Mesh = new THREE.Mesh(
@@ -316,19 +329,19 @@ export function initMomentumVR() {
     );
     puck1Mesh.visible = false;
     puck2Mesh.visible = false;
-    scene.add(puck1Mesh, puck2Mesh);
+    diorama.add(puck1Mesh, puck2Mesh);
 
     // CoM Brass Gold Diamond Reticle
     comMarker = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.032, 0),
       new THREE.MeshBasicMaterial({ color: 0xe6b84c, toneMapped: false })
     );
-    scene.add(comMarker);
+    diorama.add(comMarker);
 
     // Momentum arrows
     arrowP1 = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(), 0.2, 0x56b4e9);
     arrowP2 = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(), 0.2, 0xe69f00);
-    scene.add(arrowP1, arrowP2);
+    diorama.add(arrowP1, arrowP2);
 
     panel = createHudPanel({
       title: "Momentum Lab",
@@ -358,9 +371,9 @@ export function initMomentumVR() {
       const place = (mesh, azDeg) => {
         const az = (azDeg * Math.PI) / 180;
         mesh.position.copy(eye)
-          .addScaledVector(forward, Math.cos(az) * 1.74)
-          .addScaledVector(right, Math.sin(az) * 1.74);
-        mesh.position.y = eye.y - 0.15;
+          .addScaledVector(forward, Math.cos(az) * 1.72)
+          .addScaledVector(right, Math.sin(az) * 1.72);
+        mesh.position.y = eye.y + 0.02;
         mesh.lookAt(eye.x, mesh.position.y, eye.z);
       };
       place(telemetry.mesh, -18);
@@ -462,7 +475,7 @@ export function initMomentumVR() {
     window.__vrPreview = {
       camera,
       panels: [telemetry.mesh, panel.mesh],
-      subjectRoot: scene,
+      subjectRoot: diorama,
       controlMesh: panel.mesh,
       controlCanvas: panel.canvas,
       telemetryCanvas: telemetry.canvas,

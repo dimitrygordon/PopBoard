@@ -23,14 +23,14 @@ test("momentum VR audit: telemetry canvas fonts are at least 56 px", () => {
   assert.doesNotMatch(src, /ev\.controller/);
   assert.doesNotMatch(src, /onSelect:/);
   assert.doesNotMatch(src, /updateSnapTurn/);
-  assert.match(src, /1\.74/);
+  assert.match(src, /1\.72/);
   assert.match(src, /-18/);
 });
 
 test("momentum VR audit: button panel uses one font size and equal column widths", () => {
   const src = read("public/momentum-collisions/vr/mcv-vr.js");
   assert.match(src, /fontPx: 56/);
-  assert.match(src, /mesh\.position\.y = eye\.y - 0\.15/);
+  assert.match(src, /mesh\.position\.y = eye\.y \+ 0\.02/);
   assert.match(src, /mesh\.lookAt\(eye\.x, mesh\.position\.y, eye\.z\)/);
   assert.match(src, /columns: 2/);
   assert.match(src, /createHudPanel/);
