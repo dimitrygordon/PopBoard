@@ -214,8 +214,11 @@ test("Exoplanet fillText widths fit each cell and panel text boxes do not overla
     assert.equal(report.overlaps.length, 0, job.name + " overlap " + JSON.stringify(report.overlaps));
   }
   const sand = L.layoutConsole({ mode: "sandbox", equationsOpen: false, trueK: true, playing: true, showHZ: true, standing: true });
-  assert.equal(sand.buttons.filter((b) => b.id !== "exit-vr").length, 20);
-  assert.equal(sand.buttons.length, 21);
+  assert.equal(sand.buttons.filter((b) => b.id !== "exit-vr").length, 21);
+  assert.equal(sand.buttons.length, 22);
+  assert.equal(sand.buttons.filter((b) => b.id !== "exit-vr").length % 3, 0);
+  const myst = L.layoutConsole({ mode: "mystery", equationsOpen: false, playing: false, standing: true });
+  assert.equal(myst.buttons.filter((b) => b.id !== "exit-vr").length % 3, 0);
   const grid = sand.buttons.filter((b) => b.id !== "exit-vr");
   assert.equal(new Set(grid.map((b) => b.w)).size, 1);
   assert.equal(new Set(grid.map((b) => b.h)).size, 1);
@@ -291,11 +294,18 @@ test("Exoplanet fillText pairs share a baseline and button labels share one font
   meter.resetTextMeter(boardCtx);
   paintBoard(boardCtx, { incDeg: 90, kind: "planet" }, derived, samples);
   const draws = boardCtx.__textMeter.draws;
+  const fontPx = (draw) => {
+    const m = String(draw.font).match(/(\d+(?:\.\d+)?)px/);
+    return m ? Number(m[1]) : 0;
+  };
+  assert.equal(new Set(draws.map(fontPx)).size, 1, "board fonts " + draws.map((d) => d.font).join(" | "));
+  for (const draw of draws) assert.equal(draw.drawnPx, fontPx(draw), draw.text);
   const pairs = [["depth", "18432 ppm"], ["k", "0.123"], ["K", "133.8 m/s"], ["b", "0.000"], ["rho", "0.72"], ["T14", "3.10 h"], ["i", "90.0 deg"]];
   for (const [label, value] of pairs) {
     const left = draws.find((d) => d.text === label);
     const right = draws.find((d) => d.text === value);
     assert.ok(left && right, label + " / " + value);
+    assert.equal(fontPx(left), fontPx(right), label + " font");
     assert.ok(Math.abs(left.y - right.y) <= 2, label + " y " + left.y + " vs " + right.y);
     assert.ok(right.left - left.right >= 24, label + " gap " + (right.left - left.right));
   }
@@ -303,11 +313,13 @@ test("Exoplanet fillText pairs share a baseline and button labels share one font
   meter.instrumentFillText(conCtx);
   meter.resetTextMeter(conCtx);
   const layout = paintConsole(conCtx, { mode: "sandbox", equationsOpen: false, trueK: true, playing: true, showHZ: true, presetId: "hot-jupiter", showNoise: false, incDeg: 90, standing: true }, null);
-  const buttonTexts = new Set(layout.buttons.map((b) => b.label));
-  const buttonDraws = conCtx.__textMeter.draws.filter((d) => buttonTexts.has(d.text));
-  const fonts = new Set(buttonDraws.map((d) => d.font));
-  assert.equal(buttonDraws.length, layout.buttons.length);
-  assert.equal(fonts.size, 1, [...fonts].join(" | "));
+  const consoleDraws = conCtx.__textMeter.draws;
+  assert.equal(new Set(consoleDraws.map(fontPx)).size, 1, "console fonts " + consoleDraws.map((d) => d.font).join(" | "));
+  for (const draw of consoleDraws) assert.equal(draw.drawnPx, fontPx(draw), draw.text);
+  const exit = layout.buttons.find((b) => b.id === "exit-vr");
+  const exitDraw = consoleDraws.find((d) => d.text === "Exit VR");
+  assert.ok(Math.abs(exitDraw.x - (exit.x + exit.w / 2)) <= 1);
+  assert.equal(exitDraw.align, "center");
 });
 
 test("Exoplanet panel world bounds stay clear of the subject bounds", async () => {

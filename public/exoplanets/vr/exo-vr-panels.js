@@ -44,17 +44,18 @@ function drawButton(ctx, b, active, hover) {
   ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2);
 }
 
-function drawPair(ctx, cells, labelKey, valueKey, label, value, y) {
-  const labelCell = cells[labelKey];
-  const valueCell = cells[valueKey];
-  registerCell(ctx, labelCell);
-  registerCell(ctx, valueCell);
+function drawPair(ctx, label, value, x, y) {
+  const labelWidth = ctx.measureText(label).width;
+  const valueX = x + Math.ceil(labelWidth) + 24;
+  registerCell(ctx, { id: "label-" + label, x: x, y: y - 40, w: labelWidth + 4, h: 80, role: "label" });
+  registerCell(ctx, { id: "value-" + label, x: valueX, y: y - 40, w: Math.max(80, ctx.measureText(value).width + 8), h: 80, role: "value" });
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   ctx.fillStyle = PAL.muted;
-  ctx.fillText(label, labelCell.x, y);
+  ctx.fillText(label, x, y);
   ctx.fillStyle = PAL.text;
-  ctx.fillText(value, labelCell.x + labelCell.w + 24, y);
+  ctx.fillText(value, valueX, y);
+  return valueX + ctx.measureText(value).width;
 }
 
 export function paintConsole(ctx, state, hoverId) {
@@ -98,15 +99,15 @@ export function paintBoard(ctx, state, derived, samples) {
 
   ctx.font = "700 " + BOARD_FONT + "px system-ui, sans-serif";
   const depthY = cells.depthLabel.y + cells.depthLabel.h / 2;
-  drawPair(ctx, cells, "depthLabel", "depthValue", "depth", derived.depthPpm.toFixed(0) + " ppm", depthY);
-  drawPair(ctx, cells, "kLabel", "kValue", "k", derived.k.toFixed(3), depthY);
+  let cursor = drawPair(ctx, "depth", derived.depthPpm.toFixed(0) + " ppm", 28, depthY);
+  drawPair(ctx, "k", derived.k.toFixed(3), cursor + 48, depthY);
   const speedY = cells.speedLabel.y + cells.speedLabel.h / 2;
-  drawPair(ctx, cells, "speedLabel", "speedValue", "K", derived.K.toFixed(1) + " m/s", speedY);
-  drawPair(ctx, cells, "bLabel", "bValue", "b", derived.b.toFixed(3), speedY);
+  cursor = drawPair(ctx, "K", derived.K.toFixed(1) + " m/s", 28, speedY);
+  drawPair(ctx, "b", derived.b.toFixed(3), cursor + 48, speedY);
   const orbitY = cells.rhoLabel.y + cells.rhoLabel.h / 2;
-  drawPair(ctx, cells, "rhoLabel", "rhoValue", "rho", derived.densityGcm3.toFixed(2), orbitY);
-  drawPair(ctx, cells, "t14Label", "t14Value", "T14", derived.T14Hours.toFixed(2) + " h", orbitY);
-  drawPair(ctx, cells, "iLabel", "iValue", "i", state.incDeg.toFixed(1) + " deg", orbitY);
+  cursor = drawPair(ctx, "rho", derived.densityGcm3.toFixed(2), 28, orbitY);
+  cursor = drawPair(ctx, "T14", derived.T14Hours.toFixed(2) + " h", cursor + 48, orbitY);
+  drawPair(ctx, "i", state.incDeg.toFixed(1) + " deg", cursor + 48, orbitY);
 
   const approaching = derived.rv < 0;
   const legendY = cells.legendBlue.y + cells.legendBlue.h / 2;

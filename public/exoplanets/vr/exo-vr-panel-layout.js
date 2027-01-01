@@ -90,6 +90,7 @@ export function layoutConsole(state = {}) {
     { id: "reset", label: "Reset" },
     { id: "next-star", label: "Next" },
     { id: "height", label: state.standing === false ? "Sit" : "Stand" },
+    { id: "inc-reset", label: "i 90" },
   ], CONSOLE_COLS));
   const mysteryButtons = withExitRow(equalGrid([
     { id: "mode-sandbox", label: "Sandbox" },
@@ -108,6 +109,8 @@ export function layoutConsole(state = {}) {
     { id: "noise", label: state.showNoise ? "Noise on" : "Clean" },
     { id: "hz", label: state.showHZ ? "HZ on" : "HZ off" },
     { id: "height", label: state.standing === false ? "Sit" : "Stand" },
+    { id: "inc-down", label: "i -" },
+    { id: "inc-up", label: "i +" },
   ], CONSOLE_COLS));
   return {
     width: CONSOLE_W,

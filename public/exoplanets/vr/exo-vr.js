@@ -257,6 +257,7 @@ async function boot() {
     else if (id === "toggle-k") state.trueK = !state.trueK;
     else if (id === "inc-down") { state.incDeg = Math.max(0, state.incDeg - 1); rebuildTarget(); }
     else if (id === "inc-up") { state.incDeg = Math.min(90, state.incDeg + 1); rebuildTarget(); }
+    else if (id === "inc-reset") { state.incDeg = 90; rebuildTarget(); }
     else if (id === "play") state.playing = !state.playing;
     else if (id === "noise") state.showNoise = !state.showNoise;
     else if (id === "hz") state.showHZ = !state.showHZ;
