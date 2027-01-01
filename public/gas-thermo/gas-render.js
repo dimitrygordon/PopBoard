@@ -209,7 +209,7 @@ export function drawGauge(ctx, V, T, img, P, full) {
     if (isMajor && (r >= 90 || i % 10 === 0)) ctx.fillText(String(Math.round(v / 1000)), cx + r * 0.62 * Math.cos(ang), cy + r * 0.62 * Math.sin(ang));
   }
   ctx.font = `${Math.max(14, Math.round(r * 0.14))}px system-ui, sans-serif`;
-  ctx.fillText("kPa", cx, cy + r + 16);
+  ctx.fillText("kPa", cx, cy - r - 12);
   const ang = gaugeAngle(P, full);
   ctx.strokeStyle = "#c0261b"; ctx.lineWidth = Math.max(2, r * 0.035); ctx.lineCap = "round";
   ctx.beginPath(); ctx.moveTo(cx - r * 0.12 * Math.cos(ang), cy - r * 0.12 * Math.sin(ang)); ctx.lineTo(cx + r * 0.8 * Math.cos(ang), cy + r * 0.8 * Math.sin(ang)); ctx.stroke();
