@@ -167,6 +167,12 @@ async function boot() {
     board.mesh.lookAt(eye.x, panelY, eye.z);
     con.mesh.rotation.set(0, con.mesh.rotation.y, 0);
     board.mesh.rotation.set(0, board.mesh.rotation.y, 0);
+    if (sim) {
+      const viewQ = new THREE.Quaternion();
+      camera.getWorldQuaternion(viewQ);
+      con.mesh.quaternion.copy(viewQ);
+      board.mesh.quaternion.copy(viewQ);
+    }
     con.mesh.visible = panelsVisible;
     board.mesh.visible = panelsVisible;
   }
@@ -340,6 +346,33 @@ async function boot() {
     return hitTest(layout, hit.uv.x * panel.canvas.width, (1 - hit.uv.y) * panel.canvas.height);
   }
 
+  function handleControllerSelect(i, ray) {
+    if (!ray) return null;
+    const conHit = hitPanel(con.mesh, ray.origin, ray.dir, con, layoutConsole(state));
+    if (conHit) {
+      applyControl(conHit.id);
+      return conHit;
+    }
+    const boardHit = hitPanel(board.mesh, ray.origin, ray.dir, board, layoutBoard());
+    if (boardHit) applyControl(boardHit.id);
+    return boardHit;
+  }
+
+  function rayAtButton(id) {
+    const layout = layoutConsole(state);
+    const b = layout.buttons.find((item) => item.id === id);
+    if (!b) return null;
+    con.mesh.updateWorldMatrix(true, false);
+    camera.updateMatrixWorld(true);
+    const u = (b.x + b.w / 2) / con.canvas.width;
+    const v = 1 - (b.y + b.h / 2) / con.canvas.height;
+    const local = new THREE.Vector3((u - 0.5) * con.mesh.geometry.parameters.width, (v - 0.5) * con.mesh.geometry.parameters.height, 0);
+    const world = local.applyMatrix4(con.mesh.matrixWorld);
+    const origin = new THREE.Vector3();
+    camera.getWorldPosition(origin);
+    return { origin, dir: world.sub(origin).normalize() };
+  }
+
   function selectAt(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
     const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
@@ -404,15 +437,7 @@ async function boot() {
     renderer,
     onBuildRig: () => {
       vrInput = new VRInput(THREE, renderer, scene, {
-        onSelectStart: (i, ray) => {
-          const conHit = hitPanel(con.mesh, ray.origin, ray.dir, con, layoutConsole(state));
-          if (conHit) {
-            applyControl(conHit.id);
-            return;
-          }
-          const boardHit = hitPanel(board.mesh, ray.origin, ray.dir, board, layoutBoard());
-          if (boardHit) applyControl(boardHit.id);
-        },
+        onSelectStart: (i, ray) => handleControllerSelect(i, ray),
         onSqueezeStart: () => { grabbing = true; },
         onSqueezeEnd: () => { grabbing = false; },
         onThumbstick: (i, axes) => {
@@ -459,6 +484,7 @@ async function boot() {
     get state() {
       return {
         mode: state.mode,
+        consolePage: state.consolePage,
         starA: { ...state.starA },
         starB: { ...state.starB },
         dustA: state.starA.A || 0,
@@ -470,6 +496,9 @@ async function boot() {
     panels: { console: true, board: true },
     viewpoints: viewpoints.map((v) => v.id),
     selectControl: (id) => applyControl(id),
+    selectRay: (i, ray) => handleControllerSelect(i, ray),
+    rayAtButton: (id) => rayAtButton(id),
+    exited: () => canvas.style.display === "none",
     setViewpoint: (i) => setView(i),
     budget: { drawCalls: DRAW_CALL_BUDGET, triangles: TRIANGLE_BUDGET },
     allowSmoothYaw: ALLOW_SMOOTH_YAW,

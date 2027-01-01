@@ -252,7 +252,7 @@ test("HUD layout: font >= 56, hits >= 112, zero overlap, equations collapsed", (
   assert.equal(L.MIN_HIT, 112);
   assert.equal(M.defaultState().equationsOpen, false);
   assert.ok(closed.buttons.some((b) => b.id === L.EXIT_VR_ID && b.label === "Exit VR"));
-  assert.ok(L.layoutBoard().buttons.some((b) => b.id === L.EXIT_VR_ID));
+  assert.equal(L.layoutBoard().buttons.length, 0);
 });
 
 test("Quest 3S budget, snap turn, HTML Enter VR hook", () => {

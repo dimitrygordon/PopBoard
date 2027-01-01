@@ -142,14 +142,13 @@ export function paintBoard(ctx, state) {
     ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
     wrapText(ctx, A.catalog ? CATALOG_MV_CAPTION : BOLOMETRIC_CAPTION, 20, layout.captionY, layout.textMaxW, layout.captionLineH);
-    for (const b of layout.buttons) drawButton(ctx, b, false, false, panelLabelPx());
     return layout;
   }
   ctx.fillStyle = PAL.text;
   ctx.font = "700 " + PANEL_FONT + "px Inter, system-ui, sans-serif";
   ctx.textAlign = "left";
-  ctx.textBaseline = "alphabetic";
-  ctx.fillText("Telemetry  " + state.starA.name, 20, 88);
+  ctx.textBaseline = "middle";
+  ctx.fillText("Telemetry  " + state.starA.name, 20, 72);
 
   const rows = [
     ["L", state.starA.L.toPrecision(4) + " Lsun"],
@@ -163,25 +162,19 @@ export function paintBoard(ctx, state) {
   ];
   const rowW = layout.rowW;
   const valueMax = rowW * layout.valueMaxFrac;
-  let y = 168;
-  rows.forEach((row) => {
+  const rowPitch = PANEL_FONT + 24;
+  rows.forEach((row, i) => {
+    const y = 168 + i * rowPitch;
     ctx.font = "700 " + PANEL_FONT + "px Inter, system-ui, sans-serif";
     ctx.fillStyle = PAL.text;
+    ctx.textBaseline = "middle";
     ctx.textAlign = "left";
-    const labelLines = wrapLabelLines(row[0], rowW * 0.52, (text) => measureLabel(ctx, text));
-    labelLines.forEach((line, li) => {
-      ctx.fillText(line, 20, y + li * PANEL_FONT);
-    });
-    ctx.fillStyle = PAL.text;
+    ctx.fillText(row[0], 20, y);
     ctx.textAlign = "right";
-    const value = row[1];
-    const lines = wrapLabelLines(value, valueMax, (text) => measureLabel(ctx, text));
-    lines.forEach((line, li) => {
-      ctx.fillText(line, 20 + rowW, y + li * PANEL_FONT);
-    });
+    ctx.fillText(row[1], 20 + rowW, y);
     ctx.textAlign = "left";
-    y += Math.max(88, Math.max(labelLines.length, lines.length) * PANEL_FONT + 16);
   });
+  if (valueMax < layout.labelValueGap) return layout;
 
   const plot = layout.plot;
   drawFluxPlot(ctx, state, plot.x, plot.y, plot.w, plot.h);
@@ -191,7 +184,6 @@ export function paintBoard(ctx, state) {
     ctx.font = "700 " + PANEL_FONT + "px Inter, system-ui, sans-serif";
     ctx.fillText("Star B " + state.starB.name, 20, 128);
   }
-  for (const b of layout.buttons) drawButton(ctx, b, false, false, panelLabelPx());
   return layout;
 }
 

@@ -197,14 +197,13 @@ export function layoutConsole(state = {}) {
 }
 
 export function layoutBoard() {
-  const exitY = BOARD_H - PANEL_PAD - BTN_H;
   return {
     width: BOARD_W,
     height: BOARD_H,
     fontPx: PANEL_FONT,
     titlePx: PANEL_FONT,
     captionPx: PANEL_FONT,
-    buttons: [exitButton(BOARD_W, exitY)],
+    buttons: [],
     plot: { x: 20, y: 1040, w: 860, h: 250 },
     captionY: 140,
     captionLineH: 88,
