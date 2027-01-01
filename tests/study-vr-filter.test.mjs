@@ -10,6 +10,7 @@ const html = readFileSync(
   "utf8"
 );
 
+// Remote Telescope Simulator is unlisted in the normal grid but flagged vr for VR mode.
 // Phase 1 immersive VR (14) + Phase 2 VR expansion (41 entries: the 40 listed modules,
 // with Pendulum and Double Pendulum as separate entries) + Phase 3 dual-mode sims (5).
 const VR_IDS = [
@@ -21,7 +22,7 @@ const VR_IDS = [
   "gravity-sandbox", "gravity-well", "black-hole", "planet-forge", "projectile", "relative-velocity",
   "em-fields", "waves", "gas-thermo", "momentum-collisions", "optics", "quantum",
   "climate", "induction-motors", "rocket-mission", "fourth-dimension", "plate-tectonics", "gravity-well-golf",
-  "powers-of-ten", "ripple-tank", "moving-front-tank", "nasa-visualizer", "atom-builder", "periodic-table-studio",
+  "powers-of-ten", "ripple-tank", "remote-telescope", "moving-front-tank", "nasa-visualizer", "atom-builder", "periodic-table-studio",
   "circuit-builder", "seismic-waves", "radiometric-dating", "buoyancy", "coriolis-winds", "rock-cycle"
 ];
 
@@ -57,7 +58,7 @@ test("VR capability is an explicit vr flag on each module, not a name match", ()
   assert.equal((html.match(/\bvr:\s*true\b/g) || []).length, VR_IDS.length);
 });
 
-test("only the sixty VR modules are flagged (Phase 1 + Phase 2 + Phase 3)", () => {
+test("only the sixty-one VR modules are flagged (Phase 1 + Phase 2 + Phase 3 + Remote Telescope)", () => {
   const flagged = [];
   for (const id of allBuiltinIds()) {
     if (/\bvr:\s*true\b/.test(builtinBlock(id))) flagged.push(id);
@@ -77,7 +78,7 @@ test("only the sixty VR modules are flagged (Phase 1 + Phase 2 + Phase 3)", () =
   assert.match(builtinBlock("em-fields"), /file: "study-em-fields\.html"/);
   assert.match(builtinBlock("moving-front-tank"), /file: "study-moving-front-tank\.html"/);
   assert.match(builtinBlock("nasa-visualizer"), /file: "study-nasa-visualizer\.html"/);
-  assert.equal(VR_IDS.length, 60);
+  assert.equal(VR_IDS.length, 61);
   assert.doesNotMatch(builtinBlock("natural-selection"), /\bvr:\s*true\b/);
   assert.doesNotMatch(builtinBlock("energy-lab"), /\bvr:\s*true\b/);
   assert.doesNotMatch(builtinBlock("patoka-valley"), /\bvr:\s*true\b/);
@@ -91,7 +92,7 @@ test("VR only toggle sits next to the module name search", () => {
   assert.ok(rowStart > 0 && rowStart < search && search < btn && btn < grid);
   const row = html.slice(rowStart, grid);
   assert.match(row, /placeholder="Search modules\.\.\."/);
-  assert.match(row, />VR only</);
+  assert.match(row, /id="vrFilterLabel">VR only</);
   assert.match(row, /aria-label="Show only VR modules"/);
   assert.match(row, /aria-pressed="false"/);
   assert.doesNotMatch(row, /\u2014|\u2013/);
@@ -121,4 +122,35 @@ test("badge and filter styles match the existing pill language", () => {
   assert.match(html, /\.vr-filter-btn\{/);
   assert.match(html, /\.vr-filter-btn\[aria-pressed="true"\]\{/);
   assert.match(html, /\.module-card:has\(\.vr-badge\) \.fun-badges/);
+});
+
+test("Remote Telescope is flagged VR but stays unlisted outside VR mode", () => {
+  const block = builtinBlock("remote-telescope");
+  assert.match(block, /unlisted:\s*true/);
+  assert.match(block, /\bvr:\s*true\b/);
+  assert.match(html, /!m\.unlisted \|\| \(vrOnly && m\.vr\)/);
+});
+
+test("VR mode: heading, quick start, subject chips, same-tab links, Beyond 3D VR link", () => {
+  assert.match(html, /id="vrModeHeading" class="vr-mode-heading">VR lessons for Meta Quest</);
+  assert.match(html, /Put on the headset, open this page in the Quest browser, pick a lesson, then press Enter VR\./);
+  assert.match(html, /body\.vr-mode #coursesBand\{ display:none; \}/);
+  assert.match(html, /id="vrChipRow"/);
+  for (const label of ["All VR", "Flagship Worlds", "Astronomy & Space", "Physics", "Earth Science", "Chemistry"]) {
+    assert.ok(html.includes('label: "' + label + '"'), label);
+  }
+  assert.match(html, /card = document\.createElement\(teacherControls \? "div" : "a"\)/);
+  assert.match(html, /function opensSameTab\(\) \{\s*return vrOnly \|\| xrImmersive;/);
+  assert.match(html, /if \(vrOnly && m\.id === "fourth-dimension"\) file = "study-fourth-dimension-vr\.html";/);
+  assert.match(html, /cleanHubCopy\(m\.description\)/);
+});
+
+test("VR mode copy and redirects carry no em or en dashes", async () => {
+  const { readFileSync } = await import("node:fs");
+  const redirects = readFileSync(new URL("../public/_redirects", import.meta.url), "utf8");
+  assert.match(redirects, /^\/vr\s+\/study\.html\?vr=1\s+302$/m);
+  assert.match(redirects, /^\/vr\/\s+\/study\.html\?vr=1\s+302$/m);
+  assert.ok(redirects.indexOf("/vr ") < redirects.indexOf("/*    /index.html"));
+  const intro = html.slice(html.indexOf('id="vrModeIntro"'), html.indexOf('id="cardGrid"'));
+  assert.doesNotMatch(intro, /[\u2013\u2014]/);
 });
