@@ -265,7 +265,7 @@ export function layoutHRBoard() {
     width: HR_BOARD_W,
     height: HR_BOARD_H,
     fontPx: HR_PANEL_FONT,
-    buttons: [exitButton(HR_BOARD_W, HR_BOARD_H - 16 - HR_BTN_H)],
+    buttons: [],
   };
 }
 
