@@ -149,7 +149,7 @@ test("mobile 390x844 visible text is at least 14 px and the page does not overfl
     await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
     await page.goto(base + "/study-atom-builder.html", { waitUntil: "networkidle0", timeout: 30000 });
     await new Promise((r) => setTimeout(r, 800));
-    const scan = await page.evaluate(() => {
+    const scanView = async (label) => page.evaluate((view) => {
       const small = [];
       let min = Infinity;
       const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -163,15 +163,39 @@ test("mobile 390x844 visible text is at least 14 px and the page does not overfl
         if (cs.display === "none" || cs.visibility === "hidden" || Number(cs.opacity) === 0) continue;
         const box = el.getBoundingClientRect();
         if (box.width < 1 || box.height < 1) continue;
-        const px = parseFloat(cs.fontSize);
+        let px = parseFloat(cs.fontSize);
+        const svg = el.ownerSVGElement;
+        if (svg) {
+          const vb = svg.viewBox && svg.viewBox.baseVal;
+          const rect = svg.getBoundingClientRect();
+          if (vb && vb.width > 0) px = px * (rect.width / vb.width);
+        }
         if (px < min) min = px;
-        if (px < 14) small.push({ px, text: text.slice(0, 48) });
+        if (px < 14) small.push({ view, px, text: text.slice(0, 48) });
       }
       return { min, small, overflow: document.documentElement.scrollWidth > innerWidth + 1 };
+    }, label);
+    const seen = [];
+    const visit = async (label) => {
+      await new Promise((r) => setTimeout(r, 250));
+      const scan = await scanView(label);
+      seen.push(scan);
+      assert.equal(scan.overflow, false, label);
+      assert.deepEqual(scan.small, [], label + " " + JSON.stringify(scan.small));
+      assert.ok(scan.min >= 14, label + " min mobile px " + scan.min);
+    };
+    await visit("build");
+    await page.click('[data-mode="sandbox"]');
+    await page.evaluate(() => {
+      const sheet = document.getElementById("controls");
+      if (sheet) sheet.dataset.snap = "full";
+      document.querySelectorAll("details").forEach((d) => { d.open = true; });
     });
-    assert.equal(scan.overflow, false);
-    assert.deepEqual(scan.small, []);
-    assert.ok(scan.min >= 14, "min mobile px " + scan.min);
+    await visit("sandbox");
+    await page.click('[data-mode="table"]');
+    await visit("table");
+    await page.click('[data-mode="build"]');
+    await visit("build-return");
   } finally {
     await browser.close();
     server.close();

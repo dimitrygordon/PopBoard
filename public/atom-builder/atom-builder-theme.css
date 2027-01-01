@@ -77,9 +77,9 @@ button:focus-visible, canvas:focus-visible { outline: 3px solid var(--ab-accent)
 .stepper output { text-align: center; font-variant-numeric: tabular-nums; font-weight: 700; }
 .ptable { display: grid; grid-template-columns: repeat(18, 1fr); gap: 2px; }
 .ptable { overflow-x: auto; }
-.ptable .cell { aspect-ratio: 1; display: grid; place-items: center; border-radius: 4px; corner-shape: round; --sq: 0; font-size: 0.82rem; font-weight: 700; border: 1px dashed var(--ab-border); color: var(--ab-dim); line-height: 1; min-width: 44px; min-height: 44px; }
+.ptable .cell { aspect-ratio: 1; display: grid; place-items: center; border-radius: 4px; corner-shape: round; --sq: 0; font-size: 14px; font-weight: 700; border: 1px dashed var(--ab-border); color: var(--ab-dim); line-height: 1; min-width: 44px; min-height: 44px; }
 .ptable .cell.got { background: var(--ab-accent); border: 1px solid var(--ab-accent); color: #fff; }
-.ptable .cell small { display: block; font-size: 0.76rem; font-weight: 500; }
+.ptable .cell small { display: block; font-size: 14px; font-weight: 500; }
 /* Phones held sideways get the side panel too, so the sheet never covers the atom and its captions. */
 @media (min-width: 700px) and (max-height: 500px) {
   .controls { left: auto; right: 12px; transform: none; top: calc(max(8px, env(safe-area-inset-top)) + 56px); width: 340px; max-height: calc(100% - 68px); overflow: auto; align-content: start; }

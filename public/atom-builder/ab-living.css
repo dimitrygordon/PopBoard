@@ -17,7 +17,7 @@ button, .tabs button, .ab-meter, .ab-charge { font-family: var(--f-label); }
 :root[data-theme="light"] button { border-width: 1.6px; box-shadow: 2px 3px 0 rgba(31, 47, 92, 0.18); }
 .ab-ions { display: flex; flex-wrap: wrap; gap: 6px; }
 .ab-ions button { padding: 0 2px; min-height: 52px; background: transparent; border: 0; box-shadow: none; color: var(--ab-ink); }
-.ab-ions button svg { width: 88px; height: auto; display: block; }
+.ab-ions button svg { width: 122px; height: auto; display: block; }
 .ab-particle svg { width: 100%; height: 100%; display: block; }
 .ab-particle.has-svg { background: none !important; border: 0 !important; box-shadow: none !important; }
 /* Atom Builder living atom: Leo's pack tokens (physics101/atom-builder/packs/atom-builder-skin.css),
@@ -51,7 +51,7 @@ button, .tabs button, .ab-meter, .ab-charge { font-family: var(--f-label); }
 .decay-box { display: grid; gap: 6px; border-top: 1px dashed var(--ab-border); padding-top: 6px; }
 .decay-box button.decay-go { background: var(--abl-red); border-color: var(--abl-red); color: #fff; font-weight: 800; font-size: 1rem; min-height: 52px; display: inline-flex; gap: 8px; align-items: center; justify-content: center; }
 .decay-box button.decay-go::before { content: ""; border-left: 14px solid #fff; border-top: 9px solid transparent; border-bottom: 9px solid transparent; }
-.decay-chain { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: .8rem; }
+.decay-chain { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 14px; }
 .decay-chain b { padding: 1px 6px; border-radius: calc(var(--r-6, 6px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; border: 1px solid var(--ab-border); }
 .decay-chain i { color: var(--ab-dim); font-style: normal; }
 .decay-chain .now { border-color: var(--abl-mid); background: color-mix(in srgb, var(--abl-mid) 25%, transparent); }
