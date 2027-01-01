@@ -136,7 +136,7 @@ export function drawBoard(canvas, state) {
   drawTelemetryRow(ctx, "Neutrons", String(state.n || 0), 28, 332, 968);
   drawTelemetryRow(ctx, "Electrons", String(state.e || 0), 28, 396, 968);
   ctx.fillStyle = state.stable ? PALETTE.cyan : PALETTE.amber;
-  ctx.fillText(state.stabilityLine || "Add a proton to start", 28, 460);
+  if (!state.unbound) ctx.fillText(state.stabilityLine || "Add a proton to start", 28, 460);
 
   // Valley mini-plot: Z 1..20, N 0..30
   const ox = 48, oy = 500, cw = 28, ch = 6;
@@ -161,14 +161,17 @@ export function drawBoard(canvas, state) {
   ctx.font = "600 " + CAPTION_FONT_PX + "px system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  fillWrapped(ctx, SCALE_CALLOUT, 28, 628, 968, 62);
-  fillWrapped(ctx, SHELL_CALLOUT, 28, 756, 968, 62);
+  let captionY = 628;
   if (state.unbound) {
     ctx.fillStyle = PALETTE.amber;
     ctx.font = "600 56px system-ui, sans-serif";
-    ctx.textBaseline = "middle";
-    ctx.fillText(UNBOUND_TEXT, 28, 560);
+    const unboundLines = fillWrapped(ctx, UNBOUND_TEXT, 28, captionY, 968, 62);
+    captionY += unboundLines * 62 + 16;
+    ctx.fillStyle = PALETTE.muted;
+    ctx.font = "600 " + CAPTION_FONT_PX + "px system-ui, sans-serif";
   }
+  fillWrapped(ctx, SCALE_CALLOUT, 28, captionY, 968, 62);
+  fillWrapped(ctx, SHELL_CALLOUT, 28, captionY + 128, 968, 62);
   return layout;
 }
 

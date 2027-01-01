@@ -268,6 +268,18 @@ async function boot({ xrsim = false } = {}) {
     viewpoints: VIEWPOINTS,
     selectControl: (id) => press(id),
     setViewpoint: (i) => setViewpoint(i),
+    getInputController: (i) => (vrInput && vrInput.ctrl[i] ? vrInput.ctrl[i].c : null),
+    getButtonPoint: (id) => {
+      const lay = consoleLayout();
+      const button = lay.buttons.find((b) => b.id === id);
+      if (!button || !S.consoleMesh) return null;
+      const uvx = (button.x + button.w / 2) / lay.width;
+      const uvy = 1 - (button.y + button.h / 2) / lay.height;
+      const geo = S.consoleMesh.geometry.parameters;
+      const local = new THREE.Vector3((uvx - 0.5) * geo.width, (uvy - 0.5) * geo.height, 0);
+      S.consoleMesh.updateWorldMatrix(true, false);
+      return S.consoleMesh.localToWorld(local).toArray();
+    },
     allowSmoothYaw: ALLOW_SMOOTH_YAW,
     snapTurnDeg: SNAP_TURN_DEG,
     unboundText: UNBOUND_TEXT,

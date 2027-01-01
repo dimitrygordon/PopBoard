@@ -57,6 +57,7 @@ button, .tabs button, .ab-meter, .ab-charge { font-family: var(--f-label); }
 .decay-chain .now { border-color: var(--abl-mid); background: color-mix(in srgb, var(--abl-mid) 25%, transparent); }
 .chains summary { cursor: pointer; color: var(--ab-dim); }
 .ab-particle { position: fixed; z-index: 6; pointer-events: none; left: 0; top: 0; transform: translate(-50%, -50%); animation: abl-fly .95s cubic-bezier(.2,.7,.3,1) forwards; }
+.ab-particle.has-svg text { display: none; }
 .ab-particle.alpha { width: 22px; height: 22px; border-radius: 50%; corner-shape: round; --sq: 0; background: radial-gradient(circle at 35% 35%, #fff8, transparent 50%), var(--abl-alpha); box-shadow: 0 0 0 2px #fff6; }
 .ab-particle.beta, .ab-particle.positron { width: 36px; height: 4px; border-radius: 2px; corner-shape: round; --sq: 0; background: linear-gradient(90deg, transparent, var(--abl-beta)); }
 .ab-particle.positron { background: linear-gradient(90deg, transparent, var(--abl-ec)); }

@@ -246,6 +246,208 @@ test("in-world Exit VR uses the Vermillion spec and calls the shared exit API", 
   assert.match(vr, /id === "exit-vr"/);
 });
 
+test("every proton and neutron combo up to Z 10 keeps VR fillText inside a 28 px margin", { timeout: 180000 }, async () => {
+  const living = pub("atom-builder/ab-living.css");
+  assert.match(living, /\.ab-particle\.has-svg text \{ display: none; \}/);
+  const { serve, chromePath } = await import("./responsive-lib.mjs");
+  let puppeteer = null;
+  try { puppeteer = (await import("puppeteer-core")).default; } catch {
+    try { puppeteer = (await import("/tmp/pptr/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js")).default; } catch {}
+  }
+  const exe = chromePath();
+  if (!puppeteer || !exe) return;
+  const { server, base } = await serve();
+  const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
+  try {
+    const page = await browser.newPage();
+    await page.setViewport({ width: 1280, height: 800 });
+    await page.evaluateOnNewDocument(() => {
+      const listeners = new Map();
+      const session = {
+        renderState: {},
+        inputSources: [],
+        addEventListener(type, fn) {
+          if (!listeners.has(type)) listeners.set(type, []);
+          listeners.get(type).push(fn);
+        },
+        removeEventListener() {},
+        updateRenderState() {},
+        requestAnimationFrame(cb) {
+          return requestAnimationFrame((t) => cb(t, { getViewerPose() { return null; }, getPose() { return null; } }));
+        },
+        cancelAnimationFrame(id) { cancelAnimationFrame(id); },
+        async requestReferenceSpace() { return { getOffsetReferenceSpace() { return this; } }; },
+        async end() { for (const fn of listeners.get("end") || []) fn({}); },
+      };
+      Object.defineProperty(navigator, "xr", {
+        configurable: true,
+        value: {
+          async isSessionSupported(mode) { return mode === "immersive-vr"; },
+          async requestSession() { return session; },
+        },
+      });
+      Object.defineProperty(window, "XRWebGLLayer", {
+        configurable: true,
+        writable: true,
+        value: class { constructor() { this.framebufferWidth = 1280; this.framebufferHeight = 800; } },
+      });
+      const orig = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (type, attrs) {
+        const ctx = orig.call(this, type, attrs);
+        if (ctx && (type === "webgl2" || type === "webgl")) {
+          try { Object.defineProperty(ctx, "xrCompatible", { configurable: true, get() { return true; } }); } catch {}
+          ctx.makeXRCompatible = async () => {};
+        }
+        return ctx;
+      };
+      const buckets = new WeakMap();
+      const reset = (ctx) => { buckets.set(ctx.canvas, []); };
+      const clearRect = CanvasRenderingContext2D.prototype.clearRect;
+      CanvasRenderingContext2D.prototype.clearRect = function (x, y, w, h) {
+        if (x <= 0 && y <= 0 && w >= this.canvas.width && h >= this.canvas.height) reset(this);
+        return clearRect.call(this, x, y, w, h);
+      };
+      const fillText = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function (text, x, y, maxWidth) {
+        const label = String(text);
+        const m = this.measureText(label);
+        const w = m.width;
+        let left = x;
+        if (this.textAlign === "center") left = x - w / 2;
+        else if (this.textAlign === "right" || this.textAlign === "end") left = x - w;
+        const fontPx = parseFloat((String(this.font).match(/(\d+(?:\.\d+)?)px/) || [])[1] || "0");
+        const ascent = m.actualBoundingBoxAscent ?? fontPx * 0.8;
+        const descent = m.actualBoundingBoxDescent ?? fontPx * 0.2;
+        let top = y - ascent;
+        if (this.textBaseline === "top" || this.textBaseline === "hanging") top = y;
+        else if (this.textBaseline === "middle") top = y - (ascent + descent) / 2;
+        else if (this.textBaseline === "bottom" || this.textBaseline === "ideographic") top = y - ascent - descent;
+        if (!buckets.has(this.canvas)) reset(this);
+        buckets.get(this.canvas).push({
+          text: label, left, right: left + w, top, bottom: top + ascent + descent,
+        });
+        return fillText.call(this, text, x, y, maxWidth);
+      };
+      window.__canvasText = () => [...document.querySelectorAll("canvas")].map((canvas) => {
+        const ctx = canvas.getContext("2d");
+        return ctx && buckets.has(canvas) ? { w: canvas.width, h: canvas.height, draws: buckets.get(canvas) } : null;
+      }).filter(Boolean);
+    });
+    await page.goto(base + "/study-atom-builder.html", { waitUntil: "networkidle0", timeout: 30000 });
+    await page.waitForFunction(() => {
+      const btn = document.getElementById("enterVrBtn");
+      return btn && !btn.hidden;
+    }, { timeout: 20000 });
+    await page.click("#enterVrBtn");
+    await page.waitForFunction(() => window.__POPBOARD_XRSIM__ && window.__POPBOARD_XRSIM__.getInputController(1), { timeout: 20000 });
+    const issues = await page.evaluate(async () => {
+      const hook = window.__POPBOARD_XRSIM__;
+      const controller = hook.getInputController(1);
+      const aim = (id) => {
+        const point = hook.getButtonPoint(id);
+        controller.matrixWorld.identity();
+        controller.matrixWorld.setPosition(point[0], point[1], point[2] + 0.35);
+        controller.matrix.copy(controller.matrixWorld);
+        controller.dispatchEvent({ type: "selectstart" });
+      };
+      const found = [];
+      const check = (label) => {
+        for (const panel of window.__canvasText()) {
+          const draws = panel.draws.filter((d) => d.text.trim());
+          for (const d of draws) {
+            if (d.left < 27.5 || d.right > panel.w - 27.5 || d.top < 27.5 || d.bottom > panel.h - 27.5) {
+              found.push(label + " margin " + d.text);
+            }
+          }
+          for (let i = 0; i < draws.length; i++) {
+            for (let j = i + 1; j < draws.length; j++) {
+              const a = draws[i], b = draws[j];
+              if (a.left < b.right - 0.5 && a.right > b.left + 0.5 && a.top < b.bottom - 0.5 && a.bottom > b.top + 0.5) {
+                found.push(label + " overlap " + a.text + " / " + b.text);
+              }
+            }
+          }
+        }
+      };
+      aim("clear");
+      check("empty");
+      for (let p = 0; p <= 10; p++) {
+        if (p > 0) aim("p-plus");
+        const nMax = 30;
+        for (let n = 0; n <= nMax; n++) {
+          if (n > 0) aim("n-plus");
+          check("Z" + p + " N" + n);
+          if (found.length > 8) return found.slice(0, 8);
+        }
+        for (let n = 0; n < nMax; n++) aim("n-minus");
+      }
+      for (const id of ["tgt-h1", "tgt-he4", "tgt-c12", "tgt-c14"]) {
+        aim(id);
+        check(id);
+      }
+      return found.slice(0, 8);
+    });
+    assert.deepEqual(issues, []);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
+test("mobile sheet scrolls every expanded decay chain into view", { timeout: 60000 }, async () => {
+  const theme = pub("atom-builder/atom-builder-theme.css");
+  assert.match(theme, /\.controls\.fun-sheet-on \{[^}]*overflow-y: auto/);
+  assert.match(theme, /\.controls\.fun-sheet-on \{[^}]*max-height: 88dvh/);
+  const { serve, chromePath } = await import("./responsive-lib.mjs");
+  let puppeteer = null;
+  try { puppeteer = (await import("puppeteer-core")).default; } catch {
+    try { puppeteer = (await import("/tmp/pptr/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js")).default; } catch {}
+  }
+  const exe = chromePath();
+  if (!puppeteer || !exe) return;
+  const { server, base } = await serve();
+  const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox"] });
+  try {
+    const page = await browser.newPage();
+    await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+    await page.goto(base + "/study-atom-builder.html", { waitUntil: "networkidle0", timeout: 30000 });
+    await page.click('[data-mode="sandbox"]');
+    await page.evaluate(() => {
+      document.querySelectorAll("details").forEach((d) => { d.open = true; });
+    });
+    for (let i = 0; i < 3; i++) {
+      const snap = await page.evaluate(() => document.getElementById("controls")?.dataset.snap);
+      if (snap === "full") break;
+      await page.click("#sheetHandle");
+      await new Promise((r) => setTimeout(r, 350));
+    }
+    await new Promise((r) => setTimeout(r, 400));
+    const report = await page.evaluate(() => {
+      const sheet = document.getElementById("controls");
+      const chains = [...document.querySelectorAll(".decay-chain")];
+      const last = chains.at(-1);
+      sheet.scrollTop = sheet.scrollHeight;
+      const sr = sheet.getBoundingClientRect();
+      const lr = last.getBoundingClientRect();
+      return {
+        chains: chains.length,
+        overflowY: getComputedStyle(sheet).overflowY,
+        scrollable: sheet.scrollHeight > sheet.clientHeight + 1,
+        visible: lr.top >= sr.top - 1 && lr.bottom <= sr.bottom + 1 && lr.height > 0,
+        lastBottom: lr.bottom,
+        sheetBottom: sr.bottom,
+      };
+    });
+    assert.ok(report.chains >= 3, "expected the natural decay chains");
+    assert.equal(report.overflowY, "auto");
+    assert.equal(report.scrollable, true);
+    assert.equal(report.visible, true, JSON.stringify(report));
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
 test("dash hygiene: no em dash, en dash, or dash entities in owned Atom Builder files", () => {
   const files = [
     "study-atom-builder.html",
