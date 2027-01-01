@@ -73,10 +73,14 @@ test("VR panel geometry, button sizes, and Saturn V raised pose meet Leo + Socra
   assert.equal(V.PANEL_M_H, 0.66);
 
   const normalPose = V.panelPose("fit", true);
-  assert.deepEqual(normalPose, { x: 0, y: -0.36, z: -1.10, pitch: 0.316 });
+  assert.equal(normalPose.x, 0);
+  assert.equal(normalPose.y, -0.36);
+  assert.equal(normalPose.z, -1.10);
+  // Leo round 2: negative pitch so the panel face turns up toward the eye.
+  assert.ok(Math.abs(normalPose.pitch - (-Math.atan2(0.36, 1.10))) < 1e-9, String(normalPose.pitch));
 
   const saturnPose = V.panelPose("ground", true);
-  assert.ok(saturnPose.y > normalPose.y, "ground rocket panel is lifted above -0.36 m");
+  assert.deepEqual(saturnPose, normalPose, "one panel pose for every craft");
 
   for (const opts of [{}, { hasSpin: true, timeScale: 1 }]) {
     for (const r of V.panelButtons(true, opts)) {

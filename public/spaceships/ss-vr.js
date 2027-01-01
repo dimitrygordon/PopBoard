@@ -21,19 +21,28 @@ import {
   clampScale,
   classroomPlacement,
   craftEyebrow,
+  CHALLENGE_STORE_KEY,
+  clearChallengeState,
   createChallengeState,
   depthRange,
   distanceLimits,
   easeDistance,
   grabTurn,
   initialPlacement,
+  liftAbovePanel,
+  missionBadgeRect,
+  loadChallengeState,
   panelButtons,
   panelPose,
+  panelTopY,
   placementKind,
   placementNote,
+  quizChoiceMark,
   realSizeLine,
   recordChallengeEvent,
+  saveChallengeState,
   resolveSelect,
+  fullFact,
   shortFact,
   snapTurnStep,
   stepDistance,
@@ -127,6 +136,25 @@ function disposeRoot(root) {
       m.dispose();
     }
   });
+}
+
+// Lines of as many leading whole sentences as fit in maxLines. If the first sentence alone
+// does not fit, use the shortest whole sentence that does. Returns [] only if no sentence fits.
+function sentencesThatFit(g, text, font, maxW, maxLines) {
+  const sentences = String(text || "").split(/(?<=[.!?])\s+/).filter(Boolean);
+  let kept = [];
+  for (const s of sentences) {
+    const cand = kept.concat(s).join(" ");
+    if (wrapText(g, cand, font, maxW).length <= maxLines) kept.push(s);
+    else break;
+  }
+  if (!kept.length) {
+    const fit = sentences
+      .filter((s) => wrapText(g, s, font, maxW).length <= maxLines)
+      .sort((a, b) => a.length - b.length)[0];
+    if (fit) kept = [fit];
+  }
+  return wrapText(g, kept.join(" "), font, maxW);
 }
 
 function wrapText(g, text, font, maxW, maxLines = 0) {
@@ -375,6 +403,29 @@ function createViewer(canvas) {
   panelMesh.rotation.set(defaultPose.pitch, 0, 0);
   stage.add(panelMesh);
 
+  // Mission badge sits just below the panel so it never covers the fun fact.
+  const missionCanvas = document.createElement("canvas");
+  missionCanvas.width = 512;
+  missionCanvas.height = 160;
+  const missionTex = new THREE.CanvasTexture(missionCanvas);
+  missionTex.colorSpace = THREE.SRGBColorSpace;
+  const missionMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.34, 0.106),
+    new THREE.MeshBasicMaterial({ map: missionTex, transparent: true, toneMapped: false, depthTest: true, side: THREE.DoubleSide })
+  );
+  missionMesh.position.set(0, -0.40, 0.002);
+  missionMesh.frustumCulled = false;
+  panelMesh.add(missionMesh);
+  function drawMissionBadge(prog) {
+    const g = missionCanvas.getContext("2d");
+    g.clearRect(0, 0, 512, 160);
+    const rect = missionBadgeRect(prog);
+    rect.x = 8; rect.y = 8; rect.w = 496; rect.h = 144;
+    drawButton(g, rect, {});
+    missionTex.needsUpdate = true;
+    missionMesh.visible = panelView !== "challenge";
+  }
+
   // One ray and one dot per hand/controller. Ray stays visible for both controllers and hand tracking.
   function makeAim() {
     const dot = new THREE.Mesh(
@@ -422,7 +473,11 @@ function createViewer(canvas) {
   let pressedId = null;
   let pressedUntil = 0;
   let panelView = "craft"; // "craft" | "challenge"
-  let challenge = createChallengeState(null);
+  let pressedOnce = false; // hides the gesture pill after the first panel press
+  let panelLeft = false; // panel moved to the lower left when lifting the craft would push it out of view
+  let resetWas = [false, false];
+  const store = (() => { try { return window.sessionStorage; } catch { return null; } })();
+  let challenge = loadChallengeState(store, null);
   let snapArmed = true;
   let pointingAtPanel = false;
   let sawButton = false;
@@ -454,12 +509,13 @@ function createViewer(canvas) {
 
   function updateChallenge(ev) {
     challenge = recordChallengeEvent(challenge, ev);
+    saveChallengeState(store, challenge);
     if (onChallenge) onChallenge(challenge);
     dirty = true;
   }
 
   function applyPanelPose() {
-    const p = panelPose(kind, real);
+    const p = panelPose(kind, real, { left: panelLeft });
     panelMesh.position.set(p.x, p.y, p.z);
     panelMesh.rotation.set(p.pitch, 0, 0);
   }
@@ -558,6 +614,7 @@ function createViewer(canvas) {
   function applyScale() {
     const s = baseScale() * clampScale(userScale, gapLimit());
     pivot.scale.setScalar(Number.isFinite(s) && s > 0 ? s : 1);
+    if (pose) applyObjectPosition();
   }
   function limits() {
     return distanceLimits(span, box, real ? kind : "fit");
@@ -571,8 +628,25 @@ function createViewer(canvas) {
       try { session.updateRenderState({ depthNear: range.near, depthFar: range.far }); } catch { /* session already ended */ }
     }
   }
+  // Fit craft at real size: lift so the bbox bottom sits >= 0.10 m above the panel top.
+  // If the lifted top would leave the view, keep the craft and move the panel to the lower left instead.
+  function fitLift() {
+    panelLeft = false;
+    if (!(real && kind === "fit")) return 0;
+    const s = baseScale() * clampScale(userScale, gapLimit());
+    const halfH = (box.y / 2) * s;
+    const centerY = pose.centerY - eyeY;
+    const lift = liftAbovePanel(centerY - halfH, 0.10);
+    if (!lift) return 0;
+    const dist = Math.max(0.5, distNow);
+    const viewTop = dist * Math.tan((70 * Math.PI / 180) / 2) * 0.92;
+    // Keep the panel centered for every craft. Moving it to x=-0.62 clipped the left edge in stereo
+    // and still covered the LM legs. Lifting the craft keeps the panel inside each eye.
+    void viewTop;
+    return lift;
+  }
   function applyObjectPosition() {
-    anchor.position.set(pose.side, pose.centerY - eyeY, -distNow);
+    anchor.position.set(pose.side, pose.centerY - eyeY + fitLift(), -distNow);
     const showFloor = real && kind === "ground";
     floorGroup.visible = showFloor && !floorHidden;
     stars.visible = !floorHidden && xrMode !== "immersive-ar";
@@ -619,9 +693,11 @@ function createViewer(canvas) {
   }
   function lookAtPoint(out) {
     // Keep tall rockets framed while keeping the full raised control panel visible in ?xrsim=1 previews.
-    const targetX = kind === "ground" && real ? pose.side * 0.28 : pose.side;
-    const targetY = kind === "ground" && real ? Math.min(pose.centerY, eyeY + 1.8) : pose.centerY;
-    out.set(targetX, targetY - eyeY, -distNow);
+    if (kind === "ground" && real) {
+      out.set(0, -0.25, -1.1);
+    } else {
+      out.set(pose.side, pose.centerY - eyeY, -distNow);
+    }
     stage.localToWorld(out);
     return out;
   }
@@ -630,6 +706,7 @@ function createViewer(canvas) {
     const isPressed = pressedId === r.id;
     const isHover = hover === r.id;
     const isSelected = !!opts.selected;
+    const mark = opts.mark || (isSelected ? "correct" : "");
     const isActive = isSelected || r.kind === "active";
     const isExit = r.kind === "exit";
     const isSafe = r.kind === "safe";
@@ -645,6 +722,12 @@ function createViewer(canvas) {
       fill = PAL.disabledFill;
       border = PAL.disabledBorder;
       ink = PAL.disabledInk;
+    } else if (mark === "wrong") {
+      fill = PAL.exitFill;
+      border = isHover ? PAL.gold : PAL.alert;
+      borderW = 4;
+      ink = PAL.ink;
+      weight = 700;
     } else if (isPressed) {
       fill = PAL.pressedFill;
       border = PAL.ink;
@@ -656,6 +739,12 @@ function createViewer(canvas) {
       border = isHover ? PAL.gold : PAL.alert;
       borderW = isHover ? 4 : 3;
       ink = PAL.ink;
+    } else if (mark === "correct" && !isSelected) {
+      fill = PAL.gold;
+      border = isHover ? PAL.cyan : PAL.goldBorder;
+      borderW = 4;
+      ink = PAL.voidHex;
+      weight = 700;
     } else if (isActive) {
       fill = PAL.gold;
       border = isHover ? PAL.cyan : PAL.goldBorder;
@@ -688,7 +777,7 @@ function createViewer(canvas) {
       g.shadowColor = "rgba(86, 180, 233, 0.30)";
       g.shadowBlur = 14;
     }
-    roundRectPath(g, r.x, r.y, r.w, r.h, 22);
+    roundRectPath(g, r.x, r.y, r.w, r.h, 24);
     g.fillStyle = fill;
     g.fill();
     g.shadowBlur = 0;
@@ -696,12 +785,12 @@ function createViewer(canvas) {
     g.lineWidth = borderW;
     g.stroke();
 
-    // Redundant non-color marker for selected state (checkmark prefix + bold weight).
-    const label = isSelected ? ("✓ " + r.label) : r.label;
+    // Redundant non-color marker: check mark for a selected or correct choice, cross for a wrong choice.
+    const label = mark === "wrong" ? ("✕ " + r.label) : (mark === "correct" ? ("✓ " + r.label) : r.label);
     let fontSize = 44;
     g.font = weight + " " + fontSize + "px " + FONT_SANS;
     const maxW = r.w - 24;
-    while (fontSize > 30 && g.measureText(label).width > maxW) {
+    while (fontSize > 44 && g.measureText(label).width > maxW) {
       fontSize -= 2;
       g.font = weight + " " + fontSize + "px " + FONT_SANS;
     }
@@ -728,59 +817,63 @@ function createViewer(canvas) {
     const prog = challengeProgress(challenge);
 
     if (panelView === "challenge") {
-      // Mission Card View (Socrates P1-SS-3).
+      missionMesh.visible = false;
+      // Mission Card View (Socrates P1-SS-3). Instructional text is at least 44 px; goals and question at least 48 px.
       g.textBaseline = "alphabetic";
       g.fillStyle = prog.complete ? PAL.safe : PAL.cyan;
       g.font = "600 44px " + FONT_SANS;
-      g.fillText(prog.complete ? "MISSION COMPLETE" : "SPACECRAFT MISSION", 40, 74);
+      g.fillText(prog.complete ? "MISSION COMPLETE" : "SPACECRAFT MISSION", 40, 70);
 
       // Score pill top-right
       const badgeText = prog.doneCount + " / " + prog.total + " DONE";
-      g.font = "700 36px " + FONT_SANS;
-      const bw = Math.max(220, g.measureText(badgeText).width + 44);
-      roundRectPath(g, PANEL_W - 40 - bw, 28, bw, 58, 22);
+      g.font = "700 44px " + FONT_SANS;
+      const bw = Math.max(240, g.measureText(badgeText).width + 48);
+      roundRectPath(g, PANEL_W - 40 - bw, 22, bw, 62, 24);
       g.fillStyle = prog.complete ? PAL.safe : PAL.gold;
       g.fill();
       g.fillStyle = PAL.voidHex;
       g.textBaseline = "middle";
       const btw = g.measureText(badgeText).width;
-      g.fillText(badgeText, PANEL_W - 40 - bw + (bw - btw) / 2, 58);
+      g.fillText(badgeText, PANEL_W - 40 - bw + (bw - btw) / 2, 54);
 
       g.textBaseline = "alphabetic";
       if (prog.complete) {
         g.fillStyle = PAL.ink;
-        g.font = "700 58px " + FONT_SANS;
-        g.fillText("Great work, explorer!", 40, 160);
+        g.font = "700 60px " + FONT_SANS;
+        g.fillText("Great work, explorer!", 40, 170);
         g.fillStyle = PAL.muted;
-        g.font = "500 42px " + FONT_SANS;
-        wrapText(g, "You compared real 1:1 scale, inspected 3 craft up close, and nailed the Saturn V vs ISS size check.", g.font, PANEL_W - 80)
-          .slice(0, 3)
-          .forEach((line, i) => g.fillText(line, 40, 232 + i * 54));
+        g.font = "500 48px " + FONT_SANS;
+        wrapText(g, "You compared scales and craft, looked closely at details, and solved the Saturn V vs ISS size check.", g.font, PANEL_W - 80, 3)
+          .forEach((line, i) => g.fillText(line, 40, 250 + i * 60));
         g.fillStyle = PAL.gold;
-        g.font = "600 40px " + FONT_SANS;
-        g.fillText("✓ All 4 classroom goals complete.", 40, 444);
+        g.font = "600 48px " + FONT_SANS;
+        g.fillText("✓ All 4 classroom goals complete.", 40, 470);
       } else {
-        let y = 148;
+        let y = 140;
         for (const item of prog.goals) {
           const mark = item.done ? "✓" : "○";
           g.fillStyle = item.done ? PAL.safe : PAL.muted;
-          g.font = "700 40px " + FONT_SANS;
+          g.font = "700 48px " + FONT_SANS;
           g.fillText(mark, 40, y);
           g.fillStyle = item.done ? PAL.ink : PAL.muted;
-          g.font = (item.done ? "600 " : "500 ") + "38px " + FONT_SANS;
-          g.fillText(item.label, 86, y, PANEL_W - 126);
-          y += 52;
+          g.font = (item.done ? "600 " : "500 ") + "48px " + FONT_SANS;
+          g.fillText(item.label, 96, y, PANEL_W - 136);
+          y += 58;
         }
-        // Size check prompt + Okabe-Ito feedback (blue/orange + icon + label).
+        // Size check prompt + Okabe-Ito feedback (blue/orange + icon + label). Sizes appear only in the feedback.
         g.fillStyle = PAL.gold;
-        g.font = "700 40px " + FONT_SANS;
-        g.fillText(SIZE_QUIZ.question, 40, 386, PANEL_W - 80);
+        g.font = "700 48px " + FONT_SANS;
+        g.fillText(SIZE_QUIZ.question, 40, 374, PANEL_W - 80);
         if (challenge.quizAnswer) {
           const ok = challenge.quizCorrect;
           g.fillStyle = ok ? PAL.cyan : PAL.alert;
-          g.font = "600 36px " + FONT_SANS;
-          const msg = ok ? ("✓ Correct: " + SIZE_QUIZ.explain) : "✕ Try again: Saturn V is 110.6 m tall; ISS is 109 m wide.";
-          g.fillText(msg, 40, 438, PANEL_W - 80);
+          g.font = "600 44px " + FONT_SANS;
+          const msg = ok ? ("✓ Correct: " + SIZE_QUIZ.explain) : ("✕ " + SIZE_QUIZ.retry);
+          g.fillText(msg, 40, 428, PANEL_W - 80);
+        } else {
+          g.fillStyle = PAL.muted;
+          g.font = "500 44px " + FONT_SANS;
+          g.fillText(SIZE_QUIZ.hint, 40, 428, PANEL_W - 80);
         }
       }
 
@@ -790,7 +883,8 @@ function createViewer(canvas) {
         quizAnswer: challenge.quizAnswer,
       });
       for (const r of btns) {
-        drawButton(g, r, { selected: r.id === ("quiz-" + challenge.quizAnswer) });
+        const choice = r.id === "quiz-saturn-v" ? "saturn-v" : (r.id === "quiz-iss" ? "iss" : null);
+        drawButton(g, r, { mark: choice ? quizChoiceMark(choice, challenge) : "" });
         hits.push(r);
       }
       panelTex.needsUpdate = true;
@@ -808,9 +902,9 @@ function createViewer(canvas) {
     // Top-right scale badge
     const scaleInfo = viewScale(span, real);
     const pillLabel = loading ? "LOADING" : (real ? "REAL SIZE 1:1" : "CLASSROOM");
-    g.font = "700 34px " + FONT_SANS;
-    const pillW = Math.max(250, g.measureText(pillLabel).width + 44);
-    roundRectPath(g, PANEL_W - 40 - pillW, 28, pillW, 56, 22);
+    g.font = "700 44px " + FONT_SANS;
+    const pillW = Math.max(270, g.measureText(pillLabel).width + 48);
+    roundRectPath(g, PANEL_W - 40 - pillW, 22, pillW, 64, 24);
     g.fillStyle = real ? PAL.gold : PAL.surface2;
     g.fill();
     if (!real) {
@@ -821,7 +915,7 @@ function createViewer(canvas) {
     g.fillStyle = real ? PAL.voidHex : PAL.ink;
     g.textBaseline = "middle";
     const ptw = g.measureText(pillLabel).width;
-    g.fillText(pillLabel, PANEL_W - 40 - pillW + (pillW - ptw) / 2, 57);
+    g.fillText(pillLabel, PANEL_W - 40 - pillW + (pillW - ptw) / 2, 55);
 
     // Craft Title: 700 62px Parchment
     g.textBaseline = "alphabetic";
@@ -833,29 +927,39 @@ function createViewer(canvas) {
     // Real-Size Readout: 700 44px Dune Gold
     g.fillStyle = PAL.gold;
     g.font = "700 44px " + FONT_SANS;
-    const sizeText = realSizeLine(craft) + (real && placementNote(kind) ? "" : " | " + scaleInfo.label);
+    // The badge already names the scale mode, so the size line never repeats it.
+    const sizeText = realSizeLine(craft);
     g.fillText(sizeText, 40, 206, PANEL_W - 80);
 
-    // Body Fact: 500 44px Parchment (max 2 lines, 1 line when spin buttons appear)
+    // Body Fact: 500 44px Parchment, full sentences only (never "...").
+    // Up to 2 lines while the gesture pill shows; up to 4 lines (262/314/366/418) once it hides after the first press.
     const spin = hasSpinControl(craft);
     g.fillStyle = PAL.ink;
     g.font = "500 44px " + FONT_SANS;
-    const fact = loading ? "Loading 3D spacecraft..." : shortFact(craft, spin ? 72 : 120);
-    wrapText(g, fact, g.font, PANEL_W - 80, spin ? 1 : 2)
-      .forEach((line, i) => g.fillText(line, 40, 268 + i * 52, PANEL_W - 80));
+    const fact = loading ? "Loading 3D spacecraft" : fullFact(craft);
+    const factW = PANEL_W - 80;
+    const factLines = wrapText(g, fact, g.font, factW);
+    const showPill = !spin && !pressedOnce && factLines.length <= 2;
+    const maxLines = spin ? 2 : (showPill ? 2 : 4);
+    // Keep whole sentences only. Never cut a sentence and never append "...".
+    const shownLines = sentencesThatFit(g, fact, g.font, factW, maxLines);
+    shownLines.forEach((line, i) => g.fillText(line, 40, 262 + i * 52, factW));
 
-    // Concise 1-line gesture pill directly above Row 1 (hidden when spin row takes that slot)
-    if (!spin) {
-      roundRectPath(g, 36, 386, PANEL_W - 72, 60, 18);
+    // Mission opens from a badge attached below the panel, so body lines 3 and 4 stay clear.
+    drawMissionBadge(prog);
+
+    // Gesture pill, hidden after the first press or when the fact needs more than 2 lines.
+    if (showPill) {
+      roundRectPath(g, 36, 348, PANEL_W - 72, 112, 24);
       g.fillStyle = PAL.surface2;
       g.fill();
       g.strokeStyle = PAL.border;
       g.lineWidth = 2;
       g.stroke();
       g.fillStyle = PAL.muted;
-      g.font = "500 34px " + FONT_SANS;
+      g.font = "500 44px " + FONT_SANS;
       g.textBaseline = "middle";
-      g.fillText(VR_HINT, 58, 417, PANEL_W - 116);
+      g.fillText(VR_HINT, 58, 405, PANEL_W - 116);
     }
 
     const btns = panelButtons(real, {
@@ -891,6 +995,8 @@ function createViewer(canvas) {
     _raycaster.set(ray.origin, ray.dir);
     _raycaster.near = 0;
     _raycaster.far = 8;
+    const missionHit = missionMesh.visible ? _raycaster.intersectObject(missionMesh, false)[0] : null;
+    if (missionHit) return { button: "challenge", panel: true, point: missionHit.point, distance: missionHit.distance };
     const hit = _raycaster.intersectObject(panelMesh, false)[0];
     if (!hit || !hit.uv) return { button: null, panel: false, point: null, distance: 0 };
     const px = hit.uv.x * PANEL_W;
@@ -1018,6 +1124,7 @@ function createViewer(canvas) {
   }
 
   function press(id, ctrlIndex) {
+    if (!pressedOnce) { pressedOnce = true; dirty = true; }
     if (mpLocked && (String(id).startsWith("speed-") || id === "next" || id === "prev" || id === "reset")) { dirty = true; return; }
     pressedId = id;
     pressedUntil = performance.now() + 80;
@@ -1036,7 +1143,9 @@ function createViewer(canvas) {
       return;
     }
     if (id === "challenge-reset") {
+      clearChallengeState(store);
       challenge = createChallengeState(craft ? craft.id : null);
+      saveChallengeState(store, challenge);
       if (onChallenge) onChallenge(challenge);
       dirty = true;
       drawPanel();
@@ -1150,6 +1259,14 @@ function createViewer(canvas) {
       input.update(dt);
       input.ctrl.forEach((st, i) => { if (!st.source) showAim(i, null, null); });
       if (!sawButton && hover) { hover = null; dirty = true; }
+    }
+    if (input) {
+      input.ctrl.forEach((st, i) => {
+        const gp = st.source && st.source.gamepad;
+        const down = !!(gp && gp.buttons[4] && gp.buttons[4].pressed); // A (right) or X (left)
+        if (down && !resetWas[i]) press("reset", i);
+        resetWas[i] = down;
+      });
     }
     const stick = readStick();
     const snap = snapTurnStep(stick.x, snapArmed);
@@ -1307,9 +1424,15 @@ function createViewer(canvas) {
     real = true;
     panelView = "craft";
     dirty = true;
+    try {
+      await Promise.all([
+        document.fonts.load("600 44px Inter"),
+        document.fonts.load("700 62px Inter"),
+        document.fonts.load("500 44px Inter"),
+      ]);
+    } catch { /* system font */ }
     drawPanel();
     renderer.setAnimationLoop(sessionFrame);
-    document.fonts.load("600 48px Jost").then(() => { dirty = true; }).catch(() => {});
     try {
       const url = await resolveGlb(fleet, craft, glbUrl);
       await mount(craft, url);
@@ -1386,6 +1509,7 @@ function createViewer(canvas) {
     camera, renderer, scene,
     getYaw, setYaw, showCraft, sceneStats,
     setFleet(f) { fleet = f; },
+    setOnCraft(fn) { onCraft = fn || null; },
     useMp(lab) { mp = lab; return ensureMp(); },
     mpFrame(dt) { mpFrame(dt, camera); },
     setMpLocked(on) { mpLocked = !!on; dirty = true; },
@@ -1413,7 +1537,14 @@ export async function startSpaceshipVR(opts) {
 export async function renderSpaceshipPreview(canvas, opts) {
   const viewer = createViewer(canvas);
   viewer.setFleet(opts.fleet);
-  try { await document.fonts.load("600 48px Jost"); } catch { /* system font */ }
+  viewer.setOnCraft(opts.onCraft || null);
+  try {
+    await Promise.all([
+      document.fonts.load("600 44px Inter"),
+      document.fonts.load("700 62px Inter"),
+      document.fonts.load("500 44px Inter"),
+    ]);
+  } catch { /* system font */ }
   const url = await resolveGlb(opts.fleet, opts.craft, opts.glbUrl);
   await viewer.mount(opts.craft, url);
   if (opts.classroom) viewer.setReal(false);

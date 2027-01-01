@@ -1,3 +1,4 @@
+@font-face { font-family: "Inter"; src: url("../night-sky/ui/fonts/inter-latin-var.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
 @font-face { font-family: "Jost"; src: url("../fonts/jost-latin-400.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
 @font-face { font-family: "Jost"; src: url("../fonts/jost-latin-500.woff2") format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
 @font-face { font-family: "Jost"; src: url("../fonts/jost-latin-600.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
@@ -498,3 +499,25 @@ body.ss-viewer .hud > * { pointer-events: auto; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
+
+/* Round 2: wrong quiz choice gets a cross and an alert outline, never a check mark. */
+.mission-quiz-btns button[data-mark="wrong"] { border: 2px solid var(--ss-alert); color: var(--ss-ink); }
+.mission-quiz-btns button[data-mark="wrong"]::before { content: "\2715  "; color: var(--ss-alert); }
+.mission-quiz-btns button[data-mark="correct"]::before { content: "\2713  "; }
+
+/* Round 2: all 8 Start here cards fit on wide screens; narrower screens scroll with a visible cue. */
+@media (min-width: 1200px) {
+  .starter-row { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); overflow: visible; }
+  .starter-row .card { flex: none; min-width: 0; }
+}
+.starter-row.is-scrollable {
+  mask-image: linear-gradient(to right, #0B1018 92%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, #0B1018 92%, transparent 100%);
+}
+
+/* Round 2 (Leo 9): fade the rail's bottom edge while more content sits below. */
+.dock.has-more {
+  mask-image: linear-gradient(to bottom, #0B1018 0, #0B1018 calc(100% - 24px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #0B1018 0, #0B1018 calc(100% - 24px), transparent 100%);
+}
+.mission-quiz-btns button { white-space: nowrap; }

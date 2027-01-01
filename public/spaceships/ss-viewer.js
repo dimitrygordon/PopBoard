@@ -2,6 +2,10 @@ import { loadFleet, findCraft, assetUrl, galleryQuery, reducedMotion, assetExist
 import {
   MODE_LINE,
   SIZE_QUIZ,
+  clearChallengeState,
+  loadChallengeState,
+  quizChoiceMark,
+  saveChallengeState,
   VR_BUTTON_LABEL,
   VR_FAIL,
   challengeProgress,
@@ -42,7 +46,10 @@ initTimeScale(location.search);
 let current = null;
 let wired = false;
 let presented = 0;
-let challengeState = createChallengeState(craft ? craft.id : null);
+const missionStore = (() => { try { return window.sessionStorage; } catch { return null; } })();
+let challengeState = loadChallengeState(missionStore, craft ? craft.id : null);
+saveChallengeState(missionStore, challengeState);
+let desktopReal = true;
 // Load three.js only when this browser can open a headset or ?xrsim=1 preview.
 let vrReady = null;
 let vrApi = null;
@@ -127,7 +134,8 @@ function paintSpeed(next) {
 function paintMission() {
   const card = $("missionCard");
   if (!card) return;
-  const prog = challengeProgress(challengeState);
+  saveChallengeState(missionStore, challengeState);
+  const prog = challengeProgress(challengeState, { desktop: true });
   card.classList.toggle("is-done", prog.complete);
   const title = $("missionTitle");
   const badge = $("missionBadge");
@@ -146,8 +154,12 @@ function paintMission() {
   }
   const satBtn = $("quizSaturnBtn");
   const issBtn = $("quizIssBtn");
-  if (satBtn) satBtn.setAttribute("aria-pressed", challengeState.quizAnswer === "saturn-v" ? "true" : "false");
-  if (issBtn) issBtn.setAttribute("aria-pressed", challengeState.quizAnswer === "iss" ? "true" : "false");
+  for (const [btn, choice] of [[satBtn, "saturn-v"], [issBtn, "iss"]]) {
+    if (!btn) continue;
+    const mark = quizChoiceMark(choice, challengeState);
+    btn.dataset.mark = mark;
+    btn.setAttribute("aria-pressed", mark === "correct" ? "true" : "false");
+  }
   const fb = $("missionFeedback");
   if (fb) {
     if (!challengeState.quizAnswer) {
@@ -157,7 +169,7 @@ function paintMission() {
       fb.className = "mission-feedback " + (challengeState.quizCorrect ? "is-ok" : "is-err");
       fb.textContent = challengeState.quizCorrect
         ? ("✓ Correct: " + SIZE_QUIZ.explain)
-        : "✕ Try again: Saturn V is 110.6 m tall; ISS is 109 m wide.";
+        : ("✕ " + SIZE_QUIZ.retry + " Saturn V is 110.6 m tall; the ISS is 109 m wide.");
     }
   }
 }
@@ -413,6 +425,11 @@ async function startXrsim(fleet, craft, glbUrl) {
       mission,
       timeScale: getTimeScale(),
       advance: Number.isFinite(advance) ? advance : 4,
+      onCraft: async (next) => {
+        current = next;
+        rememberUrl(next);
+        paintCraft(next);
+      },
     });
     xrPreview = preview;
     window.__ssXrPreview = preview;
@@ -449,7 +466,13 @@ function wireDock(fleet, firstGlb) {
     document.body.style.setProperty("--ss-dock", dock.offsetHeight + "px");
   };
   sizeDock();
-  new ResizeObserver(sizeDock).observe(dock);
+  const syncDockFade = () => {
+    dock.classList.toggle("has-more", dock.scrollTop + dock.clientHeight < dock.scrollHeight - 2);
+  };
+  new ResizeObserver(() => { sizeDock(); syncDockFade(); }).observe(dock);
+  dock.addEventListener("scroll", syncDockFade, { passive: true });
+  new MutationObserver(syncDockFade).observe(dock, { childList: true, subtree: true, characterData: true });
+  syncDockFade();
 
   const infoToggleBtn = $("infoToggleBtn");
   if (infoToggleBtn) {
@@ -476,6 +499,43 @@ function wireDock(fleet, firstGlb) {
       $("status").textContent = "View reset";
       setTimeout(() => { if ($("status").textContent === "View reset") $("status").textContent = ""; }, 1200);
     });
+  }
+
+  const viewerEl = $("viewer");
+  const scaleModeBtn = $("scaleModeBtn");
+  if (scaleModeBtn && viewerEl) {
+    scaleModeBtn.addEventListener("click", () => {
+      desktopReal = !desktopReal;
+      scaleModeBtn.textContent = desktopReal ? "Classroom scale" : "Real 1:1";
+      scaleModeBtn.setAttribute("aria-pressed", desktopReal ? "false" : "true");
+      // Classroom scale pulls the camera back so the craft reads as a tabletop model; Real 1:1 returns to the default framing.
+      const orbit = typeof viewerEl.getCameraOrbit === "function" ? viewerEl.getCameraOrbit() : null;
+      if (orbit) {
+        const base = Number(viewerEl.dataset.baseRadius || 0) || orbit.radius;
+        if (!viewerEl.dataset.baseRadius) viewerEl.dataset.baseRadius = String(orbit.radius);
+        const radius = desktopReal ? base : base * 1.6;
+        viewerEl.cameraOrbit = orbit.theta + "rad " + orbit.phi + "rad " + radius + "m";
+      }
+      challengeState = recordChallengeEvent(challengeState, { type: "toggleScale" });
+      paintMission();
+    });
+  }
+  const zoomBy = (factor) => {
+    if (!viewerEl || typeof viewerEl.getCameraOrbit !== "function") return;
+    const orbit = viewerEl.getCameraOrbit();
+    viewerEl.cameraOrbit = orbit.theta + "rad " + orbit.phi + "rad " + (orbit.radius * factor) + "m";
+    challengeState = recordChallengeEvent(challengeState, { type: "moveDistance" });
+    paintMission();
+  };
+  const closerBtn = $("closerBtn");
+  const fartherBtn = $("fartherBtn");
+  if (closerBtn) closerBtn.addEventListener("click", () => zoomBy(0.78));
+  if (fartherBtn) fartherBtn.addEventListener("click", () => zoomBy(1.28));
+  if (viewerEl) {
+    viewerEl.addEventListener("wheel", () => {
+      challengeState = recordChallengeEvent(challengeState, { type: "moveDistance" });
+      paintMission();
+    }, { passive: true });
   }
 
   const satBtn = $("quizSaturnBtn");

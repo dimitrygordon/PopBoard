@@ -119,7 +119,18 @@ function renderStarters() {
     if (craft) row.append(makeCard(craft));
   }
   row.dataset.rendered = "1";
+  updateStarterCue();
 }
+
+function updateStarterCue() {
+  const row = $("starterRow");
+  const cue = $("starterCue");
+  if (!row) return;
+  const scrollable = row.scrollWidth > row.clientWidth + 4 || window.innerWidth < 960;
+  row.classList.toggle("is-scrollable", scrollable);
+  if (cue) cue.textContent = scrollable ? "8 classroom favorites, scroll for more" : "8 classroom favorites";
+}
+window.addEventListener("resize", updateStarterCue);
 
 function renderFilters() {
   const bar = $("filters");
@@ -149,7 +160,10 @@ function render() {
     return matchesQuery(c, query);
   });
   $("empty").hidden = rows.length > 0;
+  // Start here already shows the 8 favorites, so do not repeat them in the main grid.
+  const startersShown = !activeTag && !query.trim();
   for (const craft of rows) {
+    if (startersShown && STARTER_IDS.includes(craft.id)) continue;
     grid.append(makeCard(craft));
   }
 }

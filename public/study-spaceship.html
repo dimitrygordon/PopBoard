@@ -11,7 +11,15 @@
 <link rel="icon" type="image/png" href="popboard-icon.png">
 <link rel="stylesheet" href="spaceships/spaceships.css?v=20261212a">
 <script>self.ModelViewerElement = { meshoptDecoderLocation: "vendor/model-viewer/meshopt_decoder.js" };</script>
-<script type="module" src="vendor/model-viewer/model-viewer.min.js"></script>
+<script>
+  // The ?xrsim=1 preview renders with the vendored three.js only. Skipping model-viewer there avoids loading a second copy of three.js.
+  if (new URLSearchParams(location.search).get("xrsim") !== "1") {
+    const mv = document.createElement("script");
+    mv.type = "module";
+    mv.src = "vendor/model-viewer/model-viewer.min.js";
+    document.head.appendChild(mv);
+  }
+</script>
 <link rel="stylesheet" href="/shared/corners/corners.css?v=20261124a">
 <script defer src="/shared/corners/corners.js?v=20261124a"></script>
 <!-- og:start -->
@@ -77,6 +85,9 @@
     <button type="button" class="primary" id="arBtn" hidden>View in your space</button>
     <button type="button" class="primary" id="vrBtn" hidden>Enter VR</button>
     <button type="button" id="resetViewBtn">Reset</button>
+    <button type="button" id="scaleModeBtn" aria-pressed="false">Classroom scale</button>
+    <button type="button" id="closerBtn">Closer</button>
+    <button type="button" id="fartherBtn">Farther</button>
   </div>
   <p class="vr-note" id="vrNote" hidden>VR needs a Meta Quest.</p>
   <div class="speed-row" id="speedRow" hidden role="group" aria-label="Spin speed">
@@ -90,10 +101,10 @@
     </div>
     <ul class="mission-list" id="missionList"></ul>
     <div class="mission-quiz" id="missionQuiz">
-      <p id="missionQuizQ">Which is longer: Saturn V (tall) or ISS (wide)?</p>
+      <p id="missionQuizQ">Which is longer: Saturn V or the ISS? Look at both, then answer.</p>
       <div class="mission-quiz-btns">
-        <button type="button" id="quizSaturnBtn">Saturn V (110.6 m)</button>
-        <button type="button" id="quizIssBtn">ISS (109 m)</button>
+        <button type="button" id="quizSaturnBtn">Saturn V</button>
+        <button type="button" id="quizIssBtn">ISS</button>
       </div>
       <p class="mission-feedback" id="missionFeedback" hidden></p>
     </div>

@@ -144,7 +144,7 @@ test("a miss on controller 1 does not hide controller 0's cursor", () => {
 
 test("panel buttons are raycast targets and a trigger on them does not rotate", () => {
   const rects = V.panelButtons(true);
-  for (const id of ["closer", "farther", "prev", "next", "real", "reset", "exit"]) {
+  for (const id of ["closer", "farther", "prev", "next", "real", "exit"]) {
     const r = rects.find((x) => x.id === id);
     assert.ok(r, id);
     assert.equal(V.buttonAt(r.x + r.w / 2, r.y + r.h / 2, rects), id);
@@ -254,7 +254,9 @@ test("pages wire VR beside AR and 3D, and the session does not drive the camera"
   assert.doesNotMatch(frame, /camera\.quaternion/);
   assert.doesNotMatch(frame, /camera\.rotation/);
   assert.match(vr, /setAnimationLoop\(sessionFrame\)/);
-  assert.ok(V.panelButtons(true).some((b) => b.label === "Previous"));
+  assert.ok(V.panelButtons(true).some((b) => b.label === "Prev"));
+  assert.equal(V.panelButtons(true).length, 6, "Leo round 2: 6 craft buttons");
+  assert.equal(V.missionBadgeRect({ doneCount: 0, total: 4 }).id, "challenge");
   assert.ok(V.panelButtons(true).some((b) => b.label === "Exit VR"));
   assert.equal(V.panelButtons(true).some((b) => b.label === "1x"), false);
   const spinBtns = V.panelButtons(true, { hasSpin: true, timeScale: 1 });
