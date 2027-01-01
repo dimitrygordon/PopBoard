@@ -6,7 +6,7 @@ import { pretty } from "./gf-scenes.js";
 
 export const XRP = { W: 1024, H: 1792, M: 0.85 };  // 56 px on 1024 px canvas = 56.0 effective px at 1204.7 px/m
 /** World-locked spawn: metres in front of the head, and how far below the eyes. */
-export const PANEL_SPAWN = { dist: 1.05, below: 0.04, minHeadY: 0.4, waitFrames: 8, maxWaitFrames: 45 };
+export const PANEL_SPAWN = { dist: 1.10, below: 0.01, minHeadY: 0.4, waitFrames: 8, maxWaitFrames: 45 };
 /** True once the XR viewer pose has settled (not the 0,0,0 origin or a local-floor height guess). */
 export function panelPoseReady(headPos, frames) {
   if (frames < PANEL_SPAWN.waitFrames) return false;
@@ -40,7 +40,7 @@ export class XRPanel {
     this.userMoved = false;
     this._grabLocal = new THREE.Matrix4(); this.hits = []; this.hover = null; this.key = ""; this.ray = new THREE.Raycaster();
   }
-  /** Comfortable reading pose, world-locked: 1.05 m in front of the head's yaw, slightly below eye level, facing the student, no side offset. */
+  /** Comfortable reading pose, world-locked: 1.10 m in front of the head's yaw, slightly below eye level, facing the student, no side offset. */
   spawnInView(headPos, headQuat) {
     const T = this.T;
     const fwd = new T.Vector3(0, 0, -1).applyQuaternion(headQuat); fwd.y = 0;
