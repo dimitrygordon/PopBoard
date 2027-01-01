@@ -707,6 +707,30 @@ if (params.get("open") === "1" && st.pred) st.autoOpenAt = performance.now() + 1
 syncUi(true);
 resize();
 
+// Phones: the enlarged Feed port and Catch bucket labels sit outside the narrow tank view. Slide them inward
+// so both stay fully on screen. Desktop, headset and the headset preview keep the scene positions.
+// The reservoir label sits above the reservoir on the desktop and phone, clear of the prediction card, and
+// stays at the shifted headset position in VR and the headset preview.
+function placePhoneLabels() {
+  const vr = renderer.xr.isPresenting || vrPreview;
+  const phone = !vr && innerWidth / innerHeight < 0.9 && innerWidth <= 760;
+  for (const sp of app.labels.children) {
+    const t = sp.userData.text || "";
+    if (t.startsWith("Reservoir")) {
+      if (vr) sp.position.set(-0.56 + 1.15, 0.80 + 0.30 + 0.24 + 0.346 + 0.16, 0.10);
+      else sp.position.set(-0.56 - (!phone ? 0.08 : 0), 0.80 + 0.30 + 0.24 + 0.346 + 0.04, 0);
+      continue;
+    }
+    const isPort = t === "Feed port";
+    const isBucket = t.startsWith("Catch bucket");
+    if (!isPort && !isBucket) continue;
+    if (sp.userData.appliedX == null || Math.abs(sp.position.x - sp.userData.appliedX) > 1e-6) sp.userData.baseX = sp.position.x;
+    const dx = phone ? (isPort ? 0.30 : -0.34) : 0;
+    sp.position.x = sp.userData.baseX + dx;
+    sp.userData.appliedX = sp.position.x;
+  }
+}
+
 /** One step of everything that moves. the model advances dtReal x speed. */
 function tick(dtReal, nowMs) {
   if (st.stage === "running" || st.stage === "done") {
@@ -718,6 +742,7 @@ function tick(dtReal, nowMs) {
   } else stepRun(run, 0);
   vrStep(vrSamples(), nowMs);
   app.update(run, nowMs / 1000, dtReal * st.speed, vrActive() ? vr.frac : deskFrac());
+  placePhoneLabels();
   updateHint();
 }
 let last = performance.now();

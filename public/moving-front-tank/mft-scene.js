@@ -203,7 +203,7 @@ export function createApparatus() {
     res: textSprite(`Reservoir ${RESERVOIR_L} L`), valve: textSprite("Valve"), port: textSprite("Feed port"),
     spill: textSprite("Spill line"), bucket: textSprite(`Catch bucket ${Math.round(BUCKET_L)} L`), front: textSprite("Front", { size: 0.032, bg: "rgba(28,35,43,0.85)", color: "#ffffff" }),
   };
-  labels.res.position.set(RES.x + 1.15, RES.y + RES.h + 0.16, 0.10);
+  labels.res.position.set(RES.x, RES.y + RES.h + 0.04, 0);   // above the reservoir, as on main: clear of the desktop prediction card
   labels.valve.position.set(VALVE.x - 0.02, VALVE.y - 0.11, 0.14);
   labels.bucket.position.set(BUCKET.x - 0.06, BUCKET.y + BUCKET.h + 0.08, BUCKET.r + 0.02);
   const labelGroup = new THREE.Group(); Object.values(labels).forEach((s) => labelGroup.add(s)); root.add(labelGroup);
