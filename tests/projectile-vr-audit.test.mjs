@@ -53,7 +53,9 @@ test("projectile VR audit: button panel uses one font size and equal column widt
   const src = read("public/projectile/vr/projectile-vr.js");
   assert.match(src, /fontPx: 56/);
   assert.match(src, /mesh\.position\.y = eye\.y - 0\.15/);
-  assert.match(src, /place\(telemetryPanel\.mesh, -34\)/);
+  assert.match(src, /mesh\.lookAt\(eye\.x, mesh\.position\.y, eye\.z\)/);
+  assert.match(src, /titleFontPx: 56/);
+  assert.match(src, /place\(telemetryPanel\.mesh, -25\)/);
   assert.match(src, /place\(consolePanel\.mesh, 34\)/);
   const state = createProjectileVRState();
   const panel = createVRPanel({
@@ -61,7 +63,7 @@ test("projectile VR audit: button panel uses one font size and equal column widt
     width: 1024,
     height: 912,
     fontPx: 56,
-    titleFontPx: 72,
+    titleFontPx: 56,
     buttonHeight: 112,
     columns: 2,
     buttons: [
@@ -95,7 +97,7 @@ test("projectile VR audit: telemetry labels and values share one 56 px font", ()
     width: 1600,
     height: 760,
     fontPx: 56,
-    titleFontPx: 72,
+    titleFontPx: 56,
     columns: 1,
     readouts: getProjectileTelemetry(createProjectileVRState()).readouts,
   });

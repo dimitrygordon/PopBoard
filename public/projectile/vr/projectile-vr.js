@@ -165,7 +165,7 @@ export function mountProjectileVR({ container = document.body, search = window.l
     height: 912,
     worldWidth: 0.62,
     fontPx: 56,
-    titleFontPx: 72,
+    titleFontPx: 56,
     buttonHeight: 112,
     columns: 2,
     buttons: buildConsoleButtons(),
@@ -179,9 +179,9 @@ export function mountProjectileVR({ container = document.body, search = window.l
     title: "Projectile Telemetry",
     width: 1600,
     height: 760,
-    worldWidth: 0.82,
+    worldWidth: 1.12,
     fontPx: 56,
-    titleFontPx: 72,
+    titleFontPx: 56,
     buttonHeight: 112,
     columns: 1,
     readouts: getProjectileTelemetry(state).readouts,
@@ -203,9 +203,9 @@ export function mountProjectileVR({ container = document.body, search = window.l
         .addScaledVector(forward, Math.cos(az) * 1.20)
         .addScaledVector(right, Math.sin(az) * 1.20);
       mesh.position.y = eye.y - 0.15;
-      mesh.lookAt(eye);
+      mesh.lookAt(eye.x, mesh.position.y, eye.z);
     };
-    place(telemetryPanel.mesh, -34);
+    place(telemetryPanel.mesh, -25);
     place(consolePanel.mesh, 34);
   }
 
