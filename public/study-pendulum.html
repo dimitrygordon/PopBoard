@@ -25,7 +25,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="PopBoard">
 <meta property="og:title" content="Pendulum Physics Sandbox">
-<meta property="og:description" content="An interactive pendulum sandbox — drag the bob, change length, mass, gravity, and damping, and watch the full swing drift away from a small-angle ghost.">
+<meta property="og:description" content="An interactive pendulum sandbox: drag the bob, change length, mass, gravity, and damping, and watch the full swing drift away from a small-angle ghost.">
 <meta property="og:url" content="https://popboard.us/study-pendulum">
 <meta property="og:image" content="https://popboard.us/og/study-pendulum.jpg?v=20261211">
 <meta property="og:image:width" content="1200">
@@ -33,17 +33,18 @@
 <meta property="og:image:alt" content="Pendulum Physics Sandbox on PopBoard: a screenshot of the live module">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Pendulum Physics Sandbox">
-<meta name="twitter:description" content="An interactive pendulum sandbox — drag the bob, change length, mass, gravity, and damping, and watch the full swing drift away from a small-angle ghost.">
+<meta name="twitter:description" content="An interactive pendulum sandbox: drag the bob, change length, mass, gravity, and damping, and watch the full swing drift away from a small-angle ghost.">
 <meta name="twitter:image" content="https://popboard.us/og/study-pendulum.jpg?v=20261211">
 <!-- og:end -->
+<style>a.study-back-btn{text-decoration:none;color:inherit;min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center;padding:0 10px}.status-reason,.badge,.sub,.l,.s,.section-label,.hint,.panel-hint,.legend span,.readout .l,.readout .s,.chip,.eq,small,label{font-size:14px !important}</style>
 </head>
 <body>
 <header class="bar">
   <div class="bar-group">
-    <button id="studyBackBtn" class="study-back-btn" type="button" data-study-back aria-label="Back to Study library">
+    <a id="studyBackBtn" href="/study" class="study-back-btn" data-study-back aria-label="Back to Study library">
       <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
       <span class="back-label">Back</span>
-    </button>
+    </a>
     <button id="controlsJumpBtn" type="button">Controls</button>
     <button id="vrEnterBtn" type="button" aria-label="Enter VR">Enter VR</button>
   </div>
@@ -78,14 +79,14 @@
             <span><i class="swatch ghost"></i> Small-angle theory</span>
           </div>
           <div class="readouts">
-            <div class="tile"><div class="l">Position x</div><div class="v" id="posX">—</div><div class="s">+ right, pivot origin</div></div>
-            <div class="tile"><div class="l">Position y</div><div class="v" id="posY">—</div><div class="s">+ down</div></div>
-            <div class="tile"><div class="l">Angle θ</div><div class="v" id="angDeg">—</div><div class="s" id="angRad">from straight down</div></div>
-            <div class="tile"><div class="l">Angular velocity ω</div><div class="v" id="angVel">—</div><div class="s">rad/s</div></div>
-            <div class="tile"><div class="l">Angular acceleration α</div><div class="v" id="angAcc">—</div><div class="s">rad/s²</div></div>
-            <div class="tile"><div class="l">Measured period</div><div class="v" id="periodMeas">—</div><div class="s">same-direction zero crossings</div></div>
-            <div class="tile tile-theory"><div class="l">Small-angle period</div><div class="v" id="periodTheory">—</div><div class="s">theory overlay · 2π√(L/g)</div></div>
-            <div class="tile"><div class="l">Mechanical energy</div><div class="v" id="energyVal">—</div><div class="s">KE + PE, zero at the bottom</div></div>
+            <div class="tile"><div class="l">Position x</div><div class="v" id="posX">--</div><div class="s">+ right, pivot origin</div></div>
+            <div class="tile"><div class="l">Position y</div><div class="v" id="posY">--</div><div class="s">+ down</div></div>
+            <div class="tile"><div class="l">Angle θ</div><div class="v" id="angDeg">--</div><div class="s" id="angRad">from straight down</div></div>
+            <div class="tile"><div class="l">Angular velocity ω</div><div class="v" id="angVel">--</div><div class="s">rad/s</div></div>
+            <div class="tile"><div class="l">Angular acceleration α</div><div class="v" id="angAcc">--</div><div class="s">rad/s²</div></div>
+            <div class="tile"><div class="l">Measured period</div><div class="v" id="periodMeas">--</div><div class="s">same-direction zero crossings</div></div>
+            <div class="tile tile-theory"><div class="l">Small-angle period</div><div class="v" id="periodTheory">--</div><div class="s">theory overlay · 2π√(L/g)</div></div>
+            <div class="tile"><div class="l">Mechanical energy</div><div class="v" id="energyVal">--</div><div class="s">KE + PE, zero at the bottom</div></div>
           </div>
         </section>
         <section class="card" aria-label="Time graphs">
@@ -99,7 +100,7 @@
           </div>
           <h3>Angular velocity vs time</h3>
           <canvas id="omegaGraph" class="view view-graph" aria-label="Angular velocity versus time, same playhead."></canvas>
-          <label class="scrub-label" for="playheadSandbox">Playhead — drag while paused to move the bob along the trace</label>
+          <label class="scrub-label" for="playheadSandbox">Playhead: drag while paused to move the bob along the trace</label>
           <input id="playheadSandbox" class="playhead" type="range" min="0" max="1" step="1" value="0" aria-label="Time playhead">
         </section>
       </div>
@@ -205,7 +206,7 @@
     </div>
 
     <section class="card" aria-label="Side by side pendulums">
-      <h2>Side by side — same length, different mass</h2>
+      <h2>Side by side: same length, different mass</h2>
       <p class="sub">Released together. With damping off they stay in sync: mass cancelled. Turn on linear drag and the lighter bob dies first, because b = c/m.</p>
       <canvas id="pairCanvas" class="view view-pair" aria-label="Two pendulums of equal length and different mass."></canvas>
       <div class="legend">
@@ -266,7 +267,7 @@
 
     <section class="card" aria-label="Data table">
       <h2>Data table</h2>
-      <p class="sub">Auto T is the cycle counter. Manual T is your stopwatch mean. Theory is 2π√(L/g), the small-angle overlay — not a fit to the bob.</p>
+      <p class="sub">Auto T is the cycle counter. Manual T is your stopwatch mean. Theory is 2π√(L/g), the small-angle overlay: not a fit to the bob.</p>
       <div class="tblwrap">
         <table>
           <thead>

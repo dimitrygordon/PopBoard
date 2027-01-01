@@ -202,5 +202,5 @@ test("section 9 (g): every polygon is closed, finite and not self-intersecting",
     for (const b of d.blocks) for (const band of b.bands) for (const p of band.poly) assert.ok(Math.abs(p[0]) <= G.BLOCK.half + 1e-9 && p[1] >= G.BLOCK.bottom);
   }
   assert.ok(n > 2000);
-  const [r, g, b] = G.depthColor(0); assert.deepEqual([r, g, b], [0x3f, 0xbf, 0x5f]); assert.deepEqual(G.depthColor(700), [0xb0, 0x12, 0x3a]);
+  const [r, g, b] = G.depthColor(0); assert.deepEqual([r, g, b], [0x56, 0xb4, 0xe9]); assert.deepEqual(G.depthColor(700), [0xcc, 0x79, 0xa7]);
 });

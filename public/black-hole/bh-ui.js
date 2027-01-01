@@ -55,6 +55,11 @@ const distIn = setupRange("distIn", "dist", Math.log10(st.r));
 massIn.addEventListener("input", () => { st.massSun = Math.pow(10, +massIn.value); update(); });
 spinIn.addEventListener("input", () => { st.a = +spinIn.value; st.compositeDirty = true; update(); });
 distIn.addEventListener("input", () => { st.r = Math.pow(10, +distIn.value); update(); });
+$("resetBtn")?.addEventListener("click", () => {
+  st.massSun = init.massSun; st.a = init.a; st.r = init.r; st.lensOn = true;
+  massIn.value = Math.log10(st.massSun); spinIn.value = st.a; distIn.value = Math.log10(st.r);
+  st.compositeDirty = true; update();
+});
 
 for (const p of MASS_PRESETS) {
   const b = document.createElement("button");

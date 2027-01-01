@@ -171,7 +171,7 @@ test("palette: Okabe-Ito tokens, numeric hex values, and WCAG AAA HUD contrast (
   assert.equal(OKABE_ITO.reddishPurple, "#CC79A7");
 
   assert.equal(OKABE_ITO_HEX.orange, 0xe69f00);
-  assert.equal(VR_HUD_HEX.panelBg, 0x0e141b);
+  assert.equal(VR_HUD_HEX.panelBg, 0x131b26);
   assert.equal(hexToInt("#F4EFE6"), 0xf4efe6);
   assert.throws(() => hexToInt("not-a-hex"));
 

@@ -27,6 +27,64 @@ import {
   createBhVRState,
 } from "./bh-vr-model.js";
 
+
+// Exit controls use the shared destructive tokens in idle and hover: fill #2A1B18, 3 px #D55E00 border, #F4EFE6 text.
+const EXIT_STYLE = Object.freeze({ fill: "#2A1B18", border: "#D55E00", text: "#F4EFE6" });
+
+function styleExitOverlayButton(btn) {
+  if (!btn) return;
+  const apply = () => {
+    btn.style.background = EXIT_STYLE.fill;
+    btn.style.border = "3px solid " + EXIT_STYLE.border;
+    btn.style.color = EXIT_STYLE.text;
+  };
+  apply();
+  for (const ev of ["mouseenter", "mouseleave", "focus", "blur", "pointerdown", "pointerup"]) btn.addEventListener(ev, apply);
+}
+
+const MODE_TITLES = {
+  horizon: "Event Horizon",
+  lensing: "Lensing",
+  disk: "Disk",
+  orbits: "Orbits",
+  time: "Time Dilation",
+  tides: "Tides",
+  sandbox: "Sandbox",
+};
+
+function modeTitle(mode) {
+  return MODE_TITLES[mode] || String(mode);
+}
+
+function paintExitPanelButton(panel, id) {
+  if (!panel || !panel.canvas || !panel.getLayout) return;
+  const b = panel.getLayout().buttons.find((x) => x.id === id);
+  if (!b) return;
+  const ctx = panel.canvas.getContext("2d");
+  const r = Math.min(22, b.width / 2, b.height / 2);
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(b.x + r, b.y);
+  ctx.arcTo(b.x + b.width, b.y, b.x + b.width, b.y + b.height, r);
+  ctx.arcTo(b.x + b.width, b.y + b.height, b.x, b.y + b.height, r);
+  ctx.arcTo(b.x, b.y + b.height, b.x, b.y, r);
+  ctx.arcTo(b.x, b.y, b.x + b.width, b.y, r);
+  ctx.closePath();
+  ctx.fillStyle = EXIT_STYLE.fill;
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = EXIT_STYLE.border;
+  ctx.stroke();
+  ctx.fillStyle = EXIT_STYLE.text;
+  ctx.font = "700 56px Inter, system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(b.label, b.x + b.width / 2, b.y + b.height / 2, b.width - 24);
+  ctx.restore();
+  const map = panel.mesh && panel.mesh.material && panel.mesh.material.map;
+  if (map) map.needsUpdate = true;
+}
+
 function parseCalmFlag() {
   const params = new URLSearchParams(window.location.search);
   return params.get("calm") === "1" || isReducedMotion(window);
@@ -35,6 +93,21 @@ function parseCalmFlag() {
 function isSimFlag() {
   const params = new URLSearchParams(window.location.search);
   return params.get("xrsim") === "1";
+}
+
+function fmtMass(n) {
+  if (!Number.isFinite(n)) return "none";
+  const abs = Math.abs(n);
+  if (abs >= 1e5) return n.toExponential(2).replace(/e\+?/, " x 10^") + " solar masses";
+  return n.toLocaleString("en-US", { maximumFractionDigits: 2 }) + " solar masses";
+}
+
+function fmtTides(n) {
+  if (!Number.isFinite(n)) return "none";
+  const abs = Math.abs(n);
+  if (abs >= 1e5 || (abs > 0 && abs < 1e-2)) return n.toExponential(2) + " g";
+  if (abs >= 1000) return (Math.round(n / 100) * 100).toLocaleString("en-US") + " g";
+  return n.toFixed(2) + " g";
 }
 
 function fmtCompact(n) {
@@ -54,7 +127,7 @@ function createOverlayContainer() {
     position: "fixed",
     inset: "0",
     zIndex: "9999",
-    background: "#060A14",
+    background: "#0B1018",
     display: "none",
     flexDirection: "column",
   });
@@ -74,7 +147,7 @@ function createOverlayContainer() {
   });
 
   const badge = document.createElement("div");
-  badge.textContent = "Black Hole Explorer VR Preview (Quest 3S WebXR ready)";
+  badge.textContent = "Black Hole Explorer";
   Object.assign(badge.style, {
     background: "rgba(11,18,32,0.92)",
     color: "#F3EAD6",
@@ -90,12 +163,13 @@ function createOverlayContainer() {
   exitBtn.id = "bhVrExitBtn";
   exitBtn.textContent = "Exit VR Preview";
   Object.assign(exitBtn.style, {
-    background: "#1D2432",
-    color: "#F3EAD6",
-    border: "2px solid #E6B84C",
+    background: "#2A1B18",
+    color: "#F4EFE6",
+    border: "3px solid #D55E00",
     borderRadius: "8px",
     padding: "8px 14px",
-    font: "700 13px/1.2 system-ui, sans-serif",
+    font: "700 16px/1.2 system-ui, sans-serif",
+    minHeight: "44px",
     cursor: "pointer",
     pointerEvents: "auto",
   });
@@ -111,6 +185,20 @@ export function initBhVR() {
   const enterBtn = document.getElementById("vrEnterBtn");
   const model = createBhVRState({ search: window.location.search, calm: parseCalmFlag() });
   const { overlay, exitBtn } = createOverlayContainer();
+  styleExitOverlayButton(exitBtn);
+  function setOverlayVisible(show) {
+    overlay.style.display = show ? "flex" : "none";
+    for (const child of document.body.children) {
+      if (child === overlay) continue;
+      if (show) {
+        if (child.dataset.bhPrevVis === undefined) child.dataset.bhPrevVis = child.style.visibility || "";
+        child.style.visibility = "hidden";
+      } else if (child.dataset.bhPrevVis !== undefined) {
+        child.style.visibility = child.dataset.bhPrevVis;
+        delete child.dataset.bhPrevVis;
+      }
+    }
+  }
 
   let renderer = null;
   let scene = null;
@@ -195,6 +283,70 @@ export function initBhVR() {
     return group;
   }
 
+
+  // ?xrsim=1 uses the window aspect. A tall portrait preview (1832x1920) clips the side panels.
+  // Pull the preview camera back along its view direction until both panels are inside 0.96 of the frame,
+  // as Vectors does in frameXrsimPreview(). Preview only: headset placement is unchanged.
+  let previewBasePos = null;
+  let previewBaseQuat = null;
+  const previewCorner = new THREE.Vector3();
+  const previewDir = new THREE.Vector3();
+  const previewWorld = new THREE.Vector3();
+
+  function previewPanelFits(mesh, margin = 0.96) {
+    mesh.updateWorldMatrix(true, false);
+    camera.updateWorldMatrix(true, false);
+    const pos = mesh.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      previewCorner.fromBufferAttribute(pos, i);
+      mesh.localToWorld(previewCorner);
+      previewCorner.project(camera);
+      if (previewCorner.z > 1 || Math.abs(previewCorner.x) > margin || Math.abs(previewCorner.y) > margin) return false;
+    }
+    return true;
+  }
+
+  function previewPanelsFit() {
+    return previewPanelFits(consolePanel.mesh) && previewPanelFits(telemetryPanel.mesh);
+  }
+
+  function setPreviewDolly(dist) {
+    camera.position.copy(previewBasePos);
+    camera.quaternion.copy(previewBaseQuat);
+    camera.updateWorldMatrix(true, false);
+    camera.getWorldDirection(previewDir);
+    camera.getWorldPosition(previewWorld);
+    previewWorld.addScaledVector(previewDir, -dist);
+    if (camera.parent) camera.parent.worldToLocal(previewWorld);
+    camera.position.copy(previewWorld);
+    camera.updateWorldMatrix(true, false);
+  }
+
+  function frameXrsimPreview() {
+    if (!isSimFlag() || !camera || !consolePanel || !telemetryPanel) return;
+    if (renderer && renderer.xr && renderer.xr.isPresenting) return;
+    if (!previewBasePos) {
+      previewBasePos = camera.position.clone();
+      previewBaseQuat = camera.quaternion.clone();
+    }
+    setPreviewDolly(0);
+    if (previewPanelsFit()) return;
+    let lo = 0;
+    let hi = 0.5;
+    while (hi < 12) {
+      setPreviewDolly(hi);
+      if (previewPanelsFit()) break;
+      hi *= 1.6;
+    }
+    for (let i = 0; i < 16; i++) {
+      const mid = (lo + hi) / 2;
+      setPreviewDolly(mid);
+      if (previewPanelsFit()) hi = mid;
+      else lo = mid;
+    }
+    setPreviewDolly(hi);
+  }
+
   function buildScene() {
     if (renderer) return;
     renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
@@ -202,7 +354,7 @@ export function initBhVR() {
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.0;
+    renderer.toneMappingExposure = 1.05;
     renderer.shadowMap.enabled = false;
     renderer.xr.enabled = true;
     overlay.appendChild(renderer.domElement);
@@ -213,6 +365,7 @@ export function initBhVR() {
     camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.05, 50);
     camera.position.set(0, 1.38, 0.78);
     camera.lookAt(0, model.getDioramaCenterY(), DIORAMA_Z);
+
 
     rig = new THREE.Group();
     rig.add(camera);
@@ -295,11 +448,11 @@ export function initBhVR() {
       title: "Black Hole Explorer",
       width: 1280,
       height: 1240,
-      worldWidth: 0.74,
+      worldWidth: 1.08,
       worldHeight: 0.72,
       readouts: [],
       buttons: [
-        { id: "m_stellar", label: "10 Msun" },
+        { id: "m_stellar", label: "10 solar masses" },
         { id: "m_sgra", label: "Sgr A*" },
         { id: "m_m87", label: "M87*" },
         { id: "r_in", label: "Probe -" },
@@ -308,7 +461,7 @@ export function initBhVR() {
         { id: "mode_next", label: "Next Mode" },
         { id: "clocks", label: "Clocks" },
         { id: "view", label: "Viewpoint" },
-        { id: "height", label: "Stand/Sit" },
+        { id: "height", label: model.state.standing ? "Standing" : "Seated" },
       ],
     });
     consolePanel.mesh.position.set(0.86, model.getDioramaCenterY() + 0.08, -0.92);
@@ -321,13 +474,14 @@ export function initBhVR() {
       title: "Relativity Readouts",
       width: 1280,
       height: 980,
-      worldWidth: 0.74,
+      worldWidth: 1.08,
       worldHeight: 0.58,
       readouts: [],
       buttons: [
         { id: "got_it", label: "Got It" },
         { id: "getting_there", label: "Getting There" },
         { id: "got_stuck", label: "Got Stuck" },
+        { id: "exit_vr", label: "Exit VR" },
       ],
     });
     telemetryPanel.mesh.position.set(-0.86, model.getDioramaCenterY() + 0.10, -0.92);
@@ -378,13 +532,14 @@ export function initBhVR() {
           vrInput = null;
         }
         if (!previewActive) {
-          overlay.style.display = "none";
+          setOverlayVisible(false);
         }
       },
     });
 
     syncVisuals();
     refreshPanels();
+    frameXrsimPreview();
     window.addEventListener("resize", onResize);
   }
 
@@ -393,6 +548,7 @@ export function initBhVR() {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
+    frameXrsimPreview();
   }
 
   function updateProbePosition() {
@@ -435,10 +591,11 @@ export function initBhVR() {
   function refreshPanels() {
     const snap = model.getSnapshot();
     const ro = snap.readouts;
-    consolePanel.setTitle("BH Explorer: " + snap.mode.toUpperCase());
+    consolePanel.setTitle("Black Hole Explorer: " + modeTitle(snap.mode));
+    consolePanel.setButtonState("height", { label: model.state.standing ? "Standing" : "Seated" });
     consolePanel.setReadouts([
-      { label: "Mass / a*", value: fmtCompact(snap.massSun) + " Msun / " + snap.a.toFixed(2) },
-      { label: "Probe r", value: snap.r.toFixed(1) + " M" + (snap.probeClamped ? " (40M clamp)" : "") },
+      { label: "Mass / spin", value: fmtMass(snap.massSun) + " / " + snap.a.toFixed(2) },
+      { label: "Probe distance", value: snap.r.toFixed(1) + " M" + (snap.probeClamped ? " (40M clamp)" : "") },
       { label: "1 M Scale", value: fmtCompact(snap.scaleBarKmPerM) + " km" },
       { label: "Orbit", value: snap.orbitBadge.label },
     ]);
@@ -450,12 +607,13 @@ export function initBhVR() {
 
     telemetryPanel.setTitle("Relativity Readouts");
     telemetryPanel.setReadouts([
-      { label: "r+ / r_ph", value: ro.rPlus.toFixed(2) + "M / " + ro.photonPro.toFixed(2) + "M" },
+      { label: "Horizon / photon orbit", value: ro.rPlus.toFixed(2) + " M / " + ro.photonPro.toFixed(2) + " M" },
       { label: "ISCO", value: ro.iscoPro.toFixed(2) + " M" },
       { label: "Clock", value: hoverRateText },
-      { label: "Tides", value: fmtCompact(ro.stretchG) + " g" },
+      { label: "Tides", value: fmtTides(ro.stretchG) },
     ]);
     telemetryPanel.render();
+    paintExitPanelButton(telemetryPanel, "exit_vr");
   }
 
   function handlePanelButton(id) {
@@ -478,6 +636,11 @@ export function initBhVR() {
       holeGroup.position.y = y;
       consolePanel.mesh.position.y = y;
       telemetryPanel.mesh.position.y = y + 0.10;
+    } else if (id === "exit_vr") {
+      previewActive = false;
+      setOverlayVisible(false);
+      if (vrSession && vrSession.isActive && vrSession.isActive()) vrSession.exitVR();
+      return;
     } else if (id === "got_it") model.state.selfCheck = "Got It";
     else if (id === "getting_there") model.state.selfCheck = "Getting There";
     else if (id === "got_stuck") model.state.selfCheck = "Got Stuck";
@@ -505,7 +668,7 @@ export function initBhVR() {
   function enterPreview() {
     buildScene();
     previewActive = true;
-    overlay.style.display = "flex";
+    setOverlayVisible(true);
     lastTs = 0;
     renderer.setAnimationLoop(tick);
   }
@@ -516,14 +679,14 @@ export function initBhVR() {
     if (vrSession && vrSession.isActive()) {
       vrSession.exitVR().catch(() => {});
     }
-    overlay.style.display = "none";
+    setOverlayVisible(false);
   }
 
   async function handleEnterClick() {
     buildScene();
     if (xrSupported && vrSession) {
       try {
-        overlay.style.display = "flex";
+        setOverlayVisible(true);
         await vrSession.enterVR();
         renderer.setAnimationLoop(tick);
         return;

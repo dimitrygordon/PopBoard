@@ -1,7 +1,7 @@
 // World-space CanvasTexture HUD and console panel helper for Quest 3S.
 // Enforces classroom legibility floors: text >= 56 px, interactive buttons >= 112 px.
 
-import { VR_HUD_PALETTE } from "./palette.js";
+import { VR_HUD_PALETTE, VR_BUTTON_STATES } from "./palette.js";
 
 export const MIN_FONT_PX = 56;
 export const MIN_BUTTON_PX = 112;
@@ -9,6 +9,79 @@ export const DEFAULT_PANEL_WIDTH = 1024;
 export const DEFAULT_PANEL_HEIGHT = 768;
 export const DEFAULT_PADDING = 48;
 export const DEFAULT_GAP = 20;
+export const BUTTON_PAD_X = 20;
+export const PANEL_CORNER_PX = 44;
+export const BUTTON_CORNER_PX = 24;
+
+function fontString(weight, px, stack) {
+  return weight + " " + clampFontPx(px) + "px " + stack;
+}
+
+const FONT_STACK = "Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
+export const WRAP_BUTTON_MIN_PX = 140;
+
+/**
+ * Break text into lines that each fit maxW at the given font size. Never shrinks below
+ * MIN_FONT_PX and never drops or cuts characters. Words wider than maxW stay whole on
+ * their own line and are reported in tooWide so the caller can give them more room.
+ * maxLines limits the line count; pass Infinity for unlimited wrapping.
+ */
+export function wrapWords(ctx, text, maxW, fontPx, { weight = 600, stack = FONT_STACK, maxLines = Infinity } = {}) {
+  const str = String(text === undefined || text === null ? "" : text);
+  const px = clampFontPx(fontPx);
+  ctx.font = fontString(weight, px, stack);
+  const w = (t) => ctx.measureText(t).width;
+  const words = str.split(/\s+/).filter(Boolean);
+  const lines = [];
+  let cur = "";
+  for (const word of words) {
+    const trial = cur ? cur + " " + word : word;
+    if (!cur || w(trial) <= maxW) cur = trial;
+    else {
+      lines.push(cur);
+      cur = word;
+    }
+  }
+  if (cur) lines.push(cur);
+  if (!lines.length) lines.push("");
+  const tooWide = lines.some((l) => w(l) > maxW + 0.01);
+  return { lines, fontPx: px, tooWide, overflowLines: lines.length > maxLines };
+}
+
+/**
+ * Lay out text inside maxW. Kept for callers; it no longer shrinks below the floor and
+ * no longer reports clipping as a drawing strategy. Text is wrapped instead.
+ */
+export function fitTextLines(ctx, text, maxW, baseFontPx, { weight = 600, stack = FONT_STACK, allowWrap = true, maxLines = 2 } = {}) {
+  const px = clampFontPx(baseFontPx);
+  const str = String(text === undefined || text === null ? "" : text);
+  ctx.font = fontString(weight, px, stack);
+  if (!(maxW > 0) || !str || ctx.measureText(str).width <= maxW) return { lines: [str], fontPx: px, clipped: false };
+  const r = wrapWords(ctx, str, maxW, px, { weight, stack, maxLines: allowWrap ? maxLines : 1 });
+  return { lines: r.lines, fontPx: px, clipped: false, tooWide: r.tooWide };
+}
+
+/**
+ * Draw text fitted to maxW around anchor x, vertically centered on y.
+ * align is left, center or right. Clamps the font to MIN_FONT_PX. Never clips glyphs:
+ * text wraps onto more lines when needed. Returns the fit result.
+ */
+export function drawFittedText(ctx, text, x, y, maxW, baseFontPx, opts = {}) {
+  const { weight = 600, stack = FONT_STACK, align = "left", allowWrap = true, lineHeight = 1.12, maxLines = Infinity } = opts;
+  const px = clampFontPx(baseFontPx);
+  const r = allowWrap
+    ? wrapWords(ctx, text, maxW, px, { weight, stack, maxLines })
+    : { lines: [String(text === undefined || text === null ? "" : text)], fontPx: px };
+  ctx.font = fontString(weight, px, stack);
+  ctx.textAlign = align;
+  ctx.textBaseline = "middle";
+  const n = r.lines.length;
+  const lh = px * lineHeight;
+  r.lines.forEach((line, i) => {
+    ctx.fillText(line, x, y + (i - (n - 1) / 2) * lh);
+  });
+  return { lines: r.lines, fontPx: px, clipped: false };
+}
 
 /** Clamp any font size to the Quest 3S legibility floor (>= 56 px). */
 export function clampFontPx(px) {
@@ -34,14 +107,20 @@ export function uvToCanvasCoords(u, v, width, height) {
   };
 }
 
+/** PopBoard squircle corner (superellipse) approximated with bezier curves. */
 function drawRoundedRect(ctx, x, y, w, h, r) {
-  const radius = Math.min(r, w / 2, h / 2);
+  const radius = Math.max(0, Math.min(r, w / 2, h / 2));
+  const k = radius * 0.72;
   ctx.beginPath();
   ctx.moveTo(x + radius, y);
-  ctx.arcTo(x + w, y, x + w, y + h, radius);
-  ctx.arcTo(x + w, y + h, x, y + h, radius);
-  ctx.arcTo(x, y + h, x, y, radius);
-  ctx.arcTo(x, y, x + w, y, radius);
+  ctx.lineTo(x + w - radius, y);
+  ctx.bezierCurveTo(x + w - radius + k, y, x + w, y + radius - k, x + w, y + radius);
+  ctx.lineTo(x + w, y + h - radius);
+  ctx.bezierCurveTo(x + w, y + h - radius + k, x + w - radius + k, y + h, x + w - radius, y + h);
+  ctx.lineTo(x + radius, y + h);
+  ctx.bezierCurveTo(x + radius - k, y + h, x, y + h - radius + k, x, y + h - radius);
+  ctx.lineTo(x, y + radius);
+  ctx.bezierCurveTo(x, y + radius - k, x + radius - k, y, x + radius, y);
   ctx.closePath();
 }
 
@@ -75,9 +154,45 @@ export function createVRPanel({
   let currentReadouts = readouts.map((r) => ({ ...r }));
   let currentButtons = buttons.map((b) => ({ ...b }));
   let hoverId = null;
+  let pressedId = null;
   let dirty = true;
+  const baseHeight = height;
+  let canvasHeight = height;
+  let canvasWidth = width;
 
   let targetCanvas = canvas;
+  let measureCtx = null;
+  function getMeasureCtx() {
+    if (measureCtx) return measureCtx;
+    if (targetCanvas && typeof targetCanvas.getContext === "function") {
+      try {
+        measureCtx = targetCanvas.getContext("2d");
+      } catch {
+        measureCtx = null;
+      }
+    }
+    return measureCtx;
+  }
+  function textWidth(text, weight, px) {
+    const ctx = getMeasureCtx();
+    if (!ctx || typeof ctx.measureText !== "function") return null;
+    ctx.font = fontString(weight, px, FONT_STACK);
+    return ctx.measureText(String(text)).width;
+  }
+  function wrapFor(text, maxW, weight, px) {
+    const ctx = getMeasureCtx();
+    if (!ctx || typeof ctx.measureText !== "function") return { lines: [String(text || "")], tooWide: false };
+    return wrapWords(ctx, text, maxW, px, { weight, stack: FONT_STACK });
+  }
+  function longestWordWidth(text, weight, px) {
+    const words = String(text || "").split(/\s+/).filter(Boolean);
+    let m = 0;
+    for (const wd of words) {
+      const ww = textWidth(wd, weight, px);
+      if (ww !== null) m = Math.max(m, ww);
+    }
+    return m;
+  }
   if (!targetCanvas && THREE && typeof globalThis.document !== "undefined") {
     targetCanvas = globalThis.document.createElement("canvas");
   }
@@ -105,27 +220,62 @@ export function createVRPanel({
   function computeLayout() {
     const innerW = width - padding * 2;
     let cursorY = padding;
+    const canMeasure = !!getMeasureCtx();
 
-    const titleRect = currentTitle
-      ? { x: padding, y: cursorY, width: innerW, height: Math.ceil(safeTitleFontPx * 1.25) }
-      : null;
-    if (titleRect) {
+    // Title: wrap onto up to 2 lines (more if still needed), grow the title rect.
+    let titleRect = null;
+    if (currentTitle) {
+      const maxW = innerW;
+      const wr = wrapFor(currentTitle, maxW, 700, safeTitleFontPx);
+      const n = Math.max(1, wr.lines.length);
+      titleRect = {
+        x: padding,
+        y: cursorY,
+        width: innerW,
+        height: Math.ceil(safeTitleFontPx * 1.25 + (n - 1) * safeTitleFontPx * 1.12),
+        lines: wr.lines,
+      };
       cursorY += titleRect.height + gap;
     }
 
-    const readoutRowH = Math.ceil(safeFontPx * 1.3);
+    const lineH = Math.ceil(safeFontPx * 1.3);
     const readoutRects = currentReadouts.map((row) => {
+      const label = String(row.label || "");
+      const value = String(row.value !== undefined ? row.value : "");
       const rect = {
         id: row.id || row.label,
-        label: String(row.label || ""),
-        value: String(row.value !== undefined ? row.value : ""),
+        label,
+        value,
         color: row.color || palette.textPrimary,
         x: padding,
         y: cursorY,
         width: innerW,
-        height: readoutRowH,
+        stacked: false,
+        labelLines: [label],
+        valueLines: [value],
       };
-      cursorY += readoutRowH + Math.floor(gap * 0.6);
+      let rowsUsed = 1;
+      if (canMeasure) {
+        const lw = textWidth(label, 600, safeFontPx) || 0;
+        const vw = textWidth(value, 600, safeFontPx) || 0;
+        if (lw + vw + 24 <= innerW || !value || !label) {
+          if (lw + vw + 24 > innerW) {
+            // Only one of them is present: wrap it across the full row.
+            const only = label ? "label" : "value";
+            const wr = wrapFor(label || value, innerW, 600, safeFontPx);
+            rect[only + "Lines"] = wr.lines;
+            rowsUsed = wr.lines.length;
+          }
+        } else {
+          // Stack the value under the label; wrap either if wider than the row.
+          rect.stacked = true;
+          rect.labelLines = wrapFor(label, innerW, 600, safeFontPx).lines;
+          rect.valueLines = wrapFor(value, innerW, 600, safeFontPx).lines;
+          rowsUsed = rect.labelLines.length + rect.valueLines.length;
+        }
+      }
+      rect.height = lineH * rowsUsed;
+      cursorY += rect.height + Math.floor(gap * 0.6);
       return rect;
     });
 
@@ -134,52 +284,107 @@ export function createVRPanel({
     }
 
     const colW = Math.max(MIN_BUTTON_PX, Math.floor((innerW - gap * (cols - 1)) / cols));
+    const spanWidth = (span) => span * colW + (span - 1) * gap;
     const buttonRects = [];
     let col = 0;
     let rowY = cursorY;
     let rowMaxH = safeButtonHeight;
+    const rowMembers = [];
+
+    const finishRow = () => {
+      // Buttons in one row share the tallest height so wrapped labels line up.
+      for (const b of rowMembers) b.height = Math.max(b.height, rowMaxH);
+      rowMembers.length = 0;
+    };
 
     for (const btn of currentButtons) {
-      const span = Math.max(1, Math.min(cols, Math.floor(btn.colSpan || 1)));
+      const label = String(btn.label || btn.id || "");
+      let span = Math.max(1, Math.min(cols, Math.floor(btn.colSpan || 1)));
+      const explicitSpan = btn.colSpan !== undefined;
+      const baseH = Math.max(MIN_BUTTON_PX, Number(btn.height !== undefined ? btn.height : safeButtonHeight) || MIN_BUTTON_PX);
+
+      // Auto-span: if the longest word cannot fit the current span at 56 px, span more columns.
+      if (canMeasure && !explicitSpan && btn.width === undefined && btn.x === undefined) {
+        const wordW = longestWordWidth(label, 700, safeFontPx);
+        while (span < cols && wordW > spanWidth(span) - BUTTON_PAD_X * 2) span++;
+      }
+
       if (col + span > cols) {
+        finishRow();
         col = 0;
         rowY += rowMaxH + gap;
         rowMaxH = safeButtonHeight;
       }
 
-      const defaultW = span * colW + (span - 1) * gap;
-      const clamped = clampButtonSize(
-        btn.width !== undefined ? btn.width : defaultW,
-        btn.height !== undefined ? btn.height : safeButtonHeight
-      );
+      const defaultW = spanWidth(span);
+      let bw = Math.max(MIN_BUTTON_PX, Number(btn.width !== undefined ? btn.width : defaultW) || MIN_BUTTON_PX);
+      if (canMeasure && btn.width === undefined) {
+        const wordW = longestWordWidth(label, 700, safeFontPx);
+        if (wordW > bw - BUTTON_PAD_X * 2) bw = Math.ceil(wordW + BUTTON_PAD_X * 2);
+      }
+      let bh = baseH;
+      let lines = [label];
+      if (canMeasure) {
+        const maxW = Math.max(1, bw - BUTTON_PAD_X * 2);
+        const full = textWidth(label, 700, safeFontPx) || 0;
+        if (full > maxW) {
+          const wr = wrapFor(label, maxW, 700, safeFontPx);
+          lines = wr.lines;
+          if (lines.length > 1) bh = Math.max(bh, WRAP_BUTTON_MIN_PX);
+          if (lines.length > 2) {
+            bh = Math.max(bh, Math.ceil(lines.length * safeFontPx * 1.12 + 28));
+          }
+        }
+      }
 
       const x = btn.x !== undefined ? btn.x : padding + col * (colW + gap);
       const y = btn.y !== undefined ? btn.y : rowY;
 
-      buttonRects.push({
+      const rect = {
         id: btn.id,
-        label: String(btn.label || btn.id || ""),
+        label,
+        lines,
+        span,
+        fontPx: safeFontPx,
         active: !!btn.active,
         disabled: !!btn.disabled,
+        danger: !!(btn.danger || btn.destructive || btn.variant === "danger"),
         x,
         y,
-        width: clamped.width,
-        height: clamped.height,
-      });
+        width: bw,
+        height: bh,
+      };
+      buttonRects.push(rect);
+      rowMembers.push(rect);
 
-      rowMaxH = Math.max(rowMaxH, clamped.height);
+      rowMaxH = Math.max(rowMaxH, bh);
       col += span;
       if (col >= cols) {
+        finishRow();
         col = 0;
         rowY += rowMaxH + gap;
         rowMaxH = safeButtonHeight;
       }
     }
+    finishRow();
+
+    let contentBottom = cursorY;
+    for (const b of buttonRects) contentBottom = Math.max(contentBottom, b.y + b.height);
+    if (readoutRects.length) {
+      const last = readoutRects[readoutRects.length - 1];
+      contentBottom = Math.max(contentBottom, last.y + last.height);
+    }
+    if (titleRect) contentBottom = Math.max(contentBottom, titleRect.y + titleRect.height);
+    let contentRight = width;
+    for (const b of buttonRects) contentRight = Math.max(contentRight, b.x + b.width + padding);
 
     return {
       width,
-      height,
+      height: canvasHeight,
+      contentBottom,
+      contentRight,
       fontPx: safeFontPx,
+      buttonFontPx: safeFontPx,
       titleFontPx: safeTitleFontPx,
       minFontPx: MIN_FONT_PX,
       minButtonPx: MIN_BUTTON_PX,
@@ -190,9 +395,35 @@ export function createVRPanel({
   }
 
   let layout = computeLayout();
+  fitCanvasHeight();
+
+  /** Grow the canvas (never below the requested height) so bottom rows are not clipped. */
+  function fitCanvasHeight() {
+    const neededW = Math.ceil(layout.contentRight || width);
+    let resized = false;
+    if (neededW > canvasWidth) {
+      canvasWidth = neededW;
+      if (targetCanvas) targetCanvas.width = canvasWidth;
+      resized = true;
+    }
+    const needed = Math.ceil(layout.contentBottom + padding);
+    const next = Math.max(baseHeight, needed);
+    if (next === canvasHeight && !resized) return;
+    canvasHeight = next;
+    if (targetCanvas) targetCanvas.height = canvasHeight;
+    if (mesh && mesh.geometry && THREE && typeof THREE.PlaneGeometry === "function") {
+      const params = mesh.geometry.parameters;
+      const ww = params && params.width ? params.width : worldWidth;
+      const oldGeo = mesh.geometry;
+      mesh.geometry = new THREE.PlaneGeometry(ww * (canvasWidth / width), ww * (canvasHeight / width));
+      if (oldGeo && typeof oldGeo.dispose === "function") oldGeo.dispose();
+    }
+    layout = computeLayout();
+  }
 
   function refreshLayout() {
     layout = computeLayout();
+    fitCanvasHeight();
     dirty = true;
   }
 
@@ -225,6 +456,15 @@ export function createVRPanel({
     return changed;
   }
 
+  /** Mark a button as pressed (pressed style, scale 0.97). Pass null to clear. */
+  function setPressed(id) {
+    const next = id || null;
+    if (next !== pressedId) {
+      pressedId = next;
+      dirty = true;
+    }
+  }
+
   function setHover(id) {
     const next = id || null;
     if (next !== hoverId) {
@@ -245,7 +485,7 @@ export function createVRPanel({
 
   function hitTestUV(u, v) {
     if (u < 0 || u > 1 || v < 0 || v > 1) return null;
-    const { x, y } = uvToCanvasCoords(u, v, width, height);
+    const { x, y } = uvToCanvasCoords(u, v, canvasWidth, canvasHeight);
     return hitTestCanvas(x, y);
   }
 
@@ -260,76 +500,135 @@ export function createVRPanel({
       return { rendered: false, dirty: false };
     }
 
-    const fontStack = "system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
-    ctx.clearRect(0, 0, width, height);
+    const fontStack = FONT_STACK;
+    measureCtx = ctx;
+    layout = computeLayout();
+    fitCanvasHeight();
+    const P = palette || VR_HUD_PALETTE;
+    ctx.clearRect(0, 0, canvasWidth, canvasHeight);
 
-    // Panel backdrop and Okabe-Ito accent border
-    drawRoundedRect(ctx, 4, 4, width - 8, height - 8, 32);
-    ctx.fillStyle = palette.panelBg;
+    // Panel backdrop and border
+    drawRoundedRect(ctx, 4, 4, canvasWidth - 8, canvasHeight - 8, PANEL_CORNER_PX);
+    ctx.fillStyle = P.panelBg;
     ctx.fill();
     ctx.lineWidth = 6;
-    ctx.strokeStyle = palette.panelBorder;
+    ctx.strokeStyle = P.panelBorder;
     ctx.stroke();
 
-    // Title
+    // Title (pre-wrapped lines, never clipped)
     if (layout.titleRect) {
-      ctx.font = "700 " + layout.titleFontPx + "px " + fontStack;
-      ctx.fillStyle = palette.textPrimary;
+      ctx.fillStyle = P.textPrimary;
+      ctx.font = fontString(700, layout.titleFontPx, fontStack);
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
-      ctx.fillText(
-        currentTitle,
-        layout.titleRect.x,
-        layout.titleRect.y + layout.titleRect.height / 2
-      );
+      const lines = layout.titleRect.lines || [currentTitle];
+      const lh = layout.titleFontPx * 1.12;
+      const cy = layout.titleRect.y + layout.titleRect.height / 2;
+      lines.forEach((line, i) => {
+        ctx.fillText(line, layout.titleRect.x, cy + (i - (lines.length - 1) / 2) * lh);
+      });
     }
 
-    // Readout rows
-    ctx.font = "600 " + layout.fontPx + "px " + fontStack;
+    // Readout rows. Side by side when both fit, otherwise the value stacks under the label.
+    ctx.font = fontString(600, layout.fontPx, fontStack);
     for (const row of layout.readouts) {
-      const midY = row.y + row.height / 2;
-      ctx.textAlign = "left";
+      const lh = layout.fontPx * 1.3;
       ctx.textBaseline = "middle";
-      ctx.fillStyle = palette.textMuted;
-      ctx.fillText(row.label, row.x, midY);
-
-      ctx.textAlign = "right";
-      ctx.fillStyle = row.color;
-      ctx.fillText(row.value, row.x + row.width, midY);
+      if (!row.stacked) {
+        const ll = row.labelLines || [row.label];
+        const vl = row.valueLines || [row.value];
+        const cy = row.y + row.height / 2;
+        ctx.textAlign = "left";
+        ctx.fillStyle = P.textMuted;
+        ll.forEach((line, i) => ctx.fillText(line, row.x, cy + (i - (ll.length - 1) / 2) * lh));
+        ctx.textAlign = "right";
+        ctx.fillStyle = row.color;
+        vl.forEach((line, i) => ctx.fillText(line, row.x + row.width, cy + (i - (vl.length - 1) / 2) * lh));
+      } else {
+        let y = row.y + lh / 2;
+        ctx.textAlign = "left";
+        ctx.fillStyle = P.textMuted;
+        for (const line of row.labelLines) {
+          ctx.fillText(line, row.x, y);
+          y += lh;
+        }
+        ctx.fillStyle = row.color;
+        for (const line of row.valueLines) {
+          ctx.fillText(line, row.x, y);
+          y += lh;
+        }
+      }
     }
 
     // Buttons
-    ctx.font = "700 " + layout.fontPx + "px " + fontStack;
     for (const btn of layout.buttons) {
       const isHover = hoverId === btn.id && !btn.disabled;
-      let bg = palette.panelSurface;
-      let fg = palette.textPrimary;
-      let border = palette.panelBorder;
+      const isPressed = pressedId === btn.id && !btn.disabled;
+      let state = VR_BUTTON_STATES.off;
+      if (btn.disabled) state = VR_BUTTON_STATES.disabled;
+      else if (isPressed) state = VR_BUTTON_STATES.pressed;
+      else if (btn.active) state = VR_BUTTON_STATES.active;
+      else if (isHover) state = VR_BUTTON_STATES.hover;
+      else if (btn.danger) state = VR_BUTTON_STATES.danger;
 
-      if (btn.disabled) {
-        bg = palette.disabledBg;
-        fg = palette.disabledText;
-        border = palette.disabledText;
-      } else if (btn.active) {
-        bg = palette.active;
-        fg = palette.activeText;
-        border = palette.focus;
-      } else if (isHover) {
-        bg = palette.hover;
-        border = palette.focus;
+      let bg = state.fill;
+      let fg = state.text;
+      let border = state.border;
+      // Custom palettes passed by callers still win for the keys they define.
+      if (P !== VR_HUD_PALETTE) {
+        if (btn.disabled) {
+          bg = P.disabledBg || bg;
+          fg = P.disabledText || fg;
+          border = P.disabledBorder || P.disabledText || border;
+        } else if (isPressed) {
+          bg = P.pressed || bg;
+        } else if (btn.active) {
+          bg = P.active || bg;
+          fg = P.activeText || fg;
+          border = P.focus || border;
+        } else if (isHover) {
+          bg = P.hover || bg;
+          border = P.panelBorder || border;
+        } else if (!btn.danger) {
+          bg = P.panelSurface || bg;
+          fg = P.textPrimary || fg;
+          border = P.borderSubtle || border;
+        }
       }
 
-      drawRoundedRect(ctx, btn.x, btn.y, btn.width, btn.height, 22);
+      const scale = isPressed ? 0.97 : 1;
+      const cx = btn.x + btn.width / 2;
+      const cy = btn.y + btn.height / 2;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(scale, scale);
+      ctx.translate(-cx, -cy);
+
+      drawRoundedRect(ctx, btn.x, btn.y, btn.width, btn.height, BUTTON_CORNER_PX);
       ctx.fillStyle = bg;
       ctx.fill();
-      ctx.lineWidth = isHover || btn.active ? 5 : 3;
+      ctx.lineWidth = state.borderPx;
       ctx.strokeStyle = border;
       ctx.stroke();
 
       ctx.fillStyle = fg;
+      const maxW = Math.max(1, btn.width - BUTTON_PAD_X * 2);
+      const lines = btn.lines && btn.lines.length ? btn.lines : [btn.label];
+      // One label size for the whole panel (never below the 56 px floor).
+      ctx.font = fontString(state.weight, layout.buttonFontPx || layout.fontPx, fontStack);
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(btn.label, btn.x + btn.width / 2, btn.y + btn.height / 2);
+      const lh = layout.fontPx * 1.12;
+      lines.forEach((line, i) => {
+        ctx.fillText(line, cx, cy + (i - (lines.length - 1) / 2) * lh);
+      });
+      // Selected state also carries a shape cue (underline bar), not color alone.
+      if (btn.active && !btn.disabled && lines.length === 1) {
+        const barW = Math.min(maxW, btn.width * 0.4);
+        ctx.fillStyle = fg;
+        ctx.fillRect(cx - barW / 2, btn.y + btn.height - 14, barW, 5);
+      }
+      ctx.restore();
     }
 
     if (texture) {
@@ -355,6 +654,9 @@ export function createVRPanel({
 
   return {
     canvas: targetCanvas,
+    get height() {
+      return canvasHeight;
+    },
     texture,
     mesh,
     setTitle,
@@ -362,6 +664,7 @@ export function createVRPanel({
     setButtons,
     setButtonState,
     setHover,
+    setPressed,
     getLayout,
     hitTestCanvas,
     hitTestUV,

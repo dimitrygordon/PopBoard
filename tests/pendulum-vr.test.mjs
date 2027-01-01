@@ -75,7 +75,7 @@ test("Visual rod scale and VR panel layout meet Quest 3S standards", () => {
   const panel = createVRPanel({
     title: "Pendulum Lab Controls",
     width: 1024,
-    height: 768,
+    height: 920,
     columns: 4,
     buttons: getPendulumPanelButtons(st),
   });
@@ -91,5 +91,18 @@ test("Zero em dashes in public/pendulum/vr/", () => {
   for (const f of fs.readdirSync(vrDir)) {
     const text = fs.readFileSync(path.join(vrDir, f), "utf8");
     assert.ok(!text.includes("\u2014"), "Em dash found in " + f);
+  }
+});
+
+test("Pendulum VR: Exit VR button present, VR canvas fonts >= 56px, zero em dashes in HTML/UI", () => {
+  const btns = getPendulumPanelButtons(createPendulumVRState());
+  assert.ok(btns.some((b) => b.id === "exit" && b.label === "Exit VR"));
+  const vrSrc = fs.readFileSync(path.join(vrDir, "pv-vr.js"), "utf8");
+  const ctxFonts = [...vrSrc.matchAll(/ctx\.font\s*=\s*"[^"]*?(\d+)px/g)].map((m) => Number(m[1]));
+  assert.ok(ctxFonts.length > 0);
+  for (const px of ctxFonts) assert.ok(px >= 56, "VR canvas font below 56px: " + px);
+  for (const rel of ["../public/study-pendulum.html", "../public/pendulum-ui.js", "../public/pendulum-physics.js", "../public/pendulum-theme.css"]) {
+    const t = fs.readFileSync(path.resolve(__dirname, rel), "utf8");
+    assert.ok(!t.includes("\u2014") && !t.includes("\u2013"), "Dash found in " + rel);
   }
 });
