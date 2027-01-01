@@ -357,7 +357,19 @@ function xrRelease(i) {
   xrDrop(H); pulse(i, 0.25, 15);
 }
 const xin = renderer ? new XRInput(THREE, renderer, scene, {
-  onSelectStart: (i, r) => { if (mpLayer && mpLayer.select(r, mpRay)) return; xrGrab(i, r); }, // the Class Session strip sits in front of the sheet onSelectEnd: (i) => xrRelease(i), onScrubHours: () => {},
+  onSelectStart: (i, r) => {
+    if (mpLayer && mpLayer.select(r, mpRay)) return; // the Class Session strip sits in front of the sheet
+    if (gwVrRig.visible && vrCtrl.mesh && r) {
+      const hitP = new THREE.Raycaster(r.origin, r.dir, 0, 6).intersectObject(vrCtrl.mesh, false)[0];
+      if (hitP && hitP.uv) {
+        const btn = vrCtrl.hitTestUV(hitP.uv.x, hitP.uv.y);
+        if (btn && handleVrButton(btn.id)) return;
+      }
+    }
+    xrGrab(i, r);
+  },
+  onSelectEnd: (i) => xrRelease(i),
+  onScrubHours: () => {},
   onTogglePanel: () => act("pause"),
   onHover: (i, r) => { const hit = new THREE.Raycaster(r.origin, r.dir, 0, 6).intersectObjects(view.pickables, true)[0]; xin.setRayLength(i, hit ? hit.distance : 1.5); },
 }) : null;
