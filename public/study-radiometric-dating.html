@@ -45,7 +45,7 @@
 <main class="rd-shell">
   <section class="rd-card" id="sandboxPanel" aria-labelledby="sandboxTitle">
     <h2 id="sandboxTitle">Decay Sandbox</h2>
-    <p class="rd-lead">Each atom flips on its own. A small sample looks noisy. A large sample follows N = N_0 e^(-lambda t).</p>
+    <p class="rd-lead" id="sandboxLead">Each atom flips on its own. Press +1 Half-Life to watch half the parent atoms decay.</p>
     <div class="rd-clocks" role="group" aria-label="Clock system">
       <button type="button" data-clock="C14" aria-pressed="true">C-14, 5,730 yr</button>
       <button type="button" data-clock="K40" aria-pressed="false">K-40, 1.248 Gyr</button>
@@ -122,14 +122,16 @@
     <h2 id="wallTitle">Deep Time Wall</h2>
     <p class="rd-lead" id="wallLead">Three-layer K-Pg cutaway. Younger beds sit above older beds.</p>
     <canvas id="wallCanvas" class="rd-wall" width="640" height="280" role="img" aria-label="Stratigraphic cutaway of the K-Pg boundary"></canvas>
-    <ol class="rd-note" id="wallLayers">
+    <p class="rd-note" id="wallQuestion"><strong>Question:</strong> How old is the T. rex sandstone? Date the K-Pg Volcanic Ash in Mode 2 (or press Check) to bracket it. <button type="button" id="wallCheckBtn" style="margin-left:6px;min-height:36px;padding:4px 12px;border-radius:8px;background:#1C2736;color:#F4EFE6;border:1px solid #56B4E9;font-weight:600;cursor:pointer;">Check</button></p>
+    <ol class="rd-note" id="wallLayers" hidden>
       <li>Upper Ash (K-Pg Boundary Bentonite): 66.0 Ma</li>
       <li>T. rex Sandstone (Hell Creek Formation): ~66.5 Ma</li>
       <li>Lower Volcanic Ash Bed: 66.8 Ma</li>
     </ol>
     <div class="rd-timeline" id="timeline" aria-label="Deep time timeline"></div>
     <p class="rd-progress" id="progressReadout" aria-live="polite">Core 0/3 · Bonus 0/2</p>
-    <p class="rd-note" id="wallNote"></p>
+    <p class="rd-note" id="wallNote" hidden></p>
+    <div id="rdCompletionCard" hidden style="margin-top:10px;padding:12px 14px;border-radius:10px;background:#131B26;border:2px solid #E6A82E;color:#F4EFE6;"></div>
   </aside>
 </main>
 
@@ -141,7 +143,7 @@
     <li>Use the Deep Time Wall: ash beds bracket the T. rex sandstone. Do not date the sandstone grains themselves.</li>
   </ol>
   <p><strong>CER exit prompt:</strong> A classmate wants to date a T. rex bone with Carbon-14. Write a claim, cite the 66 Ma age and the C-14 half-life, and explain why that clock cannot work.</p>
-  <p><a id="xrsimLink" href="study-radiometric-dating.html?xrsim=1">Open the Quest 3S preview (?xrsim=1)</a></p>
+  <p><a id="xrsimLink" href="study-radiometric-dating.html?xrsim=1">Open VR Preview</a></p>
 </details>
 
 <div class="rd-about" id="aboutModal" hidden>
@@ -149,7 +151,7 @@
     <h2 id="aboutTitle">About the Rock Clock Lab</h2>
     <p>Radioactive parents decay at a rate that heat, pressure, and chemistry do not change. A closed crystal or a once-living tissue keeps that clock. This page uses classroom constants from the science notes below.</p>
     <div id="aboutBody"></div>
-    <p><a href="study-radiometric-dating.html?xrsim=1">Open the Quest 3S preview (?xrsim=1)</a></p>
+    <p><a href="study-radiometric-dating.html?xrsim=1">Open VR Preview</a></p>
     <button type="button" id="aboutOk">Close</button>
   </article>
 </div>

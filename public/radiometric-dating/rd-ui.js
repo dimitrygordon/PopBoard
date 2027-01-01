@@ -116,6 +116,10 @@ function paintSandbox() {
   const counts = latticeCounts(state.lattice);
   const clock = CLOCKS[state.clockId];
   $("timeLabel").textContent = state.halfLives.toFixed(2) + " half-lives";
+  const sLead = $("sandboxLead");
+  if (sLead && state.halfLives > 0.05) {
+    sLead.textContent = "Each atom flips on its own. A small sample looks noisy. A large sample follows N = N_0 e^(-lambda t).";
+  }
   $("conserveReadout").textContent = counts.parent + " / " + counts.daughter + " / " + counts.total + " (100% conserved)";
   $("expectReadout").textContent = counts.expected.toFixed(4);
   $("mcReadout").textContent = counts.remaining.toFixed(4);
@@ -459,6 +463,28 @@ function drawTimeline() {
   const core = SPECIMENS.filter((s) => s.track === "core" && state.dated[s.id]).length;
   const bonus = SPECIMENS.filter((s) => s.track === "bonus" && state.dated[s.id]).length;
   $("progressReadout").textContent = "Core " + core + "/3 · Bonus " + bonus + "/2";
+  if (state.dated && state.dated.kpg_ash) {
+    const wl = $("wallLayers");
+    if (wl) wl.hidden = false;
+    const wn = $("wallNote");
+    if (wn) wn.hidden = false;
+    const wcb = $("wallCheckBtn");
+    if (wcb) wcb.hidden = true;
+  }
+  const compCard = $("rdCompletionCard");
+  if (compCard) {
+    if (core >= 3) {
+      compCard.hidden = false;
+      compCard.innerHTML =
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">' +
+        '<strong style="color:#E6A82E;">Core 3/3, Bonus ' + bonus + '/2</strong>' +
+        '<span style="background:#E6A82E;color:#0B1018;font-weight:700;padding:3px 10px;border-radius:6px;font-size:13px;">Show teacher</span>' +
+        "</div>" +
+        '<div style="font-size:14px;line-height:1.45;"><strong>T. rex CER Prompt:</strong> Why can\'t Carbon-14 date a T. rex fossil? Write your Claim, Evidence (66 Ma vs 5,730 yr half-life), and Reasoning.</div>';
+    } else {
+      compCard.hidden = true;
+    }
+  }
 }
 
 function drawWall() {
@@ -563,9 +589,9 @@ function tick(ts) {
   requestAnimationFrame(tick);
 }
 
-async function bootVR() {
+async function bootVR(opts = {}) {
   const mod = await import("./vr/rd-vr.js");
-  return mod.startRadiometricVR();
+  return mod.startRadiometricVR(opts);
 }
 
 async function setupVrButton() {
@@ -671,7 +697,23 @@ function bind() {
     paintSandbox();
     drawWall();
   });
-  $("vrBtn").addEventListener("click", () => bootVR());
+  const wallCheckBtn = $("wallCheckBtn");
+  if (wallCheckBtn) {
+    wallCheckBtn.addEventListener("click", () => {
+      const wl = $("wallLayers");
+      if (wl) wl.hidden = false;
+      const wn = $("wallNote");
+      if (wn) wn.hidden = false;
+      wallCheckBtn.hidden = true;
+    });
+  }
+  $("vrBtn").addEventListener("click", () => {
+    const sim = qs.get("xrsim") === "1";
+    const preRequestedSession = !sim && navigator.xr && typeof navigator.xr.requestSession === "function"
+      ? navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "hand-tracking"] }).catch(() => null)
+      : null;
+    bootVR({ preRequestedSession, enterImmediate: !preRequestedSession && !sim });
+  });
 
   document.addEventListener("keydown", (e) => {
     if (e.key === "?" || (e.key === "/" && e.shiftKey)) {

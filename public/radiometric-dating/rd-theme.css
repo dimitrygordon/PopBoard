@@ -535,3 +535,30 @@ html[data-theme="light"] .rd-about article { background: #fffaf2; }
 @media (prefers-reduced-motion: reduce) {
   .rd-meter i { animation: none; display: none; }
 }
+
+/* 2LEO RD-4 + Rehoboam mobile typography */
+#wallPanel {
+  border: 1px solid #33465e;
+  background: #131b26;
+  border-radius: 12px;
+}
+@media (max-width: 640px) {
+  body, .rd-lead, .rd-note, .rd-legend, .rd-progress, .rd-readouts dt, .rd-readouts dd, button, input {
+    font-size: 14px !important;
+  }
+  .rd-specimens {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 8px;
+    padding-bottom: 4px;
+  }
+  .rd-specimens button {
+    white-space: nowrap;
+    flex: 0 0 auto;
+    min-height: 44px;
+  }
+  .rd-clocks button, .rd-actions button, .rd-tabs button {
+    min-height: 44px;
+  }
+}
