@@ -52,8 +52,8 @@ test("headset rule: no panel, no HUD, and the only 3D text is a world name on th
   assert.ok(!/toggle|vacuum|air\b/i.test(JSON.stringify(UI)), "no air toggle in the UI");
 });
 
-test("physics constants live only in gs-config.js, with the open Jupiter flag marked TODO-J1", () => {
-  const cfg = read("gravity-sandbox/gs-config.js"); assert.match(cfg, /TODO-J1/); assert.match(cfg, /PROVISIONAL/);
+test("physics constants live only in gs-config.js, verified with no provisional or J1 flags", () => {
+  const cfg = read("gravity-sandbox/gs-config.js"); assert.doesNotMatch(cfg, /PROVISIONAL/); assert.doesNotMatch(cfg, /todo:\s*"J1"/); assert.match(cfg, /GM_E/);
   for (const f of JS.filter((f) => !f.endsWith("gs-config.js"))) { const t = read(f); assert.ok(!/\b(9\.8|1\.62|3\.73|24\.8|1\.225|7\.26|0\.145)\b/.test(t), "physics literal outside the config in " + f); }
   assert.deepEqual(Object.keys(WORLDS), WORLD_ORDER); for (const k of [...TRAY_KINDS, "labball"]) assert.ok(OBJECTS[k].m > 0 && OBJECTS[k].cd > 0 && OBJECTS[k].a > 0, k);
 });
