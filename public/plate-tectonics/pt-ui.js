@@ -344,3 +344,10 @@ if (["board", "teacher", "mp", "mplocal", "mplite"].some((k) => new URLSearchPar
   if (ok) importVR().catch(() => {});                    // warm the module cache so the click path after requestSession stays short
   if (xrSim) loadVR().then((vr) => vr.startSim()).catch((err) => { console.warn(err); toast(VR_FAIL); });
 })();
+
+document.getElementById("resetBtn")?.addEventListener("click", () => {
+  const rb = document.querySelector("[data-reset], #ptReset, button[data-act=reset]");
+  if (rb) { rb.click(); return; }
+  const tSlider = document.getElementById("timeSlider") || document.querySelector("input[type=range]");
+  if (tSlider) { tSlider.value = "0"; tSlider.dispatchEvent(new Event("input", { bubbles: true })); }
+});

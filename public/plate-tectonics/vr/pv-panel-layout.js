@@ -9,7 +9,7 @@ import { LEGEND_TITLE, DEPTH_CLASSES } from "./pv-geom.js";
  *  no mipmaps, so the console is 768 x 1080 and the board 768 x 570 (about 4.8 MiB together, against 11.9 MiB at full size with mips). */
 export const RES = 0.75;
 export const PANEL = { W: 1024, H: 1440, PAD: 48, GAP: 16, ROW: 128, FONT: 56, SMALL: 56, REPAINT_MS: 120 };
-export const BOARD = { W: 1024, H: 760, PAD: 48 };
+export const BOARD = { W: 1120, H: 900, PAD: 48 };
 export const TABS = [{ id: "guided", label: "Guided" }, { id: "sandbox", label: "Sandbox" }, { id: "fossils", label: "Fossils" }];
 export const SCENE_CHIPS = [{ id: "iceland", label: "Iceland" }, { id: "himalaya", label: "Himalaya" }, { id: "sanandreas", label: "Fault" }];
 export const PREDICT_SHORT = { ridge: "Ridge", subduction: "Trench", mountains: "Mountains", quakes: "Quakes" };
@@ -84,11 +84,11 @@ export function layoutConsole(v) {
 /** Readout board: boundary, one status line, crust pair, fault gauge, and the depth legend. */
 export function layoutBoard(v) {
   const { W, PAD } = BOARD, items = [], o = v.o;
-  items.push({ kind: "title", id: "boundary", text: boundaryTitle(o.type), rect: box(PAD, PAD, W - 2 * PAD, 72) });
-  items.push({ kind: "text", id: "status", text: statusText(v.st, o, v.fault).replace(/(\d) cm\/yr/g, "$1\u00a0cm/yr"), rect: box(PAD, PAD + 88, W - 2 * PAD, 136), dim: true, maxLines: 2, size: 52 });
-  items.push({ kind: "text", id: "crust", text: (v.st.left === "oceanic" ? "Ocean" : "Land") + "  |  " + (v.st.right === "oceanic" ? "Ocean" : "Land") + "   " + v.st.t.toFixed(1) + " Myr", rect: box(PAD, PAD + 236, W - 2 * PAD, 64), size: 52 });
-  if (o.type === "transform") items.push({ kind: "gauge", id: "stress", label: "Fault", value: v.fault.stress, count: v.fault.quakes, rect: box(PAD, PAD + 320, W - 2 * PAD, 60) });
-  items.push({ kind: "legend", id: "legend", title: LEGEND_TITLE, classes: DEPTH_CLASSES, rect: box(PAD, BOARD.H - PAD - 232, W - 2 * PAD, 232) });   // 60 px clear of the fault gauge
+  items.push({ kind: "title", id: "boundary", text: boundaryTitle(o.type), rect: box(PAD, PAD, W - 2 * PAD, 76) });
+  items.push({ kind: "text", id: "status", text: statusText(v.st, o, v.fault).replace(/(\d) cm\/yr/g, "$1\u00a0cm/yr"), rect: box(PAD, PAD + 88, W - 2 * PAD, 148), dim: true, maxLines: 2, size: 56 });
+  items.push({ kind: "text", id: "crust", text: (v.st.left === "oceanic" ? "Ocean" : "Land") + "  |  " + (v.st.right === "oceanic" ? "Ocean" : "Land") + "   " + v.st.t.toFixed(1) + " Myr", rect: box(PAD, PAD + 246, W - 2 * PAD, 68), size: 56 });
+  if (o.type === "transform") items.push({ kind: "gauge", id: "stress", label: "Fault", value: v.fault.stress, count: v.fault.quakes, rect: box(PAD, PAD + 332, W - 2 * PAD, 64) });
+  items.push({ kind: "legend", id: "legend", title: LEGEND_TITLE, classes: DEPTH_CLASSES, rect: box(PAD, BOARD.H - PAD - 376, W - 2 * PAD, 376) });
   return items;
 }
 

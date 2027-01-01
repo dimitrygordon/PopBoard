@@ -12,6 +12,7 @@ import {
   computeZoomUV,
 } from "./nasa-geom.js";
 import { NasaTextureManager } from "./nasa-textures.js";
+import { createVRPanel, VRInput, VR_HUD_PALETTE } from "../shared/vr-kit/index.js";
 
 const COMPARE_VERT = /* glsl */ `
   varying vec2 vUv;
@@ -220,11 +221,201 @@ function makeFloorPool() {
   return mesh;
 }
 
+
+const NV_VR_PALETTE = Object.freeze({
+  ...VR_HUD_PALETTE,
+  panelBg: "#131B26",
+  panelSurface: "#1C2736",
+  panelBorder: "#56B4E9",
+  textPrimary: "#F4EFE6",
+  textMuted: "#B9C4D4",
+  textOnAccent: "#0B1018",
+  active: "#E6A82E",
+  activeText: "#0B1018",
+  hover: "#253447",
+  danger: "#D55E00",
+});
+
+function sanitizeVrText(str) {
+  return String(str || "").replace(/[\u2013\u2014]/g, "-").replace(/\s+/g, " ").trim();
+}
+
+function wrapCanvasText(ctx, text, maxWidth) {
+  const clean = sanitizeVrText(text);
+  if (!clean) return [""];
+  const words = clean.split(" ");
+  const lines = [];
+  let line = "";
+  for (const word of words) {
+    const test = line ? line + " " + word : word;
+    if (ctx.measureText(test).width <= maxWidth) {
+      line = test;
+    } else if (!line) {
+      // Single word wider than maxWidth: break cleanly by character without ellipsis
+      let chunk = "";
+      for (const ch of word) {
+        if (chunk && ctx.measureText(chunk + ch).width > maxWidth) {
+          lines.push(chunk);
+          chunk = ch;
+        } else {
+          chunk += ch;
+        }
+      }
+      line = chunk;
+    } else {
+      lines.push(line);
+      line = word;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function createVrMetaBoard(THREE, palette) {
+  const W = 1200;
+  const PAD = 52;
+  const innerW = W - PAD * 2;
+  const titleFont = "700 68px Inter, system-ui, -apple-system, sans-serif";
+  const labelFont = "600 56px Inter, system-ui, -apple-system, sans-serif";
+  const valueFont = "600 56px Inter, system-ui, -apple-system, sans-serif";
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = 1080;
+  const ctx = canvas.getContext("2d");
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+
+  const worldWidth = 0.66;
+  const geo = new THREE.PlaneGeometry(worldWidth, worldWidth * (canvas.height / W));
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, toneMapped: false });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.renderOrder = 40;
+
+  let rows = [
+    { label: "Target", value: "Loading" },
+    { label: "Observatory", value: "NASA" },
+    { label: "Wavelength", value: "Multi-band" },
+    { label: "Credit", value: "NASA / STScI" },
+  ];
+  let dirty = true;
+
+  function drawRoundedRect(x, y, w, h, r) {
+    const rad = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+  }
+
+  function render() {
+    if (!dirty) return;
+    dirty = false;
+    ctx.font = valueFont;
+    const measured = rows.map((r) => ({
+      label: sanitizeVrText(r.label),
+      lines: wrapCanvasText(ctx, r.value, innerW),
+    }));
+
+    const titleH = 84;
+    const labelLineH = 64;
+    const valueLineH = 68;
+    const rowGap = 28;
+    let totalH = PAD + titleH + 24;
+    for (const m of measured) {
+      totalH += labelLineH + m.lines.length * valueLineH + rowGap;
+    }
+    totalH = Math.max(920, totalH + PAD - rowGap);
+    if (canvas.height !== totalH) {
+      canvas.height = totalH;
+      mesh.geometry.dispose();
+      mesh.geometry = new THREE.PlaneGeometry(worldWidth, worldWidth * (totalH / W));
+    }
+
+    ctx.clearRect(0, 0, W, canvas.height);
+    drawRoundedRect(6, 6, W - 12, canvas.height - 12, 28);
+    ctx.fillStyle = palette.bg || "#0D1524";
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = palette.border || "#273A58";
+    ctx.stroke();
+
+    let y = PAD;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.font = titleFont;
+    ctx.fillStyle = palette.textPrimary || "#F4EFE6";
+    ctx.fillText("Image Metadata", PAD, y);
+    y += titleH + 24;
+
+    for (const m of measured) {
+      ctx.font = labelFont;
+      ctx.fillStyle = palette.textMuted || "#8EA3BF";
+      ctx.fillText(m.label, PAD, y);
+      y += labelLineH;
+
+      ctx.font = valueFont;
+      ctx.fillStyle = palette.textPrimary || "#F4EFE6";
+      for (const line of m.lines) {
+        ctx.fillText(line, PAD, y);
+        y += valueLineH;
+      }
+      y += rowGap;
+    }
+    tex.needsUpdate = true;
+  }
+
+  return {
+    mesh,
+    setReadouts(nextRows) {
+      rows = (nextRows || []).map((r) => ({ label: r.label, value: r.value }));
+      dirty = true;
+      render();
+    },
+    render,
+  };
+}
+
+function makeVrOnboardBanner(THREE) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1536;
+  canvas.height = 160;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#131B26";
+  ctx.strokeStyle = "#56B4E9";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.roundRect(12, 12, canvas.width - 24, canvas.height - 24, 28);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = "#F4EFE6";
+  ctx.font = "600 56px Inter, system-ui, -apple-system, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText('Pull trigger on "Next Target" to tour JWST & Hubble in 3D', canvas.width / 2, canvas.height / 2, canvas.width - 80);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.15, 0.12),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false })
+  );
+  mesh.name = "nv-vr-onboard";
+  return mesh;
+}
+
 export class NasaGalleryScene {
-  constructor(canvas, { proxyBase = "", xrsim = false, onStateChange } = {}) {
+  constructor(canvas, { proxyBase = "", xrsim = false, onStateChange, onVrAction } = {}) {
     this.canvas = canvas;
     this.xrsim = xrsim;
     this.onStateChange = onStateChange || (() => {});
+    this.onVrAction = onVrAction || (() => {});
 
     this.renderer = new THREE.WebGLRenderer({
       canvas,
@@ -356,6 +547,7 @@ export class NasaGalleryScene {
     this._lastFrameMs = performance.now();
     this._mpXr = null;
 
+    this._initVrHudAndInput();
     this._applyBackdrop();
     this.rebuildGeometry();
     this._bindDesktopControls();
@@ -363,6 +555,133 @@ export class NasaGalleryScene {
     window.addEventListener("resize", () => this.resize());
 
     this.renderer.setAnimationLoop((t, frame) => this._tick(t, frame));
+  }
+
+
+  _initVrHudAndInput() {
+    this.vrHudGroup = new THREE.Group();
+    this.vrHudGroup.name = "nv-vr-hud";
+    this.vrHudGroup.visible = !!this.xrsim;
+    this.scene.add(this.vrHudGroup);
+
+    const eye = new THREE.Vector3(0, EYE_HEIGHT_M, 0);
+    const arcR = 1.32;
+    const az = (26 * Math.PI) / 180;
+
+    this.vrMetaPanel = createVrMetaBoard(THREE, NV_VR_PALETTE);
+    if (this.vrMetaPanel.mesh) {
+      this.vrMetaPanel.mesh.position.set(-Math.sin(az) * arcR, EYE_HEIGHT_M - 0.16, -Math.cos(az) * arcR);
+      this.vrMetaPanel.mesh.lookAt(eye);
+      this.vrHudGroup.add(this.vrMetaPanel.mesh);
+    }
+
+    this.vrCtrlPanel = createVRPanel({
+      THREE,
+      title: "Gallery Controls",
+      width: 1024,
+      height: 768,
+      worldWidth: 0.62,
+      fontPx: 56,
+      titleFontPx: 68,
+      buttonHeight: 112,
+      columns: 2,
+      palette: NV_VR_PALETTE,
+      buttons: [
+        { id: "prev", label: "Prev Target" },
+        { id: "next", label: "Next Target", active: true },
+        { id: "curveDown", label: "Curve -" },
+        { id: "curveUp", label: "Curve +" },
+        { id: "zoomOut", label: "Zoom -" },
+        { id: "zoomIn", label: "Zoom +" },
+        { id: "recenter", label: "Recenter" },
+        { id: "exitVr", label: "Exit VR", variant: "danger" },
+      ],
+    });
+    if (this.vrCtrlPanel.mesh) {
+      this.vrCtrlPanel.mesh.position.set(Math.sin(az) * arcR, EYE_HEIGHT_M - 0.16, -Math.cos(az) * arcR);
+      this.vrCtrlPanel.mesh.lookAt(eye);
+      this.vrHudGroup.add(this.vrCtrlPanel.mesh);
+    }
+
+    this.vrOnboardMesh = makeVrOnboardBanner(THREE);
+    this.vrOnboardMesh.position.set(0, EYE_HEIGHT_M + 0.56, -1.32);
+    this.vrOnboardMesh.lookAt(eye);
+    this.vrHudGroup.add(this.vrOnboardMesh);
+
+    // Gold reticle dot for VR controller/hand aim
+    const dotGeo = new THREE.SphereGeometry(0.009, 12, 8);
+    const dotMat = new THREE.MeshBasicMaterial({ color: 0xE6A82E, toneMapped: false });
+    this.vrCursorDot = new THREE.Mesh(dotGeo, dotMat);
+    this.vrCursorDot.visible = false;
+    this.vrCursorDot.renderOrder = 60;
+    this.scene.add(this.vrCursorDot);
+
+    this._snapLatch = false;
+    this._snapAngleRad = (30 * Math.PI) / 180;
+
+    const hitTargets = () => [this.vrCtrlPanel.mesh, this.vrMetaPanel.mesh].filter(Boolean);
+    this.vrInput = new VRInput(THREE, this.renderer, this.scene, {
+      onSelectStart: (st) => {
+        if (!this.vrHudGroup.visible) return;
+        const hit = this.vrInput.raycast(st.index, hitTargets());
+        if (hit && hit.object === this.vrCtrlPanel.mesh && hit.uv) {
+          const btn = this.vrCtrlPanel.hitTest(hit.uv.x, hit.uv.y);
+          if (btn) this.onVrAction(btn.id);
+        }
+      },
+      onThumbstick: (st, x) => {
+        if (st.hand === "right" || st.index === 1) {
+          if (Math.abs(x) > 0.65 && !this._snapLatch) {
+            this._snapLatch = true;
+            this.stageRoot.rotation.y -= Math.sign(x) * this._snapAngleRad;
+          } else if (Math.abs(x) < 0.25) {
+            this._snapLatch = false;
+          }
+        }
+      },
+      onSecondary: () => {
+        this.recenter();
+      },
+    }, { rayColor: 0xCFE0FF, knobColor: 0xE6A82E });
+  }
+
+  setVrMetadata({ title, mission, band, credit } = {}) {
+    if (!this.vrMetaPanel) return;
+    this.vrMetaPanel.setReadouts([
+      { label: "Target", value: sanitizeVrText(title || "NASA Image") },
+      { label: "Observatory", value: sanitizeVrText(mission || "NASA") },
+      { label: "Wavelength", value: sanitizeVrText(band || "Optical") },
+      { label: "Credit", value: sanitizeVrText(credit || "NASA") },
+    ]);
+  }
+
+  _updateVrFrame(dtSec) {
+    const inVr = this.renderer.xr.isPresenting || this.xrsim;
+    if (this.vrHudGroup) this.vrHudGroup.visible = inVr;
+    if (this.vrInput && this.renderer.xr.isPresenting) {
+      this.vrInput.update(dtSec);
+      const targets = [this.vrCtrlPanel.mesh].filter(Boolean);
+      let hoverId = null;
+      let hitPt = null;
+      for (let i = 0; i < 2; i++) {
+        const hit = this.vrInput.raycast(i, targets);
+        if (hit && hit.uv) {
+          hitPt = hit.point;
+          const btn = this.vrCtrlPanel.hitTest(hit.uv.x, hit.uv.y);
+          if (btn) hoverId = btn.id;
+          break;
+        }
+      }
+      this.vrCtrlPanel.setHover(hoverId);
+      if (this.vrCursorDot) {
+        this.vrCursorDot.visible = !!hitPt;
+        if (hitPt) this.vrCursorDot.position.copy(hitPt);
+      }
+    } else if (this.vrCursorDot) {
+      this.vrCursorDot.visible = false;
+    }
+    if (this.vrMetaPanel) this.vrMetaPanel.render();
+    if (this.vrCtrlPanel) this.vrCtrlPanel.render();
   }
 
   getTHREE() {
@@ -649,6 +968,7 @@ export class NasaGalleryScene {
       this._mpXr.frame(t, frame);
     }
 
+    this._updateVrFrame(Math.min(0.1, Math.max(0.001, dt / 1000)));
     this.renderer.render(this.scene, this.camera);
   }
 
