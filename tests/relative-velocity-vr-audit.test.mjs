@@ -20,7 +20,8 @@ test("relative-velocity VR audit: self-drawn canvas fonts are at least 56 px", (
 test("relative-velocity VR audit: button panels use one font size and equal column widths", () => {
   const src = read("public/relative-velocity/vr/relv-vr.js");
   const fonts = [...src.matchAll(/ctx\.font = "[^"]*?(\d+)px/g)].map((m) => Number(m[1]));
-  const buttonFonts = fonts.filter((px) => px === 56 || px === 68);
+  const buttonFonts = fonts.filter((px) => px === 56);
+  assert.equal(fonts.every((px) => px === 56), true);
   assert.ok(buttonFonts.length > 0);
   assert.match(src, /ctx\.font = "700 56px " \+ FONT_STACK/);
   assert.doesNotMatch(src, /fitPanelFont/);
@@ -43,6 +44,7 @@ test("relative-velocity VR audit: button panels use one font size and equal colu
     for (const b of buttons) {
       assert.ok(b.x + b.w <= RELV_CONSOLE_WIDTH - 16, b.id + " fits canvas");
     }
+    assert.equal(buttons.length % 2, 0, scene + " grid has no holes");
   }
 });
 

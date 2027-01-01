@@ -279,7 +279,7 @@ export async function initRelativeVelocityVR() {
         .addScaledVector(forward, Math.cos(az) * 1.20)
         .addScaledVector(right, Math.sin(az) * 1.20);
       mesh.position.y = eye.y - 0.02;
-      mesh.lookAt(eye);
+      mesh.lookAt(eye.x, mesh.position.y, eye.z);
     };
     place(boardPanel.mesh, -34);
     place(consolePanel.mesh, 34);
@@ -530,7 +530,7 @@ export async function initRelativeVelocityVR() {
     ctx.strokeRect(4, 4, W - 8, H - 8);
 
     ctx.fillStyle = "#F3EAD6";
-    ctx.font = "700 68px " + FONT_STACK;
+    ctx.font = "700 56px " + FONT_STACK;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.fillText(SCENE_LABELS[state.scene], 36, 64);
@@ -632,6 +632,12 @@ export async function initRelativeVelocityVR() {
     }
     if (id === "view:next") {
       applyViewpoint(state.viewpointIndex + 1);
+      consoleDirty = true;
+      return;
+    }
+    if (id === "view:height") {
+      state.heightMode = state.heightMode === "standing" ? "seated" : "standing";
+      applyViewpoint(state.viewpointIndex);
       consoleDirty = true;
       return;
     }
@@ -1062,7 +1068,7 @@ export async function initRelativeVelocityVR() {
       THREE,
       width: RELV_CONSOLE_WIDTH,
       height: RELV_CONSOLE_HEIGHT,
-      worldWidth: 0.66,
+      worldWidth: 0.54,
       fontPx: 56,
     });
     scene.add(consolePanel.mesh);
@@ -1071,7 +1077,7 @@ export async function initRelativeVelocityVR() {
       THREE,
       width: RELV_BOARD_WIDTH,
       height: RELV_BOARD_HEIGHT,
-      worldWidth: 0.62,
+      worldWidth: 0.410,
       fontPx: 56,
     });
     scene.add(boardPanel.mesh);

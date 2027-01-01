@@ -621,11 +621,11 @@ export function stepScenePhysics(state, dt) {
  * Concise labels so zero text overflows or overlaps.
  */
 export const RELV_CONSOLE_WIDTH = 1408;
-export const RELV_CONSOLE_HEIGHT = 1024;
+export const RELV_CONSOLE_HEIGHT = 1280;
 export const RELV_BOARD_WIDTH = 1024;
 export const RELV_BOARD_HEIGHT = 1024;
 
-const CONSOLE_COLS = 3;
+const CONSOLE_COLS = 2;
 const CONSOLE_MARGIN = 32;
 const CONSOLE_GAP = 16;
 const CONSOLE_BTN_W = Math.floor((RELV_CONSOLE_WIDTH - CONSOLE_MARGIN * 2 - CONSOLE_GAP * (CONSOLE_COLS - 1)) / CONSOLE_COLS);
@@ -722,6 +722,14 @@ export function getRelvConsoleButtons(state) {
     placeConsoleButton(buttons, { id: "kart:boostUp", label: "Boost +5" });
     placeConsoleButton(buttons, { id: "kart:rivalDown", label: "Rival -5" });
     placeConsoleButton(buttons, { id: "kart:rivalUp", label: "Rival +5" });
+  }
+
+  if (buttons.length % CONSOLE_COLS !== 0) {
+    placeConsoleButton(buttons, {
+      id: "view:height",
+      label: state.heightMode === "standing" ? "Seat" : "Stand",
+      active: state.heightMode === "standing",
+    });
   }
 
   return buttons;
