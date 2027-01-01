@@ -240,12 +240,24 @@ export function hrPlotCoords(L, teff) {
 
 export const STARS_PANEL_FONT = 64;
 export const STARS_PANEL_W = 780;
+export const STARS_BTN_H = 156;
+export const EXIT_VR_ID = "exit-vr";
+export const EXIT_VR_LABEL = "Exit VR";
+export const EXIT_VR_FILL = "#2A1B18";
+export const EXIT_VR_BORDER = "#D55E00";
+export const EXIT_VR_TEXT = "#F4EFE6";
+export const STANDARD_CANVAS_PX = 1024;
+export const STANDARD_WORLD_M = 0.80;
+
+export function hitPxAtStandardScale(buttonCanvasPx, canvasPx, worldM) {
+  return buttonCanvasPx * (worldM / canvasPx) * (STANDARD_CANVAS_PX / STANDARD_WORLD_M);
+}
 
 export function layoutStarsPanel(buttons, readoutCount = 0) {
   const pad = 16;
   const gap = 16;
   const cols = 2;
-  const btnH = 156;
+  const btnH = STARS_BTN_H;
   const top = 108 + readoutCount * 78;
   const btnW = Math.floor((STARS_PANEL_W - pad * 2 - gap * (cols - 1)) / cols);
   const placed = buttons.map((item, i) => {
@@ -261,9 +273,18 @@ export function layoutStarsPanel(buttons, readoutCount = 0) {
     };
   });
   const last = placed[placed.length - 1];
+  placed.push({
+    id: EXIT_VR_ID,
+    label: EXIT_VR_LABEL,
+    x: pad,
+    y: last.y + last.height + gap,
+    width: STARS_PANEL_W - pad * 2,
+    height: btnH,
+  });
+  const exit = placed[placed.length - 1];
   return {
     width: STARS_PANEL_W,
-    height: last.y + last.height + pad,
+    height: exit.y + exit.height + pad,
     fontPx: STARS_PANEL_FONT,
     buttons: placed,
   };
