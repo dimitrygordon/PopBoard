@@ -341,9 +341,10 @@ test("Rocket mocked immersive session fires kit select at Exit VR and Pause", { 
   const require = createRequire(new URL("./package.json", import.meta.url));
   const puppeteer = require("puppeteer-core");
   const { serve } = await import("./responsive-lib.mjs");
-  const exe = process.env.PUPPETEER || process.env.PUPPETEER_EXECUTABLE_PATH || undefined;
+  const exe = process.env.PUPPETEER_EXECUTABLE_PATH || undefined;
+  const chrome = exe ? { executablePath: exe } : { channel: "chrome" };
   const { server, base } = await serve();
-  const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
+  const browser = await puppeteer.launch({ ...chrome, headless: true, args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
   try {
     const page = await browser.newPage();
     await page.setViewport({ width: 1280, height: 800 });
@@ -395,7 +396,7 @@ test("Rocket mocked immersive session fires kit select at Exit VR and Pause", { 
 });
 
 function chromeExecutable() {
-  return process.env.PUPPETEER || process.env.PUPPETEER_EXECUTABLE_PATH || undefined;
+  return process.env.PUPPETEER_EXECUTABLE_PATH || undefined;
 }
 
 function installFakeXR() {
@@ -458,7 +459,8 @@ test("Rocket fillText boxes stay inside each canvas in every mode and view", { t
   const puppeteer = require("puppeteer-core");
   const { serve } = await import("./responsive-lib.mjs");
   const { server, base } = await serve();
-  const browser = await puppeteer.launch({ executablePath: chromeExecutable(), headless: true, args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
+  const exe = chromeExecutable();
+  const browser = await puppeteer.launch({ ...(exe ? { executablePath: exe } : { channel: "chrome" }), headless: true, args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
   try {
     const page = await browser.newPage();
     await page.setViewport({ width: 1280, height: 800 });
@@ -506,7 +508,8 @@ test("Rocket page session enters and exits twice", { timeout: 90000 }, async () 
   const puppeteer = require("puppeteer-core");
   const { serve } = await import("./responsive-lib.mjs");
   const { server, base } = await serve();
-  const browser = await puppeteer.launch({ executablePath: chromeExecutable(), headless: true, args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
+  const exe = chromeExecutable();
+  const browser = await puppeteer.launch({ ...(exe ? { executablePath: exe } : { channel: "chrome" }), headless: true, args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
   try {
     const page = await browser.newPage();
     await page.evaluateOnNewDocument(installFakeXR);

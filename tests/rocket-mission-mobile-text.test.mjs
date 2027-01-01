@@ -6,7 +6,8 @@ import { serve } from "./responsive-lib.mjs";
 
 const require = createRequire(new URL("./package.json", import.meta.url));
 const puppeteer = require("puppeteer-core");
-const exe = process.env.PUPPETEER || process.env.PUPPETEER_EXECUTABLE_PATH || undefined;
+const exe = process.env.PUPPETEER_EXECUTABLE_PATH || undefined;
+const chrome = exe ? { executablePath: exe } : { channel: "chrome" };
 
 function collectVisibleText() {
   const bad = [];
@@ -67,7 +68,7 @@ function hookCanvasText() {
 
 test("Rocket mobile text stays at or above 14 px across every view", { timeout: 120000 }, async () => {
   const { server, base } = await serve();
-  const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
+  const browser = await puppeteer.launch({ ...chrome, headless: true, args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
   try {
     const page = await browser.newPage();
     await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
@@ -104,7 +105,7 @@ test("Rocket mobile text stays at or above 14 px across every view", { timeout: 
 
 test("Rocket canvas labels stay at or above 14 CSS px at 390x844", { timeout: 60000 }, async () => {
   const { server, base } = await serve();
-  const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
+  const browser = await puppeteer.launch({ ...chrome, headless: true, args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
   try {
     const page = await browser.newPage();
     await page.evaluateOnNewDocument(hookCanvasText);
@@ -131,7 +132,7 @@ test("Rocket canvas labels stay at or above 14 CSS px at 390x844", { timeout: 60
 
 test("Rocket mobile Staging legend boxes stay clear of the axis labels", { timeout: 60000 }, async () => {
   const { server, base } = await serve();
-  const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
+  const browser = await puppeteer.launch({ ...chrome, headless: true, args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
   try {
     const page = await browser.newPage();
     await page.evaluateOnNewDocument(() => {
