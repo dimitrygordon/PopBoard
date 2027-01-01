@@ -89,7 +89,7 @@ const HOOK = `(() => {
   const orig = CanvasRenderingContext2D.prototype.fillText;
   CanvasRenderingContext2D.prototype.fillText = function(text, x, y, maxWidth) {
     const label = String(text == null ? "" : text);
-    const chart = this.canvas && (this.canvas.classList.contains("view") || /canvas/i.test(this.canvas.id || ""));
+    const chart = this.canvas && (this.canvas.classList.contains("view") || this.canvas.id === "la-sky" || /canvas|scene|graph/i.test(this.canvas.id || ""));
     if (label.trim() && chart && this.canvas.dataset.vrPanel !== "1") {
       if (!ids.has(this.canvas)) ids.set(this.canvas, next++);
       const px = Number((/(\\d+(?:\\.\\d+)?)px/.exec(this.font) || [])[1] || 0);

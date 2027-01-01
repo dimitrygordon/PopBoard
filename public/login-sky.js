@@ -215,9 +215,16 @@
       if (s[2] < 2.2) { var g = ctx.createRadialGradient(P[0], P[1], 0, P[0], P[1], r * 4); g.addColorStop(0, "rgba(255,255,255," + b.toFixed(3) + ")"); g.addColorStop(.3, "rgba(210,225,255," + (b * .35).toFixed(3) + ")"); g.addColorStop(1, "rgba(200,220,255,0)"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(P[0], P[1], r * 4, 0, 6.283); ctx.fill(); }
       else { ctx.fillStyle = "rgba(235,240,255," + b.toFixed(3) + ")"; ctx.beginPath(); ctx.arc(P[0], P[1], r, 0, 6.283); ctx.fill(); } }
     // very faint names, only well above the horizon
-    ctx.font = "500 10.5px Fredoka, system-ui, sans-serif"; ctx.textAlign = "center"; ctx.letterSpacing = "1.5px";
+    ctx.font = "500 14px Fredoka, system-ui, sans-serif"; ctx.textAlign = "center"; ctx.letterSpacing = "1.5px";
+    var placed = [];
     for (var m = 0; m < CAT.c.length; m++) { var C = CAT.c[m]; if (!C.c || !pj(F, C.c[0], C.c[1], Q) || Q[2] < 18) continue;
-      ctx.fillStyle = "rgba(190,205,255," + (.2 * vis * clamp((Q[2] - 18) / 12, 0, 1)).toFixed(3) + ")"; ctx.fillText(C.n.toUpperCase(), Q[0], Q[1] + 16); }
+      var name = C.n.toUpperCase(), half = ctx.measureText(name).width / 2, ly = Q[1] + 18;
+      if (Q[0] - half < 4 || Q[0] + half > W - 4 || ly - 14 < 2 || ly > H - 4) continue;
+      var box = { l: Q[0] - half, r: Q[0] + half, t: ly - 14, b: ly + 2 }, hit = false;
+      for (var p = 0; p < placed.length; p++) { var o = placed[p]; if (box.l < o.r && box.r > o.l && box.t < o.b && box.b > o.t) { hit = true; break; } }
+      if (hit) continue;
+      placed.push(box);
+      ctx.fillStyle = "rgba(232,238,255," + (.92 * vis * clamp((Q[2] - 18) / 12, 0, 1)).toFixed(3) + ")"; ctx.fillText(name, Q[0], ly); }
     ctx.letterSpacing = "0px";
   }
   function drawStarsFallback(now) {
