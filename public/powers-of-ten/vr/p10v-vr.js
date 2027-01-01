@@ -44,8 +44,10 @@ import {
   getP10ConsoleButtons,
   getP10BoardButtons,
 } from "./p10v-model.js";
+import { installFillTextProbe, meshWorldWidth } from "./p10v-text-metrics.js";
 
 const FONT_STACK = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+const textProbe = installFillTextProbe();
 
 function isSimFlag() {
   return new URLSearchParams(window.location.search).get("xrsim") === "1";
@@ -131,7 +133,7 @@ function createPlateTextureCache(onLoaded) {
   fctx.lineWidth = 6;
   fctx.strokeRect(14, 14, PLATE_TEX_SIZE - 28, PLATE_TEX_SIZE - 28);
   fctx.fillStyle = "#F3EAD6";
-  fctx.font = "700 56px " + FONT_STACK;
+  fctx.font = "700 60px " + FONT_STACK;
   fctx.textAlign = "center";
   fctx.textBaseline = "middle";
   fctx.fillText("Loading plate...", PLATE_TEX_SIZE / 2, PLATE_TEX_SIZE / 2);
@@ -166,7 +168,7 @@ function createPlateTextureCache(onLoaded) {
     return fallbackTex;
   }
 
-  return { getTexture, cache };
+  return { getTexture, cache, fallbackCanvas };
 }
 
 function wrapFill(ctx, text, x, y, maxW, lineH) {
@@ -176,12 +178,12 @@ function wrapFill(ctx, text, x, y, maxW, lineH) {
   for (const w of words) {
     const test = line ? line + " " + w : w;
     if (line && ctx.measureText(test).width > maxW) {
-      ctx.fillText(line, x, yy, maxW);
+      ctx.fillText(line, x, yy);
       line = w;
       yy += lineH;
     } else line = test;
   }
-  if (line) ctx.fillText(line, x, yy, maxW);
+  if (line) ctx.fillText(line, x, yy);
   return yy;
 }
 
@@ -205,11 +207,9 @@ function measureLabel(ctx, text, px) {
 }
 
 function fitPanelFont(ctx, buttons) {
-  for (let px = 64; px >= 56; px -= 2) {
-    const ok = buttons.every((b) => measureLabel(ctx, b.label, px) <= b.w - 40);
-    if (ok) return px;
-  }
-  return 56;
+  const px = 56;
+  const ok = buttons.every((b) => measureLabel(ctx, b.label, px) <= b.w - 40);
+  return ok ? px : 56;
 }
 
 function drawButton(ctx, b, hovered, fontPx) {
@@ -284,7 +284,7 @@ export async function initPowersOfTenVR() {
     const y = eyeY - 0.15;
     const place = (mesh) => {
       mesh.position.set(radius * Math.sin(mesh === consolePanel.mesh ? az : -az), y, -radius * Math.cos(az));
-      mesh.lookAt(0, eyeY, 0);
+      mesh.lookAt(0, y, 0);
     };
     place(consolePanel.mesh);
     place(boardPanel.mesh);
@@ -304,11 +304,12 @@ export async function initPowersOfTenVR() {
     ctx.font = "700 56px " + FONT_STACK;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText(plate.name + "  |  About " + plainSize(plate.size), 28, 78, captionCanvas.width - 56);
+    ctx.fillText(plate.name + "  |  About " + plainSize(plate.size), 28, 78);
 
     ctx.fillStyle = "#B8B2A6";
     ctx.font = "600 56px " + FONT_STACK;
-    ctx.fillText(plate.caption, 28, 168, captionCanvas.width - 56);
+    ctx.textBaseline = "top";
+    wrapFill(ctx, plate.caption, 28, 150, captionCanvas.width - 56, 62);
     captionTex.needsUpdate = true;
   }
 
@@ -323,7 +324,7 @@ export async function initPowersOfTenVR() {
     ctx.font = "700 56px " + FONT_STACK;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(nestedFrameLabel(state.power), nestedLabelCanvas.width / 2, nestedLabelCanvas.height / 2, nestedLabelCanvas.width - 16);
+    ctx.fillText(nestedFrameLabel(state.power), nestedLabelCanvas.width / 2, nestedLabelCanvas.height / 2);
     nestedLabelTex.needsUpdate = true;
   }
 
@@ -385,7 +386,7 @@ export async function initPowersOfTenVR() {
     ctx.stroke();
 
     ctx.fillStyle = "#F3EAD6";
-    ctx.font = "700 64px " + FONT_STACK;
+    ctx.font = "700 56px " + FONT_STACK;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(formatPower(state.power), 512, 62);
@@ -402,22 +403,22 @@ export async function initPowersOfTenVR() {
     ctx.font = "600 56px " + FONT_STACK;
     if (state.mode === "zoom") {
       ctx.fillStyle = "#F3EAD6";
-      ctx.fillText("Each whole power of ten is a stop.", 36, hintY, W - 72);
+      ctx.fillText("Each whole power of ten is a stop.", 36, hintY);
     } else if (state.mode === "hunt") {
       const targetName = state.hunt.target ? state.hunt.target.name : "";
       ctx.fillStyle = "#E6B84C";
-      ctx.fillText("Find: " + targetName, 36, hintY, W - 72);
+      ctx.fillText("Find: " + targetName, 36, hintY);
       ctx.fillStyle = state.hunt.foundThisCard ? "#009E73" : "#F3EAD6";
-      ctx.fillText(formatSizeHuntPrompt(state.hunt.finds), 36, hintY + 64, W - 72);
+      ctx.fillText(formatSizeHuntPrompt(state.hunt.finds), 36, hintY + 64);
     } else if (state.mode === "predict") {
       const pred = PREDICTIONS[state.predict.index];
       ctx.fillStyle = "#F3EAD6";
-      ctx.fillText(pred.q, 36, hintY, W - 72);
+      wrapFill(ctx, pred.q, 36, hintY, W - 72, 62);
     } else if (state.mode === "sandbox") {
       const pA = byId(state.sandbox.aId);
       const pB = byId(state.sandbox.bId);
       ctx.fillStyle = "#56B4E9";
-      ctx.fillText(formatSandboxComparison(pA, pB), 36, hintY, W - 72);
+      wrapFill(ctx, formatSandboxComparison(pA, pB), 36, hintY, W - 72, 62);
     }
 
     ctx.fillStyle = "#B8B2A6";
@@ -427,8 +428,7 @@ export async function initPowersOfTenVR() {
         ? "A: " + byId(state.sandbox.aId).name + "  |  B: " + byId(state.sandbox.bId).name
         : "Stamps: " + state.stampCount + " of " + POWERS.length + " powers visited",
       36,
-      hintY + 128,
-      W - 72
+      hintY + 128
     );
 
     consolePanel.texture.needsUpdate = true;
@@ -450,13 +450,13 @@ export async function initPowersOfTenVR() {
 
     // Header
     ctx.fillStyle = "#F3EAD6";
-    ctx.font = "700 72px " + FONT_STACK;
+    ctx.font = "700 56px " + FONT_STACK;
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
-    ctx.fillText(plate.name + " (" + formatPower(state.power) + ")", 32, 22, 660);
+    ctx.fillText(plate.name + " (" + formatPower(state.power) + ")", 32, 28);
 
     // Right badge: step ratio
-    drawRoundedRect(ctx, 704, 20, 288, 86, 12);
+    drawRoundedRect(ctx, 640, 20, 352, 86, 12);
     ctx.fillStyle = "#1D2432";
     ctx.fill();
     ctx.strokeStyle = "#56B4E9";
@@ -466,7 +466,7 @@ export async function initPowersOfTenVR() {
     ctx.font = "700 56px " + FONT_STACK;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("1 step = x10", 848, 63, 268);
+    ctx.fillText("1 step = x10", 816, 63);
 
     // Middle lines: view height, plate size & caption, honesty note
     ctx.textAlign = "left";
@@ -493,12 +493,12 @@ export async function initPowersOfTenVR() {
     const noteLine = state.transition.jumpNote
       ? state.transition.jumpNote
       : "Pictures resized between stops. Ruler is exact.";
-    ctx.fillText(noteLine, 32, 340, W - 64);
+    wrapFill(ctx, noteLine, 32, 340, W - 64, 62);
 
     // Lab prompt / What's confusing?
     ctx.fillStyle = "#56B4E9";
     ctx.font = "600 56px " + FONT_STACK;
-    wrapFill(ctx, "Exit check: " + CONFUSING_PROMPT, 32, 412, W - 64, 62);
+    wrapFill(ctx, "Exit check: " + CONFUSING_PROMPT, 32, 500, W - 64, 62);
 
     // Self-check buttons (Got It / Getting There / Got Stuck)
     const boardFontPx = fitPanelFont(ctx, BOARD_BUTTONS);
@@ -622,7 +622,7 @@ export async function initPowersOfTenVR() {
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0x060a14);
 
-    camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.05, 80);
+    camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.05, 80);
     rig = new THREE.Group();
     rig.add(camera);
     scene.add(rig);
@@ -751,7 +751,7 @@ export async function initPowersOfTenVR() {
     nestedLabelTex = new THREE.CanvasTexture(nestedLabelCanvas);
     nestedLabelTex.colorSpace = THREE.SRGBColorSpace;
     const nestedLabelMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.22, 0.048),
+      new THREE.PlaneGeometry(0.46, 0.10),
       new THREE.MeshBasicMaterial({ map: nestedLabelTex })
     );
     nestedLabelMesh.position.set(nx + 0.085, ny, 0.001);
@@ -760,15 +760,15 @@ export async function initPowersOfTenVR() {
     // Caption strip on table in front of plate
     captionCanvas = document.createElement("canvas");
     captionCanvas.width = 1024;
-    captionCanvas.height = 256;
+    captionCanvas.height = 384;
     captionTex = new THREE.CanvasTexture(captionCanvas);
     captionTex.colorSpace = THREE.SRGBColorSpace;
     const captionMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.72, 0.18),
+      new THREE.PlaneGeometry(0.96, 0.36),
       new THREE.MeshBasicMaterial({ map: captionTex })
     );
-    captionMesh.position.set(0, 0.04, -0.62);
-    captionMesh.rotation.x = -Math.PI / 2 + 0.18;
+    captionMesh.position.set(0, 0.02, -0.08);
+    captionMesh.rotation.x = -0.35;
     dioramaGroup.add(captionMesh);
 
     // Log Rail (1.10 m, 44 ticks -16..27)
@@ -817,22 +817,22 @@ export async function initPowersOfTenVR() {
       THREE,
       width: 1024,
       height: 1344,
-      worldWidth: 0.78,
-      worldHeight: 0.78 * 1344 / 1024,
+      worldWidth: 0.90,
+      worldHeight: 0.90 * 1344 / 1024,
     });
     consolePanel.mesh.position.set(1.20 * Math.sin(34 * Math.PI / 180), 1.05, -1.20 * Math.cos(34 * Math.PI / 180));
-    consolePanel.mesh.lookAt(0, 1.20, 0);
+    consolePanel.mesh.lookAt(0, 1.05, 0);
     scene.add(consolePanel.mesh);
 
     boardPanel = createVRPanel({
       THREE,
       width: 1024,
-      height: 896,
-      worldWidth: 0.78,
-      worldHeight: 0.78 * 896 / 1024,
+      height: 1344,
+      worldWidth: 0.90,
+      worldHeight: 0.90 * 1344 / 1024,
     });
     boardPanel.mesh.position.set(1.20 * Math.sin(-34 * Math.PI / 180), 1.05, -1.20 * Math.cos(-34 * Math.PI / 180));
-    boardPanel.mesh.lookAt(0, 1.20, 0);
+    boardPanel.mesh.lookAt(0, 1.05, 0);
     scene.add(boardPanel.mesh);
 
     // Comfort (30-deg snap turn only) & VRInput built strictly before setSession
@@ -959,6 +959,13 @@ export async function initPowersOfTenVR() {
         calls: renderer.info.render.calls,
         triangles: renderer.info.render.triangles,
       }),
+      textReport: () => textProbe.report([
+        { id: "console", canvas: consolePanel.canvas, mesh: consolePanel.mesh },
+        { id: "board", canvas: boardPanel.canvas, mesh: boardPanel.mesh },
+        { id: "caption", canvas: captionCanvas, worldWidth: meshWorldWidth(captionMesh) || 0.96 },
+        { id: "nested", canvas: nestedLabelCanvas, worldWidth: 0.46 },
+        { id: "plate", canvas: texCache.fallbackCanvas, worldWidth: PLATE_SIDE_M },
+      ]),
       getRigPose: () => ({
         x: rig.position.x,
         y: rig.position.y,

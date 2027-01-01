@@ -13,9 +13,10 @@ test("owned Powers of Ten VR canvas fonts are at least 56 px", () => {
   assert.deepEqual(small, []);
   assert.ok(fonts.length >= 10);
   assert.match(src, /700 56px/);
-  assert.match(src, /captionCanvas\.height = 256/);
+  assert.match(src, /captionCanvas\.height = 384/);
+  assert.match(src, /PlaneGeometry\(0\.96, 0\.36\)/);
   assert.match(src, /height: 1344/);
-  assert.match(src, /height: 896/);
+  assert.match(src, /height: 1344/);
 });
 
 test("board self-check buttons share one equal grid and keep Getting There whole", async () => {
@@ -29,7 +30,9 @@ test("board self-check buttons share one equal grid and keep Getting There whole
   const src = read("public/powers-of-ten/vr/p10v-vr.js");
   assert.match(src, /eyeY - 0\.15/);
   assert.match(src, /railMarker\.position\.z = -0\.54/);
-  assert.match(src, /captionMesh\.position\.set\(0, 0\.04, -0\.62\)/);
+  assert.match(src, /captionMesh\.position\.set\(0, 0\.02, -0\.08\)/);
+  assert.match(src, /PlaneGeometry\(0\.96, 0\.36\)/);
+  assert.match(src, /mesh\.lookAt\(0, y, 0\)/);
   assert.doesNotMatch(src, /platformTop \+ 0\.06 \+ half/);
 });
 
@@ -46,6 +49,33 @@ test("mobile type and help targets meet the audit floors", () => {
   assert.match(css, /\.fun-help/);
 });
 
+test("runtime text metrics keep every Powers of Ten panel at least 56 effective px", async () => {
+  const M = await import("../public/powers-of-ten/vr/p10v-text-metrics.js");
+  const ctx = {
+    font: "700 56px system-ui, sans-serif",
+    getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }),
+    measureText: (text) => ({ width: String(text).length * 28 }),
+  };
+  assert.equal(M.drawnCanvasPx(ctx, "Got It"), 56);
+  assert.ok(M.drawnCanvasPx(ctx, "1 step = x10", 200) < 56);
+  const panels = [
+    ["console", 0.90, 1024],
+    ["board", 0.90, 1024],
+    ["caption", 0.96, 1024],
+    ["nested", 0.46, 512],
+    ["plate", 0.40, 512],
+  ];
+  for (const [id, worldW, canvasW] of panels) {
+    const drawn = id === "plate" ? 60 : 56;
+    const eff = M.effectivePx(drawn, worldW, canvasW);
+    assert.ok(eff >= 56, id + " " + eff);
+  }
+  const src = read("public/powers-of-ten/vr/p10v-vr.js");
+  assert.match(src, /installFillTextProbe/);
+  assert.match(src, /textReport/);
+  assert.match(read("public/powers-of-ten/vr/p10v-text-metrics.js"), /1204\.7/);
+});
+
 test("dash hygiene: no em dash, en dash, or dash entities in owned Powers of Ten files", () => {
   const files = [
     "public/study-powers-of-ten.html",
@@ -55,6 +85,7 @@ test("dash hygiene: no em dash, en dash, or dash entities in owned Powers of Ten
     "public/powers-of-ten/powers-of-ten-theme.css",
     "public/powers-of-ten/vr/p10v-model.js",
     "public/powers-of-ten/vr/p10v-vr.js",
+    "public/powers-of-ten/vr/p10v-text-metrics.js",
   ];
   const dashChars = [String.fromCharCode(0x2014), String.fromCharCode(0x2013)];
   const dashEnts = ["&" + "mdash;", "&" + "ndash;", "&#" + "8212;", "&#" + "8211;", "&#x" + "2014;", "&#x" + "2013;"];

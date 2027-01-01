@@ -75,7 +75,7 @@ export const DIORAMA_HEIGHTS = Object.freeze({
 });
 
 export const P10_VIEWPOINTS = Object.freeze([
-  { id: "oblique", label: "Oblique", pos: [0.06, 1.48, 0.82], lookAt: [0.08, 0.78, -1.48] },
+  { id: "oblique", label: "Oblique", pos: [0.02, 1.22, 1.58], lookAt: [0.00, 1.02, -1.05] },
   { id: "top", label: "Top View", pos: [0.0, 1.72, -0.42], lookAt: [0.0, 0.48, -1.42] },
   { id: "rail", label: "Rail View", pos: [0.0, 1.18, 0.22], lookAt: [0.0, 0.52, -1.18] },
 ]);
@@ -551,7 +551,7 @@ export function getP10BoardButtons() {
     id: it[0],
     label: it[1],
     x: pad + (i % cols) * (bw + gap),
-    y: 560 + Math.floor(i / cols) * (bh + gap),
+    y: 860 + Math.floor(i / cols) * (bh + gap),
     w: bw,
     h: bh,
   }));
