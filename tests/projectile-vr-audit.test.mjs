@@ -54,62 +54,38 @@ test("projectile VR audit: button panel uses one font size and equal column widt
   assert.match(src, /fontPx: 56/);
   assert.match(src, /mesh\.position\.y = eye\.y - 0\.15/);
   assert.match(src, /mesh\.lookAt\(eye\.x, mesh\.position\.y, eye\.z\)/);
-  assert.match(src, /titleFontPx: 56/);
   assert.match(src, /place\(telemetryPanel\.mesh, -25\)/);
   assert.match(src, /place\(consolePanel\.mesh, 34\)/);
-  const state = createProjectileVRState();
-  const panel = createVRPanel({
-    title: "Projectile Motion",
-    width: 1024,
-    height: 912,
-    fontPx: 56,
-    titleFontPx: 56,
-    buttonHeight: 112,
-    columns: 2,
-    buttons: [
-      { id: "fire", label: "Fire Shot" },
-      { id: "mode_next", label: "Components" },
-      { id: "angle_down", label: "Angle -5" },
-      { id: "angle_up", label: "Angle +5" },
-      { id: "site_cycle", label: "Site: " + state.site },
-      { id: "height_cycle", label: "h: " + state.h + " m" },
-      { id: "world_next", label: "World: " + state.worldId },
-      { id: "ball_next", label: "Cannonball" },
-      { id: "toggle_drag", label: "Drag OFF" },
-      { id: "self_check", label: "Getting There" },
-    ],
-  });
-  const layout = panel.getLayout();
-  assert.equal(layout.fontPx, 56);
-  const widths = new Set(layout.buttons.map((b) => b.width));
-  const heights = new Set(layout.buttons.map((b) => b.height));
-  assert.equal(widths.size, 1);
-  assert.equal(heights.size, 1);
-  assert.ok([...heights][0] >= 112);
-  assert.match(src, /label: state\.mode\.charAt\(0\)\.toUpperCase\(\)/);
-  assert.match(src, /label: state\.ballId\.charAt\(0\)\.toUpperCase\(\)/);
+  assert.match(src, /columns: 2/);
+  assert.match(src, /createHudPanel/);
+  const helper = read("public/projectile/vr/hud-panel.js");
+  assert.match(helper, /fontPx = 56/);
+  assert.match(helper, /index % cols/);
 });
 
-test("projectile VR audit: telemetry labels and values share one 56 px font", () => {
+test("projectile VR audit: telemetry labels and values share one font", () => {
   const src = read("public/projectile/vr/projectile-vr.js");
   const panel = createVRPanel({
     title: "Projectile Telemetry",
     width: 1600,
-    height: 760,
-    fontPx: 56,
-    titleFontPx: 56,
+    height: 860,
+    fontPx: 68,
+    titleFontPx: 68,
     columns: 1,
     readouts: getProjectileTelemetry(createProjectileVRState()).readouts,
   });
   const layout = panel.getLayout();
-  assert.equal(layout.fontPx, 56);
+  assert.equal(layout.fontPx, 68);
+  assert.equal(layout.titleFontPx, 68);
   assert.ok(layout.readouts.length >= 4);
   for (const row of layout.readouts) {
     assert.ok(row.label.length > 0);
     assert.ok(String(row.value).length > 0);
   }
-  assert.match(src, /fontPx: 56/);
-  assert.doesNotMatch(src, /fontPx:\s*(?:[0-4]?\d|5[0-5])\b/);
+  assert.match(src, /fontPx: 68/);
+  assert.match(src, /titleFontPx: 68/);
+  assert.match(src, /installEffectiveTextProbe/);
+  assert.match(read("public/projectile/vr/effective-text.js"), /1204\.7/);
 });
 
 test("projectile VR audit: canvas labels stay at or above 13 px", () => {

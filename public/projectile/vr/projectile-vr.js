@@ -9,10 +9,14 @@ import {
   createVRComfort,
   isReducedMotion,
 } from "../../shared/vr-kit/index.js";
+import { installEffectiveTextProbe, publishEffectiveText } from "./effective-text.js";
+import { createHudPanel } from "./hud-panel.js";
 
 import {
   MODES,
+  WORLDS,
   WORLD_IDS,
+  BALLS,
   BALL_IDS,
   PROJECTILE_VIEWPOINTS,
   SELF_CHECK_LEVELS,
@@ -25,6 +29,8 @@ import {
   stepProjectileVR,
   getProjectileTelemetry,
 } from "./projectile-vr-core.js";
+
+installEffectiveTextProbe();
 
 function buildStarfield(count = 800) {
   const pos = new Float32Array(count * 3);
@@ -146,30 +152,28 @@ export function mountProjectileVR({ container = document.body, search = window.l
   function buildConsoleButtons() {
     return [
       { id: "fire", label: "Fire Shot", active: true },
-      { id: "mode_next", label: state.mode.charAt(0).toUpperCase() + state.mode.slice(1) },
+      { id: "mode_next", label: state.mode === "components" ? "Vectors" : state.mode.charAt(0).toUpperCase() + state.mode.slice(1) },
       { id: "angle_down", label: "Angle -5" },
       { id: "angle_up", label: "Angle +5" },
-      { id: "site_cycle", label: "Site: " + state.site },
+      { id: "site_cycle", label: state.site.charAt(0).toUpperCase() + state.site.slice(1) },
       { id: "height_cycle", label: "h: " + (state.site === "ground" ? 0 : state.h) + " m" },
-      { id: "world_next", label: "World: " + state.worldId },
-      { id: "ball_next", label: state.ballId.charAt(0).toUpperCase() + state.ballId.slice(1) },
+      { id: "world_next", label: (WORLDS[state.worldId] || WORLDS.earth).name },
+      { id: "ball_next", label: (BALLS[state.ballId] || BALLS.cannonball).name },
       { id: "toggle_drag", label: state.dragOn ? "Drag ON" : "Drag OFF", active: state.dragOn },
-      { id: "self_check", label: state.selfCheck || "Got It" },
+      { id: "self_check", label: state.selfCheck === "Getting There" ? "Almost" : state.selfCheck === "Got Stuck" ? "Stuck" : (state.selfCheck || "Got It") },
     ];
   }
 
-  const consolePanel = createVRPanel({
+  const consolePanel = createHudPanel({
     THREE,
     title: "Projectile Motion",
-    width: 1024,
-    height: 912,
-    worldWidth: 0.62,
+    width: 840,
+    height: 660,
+    worldWidth: 0.70,
     fontPx: 56,
-    titleFontPx: 56,
-    buttonHeight: 112,
+    buttonHeight: 92,
     columns: 2,
     buttons: buildConsoleButtons(),
-    palette: VR_HUD_PALETTE,
   });
   consolePanel.render();
   scene.add(consolePanel.mesh);
@@ -178,10 +182,10 @@ export function mountProjectileVR({ container = document.body, search = window.l
     THREE,
     title: "Projectile Telemetry",
     width: 1600,
-    height: 760,
-    worldWidth: 1.12,
-    fontPx: 56,
-    titleFontPx: 56,
+    height: 860,
+    worldWidth: 1.10,
+    fontPx: 68,
+    titleFontPx: 68,
     buttonHeight: 112,
     columns: 1,
     readouts: getProjectileTelemetry(state).readouts,
@@ -190,6 +194,7 @@ export function mountProjectileVR({ container = document.body, search = window.l
   telemetryPanel.render();
   scene.add(telemetryPanel.mesh);
   placeHudPanels();
+  refreshHUD();
 
   function placeHudPanels() {
     const eye = new THREE.Vector3();
@@ -216,6 +221,10 @@ export function mountProjectileVR({ container = document.body, search = window.l
     telemetryPanel.render();
     consolePanel.setButtons(buildConsoleButtons());
     consolePanel.render();
+    publishEffectiveText([
+      { id: "telemetry", mesh: telemetryPanel.mesh, canvas: telemetryPanel.mesh.material.map.image },
+      { id: "console", mesh: consolePanel.mesh, canvas: consolePanel.canvas },
+    ]);
   }
 
   function handleAction(id) {
