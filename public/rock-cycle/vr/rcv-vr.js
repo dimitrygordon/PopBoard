@@ -25,6 +25,41 @@ function calmMode() {
   return query().get("calm") === "1" || isReducedMotion(window);
 }
 
+
+function createProceduralRoomEnvironment() {
+  const envScene = new THREE.Scene();
+  const geometry = new THREE.BoxGeometry();
+  geometry.deleteAttribute("uv");
+  const roomMaterial = new THREE.MeshStandardMaterial({ side: THREE.BackSide });
+  const boxMaterial = new THREE.MeshStandardMaterial();
+  const mainLight = new THREE.PointLight(0xffffff, 5.0, 28, 2);
+  mainLight.position.set(0.418, 16.199, 0.3);
+  envScene.add(mainLight);
+  const room = new THREE.Mesh(geometry, roomMaterial);
+  room.position.set(-0.757, 13.219, 0.717);
+  room.scale.set(31.713, 28.305, 28.591);
+  envScene.add(room);
+  const areaLights = [
+    { color: 0xffffff, intensity: 17, pos: [-16.116, 14.37, 8.208], scale: [0.1, 2.428, 2.739] },
+    { color: 0xffd2a1, intensity: 50, pos: [-16.109, 18.021, -8.207], scale: [0.1, 2.425, 2.751] },
+    { color: 0xaad4ff, intensity: 17, pos: [14.904, 12.198, -1.832], scale: [0.15, 4.265, 6.331] },
+    { color: 0xffffff, intensity: 100, pos: [0.0, 20.0, 0.0], scale: [1.0, 0.1, 1.0] },
+  ];
+  const mats = [roomMaterial, boxMaterial];
+  for (const al of areaLights) {
+    const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(al.color).multiplyScalar(al.intensity) });
+    mats.push(mat);
+    const mesh = new THREE.Mesh(geometry, mat);
+    mesh.position.set(al.pos[0], al.pos[1], al.pos[2]);
+    mesh.scale.set(al.scale[0], al.scale[1], al.scale[2]);
+    envScene.add(mesh);
+  }
+  return {
+    scene: envScene,
+    dispose() { geometry.dispose(); for (const m of mats) m.dispose(); },
+  };
+}
+
 function makeHandle(rt) {
   const api = {
     ready: true,
@@ -45,6 +80,8 @@ function makeHandle(rt) {
     snapTurn: (dir) => rt.snapTurn(dir),
     recenter: () => rt.recenter(),
     getStats: () => rt.getStats(),
+    getAssetsLoaded: () => (rt.getAssetsLoaded ? rt.getAssetsLoaded() : null),
+    getPage: () => rt.getPage(),
     describe: () => describeState(rt.state),
   };
   return api;
@@ -64,9 +101,13 @@ async function bootInner({ xrsim = false } = {}) {
   canvas.style.cssText = "position:fixed;inset:0;width:100%;height:100%;z-index:80;background:#0b1220";
   document.body.appendChild(canvas);
 
+  if (xrsim && document.body) document.body.classList.add("is-xrsim");
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(1);
   renderer.setSize(window.innerWidth, window.innerHeight, false);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = false;
   renderer.xr.enabled = true;
   renderer.xr.setReferenceSpaceType("local-floor");
@@ -81,6 +122,14 @@ async function bootInner({ xrsim = false } = {}) {
   rig.add(camera);
 
   const S = buildRockCycleScene(THREE);
+  try {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const roomEnv = createProceduralRoomEnvironment();
+    S.scene.environment = pmrem.fromScene(roomEnv.scene, 0.04).texture;
+    S.scene.environmentIntensity = 0.75;
+    roomEnv.dispose();
+    pmrem.dispose();
+  } catch (e) {}
   S.scene.add(rig);
   camera.add(S.fade);
   S.fade.position.set(0, 0, -0.2);
@@ -89,7 +138,8 @@ async function bootInner({ xrsim = false } = {}) {
     tempC: 180, depthKm: 8, composition: "felsic", water: true, cooling: "deep",
     node: "Igneous", rockId: "granite", sedimentId: "lime",
   });
-  let page = "forge";
+  let page = "lab";
+  state = { ...state, vrPage: "lab" };
   let hoverId = null;
   let lab = createLabProgress();
   let lastRock = state.rockId;
@@ -125,6 +175,12 @@ async function bootInner({ xrsim = false } = {}) {
     getStats() {
       const info = renderer.info.render;
       return budgetOk({ drawCalls: info.calls, triangles: info.triangles });
+    },
+    getAssetsLoaded() {
+      return S.getAssetsLoaded ? S.getAssetsLoaded() : null;
+    },
+    getPage() {
+      return page;
     },
   };
 
@@ -193,8 +249,8 @@ async function bootInner({ xrsim = false } = {}) {
     const hits = raycaster.intersectObjects([S.consoleMesh, S.ptMesh, S.specimen, ...S.shelf], false);
     const hit = hits[0];
     if (!hit) return;
-    if (hit.object === S.consoleMesh && hit.uv && rt.input) {
-      const item = rt.input.hitConsole(hit.uv, page);
+    if (hit.object === S.consoleMesh && hit.uv) {
+      const item = rt.input ? rt.input.hitConsole(hit.uv, page, lab.labStep) : null;
       const nextHover = item && item.id;
       if (nextHover !== hoverId) {
         hoverId = nextHover;

@@ -161,7 +161,7 @@ test("Round 2 VR parity: water melt, shallow, sediments, lab page, left X", () =
   assert.match(panel, /coolingSplit/);
   const scene = read("public/rock-cycle/vr/rcv-scene.js");
   assert.match(scene, /512, 128/);
-  assert.match(scene, /52px/);
+  assert.match(scene, /56px/);
 
   let s = M.createState({
     node: "Igneous", rockId: "granite", composition: "felsic", water: false,
@@ -197,7 +197,7 @@ test("Round 3 VR: hatchField, lab gating, shelf recall, Indiana card", () => {
 });
 
 test("Round 5 VR: own-field label share or leader target for all 9 fields", async () => {
-  const { placeFieldLabels } = await import("../public/rock-cycle/vr/rcv-panel.js");
+  const { placeFieldLabels, PT_PAD } = await import("../public/rock-cycle/vr/rcv-panel.js");
   const states = [
     { tempC: 180, depthKm: 8, composition: "felsic", water: true, rockId: "granite" },
     { tempC: 180, depthKm: 8, composition: "felsic", water: false, rockId: "granite" },
@@ -211,7 +211,7 @@ test("Round 5 VR: own-field label share or leader target for all 9 fields", asyn
     for (const field of fields) {
       const item = labels.find((row) => row.field === field);
       assert.ok(item, "missing " + field);
-      const target = PT.diagramInverse(item.target.x, item.target.y, 1536, 1024, { left: 430, right: 126, top: 128, bottom: 120 });
+      const target = PT.diagramInverse(item.target.x, item.target.y, L.BOARD_W, L.BOARD_H, PT_PAD);
       if (item.leader) {
         assert.equal(PT.lookupField({ tempC: target.tempC, depthKm: target.depthKm, composition: state.composition, water: state.water }), field);
         assert.ok(field === PT.FIELD.SURFACE || field === PT.FIELD.DIAGENESIS, field + " leader");
@@ -225,8 +225,8 @@ test("Round 5 VR: own-field label share or leader target for all 9 fields", asyn
         assert.equal(item.leader, true, field + " must be a leader");
         assert.equal(item.mode, "leader");
       }
-      assert.ok(item.plate.x >= 0 && item.plate.y >= 12 && item.plate.x + item.plate.w <= 1536 && item.plate.y + item.plate.h <= 1024, field + " plate on canvas");
-      const plotBottom = PT.diagramPoint(PT.T_MIN_C, PT.DEPTH_MAX_KM, 1536, 1024, { left: 430, right: 126, top: 128, bottom: 120 }).y;
+      assert.ok(item.plate.x >= 0 && item.plate.y >= 12 && item.plate.x + item.plate.w <= L.BOARD_W && item.plate.y + item.plate.h <= L.BOARD_H, field + " plate on canvas");
+      const plotBottom = PT.diagramPoint(PT.T_MIN_C, PT.DEPTH_MAX_KM, L.BOARD_W, L.BOARD_H, PT_PAD).y;
       const legendY = plotBottom + 62;
       assert.ok(item.plate.y + item.plate.h < legendY - 12, field + " plate overlaps legend");
     }
@@ -242,7 +242,7 @@ test("Round 5 VR: own-field label share or leader target for all 9 fields", asyn
   const panel = read("public/rock-cycle/vr/rcv-panel.js");
   assert.match(panel, /pressureKbar\.toFixed\(2\) \+ " kbar"/);
   assert.match(panel, /paintIndianaCard/);
-  assert.match(panel, /bold 44px/);
+  assert.match(panel, /bold (?:44|56|68)px/);
   assert.equal(panel.includes("18px"), false);
 });
 
@@ -281,7 +281,7 @@ function segsCross(a, b, c, d) {
 }
 
 test("Round 6 VR: paintPTBoard draws all 9 fields, two leaders, split kbar", async () => {
-  const { paintPTBoard, placeFieldLabels } = await import("../public/rock-cycle/vr/rcv-panel.js");
+  const { paintPTBoard, placeFieldLabels, PT_PAD } = await import("../public/rock-cycle/vr/rcv-panel.js");
   const states = [
     { tempC: 180, depthKm: 8, composition: "felsic", water: true, rockId: "granite", node: "Igneous" },
     { tempC: 180, depthKm: 8, composition: "felsic", water: false, rockId: "granite", node: "Igneous" },
@@ -292,7 +292,7 @@ test("Round 6 VR: paintPTBoard draws all 9 fields, two leaders, split kbar", asy
   const needed = ["SURFACE", "DIAGENESIS", "LOW", "MEDIUM", "HIGH", "CONTACT", "MAGMA"];
   for (const partial of states) {
     const state = M.createState(partial);
-    const ctx = mockCanvasCtx(1536, 1024);
+    const ctx = mockCanvasCtx(L.BOARD_W, L.BOARD_H);
     paintPTBoard(ctx, state);
     const texts = ctx.calls.map((c) => c.t);
     for (const label of needed) assert.ok(texts.includes(label), label + " drawn for " + partial.composition + " " + partial.rockId);
@@ -310,7 +310,7 @@ test("Round 6 VR: paintPTBoard draws all 9 fields, two leaders, split kbar", asy
     assert.equal(diagenesis.mode, "leader");
     assert.ok(surface.plate.y >= 16 && diagenesis.plate.y >= 16);
     assert.ok(surface.plate.x < diagenesis.plate.x, "SURFACE then DIAGENESIS");
-    const pad = { left: 430, right: 126, top: 128, bottom: 120 };
+    const pad = PT_PAD;
     for (const call of ctx.calls) {
       if (["SURFACE", "DIAGENESIS", "LOW", "MEDIUM", "HIGH", "CONTACT", "MAGMA", "PARTIAL", "MELT", "NOT", "TYPICAL", "PARTIAL MELT"].includes(call.t)) {
         const px = Number((String(call.font).match(/(\d+)px/) || [0, 0])[1]);
@@ -326,8 +326,8 @@ test("Round 6 VR: paintPTBoard draws all 9 fields, two leaders, split kbar", asy
             const x = item.plate.x + ((col + 0.5) / 7) * item.plate.w;
             const y = item.plate.y + ((row + 0.5) / 5) * item.plate.h;
             total += 1;
-            if (x < pad.left || x > 1536 - pad.right || y < pad.top || y > 1024 - pad.bottom) continue;
-            const inv = PT.diagramInverse(x, y, 1536, 1024, pad);
+            if (x < pad.left || x > L.BOARD_W - pad.right || y < pad.top || y > L.BOARD_H - pad.bottom) continue;
+            const inv = PT.diagramInverse(x, y, L.BOARD_W, L.BOARD_H, pad);
             if (PT.lookupField({ tempC: inv.tempC, depthKm: inv.depthKm, composition: state.composition, water: state.water }) === item.field) hit += 1;
           }
         }
@@ -335,7 +335,7 @@ test("Round 6 VR: paintPTBoard draws all 9 fields, two leaders, split kbar", asy
         assert.equal(item.mode, "interior");
         assert.ok(item.field !== PT.FIELD.SURFACE && item.field !== PT.FIELD.DIAGENESIS, item.field + " interior");
       } else {
-        const inv = PT.diagramInverse(item.target.x, item.target.y, 1536, 1024, pad);
+        const inv = PT.diagramInverse(item.target.x, item.target.y, L.BOARD_W, L.BOARD_H, pad);
         assert.equal(PT.lookupField({ tempC: inv.tempC, depthKm: inv.depthKm, composition: state.composition, water: state.water }), item.field);
         assert.ok(item.plate.y + item.plate.h < pad.top - 8, item.field + " leader clears plot");
       }
@@ -366,7 +366,7 @@ test("Round 6 VR: Indiana card draws unconformity with bottom margin", async () 
   const texts = ctx.calls;
   assert.ok(texts.some((c) => c.t.includes("unconformity.") || c.t.includes("Mississippian-Pennsylvanian")));
   for (const c of texts) assert.ok(c.y <= 600, c.t + " baseline " + c.y);
-  assert.match(read("public/rock-cycle/vr/rcv-panel.js"), /bold 40px/);
+  assert.match(read("public/rock-cycle/vr/rcv-panel.js"), /600 56px/);
   const scene = read("public/rock-cycle/vr/rcv-scene.js");
   assert.match(scene, /1024, 640/);
   assert.match(scene, /0\.92, 0\.575/);
@@ -489,7 +489,7 @@ test("Round 8 VR: default camera keeps P-T board clear of console, web, and Indi
 });
 
 test("Round 8 VR: SURFACE and DIAGENESIS stay top-margin leaders in all 5 states", async () => {
-  const { placeFieldLabels } = await import("../public/rock-cycle/vr/rcv-panel.js");
+  const { placeFieldLabels, PT_PAD } = await import("../public/rock-cycle/vr/rcv-panel.js");
   const states = [
     { tempC: 180, depthKm: 8, composition: "felsic", water: true, rockId: "granite" },
     { tempC: 180, depthKm: 8, composition: "felsic", water: false, rockId: "granite" },
@@ -498,7 +498,7 @@ test("Round 8 VR: SURFACE and DIAGENESIS stay top-margin leaders in all 5 states
     { tempC: 180, depthKm: 8, composition: "felsic", water: true, rockId: "limestone", node: "Sedimentary" },
   ];
   const interior = [PT.FIELD.MELT, PT.FIELD.CONTACT, PT.FIELD.LOW, PT.FIELD.MEDIUM, PT.FIELD.HIGH, PT.FIELD.PARTIAL, PT.FIELD.NOT_TYPICAL];
-  const pad = { left: 430, right: 126, top: 128, bottom: 120 };
+  const pad = PT_PAD;
   for (const partial of states) {
     const state = M.createState(partial);
     const labels = placeFieldLabels(state, (s) => Math.max(s.length * 24, s.length * 0.62 * 44));
@@ -514,7 +514,7 @@ test("Round 8 VR: SURFACE and DIAGENESIS stay top-margin leaders in all 5 states
     }));
     assert.equal(segsCross(segs[0].a, segs[0].b, segs[1].a, segs[1].b), false, "crossing SURFACE/DIAGENESIS leaders");
     for (const item of [surface, diagenesis]) {
-      const inv = PT.diagramInverse(item.target.x, item.target.y, 1536, 1024, pad);
+      const inv = PT.diagramInverse(item.target.x, item.target.y, L.BOARD_W, L.BOARD_H, pad);
       assert.equal(PT.lookupField({ tempC: inv.tempC, depthKm: inv.depthKm, composition: state.composition, water: state.water }), item.field);
     }
     for (const field of interior) {
@@ -528,15 +528,15 @@ test("Round 8 VR: SURFACE and DIAGENESIS stay top-margin leaders in all 5 states
           const x = item.plate.x + ((col + 0.5) / 7) * item.plate.w;
           const y = item.plate.y + ((row + 0.5) / 5) * item.plate.h;
           total += 1;
-          if (x < pad.left || x > 1536 - pad.right || y < pad.top || y > 1024 - pad.bottom) continue;
-          const inv = PT.diagramInverse(x, y, 1536, 1024, pad);
+          if (x < pad.left || x > L.BOARD_W - pad.right || y < pad.top || y > L.BOARD_H - pad.bottom) continue;
+          const inv = PT.diagramInverse(x, y, L.BOARD_W, L.BOARD_H, pad);
           if (PT.lookupField({ tempC: inv.tempC, depthKm: inv.depthKm, composition: state.composition, water: state.water }) === field) hit += 1;
         }
       }
       assert.ok(hit / total >= 0.75, field + " dense share " + (hit / total));
     }
   }
-  assert.match(read("public/rock-cycle/vr/rcv-panel.js"), /bold 44px/);
+  assert.match(read("public/rock-cycle/vr/rcv-panel.js"), /bold (?:44|56|68)px/);
 });
 
 test("VR files contain no em dash or en dash and stay on rcv- prefix", () => {
@@ -546,5 +546,64 @@ test("VR files contain no em dash or en dash and stay on rcv- prefix", () => {
     assert.equal(text.includes("\u2013"), false, f);
     assert.equal(/(^|[^\w-])pt-/.test(text), false, f + " pt- prefix");
     assert.equal(/(^|[^\w-])pv-/.test(text), false, f + " pv- prefix");
+  }
+});
+
+test("2SOC & 2LEO VR audit: first-entry Lab, step-gated Lab buttons, 56px lab text, Step 5 exit questions & completion card", async () => {
+  const { consoleButtons } = await import("../public/rock-cycle/vr/rcv-layout.js");
+  const { paintConsole, paintIndianaCard } = await import("../public/rock-cycle/vr/rcv-panel.js");
+
+  // 2SOC-P1-1: VR opens on Lab by default
+  const vrSrc = read("public/rock-cycle/vr/rcv-vr.js");
+  assert.match(vrSrc, /let page = "lab"/, "VR must open on Lab on first entry");
+
+  // 2SOC-P1-2: Step-gated Lab buttons show ONLY current step + Next lab step
+  const s0 = consoleButtons("lab", 0).items.map((i) => i.id);
+  assert.ok(s0.includes("lab:predict:granite") && s0.includes("lab:next"));
+  assert.ok(!s0.includes("lab:marble:yes"), "Step 0 must not show Step 2 marble buttons");
+  assert.ok(!s0.includes("exit:got"), "Step 0 must not show Step 4 exit buttons");
+
+  const s2 = consoleButtons("lab", 2).items.map((i) => i.id);
+  assert.ok(s2.includes("lab:marble:yes") && s2.includes("lab:next"));
+  assert.ok(!s2.includes("lab:predict:granite"), "Step 2 must not show Step 0 predict buttons");
+
+  const s4 = consoleButtons("lab", 4).items.map((i) => i.id);
+  assert.ok(s4.includes("exit:got") && s4.includes("exit:there") && s4.includes("exit:stuck"));
+  assert.ok(!s4.includes("lab:predict:granite"), "Step 4 must not show Step 0 predict buttons");
+
+  // 2SOC-P2-4 & Teacher Completion Card on VR Step 5
+  const state = M.createState({ tempC: 180, depthKm: 8, composition: "felsic", water: true, rockId: "marble", node: "Metamorphic" });
+  const lab = M.createLabProgress();
+  lab.labStep = 4;
+  lab.exitChoice = "got";
+  const ctx = mockCanvasCtx(1024, 2048);
+  paintConsole(ctx, state, "lab", null, lab);
+  const drawn = ctx.calls.map((c) => c.t).join(" ");
+  assert.match(drawn, /Show teacher/, "VR completion card must show Show teacher");
+  assert.match(drawn, /DONE 5\/5/, "VR completion card must show DONE 5/5");
+
+  // 2SOC-P2-5: Indiana card is 3 body lines + title (4 total draw calls)
+  const indCtx = mockCanvasCtx(1024, 640);
+  paintIndianaCard(indCtx);
+  assert.equal(indCtx.calls.length, 4, "Indiana card has 1 title + 3 crisp lines");
+
+  // 2SOC-P2-6: Comfort page includes Control Legend
+  const comfCtx = mockCanvasCtx(1024, 2048);
+  paintConsole(comfCtx, state, "comfort", null, lab);
+  const comfDrawn = comfCtx.calls.map((c) => c.t).join(" ");
+  assert.match(comfDrawn, /Trigger:/);
+  assert.match(comfDrawn, /Grip:/);
+  assert.match(comfDrawn, /R-Stick:/);
+
+  // Rehoboam CC-1 & CC-2: rcv-input attaches to rig and forces visible ray for hands
+  const inputSrc = read("public/rock-cycle/vr/rcv-input.js");
+  assert.match(inputSrc, /new VRInput\(THREE, renderer, rig/, "VRInput must attach to rig (CC-2)");
+  assert.match(inputSrc, /st\.ray\.visible = true/, "VRInput must force visible ray for hands (CC-1)");
+
+  // 2LEO RC-1: zero canvas fonts below 44 px across public/rock-cycle/vr/*.js
+  for (const f of ["public/rock-cycle/vr/rcv-panel.js", "public/rock-cycle/vr/rcv-scene.js"]) {
+    const txt = read(f);
+    const pxList = [...txt.matchAll(/(\d+)px/g)].map((m) => Number(m[1]));
+    assert.ok(pxList.every((px) => px >= 44), f + " has font < 44px: " + pxList.filter((p) => p < 44));
   }
 });
