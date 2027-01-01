@@ -6,7 +6,6 @@ import {
   createVRSession,
   isWebXRSupported,
   VRInput,
-  createVRPanel,
   createVRComfort,
   isReducedMotion,
 } from "../../shared/vr-kit/index.js";
@@ -31,6 +30,8 @@ import {
   massVisualRadiusMeters,
   createGwgVRState,
 } from "./gwg-vr-model.js";
+import { createGwgPanel, PANEL_W, PANEL_H, PANEL_WORLD_W, PANEL_WORLD_H, PANEL_RADIUS, PANEL_AZ_DEG } from "./gwg-vr-panels.js";
+import { panelEffectiveReport, panelTextLayoutReport } from "./gwg-vr-text-meter.js";
 
 function parseCalmFlag() {
   const params = new URLSearchParams(window.location.search);
@@ -78,7 +79,7 @@ function createOverlayContainer() {
     border: "1px solid #56B4E9",
     borderRadius: "8px",
     padding: "8px 12px",
-    font: "600 13px/1.3 system-ui, sans-serif",
+    font: "600 14px/1.3 system-ui, sans-serif",
     pointerEvents: "auto",
   });
 
@@ -92,7 +93,9 @@ function createOverlayContainer() {
     border: "2px solid #E6B84C",
     borderRadius: "8px",
     padding: "8px 14px",
-    font: "700 13px/1.2 system-ui, sans-serif",
+    minHeight: "44px",
+    minWidth: "44px",
+    font: "700 14px/1.2 system-ui, sans-serif",
     cursor: "pointer",
     pointerEvents: "auto",
   });
@@ -125,6 +128,7 @@ export function initGwgVR() {
   let infoPanel = null;
   let comfort = null;
   let vrInput = null;
+  let placePanelsOnArc = () => {};
   let vrSession = null;
   let previewActive = false;
   let lastTs = 0;
@@ -145,9 +149,10 @@ export function initGwgVR() {
     scene = new THREE.Scene();
     scene.background = new THREE.Color(GWG_PALETTE.voidHex);
 
-    camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.05, 40);
+    const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    camera = new THREE.PerspectiveCamera(aspect < 1.05 ? 104 : 96, aspect, 0.05, 40);
     camera.position.set(0, 1.62, 0.78);
-    camera.lookAt(0, model.getDioramaCenterY(), TABLE_Z);
+    camera.lookAt(0, 1.47, TABLE_Z);
 
     rig = new THREE.Group();
     rig.add(camera);
@@ -165,7 +170,7 @@ export function initGwgVR() {
     scene.add(keyLight);
 
     tableGroup = new THREE.Group();
-    tableGroup.position.set(0, model.getDioramaCenterY(), TABLE_Z);
+    tableGroup.position.set(0, model.getDioramaCenterY() - 0.28, TABLE_Z);
     scene.add(tableGroup);
 
     const sheetGeo = new THREE.PlaneGeometry(
@@ -231,14 +236,13 @@ export function initGwgVR() {
     trailLine = new THREE.Line(trailGeo, trailMat);
     tableGroup.add(trailLine);
 
-    consolePanel = createVRPanel({
+    consolePanel = createGwgPanel({
       THREE,
       title: "Gravity Well Golf",
-      width: 1280,
-      height: 1100,
-      worldWidth: 0.72,
-      worldHeight: 0.62,
-      readouts: [],
+      width: PANEL_W,
+      height: PANEL_H,
+      worldWidth: PANEL_WORLD_W,
+      worldHeight: PANEL_WORLD_H,
       buttons: [
         { id: "putt", label: "Putt" },
         { id: "restart", label: "Restart" },
@@ -248,20 +252,18 @@ export function initGwgVR() {
         { id: "mode", label: "Sandbox" },
         { id: "caveat", label: "? Model" },
         { id: "height", label: "Stand/Sit" },
+        { id: "exit_vr", label: "Exit VR" },
       ],
     });
-    consolePanel.mesh.position.set(0.88, model.getDioramaCenterY() + 0.24, -0.92);
-    consolePanel.mesh.rotation.y = -0.28;
-    scene.add(consolePanel.mesh);
+    rig.add(consolePanel.mesh);
 
-    infoPanel = createVRPanel({
+    infoPanel = createGwgPanel({
       THREE,
       title: "Model Caveat & Lab",
-      width: 1280,
-      height: 920,
-      worldWidth: 0.72,
-      worldHeight: 0.54,
-      readouts: [],
+      width: PANEL_W,
+      height: PANEL_H,
+      worldWidth: PANEL_WORLD_W,
+      worldHeight: PANEL_WORLD_H,
       buttons: [
         { id: "predict_yes", label: "Sink: Yes" },
         { id: "predict_no", label: "Sink: No" },
@@ -269,9 +271,35 @@ export function initGwgVR() {
         { id: "getting_there", label: "Getting There" },
       ],
     });
-    infoPanel.mesh.position.set(-0.88, model.getDioramaCenterY() + 0.24, -0.92);
-    infoPanel.mesh.rotation.y = 0.28;
-    scene.add(infoPanel.mesh);
+    rig.add(infoPanel.mesh);
+    tableGroup.scale.setScalar(1.35);
+
+    function facePanelToEye(mesh, eye) {
+      const dx = eye.x - mesh.position.x;
+      const dz = eye.z - mesh.position.z;
+      mesh.rotation.set(0, Math.atan2(dx, dz), 0);
+    }
+
+    placePanelsOnArc = function placePanelsOnArc() {
+      const eye = camera.position;
+      const panelY = eye.y - 0.15;
+      const radius = PANEL_RADIUS;
+      const leftAz = (-PANEL_AZ_DEG * Math.PI) / 180;
+      const rightAz = (PANEL_AZ_DEG * Math.PI) / 180;
+      infoPanel.mesh.position.set(
+        eye.x + radius * Math.sin(leftAz),
+        panelY,
+        eye.z - radius * Math.cos(leftAz)
+      );
+      consolePanel.mesh.position.set(
+        eye.x + radius * Math.sin(rightAz),
+        panelY,
+        eye.z - radius * Math.cos(rightAz)
+      );
+      facePanelToEye(infoPanel.mesh, eye);
+      facePanelToEye(consolePanel.mesh, eye);
+    };
+    placePanelsOnArc();
 
     vrSession = createVRSession({
       renderer,
@@ -286,23 +314,15 @@ export function initGwgVR() {
               rebuildAimPreview();
             }
           },
-          onSelectStart: (_handIndex, ray) => {
-            const hits = vrInput.hitTest(ray, [consolePanel.mesh, infoPanel.mesh]);
-            if (hits.length && hits[0].uv) {
-              const target = hits[0].object === consolePanel.mesh ? consolePanel : infoPanel;
-              const btn = target.hitTestUV(hits[0].uv.x, hits[0].uv.y);
-              if (btn) handlePanelButton(btn.id);
-            }
-          },
-          onSecondaryPress: (handIndex) => {
+          onSelectStart: (handIndex, ray) => { selectFromKit(handIndex, ray); },
+          onSecondaryButton: (handIndex) => {
             if (handIndex === 1) {
               model.state.consoleVisible = !model.state.consoleVisible;
               consolePanel.mesh.visible = model.state.consoleVisible;
             } else {
               const y = model.toggleHeight();
               tableGroup.position.y = y;
-              consolePanel.mesh.position.y = y + 0.08;
-              infoPanel.mesh.position.y = y + 0.14;
+              placePanelsOnArc();
             }
           },
         });
@@ -325,7 +345,8 @@ export function initGwgVR() {
 
   function onResize() {
     if (!renderer || !camera) return;
-    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    camera.fov = camera.aspect < 1.05 ? 104 : 96;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
   }
@@ -428,26 +449,42 @@ export function initGwgVR() {
     const snap = model.getSnapshot();
     consolePanel.setTitle("Hole " + (snap.holeNumber || "SB") + ": " + snap.holeName);
     consolePanel.setReadouts([
-      { label: "Par / Shots", value: snap.par + " / " + snap.strokes + " (" + snap.scoreWord + ")" },
+      { label: "Par / Shots", value: snap.par + " / " + snap.strokes },
       { label: "Aim / Power", value: snap.aimAngleDeg + " deg / " + snap.aimPowerPct + "%" },
       { label: "Pull", value: "Newtonian 1/r^2" },
-      { label: "Friction", value: "Game rule (not gravity)" },
+      { label: "Friction", value: "Game friction" },
     ]);
     consolePanel.render();
 
     const statusLine = snap.sunk
-      ? "Sunk (cyan ring)"
+      ? "Sunk, cyan ring"
       : snap.predictionResult
-        ? snap.predictionResult.correct ? "Prediction matched" : "Missed (amber ring)"
-        : snap.caveatVisible ? "Read caveat, press Got It" : LAB_PROMPT_TEXT;
+        ? snap.predictionResult.correct ? "Prediction matched" : "Missed, amber ring"
+        : snap.caveatVisible ? "Tap Got It" : "Predict the putt";
 
     infoPanel.setTitle(snap.caveatVisible ? "About This Model" : "Lab Prompt & Self-Check");
     infoPanel.setReadouts([
-      { label: "Status", value: statusLine.slice(0, 26) },
-      { label: "Analogy", value: "Curved spacetime model" },
+      { label: "Status", value: statusLine },
+      { label: "Analogy", value: "Curved model" },
       { label: "Self-Check", value: snap.selfCheck },
     ]);
     infoPanel.render();
+  }
+
+  function selectFromKit(handIndex, ray) {
+    if (!ray || !ray.origin || !ray.dir || !consolePanel || !infoPanel) return null;
+    const raycaster = new THREE.Raycaster();
+    raycaster.set(ray.origin, ray.dir);
+    const hits = raycaster.intersectObjects([consolePanel.mesh, infoPanel.mesh], false);
+    if (hits.length && hits[0].uv) {
+      const target = hits[0].object === consolePanel.mesh ? consolePanel : infoPanel;
+      const btn = target.hitTestUV(hits[0].uv.x, hits[0].uv.y);
+      if (btn) {
+        handlePanelButton(btn.id);
+        return btn.id;
+      }
+    }
+    return null;
   }
 
   function handlePanelButton(id) {
@@ -474,8 +511,12 @@ export function initGwgVR() {
     } else if (id === "height") {
       const y = model.toggleHeight();
       tableGroup.position.y = y;
-      consolePanel.mesh.position.y = y + 0.08;
-      infoPanel.mesh.position.y = y + 0.14;
+      placePanelsOnArc();
+    } else if (id === "exit_vr") {
+      window.__VR_EXIT_COUNT__ = (window.__VR_EXIT_COUNT__ || 0) + 1;
+      if (vrSession && typeof vrSession.exitVR === "function") vrSession.exitVR().catch(() => {});
+      if (previewActive && !window.__POPBOARD_VR_TEST__) exitPreview();
+      return;
     } else if (id === "predict_yes") {
       model.setPrediction(true);
     } else if (id === "predict_no") {
@@ -510,6 +551,7 @@ export function initGwgVR() {
       hudAccum = 0;
       refreshPanels();
     }
+    placePanelsOnArc();
     renderer.render(scene, camera);
   }
 
@@ -517,6 +559,7 @@ export function initGwgVR() {
     buildScene();
     previewActive = true;
     overlay.style.display = "flex";
+    if (enterBtn) enterBtn.hidden = true;
     lastTs = 0;
     renderer.setAnimationLoop(tick);
   }
@@ -528,6 +571,7 @@ export function initGwgVR() {
       vrSession.exitVR().catch(() => {});
     }
     overlay.style.display = "none";
+    if (enterBtn) enterBtn.hidden = false;
   }
 
   async function handleEnterClick() {
@@ -566,11 +610,92 @@ export function initGwgVR() {
       handlePanelButton(id);
       return model.getSnapshot();
     },
+    selectFromKit: (i, ray) => selectFromKit(i, ray),
+    getButtonAim: (id) => {
+      if (!consolePanel || !infoPanel || !camera) return null;
+      if (!consolePanel.buttonUV(id) && !infoPanel.buttonUV(id)) refreshPanels();
+      const panel = consolePanel.buttonUV(id) ? consolePanel : infoPanel;
+      const uv = panel && panel.buttonUV(id);
+      if (!uv) return null;
+      panel.mesh.updateMatrixWorld(true);
+      const local = new THREE.Vector3((uv.u - 0.5) * panel.mesh.geometry.parameters.width, (uv.v - 0.5) * panel.mesh.geometry.parameters.height, 0);
+      const world = local.applyMatrix4(panel.mesh.matrixWorld);
+      const eye = new THREE.Vector3();
+      camera.getWorldPosition(eye);
+      return { origin: eye.toArray(), target: world.toArray(), dir: world.clone().sub(eye).normalize().toArray() };
+    },
+    getWorldBounds: () => {
+      if (!consolePanel || !infoPanel || !tableGroup) return null;
+      const boxOf = (obj) => {
+        obj.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(obj);
+        return { minX: box.min.x, minY: box.min.y, minZ: box.min.z, maxX: box.max.x, maxY: box.max.y, maxZ: box.max.z };
+      };
+      return { console: boxOf(consolePanel.mesh), info: boxOf(infoPanel.mesh), subject: boxOf(tableGroup) };
+    },
+    getTextDraws: () => ({
+      console: (consolePanel && consolePanel.ctx.__textMeter && consolePanel.ctx.__textMeter.draws) || [],
+      info: (infoPanel && infoPanel.ctx.__textMeter && infoPanel.ctx.__textMeter.draws) || [],
+    }),
     getBudget: () => ({
       drawCalls: renderer ? renderer.info.render.calls : 0,
       triangles: renderer ? renderer.info.render.triangles : 0,
       limits: GWG_BUDGET,
     }),
+    getEffectiveText: () => {
+      if (!consolePanel || !infoPanel) return null;
+      return {
+        console: panelEffectiveReport(THREE, consolePanel),
+        info: panelEffectiveReport(THREE, infoPanel),
+      };
+    },
+    getTextLayout: () => {
+      if (!consolePanel || !infoPanel) return null;
+      return {
+        console: panelTextLayoutReport(consolePanel.ctx),
+        info: panelTextLayoutReport(infoPanel.ctx),
+      };
+    },
+    getPanelFrame: () => {
+      if (!camera || !consolePanel || !infoPanel) return null;
+      camera.updateMatrixWorld(true);
+      const measure = (mesh) => {
+        mesh.updateMatrixWorld(true);
+        const hw = mesh.geometry.parameters.width / 2;
+        const hh = mesh.geometry.parameters.height / 2;
+        const vw = window.innerWidth || 1280;
+        const vh = window.innerHeight || 800;
+        const corners = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([x, y]) => {
+          const v = new THREE.Vector3(x, y, 0).applyMatrix4(mesh.matrixWorld).project(camera);
+          return { x: (v.x * 0.5 + 0.5) * vw, y: (-v.y * 0.5 + 0.5) * vh };
+        });
+        const ys = corners.map((c) => c.y);
+        const xs = corners.map((c) => c.x);
+        return {
+          heightPct: ((Math.max(...ys) - Math.min(...ys)) / vh) * 100,
+          minX: Math.min(...xs),
+          maxX: Math.max(...xs),
+          minY: Math.min(...ys),
+          maxY: Math.max(...ys),
+        };
+      };
+      return { console: measure(consolePanel.mesh), info: measure(infoPanel.mesh), fov: camera.fov, cam: camera.position.toArray() };
+    },
+    getPanelFacing: () => {
+      if (!camera || !consolePanel || !infoPanel) return null;
+      camera.updateMatrixWorld(true);
+      const eye = camera.getWorldPosition(new THREE.Vector3());
+      const measure = (mesh) => {
+        mesh.updateMatrixWorld(true);
+        const pos = mesh.getWorldPosition(new THREE.Vector3());
+        const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(mesh.getWorldQuaternion(new THREE.Quaternion()));
+        const toEye = new THREE.Vector3(eye.x - pos.x, 0, eye.z - pos.z).normalize();
+        const flat = new THREE.Vector3(normal.x, 0, normal.z).normalize();
+        const dot = Math.min(1, Math.max(-1, flat.dot(toEye)));
+        return { angleDeg: Math.acos(dot) * 180 / Math.PI, y: pos.y };
+      };
+      return { console: measure(consolePanel.mesh), info: measure(infoPanel.mesh) };
+    },
     enterPreview,
     exitPreview,
     caveat: CAVEAT,

@@ -24,7 +24,7 @@ button[aria-pressed="true"], button[aria-selected="true"], button.primary { back
 button:focus-visible, canvas:focus-visible { outline: 3px solid var(--gw-accent); outline-offset: 2px; }
 
 .hud { position: fixed; z-index: 6; top: max(8px, env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; gap: 8px; align-items: center; }
-.hud .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; margin: 0 auto 0 4px; font-weight: 700; font-size: 1.05rem; letter-spacing: -0.02em; line-height: 1.05; }
+.hud .title { white-space: normal; overflow: visible; text-overflow: clip; min-width: 0; flex: 1 1 auto; margin: 0 auto 0 4px; font-weight: 700; font-size: 1.05rem; letter-spacing: -0.02em; line-height: 1.15; }
 .hud .fun-help { min-width: var(--gw-hit) !important; min-height: var(--gw-hit) !important; }
 .study-back-btn { display: inline-flex; gap: 4px; align-items: center; }
 .scorecard { position: fixed; z-index: 4; top: calc(max(8px, env(safe-area-inset-top)) + 56px); left: 16px; pointer-events: none; }
@@ -33,7 +33,7 @@ button:focus-visible, canvas:focus-visible { outline: 3px solid var(--gw-accent)
 .scorecard .hole-stats { color: var(--gw-dim); font-variant-numeric: tabular-nums; }
 .stage { position: fixed; inset: 0; }
 #scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-.model-label { position: fixed; z-index: 4; left: 16px; margin: 0; font-size: 0.8rem; color: var(--gw-dim); pointer-events: none; bottom: calc(var(--gw-ctl, 120px) + 10px); max-width: calc(100% - 32px); }
+.model-label { position: fixed; z-index: 4; left: 16px; margin: 0; font-size: 0.875rem; color: var(--gw-dim); pointer-events: none; bottom: calc(var(--gw-ctl, 120px) + 10px); max-width: calc(100% - 32px); }
 .toast { position: fixed; z-index: 7; left: 50%; transform: translateX(-50%); top: calc(max(8px, env(safe-area-inset-top)) + 120px); margin: 0; padding: 8px 14px; border-radius: 999px; corner-shape: round; --sq: 0;
   background: var(--gw-chip); border: 1px solid var(--gw-border); font-weight: 700; pointer-events: none; white-space: nowrap; }
 
@@ -52,19 +52,19 @@ button:focus-visible, canvas:focus-visible { outline: 3px solid var(--gw-accent)
 
 .canvas-box { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
 .canvas-box > * { pointer-events: auto; }
-.canvas-box .fun-chip { top: calc(max(8px, env(safe-area-inset-top)) + 56px); right: 12px; min-height: var(--gw-hit); }
+.canvas-box .fun-chip { top: calc(max(8px, env(safe-area-inset-top)) + 56px); right: 12px; min-height: var(--gw-hit); font-size: 14px; }
 .canvas-box .fun-pop { top: calc(max(8px, env(safe-area-inset-top)) + 108px); right: 12px; }
 
 .caveat-wrap { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 16px; background: rgba(5, 8, 14, 0.55); }
 .caveat { width: min(460px, 100%); padding: 18px 18px 14px; border-radius: calc(var(--r-16, 16px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; background: var(--pj-paper); color: var(--gw-ink); border: 1px solid var(--gw-border); display: grid; gap: 10px; }
 .caveat p { margin: 0; }
 .caveat-title { font-weight: 800; font-size: 1.15rem; letter-spacing: -0.02em; line-height: 1.05; }
-.caveat-small { font-size: 0.85rem; color: var(--gw-dim); }
+.caveat-small { font-size: 0.875rem; color: var(--gw-dim); }
 
 @media (max-width: 600px) {
   .hud { gap: 6px; }
   .hud .title { font-size: 0.95rem; }
-  .hud button { padding: 0 8px; font-size: 0.85rem; white-space: nowrap; flex: none; }
+  .hud button { padding: 0 8px; font-size: 0.875rem; white-space: nowrap; flex: none; min-height: 44px; }
   .hud .back-label { display: none; }
   .scorecard .hole-name { font-size: 1.25rem; }
   .controls.fun-sheet-on { left: 0; right: 0; bottom: 0; transform: none; width: auto; border-radius: calc(var(--r-16, 16px) * var(--sq-fit, 1)) calc(var(--r-16, 16px) * var(--sq-fit, 1)) 0 0; corner-shape: squircle; --sq: 1; padding-bottom: max(12px, env(safe-area-inset-bottom)); align-content: start; overflow: hidden; }

@@ -143,7 +143,7 @@ function addMass(kind) {
 }
 function renderMode() {
   body.replaceChildren();
-  const reset = el("button", { type: "button", textContent: "Ball to tee" }); reset.addEventListener("click", () => { if (!sunk) resetBall(); });
+  const reset = el("button", { type: "button", textContent: "Reset ball" }); reset.addEventListener("click", () => { if (!sunk) resetBall(); });
   if (!isSandbox()) {
     const h = COURSE[holeIdx];
     const prev = el("button", { type: "button", textContent: "Previous hole", disabled: holeIdx === 0 }), next = el("button", { type: "button", textContent: sunk ? "Next hole" : "Skip hole", disabled: holeIdx === COURSE.length - 1, className: sunk ? "primary" : "" });
