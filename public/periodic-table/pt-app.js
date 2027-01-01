@@ -56,7 +56,7 @@ export async function mountPeriodicTable(root, opts = {}) {
   const tiles = els.map((e) => {
     const t = h("button", { type: "button", className: "pt-tile cat-" + catKey(e.cat), dataset: { z: e.z }, ariaLabel: `${e.name}, ${e.z}` },
       h("span", { className: "pt-z", textContent: e.z }), h("span", { className: "pt-badge" }), h("span", { className: "pt-sym", textContent: e.sym }),
-      h("span", { className: "pt-name", lang: "en", textContent: hyphenName(e.name) }), h("span", { className: "pt-mass", textContent: fmt(e.mass, 3) }));
+      h("span", { className: "pt-name", lang: "en", dataset: { name: e.name }, textContent: e.name }), h("span", { className: "pt-mass", textContent: fmt(e.mass, 3) }));
     t.style.gridColumn = e.x; t.style.gridRow = e.y;
     t.addEventListener("pointerenter", () => hover(e, t)); t.addEventListener("focus", () => hover(e, t));
     t.addEventListener("pointerleave", () => { flyout.hidden = true; });
@@ -69,6 +69,18 @@ export async function mountPeriodicTable(root, opts = {}) {
   const tools = h("div", { className: "pt-tools" }, resetBtn);
   root.append(tabs, tools, hint, panel, scroller, legend, flyout, scrim, drawer);
   scroller.scrollLeft = 0;
+  const fitTileNames = () => {
+    for (const el of grid.querySelectorAll(".pt-name")) {
+      const plain = el.dataset.name || "";
+      el.textContent = plain;
+      if (el.scrollWidth > el.clientWidth + 0.5) el.textContent = hyphenName(plain);
+    }
+  };
+  const queueNameFit = () => { fitTileNames(); };
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(queueNameFit);
+  else queueNameFit();
+  setTimeout(queueNameFit, 50);
+  addEventListener("resize", queueNameFit);
   // Phones: the table scrolls sideways, so the inspector sits above it instead of inside the gap.
   const phone = matchMedia("(max-width: 700px)");
   const place = () => (phone.matches ? root.insertBefore(insp, scroller) : grid.prepend(insp));

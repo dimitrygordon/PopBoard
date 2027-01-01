@@ -279,6 +279,63 @@ test("element names stay whole and all 18 groups fit at 1280x800", { timeout: 60
   }
 });
 
+test("tile names stay below the symbol and inside the tile", { timeout: 60000 }, async () => {
+  const { serve, chromePath } = await import("./responsive-lib.mjs");
+  let puppeteer = null;
+  try { puppeteer = (await import("puppeteer-core")).default; } catch {
+    try { puppeteer = (await import("/tmp/pptr/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js")).default; } catch {}
+  }
+  const exe = chromePath();
+  if (!puppeteer || !exe) return;
+  const { server, base } = await serve();
+  const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox"] });
+  try {
+    for (const size of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+      const page = await browser.newPage();
+      await page.setViewport({ ...size, deviceScaleFactor: 1 });
+      await page.goto(base + "/study-periodic-table-studio.html", { waitUntil: "networkidle0", timeout: 30000 });
+      await page.evaluate(() => document.fonts.ready);
+      await new Promise((r) => setTimeout(r, 200));
+      const bad = await page.evaluate(() => {
+        const hits = [];
+        const overlap = (a, b) => a.left < b.right - 0.5 && a.right > b.left + 0.5 && a.top < b.bottom - 0.5 && a.bottom > b.top + 0.5;
+        for (const tile of document.querySelectorAll(".pt-tile")) {
+          const name = tile.querySelector(".pt-name");
+          const sym = tile.querySelector(".pt-sym");
+          const nr = name.getBoundingClientRect();
+          const sr = sym.getBoundingClientRect();
+          const tr = tile.getBoundingClientRect();
+          const label = (tile.getAttribute("aria-label") || "").split(",")[0];
+          if (parseFloat(getComputedStyle(name).fontSize) < 14) hits.push(label + " font");
+          if (overlap(nr, sr)) hits.push(label + " overlaps symbol");
+          if (nr.left < tr.left - 0.5 || nr.right > tr.right + 0.5 || nr.top < tr.top - 0.5 || nr.bottom > tr.bottom + 0.5) hits.push(label + " outside tile");
+          const shown = name.textContent || "";
+          const plain = shown.replace(/\u00AD/g, "");
+          name.textContent = plain;
+          const fits = name.scrollWidth <= name.clientWidth + 0.5;
+          name.textContent = shown;
+          if (fits && shown.includes("\u00AD")) hits.push(label + " hyphenated though it fits");
+          if (!fits && !shown.includes("\u00AD")) hits.push(label + " needs a syllable break");
+        }
+        return hits;
+      });
+      assert.deepEqual(bad, [], size.width + " " + bad.slice(0, 8).join(", "));
+      if (size.width === 1280) {
+        const scroll = await page.evaluate(() => {
+          const table = document.querySelector(".pt-scroll");
+          return { sw: table.scrollWidth, cw: table.clientWidth, page: document.documentElement.scrollWidth, view: innerWidth };
+        });
+        assert.ok(scroll.sw <= scroll.cw, "table horizontal scroll");
+        assert.ok(scroll.page <= scroll.view + 1, "page horizontal scroll");
+      }
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
 test("every element name fits without truncation at 1280x800 and 390x844", { timeout: 60000 }, async () => {
   const { serve, chromePath } = await import("./responsive-lib.mjs");
   let puppeteer = null;
