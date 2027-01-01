@@ -25,15 +25,21 @@ button[aria-pressed="true"], button[aria-selected="true"] { background: var(--pt
 :root[data-theme="light"] button[aria-pressed="true"], :root[data-theme="light"] button[aria-selected="true"] { color: #fff; }
 button:focus-visible, input:focus-visible, select:focus-visible, canvas:focus-visible { outline: 3px solid var(--pt-accent); outline-offset: 2px; }
 
-.hud { position: fixed; z-index: 6; top: max(8px, env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; gap: 8px; align-items: center; }
+.hud { position: fixed; z-index: 6; top: max(8px, env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; gap: 8px; align-items: center; background: rgba(19, 27, 38, 0.94); padding: 12px; border-radius: 16px; }
+.hud button, .controls button { border-radius: 999px; color: #F4EFE6; min-height: 44px; }
+.hud button:hover, .controls button:hover { border-color: #56B4E9; color: #F4EFE6; }
+.readout { background: rgba(19, 27, 38, 0.94); padding: 12px; }
+.readout, .readout p, .readout .about, .readout .scale-note { color: #F4EFE6; }
+.readout .about, .readout .scale-note { font-size: 14px; }
+@media (max-width: 600px) { .readout .about, .readout .scale-note, .plate-caption { font-size: 13px; color: #F4EFE6; } }
 .hud .title { margin: 0 auto 0 4px; font-weight: 700; font-size: 1.05rem; letter-spacing: -0.02em; line-height: 1.05; }
 .study-back-btn { display: inline-flex; gap: 4px; align-items: center; }
 
-.readout { position: fixed; z-index: 4; top: calc(max(8px, env(safe-area-inset-top)) + 56px); left: 16px; pointer-events: none; }
+.readout { position: fixed; z-index: 4; top: calc(max(8px, env(safe-area-inset-top)) + 88px); left: 16px; pointer-events: none; }
 .readout p { margin: 0; }
 .readout .power { font-size: 3rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.05; font-variant-numeric: tabular-nums; }
-.readout .about { font-size: 0.95rem; color: var(--pt-dim); }
-.readout .scale-note { font-size: 0.75rem; color: var(--pt-dim); max-width: 240px; margin-top: 4px; line-height: 1.3; }
+.readout .about { font-size: 14px; color: #F4EFE6; }
+.readout .scale-note { font-size: 14px; color: #F4EFE6; max-width: 280px; margin-top: 4px; line-height: 1.3; }
 
 .stage { position: fixed; inset: 0; }
 #scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
@@ -49,7 +55,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, canvas:focus-vi
   padding: 12px 14px; border-radius: calc(var(--r-16, 16px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; background: var(--pt-chip); border: 1px solid var(--pt-border); display: grid; gap: 8px; }
 .controls .fun-handle { display: none; }
 .tabs { display: flex; gap: 6px; }
-.tabs button { flex: 1 1 0; padding: 0 6px; font-size: 0.85rem; }
+.tabs button { flex: 1 1 0; padding: 0 6px; font-size: 14px; }
 .zoom-row { display: flex; gap: 8px; align-items: center; }
 .zoom-row input { flex: 1; height: var(--pt-hit); accent-color: var(--pt-accent); margin: 0; min-width: 0; }
 .mode-body { display: grid; gap: 6px; font-size: 0.9rem; }
@@ -59,7 +65,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, canvas:focus-vi
 .mode-body .big { font-size: 1.1rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
 .mode-body .dim { color: var(--pt-dim); }
 .mode-body select { flex: 1 1 40%; min-width: 0; }
-.stamps-line { font-size: 0.8rem; color: var(--pt-dim); }
+.stamps-line { font-size: 14px; color: var(--pt-dim); }
+.fun-help, .hud .fun-help { min-width: var(--pt-hit) !important; min-height: var(--pt-hit) !important; }
+.fun-chip, .canvas-box .fun-chip { min-width: var(--pt-hit) !important; min-height: var(--pt-hit) !important; font-size: 14px !important; }
+.fun-sheet-on .fun-handle { min-height: var(--pt-hit) !important; height: var(--pt-hit) !important; }
 
 .canvas-box { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
 .canvas-box > * { pointer-events: auto; }
@@ -69,7 +78,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, canvas:focus-vi
 /* Phones: controls become a translucent bottom sheet. */
 @media (max-width: 600px) {
   .hud .title { font-size: 0.95rem; }
-  .hud button { padding: 0 8px; font-size: 0.85rem; }
+  .hud { flex-wrap: wrap; }
+  .readout { top: calc(max(8px, env(safe-area-inset-top)) + 148px); }
+  .hud button { padding: 0 8px; font-size: 14px; white-space: nowrap; }
+  .tabs button { font-size: 14px; }
   .hud .back-label { display: none; }
   .readout .power { font-size: 2.25rem; }
   .controls.fun-sheet-on { left: 0; right: 0; bottom: 0; transform: none; width: auto; border-radius: calc(var(--r-16, 16px) * var(--sq-fit, 1)) calc(var(--r-16, 16px) * var(--sq-fit, 1)) 0 0; corner-shape: squircle; --sq: 1; padding-bottom: max(12px, env(safe-area-inset-bottom)); align-content: start; overflow: hidden; }
