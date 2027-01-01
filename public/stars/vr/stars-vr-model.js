@@ -105,7 +105,7 @@ export const MAX_SHELL_EXPLODE_M = 0.15;
 
 export const SEATED_CENTER_Y = 1.10;
 export const STANDING_CENTER_Y = 1.30;
-export const DIORAMA_Z = -1.10;
+export const DIORAMA_Z = -1.90;
 
 export const SIZE_CLAMPED_LABEL = "Size clamped for display";
 export const GIANT_COMPRESSED_LABEL = "Giant sizes compressed";
@@ -236,6 +236,70 @@ export function hrPlotCoords(L, teff) {
   const x = clamp((4.7 - logT) / (4.7 - 3.3), 0, 1);
   const y = clamp((logL - -4) / (6 - -4), 0, 1);
   return { x, y, logT, logL };
+}
+
+export const STARS_PANEL_FONT = 64;
+export const STARS_PANEL_W = 1024;
+export const STARS_BTN_H = 156;
+export const EXIT_VR_ID = "exit-vr";
+export const EXIT_VR_LABEL = "Exit VR";
+export const EXIT_VR_FILL = "#2A1B18";
+export const EXIT_VR_BORDER = "#D55E00";
+export const EXIT_VR_TEXT = "#F4EFE6";
+export const STANDARD_CANVAS_PX = 1024;
+export const STANDARD_WORLD_M = 0.80;
+
+export function hitPxAtStandardScale(buttonCanvasPx, canvasPx, worldM) {
+  return buttonCanvasPx * (worldM / canvasPx) * (STANDARD_CANVAS_PX / STANDARD_WORLD_M);
+}
+
+export function layoutStarsPanel(buttons, readoutCount = 0, withExit = true) {
+  const pad = 16;
+  const gap = 16;
+  const cols = 2;
+  const btnH = STARS_BTN_H;
+  const rowPitch = STARS_PANEL_FONT + 24;
+  const top = readoutCount > 0
+    ? 156 + (readoutCount - 1) * rowPitch + Math.ceil(STARS_PANEL_FONT / 2) + 24
+    : 148;
+  const btnW = Math.floor((STARS_PANEL_W - pad * 2 - gap * (cols - 1)) / cols);
+  const placed = buttons.map((item, i) => {
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    return {
+      id: item.id,
+      label: item.label,
+      x: pad + col * (btnW + gap),
+      y: top + row * (btnH + gap),
+      width: btnW,
+      height: btnH,
+    };
+  });
+  const last = placed[placed.length - 1];
+  if (withExit) {
+    placed.push({
+      id: EXIT_VR_ID,
+      label: EXIT_VR_LABEL,
+      x: pad,
+      y: last.y + last.height + gap,
+      width: STARS_PANEL_W - pad * 2,
+      height: btnH,
+    });
+  }
+  const tail = placed[placed.length - 1];
+  return {
+    width: STARS_PANEL_W,
+    height: tail.y + tail.height + pad,
+    fontPx: STARS_PANEL_FONT,
+    buttons: placed,
+  };
+}
+
+export function hitTestStarsPanel(layout, x, y) {
+  for (const b of layout.buttons) {
+    if (x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height) return b;
+  }
+  return null;
 }
 
 export function createStarsVRState({ search = "", calm = false } = {}) {

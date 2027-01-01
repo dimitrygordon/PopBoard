@@ -277,6 +277,12 @@ massRange.addEventListener("input", () => setStar({ mass: P.sliderToMass(massRan
 zRange.addEventListener("input", () => setStar({ z: P.sliderToZ(zRange.value / 1000) }));
 yRange.addEventListener("input", () => setStar({ y: +yRange.value }));
 $("yReset").addEventListener("click", () => setStar({ y: null }));
+$("resetBtn").addEventListener("click", () => {
+  stop();
+  setStar({ mass: 1, z: P.Z_SUN, y: null });
+  setU(0);
+  setMode("build");
+});
 timeRange.addEventListener("input", () => { stop(); setU(timeRange.value / 1000); });
 for (const b of document.querySelectorAll("[data-mass]")) b.addEventListener("click", () => setStar({ mass: +b.dataset.mass }));
 
