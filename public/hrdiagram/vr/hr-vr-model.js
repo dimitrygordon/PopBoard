@@ -13,10 +13,10 @@ export const IAU_SOLAR = Object.freeze({
 export const HR_DIORAMA = Object.freeze({
   originX: 0,
   originY: 1.28,
-  originZ: -1.05,
-  width: 1.20,
-  height: 0.96,
-  depth: 0.80,
+  originZ: -1.48,
+  width: 0.48,
+  height: 0.46,
+  depth: 0.36,
   logTMin: Math.log10(2500),
   logTMax: Math.log10(40000),
   logLMin: -4.0,
@@ -197,6 +197,87 @@ export function generateBackgroundStars(count = HR_BUDGET.backgroundStarCount, s
     stars.push({ T, R, L, branch, color: starVisualEncoding({ T, branch }).color });
   }
   return stars;
+}
+
+export const HR_PANEL_FONT = 72;
+export const HR_CONSOLE_W = 1200;
+export const HR_BOARD_W = 1280;
+export const HR_BOARD_H = 1400;
+export const HR_BTN_H = 160;
+export const EXIT_VR_ID = "exit-vr";
+export const EXIT_VR_LABEL = "Exit VR";
+export const EXIT_VR_FILL = "#2A1B18";
+export const EXIT_VR_BORDER = "#D55E00";
+export const EXIT_VR_TEXT = "#F4EFE6";
+export const STANDARD_CANVAS_PX = 1024;
+export const STANDARD_WORLD_M = 0.80;
+
+export function hitPxAtStandardScale(buttonCanvasPx, canvasPx, worldM) {
+  return buttonCanvasPx * (worldM / canvasPx) * (STANDARD_CANVAS_PX / STANDARD_WORLD_M);
+}
+
+function exitButton(width, y) {
+  return {
+    id: EXIT_VR_ID,
+    label: EXIT_VR_LABEL,
+    active: false,
+    x: 16,
+    y,
+    width: width - 32,
+    height: HR_BTN_H,
+  };
+}
+
+export function layoutHRConsole(state = createHRVRState()) {
+  const buttonsIn = getHRPanelButtons(state);
+  const pad = 16;
+  const gap = 16;
+  const cols = 2;
+  const btnH = HR_BTN_H;
+  const top = 148;
+  const btnW = Math.floor((HR_CONSOLE_W - pad * 2 - gap * (cols - 1)) / cols);
+  const buttons = buttonsIn.map((item, i) => {
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    return {
+      id: item.id,
+      label: item.label,
+      active: !!item.active,
+      x: pad + col * (btnW + gap),
+      y: top + row * (btnH + gap),
+      width: btnW,
+      height: btnH,
+    };
+  });
+  const last = buttons[buttons.length - 1];
+  buttons.push(exitButton(HR_CONSOLE_W, last.y + last.height + gap));
+  const exit = buttons[buttons.length - 1];
+  return {
+    width: HR_CONSOLE_W,
+    height: exit.y + exit.height + pad,
+    fontPx: HR_PANEL_FONT,
+    buttons,
+  };
+}
+
+export function layoutHRBoard() {
+  return {
+    width: HR_BOARD_W,
+    height: HR_BOARD_H,
+    fontPx: HR_PANEL_FONT,
+    buttons: [],
+  };
+}
+
+export function hitTestHRConsole(layout, x, y) {
+  for (const b of layout.buttons) {
+    if (x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height) return b;
+  }
+  return null;
+}
+
+export function hitTestHRBoard(layout, x, y) {
+  return hitTestHRConsole(layout, x, y);
 }
 
 export function getHRPanelButtons(state) {
