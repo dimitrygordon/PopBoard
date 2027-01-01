@@ -25,11 +25,13 @@ test("relative-velocity VR audit: button panels use one font size and equal colu
   assert.match(src, /installEffectiveTextProbe/);
   assert.match(read("public/relative-velocity/vr/effective-text.js"), /1204\.7/);
   assert.doesNotMatch(src, /fitPanelFont/);
-  assert.match(src, /mesh\.position\.y = eye\.y \+ 0\.10/);
+  assert.match(src, /mesh\.position\.y = eye\.y \+ 0\.22/);
   assert.match(src, /place\(boardPanel\.mesh, -18\)/);
   assert.match(src, /place\(consolePanel\.mesh, 18\)/);
   assert.match(src, /w: boardBtnW/);
   assert.equal((src.match(/w: boardBtnW/g) || []).length, 3);
+  assert.match(src, /BOARD_PAD = 16/);
+  assert.match(src, /boardBtnH = 136/);
 
   const state = createRelativeVelocityVRState({});
   for (const scene of ["river", "truck", "walkway", "kart"]) {

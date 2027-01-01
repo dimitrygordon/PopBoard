@@ -259,7 +259,7 @@ export async function initRelativeVelocityVR() {
 
   const { overlay, exitBtn } = createOverlay();
 
-  let renderer, scene, camera, rig, dioramaGroup;
+  let renderer, scene, camera, rig, dioramaGroup, subjectGroup;
   let laneFadeMat, viewerRing, viewerBadge;
   let riverGroup, truckGroup, walkwayGroup, kartGroup;
   let boatMesh, beadMeshes, leafRing, startGateMesh, finishGateMesh, valveMesh;
@@ -277,11 +277,17 @@ export async function initRelativeVelocityVR() {
   let lastHudDrawMs = 0;
   let lastTickMs = performance.now();
 
-  const boardBtnW = Math.floor((RELV_BOARD_WIDTH - 64 - 32) / 3);
+  const BOARD_PAD = 16;
+  const BOARD_GAP = 16;
+  const boardBtnW = Math.floor((RELV_BOARD_WIDTH - BOARD_PAD * 2 - BOARD_GAP * 2) / 3);
+  const boardRowW = boardBtnW * 3 + BOARD_GAP * 2;
+  const boardStartX = Math.floor((RELV_BOARD_WIDTH - boardRowW) / 2);
+  const boardBtnH = 136;
+  const boardBtnY = RELV_BOARD_HEIGHT - BOARD_PAD - boardBtnH;
   const BOARD_BUTTONS = [
-    { id: "self:got-it", label: "Got It", x: 32, y: 810, w: boardBtnW, h: 112 },
-    { id: "self:getting-there", label: "Almost", x: 32 + boardBtnW + 16, y: 810, w: boardBtnW, h: 112 },
-    { id: "self:got-stuck", label: "Stuck", x: 32 + (boardBtnW + 16) * 2, y: 810, w: boardBtnW, h: 112 },
+    { id: "self:got-it", label: "Got It", x: boardStartX, y: boardBtnY, w: boardBtnW, h: boardBtnH },
+    { id: "self:getting-there", label: "Almost", x: boardStartX + boardBtnW + BOARD_GAP, y: boardBtnY, w: boardBtnW, h: boardBtnH },
+    { id: "self:got-stuck", label: "Stuck", x: boardStartX + (boardBtnW + BOARD_GAP) * 2, y: boardBtnY, w: boardBtnW, h: boardBtnH },
   ];
 
   function worldToTableX(worldX, sceneName) {
@@ -310,7 +316,7 @@ export async function initRelativeVelocityVR() {
       mesh.position.copy(eye)
         .addScaledVector(forward, Math.cos(az) * 1.78)
         .addScaledVector(right, Math.sin(az) * 1.78);
-      mesh.position.y = eye.y + 0.10;
+      mesh.position.y = eye.y + 0.22;
       mesh.lookAt(eye.x, mesh.position.y, eye.z);
     };
     place(boardPanel.mesh, -18);
@@ -565,7 +571,7 @@ export async function initRelativeVelocityVR() {
     window.__vrPreview = {
       camera,
       panels: [consolePanel.mesh, boardPanel.mesh, vectorMesh].filter(Boolean),
-      subjectRoot: dioramaGroup,
+      subjectRoot: subjectGroup,
       controlMesh: consolePanel.mesh,
       controlCanvas: consolePanel.canvas,
       telemetryCanvas: boardPanel.canvas,
@@ -665,7 +671,7 @@ export async function initRelativeVelocityVR() {
     ctx.font = "600 78px " + FONT_STACK;
     ctx.textBaseline = "middle";
     ctx.font = "600 112px " + FONT_STACK;
-    ctx.fillText("Speeds add.", 28, 740);
+    ctx.fillText("Speeds add.", 28, 760);
 
     // Self-check buttons
     for (const b of BOARD_BUTTONS) {
@@ -920,14 +926,18 @@ export async function initRelativeVelocityVR() {
     dioramaGroup = new THREE.Group();
     dioramaGroup.position.set(0, DIORAMA_HEIGHTS.seated, 0);
     scene.add(dioramaGroup);
+    subjectGroup = new THREE.Group();
+    subjectGroup.position.set(0, -0.78, 0.02);
+    subjectGroup.scale.setScalar(1.28);
+    dioramaGroup.add(subjectGroup);
 
     // Fixed table (1.20 x 0.70 m, centered at z = -0.75)
     const tableMesh = new THREE.Mesh(
       new THREE.BoxGeometry(1.20, 0.04, 0.70),
-      new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.9, metalness: 0.05 })
+      new THREE.MeshStandardMaterial({ color: 0x3d4a5c, roughness: 0.9, metalness: 0.05 })
     );
     tableMesh.position.set(0, -0.02, -0.75);
-    dioramaGroup.add(tableMesh);
+    subjectGroup.add(tableMesh);
 
     // Brass Gold viewer anchor ring + badge
     viewerRing = new THREE.Mesh(
@@ -949,10 +959,10 @@ export async function initRelativeVelocityVR() {
     vectorTex = new THREE.CanvasTexture(vectorCanvas);
     vectorTex.colorSpace = THREE.SRGBColorSpace;
     vectorMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.08, 0.24),
+      new THREE.PlaneGeometry(1.16, 0.42),
       new THREE.MeshBasicMaterial({ map: vectorTex })
     );
-    vectorMesh.position.set(-0.08, 0.24, -0.78);
+    vectorMesh.position.set(-0.08, 0.16, -0.50);
     dioramaGroup.add(vectorMesh);
 
     // Lane fade overlay for frame/scene switch (100 ms / 200 ms)
@@ -969,7 +979,7 @@ export async function initRelativeVelocityVR() {
 
     // ---- 1. RIVER GROUP ----
     riverGroup = new THREE.Group();
-    dioramaGroup.add(riverGroup);
+    subjectGroup.add(riverGroup);
 
     const channelWater = new THREE.Mesh(
       new THREE.BoxGeometry(1.00, 0.016, 0.16),
@@ -1050,7 +1060,7 @@ export async function initRelativeVelocityVR() {
 
     // ---- 2. TRUCK GROUP ----
     truckGroup = new THREE.Group();
-    dioramaGroup.add(truckGroup);
+    subjectGroup.add(truckGroup);
 
     const road = new THREE.Mesh(
       new THREE.BoxGeometry(1.00, 0.012, 0.20),
@@ -1089,7 +1099,7 @@ export async function initRelativeVelocityVR() {
 
     // ---- 3. WALKWAY GROUP ----
     walkwayGroup = new THREE.Group();
-    dioramaGroup.add(walkwayGroup);
+    subjectGroup.add(walkwayGroup);
 
     const beltMesh = new THREE.Mesh(
       new THREE.BoxGeometry(1.00, 0.014, 0.18),
@@ -1121,7 +1131,7 @@ export async function initRelativeVelocityVR() {
 
     // ---- 4. KART GROUP ----
     kartGroup = new THREE.Group();
-    dioramaGroup.add(kartGroup);
+    subjectGroup.add(kartGroup);
 
     const trackMesh = new THREE.Mesh(
       new THREE.BoxGeometry(1.00, 0.012, 0.24),

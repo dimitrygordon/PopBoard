@@ -623,7 +623,7 @@ export function stepScenePhysics(state, dt) {
 export const RELV_CONSOLE_WIDTH = 1280;
 export const RELV_CONSOLE_HEIGHT = 1560;
 export const RELV_BOARD_WIDTH = 1280;
-export const RELV_BOARD_HEIGHT = 940;
+export const RELV_BOARD_HEIGHT = 1020;
 
 const CONSOLE_COLS = 2;
 const CONSOLE_MARGIN = 32;
