@@ -282,6 +282,106 @@ test("projectile VR gate: runtime draws, buttons, contrast, mobile text, and por
   await portrait.close();
 });
 
+test("projectile VR gate: ball and trajectory marks stay off Exit VR through max flights", async (t) => {
+  const puppeteer = await loadPuppeteer();
+  if (!puppeteer || !existsSync(CHROME)) {
+    t.skip("needs puppeteer-core and Chrome");
+    return;
+  }
+  const server = spawn("python3", ["-m", "http.server", String(PORT + 20), "--bind", "127.0.0.1"], {
+    cwd: join(ROOT, "public"),
+    stdio: "ignore",
+  });
+  t.after(() => server.kill());
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  const browser = await puppeteer.launch({
+    executablePath: CHROME,
+    headless: "new",
+    args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist", "--no-sandbox"],
+  });
+  t.after(() => browser.close());
+
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 1832, height: 1920 }]) {
+    const page = await browser.newPage();
+    await page.setViewport({ ...viewport, deviceScaleFactor: 1 });
+    await page.goto("http://127.0.0.1:" + (PORT + 20) + PAGE + "?xrsim=1", { waitUntil: "networkidle0", timeout: 60000 });
+    await new Promise((resolve) => setTimeout(resolve, 1600));
+    const result = await page.evaluate(() => {
+      const api = window.__pmVR;
+      const preview = window.__vrPreview;
+      const camera = preview.camera;
+      function exitRect() {
+        const mesh = preview.controlMesh;
+        const canvas = preview.controlCanvas;
+        const exit = preview.getControlButtons().find((button) => button.id === "exit");
+        mesh.updateWorldMatrix(true, false);
+        camera.updateMatrixWorld(true);
+        const corners = [
+          [exit.x, exit.y],
+          [exit.x + exit.width, exit.y],
+          [exit.x + exit.width, exit.y + exit.height],
+          [exit.x, exit.y + exit.height],
+        ].map(([cx, cy]) => {
+          const u = cx / canvas.width;
+          const v = 1 - cy / canvas.height;
+          const local = camera.position.clone().set(
+            (u - 0.5) * mesh.geometry.parameters.width,
+            (v - 0.5) * mesh.geometry.parameters.height,
+            0
+          );
+          const ndc = local.applyMatrix4(mesh.matrixWorld).project(camera);
+          return { x: (ndc.x * 0.5 + 0.5) * window.innerWidth, y: (-ndc.y * 0.5 + 0.5) * window.innerHeight };
+        });
+        return {
+          minX: Math.min(...corners.map((corner) => corner.x)),
+          maxX: Math.max(...corners.map((corner) => corner.x)),
+          minY: Math.min(...corners.map((corner) => corner.y)),
+          maxY: Math.max(...corners.map((corner) => corner.y)),
+        };
+      }
+      const hits = [];
+      for (const standing of [false, true]) {
+        for (const mode of ["launch", "components", "drag", "target", "planets", "sandbox"]) {
+          for (const worldId of ["earth", "moon", "mars", "jupiter"]) {
+            for (const ballId of ["cannonball", "basketball", "soccer"]) {
+              for (const site of ["ground", "cliff", "tower"]) {
+                for (const angle of [5, 25, 45, 65, 85]) {
+                  api.setFlight({
+                    mode,
+                    worldId,
+                    ballId,
+                    site,
+                    h: site === "ground" ? 0 : 100,
+                    angle,
+                    speed: 60,
+                    standing,
+                  });
+                  const rect = exitRect();
+                  for (const sample of api.sampleFlight(16)) {
+                    for (const point of [sample.ball, ...sample.marks]) {
+                      const projected = camera.position.clone().set(point[0], point[1], point[2]).project(camera);
+                      const screen = {
+                        x: (projected.x * 0.5 + 0.5) * window.innerWidth,
+                        y: (-projected.y * 0.5 + 0.5) * window.innerHeight,
+                      };
+                      if (screen.x >= rect.minX && screen.x <= rect.maxX && screen.y >= rect.minY && screen.y <= rect.maxY) {
+                        hits.push({ standing, mode, worldId, ballId, site, angle, screen });
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+      return { hits: hits.length, first: hits[0] || null };
+    });
+    assert.equal(result.hits, 0, viewport.width + "x" + viewport.height + " Exit overlap " + JSON.stringify(result.first));
+    await page.close();
+  }
+});
+
 test("projectile VR gate: mocked immersive select fires Exit VR and another button", async (t) => {
   const puppeteer = await loadPuppeteer();
   if (!puppeteer || !existsSync(CHROME)) {

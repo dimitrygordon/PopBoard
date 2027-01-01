@@ -190,7 +190,7 @@ export function label(ctx, T, text, x, y, align = "center", color = null, size =
 }
 export function ruler(ctx, V, T, xMax) {
   const step = niceCeil(xMax / 6), y = V.toY(0) + 30;
-  for (let x = 0; x <= xMax + 1e-9; x += step) label(ctx, T, `${+x.toPrecision(4)} m`, V.toX(x), y, "center", T.ink, 13);
+  for (let x = 0; x <= xMax + 1e-9; x += step) label(ctx, T, `${+x.toPrecision(4)} m`, V.toX(x), y, "center", T.ink, 14);
 }
 export function heightBar(ctx, V, T, x, y0, y1, text) {
   const X = V.toX(x);

@@ -56,7 +56,7 @@ test("projectile VR audit: button panel uses one font size and equal column widt
   const src = read("public/projectile/vr/projectile-vr.js");
   assert.match(src, /fontPx: 62/);
   assert.match(src, /buttonHeight: 112/);
-  assert.match(src, /mesh\.position\.y = eye\.y - 0\.15/);
+  assert.match(src, /mesh\.position\.y = eye\.y \+ 0\.02/);
   assert.match(src, /mesh\.lookAt\(eye\.x, mesh\.position\.y, eye\.z\)/);
   assert.match(src, /place\(telemetryPanel\.mesh, -18\)/);
   assert.match(src, /place\(consolePanel\.mesh, 18\)/);
@@ -102,8 +102,9 @@ test("projectile VR audit: telemetry labels and values share one font", () => {
   assert.doesNotMatch(src, /fontPx:\s*(?:[0-4]?\d|5[0-5])\b/);
 });
 
-test("projectile VR audit: canvas labels stay at or above 13 px", () => {
+test("projectile VR audit: canvas labels stay at or above 14 px", () => {
   const src = read("public/projectile/projectile-render.js");
   assert.match(src, /size = 14/);
-  assert.doesNotMatch(src, /T\.ink, 12\)/);
+  assert.match(src, /T\.ink, 14\)/);
+  assert.doesNotMatch(src, /T\.ink, 1[0-3]\)/);
 });

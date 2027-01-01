@@ -95,10 +95,10 @@ export function mountProjectileVR({ container = document.body, search = window.l
   scene.add(buildStarfield(800));
 
   // Range tabletop sits in the open lower center so the shot is the hero of the xrsim view.
-  const SEATED_DIORAMA_Y = 0.52;
-  const STANDING_DIORAMA_Y = 0.82;
+  const SEATED_DIORAMA_Y = 0.22;
+  const STANDING_DIORAMA_Y = 0.24;
   const dioramaRoot = new THREE.Group();
-  dioramaRoot.position.set(0.50, SEATED_DIORAMA_Y, -0.50);
+  dioramaRoot.position.set(0.08, SEATED_DIORAMA_Y, -0.62);
   dioramaRoot.scale.setScalar(1.12);
   scene.add(dioramaRoot);
 
@@ -247,7 +247,7 @@ export function mountProjectileVR({ container = document.body, search = window.l
       mesh.position.copy(eye)
         .addScaledVector(forward, Math.cos(az) * 1.88)
         .addScaledVector(right, Math.sin(az) * 1.88);
-      mesh.position.y = eye.y - 0.15;
+      mesh.position.y = eye.y + 0.02;
       mesh.lookAt(eye.x, mesh.position.y, eye.z);
     };
     place(telemetryPanel.mesh, -18);
@@ -285,6 +285,8 @@ export function mountProjectileVR({ container = document.body, search = window.l
       controlCanvas: consolePanel.canvas,
       telemetryCanvas: telemetryPanel.canvas,
       getControlButtons: () => consolePanel.getRects(),
+      ballMesh,
+      trajMarks,
     };
     window.__vrSessionApi = {
       get input() { return vrInput; },
@@ -510,6 +512,43 @@ export function mountProjectileVR({ container = document.body, search = window.l
       maxTriangles: 50000,
     }),
     pressButton: handleAction,
+    setFlight: (opts = {}) => {
+      if (opts.mode) state.mode = opts.mode;
+      if (opts.worldId) state.worldId = opts.worldId;
+      if (opts.ballId) state.ballId = opts.ballId;
+      if (opts.site) state.site = opts.site;
+      if (opts.h != null) state.h = opts.h;
+      if (opts.angle != null) state.angle = opts.angle;
+      if (opts.speed != null) state.speed = opts.speed;
+      state.standing = Boolean(opts.standing);
+      dioramaRoot.position.y = state.standing ? STANDING_DIORAMA_Y : SEATED_DIORAMA_Y;
+      state.dragOn = state.mode === "drag" || Boolean(opts.dragOn);
+      state.showComponents = state.mode === "components";
+      state.paused = true;
+      fireShot(state, { recordTry: false });
+      syncMeshes();
+      refreshHUD();
+    },
+    sampleFlight: (steps = 24) => {
+      const path = state.activePath;
+      const samples = [];
+      if (!path) return samples;
+      for (let i = 0; i <= steps; i++) {
+        state.playbackT = (path.tFlight || 0) * (i / steps);
+        syncMeshes();
+        const ball = new THREE.Vector3();
+        ballMesh.getWorldPosition(ball);
+        samples.push({
+          ball: ball.toArray(),
+          marks: trajMarks.filter((mark) => mark.visible).map((mark) => {
+            const p = new THREE.Vector3();
+            mark.getWorldPosition(p);
+            return p.toArray();
+          }),
+        });
+      }
+      return samples;
+    },
     setAngle: (deg) => { setAngleDeg(state, deg); refreshHUD(); },
     setHeight: (h) => { setHeightM(state, h); refreshHUD(); },
     setSite: (site) => { setLaunchSite(state, site); refreshHUD(); },
