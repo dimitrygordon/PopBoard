@@ -61,15 +61,23 @@ function equalGrid(items, cols) {
   });
 }
 
-function withExitRow(buttons) {
+export function consoleContentHeight(gridCount) {
   const pad = 16;
-  buttons.push(btn("exit-vr", "Exit VR", pad, CONSOLE_H - pad - CONSOLE_BTN_H, CONSOLE_W - pad * 2, CONSOLE_BTN_H));
+  const gap = 16;
+  const top = 108;
+  const rows = Math.ceil(Math.max(0, gridCount) / CONSOLE_COLS);
+  return top + rows * CONSOLE_BTN_H + Math.max(0, rows - 1) * gap + gap + CONSOLE_BTN_H + pad;
+}
+
+function withExitRow(buttons, height) {
+  const pad = 16;
+  buttons.push(btn("exit-vr", "Exit VR", pad, height - pad - CONSOLE_BTN_H, CONSOLE_W - pad * 2, CONSOLE_BTN_H));
   return buttons;
 }
 
 export function layoutConsole(state = {}) {
   const eqLabel = state.equationsOpen ? "Hide Eq" : "Show Eq";
-  const sandboxButtons = withExitRow(equalGrid([
+  const sandboxButtons = equalGrid([
     { id: "mode-sandbox", label: "Sandbox" },
     { id: "mode-mystery", label: "Mystery" },
     { id: "eq-toggle", label: eqLabel },
@@ -91,8 +99,10 @@ export function layoutConsole(state = {}) {
     { id: "next-star", label: "Next" },
     { id: "height", label: state.standing === false ? "Sit" : "Stand" },
     { id: "inc-reset", label: "i 90" },
-  ], CONSOLE_COLS));
-  const mysteryButtons = withExitRow(equalGrid([
+  ], CONSOLE_COLS);
+  const sandboxHeight = consoleContentHeight(sandboxButtons.length);
+  withExitRow(sandboxButtons, sandboxHeight);
+  const mysteryButtons = equalGrid([
     { id: "mode-sandbox", label: "Sandbox" },
     { id: "mode-mystery", label: "Mystery" },
     { id: "eq-toggle", label: eqLabel },
@@ -111,14 +121,17 @@ export function layoutConsole(state = {}) {
     { id: "height", label: state.standing === false ? "Sit" : "Stand" },
     { id: "inc-down", label: "i -" },
     { id: "inc-up", label: "i +" },
-  ], CONSOLE_COLS));
+  ], CONSOLE_COLS);
+  const mysteryHeight = consoleContentHeight(mysteryButtons.length);
+  withExitRow(mysteryButtons, mysteryHeight);
+  const mystery = state.mode === "mystery";
   return {
     width: CONSOLE_W,
-    height: CONSOLE_H,
+    height: mystery ? mysteryHeight : sandboxHeight,
     fontPx: CONSOLE_FONT,
     titlePx: CONSOLE_FONT,
     captionPx: CONSOLE_FONT,
-    buttons: state.mode === "mystery" ? mysteryButtons : sandboxButtons,
+    buttons: mystery ? mysteryButtons : sandboxButtons,
     equationsOpen: !!state.equationsOpen,
     titleCell: { id: "title", x: 20, y: 16, w: CONSOLE_W - 40, h: 80, role: "title" },
   };

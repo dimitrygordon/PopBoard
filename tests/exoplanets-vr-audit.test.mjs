@@ -306,6 +306,8 @@ test("Exoplanet fillText pairs share a baseline and button labels share one font
     const right = draws.find((d) => d.text === value);
     assert.ok(left && right, label + " / " + value);
     assert.equal(fontPx(left), fontPx(right), label + " font");
+    assert.equal(left.align, "left", label + " align");
+    assert.equal(right.align, "right", value + " align");
     assert.ok(Math.abs(left.y - right.y) <= 2, label + " y " + left.y + " vs " + right.y);
     assert.ok(right.left - left.right >= 24, label + " gap " + (right.left - left.right));
   }
@@ -320,6 +322,7 @@ test("Exoplanet fillText pairs share a baseline and button labels share one font
   const exitDraw = consoleDraws.find((d) => d.text === "Exit VR");
   assert.ok(Math.abs(exitDraw.x - (exit.x + exit.w / 2)) <= 1);
   assert.equal(exitDraw.align, "center");
+  assert.ok(layout.height - (exit.y + exit.h) <= 16, "console bottom pad " + (layout.height - (exit.y + exit.h)));
 });
 
 test("Exoplanet panel world bounds stay clear of the subject bounds", async () => {

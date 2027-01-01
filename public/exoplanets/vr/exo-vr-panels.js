@@ -44,22 +44,24 @@ function drawButton(ctx, b, active, hover) {
   ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2);
 }
 
-function drawPair(ctx, label, value, x, y) {
-  const labelWidth = ctx.measureText(label).width;
-  const valueX = x + Math.ceil(labelWidth) + 24;
-  registerCell(ctx, { id: "label-" + label, x: x, y: y - 40, w: labelWidth + 4, h: 80, role: "label" });
-  registerCell(ctx, { id: "value-" + label, x: valueX, y: y - 40, w: Math.max(80, ctx.measureText(value).width + 8), h: 80, role: "value" });
+function drawPair(ctx, cells, labelKey, valueKey, label, value) {
+  const labelCell = cells[labelKey];
+  const valueCell = cells[valueKey];
+  const y = labelCell.y + labelCell.h / 2;
+  registerCell(ctx, labelCell);
+  registerCell(ctx, valueCell);
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   ctx.fillStyle = PAL.muted;
-  ctx.fillText(label, x, y);
+  ctx.fillText(label, labelCell.x, y);
+  ctx.textAlign = "right";
   ctx.fillStyle = PAL.text;
-  ctx.fillText(value, valueX, y);
-  return valueX + ctx.measureText(value).width;
+  ctx.fillText(value, valueCell.x + valueCell.w, y);
 }
 
 export function paintConsole(ctx, state, hoverId) {
   const layout = layoutConsole(state);
+  if (ctx.canvas && ctx.canvas.height !== layout.height) ctx.canvas.height = layout.height;
   ctx.fillStyle = PAL.bg;
   ctx.fillRect(0, 0, layout.width, layout.height);
   ctx.strokeStyle = PAL.brass;
@@ -78,7 +80,13 @@ export function paintConsole(ctx, state, hoverId) {
     "toggle-k": !!state.trueK,
     play: !!state.playing,
   };
-  for (const b of layout.buttons) drawButton(ctx, b, !!active[b.id] || state.presetId === b.id.replace("preset-", ""), hoverId === b.id);
+  for (const b of layout.buttons) {
+    if (b.id === "exit-vr") {
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+    }
+    drawButton(ctx, b, !!active[b.id] || state.presetId === b.id.replace("preset-", ""), hoverId === b.id);
+  }
   return layout;
 }
 
@@ -98,16 +106,13 @@ export function paintBoard(ctx, state, derived, samples) {
   ctx.fillText("Light curve + RV", 28, cells.title.y + cells.title.h / 2);
 
   ctx.font = "700 " + BOARD_FONT + "px system-ui, sans-serif";
-  const depthY = cells.depthLabel.y + cells.depthLabel.h / 2;
-  let cursor = drawPair(ctx, "depth", derived.depthPpm.toFixed(0) + " ppm", 28, depthY);
-  drawPair(ctx, "k", derived.k.toFixed(3), cursor + 48, depthY);
-  const speedY = cells.speedLabel.y + cells.speedLabel.h / 2;
-  cursor = drawPair(ctx, "K", derived.K.toFixed(1) + " m/s", 28, speedY);
-  drawPair(ctx, "b", derived.b.toFixed(3), cursor + 48, speedY);
-  const orbitY = cells.rhoLabel.y + cells.rhoLabel.h / 2;
-  cursor = drawPair(ctx, "rho", derived.densityGcm3.toFixed(2), 28, orbitY);
-  cursor = drawPair(ctx, "T14", derived.T14Hours.toFixed(2) + " h", cursor + 48, orbitY);
-  drawPair(ctx, "i", state.incDeg.toFixed(1) + " deg", cursor + 48, orbitY);
+  drawPair(ctx, cells, "depthLabel", "depthValue", "depth", derived.depthPpm.toFixed(0) + " ppm");
+  drawPair(ctx, cells, "kLabel", "kValue", "k", derived.k.toFixed(3));
+  drawPair(ctx, cells, "speedLabel", "speedValue", "K", derived.K.toFixed(1) + " m/s");
+  drawPair(ctx, cells, "bLabel", "bValue", "b", derived.b.toFixed(3));
+  drawPair(ctx, cells, "rhoLabel", "rhoValue", "rho", derived.densityGcm3.toFixed(2));
+  drawPair(ctx, cells, "t14Label", "t14Value", "T14", derived.T14Hours.toFixed(2) + " h");
+  drawPair(ctx, cells, "iLabel", "iValue", "i", state.incDeg.toFixed(1) + " deg");
 
   const approaching = derived.rv < 0;
   const legendY = cells.legendBlue.y + cells.legendBlue.h / 2;

@@ -216,6 +216,13 @@ async function boot() {
     if (!force && !dirty && now - lastHud < 1000 / 15) return;
     lastHud = now;
     fillSamples();
+    const layout = layoutConsole(state);
+    if (con.canvas.height !== layout.height) {
+      con.canvas.height = layout.height;
+      con.mesh.geometry.dispose();
+      con.mesh.geometry = new THREE.PlaneGeometry(PANEL_WORLD_W, PANEL_WORLD_W * (layout.height / layout.width));
+      instrumentFillText(con.ctx);
+    }
     resetTextMeter(con.ctx);
     resetTextMeter(board.ctx);
     paintConsole(con.ctx, state, hoverId);
