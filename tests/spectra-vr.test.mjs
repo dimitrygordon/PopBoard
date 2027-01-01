@@ -95,6 +95,8 @@ test("HUD layout floors, snap turn, budget, HTML hook", () => {
   assert.equal(M.defaultState().equationsOpen, false);
   assert.equal(L.MIN_TEXT, 56);
   assert.equal(L.MIN_HIT, 112);
+  assert.ok(main.buttons.some((b) => b.id === L.EXIT_VR_ID && b.label === "Exit VR"));
+  assert.ok(L.layoutBoard().buttons.some((b) => b.id === L.EXIT_VR_ID));
   assert.equal(L.SNAP_TURN_DEG, 30);
   assert.equal(L.ALLOW_SMOOTH_YAW, false);
   assert.equal(L.DRAW_CALL_BUDGET, 80);

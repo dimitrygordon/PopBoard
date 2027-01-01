@@ -14,7 +14,17 @@ import {
   BOHR_FOOTNOTE,
   wavelengthColor,
 } from "./sp-vr-model.js";
-import { layoutConsole, layoutBoard, wrapLabelLines, PANEL_FONT, BTN_PAD } from "./sp-vr-panel-layout.js";
+import {
+  layoutConsole,
+  layoutBoard,
+  wrapLabelLines,
+  PANEL_FONT,
+  BTN_PAD,
+  EXIT_VR_ID,
+  EXIT_VR_FILL,
+  EXIT_VR_BORDER,
+  EXIT_VR_TEXT,
+} from "./sp-vr-panel-layout.js";
 
 const PAL = {
   bg: "#111827",
@@ -61,17 +71,18 @@ function wrapText(ctx, text, x, y, maxW, lh) {
 }
 
 function drawButton(ctx, b, active, hover, labelPx) {
+  const exit = b.id === EXIT_VR_ID;
   roundRect(ctx, b.x, b.y, b.w, b.h, 16);
-  ctx.fillStyle = active ? PAL.brass : hover ? "#24344D" : PAL.surface;
+  ctx.fillStyle = exit ? EXIT_VR_FILL : active ? PAL.brass : hover ? "#24344D" : PAL.surface;
   ctx.fill();
-  ctx.lineWidth = hover || active || b.id === "reset" ? 5 : 3;
-  ctx.strokeStyle = b.id === "reset" ? "#D55E00" : active ? PAL.text : hover ? PAL.ice : PAL.slate;
+  ctx.lineWidth = exit ? 3 : hover || active || b.id === "reset" ? 5 : 3;
+  ctx.strokeStyle = exit ? EXIT_VR_BORDER : b.id === "reset" ? "#D55E00" : active ? PAL.text : hover ? PAL.ice : PAL.slate;
   ctx.stroke();
   ctx.save();
   ctx.beginPath();
   ctx.rect(b.x + BTN_PAD, b.y + 8, b.w - BTN_PAD * 2, b.h - 16);
   ctx.clip();
-  ctx.fillStyle = active ? "#0B1130" : PAL.text;
+  ctx.fillStyle = exit ? EXIT_VR_TEXT : active ? "#0B1130" : PAL.text;
   ctx.font = "700 " + labelPx + "px Inter, system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -167,6 +178,7 @@ export function paintBoard(ctx, state) {
   let noteY = wrapText(ctx, warn ? "Low-z: v ~ z c differs from v_rel." : "Schematic strengths only.", 20, 940, layout.width - 40, PANEL_FONT + 12);
   noteY = wrapText(ctx, "Bohr model rounded to 13.6 eV.", 20, noteY + PANEL_FONT + 16, layout.width - 40, PANEL_FONT + 12);
   if (state.checkMsg) wrapText(ctx, state.checkMsg, 20, noteY + PANEL_FONT + 16, layout.width - 40, PANEL_FONT + 12);
+  for (const b of layout.buttons) drawButton(ctx, b, false, false, panelLabelPx());
   return layout;
 }
 

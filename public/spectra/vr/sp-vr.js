@@ -10,7 +10,7 @@ import {
   newMystery,
   T_SUN,
 } from "./sp-vr-model.js";
-import { layoutConsole, hitTest, SNAP_TURN_DEG, ALLOW_SMOOTH_YAW, DRAW_CALL_BUDGET, TRIANGLE_BUDGET, CONSOLE_W, BOARD_W, BOARD_H, PANEL_FONT } from "./sp-vr-panel-layout.js";
+import { layoutConsole, layoutBoard, hitTest, SNAP_TURN_DEG, ALLOW_SMOOTH_YAW, DRAW_CALL_BUDGET, TRIANGLE_BUDGET, CONSOLE_W, BOARD_W, BOARD_H, PANEL_FONT, EXIT_VR_ID, hitPxAtStandardScale } from "./sp-vr-panel-layout.js";
 import { paintConsole, paintBoard } from "./sp-vr-panels.js";
 import { instrumentPanel, summarizePanel, PX_PER_M } from "./sp-vr-effective.js";
 import { buildSpectraScene, updateSpectraScene } from "./sp-vr-scene.js";
@@ -23,6 +23,7 @@ const PANEL_Y_OFF = -0.15;
 const TARGET_EFFECTIVE = 56.5;
 const WALL_ARC = 1.4;
 const WALL_RADIUS = 0.28;
+const SIM_FOV = 72;
 
 function worldHeightForCanvas(canvasH) {
   return (TARGET_EFFECTIVE * canvasH) / (PANEL_FONT * PX_PER_M);
@@ -112,6 +113,7 @@ async function boot() {
   let dirty = true;
   let lastHud = 0;
   let vrInput = null;
+  let session = null;
   const raycaster = new THREE.Raycaster();
 
   function placePanels() {
@@ -185,9 +187,49 @@ async function boot() {
     placePanels();
   }
 
+  function panelInFrame(mesh, margin) {
+    mesh.updateWorldMatrix(true, false);
+    camera.updateMatrixWorld(true);
+    const pos = mesh.geometry.attributes.position;
+    const v = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld).project(camera);
+      if (v.x < -1 + margin || v.x > 1 - margin || v.y < -1 + margin || v.y > 1 - margin) return false;
+    }
+    return true;
+  }
+
+  function framingReport() {
+    const panels = [
+      { name: "console", mesh: con.mesh },
+      { name: "board", mesh: board.mesh },
+      { name: "wall", mesh: wallPanel.mesh },
+    ];
+    return {
+      width: canvas.clientWidth || innerWidth,
+      height: canvas.clientHeight || innerHeight,
+      fov: camera.fov,
+      aspect: camera.aspect,
+      panels: panels.map((p) => ({ name: p.name, inFrame: panelInFrame(p.mesh, 0.02) })),
+      allInFrame: panels.every((p) => panelInFrame(p.mesh, 0.02)),
+    };
+  }
+
+  function fitPortraitPreview() {
+    if (!sim) return;
+    camera.fov = SIM_FOV;
+    camera.updateProjectionMatrix();
+    if (camera.aspect >= 1) return;
+    for (let fov = SIM_FOV; fov <= 120; fov += 1) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+      if (panelInFrame(con.mesh, 0.02) && panelInFrame(board.mesh, 0.02) && panelInFrame(wallPanel.mesh, 0.02)) return;
+    }
+  }
+
   function applySimCamera() {
     const y = state.eyeY;
-    camera.fov = 72;
+    camera.fov = SIM_FOV;
     camera.updateProjectionMatrix();
     if (state.viewIndex === 0) {
       camera.position.set(0, y, 0.72);
@@ -199,6 +241,7 @@ async function boot() {
       camera.position.set(-0.34, y - 0.02, -0.48);
       camera.lookAt(-0.4, y - 0.02, -1.15);
     }
+    fitPortraitPreview();
   }
 
   function applyControl(id) {
@@ -241,6 +284,11 @@ async function boot() {
       state.consolePage = "main";
       state.checkMsg = "";
     }
+    else if (id === EXIT_VR_ID) {
+      if (session && session.isActive()) session.exitVR();
+      else if (sim) canvas.style.display = "none";
+      return;
+    }
     dirty = true;
   }
 
@@ -250,15 +298,21 @@ async function boot() {
     renderer.setSize(w, h, false);
     camera.aspect = w / Math.max(1, h);
     camera.updateProjectionMatrix();
+    if (sim) {
+      applySimCamera();
+      placePanels();
+    }
   }
 
   function selectAt(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
     const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     raycaster.setFromCamera(ndc, camera);
-    const hit = raycaster.intersectObject(con.mesh, false)[0];
-    if (!hit || !hit.uv) return;
-    const b = hitTest(layoutConsole(state), hit.uv.x * con.canvas.width, (1 - hit.uv.y) * con.canvas.height);
+    const hits = raycaster.intersectObjects([con.mesh, board.mesh], false);
+    if (!hits.length || !hits[0].uv) return;
+    const panel = hits[0].object === board.mesh ? board : con;
+    const layout = hits[0].object === board.mesh ? layoutBoard() : layoutConsole(state);
+    const b = hitTest(layout, hits[0].uv.x * panel.canvas.width, (1 - hits[0].uv.y) * panel.canvas.height);
     if (b) applyControl(b.id);
   }
 
@@ -285,17 +339,18 @@ async function boot() {
     canvas.addEventListener("pointerdown", (e) => selectAt(e.clientX, e.clientY));
   }
 
-  const session = createVRSession({
+  session = createVRSession({
     renderer,
     onBuildRig: () => {
       vrInput = new VRInput(THREE, renderer, scene, {
         onSelectStart: (i, ray) => {
           raycaster.set(ray.origin, ray.dir);
-          const hit = raycaster.intersectObject(con.mesh, false)[0];
-          if (hit && hit.uv) {
-            const b = hitTest(layoutConsole(state), hit.uv.x * con.canvas.width, (1 - hit.uv.y) * con.canvas.height);
-            if (b) applyControl(b.id);
-          }
+          const hits = raycaster.intersectObjects([con.mesh, board.mesh], false);
+          if (!hits.length || !hits[0].uv) return;
+          const panel = hits[0].object === board.mesh ? board : con;
+          const layout = hits[0].object === board.mesh ? layoutBoard() : layoutConsole(state);
+          const b = hitTest(layout, hits[0].uv.x * panel.canvas.width, (1 - hits[0].uv.y) * panel.canvas.height);
+          if (b) applyControl(b.id);
         },
         onThumbstick: (i, axes) => {
           if (i === 1) comfort.processThumbstick(axes.x);
@@ -359,6 +414,21 @@ async function boot() {
       board: summarizePanel(board, "board"),
       wall: summarizePanel(wallPanel, "wall"),
     }),
+    framing: () => framingReport(),
+    buttons: () => {
+      const conLayout = layoutConsole(state);
+      const boardLayout = layoutBoard();
+      const conWorldW = worldHeightForCanvas(con.canvas.height) * (CONSOLE_W / con.canvas.height);
+      const boardWorldW = worldHeightForCanvas(BOARD_H) * (BOARD_W / BOARD_H);
+      const rows = [];
+      for (const b of conLayout.buttons) {
+        rows.push({ panel: "console", id: b.id, canvasH: b.h, standardPx: hitPxAtStandardScale(b.h, CONSOLE_W, conWorldW) });
+      }
+      for (const b of boardLayout.buttons) {
+        rows.push({ panel: "board", id: b.id, canvasH: b.h, standardPx: hitPxAtStandardScale(b.h, BOARD_W, boardWorldW) });
+      }
+      return { minStandardPx: Math.min(...rows.map((r) => r.standardPx)), rows };
+    },
   };
 
   return { session, state };
