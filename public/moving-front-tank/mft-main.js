@@ -6,7 +6,7 @@ import { XRInput } from "../night-sky/ns-input.js";
 import { forwardStudyQuery } from "../board-return.js?v=20261022a";
 import { TANK, DT_RANGE, Q_RANGE, MIX_RANGE, RESERVOIR_L, createRun, stepRun, judgePrediction, warmWedgeInfo, densities, isPiling } from "./mft-model.js?v=20261209a";
 import { createApparatus, FLOOR_Y, TABLE_Y, VALVE } from "./mft-scene.js?v=20261212a";
-import { createConsole, createBoard, createPrompt } from "./mft-panel.js?v=20261212a";
+import { createConsole, createBoard, createPrompt, CON_PW, CON_PH, CON_HEAD } from "./mft-panel.js?v=20261212a";
 import * as VR from "./mft-vr.js?v=20261209a";
 
 const $ = (id) => document.getElementById(id);
@@ -199,10 +199,10 @@ function readoutLines() {
     ["Reservoir left", `${fmt(resLeft(), 1)} of ${RESERVOIR_L} L`],
     ["Entry plume", plume],
     ["Port mixing m", fmt(st.mix, 2)],
-    ["Current depth h", showCur ? `${fmt(c.h * 100, 1)} cm` : "\u2013"],
-    ["\u221a(g\u2032h)", showCur ? `${fmt(c.c * 100, 2)} cm/s` : "\u2013"],
-    ["Front speed U", showCur ? `${fmt(c.U * 100, 2)} cm/s` : "\u2013"],
-    ["Fr = U/\u221a(g\u2032h)", showCur ? fmt(c.Fr, 2) + (c.forced ? " (pushed by inflow)" : "") : "\u2013"],
+    ["Current depth h", showCur ? `${fmt(c.h * 100, 1)} cm` : "-"],
+    ["\u221a(g\u2032h)", showCur ? `${fmt(c.c * 100, 2)} cm/s` : "-"],
+    ["Front speed U", showCur ? `${fmt(c.U * 100, 2)} cm/s` : "-"],
+    ["Fr = U/\u221a(g\u2032h)", showCur ? fmt(c.Fr, 2) + (c.forced ? " (pushed by inflow)" : "") : "-"],
     ...warmRows(),
     ["Front position", run.arrived ? "at the far wall" : `${fmt(run.xf * 100, 1)} cm`],
     ["Time", `${fmt(run.t, 1)} s`],
@@ -250,7 +250,7 @@ function drawVrFurniture() {
   layoutBoard();
 }
 function drawGraph() {
-  const cv = ui.graph; if (!cv || cv.offsetParent === null) return;
+  const cv = ui.graph; if (!cv || cv.offsetParent === null || vrActive() || params.get("xrsim") === "1") return;
   const g = cv.getContext("2d"), W = cv.width, H = cv.height, m = { l: 46, r: 10, t: 10, b: 30 };
   g.clearRect(0, 0, W, H);
   const tMax = Math.max(60, Math.ceil((run.t + 5) / 20) * 20);
@@ -517,8 +517,30 @@ function selectWith(hit) {
   if (hit.object === app.fluid) { setPrediction(app.toTank(hit.point)); return "tank"; }
   return null;
 }
+function exitVrPreview() {
+  const sess = renderer.xr.getSession();
+  if (sess) { sess.end().catch(() => {}); return; }
+  const q = new URLSearchParams(location.search);
+  q.delete("xrsim");
+  const qs = q.toString();
+  location.href = location.pathname + (qs ? "?" + qs : "");
+}
+function ensureVrExitPill() {
+  let btn = document.getElementById("mftVrExitPill");
+  if (!btn) {
+    btn = document.createElement("button");
+    btn.id = "mftVrExitPill";
+    btn.type = "button";
+    btn.className = "mft-vr-exit";
+    btn.textContent = "Exit VR";
+    btn.addEventListener("click", exitVrPreview);
+    document.body.appendChild(btn);
+  }
+  btn.hidden = false;
+}
 function pressConsole(id) {
   if (!id) return;
+  if (id === "exit") { con.flash(id); exitVrPreview(); return; }
   if (mpLock.on) { mpBlocked(); con.flash(id); drawVrFurniture(); return; }
   switch (id) {
     case "cold": case "warm": setMode(id); break;
@@ -685,6 +707,30 @@ if (params.get("open") === "1" && st.pred) st.autoOpenAt = performance.now() + 1
 syncUi(true);
 resize();
 
+// Phones: the enlarged Feed port and Catch bucket labels sit outside the narrow tank view. Slide them inward
+// so both stay fully on screen. Desktop, headset and the headset preview keep the scene positions.
+// The reservoir label sits above the reservoir on the desktop and phone, clear of the prediction card, and
+// stays at the shifted headset position in VR and the headset preview.
+function placePhoneLabels() {
+  const vr = renderer.xr.isPresenting || vrPreview;
+  const phone = !vr && innerWidth / innerHeight < 0.9 && innerWidth <= 760;
+  for (const sp of app.labels.children) {
+    const t = sp.userData.text || "";
+    if (t.startsWith("Reservoir")) {
+      if (vr) sp.position.set(-0.56 + 1.15, 0.80 + 0.30 + 0.24 + 0.346 + 0.16, 0.10);
+      else sp.position.set(-0.56 - (!phone ? 0.08 : 0), 0.80 + 0.30 + 0.24 + 0.346 + 0.04, 0);
+      continue;
+    }
+    const isPort = t === "Feed port";
+    const isBucket = t.startsWith("Catch bucket");
+    if (!isPort && !isBucket) continue;
+    if (sp.userData.appliedX == null || Math.abs(sp.position.x - sp.userData.appliedX) > 1e-6) sp.userData.baseX = sp.position.x;
+    const dx = phone ? (isPort ? 0.30 : -0.34) : 0;
+    sp.position.x = sp.userData.baseX + dx;
+    sp.userData.appliedX = sp.position.x;
+  }
+}
+
 /** One step of everything that moves. the model advances dtReal x speed. */
 function tick(dtReal, nowMs) {
   if (st.stage === "running" || st.stage === "done") {
@@ -696,6 +742,7 @@ function tick(dtReal, nowMs) {
   } else stepRun(run, 0);
   vrStep(vrSamples(), nowMs);
   app.update(run, nowMs / 1000, dtReal * st.speed, vrActive() ? vr.frac : deskFrac());
+  placePhoneLabels();
   updateHint();
 }
 let last = performance.now();
@@ -773,10 +820,10 @@ window.__mft = {
   advance(dt) { tick(dt, performance.now()); syncUi(true); if (controls.enabled) controls.update(); renderer.render(scene, camera); },
   deskValve() { const h = handleScreen(); return { frac: deskFrac(), angleDeg: -VR.angleFromFrac(deskFrac()) * 180 / Math.PI, open: run.open, Q: st.Q, stage: st.stage, dragging: dh.id != null, pivot: h.pivot, knob: h.knob, hint: !hintEl.hidden, cursor: canvas.style.cursor, orbit: controls.enabled }; },
   vrSim(o, d) { world.updateMatrixWorld(true); con.group.updateMatrixWorld(true); return selectWith(rayHit({ origin: new THREE.Vector3(...o), dir: new THREE.Vector3(...d).normalize() })); },
-  vrLayout(eye = [0, 1.45, 0], look = [0.5, 1.1, -0.85]) {   // standing at the front, looking along the tank to its open right end
+  vrLayout(eye = [0, 1.56, 0.44], look = [0.46, 1.02, -0.85]) {   // standing at the front, looking along the tank to its open right end
     placeForHeadset(); controls.enabled = false; camera.clearViewOffset(); camera.fov = 90; camera.updateProjectionMatrix();
     camera.position.set(...eye); camera.lookAt(...look); document.body.classList.add("rec", "nocap"); vrPreview = true;   // the page captions are hidden: only what a headset shows is left
-    setVrFurniture(true); drawVrFurniture(); ensureMpXr();
+    setVrFurniture(true); drawVrFurniture(); ensureMpXr(); ensureVrExitPill();
     vr.debug.forEach((m) => scene.remove(m)); vr.debug = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.014, 14, 10), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, opacity: 0.9 })); m.renderOrder = 70; m.visible = false; scene.add(m); return m; });
   },
   /** Feed hand or controller samples ([{ id, grab:[x,y,z], tip:[x,y,z], squeeze, pinch, fist, pinchDist, curl }], world coordinates) to the
@@ -787,7 +834,7 @@ window.__mft = {
   vrPoints() {
     world.updateMatrixWorld(true); con.group.updateMatrixWorld(true);
     const { tip, pivot } = app.valvePoints();
-    const btn = (id) => { const b = VR.CONSOLE_BUTTONS.find((x) => x.id === id), r = VR.consoleRect(b); return con.mesh.localToWorld(new THREE.Vector3(((r.x + r.w / 2) / VR.CON_W - 0.5) * 0.5, (0.5 - (r.y + r.h / 2) / VR.CON_H) * 0.5 * VR.CON_H / VR.CON_W, 0)).toArray(); };
+    const btn = (id) => { const b = VR.CONSOLE_BUTTONS.find((x) => x.id === id), r = VR.consoleRect(b); return con.mesh.localToWorld(new THREE.Vector3(((r.x + r.w / 2) / VR.CON_W - 0.5) * CON_PW, (0.5 - (r.y * 1.75 + CON_HEAD + r.h * 1.75 / 2) / (VR.CON_H * 1.75 + CON_HEAD)) * CON_PH, 0)).toArray(); };
     const faceNormal = new THREE.Vector3(0, 0, 1).transformDirection(con.mesh.matrixWorld).toArray();
     return { knob: tip.toArray(), pivot: pivot.toArray(), btn: Object.fromEntries(VR.CONSOLE_BUTTONS.map((b) => [b.id, btn(b.id)])), faceNormal, tank: app.fluid.getWorldPosition(new THREE.Vector3()).toArray() };
   },

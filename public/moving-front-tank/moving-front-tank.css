@@ -40,18 +40,18 @@ button:focus-visible, canvas:focus-visible, input:focus-visible { outline: 3px s
 input[type="range"] { width: 100%; accent-color: var(--mf-accent); margin: 0; }
 .btns { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-top: 4px; }
 .btns #valveBtn { grid-column: 1 / -1; }
-.readout { display: grid; grid-template-columns: auto 1fr; gap: 1px 10px; margin: 4px 0 0; font-size: 0.86rem; font-variant-numeric: tabular-nums; }
+.readout { display: grid; grid-template-columns: auto 1fr; gap: 1px 10px; margin: 4px 0 0; font-size: 14px; font-variant-numeric: tabular-nums; }
 .readout dt { color: var(--mf-dim); }
 .readout dd { margin: 0; text-align: right; font-weight: 600; }
 .graph { width: 100%; height: auto; aspect-ratio: 560 / 150; border-radius: calc(var(--r-8, 8px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; background: #f6f8fa; border: 1px solid #d3d9e0; }
 
 .caps { position: fixed; z-index: 4; left: 14px; bottom: 14px; width: min(560px, calc(100% - 380px)); display: grid; gap: 6px; pointer-events: none; }
-.caps p { margin: 0; padding: 7px 11px; border-radius: calc(var(--r-10, 10px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; background: rgba(255,255,255,0.88); border: 1px solid var(--mf-border); font-size: 0.86rem; line-height: 1.35; font-weight: 600; }
+.caps p { margin: 0; padding: 7px 11px; border-radius: calc(var(--r-10, 10px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; background: rgba(255,255,255,0.88); border: 1px solid var(--mf-border); font-size: 14px; line-height: 1.35; font-weight: 600; }
 .caps .cap-note { background: rgba(255, 246, 214, 0.94); border-color: #d9b64a; }
 .caps .rec-cap { font-variant-numeric: tabular-nums; font-weight: 650; }
 .caps p:empty { display: none; }
 .tog { display: grid; grid-template-columns: 1fr; gap: 6px; margin-top: 2px; }
-.tog button { font-size: 0.86rem; line-height: 1.15; padding: 4px 8px; }
+.tog button { font-size: 14px; line-height: 1.15; padding: 4px 8px; }
 .rec-exit { position: fixed; z-index: 7; right: 10px; bottom: 10px; opacity: 0; transition: opacity 0.3s; }
 .rec-exit:hover, .rec-exit:focus-visible { opacity: 1; }
 
@@ -61,7 +61,7 @@ input[type="range"] { width: 100%; accent-color: var(--mf-accent); margin: 0; }
 .about .small { color: var(--mf-dim); font-size: 0.9rem; }
 
 #scene { cursor: default; }
-.valve-hint { position: fixed; z-index: 4; margin: 0; padding: 4px 10px; border-radius: calc(var(--r-10, 10px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; background: #fff3c4; border: 1px solid #d49b00; font-size: 0.86rem; font-weight: 700; white-space: nowrap; pointer-events: none; }
+.valve-hint { position: fixed; z-index: 4; margin: 0; padding: 4px 10px; border-radius: calc(var(--r-10, 10px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; background: #fff3c4; border: 1px solid #d49b00; font-size: 14px; font-weight: 700; white-space: nowrap; pointer-events: none; }
 .valve-hint::before { content: ""; position: absolute; left: -7px; top: 50%; margin-top: -6px; border: 6px solid transparent; border-right-color: #d49b00; border-left: 0; }
 body.rec .valve-hint { display: none !important; }
 body.rec .hud, body.rec .controls { display: none !important; }
@@ -77,9 +77,21 @@ body.nocap .banner, body.nocap .caps { display: none !important; }
   .btns { grid-template-columns: 1.4fr 1fr 1fr 0.7fr; }
   .btns #valveBtn { grid-column: auto; }
   .graph { display: none; }
-  .caps { left: 8px; right: 8px; width: auto; bottom: var(--sheet-h, 46%); font-size: 0.8rem; }
+  .caps { left: 8px; right: 8px; width: auto; bottom: var(--sheet-h, 46%); font-size: 14px; }
   .controls .caps { position: static; width: auto; margin: 2px 0 4px; }
   .controls { overflow-y: auto; }
-  .caps p { padding: 5px 9px; font-size: 0.78rem; }
+  .caps p { padding: 5px 9px; font-size: 14px; }
   .banner { top: calc(max(8px, env(safe-area-inset-top)) + 52px); font-size: 0.92rem; }
 }
+
+.hud a.study-back-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-width: 44px; min-height: 44px; padding: 0 12px; text-decoration: none;
+  border-radius: calc(var(--r-10, 10px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;
+  border: 1px solid var(--mf-border); background: #fff; color: var(--mf-ink); font-size: 14px; font-weight: 600;
+}
+dl, dt, dd, .caps p, .valve-hint, .controls button { font-size: max(14px, 0.88rem); }
+dd { font-variant-numeric: tabular-nums; }
+
+.mft-vr-exit { position: fixed; top: max(14px, env(safe-area-inset-top)); right: 16px; z-index: 40; min-height: 44px; padding: 0 18px; border-radius: 999px; background: #2A1B18; border: 2px solid #D55E00; color: #F4EFE6; font: 700 15px/1 system-ui, sans-serif; cursor: pointer; }
+.mft-vr-exit:hover, .mft-vr-exit:focus-visible { background: #D55E00; color: #F4EFE6; outline: 2px solid #F0E442; outline-offset: 2px; }

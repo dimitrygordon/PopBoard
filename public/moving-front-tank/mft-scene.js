@@ -69,6 +69,7 @@ function stripeTexture() {
 export function textSprite(text, { size = 0.035, color = "#1c232b", bg = "rgba(255,255,255,0.88)", depthTest = true } = {}) {
   const c = document.createElement("canvas"); const g = c.getContext("2d");
   const px = 64;
+  const LABEL_M = 0.070;   // sprite height that puts the 64 px glyphs at 57 px effective
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest, transparent: true }));
   sp.renderOrder = 5;
@@ -83,7 +84,7 @@ export function textSprite(text, { size = 0.035, color = "#1c232b", bg = "rgba(2
     g.fillStyle = bg; g.beginPath(); g.roundRect(0, 0, w, c.height, 18); g.fill();
     g.fillStyle = color; g.textBaseline = "middle"; g.fillText(str, 20, c.height / 2 + 2);
     t.dispose(); t.needsUpdate = true;
-    sp.scale.set(size * w / c.height, size, 1);
+    sp.scale.set(Math.max(size, LABEL_M) * w / c.height, Math.max(size, LABEL_M), 1);
   };
   sp.setText(text);
   return sp;
@@ -100,14 +101,14 @@ function edgeFrame(x0, x1, y0, y1, z0, z1, t) {
 }
 
 function rulerTexture() {
-  const c = document.createElement("canvas"); c.width = 2048; c.height = 96; const g = c.getContext("2d");
+  const c = document.createElement("canvas"); c.width = 2150; c.height = 168; const g = c.getContext("2d");
   g.fillStyle = "#fbfbf7"; g.fillRect(0, 0, c.width, c.height);
-  g.strokeStyle = "#2a3038"; g.fillStyle = "#2a3038"; g.lineWidth = 3; g.font = "600 34px system-ui, sans-serif"; g.textAlign = "center";
+  g.strokeStyle = "#2a3038"; g.fillStyle = "#2a3038"; g.lineWidth = 5; g.font = "700 98px system-ui, sans-serif"; g.textAlign = "center";
   for (let cm = 0; cm <= 100; cm++) {
-    const x = 12 + cm / 100 * (c.width - 24);
-    const len = cm % 10 === 0 ? 40 : cm % 5 === 0 ? 26 : 14;
+    const x = 24 + cm / 100 * (c.width - 48);
+    const len = cm % 10 === 0 ? 44 : cm % 5 === 0 ? 30 : 18;
     g.beginPath(); g.moveTo(x, 0); g.lineTo(x, len); g.stroke();
-    if (cm % 10 === 0) g.fillText(cm === 100 ? "100 cm" : String(cm), Math.min(Math.max(x, 30), c.width - 60), 82);
+    if (cm % 20 === 0) { if (cm === 100) { g.textAlign = "right"; g.fillText("100 cm", c.width - 12, 150); g.textAlign = "center"; } else g.fillText(String(cm), Math.max(x, 48), 150); }
   }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
@@ -148,8 +149,8 @@ export function createApparatus() {
   glass.renderOrder = 2; root.add(glass);
   const frame = new THREE.Mesh(new THREE.BufferGeometry(), outline); root.add(frame);
   const level = new THREE.Mesh(new THREE.BoxGeometry(L, 0.002, 0.001), new THREE.MeshBasicMaterial({ color: 0x5a6672 })); root.add(level);
-  const ruler = new THREE.Mesh(new THREE.PlaneGeometry(L + 0.024, 0.045), new THREE.MeshBasicMaterial({ map: rulerTexture() }));
-  ruler.rotation.x = -Math.PI / 2.6; root.add(ruler);
+  const ruler = new THREE.Mesh(new THREE.PlaneGeometry(L + 0.024, 0.082), new THREE.MeshBasicMaterial({ map: rulerTexture() }));
+  ruler.rotation.x = 0; root.add(ruler);
 
   // reservoir on a stand above the feed end: 0.34 x 0.34 x 0.346 m, 40 L
   const resWater = new THREE.Mesh(new THREE.BoxGeometry(RES.w - 0.006, 1, RES.d - 0.006), std(0x2c6bd0, { roughness: 0.4 }));
@@ -202,9 +203,9 @@ export function createApparatus() {
     res: textSprite(`Reservoir ${RESERVOIR_L} L`), valve: textSprite("Valve"), port: textSprite("Feed port"),
     spill: textSprite("Spill line"), bucket: textSprite(`Catch bucket ${Math.round(BUCKET_L)} L`), front: textSprite("Front", { size: 0.032, bg: "rgba(28,35,43,0.85)", color: "#ffffff" }),
   };
-  labels.res.position.set(RES.x, RES.y + RES.h + 0.04, 0);
-  labels.valve.position.set(VALVE.x + 0.15, VALVE.y + 0.07, 0.04);
-  labels.bucket.position.set(BUCKET.x, BUCKET.y - 0.04, BUCKET.r + 0.02);
+  labels.res.position.set(RES.x, RES.y + RES.h + 0.04, 0);   // above the reservoir, as on main: clear of the desktop prediction card
+  labels.valve.position.set(VALVE.x - 0.02, VALVE.y - 0.11, 0.14);
+  labels.bucket.position.set(BUCKET.x - 0.06, BUCKET.y + BUCKET.h + 0.08, BUCKET.r + 0.02);
   const labelGroup = new THREE.Group(); Object.values(labels).forEach((s) => labelGroup.add(s)); root.add(labelGroup);
 
   // vertical exaggeration label: part of the scene, so it shows in recording mode and in a headset
@@ -243,7 +244,7 @@ export function createApparatus() {
     disposeMesh(frame); frame.geometry = edgeFrame(-0.5 * sx * L - 0.004, 0.5 * sx * L + 0.004, FLOOR_Y - 0.02, twY(H), -W / 2 - 0.004, W / 2 + 0.004, 0.006);
     root.add(frame);
     level.scale.x = sx; level.position.set(0, twY(D), W / 2 + 0.005);
-    ruler.scale.x = sx; ruler.position.set(0, TABLE_Y + 0.012, W / 2 + 0.05);
+    ruler.scale.x = sx; ruler.position.set(0, FLOOR_Y + H - 0.060, W / 2 + 0.012);
     const portY = twY(PORT_Y), portX = twX(PORT_X);
     disposeMesh(feedUp); disposeMesh(feedDown);
     feedUp = new THREE.Mesh(curve([new THREE.Vector3(PIPE_X, RES.y + 0.005, 0), new THREE.Vector3(PIPE_X, VALVE.y, 0)], 0.011, 4), feedMat);
@@ -252,7 +253,7 @@ export function createApparatus() {
     ], 0.011, 64), feedMat);
     root.add(feedUp, feedDown);
     portMark.position.set(portX, portY, 0);
-    labels.port.position.set(twX(0.02) - 0.02, portY - 0.05, W / 2 + 0.05);
+    labels.port.position.set(twX(0.02) - 0.16, portY + 0.03, W / 2 + 0.24);
     const sY = twY(D - 0.006), x1 = 0.5 * sx * L;
     disposeMesh(spill);
     spill = new THREE.Mesh(curve([

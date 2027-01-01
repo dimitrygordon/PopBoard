@@ -8,7 +8,10 @@ import * as THREE from "../vendor/three/three.module.min.js";
 import { CON_W, CON_H, CONSOLE_BUTTONS, consoleRect, consoleHit } from "./mft-vr.js?v=20261209a";
 import { textSprite } from "./mft-scene.js?v=20261212a";
 
-export const CON_PW = 0.5, CON_PH = CON_PW * CON_H / CON_W;
+export const CON_PW = 0.85;   // 0.85 m wide, the vr-kit standard panel, so 98 px canvas text is 56 px effective
+export const CON_HEAD = 90; // extra canvas rows above the buttons so the Exit VR button is >= 0.0875 m tall
+const HEAD = CON_HEAD;
+export const CON_PH = CON_PW * (Math.round(CON_H * 1.75) + HEAD) / Math.round(CON_W * 1.75);   // 0.85 m wide, the vr-kit standard panel, so 98 px canvas text is 56 px effective
 const TILT = 25 * Math.PI / 180;                       // desk surface tilt from horizontal
 
 function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
@@ -26,7 +29,10 @@ function wrapText(g, text, x, y, maxW, lh, maxLines) {
 /** The table console. Placed in apparatus coordinates (the group moves with the table). */
 export function createConsole() {
   const group = new THREE.Group();
-  const canvas = document.createElement("canvas"); canvas.width = CON_W; canvas.height = CON_H;
+  const SCALE = 1.75;
+  const CW = Math.round(CON_W * SCALE), CH = Math.round(CON_H * SCALE) + HEAD;
+  const EXIT_RECT = { x: CW - 380, y: 18, w: 356, h: 190 };  // 0.090 m tall on the 0.85 m mesh (>= 0.0875 m)
+  const canvas = document.createElement("canvas"); canvas.width = CW; canvas.height = CH;
   const g = canvas.getContext("2d");
   const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const D = CON_PH;                      // surface length down the slope
@@ -45,42 +51,56 @@ export function createConsole() {
   let hover = null, pressed = null, pressedAt = 0;
   let last = "";
 
+  function hitExit(cx, cy) {
+    return cx >= EXIT_RECT.x && cx <= EXIT_RECT.x + EXIT_RECT.w && cy >= EXIT_RECT.y && cy <= EXIT_RECT.y + EXIT_RECT.h;
+  }
+
   function draw(v, now = performance.now()) {
     const key = JSON.stringify([v.mode, v.exag, hover, pressed && now - pressedAt < 220 ? pressed : null]);
     if (key === last) return false; last = key;
-    g.clearRect(0, 0, CON_W, CON_H);
-    rr(g, 0, 0, CON_W, CON_H, 30); g.fillStyle = "#2b333c"; g.fill();
-    g.fillStyle = "#e8edf3"; g.font = "800 40px system-ui, sans-serif"; g.textAlign = "left"; g.textBaseline = "alphabetic";
-    g.fillText("Moving-Front Tank", 28, 52);
+    g.clearRect(0, 0, CW, CH);
+    rr(g, 0, 0, CW, CH, 44); g.fillStyle = "#131B26"; g.fill(); g.lineWidth = 8; g.strokeStyle = "#56B4E9"; g.stroke();
+    g.fillStyle = "#F4EFE6"; g.font = "700 119px system-ui, sans-serif"; g.textAlign = "left"; g.textBaseline = "middle";
+    g.fillText("Moving-Front Tank", 36, 113);
+    // Vermillion Exit VR button in console header
+    const exFlash = pressed === "exit" && now - pressedAt < 220;
+    rr(g, EXIT_RECT.x, EXIT_RECT.y + (exFlash ? 5 : 0), EXIT_RECT.w, EXIT_RECT.h - (exFlash ? 5 : 0), 24);
+    g.fillStyle = exFlash ? "#D55E00" : "#2A1B18"; g.fill();
+    g.lineWidth = hover === "exit" ? 8 : 6; g.strokeStyle = hover === "exit" ? "#F0E442" : "#D55E00"; g.stroke();
+    g.fillStyle = "#F4EFE6"; g.font = "700 98px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText("Exit VR", EXIT_RECT.x + EXIT_RECT.w / 2, EXIT_RECT.y + EXIT_RECT.h / 2 + 4);
     for (const b of CONSOLE_BUTTONS) {
-      const r = consoleRect(b);
+      const br = consoleRect(b);
+      const r = { x: br.x * SCALE, y: br.y * SCALE + HEAD, w: br.w * SCALE, h: br.h * SCALE };
       const on = (b.id === "cold" && v.mode === "cold") || (b.id === "warm" && v.mode === "warm") || (b.id === "exag" && v.exag > 1);
-      const col = b.id === "warm" ? "#d4572f" : b.id === "exag" ? "#c8960c" : "#2f74e0";
+      const col = b.id === "warm" ? "#D55E00" : b.id === "exag" ? "#E6A82E" : "#56B4E9";
       const flash = pressed === b.id && now - pressedAt < 220;
-      rr(g, r.x, r.y + (flash ? 5 : 0), r.w, r.h - (flash ? 5 : 0), 22);
-      g.fillStyle = flash ? "#ffd75a" : on ? col : hover === b.id ? "#dbe8fb" : "#f6f8fb"; g.fill();
-      g.lineWidth = hover === b.id ? 8 : 3; g.strokeStyle = hover === b.id ? "#ffc21a" : "#a3adb8"; g.stroke();
-      g.fillStyle = on && !flash ? "#ffffff" : "#1c232b";
+      rr(g, r.x, r.y + (flash ? 6 : 0), r.w, r.h - (flash ? 6 : 0), 30);
+      g.fillStyle = flash ? "#F0E442" : on ? col : hover === b.id ? "#253447" : "#1C2736"; g.fill();
+      g.lineWidth = hover === b.id ? 10 : 4; g.strokeStyle = hover === b.id ? "#F0E442" : on ? "#F4EFE6" : "#33465E"; g.stroke();
+      g.fillStyle = flash ? "#0B1018" : on ? (b.id === "warm" ? "#F4EFE6" : "#0B1018") : "#F4EFE6";
       g.textAlign = "center"; g.textBaseline = "middle";
       const label = b.id === "exag" ? `Vertical exaggeration ${v.exag}x` : b.label;
-      const room = r.w - 36;
-      let size = 38; g.font = `700 ${size}px system-ui, sans-serif`;
+      const room = r.w - 48;
+      const size = 98; g.font = `700 ${size}px system-ui, sans-serif`;
       if (g.measureText(label).width <= room) g.fillText(label, r.x + r.w / 2, r.y + r.h / 2 + 2);
       else {
-        const words = label.split(" ");
-        let best = 1, gap = Infinity;   // the split whose two lines are closest in width
+        const words = label.includes(" ") ? label.split(" ") : label.includes("-") ? [label.slice(0, label.indexOf("-") + 1), label.slice(label.indexOf("-") + 1)] : [label];
+        let best = 1, gap = Infinity;
         for (let k = 1; k < words.length; k++) { const d = Math.abs(g.measureText(words.slice(0, k).join(" ")).width - g.measureText(words.slice(k).join(" ")).width); if (d < gap) { gap = d; best = k; } }
         const l1 = words.slice(0, best).join(" "), l2 = words.slice(best).join(" ");
-        while (size > 24 && Math.max(g.measureText(l1).width, g.measureText(l2).width) > room) { size -= 2; g.font = `700 ${size}px system-ui, sans-serif`; }
-        g.fillText(l1, r.x + r.w / 2, r.y + r.h / 2 - size * 0.58); g.fillText(l2, r.x + r.w / 2, r.y + r.h / 2 + size * 0.58);
+        g.fillText(l1, r.x + r.w / 2, r.y + r.h / 2 - size * 0.56); g.fillText(l2, r.x + r.w / 2, r.y + r.h / 2 + size * 0.56);
       }
     }
     tex.needsUpdate = true; return true;
   }
   /** uv hit on the face to a button id. */
-  const hitId = (uv) => consoleHit(uv.x * CON_W, (1 - uv.y) * CON_H);
+  const hitId = (uv) => hitExit(uv.x * CW, (1 - uv.y) * CH) ? "exit" : consoleHit(uv.x * CON_W, ((1 - uv.y) * CH - HEAD) / SCALE);
   /** a point in the console face's own frame (x right, y up, z out of the face) to a button id, or null. */
-  function hitLocal(p) { return consoleHit((p.x / CON_PW + 0.5) * CON_W, (0.5 - p.y / CON_PH) * CON_H); }
+  function hitLocal(p) {
+    const u = p.x / CON_PW + 0.5, v = 0.5 - p.y / CON_PH;
+    return hitExit(u * CW, v * CH) ? "exit" : consoleHit(u * CON_W, (v * CH - HEAD) / SCALE);
+  }
   function setHover(id) { if (id === hover) return false; hover = id; return true; }
   function flash(id, now = performance.now()) { pressed = id; pressedAt = now; last = ""; }
   return { group, mesh, draw, hitId, hitLocal, setHover, flash, get hover() { return hover; } };
@@ -111,26 +131,26 @@ export function createBoard() {
     const F = (px, w = 600) => `${w} ${Math.round(px * k)}px system-ui, sans-serif`;
     g.clearRect(0, 0, BW, BH);
     g.textAlign = "left"; g.textBaseline = "alphabetic";
-    g.font = F(40, 700);
-    const headL = lines(head || "", BW - 60), hlh = 44 * k;
-    g.font = F(34);
-    const blocks = items.map((ln) => ({ ...ln, ls: lines(ln.text, BW - 84) }));
-    const blh = 39 * k;
-    let need = 22 * k + (headL.length ? headL.length * hlh + 10 * k : 0);
-    for (const b of blocks) need += b.ls.length * blh + 16 * k;
-    need += 10 * k;
+    g.font = F(72, 700);
+    const headL = lines(head || "", BW - 72), hlh = 78 * k;
+    g.font = F(64);
+    const blocks = items.map((ln) => ({ ...ln, ls: lines(ln.text, BW - 96) }));
+    const blh = 72 * k;
+    let need = 28 * k + (headL.length ? headL.length * hlh + 14 * k : 0);
+    for (const b of blocks) need += b.ls.length * blh + 20 * k;
+    need += 14 * k;
     const used = Math.min(BH, need);
-    rr(g, 0, 0, BW, used, 34); g.fillStyle = "rgba(250,251,253,0.94)"; g.fill(); g.lineWidth = 4; g.strokeStyle = "#a3adb8"; g.stroke();
-    let y = 22 * k;
-    g.font = F(40, 700); g.fillStyle = headCls === "good" ? "#1f7a46" : headCls === "miss" ? "#b03a20" : "#1c232b";
-    headL.forEach((l, n) => g.fillText(l, 30, y + 36 * k + n * hlh));
-    y += headL.length ? headL.length * hlh + 10 * k : 0;
+    rr(g, 0, 0, BW, used, 34); g.fillStyle = "rgba(19,27,38,0.96)"; g.fill(); g.lineWidth = 6; g.strokeStyle = "#56B4E9"; g.stroke();
+    let y = 28 * k;
+    g.font = F(72, 700); g.fillStyle = headCls === "good" ? "#009E73" : headCls === "miss" ? "#D55E00" : "#E6A82E";
+    headL.forEach((l, n) => g.fillText(l, 36, y + 54 * k + n * hlh));
+    y += headL.length ? headL.length * hlh + 14 * k : 0;
     for (const b of blocks) {
-      const hh = b.ls.length * blh + 10 * k;
-      rr(g, 20, y, BW - 40, hh, 14); g.fillStyle = b.note ? "rgba(255,243,205,0.95)" : "rgba(235,240,246,0.95)"; g.fill();
-      g.font = F(34); g.fillStyle = "#1c232b";
-      b.ls.forEach((l, n) => g.fillText(l, 42, y + 35 * k + n * blh));
-      y += hh + 6 * k;
+      const hh = b.ls.length * blh + 14 * k;
+      rr(g, 24, y, BW - 48, hh, 16); g.fillStyle = b.note ? "rgba(42,35,22,0.95)" : "rgba(28,39,54,0.95)"; g.fill();
+      g.font = F(64); g.fillStyle = b.note ? "#F0E442" : "#F4EFE6";
+      b.ls.forEach((l, n) => g.fillText(l, 48, y + 52 * k + n * blh));
+      y += hh + 8 * k;
     }
     return used;
   }
@@ -138,7 +158,7 @@ export function createBoard() {
    * maxH: the tallest the board may be, in metres. If the text needs more, the font shrinks (down to 60%) so the
    * whole board fits between its fixed bottom edge and the top of the view.
    */
-  function draw({ head, headCls, lines: items, maxH = 0.50 }) {
+  function draw({ head, headCls, lines: items, maxH = 0.72 }) {
     const key = JSON.stringify([head, headCls, items, maxH]); if (key === last) return false; last = key;
     let k = 1, used = paint(head, headCls, items, k);
     for (let n = 0; n < 6 && used / PPM > maxH && k > 0.6; n++) { k = Math.max(0.6, k * maxH / (used / PPM)); used = paint(head, headCls, items, k); }
