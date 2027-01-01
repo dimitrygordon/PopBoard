@@ -30,7 +30,7 @@ import {
   massVisualRadiusMeters,
   createGwgVRState,
 } from "./gwg-vr-model.js";
-import { createGwgPanel, PANEL_W, PANEL_H, PANEL_WORLD_W, PANEL_WORLD_H } from "./gwg-vr-panels.js";
+import { createGwgPanel, PANEL_W, PANEL_H, PANEL_WORLD_W, PANEL_WORLD_H, PANEL_RADIUS, PANEL_AZ_DEG } from "./gwg-vr-panels.js";
 import { panelEffectiveReport, panelTextLayoutReport } from "./gwg-vr-text-meter.js";
 
 function parseCalmFlag() {
@@ -283,9 +283,9 @@ export function initGwgVR() {
     placePanelsOnArc = function placePanelsOnArc() {
       const eye = camera.position;
       const panelY = eye.y - 0.15;
-      const radius = 1.20;
-      const leftAz = (-24 * Math.PI) / 180;
-      const rightAz = (24 * Math.PI) / 180;
+      const radius = PANEL_RADIUS;
+      const leftAz = (-PANEL_AZ_DEG * Math.PI) / 180;
+      const rightAz = (PANEL_AZ_DEG * Math.PI) / 180;
       infoPanel.mesh.position.set(
         eye.x + radius * Math.sin(leftAz),
         panelY,
@@ -314,15 +314,8 @@ export function initGwgVR() {
               rebuildAimPreview();
             }
           },
-          onSelectStart: (_handIndex, ray) => {
-            const hits = vrInput.hitTest(ray, [consolePanel.mesh, infoPanel.mesh]);
-            if (hits.length && hits[0].uv) {
-              const target = hits[0].object === consolePanel.mesh ? consolePanel : infoPanel;
-              const btn = target.hitTestUV(hits[0].uv.x, hits[0].uv.y);
-              if (btn) handlePanelButton(btn.id);
-            }
-          },
-          onSecondaryPress: (handIndex) => {
+          onSelectStart: (handIndex, ray) => { selectFromKit(handIndex, ray); },
+          onSecondaryButton: (handIndex) => {
             if (handIndex === 1) {
               model.state.consoleVisible = !model.state.consoleVisible;
               consolePanel.mesh.visible = model.state.consoleVisible;
@@ -478,6 +471,22 @@ export function initGwgVR() {
     infoPanel.render();
   }
 
+  function selectFromKit(handIndex, ray) {
+    if (!ray || !ray.origin || !ray.dir || !consolePanel || !infoPanel) return null;
+    const raycaster = new THREE.Raycaster();
+    raycaster.set(ray.origin, ray.dir);
+    const hits = raycaster.intersectObjects([consolePanel.mesh, infoPanel.mesh], false);
+    if (hits.length && hits[0].uv) {
+      const target = hits[0].object === consolePanel.mesh ? consolePanel : infoPanel;
+      const btn = target.hitTestUV(hits[0].uv.x, hits[0].uv.y);
+      if (btn) {
+        handlePanelButton(btn.id);
+        return btn.id;
+      }
+    }
+    return null;
+  }
+
   function handlePanelButton(id) {
     if (id === "putt") {
       model.puttFromAim();
@@ -504,8 +513,9 @@ export function initGwgVR() {
       tableGroup.position.y = y;
       placePanelsOnArc();
     } else if (id === "exit_vr") {
+      window.__VR_EXIT_COUNT__ = (window.__VR_EXIT_COUNT__ || 0) + 1;
       if (vrSession && typeof vrSession.exitVR === "function") vrSession.exitVR().catch(() => {});
-      if (previewActive) exitPreview();
+      if (previewActive && !window.__POPBOARD_VR_TEST__) exitPreview();
       return;
     } else if (id === "predict_yes") {
       model.setPrediction(true);
@@ -600,6 +610,33 @@ export function initGwgVR() {
       handlePanelButton(id);
       return model.getSnapshot();
     },
+    selectFromKit: (i, ray) => selectFromKit(i, ray),
+    getButtonAim: (id) => {
+      if (!consolePanel || !infoPanel || !camera) return null;
+      if (!consolePanel.buttonUV(id) && !infoPanel.buttonUV(id)) refreshPanels();
+      const panel = consolePanel.buttonUV(id) ? consolePanel : infoPanel;
+      const uv = panel && panel.buttonUV(id);
+      if (!uv) return null;
+      panel.mesh.updateMatrixWorld(true);
+      const local = new THREE.Vector3((uv.u - 0.5) * panel.mesh.geometry.parameters.width, (uv.v - 0.5) * panel.mesh.geometry.parameters.height, 0);
+      const world = local.applyMatrix4(panel.mesh.matrixWorld);
+      const eye = new THREE.Vector3();
+      camera.getWorldPosition(eye);
+      return { origin: eye.toArray(), target: world.toArray(), dir: world.clone().sub(eye).normalize().toArray() };
+    },
+    getWorldBounds: () => {
+      if (!consolePanel || !infoPanel || !tableGroup) return null;
+      const boxOf = (obj) => {
+        obj.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(obj);
+        return { minX: box.min.x, minY: box.min.y, minZ: box.min.z, maxX: box.max.x, maxY: box.max.y, maxZ: box.max.z };
+      };
+      return { console: boxOf(consolePanel.mesh), info: boxOf(infoPanel.mesh), subject: boxOf(tableGroup) };
+    },
+    getTextDraws: () => ({
+      console: (consolePanel && consolePanel.ctx.__textMeter && consolePanel.ctx.__textMeter.draws) || [],
+      info: (infoPanel && infoPanel.ctx.__textMeter && infoPanel.ctx.__textMeter.draws) || [],
+    }),
     getBudget: () => ({
       drawCalls: renderer ? renderer.info.render.calls : 0,
       triangles: renderer ? renderer.info.render.triangles : 0,

@@ -1,4 +1,4 @@
-// Owned Gravity Well Golf VR panels: one font, wrapped values, no overlapping rows.
+// Owned Gravity Well Golf VR panels: one font, shared baselines, content sized height.
 
 import { instrumentFillText, resetTextMeter, registerCell } from "./gwg-vr-text-meter.js";
 
@@ -13,18 +13,29 @@ const PAL = {
 };
 
 export const MIN_TEXT = 56;
-export const PANEL_FONT = 108;
+export const PANEL_FONT = 96;
 export const MIN_HIT = 156;
-export const VALUE_CAP = 0.58;
+export const VALUE_CAP = 0.52;
 export const PANEL_W = 1680;
-export const PANEL_H = 1400;
+export const PANEL_H = 1480;
 export const PANEL_WORLD_W = 0.96;
 export const PANEL_WORLD_H = 0.80;
 export const STD_PANEL_PX = 1024;
 export const STD_PANEL_M = 0.80;
+export const ROW_GAP = 24;
+export const PANEL_RADIUS = 1.20;
+export const PANEL_AZ_DEG = 26;
 
 export function buttonStdPx(canvasBtnH, worldWidthM = PANEL_WORLD_W, canvasWidthPx = PANEL_W) {
   return canvasBtnH * (worldWidthM / canvasWidthPx) * (STD_PANEL_PX / STD_PANEL_M);
+}
+
+export function contentHeight(readoutCount, gridButtonCount, hasExit) {
+  const pad = 28;
+  const titleH = PANEL_FONT + 28;
+  const rowH = PANEL_FONT + 36;
+  const rows = Math.ceil(Math.max(0, gridButtonCount) / 2) + (hasExit ? 1 : 0);
+  return pad + titleH + readoutCount * rowH + rows * (MIN_HIT + 16) + pad;
 }
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -53,7 +64,7 @@ export function wrapValueLines(ctx, text, maxW) {
     }
   }
   if (cur) lines.push(cur);
-  return lines.slice(0, 3);
+  return lines.slice(0, 1);
 }
 
 export function createGwgPanel({ THREE, title, width, height, worldWidth, worldHeight, buttons }) {
@@ -67,8 +78,9 @@ export function createGwgPanel({ THREE, title, width, height, worldWidth, worldH
   tex.generateMipmaps = false;
   tex.minFilter = THREE.LinearFilter;
   tex.magFilter = THREE.LinearFilter;
+  const worldW = worldWidth || PANEL_WORLD_W;
   const mesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(worldWidth || PANEL_WORLD_W, worldHeight || PANEL_WORLD_H),
+    new THREE.PlaneGeometry(worldW, worldHeight || worldW * (canvas.height / canvas.width)),
     new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false })
   );
 
@@ -85,14 +97,28 @@ export function createGwgPanel({ THREE, title, width, height, worldWidth, worldH
     currentReadouts = (next || []).map((r) => ({ ...r }));
   }
 
+  function syncSize() {
+    const gridCount = currentButtons.filter((btn) => btn.id !== "exit_vr").length;
+    const hasExit = currentButtons.some((btn) => btn.id === "exit_vr");
+    const nextH = contentHeight(currentReadouts.length, gridCount, hasExit);
+    if (canvas.height !== nextH) {
+      canvas.height = nextH;
+      const worldH = worldW * (canvas.height / canvas.width);
+      mesh.geometry.dispose();
+      mesh.geometry = new THREE.PlaneGeometry(worldW, worldH);
+    }
+  }
+
   function render() {
+    syncSize();
     resetTextMeter(ctx);
     const fontPx = PANEL_FONT;
     const pad = 28;
-    const gap = 8;
-    const titleH = 108;
-    const labelW = Math.floor((canvas.width - pad * 2 - gap) * (1 - VALUE_CAP));
-    const valueW = Math.floor((canvas.width - pad * 2 - gap) * VALUE_CAP);
+    const gap = 16;
+    const titleH = PANEL_FONT + 28;
+    const rowH = PANEL_FONT + 36;
+    const labelW = Math.floor((canvas.width - pad * 2 - ROW_GAP) * (1 - VALUE_CAP));
+    const valueW = Math.floor((canvas.width - pad * 2 - ROW_GAP) * VALUE_CAP);
     ctx.fillStyle = PAL.bg;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.strokeStyle = PAL.border;
@@ -102,26 +128,20 @@ export function createGwgPanel({ THREE, title, width, height, worldWidth, worldH
     ctx.font = "700 " + PANEL_FONT + "px system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    registerCell(ctx, { id: "title", x: pad, y: 0, w: canvas.width - pad * 2, h: titleH, role: "title" });
-    ctx.fillText(currentTitle, pad, titleH / 2);
+    registerCell(ctx, { id: "title", x: pad, y: pad, w: canvas.width - pad * 2, h: titleH, role: "title" });
+    ctx.fillText(currentTitle, pad, pad + titleH / 2);
 
-    let y = titleH;
-    ctx.font = "600 " + fontPx + "px system-ui, sans-serif";
+    let y = pad + titleH;
     for (const row of currentReadouts) {
-      const valueLines = wrapValueLines(ctx, row.value, valueW);
-      const labelLines = wrapValueLines(ctx, row.label, labelW);
-      const lineCount = Math.max(labelLines.length, valueLines.length, 1);
-      const rowH = Math.max(112, lineCount * (fontPx + 4));
+      const mid = y + rowH / 2;
       registerCell(ctx, { id: "label-" + row.label, x: pad, y: y, w: labelW, h: rowH, role: "label" });
       registerCell(ctx, { id: "value-" + row.label, x: canvas.width - pad - valueW, y: y, w: valueW, h: rowH, role: "value" });
-      const blockH = lineCount * (fontPx + 8);
-      const startY = y + (rowH - blockH) / 2 + (fontPx + 8) / 2;
       ctx.textAlign = "left";
       ctx.fillStyle = PAL.muted;
-      for (let i = 0; i < labelLines.length; i++) ctx.fillText(labelLines[i], pad, startY + i * (fontPx + 8));
+      ctx.fillText(String(row.label), pad, mid);
       ctx.textAlign = "right";
       ctx.fillStyle = PAL.text;
-      for (let i = 0; i < valueLines.length; i++) ctx.fillText(valueLines[i], canvas.width - pad, startY + i * (fontPx + 8));
+      ctx.fillText(String(row.value), canvas.width - pad, mid);
       y += rowH;
     }
 
@@ -137,7 +157,7 @@ export function createGwgPanel({ THREE, title, width, height, worldWidth, worldH
       return {
         ...btn,
         x: pad + col * (colW + gap),
-        y: y + row * btnH,
+        y: y + row * (btnH + gap),
         w: colW,
         h: btnH,
       };
@@ -147,7 +167,7 @@ export function createGwgPanel({ THREE, title, width, height, worldWidth, worldH
       layoutButtons.push({
         ...exitButton,
         x: pad,
-        y: y + rows * btnH,
+        y: y + rows * (btnH + gap),
         w: innerW,
         h: btnH,
       });
@@ -166,10 +186,7 @@ export function createGwgPanel({ THREE, title, width, height, worldWidth, worldH
       ctx.stroke();
       ctx.fillStyle = isExit ? "#F4EFE6" : btn.active ? PAL.activeText : PAL.text;
       registerCell(ctx, { id: btn.id, x: btn.x + 4, y: btn.y, w: btn.w - 8, h: btn.h, role: "button" });
-      const lines = wrapValueLines(ctx, btn.label, btn.w - 24);
-      const lineH = fontPx + 8;
-      const start = btn.y + btn.h / 2 - ((lines.length - 1) * lineH) / 2;
-      for (let i = 0; i < lines.length; i++) ctx.fillText(lines[i], btn.x + btn.w / 2, start + i * lineH);
+      ctx.fillText(btn.label, btn.x + btn.w / 2, btn.y + btn.h / 2);
     }
     tex.needsUpdate = true;
     return { fontPx, valueMax: valueW };
@@ -184,5 +201,11 @@ export function createGwgPanel({ THREE, title, width, height, worldWidth, worldH
     return null;
   }
 
-  return { canvas, ctx, mesh, setTitle, setReadouts, render, hitTestUV };
+  function buttonUV(id) {
+    const btn = layoutButtons.find((b) => b.id === id);
+    if (!btn) return null;
+    return { u: (btn.x + btn.w / 2) / canvas.width, v: 1 - (btn.y + btn.h / 2) / canvas.height };
+  }
+
+  return { canvas, ctx, mesh, setTitle, setReadouts, render, hitTestUV, buttonUV };
 }
