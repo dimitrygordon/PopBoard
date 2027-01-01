@@ -239,3 +239,10 @@ setMode(MODES.includes(st.mode) ? st.mode : "basics");
 requestAnimationFrame(frame);
 // Read-only hook for the browser checks.
 window.__waves = { state: st };
+
+document.getElementById("resetBtn")?.addEventListener("click", () => {
+  const rb = document.querySelector("[data-action='restart'], [data-reset], #restartBtn");
+  if (rb) { rb.click(); return; }
+  const activeTab = document.querySelector(".toolbar .tool[aria-pressed='true']");
+  if (activeTab) activeTab.click();
+});

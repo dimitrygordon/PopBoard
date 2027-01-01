@@ -45,9 +45,8 @@ btn.addEventListener("click", () => {
 });
 
 if (xrsim) {
-  btn.hidden = false;
-  btn.disabled = false;
-  btn.textContent = "VR Preview";
+  btn.hidden = true;
+  btn.disabled = true;
   launchVR({ startSession: false }).catch((err) => console.error("[es-vr]", err));
 } else {
   isWebXRSupported(navigator, "immersive-vr").then((res) => {

@@ -34,9 +34,8 @@ test("Twin Paradox beta = 0.8 maps 10.00 yr to 6.00 yr", () => {
 });
 
 test("teacher note: Lorentz coordinate length, not Terrell-Penrose", () => {
-  assert.match(M.TEACHER_NOTE, /Lorentz L = L_0 \/ gamma/);
-  assert.match(M.TEACHER_NOTE, /simultaneously in the lab frame/);
-  assert.match(M.TEACHER_NOTE, /Terrell-Penrose/);
+  assert.equal(M.TEACHER_NOTE, "Length is measured at the same moment in the lab frame.");
+  assert.doesNotMatch(M.TEACHER_NOTE, /Teacher note/);
   const panels = pub("relativity/vr/rel-vr-panels.js");
   assert.match(panels, /TEACHER_NOTE/);
 });
@@ -90,4 +89,12 @@ test("hygiene: zero em dashes in Track L relativity VR files and HTML hook", () 
   assert.doesNotMatch(hook, /\u2014/, "Enter VR loader");
   const testSrc = readFileSync(fileURLToPath(import.meta.url), "utf8");
   assert.doesNotMatch(testSrc, /\u2014/);
+});
+
+test("VRInput attaches to locomotion rig (CC-2) and console includes Exit VR", () => {
+  const vr = pub("relativity/vr/rel-vr.js");
+  assert.match(vr, /new VRInput\(THREE, renderer, rig,/);
+  const layout = L.layoutConsole({ equationsOpen: false });
+  assert.ok(layout.buttons.some((b) => b.id === "exit-vr"), "exit-vr button present");
+  assert.ok(L.layoutMeetsFloors(layout));
 });

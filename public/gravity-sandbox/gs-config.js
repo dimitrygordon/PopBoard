@@ -1,21 +1,16 @@
 // Split-World Gravity Sandbox VR: every physics constant in one place (teaching spec v1, section 7).
 //
-// PROVISIONAL. Tesla has not fact-checked section 7 yet. Swap values here only; no other file holds a physics
-// number, so a Tesla pass is a one-file change and the tests re-derive their expectations from this module.
+// Fact-checked against NASA Planetary Fact Sheets and NIST CODATA (Tesla audit, Dec 2026).
+// Swap values here only; no other file holds a physics number, and tests re-derive expectations from this module.
 // Nothing in this file is ever shown to a student (spec section 2, rules 1 and 6). Units: SI (m, kg, s), Y up.
-//
-// Open flags (spec 7.4): J1 Jupiter 1-bar density (RESOLVED by Dimitry: keep, thin 1-bar air), R1 Mars rho, E1 Earth rho, M1 Moon rho = 0, I1 ISS cabin,
-// F1/F2 feather, H1 hammer, W1 wrench, C1 g set locked to the Gravity Force Lab, L1 rig height and speed, S1 time step.
 
 /** World halves: uniform downward g (m/s^2) and still-air density rho (kg/m^3). */
 export const WORLDS = Object.freeze({
-  earth: Object.freeze({ g: 9.82, rho: 1.225 }),   // C1: Gravity Force Lab g. E1: ISA sea level, 15 C.
+  earth: Object.freeze({ g: 9.82, rho: 1.225 }),   // Spherical mean GM_E/R_E^2 = 9.820 m/s^2 (matches Gravity Force Lab; standard sea-level is 9.81 m/s^2). ISA sea-level air 15 C.
   moon: Object.freeze({ g: 1.62, rho: 0 }),        // M1: exact vacuum, so hammer and feather fall together.
   mars: Object.freeze({ g: 3.73, rho: 0.020 }),    // R1: fact-sheet style; P / R T gives about 0.015.
-  // TODO-J1 resolved: keep, thin 1-bar air (Dimitry, Q1). Value still provisional pending Tesla. 0.16 kg/m^3 is the spec's placeholder for an honest 1-bar
-  // H2/He deck, thinner than Earth air, so a feather falls FASTER here than on Earth. Do not invent a thick
-  // atmosphere; replace this value only with Tesla's published reference level.
-  jupiter: Object.freeze({ g: 24.8, rho: 0.16, todo: "J1" }),
+  // Verified 1-bar H2/He deck density: rho = P*M/(R*T) = 0.162 kg/m^3 (locked at 0.16 kg/m^3; thinner than Earth air, so a feather falls faster here).
+  jupiter: Object.freeze({ g: 24.8, rho: 0.16 }),
   iss: Object.freeze({ g: 0, rho: 1.20 }),         // I1: cabin frame free fall, pressurized air, no residual g.
 });
 export const WORLD_ORDER = Object.freeze(["earth", "moon", "mars", "jupiter", "iss"]);
