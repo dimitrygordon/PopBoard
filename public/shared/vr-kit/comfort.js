@@ -13,19 +13,31 @@ export const MAX_HEIGHT_OFFSET = 0.8;
 // Rigs registered by createVRComfort, so VRInput can attach controllers to the moving
 // rig even when a module passes the scene (CC-2). Weak references avoid leaks.
 const registeredRigs = [];
+let rigRegistryVersion = 0;
+
+/** Monotonic version counter incremented when rigs register or unregister. */
+export function getRegisteredVRRigVersion() {
+  return rigRegistryVersion;
+}
 
 /** Register a player rig so kit input can follow it. Returns an unregister function. */
 export function registerVRRig(rig) {
   if (!rig) return () => {};
   registeredRigs.push(new WeakRef(rig));
+  rigRegistryVersion++;
   return () => unregisterVRRig(rig);
 }
 
 export function unregisterVRRig(rig) {
+  let removed = false;
   for (let i = registeredRigs.length - 1; i >= 0; i--) {
     const r = registeredRigs[i].deref();
-    if (!r || r === rig) registeredRigs.splice(i, 1);
+    if (!r || r === rig) {
+      registeredRigs.splice(i, 1);
+      removed = true;
+    }
   }
+  if (removed) rigRegistryVersion++;
 }
 
 /** Live registered rigs, most recent last. */
