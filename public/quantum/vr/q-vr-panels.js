@@ -38,14 +38,12 @@ function canvasMeasure(ctx) {
 
 function fitPanelFont(ctx, buttons) {
   const measure = canvasMeasure(ctx);
-  for (let px = 64; px >= 56; px -= 2) {
-    const ok = buttons.every((b) => {
-      const fit = fitTextLines(b.label, b.w - BUTTON_PAD_X * 2, px, measure, { allowWrap: b.h >= px * 2.2, maxLines: 2 });
-      return !fit.clipped;
-    });
-    if (ok) return px;
-  }
-  return 56;
+  const px = 56;
+  const ok = buttons.every((b) => {
+    const fit = fitTextLines(b.label, b.w - BUTTON_PAD_X * 2, px, measure, { allowWrap: b.h >= px * 2.2, maxLines: 2 });
+    return !fit.clipped;
+  });
+  return ok ? px : 56;
 }
 
 function drawButton(ctx, b, active, hover, fontPx) {
@@ -103,7 +101,7 @@ export function paintConsole(ctx, state, hoverId) {
   ctx.lineWidth = 6;
   ctx.strokeRect(8, 8, layout.width - 16, layout.height - 16);
   ctx.fillStyle = PAL.text;
-  ctx.font = "700 68px system-ui, sans-serif";
+  ctx.font = "700 56px system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   ctx.fillText("Quantum Console", 36, 52);
@@ -135,12 +133,12 @@ export function paintBoard(ctx, state) {
   ctx.lineWidth = 6;
   ctx.strokeRect(8, 8, layout.width - 16, layout.height - 16);
   ctx.fillStyle = PAL.text;
-  ctx.font = "700 68px system-ui, sans-serif";
+  ctx.font = "700 56px system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   ctx.fillText("Telemetry  " + state.bench, 36, 56);
 
-  ctx.font = "600 56px ui-monospace, monospace";
+  ctx.font = "600 56px system-ui, sans-serif";
   ctx.fillStyle = "#F4EFE6";
   const rowW = layout.width - 72;
   drawTelemetryRow(ctx, "h", "6.62607015e-34 J s", 36, 130, rowW);

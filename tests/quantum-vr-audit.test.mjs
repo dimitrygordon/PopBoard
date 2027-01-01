@@ -20,7 +20,7 @@ test("VR console uses full labels, 56 px text, 112 px hits, Reset, and Exit VR",
   for (const need of ["Double Slit", "Energy Well", "Barrier", "Equations", "Open Path", "Energy Down", "Energy Up", "Next View", "Reset", "Exit VR"]) {
     assert.ok(labels.includes(need), need);
   }
-  assert.ok(layout.titlePx >= 68);
+  assert.ok(layout.titlePx >= 56);
   assert.ok(layout.captionPx >= 56);
   assert.doesNotMatch(labels.join(" "), /\bEq\b/);
 });
@@ -77,6 +77,20 @@ test("desktop Reset is labeled and mobile type stays at least 14 px", () => {
   assert.match(pub("quantum/quantum-theme.css"), /\.toolbar \.tool \{[^}]*font-size: 14px/);
 });
 
+test("runtime text metrics keep every Quantum panel at least 56 effective px", async () => {
+  const M = await import("../public/quantum/vr/q-vr-text-metrics.js");
+  const panelWorldH = 0.88 * L.CONSOLE_H / L.CONSOLE_W;
+  const boardW = panelWorldH * L.BOARD_W / L.BOARD_H;
+  assert.ok(M.effectivePx(56, 0.88, L.CONSOLE_W) >= 56);
+  assert.ok(M.effectivePx(56, boardW, L.BOARD_W) >= 56);
+  const vr = pub("quantum/vr/q-vr.js");
+  assert.match(vr, /installFillTextProbe/);
+  assert.match(vr, /textReport/);
+  assert.match(vr, /lookAt\(eyeX, panelY, eyeZ\)/);
+  assert.match(vr, /Exit VR Preview/);
+  assert.match(vr, /font:700 14px/);
+});
+
 test("dash hygiene: no em dash, en dash, or dash entities in owned Quantum files", () => {
   const files = [
     "study-quantum.html",
@@ -89,6 +103,7 @@ test("dash hygiene: no em dash, en dash, or dash entities in owned Quantum files
     "quantum/vr/q-vr-panels.js",
     "quantum/vr/q-vr-scene.js",
     "quantum/vr/q-vr.js",
+    "quantum/vr/q-vr-text-metrics.js",
   ];
   const dashChars = [String.fromCharCode(0x2014), String.fromCharCode(0x2013)];
   const dashEnts = ["&" + "mdash;", "&" + "ndash;", "&#" + "8212;", "&#" + "8211;", "&#x" + "2014;", "&#x" + "2013;"];

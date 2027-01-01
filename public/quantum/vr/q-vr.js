@@ -6,6 +6,9 @@ import { defaultState, derived, H, QE, ME, BARRIER_EV_LIMIT, RAMSAUER } from "./
 import { layoutConsole, hitTest, SNAP_TURN_DEG, ALLOW_SMOOTH_YAW, DRAW_CALL_BUDGET, TRIANGLE_BUDGET, CONSOLE_W, CONSOLE_H, BOARD_W, BOARD_H } from "./q-vr-panel-layout.js";
 import { paintConsole, paintBoard } from "./q-vr-panels.js";
 import { buildQuantumScene, updateQuantumScene } from "./q-vr-scene.js";
+import { installFillTextProbe } from "./q-vr-text-metrics.js";
+
+const textProbe = installFillTextProbe();
 
 const EYE_SEATED = 1.05;
 const EYE_STANDING = 1.2;
@@ -73,7 +76,7 @@ async function boot() {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x060a14);
-  const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 20);
+  const camera = new THREE.PerspectiveCamera(sim ? 126 : 72, 1, 0.05, 20);
   const rig = new THREE.Group();
   scene.add(rig);
   rig.add(camera);
@@ -81,8 +84,9 @@ async function boot() {
   const bits = buildQuantumScene(THREE);
   scene.add(bits.root);
 
-  const con = makePanel(CONSOLE_W, CONSOLE_H, 0.70);
-  const board = makePanel(BOARD_W, BOARD_H, 0.74);
+  const panelWorldH = 0.88 * CONSOLE_H / CONSOLE_W;
+  const con = makePanel(CONSOLE_W, CONSOLE_H, 0.88);
+  const board = makePanel(BOARD_W, BOARD_H, panelWorldH * BOARD_W / BOARD_H);
   scene.add(con.mesh, board.mesh);
 
   const fade = new THREE.Mesh(
@@ -115,12 +119,13 @@ async function boot() {
 
   function placePanels() {
     const y = state.eyeY;
-    const eyeZ = sim ? 1.18 : 0;
+    const eyeZ = sim ? camera.position.z : 0;
+    const eyeX = sim ? camera.position.x : 0;
     const panelY = y - 0.15;
-    con.mesh.position.set(PANEL_RADIUS * Math.sin(-PANEL_AZ), panelY, eyeZ - PANEL_RADIUS * Math.cos(PANEL_AZ));
-    con.mesh.lookAt(0, y, eyeZ);
-    board.mesh.position.set(PANEL_RADIUS * Math.sin(PANEL_AZ), panelY, eyeZ - PANEL_RADIUS * Math.cos(PANEL_AZ));
-    board.mesh.lookAt(0, y, eyeZ);
+    con.mesh.position.set(eyeX + PANEL_RADIUS * Math.sin(-PANEL_AZ), panelY, eyeZ - PANEL_RADIUS * Math.cos(PANEL_AZ));
+    con.mesh.lookAt(eyeX, panelY, eyeZ);
+    board.mesh.position.set(eyeX + PANEL_RADIUS * Math.sin(PANEL_AZ), panelY, eyeZ - PANEL_RADIUS * Math.cos(PANEL_AZ));
+    board.mesh.lookAt(eyeX, panelY, eyeZ);
     con.mesh.visible = panelsVisible;
     board.mesh.visible = panelsVisible;
   }
@@ -182,10 +187,11 @@ async function boot() {
 
   function applySimCamera() {
     const y = state.eyeY;
-    camera.fov = 72;
+    camera.fov = sim ? 126 : 72;
     camera.updateProjectionMatrix();
-    camera.position.set(0, y + 0.38, 1.18);
-    camera.lookAt(0, 0.82, -0.85);
+    camera.position.set(0, y, 1.20);
+    camera.lookAt(0, y - 0.15, 0);
+    placePanels();
   }
 
   function resize() {
@@ -223,6 +229,16 @@ async function boot() {
   if (sim) {
     applySimCamera();
     canvas.style.display = "block";
+    const exitBtn = document.createElement("button");
+    exitBtn.type = "button";
+    exitBtn.textContent = "Exit VR Preview";
+    exitBtn.style.cssText = "position:fixed;top:12px;right:12px;z-index:90;min-height:44px;padding:8px 14px;border-radius:8px;border:2px solid #E6B84C;background:#1D2432;color:#F3EAD6;font:700 14px/1.2 system-ui,sans-serif;cursor:pointer";
+    exitBtn.addEventListener("click", () => {
+      const url = new URL(location.href);
+      url.searchParams.delete("xrsim");
+      location.href = url.pathname + url.search + url.hash;
+    });
+    document.body.appendChild(exitBtn);
     window.addEventListener("keydown", (e) => {
       if (e.key === "1") setView(0);
       if (e.key === "2") setView(1);
@@ -290,6 +306,10 @@ async function boot() {
     allowSmoothYaw: ALLOW_SMOOTH_YAW,
     snapTurnDeg: SNAP_TURN_DEG,
     constants: { H, QE, ME },
+    textReport: () => textProbe.report([
+      { id: "console", canvas: con.canvas, mesh: con.mesh, worldWidth: 0.88 },
+      { id: "board", canvas: board.canvas, mesh: board.mesh, worldWidth: panelWorldH * BOARD_W / BOARD_H },
+    ]),
   };
   window.__POPBOARD_XRSIM__ = diag;
 

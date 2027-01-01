@@ -7,7 +7,7 @@ export const CONSOLE_H = 1360;
 export const BUTTON_PAD_X = 20;
 export const BUTTON_GAP = 20;
 export const BOARD_W = 1024;
-export const BOARD_H = 1088;
+export const BOARD_H = 1360;
 export const DRAW_CALL_BUDGET = 80;
 export const TRIANGLE_BUDGET = 50000;
 export const SNAP_TURN_DEG = 30;
@@ -68,7 +68,7 @@ export function layoutConsole(state = {}) {
     width: CONSOLE_W,
     height: CONSOLE_H,
     fontPx: MIN_TEXT,
-    titlePx: 68,
+    titlePx: 56,
     captionPx: 56,
     buttons,
     equationsOpen: !!state.equationsOpen,
@@ -80,7 +80,7 @@ export function layoutBoard() {
     width: BOARD_W,
     height: BOARD_H,
     fontPx: MIN_TEXT,
-    titlePx: 68,
+    titlePx: 56,
     captionPx: 56,
     buttons: [],
   };
