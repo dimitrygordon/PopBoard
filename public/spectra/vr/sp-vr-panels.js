@@ -14,7 +14,7 @@ import {
   BOHR_FOOTNOTE,
   wavelengthColor,
 } from "./sp-vr-model.js";
-import { layoutConsole, layoutBoard, wrapLabelLines, MIN_TEXT, BTN_PAD } from "./sp-vr-panel-layout.js";
+import { layoutConsole, layoutBoard, wrapLabelLines, PANEL_FONT, BTN_PAD } from "./sp-vr-panel-layout.js";
 
 const PAL = {
   bg: "#111827",
@@ -41,7 +41,23 @@ function roundRect(ctx, x, y, w, h, r) {
 }
 
 function panelLabelPx() {
-  return MIN_TEXT;
+  return PANEL_FONT;
+}
+
+function wrapText(ctx, text, x, y, maxW, lh) {
+  const words = String(text).split(" ");
+  let line = "";
+  let yy = y;
+  for (const w of words) {
+    const test = line ? line + " " + w : w;
+    if (line && ctx.measureText(test).width > maxW) {
+      ctx.fillText(line, x, yy);
+      line = w;
+      yy += lh;
+    } else line = test;
+  }
+  if (line) ctx.fillText(line, x, yy);
+  return yy;
 }
 
 function drawButton(ctx, b, active, hover, labelPx) {
@@ -76,23 +92,26 @@ export function paintConsole(ctx, state, hoverId) {
   ctx.lineWidth = 6;
   ctx.strokeRect(8, 8, layout.width - 16, layout.height - 16);
   ctx.fillStyle = PAL.text;
-  ctx.font = "700 68px Inter, system-ui, sans-serif";
+  ctx.font = "700 " + PANEL_FONT + "px Inter, system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText("Spectra Console", 36, 48);
+  ctx.fillText("Spectra Console", 20, 56);
   const labelPx = panelLabelPx();
   for (const b of layout.buttons) {
     const active =
       b.id === "mode-" + state.mode ||
       b.id === "optic-" + state.opticType ||
       b.id === "el-" + state.element1 ||
-      (b.id === "eq-toggle" && state.equationsOpen);
+      (b.id === "eq-toggle" && state.equationsOpen) ||
+      (b.id === "page-main" && (state.consolePage || "main") === "main") ||
+      (b.id === "page-elem" && state.consolePage === "elem") ||
+      (b.id === "page-tune" && state.consolePage === "tune");
     drawButton(ctx, b, active, hoverId === b.id, labelPx);
   }
   if (state.equationsOpen) {
     ctx.fillStyle = PAL.muted;
-    ctx.font = "600 56px Inter, system-ui, sans-serif";
-    ctx.fillText("Bohr model rounded to 13.6 eV", 36, layout.footerY);
+    ctx.font = "700 " + PANEL_FONT + "px Inter, system-ui, sans-serif";
+    wrapText(ctx, "Bohr model rounded to 13.6 eV", 20, layout.footerY, layout.width - 40, PANEL_FONT + 12);
   }
   return layout;
 }
@@ -105,10 +124,10 @@ export function paintBoard(ctx, state) {
   ctx.lineWidth = 6;
   ctx.strokeRect(8, 8, layout.width - 16, layout.height - 16);
   ctx.fillStyle = PAL.text;
-  ctx.font = "700 68px Inter, system-ui, sans-serif";
+  ctx.font = "700 " + PANEL_FONT + "px Inter, system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
-  ctx.fillText("Spectrometer", 36, 56);
+  ctx.fillText("Spectrometer", 20, 72);
 
   const badge = dopplerBadge(state.z);
   const rows = [
@@ -121,17 +140,17 @@ export function paintBoard(ctx, state) {
   const rowW = layout.rowW;
   const valueMax = rowW * layout.valueMaxFrac;
   rows.forEach((row, i) => {
-    const y = 128 + i * 68;
-    ctx.font = "600 56px Inter, system-ui, sans-serif";
-    ctx.fillStyle = PAL.muted;
+    const y = 160 + i * 76;
+    ctx.font = "700 " + PANEL_FONT + "px Inter, system-ui, sans-serif";
+    ctx.fillStyle = PAL.text;
     ctx.textAlign = "left";
-    ctx.fillText(row[0], 36, y);
+    ctx.fillText(row[0], 20, y);
     ctx.fillStyle = i === 0 ? badge.color : PAL.text;
     ctx.textAlign = "right";
     const value = row[1];
     const lines = wrapLabelLines(value, valueMax, (text) => ctx.measureText(text).width);
     lines.forEach((line, li) => {
-      ctx.fillText(line, 36 + rowW, y + li * 56);
+      ctx.fillText(line, 20 + rowW, y + li * PANEL_FONT);
     });
     ctx.textAlign = "left";
   });
@@ -139,15 +158,15 @@ export function paintBoard(ctx, state) {
   const plot = layout.plot;
   drawSpectrum(ctx, state, plot.x, plot.y, plot.w, plot.h);
   ctx.fillStyle = PAL.bg;
-  ctx.fillRect(20, 760, layout.width - 40, layout.height - 780);
-  ctx.fillStyle = PAL.muted;
-  ctx.font = "600 56px Inter, system-ui, sans-serif";
+  ctx.fillRect(16, 860, layout.width - 32, layout.height - 876);
+  ctx.fillStyle = PAL.text;
+  ctx.font = "700 " + PANEL_FONT + "px Inter, system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
   const warn = lowZWarning(state.z);
-  ctx.fillText(warn ? "Low-z: v ~ z c differs from v_rel." : "Schematic strengths only.", 36, 820);
-  ctx.fillText("Bohr model rounded to 13.6 eV.", 36, 888);
-  if (state.checkMsg) ctx.fillText(state.checkMsg, 36, 956);
+  let noteY = wrapText(ctx, warn ? "Low-z: v ~ z c differs from v_rel." : "Schematic strengths only.", 20, 940, layout.width - 40, PANEL_FONT + 12);
+  noteY = wrapText(ctx, "Bohr model rounded to 13.6 eV.", 20, noteY + PANEL_FONT + 16, layout.width - 40, PANEL_FONT + 12);
+  if (state.checkMsg) wrapText(ctx, state.checkMsg, 20, noteY + PANEL_FONT + 16, layout.width - 40, PANEL_FONT + 12);
   return layout;
 }
 
@@ -204,7 +223,7 @@ function drawSpectrum(ctx, state, x, y, w, h) {
       ctx.lineTo(X(obs), y + h - 28 - L[1] * 90);
       ctx.stroke();
       ctx.fillStyle = PAL.text;
-      ctx.font = "600 56px ui-monospace, monospace";
+      ctx.font = "700 " + PANEL_FONT + "px ui-monospace, monospace";
       ctx.textAlign = "center";
       ctx.textBaseline = "alphabetic";
     });
@@ -223,11 +242,9 @@ export function paintSpectroscopeWall(ctx, state) {
     ctx.fillRect(px, h * 0.28, 1, h * 0.32);
   }
   ctx.fillStyle = "#F3EAD6";
-  ctx.font = "600 56px ui-monospace, monospace";
   for (let nm = 400; nm <= 700; nm += 100) {
     const x = ((nm - 380) / 370) * w;
     ctx.fillRect(x, h * 0.62, 3, 24);
-    ctx.fillText(String(nm), x - 40, h * 0.74);
   }
   const el = ELEMENTS[state.element1];
   if (!el) return;
@@ -237,12 +254,6 @@ export function paintSpectroscopeWall(ctx, state) {
     const x = ((obs - 380) / 370) * w;
     ctx.fillStyle = "#F3EAD6";
     ctx.fillRect(x, h * 0.12, 4, 50 + 60 * L[1]);
-    ctx.font = "600 56px ui-monospace, monospace";
-    ctx.fillText(obs.toFixed(0), x - 48, h * 0.10);
-    if (L[2]) ctx.fillText(L[2], x - 56, h * 0.90);
+    if (L[2]) ctx.fillStyle = "#F3EAD6";
   });
-  const badge = dopplerBadge(state.z);
-  ctx.fillStyle = badge.color;
-  ctx.font = "600 56px Inter, system-ui, sans-serif";
-  ctx.fillText(badge.label, 24, h * 0.96);
 }

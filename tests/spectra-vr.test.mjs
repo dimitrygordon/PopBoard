@@ -106,6 +106,57 @@ test("HUD layout floors, snap turn, budget, HTML hook", () => {
   assert.match(vr, /opticType/);
 });
 
+test("xrsim effective px stays at least 56 for student facing panel labels", async () => {
+  const { createServer } = await import("node:http");
+  const { existsSync, statSync } = await import("node:fs");
+  const { extname, join, normalize } = await import("node:path");
+  const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".json": "application/json", ".woff2": "font/woff2" };
+  const server = createServer((req, res) => {
+    const url = decodeURIComponent((req.url || "/").split("?")[0]);
+    const file = normalize(join(root, "public", url === "/" ? "study-spectra.html" : url));
+    if (!file.startsWith(join(root, "public")) || !existsSync(file) || !statSync(file).isFile()) {
+      res.writeHead(404);
+      res.end("missing");
+      return;
+    }
+    res.writeHead(200, { "content-type": mime[extname(file)] || "application/octet-stream" });
+    res.end(readFileSync(file));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = server.address().port;
+  const puppeteerMod = await import("puppeteer-core").catch(() =>
+    import("/tmp/pb-verify/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js")
+  );
+  const puppeteer = puppeteerMod.default || puppeteerMod;
+  const browser = await puppeteer.launch({
+    executablePath: "/usr/local/bin/google-chrome",
+    headless: "new",
+    args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"],
+  });
+  try {
+    const page = await browser.newPage();
+    await page.setViewport({ width: 1280, height: 800 });
+    await page.goto("http://127.0.0.1:" + port + "/study-spectra.html?xrsim=1", { waitUntil: "domcontentloaded", timeout: 45000 });
+    await new Promise((r) => setTimeout(r, 2500));
+    const shots = [];
+    shots.push(await page.evaluate(() => window.__POPBOARD_XRSIM__.effective()));
+    for (const id of ["eq-toggle", "page-tune", "page-elem", "page-main", "mode-absorption"]) {
+      await page.evaluate((control) => window.__POPBOARD_XRSIM__.selectControl(control), id);
+      await new Promise((r) => setTimeout(r, 350));
+      shots.push(await page.evaluate(() => window.__POPBOARD_XRSIM__.effective()));
+    }
+    for (const report of shots) {
+      for (const panel of [report.console, report.board]) {
+        assert.ok(panel.samples > 0, panel.panel + " drew labels");
+        assert.ok(panel.minEffectivePx >= 56, panel.panel + " min " + panel.minEffectivePx + " for " + panel.worstText);
+      }
+    }
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 test("hygiene: zero em dashes in Track J spectra files", () => {
   for (const n of readdirSync(join(root, "public", "spectra", "vr"))) {
     assert.doesNotMatch(pub("spectra/vr/" + n), /\u2014/, n);

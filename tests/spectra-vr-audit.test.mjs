@@ -19,8 +19,8 @@ test("CC-2 call site stays unchanged; kit PR owns rig attach", () => {
 test("CC-3: Spectra VR canvas text stays at least 56 px", () => {
   const panels = pub("spectra/vr/sp-vr-panels.js");
   assert.doesNotMatch(panels, /(?:^|[^\d])(22|28|44)px/);
-  assert.match(panels, /56px/);
-  assert.equal(L.layoutConsole().captionPx, 56);
+  assert.match(panels, /PANEL_FONT/);
+  assert.ok(L.layoutConsole().captionPx >= 56);
   assert.ok(L.layoutMeetsFloors(L.layoutConsole({ consolePage: "main" })));
   assert.ok(L.layoutMeetsFloors(L.layoutConsole({ consolePage: "elem" })));
 });
@@ -50,7 +50,7 @@ test("2LEO grid, telemetry rows, reset outline, and arc placement", () => {
   assert.doesNotMatch(panels, /\[<>\]|\[!\]/);
   const vr = pub("spectra/vr/sp-vr.js");
   assert.match(vr, /ARC_R = 1\.20/);
-  assert.match(vr, /34 \* Math\.PI \/ 180/);
+  assert.match(vr, /30 \* Math\.PI \/ 180/);
   assert.match(vr, /y - 0\.15/);
   const html = pub("study-spectra.html");
   assert.match(html, /rgba\(19,27,38,\.94\)/);
@@ -75,9 +75,9 @@ async function fitLabelsInChrome(buttons, pad) {
   try {
     const page = await browser.newPage();
     await page.setContent("<canvas id='c' width='8' height='8'></canvas>");
-    return await page.evaluate((buttons, pad) => {
+    return await page.evaluate((buttons, pad, fontPx) => {
       const ctx = document.getElementById("c").getContext("2d");
-      const fonts = ["700 56px Inter, system-ui, sans-serif", "700 56px system-ui, sans-serif"];
+      const fonts = ["700 " + fontPx + "px Inter, system-ui, sans-serif", "700 " + fontPx + "px system-ui, sans-serif"];
       const results = [];
       for (const font of fonts) {
         ctx.font = font;
@@ -105,7 +105,7 @@ async function fitLabelsInChrome(buttons, pad) {
         }
       }
       return results;
-    }, buttons, pad);
+    }, buttons, pad, L.PANEL_FONT);
   } finally {
     await browser.close();
   }
@@ -117,10 +117,12 @@ test("every Spectra VR button label fits its button with padding", async () => {
     L.layoutConsole({ consolePage: "main", equationsOpen: true, chamberIn: true }),
     L.layoutConsole({ consolePage: "elem", equationsOpen: false }),
     L.layoutConsole({ consolePage: "elem", equationsOpen: true }),
+    L.layoutConsole({ consolePage: "tune", equationsOpen: false }),
+    L.layoutConsole({ consolePage: "tune", equationsOpen: true, chamberIn: true }),
   ];
   for (const layout of layouts) {
     assert.equal(new Set(layout.buttons.map((b) => b.w)).size, 1);
-    assert.equal(layout.fontPx, 56);
+    assert.ok(layout.fontPx >= 56);
     const fitted = await fitLabelsInChrome(layout.buttons, L.BTN_PAD);
     for (const row of fitted) {
       assert.equal(row.lines.join(" "), row.label, row.id + " keeps every word");
@@ -144,6 +146,8 @@ test("Spectra VR buttons keep a 16 px gap and never overlap", () => {
     { consolePage: "main", equationsOpen: true },
     { consolePage: "elem", equationsOpen: false },
     { consolePage: "elem", equationsOpen: true },
+    { consolePage: "tune", equationsOpen: false },
+    { consolePage: "tune", equationsOpen: true },
   ]) {
     const layout = L.layoutConsole(state);
     assert.equal(L.layoutHasOverlap(layout.buttons), false);
@@ -154,8 +158,8 @@ test("Spectra VR buttons keep a 16 px gap and never overlap", () => {
   assert.match(vr, /ARC_R = 1\.20/);
   assert.match(vr, /con\.mesh\.lookAt\(eye\.x, panelY, eye\.z\)/);
   assert.match(vr, /board\.mesh\.lookAt\(eye\.x, panelY, eye\.z\)/);
-  assert.match(vr, /CON_WORLD_H = 0\.50/);
-  assert.match(vr, /BOARD_WORLD_H = 0\.49/);
+  assert.match(vr, /TARGET_EFFECTIVE = 56\.5/);
+  assert.match(vr, /worldHeightForCanvas/);
 });
 
 test("spectra mobile CSS and canvas text stay at least 12 px", () => {

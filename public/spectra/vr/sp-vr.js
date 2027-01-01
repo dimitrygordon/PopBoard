@@ -10,17 +10,23 @@ import {
   newMystery,
   T_SUN,
 } from "./sp-vr-model.js";
-import { layoutConsole, hitTest, SNAP_TURN_DEG, ALLOW_SMOOTH_YAW, DRAW_CALL_BUDGET, TRIANGLE_BUDGET, CONSOLE_W, CONSOLE_H, BOARD_W, BOARD_H } from "./sp-vr-panel-layout.js";
+import { layoutConsole, hitTest, SNAP_TURN_DEG, ALLOW_SMOOTH_YAW, DRAW_CALL_BUDGET, TRIANGLE_BUDGET, CONSOLE_W, BOARD_W, BOARD_H, PANEL_FONT } from "./sp-vr-panel-layout.js";
 import { paintConsole, paintBoard } from "./sp-vr-panels.js";
+import { instrumentPanel, summarizePanel, PX_PER_M } from "./sp-vr-effective.js";
 import { buildSpectraScene, updateSpectraScene } from "./sp-vr-scene.js";
 
 const EYE_SEATED = 1.05;
 const EYE_STANDING = 1.2;
 const ARC_R = 1.20;
-const ARC_YAW = 34 * Math.PI / 180;
+const ARC_YAW = 30 * Math.PI / 180;
 const PANEL_Y_OFF = -0.15;
-const CON_WORLD_H = 0.50;
-const BOARD_WORLD_H = 0.49;
+const TARGET_EFFECTIVE = 56.5;
+const WALL_ARC = 1.4;
+const WALL_RADIUS = 0.28;
+
+function worldHeightForCanvas(canvasH) {
+  return (TARGET_EFFECTIVE * canvasH) / (PANEL_FONT * PX_PER_M);
+}
 
 let bootPromise = null;
 
@@ -81,8 +87,17 @@ async function boot() {
 
   const bits = buildSpectraScene(THREE, state.eyeY);
   scene.add(bits.root);
-  const con = makePanel(CONSOLE_W, CONSOLE_H, CON_WORLD_H * (CONSOLE_W / CONSOLE_H));
-  const board = makePanel(BOARD_W, BOARD_H, BOARD_WORLD_H * (BOARD_W / BOARD_H));
+  const conH = layoutConsole(state).height;
+  const con = makePanel(CONSOLE_W, conH, worldHeightForCanvas(conH) * (CONSOLE_W / conH));
+  const board = makePanel(BOARD_W, BOARD_H, worldHeightForCanvas(BOARD_H) * (BOARD_W / BOARD_H));
+  instrumentPanel(con, "console");
+  instrumentPanel(board, "board");
+  const wallPanel = {
+    canvas: bits.spec.userData.canvas,
+    ctx: bits.spec.userData.ctx,
+    mesh: bits.spec.userData.wall,
+  };
+  instrumentPanel(wallPanel, "wall", WALL_RADIUS * WALL_ARC);
   scene.add(con.mesh, board.mesh);
 
   const viewpoints = [
@@ -129,10 +144,33 @@ async function boot() {
     board.mesh.visible = panelsVisible;
   }
 
+  function syncConsoleCanvas() {
+    const h = layoutConsole(state).height;
+    if (con.canvas.height === h) return;
+    con.canvas.height = h;
+    con.ctx = con.canvas.getContext("2d");
+    instrumentPanel(con, "console");
+    con.tex.dispose();
+    con.tex = new THREE.CanvasTexture(con.canvas);
+    con.tex.colorSpace = THREE.SRGBColorSpace;
+    con.tex.generateMipmaps = false;
+    con.tex.minFilter = THREE.LinearFilter;
+    con.tex.magFilter = THREE.LinearFilter;
+    con.mesh.material.map = con.tex;
+    con.mesh.material.needsUpdate = true;
+    con.mesh.geometry.dispose();
+    const worldH = worldHeightForCanvas(h);
+    const worldW = worldH * (CONSOLE_W / h);
+    con.mesh.geometry = new THREE.PlaneGeometry(worldW, worldH);
+  }
+
   function paintHud(force) {
     const now = performance.now();
     if (!force && !dirty && now - lastHud < 1000 / 15) return;
     lastHud = now;
+    syncConsoleCanvas();
+    con.samples = [];
+    board.samples = [];
     paintConsole(con.ctx, state, hoverId);
     paintBoard(board.ctx, state);
     con.tex.needsUpdate = true;
@@ -166,6 +204,7 @@ async function boot() {
   function applyControl(id) {
     if (id === "page-main") state.consolePage = "main";
     else if (id === "page-elem") state.consolePage = "elem";
+    else if (id === "page-tune") state.consolePage = "tune";
     else if (id === "eq-toggle") state.equationsOpen = !state.equationsOpen;
     else if (id && id.startsWith("mode-")) {
       state.mode = id.slice(5);
@@ -276,6 +315,7 @@ async function boot() {
   renderer.setAnimationLoop(() => {
     const t = clock.getElapsedTime();
     const dt = clock.getDelta();
+    wallPanel.samples = [];
     updateSpectraScene(bits, state, state.playing ? t : 0);
     if (vrInput) vrInput.update(dt);
     paintHud(false);
@@ -314,6 +354,11 @@ async function boot() {
     budget: { drawCalls: DRAW_CALL_BUDGET, triangles: TRIANGLE_BUDGET },
     allowSmoothYaw: ALLOW_SMOOTH_YAW,
     tSun: T_SUN,
+    effective: () => ({
+      console: summarizePanel(con, "console"),
+      board: summarizePanel(board, "board"),
+      wall: summarizePanel(wallPanel, "wall"),
+    }),
   };
 
   return { session, state };
