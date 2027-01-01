@@ -41,16 +41,18 @@ test("desktop and VR keep classroom M_V = 4.83 and explain bolometric 4.74", () 
 test("VR captions and layout floors stay at 56 px with padded buttons", () => {
   const closed = L.layoutConsole({ equationsOpen: false, consolePage: "main" });
   const stars = L.layoutConsole({ equationsOpen: true, consolePage: "stars" });
-  assert.equal(closed.captionPx, 56);
+  const mainEq = L.layoutConsole({ equationsOpen: true, consolePage: "main" });
+  assert.ok(closed.captionPx >= 56);
   assert.ok(L.layoutBoard().captionPx >= 56);
   assert.ok(L.layoutMeetsFloors(closed));
   assert.ok(L.layoutMeetsFloors(stars));
+  assert.ok(L.layoutMeetsFloors(mainEq));
   assert.ok(closed.buttons.some((b) => b.label === "Builder"));
   assert.ok(closed.buttons.some((b) => b.label === "Compare"));
   assert.ok(closed.buttons.some((b) => b.label === "View 2"));
   assert.ok(closed.buttons.some((b) => b.label === "Equations"));
   assert.ok(stars.buttons.some((b) => b.label === "Betelgeuse"));
-  assert.ok(stars.buttons.some((b) => b.label === "Hide equations"));
+  assert.ok(mainEq.buttons.some((b) => b.label === "Hide equations"));
 });
 
 async function fitLabelsInChrome(buttons, pad) {
@@ -70,9 +72,9 @@ async function fitLabelsInChrome(buttons, pad) {
   try {
     const page = await browser.newPage();
     await page.setContent("<canvas id='c' width='8' height='8'></canvas>");
-    return await page.evaluate((buttons, pad) => {
+    return await page.evaluate((buttons, pad, fontPx) => {
       const ctx = document.getElementById("c").getContext("2d");
-      const fonts = ["700 56px Inter, system-ui, sans-serif", "700 56px system-ui, sans-serif"];
+      const fonts = ["700 " + fontPx + "px Inter, system-ui, sans-serif", "700 " + fontPx + "px system-ui, sans-serif"];
       const results = [];
       for (const font of fonts) {
         ctx.font = font;
@@ -100,7 +102,7 @@ async function fitLabelsInChrome(buttons, pad) {
         }
       }
       return results;
-    }, buttons, pad);
+    }, buttons, pad, L.PANEL_FONT);
   } finally {
     await browser.close();
   }
@@ -112,11 +114,14 @@ test("every Luminosity VR button label fits its button with padding", async () =
     L.layoutConsole({ consolePage: "main", equationsOpen: true, graphLog: true }),
     L.layoutConsole({ consolePage: "stars", equationsOpen: false }),
     L.layoutConsole({ consolePage: "stars", equationsOpen: true }),
+    L.layoutConsole({ consolePage: "adjust", equationsOpen: false }),
+    L.layoutConsole({ consolePage: "adjust", equationsOpen: true }),
+    L.layoutConsole({ consolePage: "distance", equationsOpen: false }),
   ];
   for (const layout of layouts) {
     const widths = new Set(layout.buttons.map((b) => b.w));
     assert.equal(widths.size, 1, "equal column width");
-    assert.equal(layout.fontPx, 56);
+    assert.ok(layout.fontPx >= 56);
     const fitted = await fitLabelsInChrome(layout.buttons, L.BTN_PAD);
     for (const row of fitted) {
       assert.equal(row.lines.join(" "), row.label, row.id + " keeps every word");
@@ -141,6 +146,9 @@ test("Luminosity VR buttons keep a 16 px gap and never overlap", () => {
     { consolePage: "main", equationsOpen: true },
     { consolePage: "stars", equationsOpen: false },
     { consolePage: "stars", equationsOpen: true },
+    { consolePage: "adjust", equationsOpen: false },
+    { consolePage: "adjust", equationsOpen: true },
+    { consolePage: "distance", equationsOpen: false },
   ]) {
     const layout = L.layoutConsole(state);
     assert.equal(L.layoutHasOverlap(layout.buttons), false);
@@ -167,16 +175,17 @@ test("2LEO grid, telemetry rows, reset outline, and arc placement", () => {
   assert.doesNotMatch(panels, /\[<>\]/);
   const vr = pub("luminosity/vr/lum-vr.js");
   assert.match(vr, /ARC_R = 1\.20/);
-  assert.match(vr, /34 \* Math\.PI \/ 180/);
+  assert.match(vr, /30 \* Math\.PI \/ 180/);
   assert.match(vr, /PANEL_Y_OFF = -0\.15/);
   assert.match(vr, /ARC_R = 1\.20/);
   assert.match(vr, /con\.mesh\.lookAt\(eye\.x, panelY, eye\.z\)/);
   assert.match(vr, /board\.mesh\.lookAt\(eye\.x, panelY, eye\.z\)/);
-  assert.match(vr, /CON_WORLD_H = 0\.50/);
+  assert.match(vr, /TARGET_EFFECTIVE = 56\.5/);
+  assert.match(vr, /worldHeightForCanvas/);
   assert.match(vr, /con\.mesh\.lookAt\(eye\.x, panelY, eye\.z\)/);
   assert.match(vr, /board\.mesh\.lookAt\(eye\.x, panelY, eye\.z\)/);
   const panelsSrc = pub("luminosity/vr/lum-vr-panels.js");
-  assert.match(panelsSrc, /700 56px Inter/);
+  assert.match(panelsSrc, /PANEL_FONT/);
   assert.doesNotMatch(panelsSrc, /slice\(0, -1\)/);
   const scene = pub("luminosity/vr/lum-vr-scene.js");
   assert.doesNotMatch(scene, /plinth/);

@@ -10,18 +10,22 @@ import {
   clearCatalogPreset,
   T_SUN,
 } from "./lum-vr-model.js";
-import { layoutConsole, hitTest, SNAP_TURN_DEG, ALLOW_SMOOTH_YAW, DRAW_CALL_BUDGET, TRIANGLE_BUDGET, CONSOLE_W, CONSOLE_H, BOARD_W, BOARD_H } from "./lum-vr-panel-layout.js";
+import { layoutConsole, hitTest, SNAP_TURN_DEG, ALLOW_SMOOTH_YAW, DRAW_CALL_BUDGET, TRIANGLE_BUDGET, CONSOLE_W, BOARD_W, BOARD_H, PANEL_FONT } from "./lum-vr-panel-layout.js";
 import { paintConsole, paintBoard } from "./lum-vr-panels.js";
+import { instrumentPanel, summarizePanel, PX_PER_M } from "./lum-vr-effective.js";
 import { buildLuminosityScene, updateLuminosityScene, railDistanceFromX } from "./lum-vr-scene.js";
 import { updatePips } from "./lum-vr-shells.js";
 
 const EYE_SEATED = 1.05;
 const EYE_STANDING = 1.2;
 const ARC_R = 1.20;
-const ARC_YAW = 34 * Math.PI / 180;
+const ARC_YAW = 30 * Math.PI / 180;
 const PANEL_Y_OFF = -0.15;
-const CON_WORLD_H = 0.50;
-const BOARD_WORLD_H = 0.50;
+const TARGET_EFFECTIVE = 56.5;
+
+function worldHeightForCanvas(canvasH) {
+  return (TARGET_EFFECTIVE * canvasH) / (PANEL_FONT * PX_PER_M);
+}
 
 let bootPromise = null;
 
@@ -99,8 +103,11 @@ async function boot() {
   const bits = buildLuminosityScene(THREE, state.eyeY);
   scene.add(bits.root);
 
-  const con = makePanel(CONSOLE_W, layoutConsole(state).height, CON_WORLD_H * (CONSOLE_W / layoutConsole(state).height));
-  const board = makePanel(BOARD_W, BOARD_H, BOARD_WORLD_H * (BOARD_W / BOARD_H));
+  const conH = layoutConsole(state).height;
+  const con = makePanel(CONSOLE_W, conH, worldHeightForCanvas(conH) * (CONSOLE_W / conH));
+  const board = makePanel(BOARD_W, BOARD_H, worldHeightForCanvas(BOARD_H) * (BOARD_W / BOARD_H));
+  instrumentPanel(con, "console");
+  instrumentPanel(board, "board");
   scene.add(con.mesh, board.mesh);
 
   const fade = new THREE.Mesh(
@@ -166,9 +173,20 @@ async function boot() {
     const h = layoutConsole(state).height;
     if (con.canvas.height === h) return;
     con.canvas.height = h;
+    con.ctx = con.canvas.getContext("2d");
+    instrumentPanel(con, "console");
+    con.tex.dispose();
+    con.tex = new THREE.CanvasTexture(con.canvas);
+    con.tex.colorSpace = THREE.SRGBColorSpace;
+    con.tex.generateMipmaps = false;
+    con.tex.minFilter = THREE.LinearFilter;
+    con.tex.magFilter = THREE.LinearFilter;
+    con.mesh.material.map = con.tex;
+    con.mesh.material.needsUpdate = true;
     con.mesh.geometry.dispose();
-    const worldW = CON_WORLD_H * (CONSOLE_W / h);
-    con.mesh.geometry = new THREE.PlaneGeometry(worldW, CON_WORLD_H);
+    const worldH = worldHeightForCanvas(h);
+    const worldW = worldH * (CONSOLE_W / h);
+    con.mesh.geometry = new THREE.PlaneGeometry(worldW, worldH);
   }
 
   function paintHud(force) {
@@ -176,6 +194,8 @@ async function boot() {
     if (!force && !dirty && now - lastHud < 1000 / 15) return;
     lastHud = now;
     syncConsoleCanvas();
+    con.samples = [];
+    board.samples = [];
     paintConsole(con.ctx, state, hoverId);
     paintBoard(board.ctx, state);
     con.tex.needsUpdate = true;
@@ -186,6 +206,8 @@ async function boot() {
   function applyControl(id) {
     if (id === "page-main") state.consolePage = "main";
     else if (id === "page-stars") state.consolePage = "stars";
+    else if (id === "page-adjust") state.consolePage = "adjust";
+    else if (id === "page-distance") state.consolePage = "distance";
     else if (id === "eq-toggle") state.equationsOpen = !state.equationsOpen;
     else if (id === "caption-toggle") state.captionOpen = !state.captionOpen;
     else if (id === "mode-shell") { state.mode = "shell"; state.shellMode = true; state.compare = false; }
@@ -393,6 +415,10 @@ async function boot() {
     allowSmoothYaw: ALLOW_SMOOTH_YAW,
     snapTurnDeg: SNAP_TURN_DEG,
     tSun: T_SUN,
+    effective: () => ({
+      console: summarizePanel(con, "console"),
+      board: summarizePanel(board, "board"),
+    }),
   };
   window.__POPBOARD_XRSIM__ = diag;
 

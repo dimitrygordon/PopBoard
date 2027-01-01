@@ -2,7 +2,7 @@
 // Own layout, no dependency on #295.
 
 import { derivedStar, BOLOMETRIC_CAPTION, CATALOG_MV_CAPTION } from "./lum-vr-model.js";
-import { layoutConsole, layoutBoard, wrapLabelLines, MIN_TEXT, BTN_PAD } from "./lum-vr-panel-layout.js";
+import { layoutConsole, layoutBoard, wrapLabelLines, PANEL_FONT, BTN_PAD } from "./lum-vr-panel-layout.js";
 
 const PAL = {
   bg: "#131B26",
@@ -33,7 +33,7 @@ function measureLabel(ctx, text) {
 }
 
 function panelLabelPx() {
-  return MIN_TEXT;
+  return PANEL_FONT;
 }
 
 function drawButton(ctx, b, active, hover, labelPx) {
@@ -89,13 +89,16 @@ export function paintConsole(ctx, state, hoverId) {
   ctx.lineWidth = 6;
   ctx.strokeRect(8, 8, layout.width - 16, layout.height - 16);
   ctx.fillStyle = PAL.text;
-  ctx.font = "700 68px Inter, system-ui, sans-serif";
+  ctx.font = "700 " + PANEL_FONT + "px Inter, system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText("Luminosity Console", 36, 48);
+  ctx.fillText("Luminosity Console", 20, 58);
+  const page = state.consolePage || "main";
   const active = {
-    "page-main": (state.consolePage || "main") === "main",
-    "page-stars": state.consolePage === "stars",
+    "page-main": page === "main",
+    "page-stars": page === "stars",
+    "page-adjust": page === "adjust",
+    "page-distance": page === "distance",
     "mode-shell": state.mode === "shell",
     "mode-builder": state.mode === "builder",
     "mode-compare": state.mode === "compare",
@@ -106,10 +109,10 @@ export function paintConsole(ctx, state, hoverId) {
   for (const b of layout.buttons) drawButton(ctx, b, !!active[b.id], hoverId === b.id, labelPx);
   if (state.equationsOpen) {
     ctx.fillStyle = PAL.muted;
-    ctx.font = "600 56px Inter, system-ui, sans-serif";
+    ctx.font = "700 " + PANEL_FONT + "px Inter, system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
-    wrapText(ctx, "F = L/(4 pi d^2)   M from total light = 4.83 - 2.5 log10(L)", 36, layout.footerY, layout.width - 72, 64);
+    wrapText(ctx, "F = L/(4 pi d^2)   M from total light = 4.83 - 2.5 log10(L)", 20, layout.footerY, layout.width - 40, PANEL_FONT + 12);
   }
   return layout;
 }
@@ -124,17 +127,17 @@ export function paintBoard(ctx, state) {
   ctx.strokeRect(8, 8, layout.width - 16, layout.height - 16);
   if (state.captionOpen) {
     ctx.fillStyle = PAL.text;
-    ctx.font = "700 72px Inter, system-ui, sans-serif";
+    ctx.font = "700 " + PANEL_FONT + "px Inter, system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
-    wrapText(ctx, A.catalog ? CATALOG_MV_CAPTION : BOLOMETRIC_CAPTION, 36, layout.captionY, layout.textMaxW, layout.captionLineH);
+    wrapText(ctx, A.catalog ? CATALOG_MV_CAPTION : BOLOMETRIC_CAPTION, 20, layout.captionY, layout.textMaxW, layout.captionLineH);
     return layout;
   }
   ctx.fillStyle = PAL.text;
-  ctx.font = "700 68px Inter, system-ui, sans-serif";
+  ctx.font = "700 " + PANEL_FONT + "px Inter, system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
-  ctx.fillText("Telemetry  " + state.starA.name, 36, 64);
+  ctx.fillText("Telemetry  " + state.starA.name, 20, 88);
 
   const rows = [
     ["L", state.starA.L.toPrecision(4) + " Lsun"],
@@ -148,20 +151,24 @@ export function paintBoard(ctx, state) {
   ];
   const rowW = layout.rowW;
   const valueMax = rowW * layout.valueMaxFrac;
-  rows.forEach((row, i) => {
-    const y = 128 + i * 64;
-    ctx.font = "700 56px Inter, system-ui, sans-serif";
+  let y = 168;
+  rows.forEach((row) => {
+    ctx.font = "700 " + PANEL_FONT + "px Inter, system-ui, sans-serif";
     ctx.fillStyle = PAL.text;
     ctx.textAlign = "left";
-    ctx.fillText(row[0], 36, y);
+    const labelLines = wrapLabelLines(row[0], rowW * 0.52, (text) => measureLabel(ctx, text));
+    labelLines.forEach((line, li) => {
+      ctx.fillText(line, 20, y + li * PANEL_FONT);
+    });
     ctx.fillStyle = PAL.text;
     ctx.textAlign = "right";
     const value = row[1];
     const lines = wrapLabelLines(value, valueMax, (text) => measureLabel(ctx, text));
     lines.forEach((line, li) => {
-      ctx.fillText(line, 36 + rowW, y + li * 56);
+      ctx.fillText(line, 20 + rowW, y + li * PANEL_FONT);
     });
     ctx.textAlign = "left";
+    y += Math.max(88, Math.max(labelLines.length, lines.length) * PANEL_FONT + 16);
   });
 
   const plot = layout.plot;
@@ -169,8 +176,8 @@ export function paintBoard(ctx, state) {
 
   if (state.compare) {
     ctx.fillStyle = PAL.orchid;
-    ctx.font = "600 56px Inter, system-ui, sans-serif";
-    ctx.fillText("Star B " + state.starB.name, 700, 64);
+    ctx.font = "700 " + PANEL_FONT + "px Inter, system-ui, sans-serif";
+    ctx.fillText("Star B " + state.starB.name, 20, 128);
   }
   return layout;
 }
@@ -181,10 +188,10 @@ function drawFluxPlot(ctx, state, x, y, w, h) {
   ctx.strokeStyle = PAL.slate;
   ctx.lineWidth = 3;
   ctx.strokeRect(x, y, w, h);
-  const left = x + 120;
+  const left = x + 140;
   const right = x + w - 28;
   const top = y + 28;
-  const bottom = y + h - 72;
+  const bottom = y + h - 88;
   const samples = [];
   const stars = state.compare ? [state.starA, state.starB] : [state.starA];
   for (const star of stars) {
@@ -216,11 +223,11 @@ function drawFluxPlot(ctx, state, x, y, w, h) {
   plot(state.starA, PAL.brass, false);
   if (state.compare) plot(state.starB, PAL.orchid, true);
   ctx.fillStyle = PAL.text;
-  ctx.font = "700 64px Inter, system-ui, sans-serif";
+  ctx.font = "700 " + PANEL_FONT + "px Inter, system-ui, sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText("F", x + 16, y + 72);
-  ctx.fillText("0.2 pc", left, y + h - 18);
+  ctx.fillText("F", x + 16, y + 64);
+  ctx.fillText("0.2 pc", left, y + h - 20);
   ctx.textAlign = "right";
-  ctx.fillText("20 pc", right, y + h - 16);
+  ctx.fillText("20 pc", right, y + h - 20);
   ctx.textAlign = "left";
 }
