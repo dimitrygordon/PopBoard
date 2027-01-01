@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { existsSync, statSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { findChrome, CHROME_ARGS } from "./vr-launch.mjs";
+import { findChrome, CHROME_ARGS } from "./stars-vr-launch.mjs";
 
 test("stars walk keeps every mass, view, and hidden console readable", async () => {
   const pubRoot = join(process.cwd(), "public");
