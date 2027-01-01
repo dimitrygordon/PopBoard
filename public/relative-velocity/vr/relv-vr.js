@@ -50,7 +50,11 @@ import {
   RELV_BOARD_HEIGHT,
 } from "./relv-model.js";
 
+import { installEffectiveTextProbe, publishEffectiveText } from "./effective-text.js";
+
 const FONT_STACK = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+
+installEffectiveTextProbe();
 
 function isSimFlag() {
   return new URLSearchParams(window.location.search).get("xrsim") === "1";
@@ -161,7 +165,7 @@ function drawButton(ctx, b, hovered) {
   ctx.stroke();
 
   ctx.fillStyle = b.disabled ? "#64748B" : b.active ? "#0B1130" : "#F3EAD6";
-  ctx.font = "700 56px " + FONT_STACK;
+  ctx.font = "700 " + (b.fontPx || 110) + "px " + FONT_STACK;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   const label = b.label;
@@ -188,10 +192,10 @@ function wrapFillText(ctx, text, x, y, maxW, lineH) {
   return yy + lineH;
 }
 
-function makeLabelSprite(text, bgHex, borderHex, textHex, widthM = 0.22, heightM = 0.062) {
+function makeLabelSprite(text, bgHex, borderHex, textHex, widthM = 0.22, heightM = 0.062, canvasW = 240, canvasH = 72, fontPx = 74) {
   const c = document.createElement("canvas");
-  c.width = 640;
-  c.height = 112;
+  c.width = canvasW;
+  c.height = canvasH;
   const ctx = c.getContext("2d");
   ctx.fillStyle = bgHex;
   ctx.fillRect(0, 0, c.width, c.height);
@@ -199,10 +203,10 @@ function makeLabelSprite(text, bgHex, borderHex, textHex, widthM = 0.22, heightM
   ctx.lineWidth = 6;
   ctx.strokeRect(3, 3, c.width - 6, c.height - 6);
   ctx.fillStyle = textHex;
-  ctx.font = "700 56px " + FONT_STACK;
+  ctx.font = "700 " + fontPx + "px " + FONT_STACK;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(text, 320, 58);
+  ctx.fillText(text, c.width / 2, c.height / 2);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   const mesh = new THREE.Mesh(
@@ -235,7 +239,8 @@ export async function initRelativeVelocityVR() {
   let truckMesh, ballMesh, flagMesh, trailInstanced;
   let walkerMesh, beltTreads, beltMarkerMesh;
   let kartMesh, rivalMesh, boostPads;
-  let vectorCanvas, vectorTex;
+  let vectorCanvas, vectorTex, vectorMesh = null;
+  let kartLblMesh = null, kartLblCanvas = null, rivalLblMesh = null, rivalLblCanvas = null;
   let consolePanel, boardPanel, vrInput, comfort, sessionCtrl;
   let state;
   let hoveredConsoleId = null;
@@ -247,9 +252,9 @@ export async function initRelativeVelocityVR() {
 
   const boardBtnW = Math.floor((RELV_BOARD_WIDTH - 64 - 32) / 3);
   const BOARD_BUTTONS = [
-    { id: "self:got-it", label: "Got It", x: 32, y: RELV_BOARD_HEIGHT - 144, w: boardBtnW, h: 112 },
-    { id: "self:getting-there", label: "Almost", x: 32 + boardBtnW + 16, y: RELV_BOARD_HEIGHT - 144, w: boardBtnW, h: 112 },
-    { id: "self:got-stuck", label: "Stuck", x: 32 + (boardBtnW + 16) * 2, y: RELV_BOARD_HEIGHT - 144, w: boardBtnW, h: 112 },
+    { id: "self:got-it", label: "Got It", x: 32, y: 810, w: boardBtnW, h: 112 },
+    { id: "self:getting-there", label: "Almost", x: 32 + boardBtnW + 16, y: 810, w: boardBtnW, h: 112 },
+    { id: "self:got-stuck", label: "Stuck", x: 32 + (boardBtnW + 16) * 2, y: 810, w: boardBtnW, h: 112 },
   ];
 
   function worldToTableX(worldX, sceneName) {
@@ -294,7 +299,7 @@ export async function initRelativeVelocityVR() {
     ctx.lineWidth = 6;
     ctx.strokeRect(3, 3, 634, 106);
     ctx.fillStyle = "#E6B84C";
-    ctx.font = "700 56px " + FONT_STACK;
+    ctx.font = "700 72px " + FONT_STACK;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText("Watching: " + frameName, 320, 58);
@@ -326,7 +331,7 @@ export async function initRelativeVelocityVR() {
         ctx.beginPath();
         ctx.arc(xStart, y, 10, 0, Math.PI * 2);
         ctx.fill();
-        ctx.font = "700 56px " + FONT_STACK;
+        ctx.font = "700 68px " + FONT_STACK;
         ctx.textAlign = "center";
         ctx.textBaseline = "bottom";
         ctx.fillText(entry.label + ": 0", xStart, y - 18);
@@ -345,7 +350,7 @@ export async function initRelativeVelocityVR() {
         ctx.lineTo(xEnd - dir * 18, y + 10);
         ctx.closePath();
         ctx.fill();
-        ctx.font = "700 56px " + FONT_STACK;
+        ctx.font = "700 68px " + FONT_STACK;
         ctx.textAlign = "center";
         ctx.textBaseline = "bottom";
         ctx.fillText(
@@ -490,14 +495,14 @@ export async function initRelativeVelocityVR() {
 
     // Bottom status bar (y = 674..748)
     ctx.fillStyle = "#E6B84C";
-    ctx.font = "600 56px " + FONT_STACK;
+    ctx.font = "600 110px " + FONT_STACK;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     let statusLine = "";
     if (state.scene === "river") {
       const r = state.params.river;
       statusLine =
-        "L=" + r.length.toFixed(1) + "m | Flow=" + r.flow.toFixed(2) + " m/s | T=" + state.world.river.stopwatchS.toFixed(2) + "s";
+        "L " + r.length.toFixed(1) + " m, flow " + r.flow.toFixed(2);
     } else if (state.scene === "truck") {
       const t = state.params.truck;
       statusLine = "Truck " + t.truckSpeedMph + " mph | Throw " + t.throwSpeedMph + " mph";
@@ -509,10 +514,24 @@ export async function initRelativeVelocityVR() {
       statusLine = "Kart " + k.kartSpeedMph + " | Boost " + (k.boostOn ? k.boostSpeedMph : 0) + " | Rival " + k.rivalSpeedMph + " mph";
     }
     if (state.calm) statusLine = CALM_CAPTION + " | " + statusLine;
-    wrapFillText(ctx, statusLine, 34, H - 78, W - 68, 58);
+    ctx.fillText(statusLine, 34, H - 64);
 
     consolePanel.texture.needsUpdate = true;
     consoleDirty = false;
+    publishRelvText();
+  }
+
+  function publishRelvText() {
+    if (!consolePanel || !boardPanel) return;
+    const panels = [
+      { id: "console", mesh: consolePanel.mesh, canvas: consolePanel.mesh.material.map.image },
+      { id: "board", mesh: boardPanel.mesh, canvas: boardPanel.mesh.material.map.image },
+    ];
+    if (viewerBadge) panels.push({ id: "badge", mesh: viewerBadge.mesh, canvas: viewerBadge.canvas });
+    if (vectorMesh) panels.push({ id: "vectors", mesh: vectorMesh, canvas: vectorCanvas });
+    if (kartLblMesh) panels.push({ id: "kart", mesh: kartLblMesh, canvas: kartLblCanvas });
+    if (rivalLblMesh) panels.push({ id: "rival", mesh: rivalLblMesh, canvas: rivalLblCanvas });
+    publishEffectiveText(panels);
   }
 
   function drawBoardHUD() {
@@ -530,60 +549,53 @@ export async function initRelativeVelocityVR() {
     ctx.strokeRect(4, 4, W - 8, H - 8);
 
     ctx.fillStyle = "#F3EAD6";
-    ctx.font = "700 56px " + FONT_STACK;
+    ctx.font = "700 112px " + FONT_STACK;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText(SCENE_LABELS[state.scene], 36, 64);
+    ctx.fillText(SCENE_LABELS[state.scene], 28, 70);
 
     const rows = [
       ["Frame", FRAME_LABELS[f], "#F3EAD6"],
-      [r.names.obj + " in medium", formatVelocityShort(r.objMedium, r.unit), "#56B4E9"],
-      ["Medium vs viewer", formatVelocityShort(r.mediumViewer, r.unit), "#56B4E9"],
-      [r.names.obj + " vs viewer", formatVelocityValue(r.objViewer, r.unit), "#56B4E9"],
+      ["In flow", formatVelocityShort(r.objMedium, r.unit), "#56B4E9"],
+      ["Flow vs you", formatVelocityShort(r.mediumViewer, r.unit), "#56B4E9"],
+      ["Vs you", formatVelocityShort(r.objViewer, r.unit), "#56B4E9"],
     ];
-    FRAMES[state.scene].forEach((fr) => {
-      rows.push([FRAME_LABELS[fr] + " sees", formatVelocityShort(r.viewers[fr], r.unit), "#E6B84C"]);
-    });
     if (state.scene === "river") {
-      const sum = computeRiverSummary(state);
-      const stillTxt = Number.isFinite(sum.still.measured) ? sum.still.measured.toFixed(2) : "n/a";
-      const downTxt = Number.isFinite(sum.down.measured) ? sum.down.measured.toFixed(2) : "n/a";
-      const upTxt = Number.isFinite(sum.up.measured) ? sum.up.measured.toFixed(2) : "n/a";
       rows.push(["Step", String(state.lab.step), "#F3EAD6"]);
-      rows.push(["Still", stillTxt, "#F3EAD6"]);
-      rows.push(["Down", downTxt, "#F3EAD6"]);
-      rows.push(["Up", upTxt, "#F3EAD6"]);
+      // caption sits below the last row and above the self-check buttons
     }
 
     rows.forEach((row, i) => {
-      const y = 128 + i * 58;
-      ctx.font = "600 56px " + FONT_STACK;
+      const y = 180 + i * 108;
+      ctx.font = "600 112px " + FONT_STACK;
       ctx.textBaseline = "middle";
       ctx.textAlign = "left";
       ctx.fillStyle = "#B9C4D4";
       ctx.fillText(row[0], 36, y);
       ctx.textAlign = "right";
       ctx.fillStyle = row[2];
-      ctx.fillText(row[1], W - 36, y);
+      ctx.fillText(row[1], W - 48, y);
     });
 
     ctx.textAlign = "left";
     ctx.fillStyle = "#B9C4D4";
-    ctx.font = "600 56px " + FONT_STACK;
+    ctx.font = "600 78px " + FONT_STACK;
     ctx.textBaseline = "middle";
-    ctx.fillText("Stationary 1D frames. Speeds add.", 36, RELV_BOARD_HEIGHT - 228);
+    ctx.font = "600 112px " + FONT_STACK;
+    ctx.fillText("Speeds add.", 28, 740);
 
     // Self-check buttons
     for (const b of BOARD_BUTTONS) {
       drawButton(
         ctx,
-        { ...b, active: state.selfCheck === b.id },
+        { ...b, fontPx: 112, active: state.selfCheck === b.id },
         b.id === hoveredBoardId
       );
     }
 
     boardPanel.texture.needsUpdate = true;
     boardDirty = false;
+    publishRelvText();
   }
 
   function handleAction(id) {
@@ -839,7 +851,7 @@ export async function initRelativeVelocityVR() {
     viewerRing.position.set(0, 0.008, -0.56);
     dioramaGroup.add(viewerRing);
 
-    viewerBadge = makeLabelSprite("Watching: Shore", "#111827", "#E6B84C", "#E6B84C", 0.42, 0.074);
+    viewerBadge = makeLabelSprite("Watching: Shore", "#111827", "#E6B84C", "#E6B84C", 0.42, 0.074, 640, 112, 72);
     viewerBadge.mesh.position.set(-0.42, 0.048, -0.48);
     dioramaGroup.add(viewerBadge.mesh);
 
@@ -849,7 +861,7 @@ export async function initRelativeVelocityVR() {
     vectorCanvas.height = 512;
     vectorTex = new THREE.CanvasTexture(vectorCanvas);
     vectorTex.colorSpace = THREE.SRGBColorSpace;
-    const vectorMesh = new THREE.Mesh(
+    vectorMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(0.72, 0.36),
       new THREE.MeshBasicMaterial({ map: vectorTex })
     );
@@ -1046,6 +1058,8 @@ export async function initRelativeVelocityVR() {
     kartBody.position.y = 0.03;
     kartMesh.add(kartBody);
     const kartLbl = makeLabelSprite("kart", "#111827", "#56B4E9", "#F3EAD6", 0.18, 0.050);
+    kartLblMesh = kartLbl.mesh;
+    kartLblCanvas = kartLbl.canvas;
     kartLbl.mesh.position.set(0, 0.08, 0);
     kartMesh.add(kartLbl.mesh);
     kartMesh.position.set(-0.2, 0, -0.70);
@@ -1059,6 +1073,8 @@ export async function initRelativeVelocityVR() {
     rivalBody.position.y = 0.03;
     rivalMesh.add(rivalBody);
     const rivalLbl = makeLabelSprite("rival", "#111827", "#E69F00", "#F3EAD6", 0.18, 0.050);
+    rivalLblMesh = rivalLbl.mesh;
+    rivalLblCanvas = rivalLbl.canvas;
     rivalLbl.mesh.position.set(0, 0.08, 0);
     rivalMesh.add(rivalLbl.mesh);
     rivalMesh.position.set(-0.2, 0, -0.80);
@@ -1068,7 +1084,7 @@ export async function initRelativeVelocityVR() {
       THREE,
       width: RELV_CONSOLE_WIDTH,
       height: RELV_CONSOLE_HEIGHT,
-      worldWidth: 0.54,
+      worldWidth: 0.469,
       fontPx: 56,
     });
     scene.add(consolePanel.mesh);
@@ -1077,7 +1093,7 @@ export async function initRelativeVelocityVR() {
       THREE,
       width: RELV_BOARD_WIDTH,
       height: RELV_BOARD_HEIGHT,
-      worldWidth: 0.410,
+      worldWidth: 0.537,
       fontPx: 56,
     });
     scene.add(boardPanel.mesh);

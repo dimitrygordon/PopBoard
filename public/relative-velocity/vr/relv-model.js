@@ -620,17 +620,17 @@ export function stepScenePhysics(state, dt) {
  * Console HUD button definitions (1024 x 768 canvas, all hit targets >= 112 px).
  * Concise labels so zero text overflows or overlaps.
  */
-export const RELV_CONSOLE_WIDTH = 1408;
-export const RELV_CONSOLE_HEIGHT = 1280;
-export const RELV_BOARD_WIDTH = 1024;
-export const RELV_BOARD_HEIGHT = 1024;
+export const RELV_CONSOLE_WIDTH = 1100;
+export const RELV_CONSOLE_HEIGHT = 1100;
+export const RELV_BOARD_WIDTH = 1280;
+export const RELV_BOARD_HEIGHT = 940;
 
 const CONSOLE_COLS = 2;
 const CONSOLE_MARGIN = 32;
 const CONSOLE_GAP = 16;
 const CONSOLE_BTN_W = Math.floor((RELV_CONSOLE_WIDTH - CONSOLE_MARGIN * 2 - CONSOLE_GAP * (CONSOLE_COLS - 1)) / CONSOLE_COLS);
 const CONSOLE_BTN_H = 112;
-const CONSOLE_ROW_PITCH = 128;
+const CONSOLE_ROW_PITCH = 118;
 
 function placeConsoleButton(buttons, spec) {
   const index = buttons.length;
@@ -665,7 +665,7 @@ export function getRelvConsoleButtons(state) {
     state.scene === "river"
       ? "Run Boat"
       : state.scene === "truck"
-        ? "Throw Again"
+        ? "Throw"
         : state.calm
           ? "Step 0.1s"
           : "Reset";
@@ -684,17 +684,17 @@ export function getRelvConsoleButtons(state) {
 
   if (state.scene === "river") {
     const r = state.params.river;
-    placeConsoleButton(buttons, { id: "river:headingDown", label: "Downstream", active: r.heading > 0 });
-    placeConsoleButton(buttons, { id: "river:headingUp", label: "Upstream", active: r.heading < 0 });
+    placeConsoleButton(buttons, { id: "river:headingDown", label: "Down", active: r.heading > 0 });
+    placeConsoleButton(buttons, { id: "river:headingUp", label: "Up", active: r.heading < 0 });
     placeConsoleButton(buttons, {
       id: "river:valve",
-      label: (state.lab.step < 3 && !state.lab.freeRunUnlocked) ? "Valve: Locked" : (r.valveOn ? "Valve: On" : "Valve: Off"),
+      label: (state.lab.step < 3 && !state.lab.freeRunUnlocked) ? "Locked" : (r.valveOn ? "Valve on" : "Valve off"),
       active: r.valveOn,
       disabled: state.lab.step < 3 && !state.lab.freeRunUnlocked,
     });
     placeConsoleButton(buttons, { id: "river:nextStep", label: "Step " + state.lab.step + "/4" });
-    placeConsoleButton(buttons, { id: "river:undo", label: "Undo Trial" });
-    placeConsoleButton(buttons, { id: "river:clear", label: "Clear Data" });
+    placeConsoleButton(buttons, { id: "river:undo", label: "Undo" });
+    placeConsoleButton(buttons, { id: "river:clear", label: "Clear" });
   } else if (state.scene === "truck") {
     const t = state.params.truck;
     placeConsoleButton(buttons, { id: "truck:dirBack", label: "Backward", active: t.throwDir === -1 });

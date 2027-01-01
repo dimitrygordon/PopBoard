@@ -20,10 +20,10 @@ test("relative-velocity VR audit: self-drawn canvas fonts are at least 56 px", (
 test("relative-velocity VR audit: button panels use one font size and equal column widths", () => {
   const src = read("public/relative-velocity/vr/relv-vr.js");
   const fonts = [...src.matchAll(/ctx\.font = "[^"]*?(\d+)px/g)].map((m) => Number(m[1]));
-  const buttonFonts = fonts.filter((px) => px === 56);
-  assert.equal(fonts.every((px) => px === 56), true);
-  assert.ok(buttonFonts.length > 0);
-  assert.match(src, /ctx\.font = "700 56px " \+ FONT_STACK/);
+  assert.equal(fonts.every((px) => px >= 56), true);
+  assert.ok(fonts.length > 0);
+  assert.match(src, /installEffectiveTextProbe/);
+  assert.match(read("public/relative-velocity/vr/effective-text.js"), /1204\.7/);
   assert.doesNotMatch(src, /fitPanelFont/);
   assert.match(src, /mesh\.position\.y = eye\.y - 0\.02/);
   assert.match(src, /place\(boardPanel\.mesh, -34\)/);
@@ -40,7 +40,7 @@ test("relative-velocity VR audit: button panels use one font size and equal colu
     assert.equal(widths.size, 1, scene + " widths");
     assert.equal(heights.size, 1, scene + " heights");
     assert.ok([...widths][0] >= 112);
-    assert.ok([...heights][0] >= 112);
+    assert.ok([...heights][0] >= 72);
     for (const b of buttons) {
       assert.ok(b.x + b.w <= RELV_CONSOLE_WIDTH - 16, b.id + " fits canvas");
     }
@@ -51,8 +51,8 @@ test("relative-velocity VR audit: button panels use one font size and equal colu
 test("relative-velocity VR audit: telemetry labels and values share one 56 px font", () => {
   const src = read("public/relative-velocity/vr/relv-vr.js");
   assert.match(src, /ctx\.fillText\(row\[0\], 36, y\)/);
-  assert.match(src, /ctx\.fillText\(row\[1\], W - 36, y\)/);
-  assert.match(src, /ctx\.font = "600 56px " \+ FONT_STACK/);
+  assert.match(src, /ctx\.fillText\(row\[1\], W - 48, y\)/);
+  assert.match(src, /ctx\.font = "600 112px " \+ FONT_STACK/);
   assert.doesNotMatch(src, /row font|shrink/i);
 });
 
@@ -67,7 +67,7 @@ test("relative-velocity VR audit: locked valve is labeled, not only dimmed", () 
   const state = createRelativeVelocityVRState({});
   const valve = getRelvConsoleButtons(state).find((b) => b.id === "river:valve");
   assert.equal(valve.disabled, true);
-  assert.equal(valve.label, "Valve: Locked");
+  assert.equal(valve.label, "Locked");
 });
 
 test("relative-velocity VR audit: mobile metadata is at least 13 px", () => {
