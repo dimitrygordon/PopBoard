@@ -534,6 +534,11 @@ export function getP10ConsoleButtons(state) {
   return buttons;
 }
 
+/** In-world Exit VR sits under the board self-check grid. 112 px tall on the 1024 px panel. */
+export function getP10ExitButton() {
+  return { id: "exit-vr", label: "Exit VR", x: 32, y: 1116, w: 960, h: 112 };
+}
+
 /** Board self-check buttons on one equal two-column grid. */
 export function getP10BoardButtons() {
   const pad = 32;

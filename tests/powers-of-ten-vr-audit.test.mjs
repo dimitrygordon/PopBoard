@@ -76,6 +76,67 @@ test("runtime text metrics keep every Powers of Ten panel at least 56 effective 
   assert.match(read("public/powers-of-ten/vr/p10v-text-metrics.js"), /1204\.7/);
 });
 
+test("in-world Exit VR uses the Vermillion spec and calls the shared exit API", async () => {
+  const { getP10ExitButton, getP10BoardButtons } = await import("../public/powers-of-ten/vr/p10v-model.js");
+  const exit = getP10ExitButton();
+  assert.equal(exit.id, "exit-vr");
+  assert.equal(exit.label, "Exit VR");
+  assert.ok(exit.w >= 112 && exit.h >= 112);
+  const standardHit = exit.h * 0.90 / 1024 * (1024 / 0.80);
+  assert.ok(standardHit >= 112, "standard hit " + standardHit);
+  const board = getP10BoardButtons();
+  const boardBottom = Math.max(...board.map((b) => b.y + b.h));
+  assert.ok(exit.y >= boardBottom + 16, "exit gap " + (exit.y - boardBottom));
+  assert.ok(exit.y + exit.h <= 1344);
+  const src = read("public/powers-of-ten/vr/p10v-vr.js");
+  assert.match(src, /getP10ExitButton/);
+  assert.match(src, /#2A1B18/);
+  assert.match(src, /lineWidth = exit \? 3/);
+  assert.match(src, /#D55E00/);
+  assert.match(src, /#F4EFE6/);
+  assert.match(src, /sessionCtrl\.exitVR\(\)/);
+  assert.match(src, /id === "exit-vr"/);
+});
+
+test("xrsim Exit VR press leaves the preview and panel text stays at least 56 effective px", { timeout: 60000 }, async () => {
+  const { serve, chromePath } = await import("./responsive-lib.mjs");
+  let puppeteer = null;
+  try { puppeteer = (await import("puppeteer-core")).default; } catch {
+    try { puppeteer = (await import("/tmp/pptr/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js")).default; } catch {}
+  }
+  const exe = chromePath();
+  if (!puppeteer || !exe) return;
+  const { server, base } = await serve();
+  const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
+  try {
+    const page = await browser.newPage();
+    await page.setViewport({ width: 1280, height: 800 });
+    await page.goto(base + "/study-powers-of-ten.html?xrsim=1", { waitUntil: "networkidle0", timeout: 30000 });
+    await page.waitForFunction(() => window.__powersOfTenVR && window.__powersOfTenVR.textReport, { timeout: 20000 });
+    await new Promise((r) => setTimeout(r, 800));
+    const report = await page.evaluate(() => window.__powersOfTenVR.textReport());
+    const drawn = report.filter((p) => p.draws > 0);
+    assert.ok(drawn.length >= 2, "panels drew no text");
+    for (const panel of drawn) {
+      assert.ok(panel.minEffectivePx >= 56, panel.id + " " + panel.minEffectivePx + " " + panel.minText);
+    }
+    const labels = await page.evaluate(() => {
+      const draws = window.__powersOfTenVR.textReport();
+      return draws;
+    });
+    assert.ok(labels.some((p) => p.id === "board" && p.draws > 0));
+    await page.evaluate(() => window.__powersOfTenVR.pressButton("exit-vr"));
+    const hidden = await page.evaluate(() => {
+      const overlay = document.getElementById("p10VrOverlay");
+      return overlay && overlay.style.display === "none";
+    });
+    assert.equal(hidden, true);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
 test("dash hygiene: no em dash, en dash, or dash entities in owned Powers of Ten files", () => {
   const files = [
     "public/study-powers-of-ten.html",

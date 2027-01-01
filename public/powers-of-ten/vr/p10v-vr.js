@@ -43,6 +43,7 @@ import {
   pickNewHuntCard,
   getP10ConsoleButtons,
   getP10BoardButtons,
+  getP10ExitButton,
 } from "./p10v-model.js";
 import { installFillTextProbe, meshWorldWidth } from "./p10v-text-metrics.js";
 
@@ -213,14 +214,15 @@ function fitPanelFont(ctx, buttons) {
 }
 
 function drawButton(ctx, b, hovered, fontPx) {
+  const exit = b.id === "exit-vr";
   drawRoundedRect(ctx, b.x, b.y, b.w, b.h, 14);
-  ctx.fillStyle = b.active ? "#E6B84C" : hovered ? "#243447" : "#1D2432";
+  ctx.fillStyle = exit ? "#2A1B18" : b.active ? "#E6B84C" : hovered ? "#243447" : "#1D2432";
   ctx.fill();
-  ctx.lineWidth = hovered ? 5 : 3;
-  ctx.strokeStyle = (b.id === "reset:power" || b.id === "exit-vr") ? "#D55E00" : hovered ? "#56B4E9" : b.active ? "#F3EAD6" : "#94A3B8";
+  ctx.lineWidth = exit ? 3 : hovered ? 5 : 3;
+  ctx.strokeStyle = exit ? "#D55E00" : b.id === "reset:power" ? "#D55E00" : hovered ? "#56B4E9" : b.active ? "#F3EAD6" : "#94A3B8";
   ctx.stroke();
 
-  ctx.fillStyle = b.active ? "#0B1130" : "#F3EAD6";
+  ctx.fillStyle = exit ? "#F4EFE6" : b.active ? "#0B1130" : "#F3EAD6";
   ctx.font = "700 " + fontPx + "px " + FONT_STACK;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -256,6 +258,7 @@ export async function initPowersOfTenVR() {
   let lastTickMs = performance.now();
 
   const BOARD_BUTTONS = getP10BoardButtons();
+  const EXIT_BUTTON = getP10ExitButton();
 
   function getStorage() {
     try {
@@ -501,7 +504,7 @@ export async function initPowersOfTenVR() {
     wrapFill(ctx, "Exit check: " + CONFUSING_PROMPT, 32, 500, W - 64, 62);
 
     // Self-check buttons (Got It / Getting There / Got Stuck)
-    const boardFontPx = fitPanelFont(ctx, BOARD_BUTTONS);
+    const boardFontPx = fitPanelFont(ctx, BOARD_BUTTONS.concat(EXIT_BUTTON));
     for (const b of BOARD_BUTTONS) {
       drawButton(
         ctx,
@@ -510,6 +513,7 @@ export async function initPowersOfTenVR() {
         boardFontPx
       );
     }
+    drawButton(ctx, EXIT_BUTTON, EXIT_BUTTON.id === hoveredBoardId, boardFontPx);
 
     boardPanel.texture.needsUpdate = true;
     boardDirty = false;
@@ -606,6 +610,11 @@ export async function initPowersOfTenVR() {
     if (id.startsWith("self:")) {
       state.selfCheck = id;
       boardDirty = true;
+      return;
+    }
+    if (id === "exit-vr") {
+      if (sessionCtrl && sessionCtrl.isActive()) sessionCtrl.exitVR();
+      else stopPreview();
     }
   }
 
@@ -869,7 +878,7 @@ export async function initPowersOfTenVR() {
               } else if (hit.object === boardPanel.mesh) {
                 const px = hit.uv.x * 1024;
                 const py = (1 - hit.uv.y) * boardPanel.canvas.height;
-                for (const b of BOARD_BUTTONS) {
+                for (const b of BOARD_BUTTONS.concat(EXIT_BUTTON)) {
                   if (px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) {
                     handleAction(b.id);
                     break;
@@ -920,7 +929,7 @@ export async function initPowersOfTenVR() {
         } else if (hit.object === boardPanel.mesh) {
           const px = hit.uv.x * 1024;
           const py = (1 - hit.uv.y) * boardPanel.canvas.height;
-          for (const b of BOARD_BUTTONS) {
+          for (const b of BOARD_BUTTONS.concat(EXIT_BUTTON)) {
             if (px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) {
               handleAction(b.id);
               break;
