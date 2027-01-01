@@ -12,23 +12,48 @@ export const OKABE_ITO = Object.freeze({
 });
 
 export const VR_HUD_PALETTE = Object.freeze({
-  panelBg: "#0E141B",
-  panelSurface: "#18222E",
+  // Aligned to the PopBoard VR shared design tokens (Leo / 2LEO, Dec 2026).
+  voidBg: "#0B1018",
+  panelBg: "#131B26",
+  panelSurface: "#1C2736",
+  borderSubtle: "#33465E",
   panelBorder: OKABE_ITO.skyBlue,
   textPrimary: "#F4EFE6",
-  textMuted: "#C9D3DF",
-  textOnAccent: "#0E141B",
+  textMuted: "#B9C4D4",
+  textOnAccent: "#0B1018",
   focus: OKABE_ITO.yellow,
-  active: OKABE_ITO.orange,
-  activeText: "#0E141B",
+  active: "#E6A82E",
+  activeText: "#0B1018",
+  pressed: "#C98E1C",
   hover: "#243447",
-  disabledBg: "#1B222A",
-  disabledText: "#7B8794",
+  disabledBg: "#141A22",
+  disabledBorder: "#26303D",
+  disabledText: "#6E7B8B",
   safeZone: OKABE_ITO.bluishGreen,
   warning: OKABE_ITO.orange,
   danger: OKABE_ITO.vermillion,
+  dangerBg: "#2A1B18",
+  dangerHover: "#42261E",
   ray: "#CFE0FF",
+  cursorDot: "#E6A82E",
+  cursorRing: "#F4EFE6",
   handJoint: "#E8EDF5",
+  // Legacy aliases kept for existing callers.
+  bg: "#0B1018",
+  text: "#F4EFE6",
+});
+
+/**
+ * Button state matrix from the shared tokens. Every state differs by fill AND border
+ * weight or shape, never by red vs green alone.
+ */
+export const VR_BUTTON_STATES = Object.freeze({
+  off: Object.freeze({ fill: "#1C2736", border: "#33465E", borderPx: 2, text: "#F4EFE6", weight: 600 }),
+  hover: Object.freeze({ fill: "#243447", border: "#56B4E9", borderPx: 4, text: "#F4EFE6", weight: 600 }),
+  active: Object.freeze({ fill: "#E6A82E", border: "#F0E442", borderPx: 4, text: "#0B1018", weight: 700 }),
+  pressed: Object.freeze({ fill: "#C98E1C", border: "#F4EFE6", borderPx: 4, text: "#0B1018", weight: 700, scale: 0.97 }),
+  danger: Object.freeze({ fill: "#2A1B18", border: "#D55E00", borderPx: 3, text: "#F4EFE6", weight: 600 }),
+  disabled: Object.freeze({ fill: "#141A22", border: "#26303D", borderPx: 2, text: "#6E7B8B", weight: 600, opacity: 0.4 }),
 });
 
 export const SERIES_COLORS = Object.freeze([
