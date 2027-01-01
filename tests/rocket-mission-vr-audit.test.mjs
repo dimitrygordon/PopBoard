@@ -197,6 +197,51 @@ test("Rocket xrsim keeps one owned Exit VR Preview control", () => {
   assert.match(vr, /nextMode === "mars-lander" \? "Lander" : nextMode/);
 });
 
+test("Rocket console Exit VR uses the kit exit API and Vermillion paint", () => {
+  const vr = pub("rocket-mission/vr/rocket-vr.js");
+  const panels = pub("rocket-mission/vr/rocket-vr-panels.js");
+  assert.match(vr, /id: "exit_vr", label: "Exit VR"/);
+  assert.match(vr, /sessionController\.exitVR/);
+  assert.match(panels, /#2A1B18/);
+  assert.match(panels, /#D55E00/);
+  assert.match(panels, /#F4EFE6/);
+});
+
+test("Rocket button hits stay at least 112 px at the standard panel scale", async () => {
+  const panels = await import("../public/rocket-mission/vr/rocket-vr-panels.js");
+  assert.ok(panels.MIN_HIT >= 112);
+  assert.ok(panels.buttonStdPx(panels.MIN_HIT) >= 112);
+});
+
+test("Rocket portrait preview keeps both panels inside 1832 by 1920", async () => {
+  const THREE = await import("../public/vendor/three/three.module.min.js");
+  const panels = await import("../public/rocket-mission/vr/rocket-vr-panels.js");
+  const eye = new THREE.Vector3(0.18, 1.50, 0.72);
+  const panelY = eye.y - 0.15;
+  const radius = 1.20;
+  const camera = new THREE.PerspectiveCamera(104, 1832 / 1920, 0.05, 60);
+  camera.position.copy(eye);
+  camera.lookAt(0.16, 1.15, -0.95);
+  camera.updateMatrixWorld(true);
+  const specs = [
+    { az: -24, w: panels.TELEMETRY_WORLD_W, h: panels.TELEMETRY_WORLD_W * (panels.TELEMETRY_H / panels.TELEMETRY_W) },
+    { az: 24, w: panels.CONSOLE_WORLD_W, h: panels.CONSOLE_WORLD_W * (panels.CONSOLE_H / panels.CONSOLE_W) },
+  ];
+  for (const spec of specs) {
+    const az = (spec.az * Math.PI) / 180;
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(spec.w, spec.h));
+    mesh.position.set(eye.x + radius * Math.sin(az), panelY, eye.z - radius * Math.cos(az));
+    mesh.rotation.set(0, Math.atan2(eye.x - mesh.position.x, eye.z - mesh.position.z), 0);
+    mesh.updateMatrixWorld(true);
+    const hw = spec.w / 2;
+    const hh = spec.h / 2;
+    for (const [x, y] of [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]]) {
+      const v = new THREE.Vector3(x, y, 0).applyMatrix4(mesh.matrixWorld).project(camera);
+      assert.ok(v.x >= -1 && v.x <= 1 && v.y >= -1 && v.y <= 1, "panel corner " + v.x + "," + v.y);
+    }
+  }
+});
+
 test("Rocket VRInput still receives the moving rig", () => {
   assert.match(pub("rocket-mission/vr/rocket-vr.js"), /new VRInput\(THREE, renderer, rig,/);
 });

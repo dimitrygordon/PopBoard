@@ -20,7 +20,15 @@ export const CONSOLE_FONT = 76;
 export const TELEMETRY_W = 1400;
 export const TELEMETRY_H = 720;
 export const CONSOLE_W = 1200;
-export const CONSOLE_H = 640;
+export const CONSOLE_H = 768;
+export const CONSOLE_WORLD_W = 0.94;
+export const TELEMETRY_WORLD_W = 0.94;
+export const STD_PANEL_PX = 1024;
+export const STD_PANEL_M = 0.80;
+
+export function buttonStdPx(canvasBtnH, worldWidthM = CONSOLE_WORLD_W, canvasWidthPx = CONSOLE_W) {
+  return canvasBtnH * (worldWidthM / canvasWidthPx) * (STD_PANEL_PX / STD_PANEL_M);
+}
 
 function roundRect(ctx, x, y, w, h, r) {
   const rr = Math.min(r, w / 2, h / 2);
@@ -76,7 +84,7 @@ export function createRocketTelemetryPanel(THREE) {
   canvas.height = TELEMETRY_H;
   const ctx = canvas.getContext("2d");
   instrumentFillText(ctx);
-  const { tex, mesh } = makeMesh(THREE, canvas, 0.77);
+  const { tex, mesh } = makeMesh(THREE, canvas, TELEMETRY_WORLD_W);
   let title = "Mission Telemetry";
   let readouts = [];
 
@@ -146,7 +154,7 @@ export function createRocketConsolePanel(THREE, buttons) {
   canvas.height = CONSOLE_H;
   const ctx = canvas.getContext("2d");
   instrumentFillText(ctx);
-  const { tex, mesh } = makeMesh(THREE, canvas, 0.74);
+  const { tex, mesh } = makeMesh(THREE, canvas, CONSOLE_WORLD_W);
   let currentButtons = (buttons || []).map((b) => ({ ...b }));
   let layoutButtons = [];
 
@@ -166,7 +174,7 @@ export function createRocketConsolePanel(THREE, buttons) {
     const colW = Math.floor((innerW - gap) / cols);
     const rows = Math.ceil(currentButtons.length / cols);
     const availH = height - pad - titleH - pad;
-    const btnH = Math.max(MIN_HIT, Math.floor((availH - gap * (rows - 1)) / rows));
+    const btnH = MIN_HIT;
     ctx.fillStyle = PAL.bg;
     ctx.fillRect(0, 0, width, height);
     ctx.strokeStyle = PAL.border;
@@ -182,7 +190,9 @@ export function createRocketConsolePanel(THREE, buttons) {
     const fontPx = CONSOLE_FONT;
     ctx.font = "700 " + fontPx + "px system-ui, sans-serif";
     ctx.textAlign = "center";
-    layoutButtons = currentButtons.map((btn, i) => {
+    const gridButtons = currentButtons.filter((btn) => btn.id !== "exit_vr");
+    const exitButton = currentButtons.find((btn) => btn.id === "exit_vr");
+    layoutButtons = gridButtons.map((btn, i) => {
       const col = i % cols;
       const row = Math.floor(i / cols);
       return {
@@ -193,14 +203,25 @@ export function createRocketConsolePanel(THREE, buttons) {
         h: btnH,
       };
     });
+    if (exitButton) {
+      const rows = Math.ceil(gridButtons.length / cols);
+      layoutButtons.push({
+        ...exitButton,
+        x: pad,
+        y: pad + titleH + rows * (btnH + gap),
+        w: innerW,
+        h: btnH,
+      });
+    }
     for (const btn of layoutButtons) {
       roundRect(ctx, btn.x, btn.y, btn.w, btn.h, 16);
-      ctx.fillStyle = btn.active ? PAL.active : PAL.surface;
+      const isExit = btn.id === "exit_vr";
+      ctx.fillStyle = isExit ? "#2A1B18" : btn.active ? PAL.active : PAL.surface;
       ctx.fill();
-      ctx.lineWidth = btn.active ? 5 : 3;
-      ctx.strokeStyle = btn.active ? PAL.text : PAL.border;
+      ctx.lineWidth = isExit ? 3 : btn.active ? 5 : 3;
+      ctx.strokeStyle = isExit ? "#D55E00" : btn.active ? PAL.text : PAL.border;
       ctx.stroke();
-      ctx.fillStyle = btn.active ? PAL.activeText : PAL.text;
+      ctx.fillStyle = isExit ? "#F4EFE6" : btn.active ? PAL.activeText : PAL.text;
       registerCell(ctx, { id: btn.id, x: btn.x + 10, y: btn.y + 8, w: btn.w - 20, h: btn.h - 16, role: "button" });
       ctx.fillText(btn.label, btn.x + btn.w / 2, btn.y + btn.h / 2);
     }

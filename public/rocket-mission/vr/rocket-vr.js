@@ -60,6 +60,14 @@ export function mountRocketVR({ container = document.body, search = window.locat
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.shadowMap.enabled = false;
   overlay.appendChild(renderer.domElement);
+  window.addEventListener("resize", () => {
+    const w = window.innerWidth || 1280;
+    const h = window.innerHeight || 800;
+    renderer.setSize(w, h);
+    camera.aspect = w / Math.max(1, h);
+    camera.fov = camera.aspect < 1.05 ? 104 : 80;
+    camera.updateProjectionMatrix();
+  });
 
   if (xrsim) {
     const exitWrap = document.createElement("div");
@@ -91,7 +99,8 @@ export function mountRocketVR({ container = document.body, search = window.locat
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x060a14);
 
-  const camera = new THREE.PerspectiveCamera(60, (window.innerWidth || 1280) / (window.innerHeight || 800), 0.05, 60);
+  const startAspect = (window.innerWidth || 1280) / (window.innerHeight || 800);
+  const camera = new THREE.PerspectiveCamera(startAspect < 1.05 ? 104 : 80, startAspect, 0.05, 60);
   camera.position.set(0.18, 1.50, 0.72);
   camera.lookAt(0.16, 1.15, -0.95);
 
@@ -238,6 +247,7 @@ export function mountRocketVR({ container = document.body, search = window.locat
         { id: "self_check", label: state.selfCheck || "Got It" }
       );
     }
+    buttons.push({ id: "exit_vr", label: "Exit VR" });
     return buttons;
   }
 
@@ -324,6 +334,14 @@ export function mountRocketVR({ container = document.body, search = window.locat
       comfort.cycleViewpoint();
     } else if (id === "self_check") {
       state.selfCheck = SELF_CHECK_LEVELS[(SELF_CHECK_LEVELS.indexOf(state.selfCheck) + 1) % SELF_CHECK_LEVELS.length];
+    } else if (id === "exit_vr") {
+      if (sessionController && typeof sessionController.exitVR === "function") sessionController.exitVR();
+      if (xrsim) {
+        const url = new URL(window.location.href);
+        url.searchParams.delete("xrsim");
+        window.location.href = url.pathname + url.search + url.hash;
+      }
+      return;
     }
     refreshHUD();
   }
@@ -461,14 +479,16 @@ export function mountRocketVR({ container = document.body, search = window.locat
         mesh.updateMatrixWorld(true);
         const hw = mesh.geometry.parameters.width / 2;
         const hh = mesh.geometry.parameters.height / 2;
+        const vw = window.innerWidth || 1280;
+        const vh = window.innerHeight || 800;
         const corners = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([x, y]) => {
           const v = new THREE.Vector3(x, y, 0).applyMatrix4(mesh.matrixWorld).project(camera);
-          return { x: (v.x * 0.5 + 0.5) * 1280, y: (-v.y * 0.5 + 0.5) * 800 };
+          return { x: (v.x * 0.5 + 0.5) * vw, y: (-v.y * 0.5 + 0.5) * vh };
         });
         const ys = corners.map((c) => c.y);
         const xs = corners.map((c) => c.x);
         return {
-          heightPct: ((Math.max(...ys) - Math.min(...ys)) / 800) * 100,
+          heightPct: ((Math.max(...ys) - Math.min(...ys)) / vh) * 100,
           minX: Math.min(...xs),
           maxX: Math.max(...xs),
           minY: Math.min(...ys),
