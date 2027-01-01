@@ -6,12 +6,20 @@
 <link rel="stylesheet" href="shared/layout/layout.css">
 <script type="module" src="shared/layout/layout.js"></script>
 <meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#0B1018">
 <title>Spaceship // PopBoard</title>
 <link rel="icon" type="image/png" href="popboard-icon.png">
 <link rel="stylesheet" href="spaceships/spaceships.css?v=20261212a">
 <script>self.ModelViewerElement = { meshoptDecoderLocation: "vendor/model-viewer/meshopt_decoder.js" };</script>
-<script type="module" src="vendor/model-viewer/model-viewer.min.js"></script>
+<script>
+  // The ?xrsim=1 preview renders with the vendored three.js only. Skipping model-viewer there avoids loading a second copy of three.js.
+  if (new URLSearchParams(location.search).get("xrsim") !== "1") {
+    const mv = document.createElement("script");
+    mv.type = "module";
+    mv.src = "vendor/model-viewer/model-viewer.min.js";
+    document.head.appendChild(mv);
+  }
+</script>
 <link rel="stylesheet" href="/shared/corners/corners.css?v=20261124a">
 <script defer src="/shared/corners/corners.js?v=20261124a"></script>
 <!-- og:start -->
@@ -39,6 +47,7 @@
     <span class="back-label">Back</span>
   </button>
   <p class="title" id="hudTitle">Spaceships</p>
+  <button id="infoToggleBtn" type="button" aria-expanded="true" aria-controls="dock">Hide Info</button>
 </header>
 
 <main id="stage" class="stage">
@@ -58,7 +67,8 @@
       <p id="posterLabel">Loading 3D model</p>
     </div>
   </model-viewer>
-  <p class="banner" id="fallbackBanner" hidden>The NASA 3D model is not in yet. This green box is a stand-in you can still turn around.</p>
+  <p class="orbit-cue" id="orbitCue">Drag to orbit | Scroll to zoom</p>
+  <p class="banner" id="fallbackBanner" hidden>The NASA 3D model is not in yet. This stand-in box can still be turned around.</p>
   <div class="missing" id="missing" hidden>
     <h2>That spacecraft is not in this fleet</h2>
     <p><a id="missingLink" href="study-spaceships.html">Back to Spaceships</a></p>
@@ -73,12 +83,31 @@
   <div class="ar-row" role="group" aria-label="View modes">
     <span class="mode-chip" aria-current="true">3D</span>
     <button type="button" class="primary" id="arBtn" hidden>View in your space</button>
-    <button type="button" id="vrBtn" hidden>View in VR</button>
+    <button type="button" class="primary" id="vrBtn" hidden>Enter VR</button>
+    <button type="button" id="resetViewBtn">Reset</button>
+    <button type="button" id="scaleModeBtn" aria-pressed="false">Classroom scale</button>
+    <button type="button" id="closerBtn">Closer</button>
+    <button type="button" id="fartherBtn">Farther</button>
   </div>
   <p class="vr-note" id="vrNote" hidden>VR needs a Meta Quest.</p>
   <div class="speed-row" id="speedRow" hidden role="group" aria-label="Spin speed">
     <p class="speed-label">Spin speed</p>
     <div class="speed-btns" id="speedBtns"></div>
+  </div>
+  <div class="mission-card" id="missionCard">
+    <div class="mission-head">
+      <p class="mission-title" id="missionTitle">Spacecraft Mission</p>
+      <span class="mission-badge" id="missionBadge">0 / 4</span>
+    </div>
+    <ul class="mission-list" id="missionList"></ul>
+    <div class="mission-quiz" id="missionQuiz">
+      <p id="missionQuizQ">Which is longer: Saturn V or the ISS? Look at both, then answer.</p>
+      <div class="mission-quiz-btns">
+        <button type="button" id="quizSaturnBtn">Saturn V</button>
+        <button type="button" id="quizIssBtn">ISS</button>
+      </div>
+      <p class="mission-feedback" id="missionFeedback" hidden></p>
+    </div>
   </div>
   <dl class="facts" id="facts"></dl>
   <p class="credit" id="credit"></p>

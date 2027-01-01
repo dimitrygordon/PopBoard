@@ -9,22 +9,42 @@ import { XRInput } from "../night-sky/ns-input.js";
 import { assetUrl, assetExists, neighborCraft, reducedMotion } from "./ss-data.js";
 import {
   CLOSE_MIN_M,
+  PANEL_H,
+  PANEL_M_H,
+  PANEL_M_W,
+  PANEL_W,
+  SIZE_QUIZ,
   VR_HINT,
+  aimFrame,
   buttonAt,
-  classroomPlacement,
+  challengeProgress,
   clampScale,
+  classroomPlacement,
+  craftEyebrow,
+  CHALLENGE_STORE_KEY,
+  clearChallengeState,
+  createChallengeState,
   depthRange,
   distanceLimits,
   easeDistance,
-  aimFrame,
   grabTurn,
   initialPlacement,
+  liftAbovePanel,
+  missionBadgeRect,
+  loadChallengeState,
   panelButtons,
+  panelPose,
+  panelTopY,
   placementKind,
   placementNote,
+  quizChoiceMark,
   realSizeLine,
+  recordChallengeEvent,
+  saveChallengeState,
   resolveSelect,
+  fullFact,
   shortFact,
+  snapTurnStep,
   stepDistance,
   stickDelta,
   viewScale,
@@ -32,12 +52,35 @@ import {
 import { installDayNight } from "./daynight.mjs";
 import { getTimeScale, setTimeScale, onTimeScale, hasSpinControl } from "./ss-timescale.js";
 
-const PANEL_W = 1024;
-const PANEL_H = 768;
-const PANEL_M_W = 0.58; // 0.5 read small at arm's length; 0.58 keeps every line legible on a Quest 3
-const PANEL_M_H = PANEL_M_W * (PANEL_H / PANEL_W);
 // A three-quarter turn so a station's arrays are not edge-on. Rockets stay unrotated.
 const REST_YAW = 1.15;
+const FONT_SANS = '"Inter", "Jost", system-ui, sans-serif';
+
+const PAL = {
+  bg: 0x070B12,
+  bgHex: "#070B12",
+  voidHex: "#0B1018",
+  panel: "#131B26",
+  surface2: "#1C2736",
+  hoverFill: "#243447",
+  border: "#33465E",
+  ink: "#F4EFE6",
+  muted: "#B9C4D4",
+  gold: "#E6A82E",
+  goldBorder: "#F0E442",
+  pressedFill: "#C98E1C",
+  cyan: "#56B4E9",
+  safe: "#009E73",
+  safeFill: "#102B24",
+  alert: "#D55E00",
+  exitFill: "#2A1B18",
+  exitHover: "#42261E",
+  disabledFill: "#141A22",
+  disabledBorder: "#26303D",
+  disabledInk: "#6E7B8B",
+  aimDot: 0xE6A82E,
+  aimRay: 0xCFE0FF,
+};
 
 const _eye = new THREE.Vector3();
 const _fwd = new THREE.Vector3();
@@ -95,7 +138,26 @@ function disposeRoot(root) {
   });
 }
 
-function wrapText(g, text, font, maxW) {
+// Lines of as many leading whole sentences as fit in maxLines. If the first sentence alone
+// does not fit, use the shortest whole sentence that does. Returns [] only if no sentence fits.
+function sentencesThatFit(g, text, font, maxW, maxLines) {
+  const sentences = String(text || "").split(/(?<=[.!?])\s+/).filter(Boolean);
+  let kept = [];
+  for (const s of sentences) {
+    const cand = kept.concat(s).join(" ");
+    if (wrapText(g, cand, font, maxW).length <= maxLines) kept.push(s);
+    else break;
+  }
+  if (!kept.length) {
+    const fit = sentences
+      .filter((s) => wrapText(g, s, font, maxW).length <= maxLines)
+      .sort((a, b) => a.length - b.length)[0];
+    if (fit) kept = [fit];
+  }
+  return wrapText(g, kept.join(" "), font, maxW);
+}
+
+function wrapText(g, text, font, maxW, maxLines = 0) {
   g.font = font;
   const out = [];
   let line = "";
@@ -107,7 +169,128 @@ function wrapText(g, text, font, maxW) {
     } else line = next;
   }
   if (line) out.push(line);
+  if (maxLines > 0 && out.length > maxLines) {
+    const trimmed = out.slice(0, maxLines);
+    let last = trimmed[maxLines - 1].replace(/[,;:\s]+$/, "");
+    while (last.length > 8 && g.measureText(last + "...").width > maxW) {
+      const sp = last.lastIndexOf(" ");
+      last = (sp > 4 ? last.slice(0, sp) : last.slice(0, -1)).replace(/[,;:\s]+$/, "");
+    }
+    trimmed[maxLines - 1] = last + "...";
+    return trimmed;
+  }
   return out;
+}
+
+function roundRectPath(g, x, y, w, h, r) {
+  const rad = Math.min(r, w / 2, h / 2);
+  g.beginPath();
+  g.moveTo(x + rad, y);
+  g.arcTo(x + w, y, x + w, y + h, rad);
+  g.arcTo(x + w, y + h, x, y + h, rad);
+  g.arcTo(x, y + h, x, y, rad);
+  g.arcTo(x, y, x + w, y, rad);
+  g.closePath();
+}
+
+function buildStarfield(count = 800, radius = 260) {
+  const pos = new Float32Array(count * 3);
+  const col = new Float32Array(count * 3);
+  const cool = new THREE.Color(0xDCE8FF);
+  const warm = new THREE.Color(0xFFE6B8);
+  let seed = 1337;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let i = 0; i < count; i++) {
+    const u = rand();
+    const v = rand();
+    const theta = u * Math.PI * 2;
+    const phi = Math.acos(2 * v - 1);
+    const r = radius * (0.85 + 0.15 * rand());
+    pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+    pos[i * 3 + 1] = r * Math.cos(phi);
+    pos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+    const c = rand() > 0.35 ? cool : warm;
+    const dim = 0.55 + 0.45 * rand();
+    col[i * 3] = c.r * dim;
+    col[i * 3 + 1] = c.g * dim;
+    col[i * 3 + 2] = c.b * dim;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  const mat = new THREE.PointsMaterial({
+    size: 2.2,
+    sizeAttenuation: false,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.45,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const pts = new THREE.Points(geo, mat);
+  pts.frustumCulled = false;
+  pts.name = "ss-starfield";
+  return pts;
+}
+
+function buildFallbackPad() {
+  const c = document.createElement("canvas");
+  c.width = 512;
+  c.height = 512;
+  const g = c.getContext("2d");
+  const grad = g.createRadialGradient(256, 256, 12, 256, 256, 250);
+  grad.addColorStop(0, "#131B26");
+  grad.addColorStop(0.7, "#0E1520");
+  grad.addColorStop(1, "rgba(7, 11, 18, 0)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 512, 512);
+  g.strokeStyle = "#33465E";
+  g.lineWidth = 3;
+  for (const frac of [0.125, 0.25, 0.5, 0.875]) {
+    g.beginPath();
+    g.arc(256, 256, 240 * frac, 0, Math.PI * 2);
+    g.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mesh = new THREE.Mesh(
+    new THREE.CircleGeometry(8, 64),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: false })
+  );
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = 0;
+  return mesh;
+}
+
+function buildVignette() {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 256;
+  const g = c.getContext("2d");
+  const grad = g.createRadialGradient(128, 128, 68, 128, 128, 128);
+  grad.addColorStop(0, "rgba(7, 11, 18, 0)");
+  grad.addColorStop(0.65, "rgba(7, 11, 18, 0.15)");
+  grad.addColorStop(1, "rgba(7, 11, 18, 0.82)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 256, 256);
+  const tex = new THREE.CanvasTexture(c);
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex,
+    transparent: true,
+    opacity: 0,
+    depthTest: false,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.4), mat);
+  mesh.position.set(0, 0, -0.45);
+  mesh.renderOrder = 200;
+  mesh.visible = false;
+  mesh.frustumCulled = false;
+  return { mesh, mat };
 }
 
 function createViewer(canvas) {
@@ -120,36 +303,40 @@ function createViewer(canvas) {
   });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1;
+  renderer.toneMappingExposure = 1.05;
   renderer.setPixelRatio(1);
-  renderer.setClearColor(0x000000, 1);
+  renderer.setClearColor(PAL.bg, 1);
   renderer.xr.enabled = true;
   renderer.xr.setReferenceSpaceType("local-floor");
   renderer.xr.setFramebufferScaleFactor(1);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x000000);
+  scene.background = new THREE.Color(PAL.bg);
   const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 500);
   camera.position.set(0, 1.35, 0);
 
-  const hemi = new THREE.HemisphereLight(0xffffff, 0x202020, 0.95);
+  const stars = buildStarfield(800, 260);
+  scene.add(stars);
+
+  // Leo P1-2: warm solar key, cool earthshine fill, warm-slate hemisphere.
+  const hemi = new THREE.HemisphereLight(0xDCE6F5, 0x1A2230, 0.85);
   scene.add(hemi);
-  const key = new THREE.DirectionalLight(0xffffff, 2.4);
-  key.position.set(0.8, 1.8, 1.1);
+  const key = new THREE.DirectionalLight(0xFFF3DC, 2.5);
+  key.position.set(1.2, 1.9, 1.4);
   scene.add(key);
-  const fill = new THREE.DirectionalLight(0xc5d0ea, 0.85);
-  fill.position.set(-1.4, 0.7, -0.6);
+  const fill = new THREE.DirectionalLight(0x6FA8E8, 0.95);
+  fill.position.set(-1.6, -0.5, -0.8);
   scene.add(fill);
   try {
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envScene = new THREE.Scene();
     envScene.add(new THREE.Mesh(
       new THREE.BoxGeometry(6, 6, 6),
-      new THREE.MeshBasicMaterial({ color: 0x2c2c2c, side: THREE.BackSide })
+      new THREE.MeshBasicMaterial({ color: 0x243040, side: THREE.BackSide })
     ));
     const bulb = new THREE.Mesh(
       new THREE.SphereGeometry(0.35, 10, 8),
-      new THREE.MeshBasicMaterial({ color: 0xffffff })
+      new THREE.MeshBasicMaterial({ color: 0xFFF3DC })
     );
     bulb.position.set(0, 2.1, 0.6);
     envScene.add(bulb);
@@ -165,14 +352,39 @@ function createViewer(canvas) {
   const pivot = new THREE.Group();
   anchor.add(pivot);
 
-  const floor = new THREE.Mesh(
-    new THREE.CircleGeometry(1, 72),
-    new THREE.MeshBasicMaterial({ color: 0x161616, side: THREE.DoubleSide, depthWrite: false })
-  );
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.y = 0;
-  floor.visible = false;
-  scene.add(floor);
+  const vignette = buildVignette();
+  stage.add(vignette.mesh);
+  let vignetteAlpha = 0;
+
+  // Angelo's VR ground pad (spaceships_vr_pad.glb, 8m radius with 1m/2m/4m/7m scale rings, top at Y = 0).
+  const floorGroup = new THREE.Group();
+  floorGroup.visible = false;
+  scene.add(floorGroup);
+  const fallbackPad = buildFallbackPad();
+  floorGroup.add(fallbackPad);
+  let padLoaded = false;
+  let padLoading = false;
+  function ensureGroundPad() {
+    if (padLoaded || padLoading) return;
+    padLoading = true;
+    const padUrl = assetUrl("models/spaceships_vr_pad.glb");
+    loadGlb(padUrl).then((gltf) => {
+      padLoaded = true;
+      padLoading = false;
+      const padRoot = gltf.scene;
+      padRoot.name = "spaceships-vr-pad";
+      padRoot.traverse((o) => {
+        if (!o.isMesh) return;
+        o.castShadow = false;
+        o.receiveShadow = false;
+      });
+      fallbackPad.visible = false;
+      floorGroup.add(padRoot);
+    }).catch(() => {
+      padLoading = false;
+    });
+  }
+
   // Class Session state (inert without a session): the lab handle, its XR layer, the passthrough floor switch, Demo Lock
   let mp = null, mpXr = null, mpLoading = false, xrMode = null, arGuard = null, mpLocked = false, floorHidden = false;
 
@@ -186,21 +398,46 @@ function createViewer(canvas) {
     new THREE.MeshBasicMaterial({ map: panelTex, transparent: true, toneMapped: false, depthTest: true, side: THREE.DoubleSide })
   );
   panelMesh.frustumCulled = false;
-  // Just below the view center, close enough that both eyes can read every button. Local -Z is forward.
-  panelMesh.position.set(-0.04, -0.4, -0.95);
+  const defaultPose = panelPose("fit", true);
+  panelMesh.position.set(defaultPose.x, defaultPose.y, defaultPose.z);
+  panelMesh.rotation.set(defaultPose.pitch, 0, 0);
   stage.add(panelMesh);
-  // One ray and one dot per hand. A shared pair flickers because both controllers call showAim every frame.
+
+  // Mission badge sits just below the panel so it never covers the fun fact.
+  const missionCanvas = document.createElement("canvas");
+  missionCanvas.width = 512;
+  missionCanvas.height = 160;
+  const missionTex = new THREE.CanvasTexture(missionCanvas);
+  missionTex.colorSpace = THREE.SRGBColorSpace;
+  const missionMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.34, 0.106),
+    new THREE.MeshBasicMaterial({ map: missionTex, transparent: true, toneMapped: false, depthTest: true, side: THREE.DoubleSide })
+  );
+  missionMesh.position.set(0, -0.40, 0.002);
+  missionMesh.frustumCulled = false;
+  panelMesh.add(missionMesh);
+  function drawMissionBadge(prog) {
+    const g = missionCanvas.getContext("2d");
+    g.clearRect(0, 0, 512, 160);
+    const rect = missionBadgeRect(prog);
+    rect.x = 8; rect.y = 8; rect.w = 496; rect.h = 144;
+    drawButton(g, rect, {});
+    missionTex.needsUpdate = true;
+    missionMesh.visible = panelView !== "challenge";
+  }
+
+  // One ray and one dot per hand/controller. Ray stays visible for both controllers and hand tracking.
   function makeAim() {
     const dot = new THREE.Mesh(
-      new THREE.SphereGeometry(0.012, 12, 8),
-      new THREE.MeshBasicMaterial({ color: 0x4caf50, depthTest: false, toneMapped: false })
+      new THREE.SphereGeometry(0.011, 12, 8),
+      new THREE.MeshBasicMaterial({ color: PAL.aimDot, depthTest: false, toneMapped: false })
     );
     dot.renderOrder = 100;
     dot.visible = false;
     dot.frustumCulled = false;
     const ray = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.003, 0.003, 1, 6),
-      new THREE.MeshBasicMaterial({ color: 0xcfe8ff, transparent: true, opacity: 0.9, depthTest: false, toneMapped: false })
+      new THREE.CylinderGeometry(0.0028, 0.0028, 1, 6),
+      new THREE.MeshBasicMaterial({ color: PAL.aimRay, transparent: true, opacity: 0.9, depthTest: false, toneMapped: false })
     );
     ray.renderOrder = 99;
     ray.visible = false;
@@ -225,12 +462,23 @@ function createViewer(canvas) {
   let craft = null;
   let fleet = null;
   let onCraft = null;
+  let onEnd = null;
+  let onChallenge = null;
   let glbUrl = "";
   let loading = false;
   let placed = false;
   let placeFrames = 0;
   let dirty = true;
   let hover = null;
+  let pressedId = null;
+  let pressedUntil = 0;
+  let panelView = "craft"; // "craft" | "challenge"
+  let pressedOnce = false; // hides the gesture pill after the first panel press
+  let panelLeft = false; // panel moved to the lower left when lifting the craft would push it out of view
+  let resetWas = [false, false];
+  const store = (() => { try { return window.sessionStorage; } catch { return null; } })();
+  let challenge = loadChallengeState(store, null);
+  let snapArmed = true;
   let pointingAtPanel = false;
   let sawButton = false;
   let input = null;
@@ -245,14 +493,37 @@ function createViewer(canvas) {
   let distGoal = pose.distance;
   const grabQ = [null, null];
 
+  function pulseVignette(strength = 0.55) {
+    if (reducedMotion()) return;
+    vignetteAlpha = Math.max(vignetteAlpha, strength);
+  }
+
+  function pulseHaptic(index) {
+    const st = input && input.ctrl[index];
+    const gp = st && st.source && st.source.gamepad;
+    const act = gp && gp.hapticActuators && gp.hapticActuators[0];
+    if (act && typeof act.pulse === "function") {
+      try { act.pulse(0.25, 20); } catch { /* ignore unsupported haptic */ }
+    }
+  }
+
+  function updateChallenge(ev) {
+    challenge = recordChallengeEvent(challenge, ev);
+    saveChallengeState(store, challenge);
+    if (onChallenge) onChallenge(challenge);
+    dirty = true;
+  }
+
+  function applyPanelPose() {
+    const p = panelPose(kind, real, { left: panelLeft });
+    panelMesh.position.set(p.x, p.y, p.z);
+    panelMesh.rotation.set(p.pitch, 0, 0);
+  }
 
   function fixHabitatSun(root) {
     if (!root) return;
     const sun = root.getObjectByName("habitat_sun");
     if (!sun || !sun.isDirectionalLight) return;
-    // three.js leaves DirectionalLight.target at the world origin. Parent it
-    // to the ship so the sun keeps shining along ship-frame -Y after we move
-    // and scale the model.
     if (sun.target.parent !== root) root.add(sun.target);
     const world = new THREE.Vector3();
     const quat = new THREE.Quaternion();
@@ -267,11 +538,9 @@ function createViewer(canvas) {
   }
 
   function applyHabitatLights(on) {
-    // The shader now crushes the night half of the floor, so a brighter hemi
-    // can light the day half without washing night back out.
-    hemi.intensity = on ? 0.9 : 0.95;
-    key.intensity = on ? 0 : 2.4;
-    fill.intensity = on ? 0 : 0.85;
+    hemi.intensity = on ? 0.9 : 0.85;
+    key.intensity = on ? 0 : 2.5;
+    fill.intensity = on ? 0 : 0.95;
   }
 
   function wireSpin(gltf, next) {
@@ -302,6 +571,15 @@ function createViewer(canvas) {
       mixer.update(dt);
     }
     if (dayNight) dayNight.update(performance.now() / 1000);
+    if (vignetteAlpha > 0) {
+      vignetteAlpha = Math.max(0, vignetteAlpha - dt * 2.8);
+      vignette.mat.opacity = vignetteAlpha;
+      vignette.mesh.visible = vignetteAlpha > 0.01;
+    }
+    if (pressedId && performance.now() > pressedUntil) {
+      pressedId = null;
+      dirty = true;
+    }
   }
 
   function advanceSpin(seconds) {
@@ -336,6 +614,7 @@ function createViewer(canvas) {
   function applyScale() {
     const s = baseScale() * clampScale(userScale, gapLimit());
     pivot.scale.setScalar(Number.isFinite(s) && s > 0 ? s : 1);
+    if (pose) applyObjectPosition();
   }
   function limits() {
     return distanceLimits(span, box, real ? kind : "fit");
@@ -349,14 +628,33 @@ function createViewer(canvas) {
       try { session.updateRenderState({ depthNear: range.near, depthFar: range.far }); } catch { /* session already ended */ }
     }
   }
+  // Fit craft at real size: lift so the bbox bottom sits >= 0.10 m above the panel top.
+  // If the lifted top would leave the view, keep the craft and move the panel to the lower left instead.
+  function fitLift() {
+    panelLeft = false;
+    if (!(real && kind === "fit")) return 0;
+    const s = baseScale() * clampScale(userScale, gapLimit());
+    const halfH = (box.y / 2) * s;
+    const centerY = pose.centerY - eyeY;
+    const lift = liftAbovePanel(centerY - halfH, 0.10);
+    if (!lift) return 0;
+    const dist = Math.max(0.5, distNow);
+    const viewTop = dist * Math.tan((70 * Math.PI / 180) / 2) * 0.92;
+    // Keep the panel centered for every craft. Moving it to x=-0.62 clipped the left edge in stereo
+    // and still covered the LM legs. Lifting the craft keeps the panel inside each eye.
+    void viewTop;
+    return lift;
+  }
   function applyObjectPosition() {
-    anchor.position.set(pose.side, pose.centerY - eyeY, -distNow);
+    anchor.position.set(pose.side, pose.centerY - eyeY + fitLift(), -distNow);
     const showFloor = real && kind === "ground";
-    floor.visible = showFloor && !floorHidden; // floorHidden: Class Passthrough shows the real room instead
+    floorGroup.visible = showFloor && !floorHidden;
+    stars.visible = !floorHidden && xrMode !== "immersive-ar";
     if (showFloor) {
-      const radius = Math.max(40, distGoal * 3, span);
-      floor.scale.setScalar(radius);
+      ensureGroundPad();
+      floorGroup.position.set(stage.position.x, 0, stage.position.z);
     }
+    applyPanelPose();
   }
   function usePlacement(next, snap) {
     pose = next;
@@ -382,69 +680,305 @@ function createViewer(canvas) {
     stage.quaternion.setFromUnitVectors(_z, _back);
     poseForMode(true);
   }
+  function recenterStage() {
+    if (!renderer.xr.isPresenting) return;
+    const cam = renderer.xr.getCamera();
+    cam.getWorldPosition(_eye);
+    cam.getWorldDirection(_fwd);
+    placeStage(_eye, _fwd);
+    dirty = true;
+  }
   function placePreview() {
     placeStage(new THREE.Vector3(0, 1.35, 0), new THREE.Vector3(0, 0, -1));
   }
   function lookAtPoint(out) {
-    const targetY = kind === "ground" && real ? Math.min(pose.centerY, eyeY + 9) : pose.centerY;
-    out.set(pose.side, targetY - eyeY, -distNow);
+    // Keep tall rockets framed while keeping the full raised control panel visible in ?xrsim=1 previews.
+    if (kind === "ground" && real) {
+      out.set(0, -0.25, -1.1);
+    } else {
+      out.set(pose.side, pose.centerY - eyeY, -distNow);
+    }
     stage.localToWorld(out);
     return out;
+  }
+
+  function drawButton(g, r, opts) {
+    const isPressed = pressedId === r.id;
+    const isHover = hover === r.id;
+    const isSelected = !!opts.selected;
+    const mark = opts.mark || (isSelected ? "correct" : "");
+    const isActive = isSelected || r.kind === "active";
+    const isExit = r.kind === "exit";
+    const isSafe = r.kind === "safe";
+    const isDisabled = !!opts.disabled;
+
+    let fill = PAL.surface2;
+    let border = PAL.border;
+    let borderW = 2;
+    let ink = PAL.ink;
+    let weight = 600;
+
+    if (isDisabled) {
+      fill = PAL.disabledFill;
+      border = PAL.disabledBorder;
+      ink = PAL.disabledInk;
+    } else if (mark === "wrong") {
+      fill = PAL.exitFill;
+      border = isHover ? PAL.gold : PAL.alert;
+      borderW = 4;
+      ink = PAL.ink;
+      weight = 700;
+    } else if (isPressed) {
+      fill = PAL.pressedFill;
+      border = PAL.ink;
+      borderW = 4;
+      ink = PAL.voidHex;
+      weight = 700;
+    } else if (isExit) {
+      fill = isHover ? PAL.exitHover : PAL.exitFill;
+      border = isHover ? PAL.gold : PAL.alert;
+      borderW = isHover ? 4 : 3;
+      ink = PAL.ink;
+    } else if (mark === "correct" && !isSelected) {
+      fill = PAL.gold;
+      border = isHover ? PAL.cyan : PAL.goldBorder;
+      borderW = 4;
+      ink = PAL.voidHex;
+      weight = 700;
+    } else if (isActive) {
+      fill = PAL.gold;
+      border = isHover ? PAL.cyan : PAL.goldBorder;
+      borderW = 4;
+      ink = PAL.voidHex;
+      weight = 700;
+    } else if (isSafe) {
+      fill = PAL.safeFill;
+      border = isHover ? PAL.cyan : PAL.safe;
+      borderW = isHover ? 4 : 3;
+      ink = PAL.ink;
+      weight = 700;
+    } else if (isHover) {
+      fill = PAL.hoverFill;
+      border = PAL.cyan;
+      borderW = 4;
+      ink = PAL.ink;
+    }
+
+    const scale = isPressed ? 0.97 : 1;
+    const cx = r.x + r.w / 2;
+    const cy = r.y + r.h / 2;
+    g.save();
+    if (scale !== 1) {
+      g.translate(cx, cy);
+      g.scale(scale, scale);
+      g.translate(-cx, -cy);
+    }
+    if (isHover && !isDisabled) {
+      g.shadowColor = "rgba(86, 180, 233, 0.30)";
+      g.shadowBlur = 14;
+    }
+    roundRectPath(g, r.x, r.y, r.w, r.h, 24);
+    g.fillStyle = fill;
+    g.fill();
+    g.shadowBlur = 0;
+    g.strokeStyle = border;
+    g.lineWidth = borderW;
+    g.stroke();
+
+    // Redundant non-color marker: check mark for a selected or correct choice, cross for a wrong choice.
+    const label = mark === "wrong" ? ("✕ " + r.label) : (mark === "correct" ? ("✓ " + r.label) : r.label);
+    let fontSize = 44;
+    g.font = weight + " " + fontSize + "px " + FONT_SANS;
+    const maxW = r.w - 24;
+    while (fontSize > 44 && g.measureText(label).width > maxW) {
+      fontSize -= 2;
+      g.font = weight + " " + fontSize + "px " + FONT_SANS;
+    }
+    g.fillStyle = ink;
+    g.textBaseline = "middle";
+    const tw = g.measureText(label).width;
+    g.fillText(label, r.x + (r.w - tw) / 2, r.y + r.h / 2 + 2, maxW);
+    g.restore();
   }
 
   function drawPanel() {
     const g = panelCanvas.getContext("2d");
     hits.length = 0;
     g.clearRect(0, 0, PANEL_W, PANEL_H);
-    g.fillStyle = "#0c0c0c";
-    g.fillRect(0, 0, PANEL_W, PANEL_H);
-    g.strokeStyle = "#333333";
-    g.lineWidth = 4;
-    g.strokeRect(8, 8, PANEL_W - 16, PANEL_H - 16);
-    const name = (craft && craft.name) || "Spaceship";
-    g.fillStyle = "#ffffff";
-    g.font = "600 48px Jost, system-ui, sans-serif";
-    wrapText(g, name, g.font, PANEL_W - 72).slice(0, 2).forEach((line, i) => g.fillText(line, 36, 70 + i * 52));
-    g.fillStyle = "#e4e4e4";
-    g.font = "400 28px Jost, system-ui, sans-serif";
-    const fact = loading ? "The model is on its way." : shortFact(craft, 140);
-    wrapText(g, fact, g.font, PANEL_W - 72).slice(0, 3).forEach((line, i) => g.fillText(line, 36, 186 + i * 36));
-    const scale = viewScale(span, real);
-    g.fillStyle = "#4caf50";
-    g.font = "600 28px Jost, system-ui, sans-serif";
-    g.fillText(loading ? "Loading" : scale.label, 36, 320);
-    g.fillStyle = "#e4e4e4";
-    g.font = "400 26px Jost, system-ui, sans-serif";
-    const sizeLine = realSizeLine(craft);
-    wrapText(g, sizeLine, g.font, PANEL_W - 72).slice(0, 2).forEach((line, i) => g.fillText(line, 36, 362 + i * 32));
-    const note = real ? placementNote(kind) : "";
-    g.fillStyle = "#b4b4b4";
-    wrapText(g, note, g.font, PANEL_W - 72).slice(0, 2).forEach((line, i) => g.fillText(line, 36, 436 + i * 30));
-    const spinHint = hasSpinControl(craft);
-    wrapText(g, VR_HINT, g.font, PANEL_W - 72).slice(0, spinHint ? 1 : 2).forEach((line, i) => g.fillText(line, 36, (spinHint ? 460 : 508) + i * 28));
 
+    // Outer squircle card in Midnight Slate (#131B26) with Sky Cyan / Slate border.
+    roundRectPath(g, 8, 8, PANEL_W - 16, PANEL_H - 16, 32);
+    g.fillStyle = PAL.panel;
+    g.fill();
+    g.strokeStyle = PAL.cyan;
+    g.lineWidth = 4;
+    g.stroke();
+
+    const prog = challengeProgress(challenge);
+
+    if (panelView === "challenge") {
+      missionMesh.visible = false;
+      // Mission Card View (Socrates P1-SS-3). Instructional text is at least 44 px; goals and question at least 48 px.
+      g.textBaseline = "alphabetic";
+      g.fillStyle = prog.complete ? PAL.safe : PAL.cyan;
+      g.font = "600 44px " + FONT_SANS;
+      g.fillText(prog.complete ? "MISSION COMPLETE" : "SPACECRAFT MISSION", 40, 70);
+
+      // Score pill top-right
+      const badgeText = prog.doneCount + " / " + prog.total + " DONE";
+      g.font = "700 44px " + FONT_SANS;
+      const bw = Math.max(240, g.measureText(badgeText).width + 48);
+      roundRectPath(g, PANEL_W - 40 - bw, 22, bw, 62, 24);
+      g.fillStyle = prog.complete ? PAL.safe : PAL.gold;
+      g.fill();
+      g.fillStyle = PAL.voidHex;
+      g.textBaseline = "middle";
+      const btw = g.measureText(badgeText).width;
+      g.fillText(badgeText, PANEL_W - 40 - bw + (bw - btw) / 2, 54);
+
+      g.textBaseline = "alphabetic";
+      if (prog.complete) {
+        g.fillStyle = PAL.ink;
+        g.font = "700 60px " + FONT_SANS;
+        g.fillText("Great work, explorer!", 40, 170);
+        g.fillStyle = PAL.muted;
+        g.font = "500 48px " + FONT_SANS;
+        wrapText(g, "You compared scales and craft, looked closely at details, and solved the Saturn V vs ISS size check.", g.font, PANEL_W - 80, 3)
+          .forEach((line, i) => g.fillText(line, 40, 250 + i * 60));
+        g.fillStyle = PAL.gold;
+        g.font = "600 48px " + FONT_SANS;
+        g.fillText("✓ All 4 classroom goals complete.", 40, 470);
+      } else {
+        let y = 140;
+        for (const item of prog.goals) {
+          const mark = item.done ? "✓" : "○";
+          g.fillStyle = item.done ? PAL.safe : PAL.muted;
+          g.font = "700 48px " + FONT_SANS;
+          g.fillText(mark, 40, y);
+          g.fillStyle = item.done ? PAL.ink : PAL.muted;
+          g.font = (item.done ? "600 " : "500 ") + "48px " + FONT_SANS;
+          g.fillText(item.label, 96, y, PANEL_W - 136);
+          y += 58;
+        }
+        // Size check prompt + Okabe-Ito feedback (blue/orange + icon + label). Sizes appear only in the feedback.
+        g.fillStyle = PAL.gold;
+        g.font = "700 48px " + FONT_SANS;
+        g.fillText(SIZE_QUIZ.question, 40, 374, PANEL_W - 80);
+        if (challenge.quizAnswer) {
+          const ok = challenge.quizCorrect;
+          g.fillStyle = ok ? PAL.cyan : PAL.alert;
+          g.font = "600 44px " + FONT_SANS;
+          const msg = ok ? ("✓ Correct: " + SIZE_QUIZ.explain) : ("✕ " + SIZE_QUIZ.retry);
+          g.fillText(msg, 40, 428, PANEL_W - 80);
+        } else {
+          g.fillStyle = PAL.muted;
+          g.font = "500 44px " + FONT_SANS;
+          g.fillText(SIZE_QUIZ.hint, 40, 428, PANEL_W - 80);
+        }
+      }
+
+      const btns = panelButtons(real, {
+        view: "challenge",
+        complete: prog.complete,
+        quizAnswer: challenge.quizAnswer,
+      });
+      for (const r of btns) {
+        const choice = r.id === "quiz-saturn-v" ? "saturn-v" : (r.id === "quiz-iss" ? "iss" : null);
+        drawButton(g, r, { mark: choice ? quizChoiceMark(choice, challenge) : "" });
+        hits.push(r);
+      }
+      panelTex.needsUpdate = true;
+      dirty = false;
+      return;
+    }
+
+    // Main Craft View (Leo P0-1 Quest 3S layout).
+    g.textBaseline = "alphabetic";
+    const eyebrow = craftEyebrow(craft);
+    g.fillStyle = PAL.cyan;
+    g.font = "600 44px " + FONT_SANS;
+    g.fillText(eyebrow, 40, 74, 620);
+
+    // Top-right scale badge
+    const scaleInfo = viewScale(span, real);
+    const pillLabel = loading ? "LOADING" : (real ? "REAL SIZE 1:1" : "CLASSROOM");
+    g.font = "700 44px " + FONT_SANS;
+    const pillW = Math.max(270, g.measureText(pillLabel).width + 48);
+    roundRectPath(g, PANEL_W - 40 - pillW, 22, pillW, 64, 24);
+    g.fillStyle = real ? PAL.gold : PAL.surface2;
+    g.fill();
+    if (!real) {
+      g.strokeStyle = PAL.cyan;
+      g.lineWidth = 3;
+      g.stroke();
+    }
+    g.fillStyle = real ? PAL.voidHex : PAL.ink;
+    g.textBaseline = "middle";
+    const ptw = g.measureText(pillLabel).width;
+    g.fillText(pillLabel, PANEL_W - 40 - pillW + (pillW - ptw) / 2, 55);
+
+    // Craft Title: 700 62px Parchment
+    g.textBaseline = "alphabetic";
+    const name = (craft && craft.name) || "Spaceship";
+    g.fillStyle = PAL.ink;
+    g.font = "700 62px " + FONT_SANS;
+    g.fillText(name, 40, 148, PANEL_W - 80);
+
+    // Real-Size Readout: 700 44px Dune Gold
+    g.fillStyle = PAL.gold;
+    g.font = "700 44px " + FONT_SANS;
+    // The badge already names the scale mode, so the size line never repeats it.
+    const sizeText = realSizeLine(craft);
+    g.fillText(sizeText, 40, 206, PANEL_W - 80);
+
+    // Body Fact: 500 44px Parchment, full sentences only (never "...").
+    // Up to 2 lines while the gesture pill shows; up to 4 lines (262/314/366/418) once it hides after the first press.
     const spin = hasSpinControl(craft);
-    for (const r of panelButtons(real, { hasSpin: spin, timeScale: getTimeScale() })) {
+    g.fillStyle = PAL.ink;
+    g.font = "500 44px " + FONT_SANS;
+    const fact = loading ? "Loading 3D spacecraft" : fullFact(craft);
+    const factW = PANEL_W - 80;
+    const factLines = wrapText(g, fact, g.font, factW);
+    const showPill = !spin && !pressedOnce && factLines.length <= 2;
+    const maxLines = spin ? 2 : (showPill ? 2 : 4);
+    // Keep whole sentences only. Never cut a sentence and never append "...".
+    const shownLines = sentencesThatFit(g, fact, g.font, factW, maxLines);
+    shownLines.forEach((line, i) => g.fillText(line, 40, 262 + i * 52, factW));
+
+    // Mission opens from a badge attached below the panel, so body lines 3 and 4 stay clear.
+    drawMissionBadge(prog);
+
+    // Gesture pill, hidden after the first press or when the fact needs more than 2 lines.
+    if (showPill) {
+      roundRectPath(g, 36, 348, PANEL_W - 72, 112, 24);
+      g.fillStyle = PAL.surface2;
+      g.fill();
+      g.strokeStyle = PAL.border;
+      g.lineWidth = 2;
+      g.stroke();
+      g.fillStyle = PAL.muted;
+      g.font = "500 44px " + FONT_SANS;
+      g.textBaseline = "middle";
+      g.fillText(VR_HINT, 58, 405, PANEL_W - 116);
+    }
+
+    const btns = panelButtons(real, {
+      hasSpin: spin,
+      timeScale: getTimeScale(),
+      missionProgress: prog.doneCount + "/" + prog.total,
+      missionDone: prog.complete,
+    });
+    for (const r of btns) {
       const selected = spin && r.id === ("speed-" + getTimeScale());
-      const hot = hover === r.id || selected;
-      g.fillStyle = hot ? "#16331a" : "#111111";
-      g.fillRect(r.x, r.y, r.w, r.h);
-      g.strokeStyle = hot ? "#4caf50" : "#333333";
-      g.lineWidth = hot ? 6 : 4;
-      g.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
-      g.fillStyle = hot ? "#4caf50" : "#ededed";
-      g.font = "600 28px Jost, system-ui, sans-serif";
-      const tw = g.measureText(r.label).width;
-      g.fillText(r.label, r.x + (r.w - tw) / 2, r.y + r.h * 0.62);
+      const disabled = mpLocked && (String(r.id).startsWith("speed-") || r.id === "next" || r.id === "prev" || r.id === "reset");
+      drawButton(g, r, { selected, disabled });
       hits.push(r);
     }
     panelTex.needsUpdate = true;
     dirty = false;
   }
 
-  // three.js writes the Quest pose into controller.matrix and only flags matrixWorld.
-  // selectstart fires before the scene rebuilds matrixWorld, so a ray read from matrixWorld
-  // is still at the origin and misses the panel. Rebuild both before the test.
+  // Rebuild controller and panel matrices before testing so selectstart never misses.
   function freshRay(i) {
     const st = input && input.ctrl[i];
     if (!st || !st.c) return null;
@@ -453,7 +987,6 @@ function createViewer(canvas) {
     _rayO.setFromMatrixPosition(st.c.matrixWorld);
     _rayD.set(0, 0, -1).transformDirection(st.c.matrixWorld);
     if (_rayD.lengthSq() < 1e-8) return null;
-    // Clones so the next controller cannot overwrite this ray before showAim reads it.
     return { origin: _rayO.clone(), dir: _rayD.clone() };
   }
   function hitAt(ray) {
@@ -462,6 +995,8 @@ function createViewer(canvas) {
     _raycaster.set(ray.origin, ray.dir);
     _raycaster.near = 0;
     _raycaster.far = 8;
+    const missionHit = missionMesh.visible ? _raycaster.intersectObject(missionMesh, false)[0] : null;
+    if (missionHit) return { button: "challenge", panel: true, point: missionHit.point, distance: missionHit.distance };
     const hit = _raycaster.intersectObject(panelMesh, false)[0];
     if (!hit || !hit.uv) return { button: null, panel: false, point: null, distance: 0 };
     const px = hit.uv.x * PANEL_W;
@@ -533,7 +1068,6 @@ function createViewer(canvas) {
     anchor.position.set(0, 0, 0);
     stage.updateMatrixWorld(true);
     kind = placementKind(next, 1);
-    // Rockets stand upright. Measure after that turn, then set the real kind from the true span.
     const measured = measure(model, isGroundGuess(next));
     span = Math.max(measured.x, measured.y, measured.z, 1e-4);
     box = measured;
@@ -546,7 +1080,6 @@ function createViewer(canvas) {
     stage.position.copy(savedPos);
     stage.quaternion.copy(savedQuat);
     anchor.position.copy(savedAnchor);
-    // Opening view and Reset are true size. Classroom is a toggle from there.
     real = true;
     userScale = 1;
     craft = next;
@@ -554,6 +1087,7 @@ function createViewer(canvas) {
     glbUrl = url;
     poseForMode(true);
     applyScale();
+    if (next && next.id) updateChallenge({ type: "visit", craftId: next.id });
     dirty = true;
   }
 
@@ -589,8 +1123,39 @@ function createViewer(canvas) {
     dirty = true;
   }
 
-  function press(id) {
-    if (mpLocked && (String(id).startsWith("speed-") || id === "next" || id === "prev" || id === "reset")) { dirty = true; return; } // Class Session: the teacher drives
+  function press(id, ctrlIndex) {
+    if (!pressedOnce) { pressedOnce = true; dirty = true; }
+    if (mpLocked && (String(id).startsWith("speed-") || id === "next" || id === "prev" || id === "reset")) { dirty = true; return; }
+    pressedId = id;
+    pressedUntil = performance.now() + 80;
+    if (ctrlIndex != null) pulseHaptic(ctrlIndex);
+
+    if (id === "challenge") {
+      panelView = "challenge";
+      dirty = true;
+      drawPanel();
+      return;
+    }
+    if (id === "challenge-close") {
+      panelView = "craft";
+      dirty = true;
+      drawPanel();
+      return;
+    }
+    if (id === "challenge-reset") {
+      clearChallengeState(store);
+      challenge = createChallengeState(craft ? craft.id : null);
+      saveChallengeState(store, challenge);
+      if (onChallenge) onChallenge(challenge);
+      dirty = true;
+      drawPanel();
+      return;
+    }
+    if (id === "quiz-saturn-v" || id === "quiz-iss") {
+      updateChallenge({ type: "answerQuiz", choice: id.slice(5) });
+      drawPanel();
+      return;
+    }
     if (id && String(id).startsWith("speed-")) {
       const n = Number(String(id).slice(6));
       if (Number.isFinite(n) && n > 0) setTimeScale(n);
@@ -605,12 +1170,22 @@ function createViewer(canvas) {
       restOrientation();
       applyScale();
       poseForMode(false);
-      dirty = true;
+      updateChallenge({ type: "toggleScale" });
       drawPanel();
       return;
     }
-    if (id === "closer") { distGoal = stepDistance(distGoal, -1, limits()); return; }
-    if (id === "farther") { distGoal = stepDistance(distGoal, 1, limits()); return; }
+    if (id === "closer") {
+      distGoal = stepDistance(distGoal, -1, limits());
+      pulseVignette(0.35);
+      updateChallenge({ type: "moveDistance" });
+      return;
+    }
+    if (id === "farther") {
+      distGoal = stepDistance(distGoal, 1, limits());
+      pulseVignette(0.35);
+      updateChallenge({ type: "moveDistance" });
+      return;
+    }
     if (id === "next") go(1);
     if (id === "prev") go(-1);
   }
@@ -685,12 +1260,23 @@ function createViewer(canvas) {
       input.ctrl.forEach((st, i) => { if (!st.source) showAim(i, null, null); });
       if (!sawButton && hover) { hover = null; dirty = true; }
     }
-    const stick = readStick();
-    const d = stickDelta(stick.x, stick.y, dt);
-    if (d.yaw && !mpLocked) {
-      _q.setFromAxisAngle(_up, d.yaw);
-      pivot.quaternion.premultiply(_q);
+    if (input) {
+      input.ctrl.forEach((st, i) => {
+        const gp = st.source && st.source.gamepad;
+        const down = !!(gp && gp.buttons[4] && gp.buttons[4].pressed); // A (right) or X (left)
+        if (down && !resetWas[i]) press("reset", i);
+        resetWas[i] = down;
+      });
     }
+    const stick = readStick();
+    const snap = snapTurnStep(stick.x, snapArmed);
+    snapArmed = snap.armed;
+    if (snap.yaw && !mpLocked) {
+      _q.setFromAxisAngle(_up, snap.yaw);
+      pivot.quaternion.premultiply(_q);
+      pulseVignette(0.45);
+    }
+    const d = stickDelta(0, stick.y, dt);
     if (d.scale !== 1) {
       userScale = clampScale(userScale * d.scale, gapLimit());
       applyScale();
@@ -756,7 +1342,7 @@ function createViewer(canvas) {
     input = new XRInput(THREE, renderer, scene, {
       onHover(i) {
         const ray = freshRay(i);
-        if (mpXr && ray && mpXr.hoverAt(ray, _raycaster)) { showAim(i, null, null); pointingAtPanel = true; return; } // on the Class Session strip
+        if (mpXr && ray && mpXr.hoverAt(ray, _raycaster)) { showAim(i, null, null); pointingAtPanel = true; return; }
         const hit = hitAt(ray);
         showAim(i, ray, hit);
         if (hit.panel) pointingAtPanel = true;
@@ -768,18 +1354,23 @@ function createViewer(canvas) {
       },
       onSelectStart(i) {
         const ray = freshRay(i);
-        if (mpXr && ray && mpXr.select(ray, _raycaster)) return; // Class Session strip first: it sits beside the panel
+        if (mpXr && ray && mpXr.select(ray, _raycaster)) return;
         const hit = hitAt(ray);
         showAim(i, ray, hit);
         pointingAtPanel = !!hit.panel;
         const decision = resolveSelect(hit);
         if (decision.rotate) return;
-        if (decision.action) { press(decision.action); drawPanel(); } // every action, reset (a select on empty space) included, goes through press() and its Demo Lock gate
+        if (decision.action) { press(decision.action, i); drawPanel(); }
       },
       onSelectEnd() {},
       onScrubHours() {},
-      onTogglePanel() { press("real"); },
+      // B/Y recenters the stage and panel to the student's current seated or standing pose.
+      onTogglePanel() { recenterStage(); },
     });
+    // Ensure hand-tracking rays never get hidden by ns-input defaults: aims[] draws our own ray for both hands and controllers.
+    for (const st of input.ctrl) {
+      if (st.ray) st.ray.visible = false;
+    }
   }
 
   function setReal(on) {
@@ -792,9 +1383,7 @@ function createViewer(canvas) {
   }
 
   async function run() {
-    // First await must be requestSession so the click's user activation is still valid (mp.requestSession awaits it first too).
-    // Class Session: immersive-ar (passthrough) only inside a live session, one immersive-vr retry; solo stays immersive-vr.
-    const xrOpts = { optionalFeatures: ["local-floor", "bounded-floor", "hand-tracking"] };
+    const xrOpts = { optionalFeatures: ["local-floor", "local", "bounded-floor", "hand-tracking"] };
     const got = mp ? await mp.requestSession(xrOpts) : { session: await navigator.xr.requestSession("immersive-vr", xrOpts), mode: "immersive-vr" };
     const next = got.session;
     xrMode = got.mode;
@@ -809,13 +1398,21 @@ function createViewer(canvas) {
       session = null;
       xrMode = null;
       if (mpXr && mpXr.passthrough.on) mpXr.passthrough.setPassthrough(false);
+      if (onEnd) { try { onEnd(); } catch { /* ignore */ } }
       endResolve();
     });
+    // Prefer local-floor; fall back to local if the device rejects local-floor.
     try {
+      renderer.xr.setReferenceSpaceType("local-floor");
       await renderer.xr.setSession(next);
-    } catch (err) {
-      try { await next.end(); } catch { /* already ending */ }
-      throw err;
+    } catch {
+      try {
+        renderer.xr.setReferenceSpaceType("local");
+        await renderer.xr.setSession(next);
+      } catch (err) {
+        try { await next.end(); } catch { /* already ending */ }
+        throw err;
+      }
     }
     canvas.classList.add("is-on");
     bindInput();
@@ -825,10 +1422,17 @@ function createViewer(canvas) {
     last = 0;
     loading = true;
     real = true;
+    panelView = "craft";
     dirty = true;
+    try {
+      await Promise.all([
+        document.fonts.load("600 44px Inter"),
+        document.fonts.load("700 62px Inter"),
+        document.fonts.load("500 44px Inter"),
+      ]);
+    } catch { /* system font */ }
     drawPanel();
     renderer.setAnimationLoop(sessionFrame);
-    document.fonts.load("600 48px Jost").then(() => { dirty = true; }).catch(() => {});
     try {
       const url = await resolveGlb(fleet, craft, glbUrl);
       await mount(craft, url);
@@ -846,6 +1450,8 @@ function createViewer(canvas) {
     if (running) return running;
     fleet = opts.fleet;
     onCraft = opts.onCraft || null;
+    onEnd = opts.onEnd || null;
+    onChallenge = opts.onChallenge || null;
     if (opts.mp) mp = opts.mp;
     if (opts.mpLocked != null) mpLocked = !!opts.mpLocked;
     craft = opts.craft;
@@ -859,10 +1465,8 @@ function createViewer(canvas) {
   const _mpE = new THREE.Euler(), _mpQ = new THREE.Quaternion();
   const restYaw = () => (real && kind === "ground" ? 0 : REST_YAW);
   const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-  /** The model's turn about the vertical, radians from its rest pose. */
   function getYaw() { _mpE.setFromQuaternion(pivot.quaternion, "YXZ"); return wrapA(_mpE.y - restYaw()); }
   function setYaw(y) { if (Math.abs(wrapA(getYaw() - y)) < 0.006) return; pivot.quaternion.setFromAxisAngle(_up, restYaw() + y); dirty = true; }
-  /** Shows another craft (a Class Session sync): loads it here only, the page repaints itself. */
   async function showCraft(next) {
     if (!next || (craft && craft.id === next.id) || !fleet) return;
     loading = true; dirty = true;
@@ -870,15 +1474,13 @@ function createViewer(canvas) {
     loading = false; dirty = true; drawPanel();
   }
   const floorSwitch = { get visible() { return !floorHidden; }, set visible(v) { floorHidden = !v; applyObjectPosition(); } };
-  // the seat: the stage sits on the eyes, local -Z ahead
   function mpAnchor() { _mpE.setFromQuaternion(stage.quaternion, "YXZ"); return { x: stage.position.x, y: stage.position.y, z: stage.position.z, yaw: _mpE.y }; }
   async function ensureMp() {
     if (!mp || mpXr || mpLoading || !mp.boot.rt) return;
     mpLoading = true;
     try {
       mpXr = await mp.attachXr(THREE, {
-        renderer, scene, camera, anchor: mpAnchor, environment: () => [floorSwitch], peerRing: mp.adapter.peerRing, backdropColor: "#000000",
-        // the strip rides above the panel's left end with an 8 cm gap (strip half height 0.079 m), square to the seat
+        renderer, scene, camera, anchor: mpAnchor, environment: () => [floorSwitch], peerRing: mp.adapter.peerRing, backdropColor: PAL.bgHex,
         hudFollow: () => { stage.updateMatrixWorld(true); _mpE.setFromQuaternion(stage.getWorldQuaternion(_mpQ), "YXZ"); const p = new THREE.Vector3(panelMesh.position.x - PANEL_M_W / 2 + 0.21, panelMesh.position.y + PANEL_M_H / 2 + 0.079 + 0.08, panelMesh.position.z).applyMatrix4(stage.matrixWorld); return { pos: p.toArray(), yaw: _mpE.y, pitch: 0 }; },
         isAr: () => xrMode === "immersive-ar", reducedMotion: () => reducedMotion(),
         hands: () => (input ? input.ctrl.map((st) => (st.source && st.c ? st.c.getWorldPosition(new THREE.Vector3()) : null)) : [null, null])
@@ -887,12 +1489,11 @@ function createViewer(canvas) {
     mpLoading = false;
   }
   function mpFrame(dt, cam) {
-    if (mp && !mpXr && !mpLoading && mp.boot.rt) ensureMp(); // the join can land after useMp: attach once the runtime exists
+    if (mp && !mpXr && !mpLoading && mp.boot.rt) ensureMp();
     if (!arGuard && xrMode === "immersive-ar" && mp) arGuard = mp.arGuard(THREE, scene);
-    if (arGuard) arGuard(xrMode === "immersive-ar" && !mpXr); // AR without the presence layer: an opaque room, never a bare camera feed
+    if (arGuard) arGuard(xrMode === "immersive-ar" && !mpXr);
     if (mpXr) mpXr.frame(dt, cam);
   }
-  /** Draw calls and texture memory as the GPU holds them (w x h x 4, a third more with a mip chain), Class Session layer apart. */
   function sceneStats() {
     if (mpXr) mpXr.frame(1 / 72, camera);
     renderer.render(scene, camera);
@@ -904,11 +1505,11 @@ function createViewer(canvas) {
 
   return {
     start, mount, setReal, placePreview, drawPanel, renderStereo, renderMono, lookAtPoint,
-    tick, advanceSpin,
+    tick, advanceSpin, press, recenterStage,
     camera, renderer, scene,
     getYaw, setYaw, showCraft, sceneStats,
     setFleet(f) { fleet = f; },
-    /** Class Session: the lab handle (startLabMp), attached once; frame(dt) for the screen preview. */
+    setOnCraft(fn) { onCraft = fn || null; },
     useMp(lab) { mp = lab; return ensureMp(); },
     mpFrame(dt) { mpFrame(dt, camera); },
     setMpLocked(on) { mpLocked = !!on; dirty = true; },
@@ -917,12 +1518,13 @@ function createViewer(canvas) {
     get craftId() { return craft ? craft.id : null; },
     get pose() { return pose; },
     get real() { return real; },
+    get panelView() { return panelView; },
+    get challenge() { return challenge; },
   };
 }
 
 let live = null;
 
-/** The headset viewer once VR has started on this page (null before). */
 export function liveViewer() { return live; }
 
 export async function startSpaceshipVR(opts) {
@@ -931,17 +1533,24 @@ export async function startSpaceshipVR(opts) {
   return live.start(opts);
 }
 
-// One stereo frame of the same placement the headset uses. For checks without a Quest.
-// Opens at real size unless classroom is requested.
+// One stereo/mono frame of the same placement the headset uses. For checks without a Quest.
 export async function renderSpaceshipPreview(canvas, opts) {
   const viewer = createViewer(canvas);
   viewer.setFleet(opts.fleet);
-  try { await document.fonts.load("600 48px Jost"); } catch { /* system font */ }
+  viewer.setOnCraft(opts.onCraft || null);
+  try {
+    await Promise.all([
+      document.fonts.load("600 44px Inter"),
+      document.fonts.load("700 62px Inter"),
+      document.fonts.load("500 44px Inter"),
+    ]);
+  } catch { /* system font */ }
   const url = await resolveGlb(opts.fleet, opts.craft, opts.glbUrl);
   await viewer.mount(opts.craft, url);
   if (opts.classroom) viewer.setReal(false);
   if (opts.timeScale) setTimeScale(opts.timeScale);
   if (opts.advance) viewer.advanceSpin(opts.advance);
+  if (opts.mission) viewer.press("challenge");
   viewer.placePreview();
   viewer.drawPanel();
   viewer.renderStereo();

@@ -1,11 +1,11 @@
-// Pure VR layout for the Spaceships lab. No three.js here so node tests can import it.
+// Pure VR layout and challenge logic for the Spaceships lab. No three.js here so node tests can import it.
 // The headset session in ss-vr.js uses these numbers and the same GLB the on-screen viewer loads.
 
 export const MODE_LINE = "3D on this screen, AR in your space, or VR on a Meta Quest.";
-export const VR_BUTTON_LABEL = "View in VR";
+export const VR_BUTTON_LABEL = "Enter VR";
 export const VR_NOTE = "VR needs a Meta Quest.";
 export const VR_FAIL = "The headset did not open. 3D on this page still works.";
-export const VR_HINT = "Grip turns the model. Thumbstick turns and scales. Closer and Farther slide it. Trigger resets to real size.";
+export const VR_HINT = "Grip: turn | Stick: scale | Trigger: buttons | A/X: reset";
 
 // Classroom scale shrinks the longest side to this. Real size is always scale 1, with no meter cap.
 export const COMFORT_SPAN_M = 0.85;
@@ -13,6 +13,7 @@ export const VIEW_DISTANCE_M = 1.45;
 export const SCALE_MIN = 0.35;
 export const SCALE_MAX = 3;
 export const STICK_DEAD = 0.18;
+export const SNAP_TURN_DEG = 30;
 export const DEFAULT_REAL = true;
 
 // Nearest surface at the opening view, and how close Closer is allowed to bring it.
@@ -26,6 +27,36 @@ export const DIST_STEP = 1.28;
 // Stand this many meters off the hull when a rocket is on the floor.
 export const ROCKET_BESIDE_M = 6;
 export const ROCKET_AHEAD_M = 8;
+
+// Panel geometry in meters and canvas pixels (Leo Quest 3S spec: 0.88 x 0.66 m, 1024x768).
+export const PANEL_W = 1024;
+export const PANEL_H = 768;
+export const PANEL_M_W = 0.88;
+export const PANEL_M_H = 0.66;
+
+// One panel pose for every craft. three.js rotation.x tilts the plane's +Z normal downward for a negative angle,
+// so the pitch is negative to face the eye, which sits above the panel: pitch = -atan2(-y, -z).
+export const PANEL_POSE = { x: 0, y: -0.36, z: -1.10 };
+export const PANEL_POSE_LEFT = { x: -0.62, y: -0.36, z: -1.10 };
+export function panelPitch(p) {
+  return -Math.atan2(-p.y, -p.z);
+}
+export function panelPose(kind, real, opts = {}) {
+  const base = opts && opts.left ? PANEL_POSE_LEFT : PANEL_POSE;
+  return { x: base.x, y: base.y, z: base.z, pitch: panelPitch(base) };
+}
+
+// Highest point of the tilted panel, in the eye frame (eye at origin).
+export function panelTopY(p = PANEL_POSE) {
+  const pitch = panelPitch(p);
+  return p.y + (PANEL_M_H / 2) * Math.cos(pitch);
+}
+
+// Lift (meters) needed so a fit craft's bounding-box bottom clears the panel top by gap.
+export function liftAbovePanel(bottomY, gap = 0.10, p = PANEL_POSE) {
+  const need = panelTopY(p) + gap;
+  return bottomY < need ? need - bottomY : 0;
+}
 
 export function immersiveVrSupported(xr) {
   const api = xr === undefined && typeof navigator !== "undefined" ? navigator.xr : xr;
@@ -48,7 +79,7 @@ export function viewScale(spanMeters, real) {
   if (!real) {
     return { scale: COMFORT_SPAN_M / safe, mode: "classroom", label: "Classroom scale" };
   }
-  return { scale: 1, mode: "real", label: "Real size" };
+  return { scale: 1, mode: "real", label: "Real size 1:1" };
 }
 
 export function clampScale(userScale, limit) {
@@ -73,6 +104,19 @@ export function stickDelta(stickX, stickY, dt, opt = {}) {
   if (Math.abs(x) > dead) yaw = x * yawRate * step;
   if (Math.abs(y) > dead) scale = Math.exp(-y * scaleRate * step);
   return { yaw, scale };
+}
+
+// Comfort 30-degree snap turn on thumbstick horizontal flick (hysteresis prevents repeat firing).
+export function snapTurnStep(stickX, armed, stepDeg = SNAP_TURN_DEG) {
+  const x = Number(stickX) || 0;
+  if (!armed) {
+    return { yaw: 0, armed: Math.abs(x) < 0.30 };
+  }
+  if (Math.abs(x) >= 0.70) {
+    const rad = (stepDeg * Math.PI) / 180;
+    return { yaw: x > 0 ? rad : -rad, armed: false };
+  }
+  return { yaw: 0, armed: true };
 }
 
 export function isRocket(craft) {
@@ -195,31 +239,209 @@ export function depthRange(span) {
 
 export function placementNote(kind) {
   if (kind === "horizon") return "True size. The curve ahead is this body's horizon.";
-  if (kind === "ground") return "True size. It stands on the floor beside you.";
+  if (kind === "ground") return "True size. Standing on the floor beside you.";
   return "";
 }
 
-// Button rectangles in the 1024x768 panel texture. drawPanel uses this same list.
-export const PANEL_W = 1024;
-export const PANEL_H = 768;
-export function panelButtons(real, opts) {
-  const rows = [];
-  if (opts && opts.hasSpin) {
-    rows.push({ y: 492, h: 68, labels: [["speed-1", "1x"], ["speed-10", "10x"], ["speed-30", "30x"], ["speed-60", "60x"]] });
+// Curated classroom starter craft (8 favorites for an 8 to 10 minute rotation).
+export const STARTER_IDS = [
+  "saturn-v",
+  "apollo-lunar-module",
+  "iss",
+  "hubble",
+  "jwst",
+  "perseverance",
+  "voyager",
+  "space-shuttle",
+];
+
+// Classroom Challenge Set: 4 short goals that ask the student to observe or compare, with visible progress and a finish state.
+export const CHALLENGE_GOALS = [
+  { id: "compare-scale", label: "Compare Classroom scale with Real 1:1 and your height" },
+  { id: "move-distance", label: "Move closer and find a detail you missed" },
+  { id: "explore-fleet", label: "Compare 3 craft and decide which looks largest" },
+  { id: "size-quiz", label: "View Saturn V and the ISS, then answer below" },
+];
+
+// Desktop wording names the desktop controls that stand in for the VR ones.
+export const CHALLENGE_GOALS_DESKTOP = [
+  { id: "compare-scale", label: "Compare Classroom scale with Real 1:1 on screen" },
+  { id: "move-distance", label: "Zoom closer and find a detail you missed" },
+  { id: "explore-fleet", label: "Compare 3 craft and decide which looks largest" },
+  { id: "size-quiz", label: "Open Saturn V and the ISS, then answer below" },
+];
+
+// The size check prints no measurements on its choices, so the student has to compare the craft.
+export const SIZE_QUIZ = {
+  question: "Which is longer: Saturn V or the ISS?",
+  hint: "Look at both at Real 1:1, then answer.",
+  correct: "saturn-v",
+  choices: [
+    { id: "saturn-v", label: "Saturn V" },
+    { id: "iss", label: "ISS" },
+  ],
+  explain: "Saturn V stands 110.6 m tall, just edging out the 109 m ISS truss.",
+  retry: "Try again: view Saturn V and the ISS at Real 1:1 and compare.",
+};
+
+export const CHALLENGE_STORE_KEY = "popboard.spaceships.mission.v1";
+
+export function createChallengeState(initialCraftId) {
+  const visited = initialCraftId ? [String(initialCraftId)] : [];
+  return {
+    visited,
+    toggledScale: false,
+    movedDistance: false,
+    quizAnswer: null,
+    quizCorrect: false,
+  };
+}
+
+export function recordChallengeEvent(state, event) {
+  const base = state || createChallengeState();
+  const next = {
+    visited: [...(base.visited || [])],
+    toggledScale: !!base.toggledScale,
+    movedDistance: !!base.movedDistance,
+    quizAnswer: base.quizAnswer || null,
+    quizCorrect: !!base.quizCorrect,
+  };
+  if (!event || !event.type) return next;
+  if (event.type === "visit" && event.craftId) {
+    const id = String(event.craftId);
+    if (!next.visited.includes(id)) next.visited.push(id);
+  } else if (event.type === "toggleScale") {
+    next.toggledScale = true;
+  } else if (event.type === "moveDistance") {
+    next.movedDistance = true;
+  } else if (event.type === "answerQuiz" && event.choice) {
+    next.quizAnswer = String(event.choice);
+    next.quizCorrect = next.quizAnswer === SIZE_QUIZ.correct;
   }
-  rows.push(
-    { y: 572, h: 80, labels: [["closer", "Closer"], ["farther", "Farther"]] },
-    { y: 664, h: 80, labels: [["prev", "Previous"], ["next", "Next"], ["real", real ? "Classroom" : "Real size"], ["reset", "Reset"], ["exit", "Exit VR"]] },
-  );
+  return next;
+}
+
+// Progress survives moving between craft pages: read, merge and write through sessionStorage.
+export function normalizeChallengeState(raw) {
+  const s = raw && typeof raw === "object" ? raw : {};
+  const visited = Array.isArray(s.visited) ? [...new Set(s.visited.filter((v) => typeof v === "string" && v))] : [];
+  const quizAnswer = typeof s.quizAnswer === "string" && s.quizAnswer ? s.quizAnswer : null;
+  return {
+    visited,
+    toggledScale: s.toggledScale === true,
+    movedDistance: s.movedDistance === true,
+    quizAnswer,
+    quizCorrect: !!quizAnswer && quizAnswer === SIZE_QUIZ.correct,
+  };
+}
+
+export function loadChallengeState(storage, initialCraftId) {
+  let saved = null;
+  try {
+    const raw = storage && storage.getItem(CHALLENGE_STORE_KEY);
+    if (raw) saved = normalizeChallengeState(JSON.parse(raw));
+  } catch { /* storage blocked or corrupt: start fresh */ }
+  const state = saved || createChallengeState(null);
+  return initialCraftId ? recordChallengeEvent(state, { type: "visit", craftId: initialCraftId }) : state;
+}
+
+export function saveChallengeState(storage, state) {
+  try {
+    if (storage) storage.setItem(CHALLENGE_STORE_KEY, JSON.stringify(normalizeChallengeState(state)));
+  } catch { /* storage blocked: progress stays in memory */ }
+}
+
+export function clearChallengeState(storage) {
+  try {
+    if (storage) storage.removeItem(CHALLENGE_STORE_KEY);
+  } catch { /* ignore */ }
+}
+
+// Marker for a quiz choice after answering: "correct" (check mark), "wrong" (cross), or "" (no mark).
+// A wrong choice never gets a check mark.
+export function quizChoiceMark(choiceId, state) {
+  if (!state || !state.quizAnswer || state.quizAnswer !== choiceId) return "";
+  return state.quizCorrect ? "correct" : "wrong";
+}
+
+export function challengeProgress(state, opts = {}) {
+  const s = state || createChallengeState();
+  const defs = opts && opts.desktop ? CHALLENGE_GOALS_DESKTOP : CHALLENGE_GOALS;
+  const visitedCount = (s.visited || []).length;
+  const goals = [
+    { id: "compare-scale", label: defs[0].label, done: !!s.toggledScale },
+    { id: "move-distance", label: defs[1].label, done: !!s.movedDistance },
+    { id: "explore-fleet", label: defs[2].label + " (" + Math.min(3, visitedCount) + "/3)", done: visitedCount >= 3 },
+    { id: "size-quiz", label: defs[3].label, done: !!s.quizCorrect },
+  ];
+  const doneCount = goals.filter((g) => g.done).length;
+  return {
+    doneCount,
+    total: goals.length,
+    complete: doneCount === goals.length,
+    goals,
+  };
+}
+
+function layoutRow(y, h, specs, x0 = 32, gap = 16) {
+  const totalWeight = specs.reduce((acc, s) => acc + (s.weight || 1), 0);
+  const avail = PANEL_W - x0 * 2 - gap * (specs.length - 1);
+  let cursor = x0;
+  return specs.map((s) => {
+    const w = Math.round((avail * (s.weight || 1)) / totalWeight);
+    const rect = { id: s.id, label: s.label, x: cursor, y, w, h, kind: s.kind || "normal" };
+    cursor += w + gap;
+    return rect;
+  });
+}
+
+// Button rectangles in the 1024x768 panel texture. Every button is >= 112 px tall and >= 180 px wide.
+// Craft view: 6 buttons. Row 1 Closer | Farther. Row 2 Prev | Next | Classroom scale / Real 1:1 | Exit VR.
+// Reset is on A/X; the mission opens from the mission badge (missionBadgeRect).
+export function missionBadgeRect(prog) {
+  const done = !!(prog && prog.complete);
+  const label = done ? "Mission Done" : "Mission " + ((prog && prog.doneCount) || 0) + "/" + ((prog && prog.total) || 4);
+  return { id: "challenge", label, x: 32, y: 348, w: 324, h: 112, kind: done ? "safe" : "normal" };
+}
+
+export function panelButtons(real, opts = {}) {
   const rects = [];
-  for (const row of rows) {
-    const gap = 12;
-    const x0 = 28;
-    const bw = (PANEL_W - x0 * 2 - gap * (row.labels.length - 1)) / row.labels.length;
-    row.labels.forEach(([id, label], i) => {
-      rects.push({ id, label, x: x0 + i * (bw + gap), y: row.y, w: bw, h: row.h });
-    });
+  if (opts && opts.view === "challenge") {
+    if (!opts.complete) {
+      rects.push(...layoutRow(468, 116, [
+        { id: "quiz-saturn-v", label: "Saturn V", weight: 1, kind: "normal" },
+        { id: "quiz-iss", label: "ISS", weight: 1, kind: "normal" },
+      ]));
+    }
+    rects.push(...layoutRow(604, 116, [
+      { id: "challenge-close", label: "Back to Craft", weight: 1.4, kind: "active" },
+      { id: "challenge-reset", label: "Restart", weight: 1 },
+      { id: "exit", label: "Exit VR", weight: 1, kind: "exit" },
+    ]));
+    return rects;
   }
+
+  if (opts && opts.hasSpin) {
+    rects.push(...layoutRow(340, 112, [
+      { id: "speed-1", label: "1x", weight: 1 },
+      { id: "speed-10", label: "10x", weight: 1 },
+      { id: "speed-30", label: "30x", weight: 1 },
+      { id: "speed-60", label: "60x", weight: 1 },
+    ]));
+  }
+
+  rects.push(...layoutRow(468, 116, [
+    { id: "closer", label: "Closer", weight: 1 },
+    { id: "farther", label: "Farther", weight: 1 },
+  ], 32, 16));
+
+  rects.push(...layoutRow(604, 116, [
+    { id: "prev", label: "Prev", weight: 0.78 },
+    { id: "next", label: "Next", weight: 0.78 },
+    { id: "real", label: real ? "Classroom scale" : "Real 1:1", weight: 1.62, kind: "active" },
+    { id: "exit", label: "Exit VR", weight: 0.78, kind: "exit" },
+  ], 24, 16));
+
   return rects;
 }
 
@@ -232,8 +454,8 @@ export function buttonAt(px, py, rects) {
   return null;
 }
 
-// Each controller owns its ray and cursor. Updating one index never changes the other.
-// Untracked hands hide both. A tracked miss keeps the ray and hides only that cursor.
+// Each controller or tracked hand owns its ray and cursor. Updating one index never changes the other.
+// Untracked hands hide both. A tracked miss keeps the ray visible (including for hand tracking) and hides only that cursor.
 export function aimFrame(states, index, spec) {
   const next = (states || []).map((s) => ({ ray: !!s.ray, cursor: !!s.cursor }));
   while (next.length <= index) next.push({ ray: false, cursor: false });
@@ -242,11 +464,11 @@ export function aimFrame(states, index, spec) {
   return next;
 }
 
-// A trigger on the panel never rotates the model. A trigger that misses the panel resets.
+// A trigger on the panel presses that button and never rotates. A trigger that misses the panel does nothing (never silently resets).
 export function resolveSelect(hit) {
   if (hit && hit.button) return { action: hit.button, rotate: false };
   if (hit && hit.panel) return { action: null, rotate: false };
-  return { action: "reset", rotate: false };
+  return { action: null, rotate: false };
 }
 
 function qMul(a, b) {
@@ -270,7 +492,7 @@ export function grabTurn(prev, next) {
   return qInv(delta);
 }
 
-export function shortFact(craft, max = 180) {
+export function shortFact(craft, max = 140) {
   const facts = (craft && craft.facts) || [];
   const row = facts.find((f) => f.label === "Fun fact")
     || facts.find((f) => f.label === "About")
@@ -283,6 +505,15 @@ export function shortFact(craft, max = 180) {
   return (sp > 40 ? cut.slice(0, sp) : cut).trim() + "...";
 }
 
+// Full fun fact for the VR panel. Never ends with "...".
+export function fullFact(craft) {
+  const facts = (craft && craft.facts) || [];
+  const row = facts.find((f) => f.label === "Fun fact")
+    || facts.find((f) => f.label === "About")
+    || facts[0];
+  return row && row.value ? String(row.value).replace(/\s+/g, " ").trim() : "";
+}
+
 export function realSizeFact(craft) {
   const row = ((craft && craft.facts) || []).find((f) => f.label === "Real size");
   return row && row.value ? String(row.value).replace(/\s+/g, " ").trim() : "";
@@ -291,4 +522,12 @@ export function realSizeFact(craft) {
 export function realSizeLine(craft) {
   const fact = realSizeFact(craft);
   return fact ? "Real size: " + fact : "Real size";
+}
+
+export function craftEyebrow(craft) {
+  if (!craft) return "SPACECRAFT";
+  const sub = craft.subtitle ? String(craft.subtitle).trim() : "";
+  if (sub && sub.length <= 36) return sub.toUpperCase();
+  const tag = craft.tags && craft.tags[0] ? String(craft.tags[0]).replace(/-/g, " ") : "spacecraft";
+  return ("NASA " + tag).toUpperCase();
 }
