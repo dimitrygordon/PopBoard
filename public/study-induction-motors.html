@@ -64,7 +64,7 @@
   <div class="controls paper" id="controls">
     <div class="row" id="choices" role="group" aria-label="Options"></div>
     <div id="sliders"></div>
-    <div class="row"><button type="button" id="runBtn">Pause</button><button type="button" id="restartBtn">Restart</button></div>
+    <div class="row"><button type="button" id="runBtn">Pause</button><button type="button" id="restartBtn">Reset</button></div>
     <p class="formula" id="readout" aria-live="polite"></p>
     <p class="caption" id="note"></p>
   </div>
@@ -82,7 +82,7 @@
 
 <script type="module" src="induction-motors/induction-ui.js"></script>
 <style>
-  #enterVrBtn.vr-btn{margin-left:8px;padding:6px 10px;border-radius:8px;border:1px solid #94A3B8;background:#1D2432;color:#F3EAD6;cursor:pointer}
+  #enterVrBtn.vr-btn{margin-left:8px;padding:8px 12px;min-height:44px;min-width:44px;border-radius:8px;border:1px solid #94A3B8;background:#1D2432;color:#F3EAD6;cursor:pointer;font-size:14px}
   canvas.im-xrsim-canvas{background:#060A14}
 </style>
 <script type="module">
@@ -94,7 +94,7 @@ async function vrSupported() {
   catch { return false; }
 }
 if (btn && await vrSupported()) {
-  btn.hidden = false;
+  btn.hidden = xrsim;
   const boot = async () => {
     const mod = await import("./induction-motors/vr/im-vr.js");
     const handle = await mod.startInductionVR({ xrsim });
