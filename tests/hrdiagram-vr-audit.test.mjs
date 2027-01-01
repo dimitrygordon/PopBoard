@@ -32,7 +32,7 @@ test("H-R mobile header keeps Enter VR and Pause apart", () => {
   assert.match(html, /@media \(max-width:520px\)\{[\s\S]*#pauseBtn\{margin-left:auto;\}/);
   assert.match(html, /\.bar button#clearBtn\{border-color:#D55E00;\}/);
   const vr = read("public/hrdiagram/vr/hr-vr.js");
-  assert.match(vr, /arcR = 1\.20/);
+  assert.match(vr, /arcR = 1\.48/);
   assert.match(vr, /30 \* Math\.PI \/ 180/);
   assert.match(vr, /#D55E00/);
   assert.match(vr, /valueMax/);

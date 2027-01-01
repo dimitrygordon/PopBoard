@@ -334,7 +334,7 @@ export function initHRDiagramVR() {
   const reducedMotion = isReducedMotion(window);
   let active = false;
   let renderer, scene, camera, rig, vrInput, sessionCtrl, comfort, overlayRefs;
-  let panel, telemetry, bgInstanced, isoGroup, sbPlaneMesh, heroGroup, reticle, dropLines;
+  let panel, telemetry, bgInstanced, isoGroup, sbPlaneMesh, heroGroup, reticle, dropLines, tickGroup;
   let heroMeshes = [];
   let dirtyHUD = true;
   let frameTimes = [];
@@ -378,9 +378,10 @@ export function initHRDiagramVR() {
     boxGeom.dispose();
 
     // Spectral axis labels (O B A F G K M) along bottom front rail
-    const tickGroup = new THREE.Group();
+    tickGroup = new THREE.Group();
     for (const tick of SPECTRAL_TICKS) {
       const sp = createTextSprite(tick.label, tick.T >= 7500 ? HR_PALETTE.accentCool : HR_PALETTE.accentWarm);
+      sp.userData.chipLabel = tick.label;
       const i = tickGroup.children.length;
       const x = -0.42 + i * 0.14;
       sp.position.set(x, HR_DIORAMA.originY - HR_DIORAMA.height / 2 - 0.16, HR_DIORAMA.originZ + HR_DIORAMA.depth / 2 + 0.04);
@@ -501,7 +502,7 @@ export function initHRDiagramVR() {
     scene.add(dropLines);
 
     panel = createOwnedHRPanel(state);
-    const arcR = 1.20;
+    const arcR = 1.48;
     const arcYaw = 30 * Math.PI / 180;
     const eyeY = camera.position.y;
     const panelY = eyeY - 0.15;
@@ -586,11 +587,24 @@ export function initHRDiagramVR() {
     sbPlaneMesh.visible = state.showSBPlane && flatten < 0.85;
   }
 
+  function placeSpectralStrip() {
+    if (!tickGroup.children.length || !panel || !telemetry) return;
+    panel.mesh.updateWorldMatrix(true, false);
+    telemetry.mesh.updateWorldMatrix(true, false);
+    const panelBox = new THREE.Box3().setFromObject(panel.mesh);
+    const boardBox = new THREE.Box3().setFromObject(telemetry.mesh);
+    const chipHalf = tickGroup.children[0].scale.y / 2;
+    const y = Math.min(panelBox.min.y, boardBox.min.y) - chipHalf - 0.04;
+    for (const sp of tickGroup.children) sp.position.y = y;
+    tickGroup.updateMatrixWorld(true);
+  }
+
   function refreshHUD() {
     panel.render(state);
     telemetry.draw(state);
     panel.mesh.visible = state.hudVisible;
     telemetry.mesh.visible = state.hudVisible;
+    placeSpectralStrip();
     dirtyHUD = false;
   }
 
@@ -788,6 +802,73 @@ export function initHRDiagramVR() {
       return chips;
     }
 
+    function projectedRect(corners) {
+      camera.updateMatrixWorld(true);
+      let left = Infinity;
+      let right = -Infinity;
+      let top = Infinity;
+      let bottom = -Infinity;
+      const v = new THREE.Vector3();
+      for (const corner of corners) {
+        v.copy(corner).project(camera);
+        const x = (v.x * 0.5 + 0.5) * window.innerWidth;
+        const y = (-v.y * 0.5 + 0.5) * window.innerHeight;
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y);
+      }
+      return { left, right, top, bottom };
+    }
+
+    function meshScreenRect(mesh) {
+      mesh.updateWorldMatrix(true, false);
+      const pos = mesh.geometry.attributes.position;
+      const corners = [];
+      const v = new THREE.Vector3();
+      for (let i = 0; i < pos.count; i++) {
+        corners.push(v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld).clone());
+      }
+      return projectedRect(corners);
+    }
+
+    function spriteScreenRect(sprite) {
+      sprite.updateWorldMatrix(true, false);
+      const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(sprite.scale.x / 2);
+      const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1).multiplyScalar(sprite.scale.y / 2);
+      const center = new THREE.Vector3();
+      sprite.getWorldPosition(center);
+      const corners = [];
+      for (const sx of [-1, 1]) {
+        for (const sy of [-1, 1]) {
+          corners.push(center.clone().addScaledVector(right, sx).addScaledVector(up, sy));
+        }
+      }
+      return projectedRect(corners);
+    }
+
+    function stripClearance() {
+      const board = meshScreenRect(telemetry.mesh);
+      const controls = meshScreenRect(panel.mesh);
+      const hits = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+      const chips = chipSprites().map((sprite) => {
+        const rect = spriteScreenRect(sprite);
+        return {
+          label: sprite.userData.chipLabel || "",
+          rect,
+          inFrame: spriteInFrame(sprite, 0.02),
+          clearOfBoard: !hits(rect, board),
+          clearOfControls: !hits(rect, controls),
+        };
+      });
+      return {
+        board,
+        controls,
+        chips,
+        allClear: chips.length === 7 && chips.every((chip) => chip.inFrame && chip.clearOfBoard && chip.clearOfControls),
+      };
+    }
+
     function framingReport() {
       const chips = chipSprites();
       const panels = [
@@ -845,7 +926,10 @@ export function initHRDiagramVR() {
         vrInput.update();
       }
 
-      if (dirtyHUD) refreshHUD();
+      if (dirtyHUD) {
+        refreshHUD();
+        fitPortraitPreview();
+      }
 
       renderer.render(scene, camera);
 
@@ -867,6 +951,7 @@ export function initHRDiagramVR() {
           chips: summarizeSamples(hudSamples.chips, "chips", worldWidthForCanvas(160), { width: 160, height: 160 }),
         }),
         framing: () => framingReport(),
+        stripClearance: () => stripClearance(),
         selectRay: (i, ray) => handleControllerSelect(i, ray),
         rayAtButton: (id) => rayAtButton(id),
         exited: () => !simActive && overlayRefs && overlayRefs.overlay.style.display === "none",

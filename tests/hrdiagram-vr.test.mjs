@@ -474,6 +474,15 @@ test("H-R panel text bounds stay clear and button labels keep 16 px padding", as
     }
     assert.ok(notes.includes("Radius compressed, log scale."));
     assert.ok(notes.includes("M stars shown amber gold."));
+    const strip = await page.evaluate(() => window.__hrVR.stripClearance());
+    assert.equal(strip.chips.length, 7);
+    assert.deepEqual(strip.chips.map((chip) => chip.label), ["O", "B", "A", "F", "G", "K", "M"]);
+    for (const chip of strip.chips) {
+      assert.equal(chip.inFrame, true, chip.label + " chip leaves the frame");
+      assert.equal(chip.clearOfBoard, true, chip.label + " chip intersects the info board");
+      assert.equal(chip.clearOfControls, true, chip.label + " chip intersects the controls panel");
+    }
+    assert.equal(strip.allClear, true);
   } finally {
     await browser.close();
     await new Promise((resolve) => server.close(resolve));
