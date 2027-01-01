@@ -1,8 +1,16 @@
 // Harmonics VR CanvasTexture painters.
 import {
-  MIN_TEXT, TITLE_PX, READOUT_PX, DISCLAIMER_PX, LABEL_PAD,
+  MIN_TEXT, TITLE_PX, READOUT_PX, DISCLAIMER_PX, BOARD_TEXT, LABEL_PAD,
   wrapLabelWords, measureLabelWidth, panelLabelPx, buttonTextWidth, telemetryRowFit
 } from "./hm-vr-panel-layout.js";
+import { createFillTextProbe } from "./hm-vr-text.js";
+
+const probes = new WeakMap();
+
+export function canvasTextDraws(canvas) {
+  const probe = probes.get(canvas);
+  return probe ? probe.draws.slice() : [];
+}
 
 const PAL = {
   bg: "#131B26", surface: "#1C2736", text: "#F4EFE6", muted: "#B9C4D4",
@@ -58,6 +66,13 @@ function drawWrapped(ctx, lines, cx, cy, lineH) {
 export function paintLayout(canvas, layout, extras = {}) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
+  let probe = probes.get(canvas);
+  if (!probe) {
+    probe = createFillTextProbe();
+    probes.set(canvas, probe);
+  }
+  probe.wrap(ctx);
+  probe.reset();
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   roundRect(ctx, 4, 4, canvas.width - 8, canvas.height - 8, 44);
   ctx.fillStyle = PAL.bg;
@@ -69,12 +84,13 @@ export function paintLayout(canvas, layout, extras = {}) {
   for (const it of layout.items) {
     const r = it.rect;
     if (it.kind === "title") {
-      ctx.font = "700 " + TITLE_PX + "px Inter, system-ui, sans-serif";
+      const titlePx = it.fontPx || TITLE_PX;
+      ctx.font = "700 " + titlePx + "px Inter, system-ui, sans-serif";
       ctx.fillStyle = PAL.text;
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
-      const wrapped = wrapWithCanvas(ctx, it.label, r.w, TITLE_PX);
-      wrapped.lines.forEach((line, i) => ctx.fillText(line, r.x, r.y + r.h / 2 + i * (TITLE_PX + 6)));
+      const wrapped = wrapWithCanvas(ctx, it.label, r.w, titlePx);
+      wrapped.lines.forEach((line, i) => ctx.fillText(line, r.x, r.y + r.h / 2 + i * (titlePx + 6)));
     } else if (it.kind === "button") {
       roundRect(ctx, r.x, r.y, r.w, r.h, 24);
       ctx.fillStyle = it.on ? PAL.gold : PAL.surface;
@@ -106,11 +122,11 @@ export function paintLayout(canvas, layout, extras = {}) {
       ctx.fillRect(r.x + 10, r.y + 72, Math.max(8, (r.w - 20) * u), 20);
     } else if (it.kind === "readout") {
       const rows = extras.rows || [];
-      const px = Math.max(MIN_TEXT, READOUT_PX);
+      const px = Math.max(READOUT_PX, BOARD_TEXT);
       ctx.font = "700 " + px + "px Inter, system-ui, sans-serif";
       ctx.textBaseline = "middle";
       rows.forEach((row, i) => {
-        const y = r.y + 36 + i * 80;
+        const y = r.y + 48 + i * 108;
         const fit = telemetryRowFit(row.label, row.value, r.w, px);
         ctx.font = "700 " + fit.labelPx + "px Inter, system-ui, sans-serif";
         ctx.fillStyle = PAL.muted;
@@ -122,7 +138,7 @@ export function paintLayout(canvas, layout, extras = {}) {
         ctx.fillText(fit.valueWrap.lines[0] || row.value, r.x + r.w, y);
       });
     } else if (it.kind === "note") {
-      const px = Math.max(MIN_TEXT, it.fontPx || DISCLAIMER_PX);
+      const px = Math.max(DISCLAIMER_PX, it.fontPx || DISCLAIMER_PX);
       ctx.font = "600 " + px + "px Inter, system-ui, sans-serif";
       ctx.fillStyle = PAL.muted;
       ctx.textAlign = "left";

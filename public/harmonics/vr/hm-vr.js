@@ -9,9 +9,11 @@ import {
 } from "./hm-vr-model.js";
 import {
   harmonicsConsoleLayout, harmonicsBoardLayout, hitItem, sliderValueAt, CON_W, CON_H, BOARD_W, BOARD_H,
-  panelPose, PANEL_WORLD_H
+  panelPose, PANEL_WORLD_H, BOARD_WORLD_H
 } from "./hm-vr-panel-layout.js";
-import { paintLayout, configureTexture } from "./hm-vr-panels.js";
+import { paintLayout, configureTexture, canvasTextDraws } from "./hm-vr-panels.js";
+import { effectivePx, meshWorldWidth } from "./hm-vr-text.js";
+import { PANEL_WORLD_W, BOARD_WORLD_W } from "./hm-vr-panel-layout.js";
 import { buildHarmonicsScene, VIEWPOINTS } from "./hm-vr-scene.js";
 import { createHarmonicsAudio } from "./hm-vr-audio.js";
 
@@ -73,7 +75,7 @@ export async function startHarmonicsVR({ xrsim = false } = {}) {
   const conPose = panelPose(34);
   consoleP.mesh.position.set(conPose.x, conPose.y, conPose.z);
   faceEyeYaw(consoleP.mesh);
-  const boardP = makePanel(scene, BOARD_W, BOARD_H, PANEL_WORLD_H);
+  const boardP = makePanel(scene, BOARD_W, BOARD_H, BOARD_WORLD_H);
   const boardPose = panelPose(-34);
   boardP.mesh.position.set(boardPose.x, boardPose.y, boardPose.z);
   faceEyeYaw(boardP.mesh);
@@ -176,7 +178,8 @@ export async function startHarmonicsVR({ xrsim = false } = {}) {
     const layout = hit.object === consoleP.mesh ? harmonicsConsoleLayout(state) : harmonicsBoardLayout(state);
     const W = hit.object === consoleP.mesh ? CON_W : BOARD_W;
     const H = hit.object === consoleP.mesh ? CON_H : BOARD_H;
-    const pix = panelPixel(hit.object, hit.point, W, H, PANEL_WORLD_H);
+    const worldH = hit.object === consoleP.mesh ? PANEL_WORLD_H : BOARD_WORLD_H;
+    const pix = panelPixel(hit.object, hit.point, W, H, worldH);
     const item = hitItem(layout, pix.px, pix.py);
     if (item) applyControl(item.id, pix.px);
   }
@@ -242,6 +245,18 @@ export async function startHarmonicsVR({ xrsim = false } = {}) {
     panelPNG() {
       return { console: consoleP.canvas.toDataURL("image/png"), board: boardP.canvas.toDataURL("image/png") };
     },
+    textMetrics() {
+      const pack = (mesh, canvas, fallbackW) => {
+        const worldW = meshWorldWidth(mesh) || fallbackW;
+        const mapped = canvasTextDraws(canvas).map((d) => ({ ...d, effectivePx: effectivePx(d.drawnPx, worldW, canvas.width) }));
+        const minEffectivePx = mapped.length ? Math.min(...mapped.map((r) => r.effectivePx)) : 0;
+        return { worldWidthM: worldW, canvasWidth: canvas.width, canvasHeight: canvas.height, minEffectivePx, draws: mapped };
+      };
+      return {
+        console: pack(consoleP.mesh, consoleP.canvas, PANEL_WORLD_W),
+        board: pack(boardP.mesh, boardP.canvas, BOARD_WORLD_W),
+      };
+    },
     viewpoints: VIEWPOINTS,
     selectControl(id) { applyControl(id); return handle.state; },
     setViewpoint(index) { applyControl("view:" + index); return state.viewpoint; },
@@ -255,5 +270,24 @@ export async function startHarmonicsVR({ xrsim = false } = {}) {
 
 if (typeof window !== "undefined") {
   const xrsim = new URLSearchParams(location.search).get("xrsim") === "1";
-  if (xrsim) startHarmonicsVR({ xrsim: true });
+  if (xrsim) {
+    startHarmonicsVR({ xrsim: true });
+    if (!document.querySelector(".vr-kit-exit-preview, #hm-exit-preview")) {
+      const exit = document.createElement("button");
+      exit.id = "hm-exit-preview";
+      exit.type = "button";
+      exit.textContent = "Exit VR Preview";
+      Object.assign(exit.style, {
+        position: "fixed", top: "12px", right: "12px", zIndex: "10000", minHeight: "44px",
+        padding: "8px 16px", borderRadius: "999px", background: "#2A1B18", border: "2px solid #D55E00",
+        color: "#F4EFE6", font: "600 14px/1.2 Inter, system-ui, sans-serif", cursor: "pointer"
+      });
+      exit.addEventListener("click", () => {
+        const q = new URLSearchParams(location.search);
+        q.delete("xrsim");
+        location.assign(location.pathname + (q.toString() ? "?" + q.toString() : "") + location.hash);
+      });
+      document.body.appendChild(exit);
+    }
+  }
 }

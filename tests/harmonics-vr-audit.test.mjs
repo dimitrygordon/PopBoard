@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import * as L from "../public/harmonics/vr/hm-vr-panel-layout.js";
 import * as M from "../public/harmonics/vr/hm-vr-model.js";
+import { paintLayout } from "../public/harmonics/vr/hm-vr-panels.js";
+import { effectivePx, recordingCanvas } from "../public/harmonics/vr/hm-vr-text.js";
 
 const pub = new URL("../public/", import.meta.url);
 const read = (n) => readFileSync(new URL(n, pub), "utf8");
@@ -41,7 +43,7 @@ test("panels sit on the 1.20 m arc at plus and minus 34 deg", () => {
   assert.match(scene, /BoxGeometry\(0\.74, 0\.05, 0\.22\)/);
   assert.match(scene, /hm-string|wave\.mesh/);
   const wave = read("harmonics/vr/hm-vr-wave.js");
-  assert.match(wave, /STRING_SPAN = 0\.66/);
+  assert.match(wave, /STRING_SPAN = 0\.56/);
   assert.match(wave, /MeshBasicMaterial/);
   const vr = read("harmonics/vr/hm-vr.js");
   assert.match(vr, /panelPose\(34\)/);
@@ -86,7 +88,7 @@ test("button panels use one font size, equal columns, and fitting labels", () =>
 });
 
 test("telemetry labels and values share 56 px and fit with padding", () => {
-  assert.equal(L.READOUT_PX, 56);
+  assert.ok(L.READOUT_PX >= 56);
   const board = L.harmonicsBoardLayout(M.defaultHarmonicsState());
   const readout = board.items.find((it) => it.id === "readout");
   const rows = [
@@ -97,13 +99,41 @@ test("telemetry labels and values share 56 px and fit with padding", () => {
   for (const row of rows) {
     const fit = L.telemetryRowFit(row.label, row.value, readout.rect.w, L.READOUT_PX);
     assert.equal(fit.labelPx, fit.valuePx);
-    assert.equal(fit.labelPx, 56);
+    assert.equal(fit.labelPx, L.READOUT_PX);
     assert.ok(fit.fits, JSON.stringify(fit));
-    const gap = readout.rect.w - L.measureLabelWidth(row.label, 56) - L.measureLabelWidth(row.value, 56);
+    const gap = readout.rect.w - L.measureLabelWidth(row.label, L.READOUT_PX) - L.measureLabelWidth(row.value, L.READOUT_PX);
     assert.ok(gap >= 24, row.label + " gap " + gap);
   }
   assert.ok(board.items.some((it) => it.id === "equations"));
-  assert.equal(L.BOARD_H, L.CON_H);
+  const maxY = Math.max(...board.items.map((it) => it.rect.y + it.rect.h));
+  assert.ok(maxY <= L.BOARD_H, "board overflow " + maxY);
+  assert.ok(L.BOARD_H < L.CON_H);
+});
+
+test("runtime fillText stays at least 56 effective px on each panel", () => {
+  const state = M.defaultHarmonicsState();
+  const con = recordingCanvas(L.CON_W, L.CON_H);
+  paintLayout(con.canvas, L.harmonicsConsoleLayout(state));
+  const board = recordingCanvas(L.BOARD_W, L.BOARD_H);
+  paintLayout(board.canvas, L.harmonicsBoardLayout(state), {
+    rows: [
+      { label: "Wave speed", value: "100.0 m/s" },
+      { label: "Frequency", value: "50.0 Hz" },
+      { label: "Wavelength", value: "2.00 m" }
+    ],
+    equations: ["v = sqrt(T/mu)", "f_n = n v / 2L"],
+    disclaimer: ["Slow-motion visual: motion slowed to 0.9 Hz"]
+  });
+  for (const [name, rec, worldW, canvasW] of [
+    ["console", con, L.PANEL_WORLD_W, L.CON_W],
+    ["board", board, L.BOARD_WORLD_W, L.BOARD_W]
+  ]) {
+    assert.ok(rec.draws.length > 0, name + " drew no text");
+    const min = Math.min(...rec.draws.map((d) => effectivePx(d.drawnPx, worldW, canvasW)));
+    assert.ok(min >= 56, name + " min effective px " + min);
+    const sizes = new Set(rec.draws.map((d) => Math.round(d.drawnPx)));
+    assert.equal(sizes.size, 1, name + " fonts " + [...sizes]);
+  }
 });
 
 test("mobile CSS raises labels and touch targets", () => {

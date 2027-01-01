@@ -1,14 +1,16 @@
 // Harmonics VR HUD layout. Pure, node-testable.
 
-export const CON_W = 1024;
+export const CON_W = 1560;
 export const CON_H = 1536;
-export const BOARD_W = 1024;
-export const BOARD_H = 1536;
-export const MIN_TEXT = 56;
+export const BOARD_W = 1100;
+export const BOARD_H = 1280;
+export const MIN_TEXT = 103;
 export const MIN_HIT = 112;
-export const TITLE_PX = 68;
-export const READOUT_PX = 56;
-export const DISCLAIMER_PX = 56;
+export const TITLE_PX = 103;
+export const READOUT_PX = 86;
+export const DISCLAIMER_PX = 86;
+export const BOARD_TEXT = 86;
+export const BOARD_TITLE_PX = 86;
 export const PAD = 28;
 export const GAP = 16;
 export const COLS = 2;
@@ -23,6 +25,9 @@ export const PANEL_Y = EYE_Y - 0.15;
 export const BENCH_POS = Object.freeze([0, 1.02, -1.08]);
 export const BENCH_SIZE = Object.freeze([0.74, 0.05, 0.22]);
 export const PANEL_WORLD_H = 0.70;
+export const BOARD_WORLD_H = 0.70;
+export const PANEL_WORLD_W = PANEL_WORLD_H * CON_W / CON_H;
+export const BOARD_WORLD_W = BOARD_WORLD_H * BOARD_W / BOARD_H;
 export const LABEL_PAD = 20;
 export const LABEL_GAP = 24;
 export const INTER_BOLD_UNITS = 2048;
@@ -62,7 +67,7 @@ function consoleButtons(state) {
     { id: "mode:timbre", kind: "button", label: "Fourier", on: state.mode === "timbre" },
     { id: "play", kind: "button", label: state.playing ? "Pause" : "Play", on: !!state.playing },
     { id: "pluck", kind: "button", label: "Pluck", on: false },
-    { id: "eqToggle", kind: "button", label: state.equationsOpen ? "Hide equations" : "Equations", on: !!state.equationsOpen }
+    { id: "eqToggle", kind: "button", label: "Equations", on: !!state.equationsOpen }
   ];
   if (state.mode === "string") {
     buttons.push(...[1, 2, 3, 4, 5, 6].map((n) => ({ id: "n:" + n, kind: "button", label: "n=" + n, on: state.n === n })));
@@ -108,31 +113,31 @@ function consoleButtons(state) {
 
 export function harmonicsConsoleLayout(state) {
   const items = [];
-  items.push({ id: "title", kind: "title", label: "Harmonics", rect: R(PAD, 16, CON_W - 2 * PAD, 68), fontPx: TITLE_PX });
-  items.push(...grid(consoleButtons(state), 104));
+  items.push({ id: "title", kind: "title", label: "Harmonics", rect: R(PAD, 16, CON_W - 2 * PAD, 88), fontPx: TITLE_PX });
+  items.push(...grid(consoleButtons(state), 116));
   return { w: CON_W, h: CON_H, items, minText: MIN_TEXT, minHit: MIN_HIT, cols: COLS };
 }
 
 export function harmonicsBoardLayout(state) {
   const items = [];
-  items.push({ id: "title", kind: "title", label: "Harmonics Telemetry", rect: R(PAD, 20, BOARD_W - 2 * PAD, 68), fontPx: TITLE_PX });
-  items.push({ id: "readout", kind: "readout", label: "Live", rect: R(PAD, 112, BOARD_W - 2 * PAD, 280), fontPx: READOUT_PX });
+  items.push({ id: "title", kind: "title", label: "Harmonics Telemetry", rect: R(PAD, 20, BOARD_W - 2 * PAD, 96), fontPx: BOARD_TITLE_PX });
+  items.push({ id: "readout", kind: "readout", label: "Live", rect: R(PAD, 132, BOARD_W - 2 * PAD, 360), fontPx: READOUT_PX });
   items.push({
     id: "eqToggle",
     kind: "button",
-    label: state.equationsOpen ? "Hide equations" : "Equations",
+    label: "Equations",
     on: !!state.equationsOpen,
-    rect: R(PAD, 430, BOARD_W - 2 * PAD, MIN_HIT)
+    rect: R(PAD, 516, BOARD_W - 2 * PAD, MIN_HIT)
   });
-  items.push({ id: "equations", kind: "note", label: "Equations", rect: R(PAD, 580, BOARD_W - 2 * PAD, 180), fontPx: MIN_TEXT });
+  items.push({ id: "equations", kind: "note", label: "Equations", rect: R(PAD, 656, BOARD_W - 2 * PAD, 280), fontPx: BOARD_TEXT });
   items.push({
     id: "disclaimer",
     kind: "note",
     label: "Slow-motion visual: motion slowed to 0.9 Hz",
-    rect: R(PAD, 800, BOARD_W - 2 * PAD, 180),
+    rect: R(PAD, 980, BOARD_W - 2 * PAD, 260),
     fontPx: DISCLAIMER_PX
   });
-  return { w: BOARD_W, h: BOARD_H, items, minText: MIN_TEXT, minHit: MIN_HIT };
+  return { w: BOARD_W, h: BOARD_H, items, minText: BOARD_TEXT, minHit: MIN_HIT };
 }
 
 export function hitItem(layout, px, py) {
@@ -200,8 +205,9 @@ export function buttonTextWidth(rect) {
 
 export function panelLabelPx(layout) {
   const buttons = layout.items.filter((it) => it.kind === "button" || it.kind === "slider");
-  if (!buttons.length) return MIN_TEXT;
-  for (const px of [64, 60, MIN_TEXT]) {
+  const floor = layout.minText || MIN_TEXT;
+  if (!buttons.length) return floor;
+  for (const px of [floor]) {
     const ok = buttons.every((it) => {
       const wrapped = wrapLabelWords(it.label, buttonTextWidth(it.rect), px);
       const maxLines = Math.max(1, Math.floor((it.rect.h - 16) / (px + 6)));
@@ -209,7 +215,7 @@ export function panelLabelPx(layout) {
     });
     if (ok) return px;
   }
-  return MIN_TEXT;
+  return floor;
 }
 
 export function equalColumnWidths(layout) {
@@ -220,7 +226,7 @@ export function equalColumnWidths(layout) {
 }
 
 export function telemetryRowFit(label, value, rowW, px = READOUT_PX) {
-  const size = Math.max(MIN_TEXT, px);
+  const size = Math.max(BOARD_TEXT, px);
   const valueMax = rowW * 0.48;
   const labelMax = rowW - valueMax - LABEL_GAP;
   const labelWrap = wrapLabelWords(label, labelMax, size);

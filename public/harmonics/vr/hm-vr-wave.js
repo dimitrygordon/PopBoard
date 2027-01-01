@@ -4,7 +4,7 @@ import {
 } from "./hm-vr-model.js";
 
 const STRING_SEGS = 96;
-export const STRING_SPAN = 0.66;
+export const STRING_SPAN = 0.56;
 export const STRING_AMP = 0.18;
 export const STRING_THICK = 0.022;
 
