@@ -3,7 +3,24 @@
 // B/Y secondary buttons, joint-sphere hand visualization, and raycaster hit-testing.
 
 import { VR_HUD_HEX } from "./palette.js";
-import { getRegisteredVRRigs } from "./comfort.js";
+import { getRegisteredVRRigs, getRegisteredVRRigVersion } from "./comfort.js";
+import { installGuardedAnimationLoop } from "./session.js";
+
+const handScratchByThree = new WeakMap();
+function getHandScratch(THREE) {
+  let s = handScratchByThree.get(THREE);
+  if (!s) {
+    s = {
+      mat4: new THREE.Matrix4(),
+      inv: new THREE.Matrix4(),
+      pos: new THREE.Vector3(),
+      quat: new THREE.Quaternion(),
+      scale: new THREE.Vector3(1, 1, 1),
+    };
+    handScratchByThree.set(THREE, s);
+  }
+  return s;
+}
 
 export const DEFAULT_DEADZONE = 0.2;
 export const DEFAULT_RAY_LENGTH = 5;
@@ -88,11 +105,33 @@ export function buildHandJointSpheres(
 /** Update joint-sphere InstancedMesh transforms from a WebXR hand object. */
 export function updateHandJointSpheres(THREE, jointsMesh, hand, maxJoints = MAX_HAND_JOINTS) {
   if (!jointsMesh) return 0;
-  const joints = hand && hand.joints ? Object.values(hand.joints) : [];
-  const mat4 = new THREE.Matrix4();
-  const pos = new THREE.Vector3();
-  const quat = new THREE.Quaternion();
-  const scale = new THREE.Vector3(1, 1, 1);
+  const jointsMap = hand && hand.joints ? hand.joints : null;
+  if (!jointsMap) {
+    if (jointsMesh.count !== 0) {
+      jointsMesh.count = 0;
+      if (jointsMesh.instanceMatrix) jointsMesh.instanceMatrix.needsUpdate = true;
+    }
+    return 0;
+  }
+
+  let hasVisible = false;
+  for (const key in jointsMap) {
+    const j = jointsMap[key];
+    if (j && j.visible) {
+      hasVisible = true;
+      break;
+    }
+  }
+  if (!hasVisible) {
+    if (jointsMesh.count !== 0) {
+      jointsMesh.count = 0;
+      if (jointsMesh.instanceMatrix) jointsMesh.instanceMatrix.needsUpdate = true;
+    }
+    return 0;
+  }
+
+  const scratch = getHandScratch(THREE);
+  const { mat4, inv, pos, quat, scale } = scratch;
 
   // Joint positions are read in world space. If the joint mesh is parented to a moving
   // rig, convert them into the mesh's local space so the rig transform is not applied twice.
@@ -103,19 +142,18 @@ export function updateHandJointSpheres(THREE, jointsMesh, hand, maxJoints = MAX_
     !isSceneRoot(parent) &&
     typeof jointsMesh.updateWorldMatrix === "function" &&
     jointsMesh.matrixWorld &&
-    typeof jointsMesh.matrixWorld.clone === "function" &&
+    typeof inv.copy === "function" &&
+    typeof inv.invert === "function" &&
     typeof pos.applyMatrix4 === "function"
   ) {
     jointsMesh.updateWorldMatrix(true, false);
-    const inv = jointsMesh.matrixWorld.clone();
-    if (typeof inv.invert === "function") {
-      inv.invert();
-      toLocal = inv;
-    }
+    inv.copy(jointsMesh.matrixWorld).invert();
+    toLocal = inv;
   }
 
   let count = 0;
-  for (const joint of joints) {
+  for (const key in jointsMap) {
+    const joint = jointsMap[key];
     if (!joint || !joint.visible) continue;
     if (typeof joint.getWorldPosition === "function") {
       joint.getWorldPosition(pos);
@@ -155,6 +193,11 @@ export class VRInput {
     this.controllerCount = options.controllerCount !== undefined ? options.controllerCount : 2;
     this.ctrl = [];
     this._raycaster = typeof THREE.Raycaster === "function" ? new THREE.Raycaster() : null;
+    this._rigSynced = false;
+    this._lastRigVersion = -1;
+    this._lastSceneChildCount = -1;
+    this._lastCameraParent = null;
+    installGuardedAnimationLoop(renderer, { label: "input" });
 
     const rayColor = options.rayColor !== undefined ? options.rayColor : VR_HUD_HEX.ray;
     const knobColor = options.knobColor !== undefined ? options.knobColor : VR_HUD_HEX.ray;
@@ -186,6 +229,7 @@ export class VRInput {
       // Hand-tracking aim cursor (CC-1): gold dot with a parchment ring at the ray hit,
       // or at the end of the ray when nothing is hit. Hidden for controllers.
       let reticle = null;
+      let reticleDot = null;
       let reticleRing = null;
       if (typeof THREE.Group === "function" && typeof THREE.RingGeometry === "function") {
         reticle = new THREE.Group();
@@ -194,6 +238,7 @@ export class VRInput {
           new THREE.SphereGeometry(HAND_RETICLE_RADIUS, 12, 8),
           new THREE.MeshBasicMaterial({ color: dotColor, depthTest: false })
         );
+        reticleDot = dot;
         reticleRing = new THREE.Mesh(
           new THREE.RingGeometry(HAND_RETICLE_RADIUS * 1.5, HAND_RETICLE_RADIUS * 2.1, 24),
           new THREE.MeshBasicMaterial({
@@ -225,8 +270,12 @@ export class VRInput {
         knobMat,
         joints,
         reticle,
+        reticleDot,
         reticleRing,
         reticleDistance: this.rayLength,
+        _rayOrigin: new THREE.Vector3(),
+        _rayDir: new THREE.Vector3(0, 0, -1),
+        _ray: null,
         source: null,
         handInput: false,
         selecting: false,
@@ -249,7 +298,7 @@ export class VRInput {
         ray.visible = st.handInput ? this.showHandRay : true;
         knob.visible = !st.handInput;
         if (st.reticle) st.reticle.visible = st.handInput && this.showHandRay;
-        this.syncRigParent();
+        this.syncRigParent(true);
         if (typeof this.cb.onConnect === "function") this.cb.onConnect(i, src);
       });
 
@@ -296,10 +345,11 @@ export class VRInput {
         }
       });
 
+      st._ray = { origin: st._rayOrigin, dir: st._rayDir };
       scene.add(c, grip, hand);
       this.ctrl.push(st);
     }
-    this.syncRigParent();
+    this.syncRigParent(true);
   }
 
   /** Pinch-pressed state for hand rays: gold ray and a larger reticle ring while pinching. */
@@ -343,19 +393,58 @@ export class VRInput {
     return root;
   }
 
+  /** Guard against attaching controllers beneath themselves (would create a scene cycle). */
+  _isControllerDescendant(target) {
+    for (const st of this.ctrl) {
+      if (
+        isAncestorOf(st.c, target) ||
+        isAncestorOf(st.grip, target) ||
+        isAncestorOf(st.hand, target) ||
+        isAncestorOf(st.joints, target)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /** Re-parent controllers, grips, hands and joints if the rig changed or appeared later. */
-  syncRigParent() {
+  syncRigParent(force = false) {
+    const root = this.scene;
+    const regVer = getRegisteredVRRigVersion();
+    const childCount = root && Array.isArray(root.children) ? root.children.length : -1;
+    const camParent = this.camera ? this.camera.parent : null;
+    const st0 = this.ctrl[0];
+    const attachedOk = !st0 || st0.c.parent === undefined || st0.c.parent === this.attachParent;
+
+    if (
+      !force &&
+      this._rigSynced &&
+      attachedOk &&
+      regVer === this._lastRigVersion &&
+      childCount === this._lastSceneChildCount &&
+      camParent === this._lastCameraParent
+    ) {
+      return this.attachParent;
+    }
+
+    this._lastRigVersion = regVer;
+    this._lastSceneChildCount = childCount;
+    this._lastCameraParent = camParent;
+    this._rigSynced = true;
+
     const target = this.resolveAttachParent();
-    if (!target || typeof target.add !== "function") return this.attachParent;
-    if (target === this.attachParent) {
-      // Objects may have been removed by outside code; nothing to do otherwise.
-      const st0 = this.ctrl[0];
-      if (!st0 || st0.c.parent === undefined || st0.c.parent === target) return target;
+    if (!target || typeof target.add !== "function" || this._isControllerDescendant(target)) {
+      return this.attachParent;
+    }
+    if (target === this.attachParent && attachedOk) {
+      return target;
     }
     for (const st of this.ctrl) {
       target.add(st.c, st.grip, st.hand, st.joints);
     }
     this.attachParent = target;
+    this._lastSceneChildCount = root && Array.isArray(root.children) ? root.children.length : -1;
     return target;
   }
 
@@ -364,13 +453,13 @@ export class VRInput {
     return this.attachParent;
   }
 
-  /** World-space origin and forward direction for controller i. */
+  /** World-space origin and forward direction for controller i (reuses scratch vectors). */
   rayOf(i) {
-    const T = this.THREE;
-    const c = this.ctrl[i].c;
-    const origin = new T.Vector3().setFromMatrixPosition(c.matrixWorld);
-    const dir = new T.Vector3(0, 0, -1).transformDirection(c.matrixWorld);
-    return { origin, dir };
+    const st = this.ctrl[i];
+    const c = st.c;
+    st._rayOrigin.setFromMatrixPosition(c.matrixWorld);
+    st._rayDir.set(0, 0, -1).transformDirection(c.matrixWorld);
+    return st._ray;
   }
 
   /** Set laser ray length for controller i. */
@@ -468,6 +557,10 @@ export class VRInput {
       if (st.reticle) {
         st.c && typeof st.c.remove === "function" && st.c.remove(st.reticle);
       }
+      st.reticleDot && st.reticleDot.geometry && st.reticleDot.geometry.dispose && st.reticleDot.geometry.dispose();
+      st.reticleDot && st.reticleDot.material && st.reticleDot.material.dispose && st.reticleDot.material.dispose();
+      st.reticleRing && st.reticleRing.geometry && st.reticleRing.geometry.dispose && st.reticleRing.geometry.dispose();
+      st.reticleRing && st.reticleRing.material && st.reticleRing.material.dispose && st.reticleRing.material.dispose();
       st.rayMat && st.rayMat.dispose && st.rayMat.dispose();
       st.knobGeo && st.knobGeo.dispose && st.knobGeo.dispose();
       st.knobMat && st.knobMat.dispose && st.knobMat.dispose();

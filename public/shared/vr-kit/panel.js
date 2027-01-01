@@ -7,6 +7,8 @@ export const MIN_FONT_PX = 56;
 export const MIN_BUTTON_PX = 112;
 export const DEFAULT_PANEL_WIDTH = 1024;
 export const DEFAULT_PANEL_HEIGHT = 768;
+export const MAX_CANVAS_WIDTH = 2048;
+export const MAX_CANVAS_HEIGHT = 2048;
 export const DEFAULT_PADDING = 48;
 export const DEFAULT_GAP = 20;
 export const BUTTON_PAD_X = 20;
@@ -132,6 +134,8 @@ export function createVRPanel({
   title = "",
   width = DEFAULT_PANEL_WIDTH,
   height = DEFAULT_PANEL_HEIGHT,
+  maxWidth = MAX_CANVAS_WIDTH,
+  maxHeight = MAX_CANVAS_HEIGHT,
   worldWidth = 0.85,
   padding = DEFAULT_PADDING,
   gap = DEFAULT_GAP,
@@ -156,7 +160,11 @@ export function createVRPanel({
   let hoverId = null;
   let pressedId = null;
   let dirty = true;
+  let layoutDirty = true;
+  let measuredWithCtx = false;
   const baseHeight = height;
+  const safeMaxWidth = Math.max(width, Math.min(4096, Number(maxWidth) || MAX_CANVAS_WIDTH));
+  const safeMaxHeight = Math.max(height, Math.min(4096, Number(maxHeight) || MAX_CANVAS_HEIGHT));
   let canvasHeight = height;
   let canvasWidth = width;
 
@@ -395,27 +403,38 @@ export function createVRPanel({
   }
 
   let layout = computeLayout();
+  measuredWithCtx = !!getMeasureCtx();
   fitCanvasHeight();
+  layoutDirty = false;
 
-  /** Grow the canvas (never below the requested height) so bottom rows are not clipped. */
+  /**
+   * Grow the canvas monotonically up to safeMaxWidth/safeMaxHeight so bottom rows are
+   * not clipped while preventing unbounded GPU memory growth and resize thrashing.
+   */
   function fitCanvasHeight() {
-    const neededW = Math.ceil(layout.contentRight || width);
+    const neededW = Math.min(safeMaxWidth, Math.max(width, Math.ceil(layout.contentRight || width)));
+    const neededH = Math.min(safeMaxHeight, Math.max(baseHeight, Math.ceil(layout.contentBottom + padding)));
     let resized = false;
     if (neededW > canvasWidth) {
       canvasWidth = neededW;
       if (targetCanvas) targetCanvas.width = canvasWidth;
       resized = true;
     }
-    const needed = Math.ceil(layout.contentBottom + padding);
-    const next = Math.max(baseHeight, needed);
-    if (next === canvasHeight && !resized) return;
-    canvasHeight = next;
-    if (targetCanvas) targetCanvas.height = canvasHeight;
+    if (neededH > canvasHeight) {
+      canvasHeight = neededH;
+      if (targetCanvas) targetCanvas.height = canvasHeight;
+      resized = true;
+    }
+    if (!resized) return;
+    if (texture && typeof texture.dispose === "function") {
+      texture.dispose();
+    }
     if (mesh && mesh.geometry && THREE && typeof THREE.PlaneGeometry === "function") {
-      const params = mesh.geometry.parameters;
-      const ww = params && params.width ? params.width : worldWidth;
       const oldGeo = mesh.geometry;
-      mesh.geometry = new THREE.PlaneGeometry(ww * (canvasWidth / width), ww * (canvasHeight / width));
+      mesh.geometry = new THREE.PlaneGeometry(
+        worldWidth * (canvasWidth / width),
+        worldWidth * (canvasHeight / width)
+      );
       if (oldGeo && typeof oldGeo.dispose === "function") oldGeo.dispose();
     }
     layout = computeLayout();
@@ -423,36 +442,107 @@ export function createVRPanel({
 
   function refreshLayout() {
     layout = computeLayout();
+    measuredWithCtx = !!getMeasureCtx();
     fitCanvasHeight();
+    layoutDirty = false;
     dirty = true;
   }
 
+  function readoutsEqual(a, b) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      const x = a[i];
+      const y = b[i];
+      if (!x || !y) return false;
+      if (
+        (x.id || x.label) !== (y.id || y.label) ||
+        String(x.label || "") !== String(y.label || "") ||
+        String(x.value !== undefined ? x.value : "") !== String(y.value !== undefined ? y.value : "") ||
+        (x.color || "") !== (y.color || "")
+      ) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function buttonsEqual(a, b) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      const x = a[i];
+      const y = b[i];
+      if (!x || !y) return false;
+      if (
+        x.id !== y.id ||
+        String(x.label || x.id || "") !== String(y.label || y.id || "") ||
+        !!x.active !== !!y.active ||
+        !!x.disabled !== !!y.disabled ||
+        !!(x.danger || x.destructive || x.variant === "danger") !==
+          !!(y.danger || y.destructive || y.variant === "danger") ||
+        x.colSpan !== y.colSpan ||
+        x.width !== y.width ||
+        x.height !== y.height ||
+        x.x !== y.x ||
+        x.y !== y.y
+      ) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   function setTitle(nextTitle) {
-    currentTitle = String(nextTitle || "");
+    const str = String(nextTitle || "");
+    if (str === currentTitle) return;
+    currentTitle = str;
     refreshLayout();
   }
 
   function setReadouts(nextReadouts) {
-    currentReadouts = (nextReadouts || []).map((r) => ({ ...r }));
+    const list = nextReadouts || [];
+    if (readoutsEqual(currentReadouts, list)) return;
+    currentReadouts = list.map((r) => ({ ...r }));
     refreshLayout();
   }
 
   function setButtons(nextButtons) {
-    currentButtons = (nextButtons || []).map((b) => ({ ...b }));
+    const list = nextButtons || [];
+    if (buttonsEqual(currentButtons, list)) return;
+    currentButtons = list.map((b) => ({ ...b }));
     refreshLayout();
   }
 
   function setButtonState(id, patch = {}) {
     let changed = false;
+    let labelChanged = false;
     for (const btn of currentButtons) {
       if (btn.id === id) {
-        if ("active" in patch) btn.active = !!patch.active;
-        if ("disabled" in patch) btn.disabled = !!patch.disabled;
-        if ("label" in patch) btn.label = String(patch.label);
-        changed = true;
+        if ("active" in patch && btn.active !== !!patch.active) {
+          btn.active = !!patch.active;
+          changed = true;
+        }
+        if ("disabled" in patch && btn.disabled !== !!patch.disabled) {
+          btn.disabled = !!patch.disabled;
+          changed = true;
+        }
+        if ("label" in patch && String(btn.label) !== String(patch.label)) {
+          btn.label = String(patch.label);
+          changed = true;
+          labelChanged = true;
+        }
       }
     }
-    if (changed) refreshLayout();
+    if (labelChanged) {
+      refreshLayout();
+    } else if (changed) {
+      for (const rect of layout.buttons) {
+        if (rect.id === id) {
+          if ("active" in patch) rect.active = !!patch.active;
+          if ("disabled" in patch) rect.disabled = !!patch.disabled;
+        }
+      }
+      dirty = true;
+    }
     return changed;
   }
 
@@ -489,7 +579,10 @@ export function createVRPanel({
     return hitTestCanvas(x, y);
   }
 
-  function render() {
+  function render({ force = false } = {}) {
+    if (!dirty && !force) {
+      return { rendered: false, dirty: false };
+    }
     if (!targetCanvas || typeof targetCanvas.getContext !== "function") {
       dirty = false;
       return { rendered: false, dirty: false };
@@ -502,8 +595,12 @@ export function createVRPanel({
 
     const fontStack = FONT_STACK;
     measureCtx = ctx;
-    layout = computeLayout();
-    fitCanvasHeight();
+    if (layoutDirty || !measuredWithCtx) {
+      layout = computeLayout();
+      measuredWithCtx = true;
+      fitCanvasHeight();
+      layoutDirty = false;
+    }
     const P = palette || VR_HUD_PALETTE;
     ctx.clearRect(0, 0, canvasWidth, canvasHeight);
 

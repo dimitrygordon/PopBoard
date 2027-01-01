@@ -28,6 +28,69 @@ export async function isWebXRSupported(nav = globalThis.navigator, mode = "immer
  * Create a managed Quest 3S WebXR session lifecycle controller.
  * Ensures local-floor reference space, foveation 1, and rig-before-setSession ordering.
  */
+
+const guardedRenderers = new WeakSet();
+
+/**
+ * Wrap a Three.js setAnimationLoop callback in a try/catch so a single uncaught error
+ * cannot break Three.js WebGLAnimation's requestAnimationFrame scheduling on Quest 3S.
+ * Logs each unique error message once and keeps the loop alive.
+ */
+export function guardAnimationLoop(fn, { label = "vr-kit", onError = null } = {}) {
+  if (typeof fn !== "function") return fn;
+  if (fn.__vrKitGuarded) return fn;
+  const seenErrors = new Set();
+  let errorCount = 0;
+  let consecutiveErrors = 0;
+  const wrapped = function vrKitGuardedFrame(time, frame) {
+    try {
+      const result = fn.call(this, time, frame);
+      consecutiveErrors = 0;
+      return result;
+    } catch (err) {
+      errorCount++;
+      consecutiveErrors++;
+      const msg = err && err.message ? err.message : String(err);
+      const key = (err && err.name ? err.name + ":" : "") + msg;
+      if (!seenErrors.has(key)) {
+        seenErrors.add(key);
+        if (typeof console !== "undefined" && typeof console.error === "function") {
+          console.error("[vr-kit] frame loop error (" + label + "):", err);
+        }
+      }
+      if (typeof onError === "function") {
+        try {
+          onError(err, { label, errorCount, consecutiveErrors });
+        } catch {
+          // Error callback must never break the frame loop.
+        }
+      }
+      return undefined;
+    }
+  };
+  wrapped.__vrKitGuarded = true;
+  wrapped.__vrKitOriginal = fn;
+  return wrapped;
+}
+
+/**
+ * Idempotently wrap renderer.setAnimationLoop so every callback registered on this
+ * renderer is protected by guardAnimationLoop.
+ */
+export function installGuardedAnimationLoop(renderer, options = {}) {
+  if (!renderer || typeof renderer.setAnimationLoop !== "function") return renderer;
+  if (guardedRenderers.has(renderer)) return renderer;
+  const origSetAnimationLoop = renderer.setAnimationLoop.bind(renderer);
+  renderer.setAnimationLoop = function guardedSetAnimationLoop(cb) {
+    if (typeof cb === "function") {
+      return origSetAnimationLoop(guardAnimationLoop(cb, options));
+    }
+    return origSetAnimationLoop(cb);
+  };
+  guardedRenderers.add(renderer);
+  return renderer;
+}
+
 export function createVRSession({
   renderer,
   nav = globalThis.navigator,
@@ -40,16 +103,65 @@ export function createVRSession({
   onBuildRig = null,
   onSessionStart = null,
   onSessionEnd = null,
+  onVisibilityChange = null,
+  onContextLost = null,
+  onContextRestored = null,
+  onLoopError = null,
   onError = null,
 } = {}) {
   if (!renderer || !renderer.xr) {
     throw new Error("createVRSession requires a Three.js renderer with an xr manager");
   }
 
+  installGuardedAnimationLoop(renderer, { label: "session", onError: onLoopError });
+
   let activeSession = null;
   let endHandler = null;
+  let visibilityHandler = null;
+  let visibilityState = "visible";
+  let contextLost = false;
+  let contextLostLogged = false;
   let endedFlag = false;
   const stateListeners = new Set();
+
+  const domEl = renderer.domElement || null;
+  const handleContextLost = (event) => {
+    if (event && typeof event.preventDefault === "function") {
+      event.preventDefault();
+    }
+    contextLost = true;
+    if (!contextLostLogged) {
+      contextLostLogged = true;
+      if (typeof console !== "undefined" && typeof console.warn === "function") {
+        console.warn("[vr-kit] WebGL context lost; ending active XR session cleanly");
+      }
+    }
+    if (typeof onContextLost === "function") {
+      try {
+        onContextLost(event);
+      } catch {
+        // Never break context loss recovery.
+      }
+    }
+    if (activeSession) {
+      exitVR().catch(() => {});
+    }
+  };
+  const handleContextRestored = (event) => {
+    contextLost = false;
+    contextLostLogged = false;
+    if (typeof onContextRestored === "function") {
+      try {
+        onContextRestored(event);
+      } catch {
+        // Never break context restore callback.
+      }
+    }
+  };
+  if (domEl && typeof domEl.addEventListener === "function") {
+    domEl.addEventListener("webglcontextlost", handleContextLost, false);
+    domEl.addEventListener("webglcontextrestored", handleContextRestored, false);
+  }
 
   function notifyState() {
     for (const fn of Array.from(stateListeners)) {
@@ -71,11 +183,14 @@ export function createVRSession({
   function cleanupSession(session) {
     if (endedFlag) return;
     endedFlag = true;
-    if (session && endHandler && typeof session.removeEventListener === "function") {
-      session.removeEventListener("end", endHandler);
+    if (session && typeof session.removeEventListener === "function") {
+      if (endHandler) session.removeEventListener("end", endHandler);
+      if (visibilityHandler) session.removeEventListener("visibilitychange", visibilityHandler);
     }
     activeSession = null;
     endHandler = null;
+    visibilityHandler = null;
+    visibilityState = "visible";
     if (typeof onSessionEnd === "function") {
       onSessionEnd(session);
     }
@@ -126,8 +241,22 @@ export function createVRSession({
       }
 
       endHandler = () => cleanupSession(session);
+      visibilityState = session.visibilityState || "visible";
+      visibilityHandler = () => {
+        const nextVis = session.visibilityState || "visible";
+        if (nextVis === visibilityState) return;
+        visibilityState = nextVis;
+        if (typeof onVisibilityChange === "function") {
+          try {
+            onVisibilityChange(nextVis, session);
+          } catch {
+            // Visibility callbacks must not break the XR session.
+          }
+        }
+      };
       if (typeof session.addEventListener === "function") {
         session.addEventListener("end", endHandler);
+        session.addEventListener("visibilitychange", visibilityHandler);
       }
 
       await renderer.xr.setSession(session);
@@ -175,11 +304,33 @@ export function createVRSession({
     return activeSession;
   }
 
-  async function dispose() {
-    await exitVR();
+  function getVisibilityState() {
+    return visibilityState;
   }
 
-  return { enterVR, exitVR, isActive, getSession, dispose, onStateChange, renderer };
+  function isContextLost() {
+    return contextLost;
+  }
+
+  async function dispose() {
+    await exitVR();
+    if (domEl && typeof domEl.removeEventListener === "function") {
+      domEl.removeEventListener("webglcontextlost", handleContextLost, false);
+      domEl.removeEventListener("webglcontextrestored", handleContextRestored, false);
+    }
+  }
+
+  return {
+    enterVR,
+    exitVR,
+    isActive,
+    getSession,
+    getVisibilityState,
+    isContextLost,
+    dispose,
+    onStateChange,
+    renderer,
+  };
 }
 
 /**
