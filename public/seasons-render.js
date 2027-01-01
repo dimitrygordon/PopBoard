@@ -180,9 +180,11 @@ function drawOrbit(ctx, W, H, art, T, st, snap) {
     const p = cam(it.pos);
     if (it.kind === "sun") body(ctx, art.sun, p.x, p.y, sunR);
     else if (it.kind === "ghost") {
+      const s0 = cam({ x: 0, y: 0, z: 0 });
       const rot = screenAngle(cam, it.pos, axis);
-      ctx.save(); ctx.globalAlpha = 0.38; earthWithAxis(ctx, art, p.x, p.y, er * 0.72, rot, Math.atan2(p.y - cam({ x: 0, y: 0, z: 0 }).y, p.x - cam({ x: 0, y: 0, z: 0 }).x)); ctx.restore();
-      text(ctx, it.label, p.x, p.y + er + 14, T.dim, 11, "center");
+      ctx.save(); ctx.globalAlpha = 0.38; earthWithAxis(ctx, art, p.x, p.y, er * 0.72, rot, Math.atan2(p.y - s0.y, p.x - s0.x)); ctx.restore();
+      const labelY = p.y < s0.y ? p.y - er - 10 : p.y + er + 14;
+      text(ctx, it.label, p.x, labelY, T.dim, 11, "center");
     } else {
       const rot = screenAngle(cam, it.pos, axis);
       const s0 = cam({ x: 0, y: 0, z: 0 });

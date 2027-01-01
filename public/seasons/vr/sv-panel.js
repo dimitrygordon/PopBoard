@@ -4,8 +4,8 @@
 import * as L from "./sv-panel-layout.js?v=20261212e";
 
 export const COL = {
-  fill: "#0b1130", fill2: "#121a44", line: "#2b376e", brass: "#c9a24a", glow: "#ffd36e", text: "#efe3c2", dim: "#c8bfa2",
-  coral: "#ff6b57", dark: "#0a0f2a"
+  fill: "#131b26", fill2: "#1c2736", line: "#33465e", brass: "#e6a82e", glow: "#f0e442", text: "#f4efe6", dim: "#b9c4d4",
+  coral: "#d55e00", dark: "#0b1018"
 };
 /** Dark theme tokens for the shared desktop drawDiagram (VR is always the dark dome; the desktop theme is untouched). */
 export const DARK_TOKENS = {
@@ -54,9 +54,15 @@ export function drawConsole(ctx, lay, hoverId, diagramCanvas) {
       if (diagramCanvas) ctx.drawImage(diagramCanvas, r.x, r.y, r.w, r.h); // the card is painted at its rect size, inside the brass border
     } else {
       const on = !!it.on;
-      ctx.fillStyle = on ? COL.brass : hot ? COL.fill2 : "#0f1638"; rr(ctx, r); ctx.fill();
-      ctx.lineWidth = hot ? 6 : 3; ctx.strokeStyle = hot ? COL.glow : on ? COL.glow : COL.line; ctx.stroke();
-      label(ctx, it.label, r, it.disabled ? "#59607e" : on ? COL.dark : COL.text);
+      if (it.id === "exit") {
+        ctx.fillStyle = "#2A1B18"; rr(ctx, r); ctx.fill();
+        ctx.lineWidth = 3; ctx.strokeStyle = "#D55E00"; ctx.stroke();
+        label(ctx, it.label, r, "#F4EFE6");
+      } else {
+        ctx.fillStyle = on ? COL.brass : hot ? COL.fill2 : "#0f1638"; rr(ctx, r); ctx.fill();
+        ctx.lineWidth = hot ? 6 : 3; ctx.strokeStyle = hot ? COL.glow : on ? COL.glow : COL.line; ctx.stroke();
+        label(ctx, it.label, r, it.disabled ? "#59607e" : on ? COL.dark : COL.text);
+      }
     }
   }
 }

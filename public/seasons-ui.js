@@ -71,6 +71,10 @@ function buildControls() {
   }
   const play = document.createElement("button"); play.type = "button"; play.className = "se-play"; play.id = "playBtn";
   play.addEventListener("click", () => setPlaying(!st.playing)); chips.appendChild(play);
+  const reset = document.createElement("button"); reset.type = "button"; reset.className = "se-reset"; reset.id = "resetBtn"; reset.textContent = "Reset";
+  reset.setAttribute("aria-label", "Reset controls to defaults");
+  reset.addEventListener("click", () => { setPlaying(false); for (const k of (CONTROLS[st.mode] || [])) st[k] = P.SLIDERS[k].value; buildControls(); draw(); });
+  chips.appendChild(reset);
   box.appendChild(chips); syncPlay();
   if (mpLock.on) { const n = document.createElement("p"); n.className = "mp-lock-note"; n.setAttribute("role", "status"); n.textContent = mpLock.reason || "Teacher is demoing"; box.prepend(n); } // a rebuild keeps the Class Session lock note
 }
