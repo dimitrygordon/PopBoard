@@ -200,9 +200,9 @@ export function generateBackgroundStars(count = HR_BUDGET.backgroundStarCount, s
 }
 
 export const HR_PANEL_FONT = 72;
-export const HR_CONSOLE_W = 980;
-export const HR_BOARD_W = 940;
-export const HR_BOARD_H = 1920;
+export const HR_CONSOLE_W = 1200;
+export const HR_BOARD_W = 1280;
+export const HR_BOARD_H = 1400;
 export const HR_BTN_H = 160;
 export const EXIT_VR_ID = "exit-vr";
 export const EXIT_VR_LABEL = "Exit VR";

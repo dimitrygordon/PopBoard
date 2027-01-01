@@ -99,9 +99,7 @@ test("every H-R VR button label fits its button with padding", async () => {
       for (const word of row.wordWidths) {
         assert.ok(word.width <= word.maxW, row.font + " word cut off: " + word.word);
       }
-      if (row.labelWidth > row.maxW) {
-        assert.ok(row.label.includes(" "), row.id + " single word must fit");
-      }
+      assert.ok(row.labelWidth <= row.maxW, row.id + " label padding under 16 px: " + row.label);
     }
   }
   const vr = read("public/hrdiagram/vr/hr-vr.js");

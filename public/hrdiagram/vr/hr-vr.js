@@ -134,17 +134,56 @@ function createTelemetryBoard() {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(boardWorldW, boardWorldW * (HR_BOARD_H / HR_BOARD_W)), mat);
   instrumentContext(ctx, canvas, "board", boardWorldW, hudSamples.board);
 
+  function noteLines(notes) {
+    ctx.font = "700 " + HR_PANEL_FONT + "px Inter, system-ui, sans-serif";
+    const lines = [];
+    for (const note of notes) {
+      const words = note.split(" ");
+      let line = "";
+      for (const word of words) {
+        const next = line ? line + " " + word : word;
+        if (line && ctx.measureText(next).width > HR_BOARD_W - 56) {
+          lines.push(line);
+          line = word;
+        } else line = next;
+      }
+      if (line) lines.push(line);
+    }
+    return lines;
+  }
+
+  function fitBoard(height) {
+    if (canvas.height === height) return;
+    canvas.height = height;
+    mesh.geometry.dispose();
+    mesh.geometry = new THREE.PlaneGeometry(boardWorldW, boardWorldW * (height / HR_BOARD_W));
+  }
+
   function draw(state) {
     const star = HERO_STARS.find((s) => s.id === state.selectedId) || HERO_STARS[0];
     const lCalc = computeSBLuminosity(star.T, star.R);
     const resPct = (computeSBResidual(star) * 100).toFixed(2);
+    const notes = [
+      "Radius compressed, log scale.",
+      "Not a 3D galaxy map.",
+      "Betelgeuse is wider than Sirius B.",
+      "M stars shown amber gold.",
+      "Size marks: small, mid, large.",
+    ];
+    const rowPitch = HR_PANEL_FONT + 24;
+    const noteLineH = HR_PANEL_FONT + 24;
+    const lines = noteLines(notes);
+    const lastRowY = 168 + 6 * rowPitch;
+    const noteStart = lastRowY + rowPitch + 36;
+    const boardH = noteStart + Math.max(0, lines.length - 1) * noteLineH + 48;
+    fitBoard(boardH);
 
     ctx.fillStyle = HR_PALETTE.hudBg;
     hudSamples.board.length = 0;
-    ctx.fillRect(0, 0, HR_BOARD_W, HR_BOARD_H);
+    ctx.fillRect(0, 0, HR_BOARD_W, boardH);
     ctx.strokeStyle = HR_PALETTE.accentCool;
     ctx.lineWidth = 6;
-    ctx.strokeRect(10, 10, HR_BOARD_W - 20, HR_BOARD_H - 20);
+    ctx.strokeRect(10, 10, HR_BOARD_W - 20, boardH - 20);
 
     ctx.fillStyle = HR_PALETTE.accentWarm;
     ctx.font = "700 " + HR_PANEL_FONT + "px Inter, system-ui, sans-serif";
@@ -163,7 +202,6 @@ function createTelemetryBoard() {
     ];
     const rowW = HR_BOARD_W - 56;
     const valueMax = rowW * 0.48;
-    const rowPitch = HR_PANEL_FONT + 24;
     let rowY = 168;
     rows.forEach((row, i) => {
       rowY = 168 + i * rowPitch;
@@ -182,31 +220,11 @@ function createTelemetryBoard() {
     ctx.fillStyle = HR_PALETTE.accentWarm;
     ctx.font = "700 " + HR_PANEL_FONT + "px Inter, system-ui, sans-serif";
     ctx.textBaseline = "alphabetic";
-    const notes = [
-      "Radius compressed, log scale.",
-      "Not a 3D galaxy map.",
-      "Betelgeuse is wider than Sirius B.",
-      "M stars shown amber gold.",
-      "Size marks: small, mid, large.",
-    ];
-    const noteLineH = HR_PANEL_FONT + 24;
     let noteY = rowY + rowPitch + 36;
-    for (const note of notes) {
-      ctx.fillStyle = HR_PALETTE.textSecondary;
-      const words = note.split(" ");
-      let line = "";
-      for (const word of words) {
-        const next = line ? line + " " + word : word;
-        if (line && ctx.measureText(next).width > HR_BOARD_W - 56) {
-          ctx.fillText(line, 28, noteY);
-          line = word;
-          noteY += noteLineH;
-        } else line = next;
-      }
-      if (line) {
-        ctx.fillText(line, 28, noteY);
-        noteY += noteLineH;
-      }
+    ctx.fillStyle = HR_PALETTE.textSecondary;
+    for (const line of lines) {
+      ctx.fillText(line, 28, noteY);
+      noteY += noteLineH;
     }
 
     tex.needsUpdate = true;
@@ -845,7 +863,7 @@ export function initHRDiagramVR() {
         get state() { return { ...state }; },
         effective: () => ({
           console: summarizeSamples(hudSamples.console, "console", worldWidthForCanvas(HR_CONSOLE_W), panel.canvas),
-          board: summarizeSamples(hudSamples.board, "board", worldWidthForCanvas(HR_BOARD_W), { width: HR_BOARD_W, height: HR_BOARD_H }),
+          board: summarizeSamples(hudSamples.board, "board", worldWidthForCanvas(HR_BOARD_W), telemetry.canvas),
           chips: summarizeSamples(hudSamples.chips, "chips", worldWidthForCanvas(160), { width: 160, height: 160 }),
         }),
         framing: () => framingReport(),

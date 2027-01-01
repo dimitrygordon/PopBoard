@@ -303,7 +303,7 @@ test("telemetry label and value pairs share a fillText baseline within 2 px", as
       window.__fillPairs = [];
       const orig = CanvasRenderingContext2D.prototype.fillText;
       CanvasRenderingContext2D.prototype.fillText = function(text, x, y, maxWidth) {
-        if (this.canvas && this.canvas.width === 940) {
+        if (this.canvas && this.canvas.width === 1280 && String(this.font).includes("72px")) {
           window.__fillPairs.push({ text: String(text), y, align: this.textAlign, font: this.font });
         }
         if (maxWidth == null) return orig.call(this, text, x, y);
@@ -381,6 +381,99 @@ test("mocked immersive select fires kit args at Exit VR and another button", asy
     assert.doesNotMatch(vr, /ev\.controller/);
     assert.doesNotMatch(vr, /updateSnapTurn/);
     assert.doesNotMatch(vr, /onSelect:/);
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("H-R panel text bounds stay clear and button labels keep 16 px padding", async () => {
+  const { createServer } = await import("node:http");
+  const root = path.resolve(__dirname, "..");
+  const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".json": "application/json" };
+  const server = createServer((req, res) => {
+    const url = decodeURIComponent((req.url || "/").split("?")[0]);
+    const file = path.normalize(path.join(root, "public", url === "/" ? "study-hrdiagram.html" : url));
+    if (!file.startsWith(path.join(root, "public")) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+      res.writeHead(404);
+      res.end("missing");
+      return;
+    }
+    res.writeHead(200, { "content-type": mime[path.extname(file)] || "application/octet-stream" });
+    res.end(fs.readFileSync(file));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = server.address().port;
+  const puppeteerMod = await import("puppeteer-core").catch(() =>
+    import("/tmp/pb-verify/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js")
+  );
+  const puppeteer = puppeteerMod.default || puppeteerMod;
+  const browser = await puppeteer.launch({
+    executablePath: "/usr/local/bin/google-chrome",
+    headless: "new",
+    args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"],
+  });
+  try {
+    const page = await browser.newPage();
+    await page.evaluateOnNewDocument(() => {
+      window.__textBoxes = [];
+      const orig = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function(text, x, y, maxWidth) {
+        if (this.canvas && (this.canvas.width === 1200 || this.canvas.width === 1280) && String(this.font).includes("72px")) {
+          const metrics = this.measureText(String(text));
+          const width = metrics.width;
+          const ascent = metrics.actualBoundingBoxAscent || 56;
+          const descent = metrics.actualBoundingBoxDescent || 16;
+          let left = x;
+          if (this.textAlign === "center") left = x - width / 2;
+          if (this.textAlign === "right" || this.textAlign === "end") left = x - width;
+          let top = y - ascent;
+          if (this.textBaseline === "middle") top = y - ascent;
+          if (this.textBaseline === "top" || this.textBaseline === "hanging") top = y;
+          window.__textBoxes.push({
+            text: String(text),
+            canvasW: this.canvas.width,
+            left,
+            right: left + width,
+            top,
+            bottom: top + ascent + descent,
+          });
+        }
+        if (maxWidth == null) return orig.call(this, text, x, y);
+        return orig.call(this, text, x, y, maxWidth);
+      };
+    });
+    await page.setViewport({ width: 1280, height: 800 });
+    await page.goto("http://127.0.0.1:" + port + "/study-hrdiagram.html?xrsim=1", { waitUntil: "domcontentloaded", timeout: 45000 });
+    await new Promise((r) => setTimeout(r, 2800));
+    const { layoutHRConsole, createHRVRState } = await import("../public/hrdiagram/vr/hr-vr-model.js");
+    const buttons = layoutHRConsole(createHRVRState()).buttons;
+    const boxes = await page.evaluate(() => window.__textBoxes.slice(-80));
+    const hits = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+    for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) {
+        if (boxes[i].canvasW !== boxes[j].canvasW) continue;
+        assert.equal(hits(boxes[i], boxes[j]), false, boxes[i].text + " intersects " + boxes[j].text);
+      }
+    }
+    for (const box of boxes.filter((item) => item.canvasW === 1200)) {
+      const owner = buttons.find((b) => box.left >= b.x && box.right <= b.x + b.width && box.top >= b.y && box.bottom <= b.y + b.height);
+      if (owner) {
+        assert.ok(box.left - owner.x >= 16, owner.id + " left pad " + (box.left - owner.x));
+        assert.ok(owner.x + owner.width - box.right >= 16, owner.id + " right pad " + (owner.x + owner.width - box.right));
+      }
+      for (const b of buttons) {
+        if (owner && b.id === owner.id) continue;
+        const rect = { left: b.x, right: b.x + b.width, top: b.y, bottom: b.y + b.height };
+        assert.equal(hits(box, rect), false, box.text + " intersects button " + b.id);
+      }
+    }
+    const notes = boxes.filter((item) => item.canvasW === 1280).map((item) => item.text);
+    for (const line of ["scale.", "gold.", "log", "amber"]) {
+      assert.equal(notes.includes(line), false, "lone note word " + line);
+    }
+    assert.ok(notes.includes("Radius compressed, log scale."));
+    assert.ok(notes.includes("M stars shown amber gold."));
   } finally {
     await browser.close();
     await new Promise((resolve) => server.close(resolve));
