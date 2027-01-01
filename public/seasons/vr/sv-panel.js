@@ -54,9 +54,15 @@ export function drawConsole(ctx, lay, hoverId, diagramCanvas) {
       if (diagramCanvas) ctx.drawImage(diagramCanvas, r.x, r.y, r.w, r.h); // the card is painted at its rect size, inside the brass border
     } else {
       const on = !!it.on;
-      ctx.fillStyle = on ? COL.brass : hot ? COL.fill2 : "#0f1638"; rr(ctx, r); ctx.fill();
-      ctx.lineWidth = hot ? 6 : 3; ctx.strokeStyle = hot ? COL.glow : on ? COL.glow : COL.line; ctx.stroke();
-      label(ctx, it.label, r, it.disabled ? "#59607e" : on ? COL.dark : COL.text);
+      if (it.id === "exit") {
+        ctx.fillStyle = "#2A1B18"; rr(ctx, r); ctx.fill();
+        ctx.lineWidth = 3; ctx.strokeStyle = "#D55E00"; ctx.stroke();
+        label(ctx, it.label, r, "#F4EFE6");
+      } else {
+        ctx.fillStyle = on ? COL.brass : hot ? COL.fill2 : "#0f1638"; rr(ctx, r); ctx.fill();
+        ctx.lineWidth = hot ? 6 : 3; ctx.strokeStyle = hot ? COL.glow : on ? COL.glow : COL.line; ctx.stroke();
+        label(ctx, it.label, r, it.disabled ? "#59607e" : on ? COL.dark : COL.text);
+      }
     }
   }
 }

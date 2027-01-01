@@ -12,7 +12,7 @@ import { buildScene, ORRERY_Z } from "./sv-scene.js?v=20261212e";
 const CON_WORLD_W = 0.85, BOARD_WORLD_W = 1.04, GRAB_R = { earth: 0.09, moon: 0.05, tip: 0.05, ring: 0.035, observer: 0.035 };
 const HOUR_MODES = ["eclipses", "nodes", "sky", "sandbox"];
 const CAMS = {
-  orrery: [[0, 1.92, 0.56], [0, 1.08, -0.9], 70],
+  orrery: [[0, 1.92, 0.78], [0, 1.08, -0.9], 70],
   top: [[0, 2.35, ORRERY_Z + 0.02], [0, 0.97, ORRERY_Z], 60],
   ecliptic: [[0.0, 0.985, 0.2], [0, 0.97, ORRERY_Z], 55],
   globe: null, dome: [[0, 1.4, 0.6], [0, 2.6, -1.6], 85], sky: [[0, 1.55, 0.2], [0, 2.1, -2.0], 90],

@@ -61,5 +61,5 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .se-vrmsg { margin: 0; font-size: 14px; color: var(--se-gold); }
 /* ?xrsim=1 flat headset preview: the orrery canvas covers the page; the page underneath keeps the same state. */
 .sv-xrsim-canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 20; display: block; background: #0b1018; touch-action: none; }
-.sv-xrsim-exit { position: fixed; top: 14px; right: 14px; z-index: 25; min-height: 44px; padding: 0 16px; border-radius: 10px; border: 2px solid #d55e00; background: #2a1b18; color: #f4efe6; font: 600 14px Inter, system-ui, sans-serif; cursor: pointer; }
+.sv-xrsim-exit { position: fixed; top: 14px; right: 14px; z-index: 25; min-height: 44px; padding: 0 16px; border-radius: 10px; border: 3px solid #d55e00; background: #2a1b18; color: #f4efe6; font: 600 14px Inter, system-ui, sans-serif; cursor: pointer; }
 .sv-xrsim-exit:hover { background: #42261e; border-color: #e6a82e; }
