@@ -48,8 +48,11 @@ export function createHudPanel({
     const innerW = width - padding * 2;
     const colW = Math.floor((innerW - gap * (cols - 1)) / cols);
     const titleH = currentTitle ? Math.ceil(fontPx * 1.25) : 0;
-    let y = padding + (currentTitle ? titleH + gap : 0);
-    rects = currentButtons.map((button, index) => {
+    const titleGap = currentTitle ? Math.max(gap, 24) : 0;
+    let y = padding + (currentTitle ? titleH + titleGap : 0);
+    const gridButtons = currentButtons.filter((button) => button.id !== "exit");
+    const exitButton = currentButtons.find((button) => button.id === "exit");
+    rects = gridButtons.map((button, index) => {
       const col = index % cols;
       const row = Math.floor(index / cols);
       return {
@@ -57,12 +60,27 @@ export function createHudPanel({
         label: String(button.label || ""),
         active: !!button.active,
         disabled: !!button.disabled,
+        exit: false,
         x: padding + col * (colW + gap),
         y: y + row * (buttonHeight + gap),
         width: colW,
         height: buttonHeight,
       };
     });
+    if (exitButton) {
+      const rows = Math.ceil(gridButtons.length / cols) || 0;
+      rects.push({
+        id: "exit",
+        label: String(exitButton.label || "Exit VR"),
+        active: false,
+        disabled: false,
+        exit: true,
+        x: padding,
+        y: y + rows * (buttonHeight + gap),
+        width: innerW,
+        height: buttonHeight,
+      });
+    }
     return { titleH, colW };
   }
 
@@ -84,12 +102,12 @@ export function createHudPanel({
 
     for (const rect of rects) {
       drawRoundedRect(ctx, rect.x, rect.y, rect.width, rect.height, 16);
-      ctx.fillStyle = rect.active ? "#E6B84C" : "#1D2432";
+      ctx.fillStyle = rect.exit ? "#2A1B18" : rect.active ? "#E6B84C" : "#1D2432";
       ctx.fill();
       ctx.lineWidth = 3;
-      ctx.strokeStyle = rect.active ? "#F3EAD6" : "#94A3B8";
+      ctx.strokeStyle = rect.exit ? "#D55E00" : rect.active ? "#F3EAD6" : "#94A3B8";
       ctx.stroke();
-      ctx.fillStyle = rect.active ? "#0B1130" : "#F3EAD6";
+      ctx.fillStyle = rect.exit ? "#F4EFE6" : rect.active ? "#0B1130" : "#F3EAD6";
       ctx.font = "700 " + fontPx + "px system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
@@ -115,7 +133,7 @@ export function createHudPanel({
   }
 
   layout();
-  return { mesh, canvas, render, setButtons, hitTestUV, setTitle(next) { currentTitle = String(next || ""); } };
+  return { mesh, canvas, render, setButtons, hitTestUV, getRects() { return rects.map((rect) => ({ ...rect })); }, setTitle(next) { currentTitle = String(next || ""); } };
 }
 
 export function createTelemetryPanel({
@@ -184,7 +202,7 @@ export function createTelemetryPanel({
 
     const rowH = Math.ceil(fontPx * 1.3);
     let y = padding + headerH + gap;
-    ctx.font = "600 " + fontPx + "px system-ui, sans-serif";
+    ctx.font = "700 " + fontPx + "px system-ui, sans-serif";
     let labelCol = 0;
     for (const row of currentReadouts) {
       labelCol = Math.max(labelCol, ctx.measureText(String(row.label || "")).width);
@@ -192,7 +210,7 @@ export function createTelemetryPanel({
     const valueX = padding + Math.ceil(labelCol) + 36;
     for (const row of currentReadouts) {
       const midY = y + rowH / 2;
-      ctx.font = "600 " + fontPx + "px system-ui, sans-serif";
+      ctx.font = "700 " + fontPx + "px system-ui, sans-serif";
       ctx.textAlign = "left";
       ctx.fillStyle = "#B9C4D4";
       ctx.fillText(String(row.label || ""), padding, midY);

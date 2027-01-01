@@ -36,6 +36,9 @@ test("projectile VR audit: xrsim hides the launch button and preview has Exit VR
   assert.match(vr, /Exit VR Preview/);
   assert.match(vr, /pmVrExitBtn/);
   assert.match(vr, /new VRInput\(THREE, renderer, rig/);
+  assert.match(vr, /onSelectStart: \(_index, ray\)/);
+  assert.match(vr, /onThumbstick: \(index, axes\)/);
+  assert.doesNotMatch(vr, /ev\.controller/);
 });
 
 test("projectile VR audit: Challenges chip and mobile toolbar meet 44 px / 14 px floors", () => {
@@ -43,7 +46,7 @@ test("projectile VR audit: Challenges chip and mobile toolbar meet 44 px / 14 px
   assert.match(css, /#funChip\.fun-chip \{ min-height: 44px;/);
   assert.match(css, /\.toolbar \.tool \{ padding: 6px 2px; font-size: 14px;/);
   assert.match(css, /input\[type="range"\] \{ min-height: 44px; \}/);
-  assert.match(css, /\.formula sub, \.readout sub, \.caption sub \{ font-size: 13px; \}/);
+  assert.match(css, /\.formula sub, \.readout sub, \.caption sub \{ font-size: 14px; \}/);
   const entry = read("public/projectile/vr/projectile-vr-entry.js");
   assert.match(entry, /font:600 14px/);
   assert.match(entry, /min-height:44px/);
@@ -55,8 +58,8 @@ test("projectile VR audit: button panel uses one font size and equal column widt
   assert.match(src, /buttonHeight: 112/);
   assert.match(src, /mesh\.position\.y = eye\.y - 0\.15/);
   assert.match(src, /mesh\.lookAt\(eye\.x, mesh\.position\.y, eye\.z\)/);
-  assert.match(src, /place\(telemetryPanel\.mesh, -25\)/);
-  assert.match(src, /place\(consolePanel\.mesh, 34\)/);
+  assert.match(src, /place\(telemetryPanel\.mesh, -18\)/);
+  assert.match(src, /place\(consolePanel\.mesh, 18\)/);
   assert.match(src, /columns: 2/);
   assert.match(src, /createHudPanel/);
   const helper = read("public/projectile/vr/hud-panel.js");

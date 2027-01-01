@@ -92,7 +92,7 @@ input[type="range"] { width: 100%; min-height: var(--pj-hit); margin: 0; accent-
 .readout dd { margin: 0; }
 .result { margin: 0; font-weight: 600; font-size: 15px; }
 .formula { margin: 0; font: 14px/1.5 ui-monospace, Menlo, monospace; white-space: pre-line; }
-.formula sub, .readout sub, .caption sub { font-size: 13px; }
+.formula sub, .readout sub, .caption sub { font-size: 14px; }
 .caption { margin: 0; font-size: 14px; line-height: 1.45; color: var(--pj-ink-dim); }
 .slider .unit { display: flex; justify-content: space-between; }
 .toolbar { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; background: var(--pj-chrome);
@@ -136,7 +136,7 @@ input[type="range"] { width: 100%; min-height: var(--pj-hit); margin: 0; accent-
   .hud { position: relative; z-index: 6; }
   .controls.fun-sheet-on[data-snap="full"] { padding-top: var(--pj-header-h, 56px); scroll-padding-top: var(--pj-header-h, 56px); }
   /* One equation per line, monospace, 13px or more, scrolling sideways only inside its box. */
-  .controls .formula { white-space: pre; overflow-x: auto; overscroll-behavior-x: contain; font-size: max(13px, 14px); max-inline-size: 100%;
+  .controls .formula { white-space: pre; overflow-x: auto; overscroll-behavior-x: contain; font-size: 14px; max-inline-size: 100%;
     padding: 6px 8px; border: 1px solid var(--pj-chip-border); border-radius: calc(var(--r-8, 8px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1; }
   /* Backup: soft fade where the sheet meets the tab bar, so a clipped row never reads as a hard cut. */
   .fun-sheet-fade { position: fixed; left: 0; right: 0; bottom: var(--pj-toolbar-h, 100px); height: 8px; z-index: 5; pointer-events: none;

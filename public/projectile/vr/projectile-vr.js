@@ -204,6 +204,7 @@ export function mountProjectileVR({ container = document.body, search = window.l
       { id: "ball_next", label: (BALLS[state.ballId] || BALLS.cannonball).name },
       { id: "toggle_drag", label: state.dragOn ? "Drag ON" : "Drag OFF", active: state.dragOn },
       { id: "self_check", label: state.selfCheck === "Getting There" ? "Almost" : state.selfCheck === "Got Stuck" ? "Stuck" : (state.selfCheck || "Got It") },
+      { id: "exit", label: "Exit VR" },
     ];
   }
 
@@ -211,8 +212,8 @@ export function mountProjectileVR({ container = document.body, search = window.l
     THREE,
     title: "Projectile Motion",
     width: 840,
-    height: 720,
-    worldWidth: 0.64,
+    height: 860,
+    worldWidth: 0.78,
     fontPx: 62,
     buttonHeight: 112,
     columns: 2,
@@ -226,7 +227,7 @@ export function mountProjectileVR({ container = document.body, search = window.l
     title: "Projectile Telemetry",
     width: 1600,
     height: 860,
-    worldWidth: 1.10,
+    worldWidth: 1.12,
     fontPx: 68,
     readouts: getProjectileTelemetry(state).readouts,
   });
@@ -244,13 +245,13 @@ export function mountProjectileVR({ container = document.body, search = window.l
     const place = (mesh, azDeg) => {
       const az = (azDeg * Math.PI) / 180;
       mesh.position.copy(eye)
-        .addScaledVector(forward, Math.cos(az) * 1.20)
-        .addScaledVector(right, Math.sin(az) * 1.20);
+        .addScaledVector(forward, Math.cos(az) * 1.88)
+        .addScaledVector(right, Math.sin(az) * 1.88);
       mesh.position.y = eye.y - 0.15;
       mesh.lookAt(eye.x, mesh.position.y, eye.z);
     };
-    place(telemetryPanel.mesh, -25);
-    place(consolePanel.mesh, 34);
+    place(telemetryPanel.mesh, -18);
+    place(consolePanel.mesh, 18);
   }
 
   function refreshHUD() {
@@ -266,10 +267,64 @@ export function mountProjectileVR({ container = document.body, search = window.l
       { id: "telemetry", mesh: telemetryPanel.mesh, canvas: telemetryPanel.canvas },
       { id: "console", mesh: consolePanel.mesh, canvas: consolePanel.canvas },
     ]);
+    const rects = consolePanel.getRects();
+    const canvasW = consolePanel.canvas.width;
+    const worldW = consolePanel.mesh.geometry.parameters.width;
+    const minCanvasH = Math.min(...rects.map((rect) => rect.height));
+    window.__vrButtons = {
+      minCanvasH,
+      canvasW,
+      worldW,
+      standardPx: minCanvasH * (worldW / canvasW) * (1024 / 0.80),
+    };
+    window.__vrPreview = {
+      camera,
+      panels: [telemetryPanel.mesh, consolePanel.mesh],
+      subjectRoot: dioramaRoot,
+      controlMesh: consolePanel.mesh,
+      controlCanvas: consolePanel.canvas,
+      telemetryCanvas: telemetryPanel.canvas,
+      getControlButtons: () => consolePanel.getRects(),
+    };
+    window.__vrSessionApi = {
+      get input() { return vrInput; },
+      isSessionActive: () => !!(sessionController && sessionController.isActive()),
+      getState: () => ({
+        angle: state.angle,
+        exited: !overlay.isConnected,
+      }),
+      rayForButton(id) {
+        const button = consolePanel.getRects().find((rect) => rect.id === id);
+        if (!button) return null;
+        consolePanel.mesh.updateWorldMatrix(true, false);
+        const u = (button.x + button.width / 2) / consolePanel.canvas.width;
+        const v = 1 - (button.y + button.height / 2) / consolePanel.canvas.height;
+        const local = new THREE.Vector3(
+          (u - 0.5) * consolePanel.mesh.geometry.parameters.width,
+          (v - 0.5) * consolePanel.mesh.geometry.parameters.height,
+          0
+        );
+        const target = local.applyMatrix4(consolePanel.mesh.matrixWorld);
+        const origin = new THREE.Vector3();
+        camera.getWorldPosition(origin);
+        return { origin, dir: target.clone().sub(origin).normalize() };
+      },
+    };
+    window.__vrContrastPairs = [
+      ["#F3EAD6", "#111827"],
+      ["#B9C4D4", "#111827"],
+      ["#0B1130", "#E6B84C"],
+      ["#F4EFE6", "#2A1B18"],
+      ["#F3EAD6", "#1D2432"],
+    ];
   }
 
   function handleAction(id) {
-    if (id === "fire") {
+    if (id === "exit") {
+      if (sessionController && sessionController.isActive()) sessionController.exitVR();
+      dispose();
+      return;
+    } else if (id === "fire") {
       fireShot(state);
     } else if (id === "mode_next") {
       state.mode = MODES[(MODES.indexOf(state.mode) + 1) % MODES.length];
