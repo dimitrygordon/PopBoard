@@ -4,6 +4,7 @@
 // is no panel and no HUD: the only text is the name label on each object, and pause is the B or Y button.
 import * as THREE from "../vendor/three/three.module.min.js";
 import { XRInput } from "../night-sky/ns-input.js";
+import { createVRPanel } from "../shared/vr-kit/panel.js";
 import { SHEET, SUNS, SUN_ORDER, THROW, NUDGE, LAYOUT, LOOK, ENV_LOOK } from "./gw-config.js";
 import { parseState, serializeState } from "./gw-state.js";
 import * as P from "./gw-physics.js";
@@ -23,7 +24,17 @@ const S = P.createSim({ sun: url.sun }); P.setWedges(S, url.wedges);
 const xrSim = q.get("xrsim") === "1", xrMono = q.get("xr_mono") === "1";
 const num = (k, d) => (q.get(k) != null && Number.isFinite(+q.get(k)) ? +q.get(k) : d);
 const SIM = { eye: num("xr_eye", 1.55), fov: num("xr_fov", 90), x: num("xr_x", 0), z: num("xr_z", 0.05), pitch: num("xr_pitch", 34), yaw: num("xr_yaw", 0) };
-if (xrSim) document.body.classList.add("gw-xrsim", "gw-noui");
+if (xrSim) {
+  document.body.classList.add("gw-xrsim", "gw-noui");
+  const ex = document.createElement("button"); ex.type = "button"; ex.className = "gw-xrsim-exit"; ex.textContent = UI.exitPreview;
+  ex.addEventListener("click", () => { document.body.classList.remove("gw-xrsim", "gw-noui"); ex.remove(); hint.remove(); });
+  document.body.appendChild(ex);
+  const hint = document.createElement("div"); hint.className = "gw-xrsim-hint"; hint.textContent = UI.xrHint;
+  document.body.appendChild(hint);
+  const hideHint = () => { hint.style.opacity = "0"; };
+  window.addEventListener("pointerdown", hideHint, { once: true });
+  window.addEventListener("keydown", hideHint, { once: true });
+}
 if (!url.ui) document.body.classList.add("gw-noui");
 
 const canvas = $("gwCanvas");
@@ -43,6 +54,88 @@ const camera = new THREE.PerspectiveCamera(60, 1, 0.02, 200);
 // flat screens sit farther back than an arm's length, so name labels draw larger there (the headset keeps true size)
 const wedgeNear = q.get("wedgenear") === "fade" ? "fade" : "boost";
 const view = new WellView(THREE, S, { calm, lowEnd, labelScale: xrSim ? 1 : 1.6, wedgeNear }); scene.add(view.root);
+// GW-1 VR Console: left Well Telemetry + right Launch Controls on the 1.20 m cockpit arc (56 px text, 112 px buttons)
+const gwVrRig = new THREE.Group();
+gwVrRig.visible = false;
+scene.add(gwVrRig);
+const vrTelem = createVRPanel({
+  title: "Well Telemetry",
+  width: 1024,
+  height: 540,
+  worldWidth: 0.48,
+  fontPx: 56,
+  titleFontPx: 68,
+  buttonHeight: 112,
+  columns: 1,
+  readouts: [
+    { id: "star", label: "Star", value: SUN_NAMES[S.sun.id] || "Yellow Star", color: "#E6A82E" },
+    { id: "depth", label: "Well Depth", value: Math.round(S.depth * 100) + " cm", color: "#56B4E9" },
+    { id: "active", label: "Marbles", value: S.marbles.length + " / 12", color: "#F4EFE6" },
+    { id: "fans", label: "Kepler Fans", value: S.wedgesOn ? "On" : "Off", color: "#009E73" },
+  ],
+  THREE,
+});
+const vrCtrl = createVRPanel({
+  title: "Launch Controls",
+  width: 1024,
+  height: 620,
+  worldWidth: 0.48,
+  fontPx: 56,
+  titleFontPx: 68,
+  buttonHeight: 112,
+  columns: 2,
+  buttons: [
+    { id: "launch", label: "Launch Marble", active: true, colSpan: 2 },
+    { id: "wedges", label: "Kepler Fans", active: !!S.wedgesOn },
+    { id: "pause", label: S.paused ? "Resume" : "Pause", active: !!S.paused },
+    { id: "reset", label: "Reset Well" },
+    { id: "exit", label: "Exit VR" },
+  ],
+  THREE,
+});
+if (vrTelem.mesh) {
+  vrTelem.mesh.position.set(-0.42, 1.36, -1.07);
+  vrTelem.mesh.lookAt(SIM.x, SIM.eye, SIM.z);
+  vrTelem.mesh.renderOrder = 20;
+  gwVrRig.add(vrTelem.mesh);
+}
+if (vrCtrl.mesh) {
+  vrCtrl.mesh.position.set(0.42, 1.36, -1.07);
+  vrCtrl.mesh.lookAt(SIM.x, SIM.eye, SIM.z);
+  vrCtrl.mesh.renderOrder = 20;
+  gwVrRig.add(vrCtrl.mesh);
+}
+let vrPanelKey = "";
+function syncVrPanels(force = false) {
+  const key = [S.sun.id, Math.round(S.depth * 100), S.marbles.length, S.wedgesOn ? 1 : 0, S.paused ? 1 : 0].join("|");
+  if (!force && key === vrPanelKey) return;
+  vrPanelKey = key;
+  vrTelem.setReadouts([
+    { id: "star", label: "Star", value: SUN_NAMES[S.sun.id] || "Yellow Star", color: "#E6A82E" },
+    { id: "depth", label: "Well Depth", value: Math.round(S.depth * 100) + " cm", color: "#56B4E9" },
+    { id: "active", label: "Marbles", value: S.marbles.length + " / 12", color: "#F4EFE6" },
+    { id: "fans", label: "Kepler Fans", value: S.wedgesOn ? "On" : "Off", color: "#009E73" },
+  ]);
+  vrCtrl.setButtons([
+    { id: "launch", label: "Launch Marble", active: true, colSpan: 2 },
+    { id: "wedges", label: "Kepler Fans", active: !!S.wedgesOn },
+    { id: "pause", label: S.paused ? "Resume" : "Pause", active: !!S.paused },
+    { id: "reset", label: "Reset Well" },
+    { id: "exit", label: "Exit VR" },
+  ]);
+  vrTelem.render();
+  vrCtrl.render();
+}
+function handleVrButton(id) {
+  if (id === "launch") { launch(P.nextBody(S), 0.36, 0, 0, -0.55); syncVrPanels(true); return true; }
+  if (id === "wedges" || id === "pause" || id === "reset") { act(id); syncVrPanels(true); return true; }
+  if (id === "exit") {
+    if (renderer && renderer.xr.isPresenting && xrSession) { xrSession.end().catch(() => {}); }
+    else { document.body.classList.remove("gw-xrsim", "gw-noui"); gwVrRig.visible = false; }
+    return true;
+  }
+  return false;
+}
 if (renderer) { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowEnd ? 1 : 2)); renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType("local-floor"); renderer.setClearColor(LOOK.clear, 1); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1; }
 function sceneStats() {
   let tris = 0, meshes = 0;
@@ -77,7 +170,7 @@ function launch(body, x, z, vx, vz) { const m = P.spawnHeld(S, body, x, z); if (
 /** Review hook: run the sim forward (e.g. to let trails form for a still) in fixed frames. */
 function advance(sec, fps = 60) { const n = Math.round(sec * fps); for (let i = 0; i < n; i++) P.step(S, 1 / fps); S.events.length = 0; }
 window.__gw = { S, P, act, view, camera, renderer, launch, advance, frames: 0, assetsReady: false, stats: sceneStats, nearPoints: [] };
-view.loadShipped().then(() => {
+const startShippedAssets = () => view.loadShipped().then(() => {
   if (view.starMap) {
     scene.background = view.starMap;
     if ("backgroundIntensity" in scene) scene.backgroundIntensity = ENV_LOOK.backgroundIntensity;
@@ -85,6 +178,7 @@ view.loadShipped().then(() => {
   }
   window.__gw.assetsReady = true;
 }).catch(() => { window.__gw.assetsReady = true; });
+if (document.readyState === "complete") setTimeout(startShippedAssets, 0); else window.addEventListener("load", () => setTimeout(startShippedAssets, 0), { once: true });
 
 // ---------------- flat icon bar (no numbers, no prompts) ----------------
 const bar = $("gwBar");
@@ -103,7 +197,7 @@ function drawBar() {
   const b = (actId, label, svg, pressed) => `<button type="button" class="gw-ib" data-act="${actId}" aria-label="${label}" title="${label}"${pressed == null ? "" : ` aria-pressed="${pressed}"`}>${svg}</button>`;
   bar.innerHTML = `<div class="gw-group suns" role="group">${SUN_ORDER.map((id) => b("sun:" + id, SUN_UI[id], dot(SUNS[id].color, 4 + SUN_ORDER.indexOf(id) * 1.6), S.sun.id === id)).join("")}</div>`
     + `<div class="gw-group">${b("lighter", UI.lighter, SVG.lighter)}${b("heavier", UI.heavier, SVG.heavier)}</div>`
-    + `<div class="gw-group">${b("wedges", UI.wedges, SVG.wedges, S.wedgesOn)}${b("reset", UI.reset, SVG.reset)}${b("pause", S.paused ? UI.resume : UI.pause, S.paused ? SVG.play : SVG.pause, S.paused)}</div>`;
+    + `<div class="gw-group">${b("wedges", UI.wedges, SVG.wedges, S.wedgesOn)}${b("reset", UI.reset, SVG.reset + '<span class="nm">' + UI.resetShort + '</span>')}${b("pause", S.paused ? UI.resume : UI.pause, S.paused ? SVG.play : SVG.pause, S.paused)}</div>`;
 }
 if (bar) bar.addEventListener("click", (e) => { const t = e.target.closest("[data-act]"); if (t && !t.disabled) act(t.dataset.act); });
 
@@ -153,6 +247,14 @@ function inTray(x, z) { const Z = view.zones(); return Math.abs(x - Z.tray.x) < 
 function holdMarble(id, e) { drag = { id: e.pointerId, kind: "marble", m: id }; samples.length = 0; const p = sheetPoint(e); if (p) { P.moveHeld(S, id, p.x, p.z); sample(p); } }
 canvas.addEventListener("pointerdown", (e) => {
   if (renderer && renderer.xr.isPresenting) return;
+  if (gwVrRig.visible && vrCtrl.mesh) {
+    ray.setFromCamera(ndc(e), camera);
+    const hitP = ray.intersectObject(vrCtrl.mesh, false)[0];
+    if (hitP && hitP.uv) {
+      const btn = vrCtrl.hitTestUV(hitP.uv.x, hitP.uv.y);
+      if (btn && handleVrButton(btn.id)) return;
+    }
+  }
   try { canvas.setPointerCapture(e.pointerId); } catch { /* synthetic or already-released pointer */ }
   const hit = pickAt(e); const sp = sheetPoint(e);
   if (hit && hit.button) { act(hit.button === "reset" ? "reset" : "wedges"); drag = { id: e.pointerId, kind: "none" }; return; }
@@ -309,6 +411,9 @@ function frame(now) {
   if (presenting) for (const H of hands) { if (xin && xin.ctrl[H.i] && xin.ctrl[H.i].source) near.push(H.pos); }
   if (Array.isArray(window.__gw.nearPoints)) for (const q of window.__gw.nearPoints) if (q) near.push(q);
   view.update(dt, { held, sunLift: lift, wide: presenting || xrSim, camera: cam, hover, near });
+  const showVrPanels = presenting || (xrSim && document.body.classList.contains("gw-xrsim"));
+  gwVrRig.visible = showVrPanels;
+  if (showVrPanels) syncVrPanels();
   if (mpLayer) { const g = scene.getObjectByName("vr-mp"), on = presenting || xrSim; if (g) g.visible = on; if (on) mpLayer.frame(dt, presenting ? renderer.xr.getCamera() : camera); } // classmates only in the headset (or ?xrsim=1)
   if (xrSim && !presenting && !xrMono) {
     stereo.update(camera); const w = layout.w, h = layout.h; renderer.setScissorTest(true);
