@@ -13,8 +13,8 @@ export const EXIT_VR_BORDER = "#D55E00";
 export const EXIT_VR_TEXT = "#F4EFE6";
 export const CONSOLE_W = 900;
 export const CONSOLE_H = 1400;
-export const BOARD_W = 900;
-export const BOARD_H = 1520;
+export const BOARD_W = 1280;
+export const BOARD_H = 1760;
 export const DRAW_CALL_BUDGET = 80;
 export const TRIANGLE_BUDGET = 50000;
 export const SNAP_TURN_DEG = 30;
@@ -26,7 +26,7 @@ export const GRID_GAP = 16;
 export const BTN_PAD = 12;
 export const BTN_H = 160;
 export const BTN_W = Math.floor((CONSOLE_W - PANEL_PAD * 2 - GRID_GAP * (GRID_COLS - 1)) / GRID_COLS);
-export const BUTTON_TOP = 108;
+export const BUTTON_TOP = 148;
 export const ROW_PITCH = BTN_H + GRID_GAP;
 
 export function rectsOverlap(a, b) {
@@ -183,7 +183,8 @@ export function layoutConsole(state = {}) {
   const exitY = last.y + last.h + GRID_GAP;
   const buttons = grid.concat([exitButton(CONSOLE_W, exitY)]);
   const exit = buttons[buttons.length - 1];
-  const contentH = state.equationsOpen ? exit.y + exit.h + 200 : exit.y + exit.h + PANEL_PAD;
+  const footerY = exit.y + exit.h + 64;
+  const contentH = state.equationsOpen ? footerY + 4 * (PANEL_FONT + 24) + 36 : exit.y + exit.h + PANEL_PAD;
   return {
     width: CONSOLE_W,
     height: contentH,
@@ -192,7 +193,7 @@ export function layoutConsole(state = {}) {
     captionPx: PANEL_FONT,
     buttons,
     equationsOpen: !!state.equationsOpen,
-    footerY: exit.y + exit.h + 72,
+    footerY,
   };
 }
 
@@ -204,11 +205,11 @@ export function layoutBoard() {
     titlePx: PANEL_FONT,
     captionPx: PANEL_FONT,
     buttons: [],
-    plot: { x: 20, y: 1040, w: 860, h: 250 },
+    plot: { x: 28, y: 1280, w: BOARD_W - 56, h: 280 },
     captionY: 140,
     captionLineH: 88,
-    textMaxW: 860,
-    rowW: 860,
+    textMaxW: BOARD_W - 56,
+    rowW: BOARD_W - 56,
     valueMaxFrac: 0.48,
     labelValueGap: 24,
   };

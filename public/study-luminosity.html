@@ -31,7 +31,7 @@ main{max-width:1180px;margin:0 auto;padding:6px 14px 40px}
 .grid .card{margin-top:0}.card h2{font-size:16px;margin:0 0 4px;text-align:center;color:#F4EFE6}.card .sub{font-size:14px;color:#F4EFE6;text-align:center;font-family:'JetBrains Mono',monospace;margin-bottom:8px;line-height:1.5;background:rgba(19,27,38,.94);padding:12px;border-radius:8px}
 @media(max-width:520px){.card .sub{font-size:14px}}
 canvas.view{width:100%;display:block;border-radius:calc(var(--r-12, 12px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;background:#070a12;touch-action:none}
-#mainCanvas{height:400px;cursor:grab}#magCanvas{height:210px}#blendCanvas{height:200px}@media(max-width:520px){#mainCanvas{height:360px}#magCanvas{height:230px}}
+#mainCanvas{height:400px;cursor:grab}#magCanvas{height:280px}#blendCanvas{height:220px}@media(max-width:520px){#mainCanvas{height:360px}#magCanvas{height:320px}#blendCanvas{height:240px}}
 .readouts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}@media(max-width:520px){.readouts{grid-template-columns:1fr 1fr}}
 .tile{background:rgba(19,27,38,.94);border:1px solid var(--border);border-radius:calc(var(--r-10, 10px) * var(--sq-fit, 1)); corner-shape: squircle; --sq: 1;padding:12px;text-align:center}.tile .l{font-family:'Oswald',sans-serif;font-size:14px;letter-spacing:.07em;text-transform:uppercase;color:#F4EFE6}.tile .v{font-family:'JetBrains Mono',monospace;font-size:15px;font-weight:700;margin-top:2px;color:#F4EFE6}.tile .s{font-size:14px;color:#F4EFE6;font-family:'JetBrains Mono',monospace}
 @media(max-width:520px){.tile .l,.tile .s{font-size:14px}}
@@ -327,7 +327,7 @@ function draw3D(ctx,w,h){
     });
     var lab=project(rf*obsDist,0,0,cx,cy,base);
     ctx.fillStyle="rgba(255,220,150,0.75)"; ctx.font="14px 'JetBrains Mono',monospace"; ctx.textAlign="left";
-    if(si===shells.length-1) ctx.fillText("area 4πr²", Math.min(lab.x+4, w-110), lab.y-4);
+    if(si===shells.length-1) ctx.fillText("area 4πr²", Math.min(lab.x+4, w-110), lab.y-22);
   });
   // star
   var glow=ctx.createRadialGradient(cx,cy,0,cx,cy,34); glow.addColorStop(0,"rgba(255,230,160,0.95)"); glow.addColorStop(0.35,"rgba(255,180,60,0.55)"); glow.addColorStop(1,"rgba(255,160,40,0)"); ctx.fillStyle=glow; ctx.beginPath(); ctx.arc(cx,cy,34,0,Math.PI*2); ctx.fill();
@@ -337,7 +337,7 @@ function draw3D(ctx,w,h){
   var ob=project(obsDist,0,0,cx,cy,base);
   ctx.strokeStyle="rgba(95,211,196,0.65)"; ctx.setLineDash([4,4]); ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(ob.x,ob.y); ctx.stroke(); ctx.setLineDash([]);
   ctx.beginPath(); ctx.arc(ob.x,ob.y,8,0,Math.PI*2); ctx.fillStyle="#5FD3C4"; ctx.fill(); ctx.strokeStyle="#dff"; ctx.stroke();
-  ctx.fillStyle="#5FD3C4"; ctx.font="14px 'JetBrains Mono',monospace"; ctx.fillText("observer · "+fmt(s.d)+" pc", Math.max(54,Math.min(w-54,ob.x)), ob.y-16);
+  ctx.fillStyle="#5FD3C4"; ctx.font="14px 'JetBrains Mono',monospace"; ctx.fillText("observer · "+fmt(s.d)+" pc", Math.max(54,Math.min(w-54,ob.x)), ob.y+24);
   ctx.fillStyle="rgba(5,6,10,0.82)"; ctx.fillRect(0,0,w,28); ctx.fillRect(0,h-44,w,44);
   ctx.fillStyle="rgba(255,255,255,0.92)"; ctx.font="14px 'JetBrains Mono',monospace"; ctx.textAlign="left";
   ctx.fillText("Same light on each shell. Area 4πr².", 10, h-26);
@@ -357,7 +357,7 @@ function draw2D(ctx,w,h){
   ctx.beginPath(); ctx.arc(ox,oy,8,0,Math.PI*2); ctx.fillStyle="#5FD3C4"; ctx.fill();
   ctx.fillStyle="#5FD3C4"; ctx.fillText("observer · d="+fmt(s.d)+" pc ("+fmt(s.d*PC_LY,1)+" ly)", Math.min(w-90,ox), oy-14);
   ctx.strokeStyle="rgba(95,211,196,0.6)"; ctx.setLineDash([4,4]); ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(ox,oy); ctx.stroke(); ctx.setLineDash([]);
-  ctx.fillStyle="rgba(255,255,255,0.65)"; ctx.font="14px 'JetBrains Mono',monospace"; ctx.textAlign="left"; ctx.fillStyle="rgba(5,6,10,0.82)"; ctx.fillRect(0,h-44,w,44); ctx.fillStyle="rgba(255,255,255,0.92)"; ctx.fillText("2D top-down: dots thin out with distance. Same light, thinner spread. F ∝ 1/d².", 10, h-16);
+  ctx.fillStyle="rgba(255,255,255,0.65)"; ctx.font="14px 'JetBrains Mono',monospace"; ctx.textAlign="left"; ctx.fillStyle="rgba(5,6,10,0.82)"; ctx.fillRect(0,h-52,w,52); ctx.fillStyle="rgba(255,255,255,0.92)"; var cap2d="2D top-down: dots thin out with distance. Same light, thinner spread. F ∝ 1/d²."; if(ctx.measureText(cap2d).width>w-20){ ctx.fillText("2D top-down: dots thin out with distance.", 10, h-30); ctx.fillText("Same light, thinner spread. F ∝ 1/d².", 10, h-12); } else ctx.fillText(cap2d, 10, h-16);
   mainGeom={cx:cx,cy:cy,obsR:obsR};
 }
 var mainGeom=null;
@@ -382,7 +382,7 @@ function drawGraph(ctx,w,h){
   var der=starDerived(s), px=X(s.d), py=Y(der.F);
   ctx.beginPath(); ctx.arc(px,py,5,0,Math.PI*2); ctx.fillStyle="#fff"; ctx.fill();
   ctx.fillStyle="#E9E6DE"; ctx.textAlign="left"; ctx.fillText("now: d="+fmt(s.d)+" pc, F="+fmt(der.F,3), Math.min(w-190,px+8), Math.max(14,py-8));
-  ctx.fillStyle="rgba(255,255,255,0.6)"; ctx.fillText("Straight line on log-log = power law F ∝ d⁻² (slope −2).", padL+6, padT+14);
+  ctx.fillStyle="rgba(255,255,255,0.6)"; var slopeNote="Straight line on log-log = power law F ∝ d⁻² (slope −2)."; if(ctx.measureText(slopeNote).width>w-padL-12){ ctx.fillText("Straight line on log-log = power law", padL+6, padT+14); ctx.fillText("F ∝ d⁻² (slope −2).", padL+6, padT+30); } else ctx.fillText(slopeNote, padL+6, padT+14);
 }
 function drawMain(){
   var f=fitCanvas(mainCanvas); if(!f) return;
@@ -396,11 +396,34 @@ function drawMagScale(){
   var cv=document.getElementById("magCanvas"), f=fitCanvas(cv); if(!f) return; var ctx=f.ctx,w=f.w,h=f.h;
   drawStarsBg(ctx,w,h,41);
   var objs=[["Sun",-26.7],["Full Moon",-12.7],["Venus",-4.6],["Sirius",-1.46],["Vega",0],["Naked-eye limit",6],["Binoculars",10],["Hubble limit",30]];
-  var x0=54,x1=w-14, mn=-28,mx=31;
+  var x0=54,x1=w-18, mn=-28,mx=31;
   function X(m){ return x0+(m-mn)/(mx-mn)*(x1-x0); }
   ctx.strokeStyle="rgba(255,255,255,0.4)"; ctx.beginPath(); ctx.moveTo(x0,h/2); ctx.lineTo(x1,h/2); ctx.stroke();
-  objs.forEach(function(o,i){ var x=X(o[1]); ctx.beginPath(); ctx.arc(x,h/2,4,0,Math.PI*2); ctx.fillStyle=i<4?"#FFB300":"#5FD3C4"; ctx.fill(); ctx.fillStyle="rgba(255,255,255,0.8)"; ctx.font="14px 'JetBrains Mono',monospace"; ctx.textAlign="center"; ctx.fillText(o[0],x, h/2 + (i%2?26:-16)); ctx.fillText(fmt(o[1],2),x,h/2+(i%2?38:-28)); });
-  ctx.fillStyle="rgba(255,255,255,0.55)"; ctx.font="14px 'JetBrains Mono',monospace"; ctx.textAlign="left"; ctx.fillText("← brighter (smaller / negative)",x0,h-8); ctx.textAlign="right"; ctx.fillText("fainter →",x1,h-8);
+  ctx.font="14px 'JetBrains Mono',monospace";
+  var placed=[];
+  objs.forEach(function(o,i){
+    var x=X(o[1]);
+    ctx.beginPath(); ctx.arc(x,h/2,4,0,Math.PI*2); ctx.fillStyle=i<4?"#FFB300":"#5FD3C4"; ctx.fill();
+    var name=o[0], mag=fmt(o[1],2);
+    var nw=Math.max(ctx.measureText(name).width, ctx.measureText(mag).width);
+    var left=Math.max(4, Math.min(w-4-nw, x-nw/2));
+    var above=i%2===0;
+    var nameY=above ? h/2-36 : h/2+28;
+    var magY=above ? h/2-20 : h/2+44;
+    var box={l:left, r:left+nw, t:Math.min(nameY,magY)-12, b:Math.max(nameY,magY)+4};
+    var guard=0;
+    while(guard<8 && placed.some(function(p){ return box.l<p.r && box.r>p.l && box.t<p.b && box.b>p.t; })){
+      nameY += above ? -16 : 16;
+      magY += above ? -16 : 16;
+      box.t=Math.min(nameY,magY)-12; box.b=Math.max(nameY,magY)+4;
+      guard++;
+    }
+    placed.push(box);
+    ctx.fillStyle="rgba(255,255,255,0.8)"; ctx.textAlign="left";
+    ctx.fillText(name, left, nameY);
+    ctx.fillText(mag, left, magY);
+  });
+  ctx.fillStyle="rgba(255,255,255,0.55)"; ctx.font="14px 'JetBrains Mono',monospace"; ctx.textAlign="left"; ctx.fillText("← brighter (smaller / negative)",x0,h-10); ctx.textAlign="right"; ctx.fillText("fainter →",x1,h-10);
   // comparator markers
   var m1=parseFloat(document.getElementById("mag1Slider").value), m2=parseFloat(document.getElementById("mag2Slider").value);
   [[m1,"#FFB300","A"],[m2,"#5FD3C4","B"]].forEach(function(t){ var x=X(t[0]); ctx.strokeStyle=t[1]; ctx.beginPath(); ctx.moveTo(x,14); ctx.lineTo(x,h-24); ctx.stroke(); ctx.fillStyle=t[1]; ctx.fillText(t[2],x,12); });
@@ -416,7 +439,7 @@ function drawBlend(){
     ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fillStyle=blendOn[i]?COLORS[i]:"rgba(120,120,120,0.35)"; ctx.globalAlpha=blendOn[i]?0.9:0.4; ctx.fill(); ctx.globalAlpha=1;
     ctx.fillStyle="#E9E6DE"; ctx.font="14px 'JetBrains Mono',monospace"; ctx.textAlign="center"; ctx.fillText("Star "+(i+1)+" · m="+fmt(m,1)+(blendOn[i]?"":" (off)"), x, y+r+16);
   });
-  if(used.length){ var cm=combinedMag(used); ctx.fillStyle="#FFB300"; ctx.font="700 14px 'JetBrains Mono',monospace"; ctx.textAlign="center"; ctx.fillText("Unresolved: one dot · combined m = "+fmt(cm,2), w/2, h-12); ctx.beginPath(); ctx.arc(w/2,h*0.78,7,0,Math.PI*2); ctx.fillStyle="#fff3c4"; ctx.fill(); }
+  if(used.length){ var cm=combinedMag(used); ctx.fillStyle="#FFB300"; ctx.font="700 14px 'JetBrains Mono',monospace"; ctx.textAlign="center"; var blendCap="Unresolved: one dot · combined m = "+fmt(cm,2); if(ctx.measureText(blendCap).width>w-16){ ctx.fillText("Unresolved: one dot", w/2, h-28); ctx.fillText("combined m = "+fmt(cm,2), w/2, h-12); } else ctx.fillText(blendCap, w/2, h-12); ctx.beginPath(); ctx.arc(w/2,h*0.78,7,0,Math.PI*2); ctx.fillStyle="#fff3c4"; ctx.fill(); }
 }
 /* ---------- render all ---------- */
 function render(){

@@ -103,7 +103,7 @@ export function paintConsole(ctx, state, hoverId) {
   ctx.font = "700 " + PANEL_FONT + "px Inter, system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText("Luminosity Console", 20, 58);
+  ctx.fillText("Luminosity Console", 28, 92);
   const page = state.consolePage || "main";
   const active = {
     "page-main": page === "main",
@@ -123,7 +123,15 @@ export function paintConsole(ctx, state, hoverId) {
     ctx.font = "700 " + PANEL_FONT + "px Inter, system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
-    wrapText(ctx, "F = L/(4 pi d^2)   M from total light = 4.83 - 2.5 log10(L)", 20, layout.footerY, layout.width - 40, PANEL_FONT + 12);
+    const equations = [
+      "F = L/(4 pi d^2)",
+      "M from total light = 4.83 - 2.5 log10(L)",
+    ];
+    let footerY = layout.footerY;
+    for (const equation of equations) {
+      const drawn = wrapText(ctx, equation, 28, footerY, layout.width - 56, PANEL_FONT + 24);
+      footerY = drawn.y + PANEL_FONT + 24;
+    }
   }
   return layout;
 }
@@ -141,14 +149,20 @@ export function paintBoard(ctx, state) {
     ctx.font = "700 " + PANEL_FONT + "px Inter, system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
-    wrapText(ctx, A.catalog ? CATALOG_MV_CAPTION : BOLOMETRIC_CAPTION, 20, layout.captionY, layout.textMaxW, layout.captionLineH);
+    wrapText(ctx, A.catalog ? CATALOG_MV_CAPTION : BOLOMETRIC_CAPTION, 28, layout.captionY, layout.textMaxW, layout.captionLineH);
     return layout;
   }
   ctx.fillStyle = PAL.text;
   ctx.font = "700 " + PANEL_FONT + "px Inter, system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText("Telemetry  " + state.starA.name, 20, 72);
+  ctx.fillText("Telemetry", 28, 92);
+  ctx.fillText(state.starA.name, 28, 176);
+  if (state.compare) {
+    ctx.fillStyle = PAL.orchid;
+    ctx.fillText("Star B " + state.starB.name, 28, 260);
+    ctx.fillStyle = PAL.text;
+  }
 
   const rows = [
     ["L", state.starA.L.toPrecision(4) + " Lsun"],
@@ -163,27 +177,22 @@ export function paintBoard(ctx, state) {
   const rowW = layout.rowW;
   const valueMax = rowW * layout.valueMaxFrac;
   const rowPitch = PANEL_FONT + 24;
+  const rowStart = state.compare ? 356 : 272;
   rows.forEach((row, i) => {
-    const y = 168 + i * rowPitch;
+    const y = rowStart + i * rowPitch;
     ctx.font = "700 " + PANEL_FONT + "px Inter, system-ui, sans-serif";
     ctx.fillStyle = PAL.text;
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
-    ctx.fillText(row[0], 20, y);
+    ctx.fillText(row[0], 28, y);
     ctx.textAlign = "right";
-    ctx.fillText(row[1], 20 + rowW, y);
+    ctx.fillText(row[1], 28 + rowW, y);
     ctx.textAlign = "left";
   });
   if (valueMax < layout.labelValueGap) return layout;
 
-  const plot = layout.plot;
-  drawFluxPlot(ctx, state, plot.x, plot.y, plot.w, plot.h);
-
-  if (state.compare) {
-    ctx.fillStyle = PAL.orchid;
-    ctx.font = "700 " + PANEL_FONT + "px Inter, system-ui, sans-serif";
-    ctx.fillText("Star B " + state.starB.name, 20, 128);
-  }
+  const plotY = rowStart + rows.length * rowPitch + 36;
+  drawFluxPlot(ctx, state, layout.plot.x, plotY, layout.plot.w, layout.plot.h);
   return layout;
 }
 
@@ -230,9 +239,9 @@ function drawFluxPlot(ctx, state, x, y, w, h) {
   ctx.fillStyle = PAL.text;
   ctx.font = "700 " + PANEL_FONT + "px Inter, system-ui, sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText("F", x + 16, y + 64);
-  ctx.fillText("0.2 pc", left, y + h - 20);
+  ctx.fillText("F", x + 28, y + 64);
+  ctx.fillText("0.2 pc", left, y + h - 36);
   ctx.textAlign = "right";
-  ctx.fillText("20 pc", right, y + h - 20);
+  ctx.fillText("20 pc", right, y + h - 36);
   ctx.textAlign = "left";
 }

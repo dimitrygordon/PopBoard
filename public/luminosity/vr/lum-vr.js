@@ -318,11 +318,11 @@ async function boot() {
       camera.position.set(0, y, 0.72);
       camera.lookAt(0, y - 0.15, -1.05);
     } else if (state.viewIndex === 1) {
-      camera.position.set(0.62, y - 0.02, -0.95);
-      camera.lookAt(bits.star.x, bits.star.y, bits.star.z);
+      camera.position.set(0.28, y - 0.02, 0.62);
+      camera.lookAt(0.28, y - 0.15, -1.05);
     } else {
-      camera.position.set(-0.28, y + 0.08, -0.25);
-      camera.lookAt(-0.28, y - 0.02, -1.2);
+      camera.position.set(-0.22, y + 0.04, 0.58);
+      camera.lookAt(-0.22, y - 0.15, -1.05);
     }
     fitPortraitPreview();
   }
@@ -340,6 +340,7 @@ async function boot() {
   }
 
   function hitPanel(mesh, origin, dir, panel, layout) {
+    if (!mesh.visible) return null;
     raycaster.set(origin, dir);
     const hit = raycaster.intersectObject(mesh, false)[0];
     if (!hit || !hit.uv) return null;
@@ -377,7 +378,11 @@ async function boot() {
     const rect = canvas.getBoundingClientRect();
     const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     raycaster.setFromCamera(ndc, camera);
-    const hits = raycaster.intersectObjects([con.mesh, board.mesh, bits.sled], true);
+    const targets = [];
+    if (con.mesh.visible) targets.push(con.mesh);
+    if (board.mesh.visible) targets.push(board.mesh);
+    targets.push(bits.sled);
+    const hits = raycaster.intersectObjects(targets, true);
     if (!hits.length) return;
     if (hits[0].object === con.mesh || hits[0].object.parent === con.mesh) {
       const uv = hits[0].uv;
@@ -433,23 +438,45 @@ async function boot() {
     });
   }
 
+  const inputCallbacks = {
+    onSelectStart: (i, ray) => handleControllerSelect(i, ray),
+    onSqueezeStart: () => { grabbing = true; },
+    onSqueezeEnd: () => { grabbing = false; },
+    onThumbstick: (i, axes) => {
+      if (i === 1) comfort.processThumbstick(axes.x);
+      if (i === 0 && Math.abs(axes.y) > 0.65) {
+        state.starA.d = Math.max(0.1, Math.min(802, state.starA.d * (axes.y > 0 ? 1.04 : 0.96)));
+        dirty = true;
+      }
+    },
+    onTogglePanel: () => { panelsVisible = !panelsVisible; placePanels(); },
+  };
+
+  function ensureKitInput() {
+    if (vrInput) return;
+    vrInput = new VRInput(THREE, renderer, scene, inputCallbacks);
+    window.__vrKitTarget0 = renderer.xr.getController(0);
+    window.__vrKitTarget1 = renderer.xr.getController(1);
+  }
+
+  function aimKit(i, buttonId) {
+    ensureKitInput();
+    const ray = rayAtButton(buttonId);
+    const controller = renderer.xr.getController(i);
+    const auto = controller.matrixAutoUpdate;
+    controller.matrixAutoUpdate = true;
+    controller.position.copy(ray.origin);
+    const aim = new THREE.Matrix4().lookAt(ray.origin, ray.origin.clone().add(ray.dir), new THREE.Vector3(0, 1, 0));
+    controller.quaternion.setFromRotationMatrix(aim);
+    controller.updateMatrixWorld(true);
+    controller.matrixAutoUpdate = auto;
+  }
+
+  if (sim) ensureKitInput();
+
   session = createVRSession({
     renderer,
-    onBuildRig: () => {
-      vrInput = new VRInput(THREE, renderer, scene, {
-        onSelectStart: (i, ray) => handleControllerSelect(i, ray),
-        onSqueezeStart: () => { grabbing = true; },
-        onSqueezeEnd: () => { grabbing = false; },
-        onThumbstick: (i, axes) => {
-          if (i === 1) comfort.processThumbstick(axes.x);
-          if (i === 0 && Math.abs(axes.y) > 0.65) {
-            state.starA.d = Math.max(0.1, Math.min(802, state.starA.d * (axes.y > 0 ? 1.04 : 0.96)));
-            dirty = true;
-          }
-        },
-        onTogglePanel: () => { panelsVisible = !panelsVisible; placePanels(); },
-      });
-    },
+    onBuildRig: () => { ensureKitInput(); },
     onSessionStart: () => { canvas.style.display = "block"; placePanels(); },
     onSessionEnd: () => {
       canvas.style.display = sim ? "block" : "none";
@@ -498,6 +525,31 @@ async function boot() {
     selectControl: (id) => applyControl(id),
     selectRay: (i, ray) => handleControllerSelect(i, ray),
     rayAtButton: (id) => rayAtButton(id),
+    aimKit: (i, id) => aimKit(i, id),
+    panelClear: () => {
+      const eye = new THREE.Vector3();
+      camera.getWorldPosition(eye);
+      const report = [];
+      for (const mesh of [con.mesh, board.mesh]) {
+        mesh.updateWorldMatrix(true, false);
+        const center = new THREE.Vector3();
+        mesh.getWorldPosition(center);
+        const dir = center.clone().sub(eye);
+        const dist = dir.length();
+        raycaster.set(eye, dir.normalize());
+        const hits = raycaster.intersectObjects(scene.children, true);
+        let blocked = false;
+        for (const hit of hits) {
+          if (hit.object === mesh) break;
+          if (hit.object === con.mesh || hit.object === board.mesh) continue;
+          if (hit.object === fade || hit.object.type === "LineSegments" || hit.object.type === "Line") continue;
+          if (hit.point && hit.point.y < eye.y - 0.7) continue;
+          if (hit.distance < dist - 0.02) { blocked = true; break; }
+        }
+        report.push({ blocked });
+      }
+      return report.every((row) => !row.blocked);
+    },
     exited: () => canvas.style.display === "none",
     setViewpoint: (i) => setView(i),
     budget: { drawCalls: DRAW_CALL_BUDGET, triangles: TRIANGLE_BUDGET },
@@ -509,6 +561,23 @@ async function boot() {
       board: summarizePanel(board, "board"),
     }),
     framing: () => framingReport(),
+    legibility: () => {
+      const eye = new THREE.Vector3();
+      camera.getWorldPosition(eye);
+      const rows = [];
+      for (const panel of [con, board]) {
+        panel.mesh.updateWorldMatrix(true, false);
+        const center = new THREE.Vector3();
+        panel.mesh.getWorldPosition(center);
+        const dist = center.distanceTo(eye);
+        const worldH = panel.mesh.geometry.parameters.height;
+        for (const sample of panel.samples || []) {
+          const glyphM = sample.drawn * worldH / panel.canvas.height;
+          rows.push({ kind: "panel", text: sample.text, dist, deg: Math.atan(glyphM / dist) * 180 / Math.PI });
+        }
+      }
+      return rows;
+    },
     buttons: () => {
       const conLayout = layoutConsole(state);
       const boardLayout = layoutBoard();

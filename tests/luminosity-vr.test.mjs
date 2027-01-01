@@ -1,3 +1,4 @@
+import { findChrome, CHROME_ARGS } from "./vr-launch.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
@@ -161,9 +162,9 @@ test("xrsim effective px stays at least 56 for student facing panel labels", asy
   );
   const puppeteer = puppeteerMod.default || puppeteerMod;
   const browser = await puppeteer.launch({
-    executablePath: "/usr/local/bin/google-chrome",
+    executablePath: findChrome(),
     headless: "new",
-    args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"],
+    args: CHROME_ARGS,
   });
   try {
     const page = await browser.newPage();
