@@ -51,6 +51,7 @@
   </button>
   <p class="title">Optics</p>
   <button id="enterVrBtn" class="vr-btn" type="button" hidden>Enter VR</button>
+  <button id="resetBtn" type="button">Reset</button>
   <button id="themeBtn" class="theme-btn" type="button" aria-pressed="false" aria-label="Dark mode">
     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
     <span id="themeLabel">Dark</span>
@@ -84,7 +85,7 @@
 <script type="module" src="optics/optics-ui.js"></script>
 <script type="module" src="astro-course/story-return.js"></script>
 <style>
-  #enterVrBtn.vr-btn{margin-left:8px;padding:6px 10px;border-radius:8px;border:1px solid #94A3B8;background:#1D2432;color:#F3EAD6;cursor:pointer}
+  #enterVrBtn.vr-btn,#resetBtn{margin-left:8px;padding:8px 12px;min-height:44px;min-width:44px;border-radius:8px;border:1px solid #94A3B8;background:#1D2432;color:#F3EAD6;cursor:pointer;font-size:14px}
   canvas.op-xrsim-canvas{background:#060A14}
 </style>
 <script type="module">
@@ -95,8 +96,10 @@ async function vrSupported() {
   try { return !!(navigator.xr && await navigator.xr.isSessionSupported("immersive-vr")); }
   catch { return false; }
 }
+const resetBtn = document.getElementById("resetBtn");
+if (resetBtn) resetBtn.addEventListener("click", () => { location.href = location.pathname + location.search; });
 if (btn && await vrSupported()) {
-  btn.hidden = false;
+  btn.hidden = xrsim;
   const boot = async () => {
     const mod = await import("./optics/vr/op-vr.js");
     const handle = await mod.startOpticsVR({ xrsim });
