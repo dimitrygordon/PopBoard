@@ -107,7 +107,7 @@ function createHRMiniPlotMesh() {
   tex.minFilter = THREE.LinearFilter;
   tex.magFilter = THREE.LinearFilter;
   const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.58, 0.58), mat);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.72), mat);
 
   function redraw(snap) {
     ctx.fillStyle = "#0B1220";
@@ -236,7 +236,7 @@ export function initStarsVR() {
 
     // World-space H-R Diagram mini-plot
     hrPlot = createHRMiniPlotMesh();
-    hrPlot.mesh.position.set(0.52, model.getDioramaCenterY() - 0.40, DIORAMA_Z + 0.70);
+    hrPlot.mesh.position.set(0.62, model.getDioramaCenterY() - 0.62, DIORAMA_Z + 0.55);
     scene.add(hrPlot.mesh);
 
     // Console HUD
@@ -246,7 +246,7 @@ export function initStarsVR() {
       width: 1280,
       height: 1240,
       worldWidth: 0.36,
-      worldHeight: 0.35,
+      worldHeight: 0.40,
       readouts: [],
       buttons: [
         { id: "m_red", label: "0.2 Msun" },
@@ -270,7 +270,7 @@ export function initStarsVR() {
       width: 1280,
       height: 980,
       worldWidth: 0.36,
-      worldHeight: 0.28,
+      worldHeight: 0.40,
       readouts: [],
       buttons: [
         { id: "mode_next", label: "Next Mode" },
@@ -315,7 +315,7 @@ export function initStarsVR() {
             } else {
               const y = model.toggleHeight();
               starGroup.position.y = y;
-              hrPlot.mesh.position.y = y - 0.42;
+              hrPlot.mesh.position.y = y - 0.62;
               placeSidePanels();
             }
           },
@@ -460,7 +460,7 @@ export function initStarsVR() {
     else if (id === "height") {
       const y = model.toggleHeight();
       starGroup.position.y = y;
-      hrPlot.mesh.position.y = y - 0.42;
+      hrPlot.mesh.position.y = y - 0.62;
       placeSidePanels();
     } else if (id === "got_it") model.state.selfCheck = "Got It";
     else if (id === "getting_there") model.state.selfCheck = "Getting There";
@@ -500,6 +500,8 @@ export function initStarsVR() {
     );
     telemetryPanel.mesh.lookAt(eye.x, panelY, eye.z);
     consolePanel.mesh.lookAt(eye.x, panelY, eye.z);
+    telemetryPanel.mesh.rotation.set(0, telemetryPanel.mesh.rotation.y, 0);
+    consolePanel.mesh.rotation.set(0, consolePanel.mesh.rotation.y, 0);
   }
 
   function tick(ts) {
