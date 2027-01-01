@@ -295,13 +295,11 @@ test("Gravity Well Golf panel world bounds stay clear of the table bounds", asyn
 test("Gravity Well Golf mocked immersive session fires kit select at Exit VR and Sandbox", { timeout: 60000 }, async () => {
   const { createRequire } = await import("node:module");
   const require = createRequire(new URL("./package.json", import.meta.url));
-  let puppeteer = null;
-  try { puppeteer = require("puppeteer-core"); } catch {}
-  if (!puppeteer) return;
-  const { serve, chromePath } = await import("./responsive-lib.mjs");
-  const exe = "/usr/local/bin/google-chrome";
+  const puppeteer = require("puppeteer-core");
+  const { serve } = await import("./responsive-lib.mjs");
+  const exe = process.env.PUPPETEER_EXECUTABLE_PATH || undefined;
   const { server, base } = await serve();
-  const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
+  const browser = await puppeteer.launch({ ...(exe ? { executablePath: exe } : { channel: "chrome" }), headless: true, args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
   try {
     const page = await browser.newPage();
     await page.setViewport({ width: 1280, height: 800 });
