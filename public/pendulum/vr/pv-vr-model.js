@@ -165,23 +165,29 @@ export function resetPendulumState(state, theta0Deg = null) {
   return state;
 }
 
+function planetLabel(id) {
+  const p = GRAVITY_PRESETS.find((g) => g.id === id);
+  return p ? p.label : String(id);
+}
+
 export function getPendulumPanelButtons(state) {
   return [
     { id: "play-pause", label: state.playing ? "Pause" : "Play", active: state.playing },
     { id: "reset", label: "Reset", active: false },
-    { id: "speed", label: state.timeScale + "x Spd", active: state.timeScale !== 1.0 },
+    { id: "speed", label: "Speed " + state.timeScale + "x", active: state.timeScale !== 1.0 },
     { id: "preset-15", label: "15 deg", active: Math.abs(radToDeg(state.theta0) - 15) < 1 },
     { id: "preset-30", label: "30 deg", active: Math.abs(radToDeg(state.theta0) - 30) < 1 },
     { id: "preset-60", label: "60 deg", active: Math.abs(radToDeg(state.theta0) - 60) < 1 },
     { id: "preset-90", label: "90 deg", active: Math.abs(radToDeg(state.theta0) - 90) < 1 },
     { id: "toggle-ghost", label: state.showGhost ? "Ghost: ON" : "Ghost: OFF", active: state.showGhost },
-    { id: "toggle-vectors", label: state.showVectors ? "Vec: ON" : "Vec: OFF", active: state.showVectors },
+    { id: "toggle-vectors", label: state.showVectors ? "Vectors: ON" : "Vectors: OFF", height: 140, active: state.showVectors },
     { id: "toggle-damping", label: state.dampingEnabled ? "Damp ON" : "Damp OFF", active: state.dampingEnabled },
-    { id: "cycle-length", label: "L: " + state.L.toFixed(2) + "m", active: false },
-    { id: "cycle-mass", label: "m: " + state.m.toFixed(1) + "kg", active: false },
-    { id: "cycle-planet", label: state.planetId.toUpperCase(), active: false },
+    { id: "cycle-length", label: "L: " + state.L.toFixed(2) + " m", active: false },
+    { id: "cycle-mass", label: "m: " + state.m.toFixed(1) + " kg", active: false },
+    { id: "cycle-planet", label: planetLabel(state.planetId), active: false },
     { id: "toggle-eq", label: state.showEquations ? "Eq: OPEN" : "Equations", active: state.showEquations },
     { id: "cycle-view", label: "View", active: false },
     { id: "recenter", label: state.seated ? "Seated" : "Standing", active: false },
+    { id: "exit", label: "Exit VR", active: false },
   ];
 }

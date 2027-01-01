@@ -166,3 +166,11 @@ test("#39 zero CDN URLs and zero em dashes across public/mechanics/vr/*", () => 
     assert.equal(/https?:\/\//i.test(text), false, f + " must have zero CDN/external URLs");
   }
 });
+
+test("study-mechanics.html has direct /study link, zero em/en dashes, and non-clipping mobile drawer", () => {
+  const html = fs.readFileSync(path.join(ROOT, "public/study-mechanics.html"), "utf8");
+  assert.ok(html.includes('href="/study"'), "study-mechanics.html must link directly to /study");
+  assert.ok(!/[\u2013\u2014]/.test(html), "study-mechanics.html must contain zero em/en dashes");
+  const css = fs.readFileSync(path.join(ROOT, "public/mechanics-theme.css"), "utf8");
+  assert.ok(css.includes("flex-wrap: wrap"), "mobile drawer must wrap to prevent tile clipping");
+});

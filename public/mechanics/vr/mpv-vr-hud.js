@@ -5,7 +5,8 @@ import {
   MPV_CONSOLE_SPEC,
   MPV_TELEMETRY_SPEC,
   buildConsoleButtons,
-  buildTelemetryReadouts
+  buildTelemetryReadouts,
+  fitReadoutsToBoard
 } from "./mpv-vr-panel-layout.js";
 
 export function createMechanicsHUD(THREE, { onAction }) {
@@ -17,7 +18,7 @@ export function createMechanicsHUD(THREE, { onAction }) {
 
   const telemetryPanel = createVRPanel({
     ...MPV_TELEMETRY_SPEC,
-    readouts: buildTelemetryReadouts(null, {}),
+    readouts: fitReadoutsToBoard(buildTelemetryReadouts(null, {})),
     THREE
   });
 
@@ -59,7 +60,7 @@ export function createMechanicsHUD(THREE, { onAction }) {
   }
 
   function updateTelemetry(snap, meta) {
-    telemetryPanel.setReadouts(buildTelemetryReadouts(snap, meta));
+    telemetryPanel.setReadouts(fitReadoutsToBoard(buildTelemetryReadouts(snap, meta)));
     telemetryPanel.render();
   }
 

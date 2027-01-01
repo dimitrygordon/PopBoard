@@ -41,12 +41,13 @@
 <p class="sr-only">A cutaway of two plates of Earth's crust riding on the mantle, which is solid rock that flows slowly. Drag the right plate apart, together or sideways and run time in millions of years to see ridges, trenches, volcanoes, mountains and earthquakes form.</p>
 
 <header class="hud">
-  <button id="studyBackBtn" class="study-back-btn" type="button" data-study-back aria-label="Back to Study library">
+  <a id="studyBackBtn" class="study-back-btn" href="/study" data-study-back aria-label="Back to Study library">
     <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
     <span class="back-label">Back</span>
-  </button>
+  </a>
   <p class="title">Plate Tectonics</p>
   <button id="helpBtn" type="button" class="fun-help" aria-label="About this model" aria-haspopup="dialog">?</button>
+  <button id="resetBtn" type="button">Reset</button>
   <button id="vrBtn" type="button" hidden aria-pressed="false">Enter VR</button>
   <button id="soundBtn" type="button" aria-pressed="false" aria-label="Sound is off">Sound</button>
   <button id="themeBtn" type="button"><span id="themeLabel">Paper</span></button>
@@ -89,5 +90,6 @@
 
 <script type="module" src="plate-tectonics/pt-ui.js?v=20261212f"></script>
 <script type="module" src="astro-course/story-return.js"></script>
+<div class="pt-onboard" role="status">Pull trigger on "Iceland", "Himalaya", or "Fault" to animate the lithosphere</div>
 </body>
 </html>

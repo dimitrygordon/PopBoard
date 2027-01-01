@@ -1,5 +1,5 @@
 /**
- * PopBoard pendulum study module — full nonlinear damped pendulum.
+ * PopBoard pendulum study module: full nonlinear damped pendulum.
  *
  *   θ'' = -(g/L) sin(θ) − b θ'
  *

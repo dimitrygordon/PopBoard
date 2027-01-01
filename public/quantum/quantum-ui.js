@@ -223,6 +223,20 @@ function sync() {
   }
   $("readout").textContent = readout();
   $("note").textContent = NOTES[st.mode];
+  if ($("quantumResetBtn") && !$("quantumResetBtn").dataset.wired) {
+    $("quantumResetBtn").dataset.wired = "1";
+    $("quantumResetBtn").addEventListener("click", () => {
+      st.photon = { lam: snap("lam", 500) };
+      st.photoelectric = { lam: snap("lamPE", 400), inten: 50, metal: "Na" };
+      st.hydrogen = { nUp: 3, nLow: 2 };
+      st.debroglie = { particle: "electron", v: snap("vE", 2e6), vs: { electron: snap("vE", 2e6), proton: snap("vP", 2e3), baseball: snap("vB", 40) } };
+      st.doubleslit = { source: "electron", lam: snap("lamDS", 550), keV: snap("keV", 50), watched: false, curve: false, hits: [], key: "" };
+      st.sandbox = { source: "light", target: "metal", metal: "Zn", lam: snap("lamSB", 250), inten: 60, keV: snap("keV", 50), dL: snap("dL", 0.25), dE: snap("dE", 1), watched: false, curve: false, hits: [], key: "" };
+      running = false;
+      buildControls();
+      sync();
+    });
+  }
   sc.setAttribute("aria-label", TITLES[st.mode] + ". " + readout().replace(/\n/g, ". "));
   writeUrl();
   dirty = true;
