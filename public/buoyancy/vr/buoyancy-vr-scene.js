@@ -213,7 +213,7 @@ export function createBuoyancyVRScene({ THREE, O_y = 1.05 } = {}) {
     ctx.lineWidth = 8;
     ctx.strokeRect(4, 4, w - 8, h - 8);
     ctx.fillStyle = "#56B4E9";
-    ctx.font = "700 58px system-ui, sans-serif";
+    ctx.font = "700 64px system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText("W_disp: 43.1 N", w / 2, h / 2);
@@ -410,7 +410,7 @@ export function createBuoyancyVRScene({ THREE, O_y = 1.05 } = {}) {
     ctx.fillRect(10, 62, canvas.width - 20, 132);
     const parts = String(label || "").split(" ");
     ctx.fillStyle = "#F3EAD6";
-    ctx.font = "700 58px system-ui, sans-serif";
+    ctx.font = "700 64px system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     if (parts.length >= 2) {
@@ -434,7 +434,7 @@ export function createBuoyancyVRScene({ THREE, O_y = 1.05 } = {}) {
     ctx.lineWidth = 8;
     ctx.strokeRect(4, 4, canvas.width - 8, canvas.height - 8);
     ctx.fillStyle = "#56B4E9";
-    ctx.font = "700 58px system-ui, sans-serif";
+    ctx.font = "700 64px system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(text, canvas.width / 2, canvas.height / 2);

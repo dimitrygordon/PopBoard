@@ -71,7 +71,7 @@ export function buildTelemetryReadouts(vrState, evalData, subInfo) {
       id: "fsub",
       label: isSub ? "Sub density" : "Part underwater",
       value: isSub && subInfo
-        ? subInfo.rhoSub.toFixed(0) + " kg/m^3"
+        ? subInfo.rhoSub.toFixed(0) + " kg/m³"
         : (evalData.fSub * 100).toFixed(1) + "% (" + vrState.stateLabel + ")",
       color: OKABE_ITO.yellow,
     },
