@@ -515,6 +515,16 @@ export function paintPTBoard(ctx, state) {
   ctx.fillStyle = "#F8FAFC";
   ctx.font = "bold " + TITLE_PX + "px system-ui, sans-serif";
   ctx.fillText("P-T Board", 24, 78);
+  ctx.font = "600 56px system-ui, sans-serif";
+  ctx.fillStyle = "#E6B84C";
+  ctx.fillText(d.pressureGPa.toFixed(3) + " GPa", 24, 148);
+  ctx.fillStyle = "#56B4E9";
+  ctx.fillText(d.pressureKbar.toFixed(2) + " kbar", 360, 148);
+  // Keep coolingSplit note in legend footer when room permits
+  if (d.node === "Igneous" || d.node === "Magma") {
+    ctx.fillStyle = "#CBD5E1";
+    ctx.fillText(STRINGS.coolingSplit, 1180, h - 24, w - 1204);
+  }
   const pad = PT_PAD;
   ctx.font = "bold 68px system-ui, sans-serif";
   const labels = placeFieldLabels(state, (s) => Math.max(ctx.measureText(s).width, s.length * 24), w, h, pad);
