@@ -41,12 +41,13 @@
 <p class="sr-only">A top-down view of shallow water. Tap to add dippers that make circular waves, drag them around, splash the surface, add walls with one or two slits, and change the frequency to see interference and diffraction.</p>
 
 <header class="hud">
-  <button id="studyBackBtn" class="study-back-btn" type="button" data-study-back aria-label="Back to Study library">
+  <a id="studyBackBtn" class="study-back-btn" href="/study" data-study-back aria-label="Back to Study library">
     <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
     <span class="back-label">Back</span>
-  </button>
+  </a>
   <p class="title">Ripple Tank</p>
   <button id="helpBtn" type="button" class="fun-help" aria-label="About this model" aria-haspopup="dialog">?</button>
+  <button id="resetBtn" type="button">Reset</button>
   <button id="vrBtn" type="button" class="vr-btn" hidden>Enter VR</button>
   <button id="soundBtn" type="button" aria-pressed="false" aria-label="Sound is off">Sound</button>
   <button id="themeBtn" type="button"><span id="themeLabel">Paper</span></button>
@@ -88,5 +89,6 @@
 </div>
 
 <script type="module" src="ripple-tank/rt-ui.js?v=20261212f"></script>
+<div class="rv-vr-onboard" role="status">Pull trigger on "Double Slit" to observe constructive and destructive interference</div>
 </body>
 </html>

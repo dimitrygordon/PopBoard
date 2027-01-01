@@ -10,6 +10,35 @@ export const SNAP_COOLDOWN_MS = 280;
 export const MIN_HEIGHT_OFFSET = -0.6;
 export const MAX_HEIGHT_OFFSET = 0.8;
 
+// Rigs registered by createVRComfort, so VRInput can attach controllers to the moving
+// rig even when a module passes the scene (CC-2). Weak references avoid leaks.
+const registeredRigs = [];
+
+/** Register a player rig so kit input can follow it. Returns an unregister function. */
+export function registerVRRig(rig) {
+  if (!rig) return () => {};
+  registeredRigs.push(new WeakRef(rig));
+  return () => unregisterVRRig(rig);
+}
+
+export function unregisterVRRig(rig) {
+  for (let i = registeredRigs.length - 1; i >= 0; i--) {
+    const r = registeredRigs[i].deref();
+    if (!r || r === rig) registeredRigs.splice(i, 1);
+  }
+}
+
+/** Live registered rigs, most recent last. */
+export function getRegisteredVRRigs() {
+  const out = [];
+  for (let i = registeredRigs.length - 1; i >= 0; i--) {
+    const r = registeredRigs[i].deref();
+    if (!r) registeredRigs.splice(i, 1);
+    else out.push(r);
+  }
+  return out;
+}
+
 function degToRad(deg) {
   return (deg * Math.PI) / 180;
 }
@@ -45,6 +74,7 @@ export function createVRComfort({
   onViewpointChange = null,
   onBlink = null,
 } = {}) {
+  if (rig) registerVRRig(rig);
   const stepDeg = Math.abs(Number(snapAngleDeg) || SNAP_TURN_DEG);
   const vpList = viewpoints.map((vp) => ({
     id: vp.id,
