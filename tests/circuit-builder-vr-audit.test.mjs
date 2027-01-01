@@ -5,6 +5,8 @@ import {
   createCircuitVRState, getCircuitPanelButtons, unfitCircuitLabels, circuitButtonLayout,
   telemetryRowFit, wrapLabelWords, measureLabelWidth, panelPose, CBV_PANEL
 } from "../public/circuit-builder/vr/cbv-vr-model.js";
+import { createVRPanel } from "../public/shared/vr-kit/index.js";
+import { effectivePx, recordingCanvas } from "../public/circuit-builder/vr/cbv-vr-text.js";
 
 const read = (n) => readFileSync(new URL("../public/" + n, import.meta.url), "utf8");
 const DASH = new RegExp("[\\u2013\\u2014]|&" + "mdash;|&" + "ndash;|&#" + "8212;|&#" + "8211;|&#x" + "2014;|&#x" + "2013;", "i");
@@ -23,9 +25,11 @@ test("owned circuit-builder files have zero banned dashes", () => {
 
 test("VR telemetry canvas text is at least 56 px", () => {
   const src = read("circuit-builder/vr/cbv-vr.js");
-  const canvasFonts = [...src.matchAll(/ctx\.font = "[^"]*?(\d+)px/g)].map((m) => Number(m[1]));
-  assert.ok(canvasFonts.length > 0);
-  assert.ok(canvasFonts.every((n) => n >= 56), canvasFonts.join(","));
+  assert.match(src, /CBV_PANEL\.minText/);
+  assert.match(src, /CBV_PANEL\.titlePx/);
+  assert.ok(CBV_PANEL.minText >= 56);
+  assert.ok(CBV_PANEL.titlePx >= 56);
+  assert.equal(CBV_PANEL.minText, CBV_PANEL.titlePx);
   assert.match(src, /Arrow speed scaled for clarity/);
   assert.doesNotMatch(src, /ctx\.font = "[^"]*(?:20|21|22|24)px/);
 });
@@ -76,7 +80,7 @@ test("telemetry labels and values share 56 px and fit with padding", () => {
     { label: "Flow", value: "Conventional" }
   ];
   for (const row of rows) {
-    const fit = telemetryRowFit(row.label, row.value, rowW, 56);
+    const fit = telemetryRowFit(row.label, row.value, rowW, CBV_PANEL.minText);
     assert.equal(fit.labelPx, fit.valuePx);
     assert.ok(fit.px >= 56);
     assert.ok(fit.fits, JSON.stringify(fit));
@@ -84,6 +88,28 @@ test("telemetry labels and values share 56 px and fit with padding", () => {
   const src = read("circuit-builder/vr/cbv-vr.js");
   assert.match(src, /telemetryRowFit/);
   assert.match(src, /panelPose/);
+});
+
+test("runtime fillText stays at least 56 effective px on the console panel", () => {
+  const rec = recordingCanvas(CBV_PANEL.width, CBV_PANEL.height);
+  const panel = createVRPanel({
+    canvas: rec.canvas,
+    title: "Circuit Controls",
+    width: CBV_PANEL.width,
+    height: CBV_PANEL.height,
+    worldWidth: CBV_PANEL.worldWidth,
+    fontPx: CBV_PANEL.minText,
+    titleFontPx: CBV_PANEL.titlePx,
+    columns: 2,
+    buttons: getCircuitPanelButtons(createCircuitVRState("series")),
+  });
+  panel.render();
+  assert.ok(rec.draws.length > 0);
+  const canvasW = rec.canvas.width;
+  const min = Math.min(...rec.draws.map((d) => effectivePx(d.drawnPx, CBV_PANEL.worldWidth, canvasW)));
+  assert.ok(min >= 56, "console min effective px " + min);
+  const sizes = new Set(rec.draws.map((d) => Math.round(d.drawnPx)));
+  assert.equal(sizes.size, 1, "console fonts " + [...sizes]);
 });
 
 test("both panel centers share the same y on the 1.20 m arc", () => {

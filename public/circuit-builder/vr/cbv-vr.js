@@ -27,6 +27,10 @@ import {
   panelPose,
   CBV_PANEL,
 } from "./cbv-vr-model.js";
+import { createFillTextProbe, effectivePx, meshWorldWidth } from "./cbv-vr-text.js";
+
+const consoleProbe = createFillTextProbe();
+const boardProbe = createFillTextProbe();
 
 function isSimFlag() {
   return new URLSearchParams(window.location.search).get("xrsim") === "1";
@@ -101,6 +105,7 @@ function createTelemetryBoard() {
   canvas.width = 1024;
   canvas.height = 1024;
   const ctx = canvas.getContext("2d");
+  boardProbe.wrap(ctx);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.generateMipmaps = false;
@@ -108,7 +113,7 @@ function createTelemetryBoard() {
   tex.magFilter = THREE.LinearFilter;
 
   const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.70, 0.70 * 1024 / 1024), mat);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(CBV_PANEL.worldWidth, CBV_PANEL.worldWidth * 1024 / 1024), mat);
 
   function drawWrapped(text, x, y, maxW, px, align) {
     const wrapped = wrapLabelWords(text, maxW, px);
@@ -125,7 +130,8 @@ function createTelemetryBoard() {
     const br = sol.branches.find((b) => b.id === state.selectedBranchId) || sol.branches[0];
     const pad = 36;
     const rowW = 1024 - pad * 2;
-    const px = 56;
+    const px = CBV_PANEL.minText;
+    boardProbe.reset();
 
     ctx.fillStyle = "#131B26";
     ctx.fillRect(0, 0, 1024, 1024);
@@ -134,7 +140,7 @@ function createTelemetryBoard() {
     ctx.strokeRect(10, 10, 1004, 1004);
 
     ctx.fillStyle = "#F4EFE6";
-    ctx.font = "700 68px Inter, system-ui, sans-serif";
+    ctx.font = "700 " + CBV_PANEL.titlePx + "px Inter, system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.fillText("Multimeter Board", pad, 78);
 
@@ -186,7 +192,7 @@ function createTelemetryBoard() {
     tex.needsUpdate = true;
   }
 
-  return { mesh, draw };
+  return { mesh, draw, canvas };
 }
 
 function gridToLocal(col, row) {
@@ -372,20 +378,27 @@ export function initCircuitBuilderVR() {
       title: "Circuit Controls",
       width: 1024,
       height: 1024,
-      worldWidth: 0.70,
+      worldWidth: CBV_PANEL.worldWidth,
       columns: 2,
+      fontPx: CBV_PANEL.minText,
+      titleFontPx: CBV_PANEL.titlePx,
       buttons: getCircuitPanelButtons(state),
       THREE,
     });
+    consoleProbe.wrap(panel.canvas.getContext("2d"));
     const conPose = panelPose(CBV_PANEL.azimuthDeg);
     panel.mesh.position.set(conPose.x, conPose.y, conPose.z);
-    panel.mesh.lookAt(0, CBV_PANEL.eyeY, 0.85);
+    panel.mesh.lookAt(0, panel.mesh.position.y, 0.42);
+    panel.mesh.rotation.x = 0;
+    panel.mesh.rotation.z = 0;
     scene.add(panel.mesh);
 
     telemetry = createTelemetryBoard();
     const boardPose = panelPose(-CBV_PANEL.azimuthDeg);
     telemetry.mesh.position.set(boardPose.x, boardPose.y, boardPose.z);
-    telemetry.mesh.lookAt(0, CBV_PANEL.eyeY, 0.85);
+    telemetry.mesh.lookAt(0, telemetry.mesh.position.y, 0.42);
+    telemetry.mesh.rotation.x = 0;
+    telemetry.mesh.rotation.z = 0;
     scene.add(telemetry.mesh);
 
     comfort = createVRComfort({
@@ -400,6 +413,7 @@ export function initCircuitBuilderVR() {
   }
 
   function refreshHUD() {
+    consoleProbe.reset();
     panel.setButtons(getCircuitPanelButtons(state));
     panel.render();
     telemetry.draw(state);
@@ -539,11 +553,24 @@ export function initCircuitBuilderVR() {
       if (dirtyHUD) refreshHUD();
       renderer.render(scene, camera);
 
+      const pack = (mesh, canvas, probe) => {
+        const worldW = meshWorldWidth(mesh) || CBV_PANEL.worldWidth;
+        const mapped = probe.draws.map((d) => ({ ...d, effectivePx: effectivePx(d.drawnPx, worldW, canvas.width) }));
+        const minEffectivePx = mapped.length ? Math.min(...mapped.map((r) => r.effectivePx)) : 0;
+        return { worldWidthM: worldW, canvasWidth: canvas.width, canvasHeight: canvas.height, minEffectivePx, draws: mapped };
+      };
       window.__circuitBuilderVR = {
         drawCalls: renderer.info.render.calls,
         triangles: renderer.info.render.triangles,
         state: { presetId: state.presetId, flowMode: state.flowMode, fuseTripped: state.solution.fuseTripped },
+        textMetrics() {
+          return {
+            console: pack(panel.mesh, panel.canvas, consoleProbe),
+            board: pack(telemetry.mesh, telemetry.canvas, boardProbe),
+          };
+        },
       };
+      window.__POPBOARD_XRSIM__ = window.__circuitBuilderVR;
     });
   }
 
@@ -563,6 +590,14 @@ export function initCircuitBuilderVR() {
     simActive = true;
     overlayRefs.overlay.style.display = "flex";
     enterBtn.hidden = true;
+    if (overlayRefs.exitBtn) {
+      overlayRefs.exitBtn.style.font = "700 14px/1.2 system-ui, sans-serif";
+      overlayRefs.exitBtn.style.position = "fixed";
+      overlayRefs.exitBtn.style.top = "12px";
+      overlayRefs.exitBtn.style.right = "12px";
+      overlayRefs.exitBtn.style.zIndex = "10000";
+      document.body.appendChild(overlayRefs.exitBtn);
+    }
   }
 
   return { state };
