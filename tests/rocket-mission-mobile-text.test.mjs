@@ -128,3 +128,49 @@ test("Rocket canvas labels stay at or above 14 CSS px at 390x844", { timeout: 60
     server.close();
   }
 });
+
+test("Rocket mobile Staging legend boxes stay clear of the axis labels", { timeout: 60000 }, async () => {
+  const { server, base } = await serve();
+  const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
+  try {
+    const page = await browser.newPage();
+    await page.evaluateOnNewDocument(() => {
+      window.__sceneDraws = [];
+      const orig = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function (str, x, y, maxW) {
+        const canvas = this.canvas;
+        if (canvas && canvas.id === "scene") {
+          const match = String(this.font).match(/(\d+(?:\.\d+)?)px/);
+          const fontPx = match ? Number(match[1]) : 0;
+          const width = this.measureText(String(str)).width;
+          let left = x;
+          if (this.textAlign === "center") left = x - width / 2;
+          if (this.textAlign === "right") left = x - width;
+          const top = this.textBaseline === "middle" ? y - fontPx / 2 : y - fontPx;
+          const bottom = this.textBaseline === "middle" ? y + fontPx / 2 : y;
+          window.__sceneDraws.push({ text: String(str), left, right: left + width, top, bottom });
+        }
+        return orig.call(this, str, x, y, maxW);
+      };
+    });
+    await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+    await page.goto(base + "/study-rocket-mission.html", { waitUntil: "domcontentloaded", timeout: 30000 });
+    await page.click('.tool[data-show="staging"]');
+    await new Promise((r) => setTimeout(r, 400));
+    const overlap = await page.evaluate(() => {
+      const draws = window.__sceneDraws || [];
+      const legend = draws.filter((d) => d.text === "payload" || d.text === "structure" || d.text === "fuel");
+      const axis = draws.filter((d) => d.text === "1 stage" || d.text === "2 stages" || d.text === "orbit" || d.text === "Δv (km/s)" || /^[0-9]+$/.test(d.text));
+      const hits = [];
+      const intersects = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+      for (const a of legend) for (const b of axis) if (intersects(a, b)) hits.push({ legend: a, axis: b });
+      return { legend: legend.length, axis: axis.length, hits };
+    });
+    assert.ok(overlap.legend >= 3, "missing staging legend " + JSON.stringify(overlap));
+    assert.ok(overlap.axis >= 3, "missing staging axis labels " + JSON.stringify(overlap));
+    assert.equal(overlap.hits.length, 0, "staging legend overlaps axis labels: " + JSON.stringify(overlap.hits));
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});

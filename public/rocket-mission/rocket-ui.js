@@ -340,7 +340,8 @@ function drawEquation() {
 }
 function drawStaging() {
   const v = shown("staging", st.staging), W = size.w, H = size.h;
-  const top = 64, bh = H - 170, colW = Math.min(90, W * 0.14);
+  const narrow = W < 560;
+  const top = 64, bh = H - (narrow ? 214 : 170), colW = Math.min(90, W * 0.14);
   const draw1 = (x, label, segs) => {
     let y = top;
     for (const sgm of segs) {
@@ -357,7 +358,7 @@ function drawStaging() {
   draw1(20, "1 stage", [{ f: p, c: T.weight }, { f: st1, c: T.dim, a: 0.6 }, { f: 1 - p - st1, c: T.thrust, a: 0.35 }]);
   const pi = Math.sqrt(p), m2 = pi, s2 = e * (m2 - p), f2 = m2 - p - s2, s1 = e * (1 - m2), f1 = 1 - m2 - s1;
   draw1(40 + colW, "2 stages", [{ f: p, c: T.weight }, { f: s2, c: T.dim, a: 0.6 }, { f: f2, c: T.thrust, a: 0.35 }, { f: s1, c: T.dim, a: 0.6 }, { f: f1, c: T.thrust, a: 0.35 }]);
-  const lx = 20, ly = top + bh + 22;
+  const lx = 20, ly = top + bh + (narrow ? 56 : 22);
   for (const [i, [c, a, t]] of [[T.weight, 1, "payload"], [T.dim, 0.6, "structure"], [T.thrust, 0.35, "fuel"]].entries()) {
     ctx.fillStyle = c; ctx.globalAlpha = a; ctx.fillRect(lx + i * 100, ly - 10, 14, 14); ctx.globalAlpha = 1;
     text(ctx, T, t, lx + i * 100 + 20, ly + 2, "left", T.ink, 12);
