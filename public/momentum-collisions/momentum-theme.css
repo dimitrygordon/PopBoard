@@ -79,7 +79,7 @@ button:focus-visible, input:focus-visible, canvas:focus-visible { outline: 2px s
 input[type="range"] { width: 100%; min-height: var(--mc-hit); margin: 0; accent-color: var(--mc-ink); touch-action: pan-y; }
 .formula { margin: 0; font: 14px/1.5 ui-monospace, Menlo, monospace; white-space: pre-line; }
 .caption { margin: 0; font-size: 14px; line-height: 1.45; color: var(--mc-ink-dim); }
-.formula sub, .caption sub, .readout sub, sub { font-size: 13px; }
+.formula sub, .caption sub, .readout sub, sub { font-size: 14px; }
 .toolbar { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; background: var(--mc-chrome);
   padding: 8px calc(12px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
 

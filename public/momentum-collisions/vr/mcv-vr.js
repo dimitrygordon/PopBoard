@@ -123,7 +123,7 @@ function createTelemetryBoard() {
   tex.magFilter = THREE.LinearFilter;
 
   const mesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.69, 0.566),
+    new THREE.PlaneGeometry(0.94, 0.771),
     new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false })
   );
 
@@ -333,11 +333,11 @@ export function initMomentumVR() {
     panel = createHudPanel({
       title: "Momentum Lab",
       width: 680,
-      height: 700,
-      worldWidth: 0.572,
+      height: 1100,
+      worldWidth: 0.80,
       columns: 2,
       fontPx: 56,
-      buttonHeight: 72,
+      buttonHeight: 112,
       padding: 16,
       gap: 8,
       buttons: getMomentumPanelButtons(state),
@@ -358,13 +358,13 @@ export function initMomentumVR() {
       const place = (mesh, azDeg) => {
         const az = (azDeg * Math.PI) / 180;
         mesh.position.copy(eye)
-          .addScaledVector(forward, Math.cos(az) * 1.20)
-          .addScaledVector(right, Math.sin(az) * 1.20);
+          .addScaledVector(forward, Math.cos(az) * 1.74)
+          .addScaledVector(right, Math.sin(az) * 1.74);
         mesh.position.y = eye.y - 0.15;
         mesh.lookAt(eye.x, mesh.position.y, eye.z);
       };
-      place(telemetry.mesh, -34);
-      place(panel.mesh, 34);
+      place(telemetry.mesh, -18);
+      place(panel.mesh, 18);
     }
 
     comfort = createVRComfort({
@@ -442,16 +442,73 @@ export function initMomentumVR() {
     dirtyHUD = false;
     panel.mesh.visible = state.hudVisible;
     telemetry.mesh.visible = state.hudVisible;
-    panel.setButtons(getMomentumPanelButtons(state));
+    panel.setButtons([...getMomentumPanelButtons(state), { id: "exit", label: "Exit VR" }]);
     panel.render();
     telemetry.draw(state, evaluateMomentumVR(state));
     publishEffectiveText([
       { id: "telemetry", mesh: telemetry.mesh, canvas: telemetry.canvas },
       { id: "console", mesh: panel.mesh, canvas: panel.canvas },
     ]);
+    const rects = panel.getRects();
+    const canvasW = panel.canvas.width;
+    const worldW = panel.mesh.geometry.parameters.width;
+    const minCanvasH = Math.min(...rects.map((rect) => rect.height));
+    window.__vrButtons = {
+      minCanvasH,
+      canvasW,
+      worldW,
+      standardPx: minCanvasH * (worldW / canvasW) * (1024 / 0.80),
+    };
+    window.__vrPreview = {
+      camera,
+      panels: [telemetry.mesh, panel.mesh],
+      subjectRoot: scene,
+      controlMesh: panel.mesh,
+      controlCanvas: panel.canvas,
+      telemetryCanvas: telemetry.canvas,
+      getControlButtons: () => panel.getRects(),
+    };
+    window.__vrSessionApi = {
+      get input() { return vrInput; },
+      isSessionActive: () => !!(sessionCtrl && sessionCtrl.isActive()),
+      getState: () => ({
+        playing: state.playing,
+        exited: !(overlayRefs && overlayRefs.overlay.style.display !== "none"),
+      }),
+      rayForButton(id) {
+        const button = panel.getRects().find((rect) => rect.id === id);
+        if (!button) return null;
+        panel.mesh.updateWorldMatrix(true, false);
+        const u = (button.x + button.width / 2) / panel.canvas.width;
+        const v = 1 - (button.y + button.height / 2) / panel.canvas.height;
+        const local = new THREE.Vector3(
+          (u - 0.5) * panel.mesh.geometry.parameters.width,
+          (v - 0.5) * panel.mesh.geometry.parameters.height,
+          0
+        );
+        const target = local.applyMatrix4(panel.mesh.matrixWorld);
+        const origin = new THREE.Vector3();
+        camera.getWorldPosition(origin);
+        return { origin, dir: target.clone().sub(origin).normalize() };
+      },
+    };
+    window.__vrContrastPairs = [
+      ["#F3EAD6", "#111827"],
+      ["#B9C4D4", "#111827"],
+      ["#E6B84C", "#111827"],
+      ["#56B4E9", "#111827"],
+      ["#0B1130", "#E6B84C"],
+      ["#F4EFE6", "#2A1B18"],
+      ["#F3EAD6", "#1D2432"],
+    ];
   }
 
   function handleAction(id) {
+    if (id === "exit") {
+      if (sessionCtrl && sessionCtrl.isActive()) sessionCtrl.exitVR();
+      if (overlayRefs && overlayRefs.exitBtn) overlayRefs.exitBtn.click();
+      return;
+    }
     if (id.startsWith("mode:")) {
       state.mode = id.slice(5);
       applyMomentumPreset(state, state.presetId);
@@ -499,14 +556,18 @@ export function initMomentumVR() {
     buildScene();
 
     vrInput = new VRInput(THREE, renderer, rig, {
-      interactables: [panel.mesh],
-      onSelect: (hit) => {
+      onSelectStart: (_index, ray) => {
+        if (!vrInput || !ray) return;
+        const hit = vrInput.hitTest(ray, [panel.mesh])[0];
         if (hit && hit.object === panel.mesh && hit.uv) {
           const btn = panel.hitTestUV(hit.uv.x, hit.uv.y);
           if (btn) handleAction(btn.id);
         }
       },
-      onSecondaryPress: () => {
+      onThumbstick: (index, axes) => {
+        if (index === 1 && axes) comfort.processThumbstick(axes.x);
+      },
+      onSecondaryButton: () => {
         state.hudVisible = !state.hudVisible;
         dirtyHUD = true;
       },
@@ -564,10 +625,7 @@ export function initMomentumVR() {
       }
 
       if (vrInput && sessionCtrl.isActive()) {
-        const axes = vrInput.update();
-        if (axes && Math.abs(axes.rightX || 0) > 0.01) {
-          comfort.updateSnapTurn(axes.rightX, ts);
-        }
+        vrInput.update(frameDt);
       }
 
       if (dirtyHUD) refreshHUD();

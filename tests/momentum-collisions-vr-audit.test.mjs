@@ -18,8 +18,13 @@ test("momentum VR audit: telemetry canvas fonts are at least 56 px", () => {
   assert.match(src, /installEffectiveTextProbe/);
   assert.match(read("public/momentum-collisions/vr/effective-text.js"), /1204\.7/);
   assert.match(src, /enterBtn\.hidden = true/);
-  assert.match(src, /1\.20/);
-  assert.match(src, /-34/);
+  assert.match(src, /onSelectStart: \(_index, ray\)/);
+  assert.match(src, /onThumbstick: \(index, axes\)/);
+  assert.doesNotMatch(src, /ev\.controller/);
+  assert.doesNotMatch(src, /onSelect:/);
+  assert.doesNotMatch(src, /updateSnapTurn/);
+  assert.match(src, /1\.74/);
+  assert.match(src, /-18/);
 });
 
 test("momentum VR audit: button panel uses one font size and equal column widths", () => {
@@ -29,8 +34,8 @@ test("momentum VR audit: button panel uses one font size and equal column widths
   assert.match(src, /mesh\.lookAt\(eye\.x, mesh\.position\.y, eye\.z\)/);
   assert.match(src, /columns: 2/);
   assert.match(src, /createHudPanel/);
-  assert.match(src, /place\(telemetry\.mesh, -34\)/);
-  assert.match(src, /place\(panel\.mesh, 34\)/);
+  assert.match(src, /place\(telemetry\.mesh, -18\)/);
+  assert.match(src, /place\(panel\.mesh, 18\)/);
   const buttons = getMomentumPanelButtons(createMomentumVRState("elastic"));
   assert.equal(buttons.length % 2, 0);
 });
