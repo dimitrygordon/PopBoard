@@ -418,7 +418,9 @@ test("Round 4: lab dock CSS, labeled exit canvases, VR centroids, Geotherm legen
   assert.match(html, /\/shared\/corners\/corners\.css/);
   const panel = readFileSync(join(root, "public/rock-cycle/vr/rcv-panel.js"), "utf8");
   assert.match(panel, /computeFieldCentroids/);
-  assert.match(panel, /pad\.left \+ 490/);
+  assert.match(panel, /ctx\.fillText\("Geotherm", pad\.left \+ 700, plotBottom \+ 86\);/);
+  const { PT_PAD } = await import("../public/rock-cycle/vr/rcv-panel.js");
+  const { BOARD_W, BOARD_H } = await import("../public/rock-cycle/vr/rcv-layout.js");
   const { computeFieldCentroids } = await import("../public/rock-cycle/vr/rcv-panel.js");
   const { lookupField, diagramPoint, FIELD } = await import("../public/rock-cycle/rc-pt-diagram.js");
   const states = [
@@ -427,21 +429,21 @@ test("Round 4: lab dock CSS, labeled exit canvases, VR centroids, Geotherm legen
     { composition: "mafic", water: true, tempC: 180, depthKm: 8 },
     { composition: "felsic", water: true, tempC: 180, depthKm: 8, rockId: "marble" },
   ];
-  const pad = { left: 430, right: 126, top: 128, bottom: 120 };
+  const pad = PT_PAD;
   for (const partial of states) {
-    const cents = computeFieldCentroids(partial, 1536, 1024, pad);
+    const cents = computeFieldCentroids(partial, BOARD_W, BOARD_H, pad);
     for (const field of Object.keys(cents)) {
       const c = cents[field];
       assert.ok(c.count > 0, field);
-      assert.ok(c.x >= pad.left && c.x <= 1536 - pad.right, field + " x");
-      assert.ok(c.y >= pad.top && c.y <= 1024 - pad.bottom + 20, field + " y");
-      const invT = 20 + ((c.x - pad.left) / (1536 - pad.left - pad.right)) * (1300 - 20);
-      const invZ = ((c.y - pad.top) / (1024 - pad.top - pad.bottom)) * 40;
+      assert.ok(c.x >= pad.left && c.x <= BOARD_W - pad.right, field + " x");
+      assert.ok(c.y >= pad.top && c.y <= BOARD_H - pad.bottom + 20, field + " y");
+      const invT = 20 + ((c.x - pad.left) / (BOARD_W - pad.left - pad.right)) * (1300 - 20);
+      const invZ = ((c.y - pad.top) / (BOARD_H - pad.top - pad.bottom)) * 40;
       const sampled = lookupField({ tempC: invT, depthKm: Math.max(0, Math.min(40, invZ)), composition: partial.composition, water: partial.water });
       if (field !== FIELD.DIAGENESIS) assert.equal(sampled, field, field + " centroid stays in field for " + partial.composition);
     }
   }
-  assert.ok(430 + 490 + 140 < 1536);
+  assert.ok(pad.left + 700 + 280 < BOARD_W - pad.right);
 });
 
 function fullLabPath() {
