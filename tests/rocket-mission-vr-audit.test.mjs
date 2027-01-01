@@ -46,7 +46,7 @@ test("Rocket VR Preview launcher hides while xrsim is active", () => {
 
 test("Rocket launch pad and telemetry panel keep clearance from the nosecone", () => {
   const vr = pub("rocket-mission/vr/rocket-vr.js");
-  assert.match(vr, /dioramaRoot\.position\.set\(0, eyeY - 0\.50, -1\.15\)/);
+  assert.match(vr, /dioramaRoot\.position\.set\(0\.16, eyeY - 0\.50, -1\.28\)/);
   assert.match(vr, /leftAz = \(-24 \* Math\.PI\) \/ 180/);
   assert.match(vr, /radius = 1\.20/);
   assert.match(vr, /panelY = eye\.y - 0\.15/);
@@ -57,7 +57,7 @@ test("Rocket launch pad and telemetry panel keep clearance from the nosecone", (
   assert.match(panels, /TELEMETRY_FONT = 88/);
   assert.match(panels, /CONSOLE_FONT = 76/);
   assert.match(panels, /MIN_TEXT = 56/);
-  assert.match(panels, /VALUE_CAP = 0\.48/);
+  assert.match(panels, /VALUE_CAP = 0\.46/);
   assert.doesNotMatch(vr, /telemetryPanel\.mesh\.position\.set\(0, 1\.54, -1\.82\)/);
   assert.match(vr, /getPanelFacing/);
 });
@@ -105,7 +105,7 @@ function makeMockCtx(canvas) {
     measureText(text) {
       const m = String(this.font).match(/(\d+(?:\.\d+)?)px/);
       const px = m ? Number(m[1]) : 16;
-      return { width: String(text).length * px * 0.62 };
+      return { width: String(text).length * px * 0.55 };
     },
     fillText() {},
   };
@@ -149,6 +149,52 @@ test("Rocket runtime fillText meter keeps each panel at 56 effective px or more"
   }
   assert.match(pub("rocket-mission/vr/rocket-vr.js"), /getEffectiveText/);
   assert.match(pub("rocket-mission/vr/rocket-vr-panels.js"), /instrumentFillText/);
+});
+
+test("Rocket fillText widths fit each cell and panel text boxes do not overlap", async () => {
+  const THREE = await import("../public/vendor/three/three.module.min.js");
+  globalThis.document = {
+    createElement(tag) {
+      if (tag !== "canvas") return {};
+      const canvas = { width: 0, height: 0, getContext() { return makeMockCtx(canvas); } };
+      return canvas;
+    },
+  };
+  const panels = await import("../public/rocket-mission/vr/rocket-vr-panels.js");
+  const meter = await import("../public/rocket-mission/vr/rocket-vr-text-meter.js");
+  const telemetry = panels.createRocketTelemetryPanel(THREE);
+  telemetry.setTitle("Thrust & Newton's 3rd Law");
+  telemetry.setReadouts([
+    { id: "force", label: "Thrust", value: "900 kN" },
+    { id: "weight", label: "Weight", value: "588 kN" },
+    { id: "twr", label: "TWR", value: "1.53 lifts" },
+    { id: "scale", label: "Note", value: "Rocket not to scale." },
+  ]);
+  telemetry.render();
+  const consolePanel = panels.createRocketConsolePanel(THREE, [
+    { id: "mode_next", label: "equation" },
+    { id: "mode_hohmann", label: "To Mars" },
+    { id: "mode_lander", label: "Mars Lander" },
+    { id: "play_pause", label: "Pause" },
+    { id: "param_down", label: "Param -" },
+    { id: "param_up", label: "Param +" },
+    { id: "viewpoint", label: "Viewpoint" },
+    { id: "self_check", label: "Got It" },
+  ]);
+  consolePanel.render();
+  for (const [name, panel] of [["telemetry", telemetry], ["console", consolePanel]]) {
+    const report = meter.panelTextLayoutReport(panel.ctx);
+    assert.equal(report.missingCell.length, 0, name + " missing cell " + report.missingCell.join(", "));
+    assert.equal(report.overflow.length, 0, name + " overflow " + report.overflow.join(", "));
+    assert.equal(report.overlaps.length, 0, name + " overlap " + JSON.stringify(report.overlaps));
+  }
+});
+
+test("Rocket xrsim keeps one owned Exit VR Preview control", () => {
+  const vr = pub("rocket-mission/vr/rocket-vr.js");
+  assert.match(vr, /rmVrExitWrap/);
+  assert.match(vr, /vr-kit-exit-preview/);
+  assert.match(vr, /nextMode === "mars-lander" \? "Lander" : nextMode/);
 });
 
 test("Rocket VRInput still receives the moving rig", () => {

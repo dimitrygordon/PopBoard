@@ -1,6 +1,6 @@
 // Owned Rocket Mission VR panels: labels and values share one font, never under 56 px.
 
-import { instrumentFillText, resetTextMeter } from "./rocket-vr-text-meter.js";
+import { instrumentFillText, resetTextMeter, registerCell } from "./rocket-vr-text-meter.js";
 
 const PAL = {
   bg: "#0E141B",
@@ -14,9 +14,13 @@ const PAL = {
 
 export const MIN_TEXT = 56;
 export const MIN_HIT = 112;
-export const VALUE_CAP = 0.48;
+export const VALUE_CAP = 0.46;
 export const TELEMETRY_FONT = 88;
 export const CONSOLE_FONT = 76;
+export const TELEMETRY_W = 1400;
+export const TELEMETRY_H = 720;
+export const CONSOLE_W = 1200;
+export const CONSOLE_H = 640;
 
 function roundRect(ctx, x, y, w, h, r) {
   const rr = Math.min(r, w / 2, h / 2);
@@ -60,10 +64,16 @@ function makeMesh(THREE, canvas, worldWidth) {
   return { tex, mesh };
 }
 
+function isFooterRow(row) {
+  const id = String(row.id || "");
+  const label = String(row.label || "");
+  return id === "scale" || id === "ring" || /^note$/i.test(label) || /scale note/i.test(label);
+}
+
 export function createRocketTelemetryPanel(THREE) {
   const canvas = document.createElement("canvas");
-  canvas.width = 1400;
-  canvas.height = 720;
+  canvas.width = TELEMETRY_W;
+  canvas.height = TELEMETRY_H;
   const ctx = canvas.getContext("2d");
   instrumentFillText(ctx);
   const { tex, mesh } = makeMesh(THREE, canvas, 0.77);
@@ -78,7 +88,12 @@ export function createRocketTelemetryPanel(THREE) {
     const width = canvas.width;
     const height = canvas.height;
     const fontPx = TELEMETRY_FONT;
-    const valueMax = Math.floor(width * VALUE_CAP);
+    const pad = 32;
+    const gap = 16;
+    const labelW = Math.floor((width - pad * 2 - gap) * (1 - VALUE_CAP));
+    const valueW = Math.floor((width - pad * 2 - gap) * VALUE_CAP);
+    const footerRows = readouts.filter(isFooterRow);
+    const rows = readouts.filter((row) => !isFooterRow(row));
     ctx.fillStyle = PAL.bg;
     ctx.fillRect(0, 0, width, height);
     ctx.strokeStyle = PAL.border;
@@ -88,26 +103,38 @@ export function createRocketTelemetryPanel(THREE) {
     ctx.font = "700 " + fontPx + "px system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText(title, 36, 56);
+    registerCell(ctx, { id: "title", x: pad, y: 12, w: width - pad * 2, h: 96, role: "title" });
+    ctx.fillText(title, pad, 60);
 
-    const rowH = 140;
-    let y = 110;
+    let y = 112;
     ctx.font = "600 " + fontPx + "px system-ui, sans-serif";
-    for (const row of readouts) {
-      const mid = y + rowH / 2;
+    for (const row of rows) {
+      const labelLines = wrapValueLines(ctx, row.label, labelW);
+      const valueLines = wrapValueLines(ctx, row.value, valueW);
+      const lineCount = Math.max(labelLines.length, valueLines.length, 1);
+      const rowH = Math.max(112, 20 + lineCount * (fontPx + 8));
+      registerCell(ctx, { id: "label-" + row.label, x: pad, y, w: labelW, h: rowH, role: "label" });
+      registerCell(ctx, { id: "value-" + row.label, x: width - pad - valueW, y, w: valueW, h: rowH, role: "value" });
+      const blockH = lineCount * (fontPx + 8);
+      const startY = y + (rowH - blockH) / 2 + (fontPx + 8) / 2;
       ctx.textAlign = "left";
       ctx.fillStyle = PAL.muted;
-      ctx.fillText(String(row.label), 36, mid);
+      for (let i = 0; i < labelLines.length; i++) ctx.fillText(labelLines[i], pad, startY + i * (fontPx + 8));
       ctx.textAlign = "right";
       ctx.fillStyle = PAL.text;
-      const lines = wrapValueLines(ctx, row.value, valueMax);
-      const lineH = fontPx + 10;
-      const start = mid - ((lines.length - 1) * lineH) / 2;
-      for (let i = 0; i < lines.length; i++) ctx.fillText(lines[i], width - 36, start + i * lineH);
-      y += rowH;
+      for (let i = 0; i < valueLines.length; i++) ctx.fillText(valueLines[i], width - pad, startY + i * (fontPx + 8));
+      y += rowH + 10;
+    }
+
+    const footer = footerRows[0] ? String(footerRows[0].value) : "";
+    if (footer) {
+      registerCell(ctx, { id: "footer", x: pad, y: height - 108, w: width - pad * 2, h: 92, role: "footer" });
+      ctx.textAlign = "left";
+      ctx.fillStyle = PAL.muted;
+      ctx.fillText(footer, pad, height - 62);
     }
     tex.needsUpdate = true;
-    return { fontPx, valueMax };
+    return { fontPx, valueMax: valueW };
   }
 
   return { canvas, ctx, mesh, setTitle, setReadouts, render };
@@ -115,8 +142,8 @@ export function createRocketTelemetryPanel(THREE) {
 
 export function createRocketConsolePanel(THREE, buttons) {
   const canvas = document.createElement("canvas");
-  canvas.width = 1200;
-  canvas.height = 640;
+  canvas.width = CONSOLE_W;
+  canvas.height = CONSOLE_H;
   const ctx = canvas.getContext("2d");
   instrumentFillText(ctx);
   const { tex, mesh } = makeMesh(THREE, canvas, 0.74);
@@ -149,7 +176,8 @@ export function createRocketConsolePanel(THREE, buttons) {
     ctx.font = "700 " + CONSOLE_FONT + "px system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText("Rocket Mission", pad, 56);
+    registerCell(ctx, { id: "title", x: pad, y: 12, w: width - pad * 2, h: 80, role: "title" });
+    ctx.fillText("Rocket Mission", pad, 52);
 
     const fontPx = CONSOLE_FONT;
     ctx.font = "700 " + fontPx + "px system-ui, sans-serif";
@@ -173,6 +201,7 @@ export function createRocketConsolePanel(THREE, buttons) {
       ctx.strokeStyle = btn.active ? PAL.text : PAL.border;
       ctx.stroke();
       ctx.fillStyle = btn.active ? PAL.activeText : PAL.text;
+      registerCell(ctx, { id: btn.id, x: btn.x + 10, y: btn.y + 8, w: btn.w - 20, h: btn.h - 16, role: "button" });
       ctx.fillText(btn.label, btn.x + btn.w / 2, btn.y + btn.h / 2);
     }
     tex.needsUpdate = true;

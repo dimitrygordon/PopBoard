@@ -26,7 +26,7 @@ import {
   getHohmannApsisLabels,
 } from "./rocket-vr-core.js";
 import { createRocketConsolePanel, createRocketTelemetryPanel } from "./rocket-vr-panels.js";
-import { panelEffectiveReport } from "./rocket-vr-text-meter.js";
+import { panelEffectiveReport, panelTextLayoutReport } from "./rocket-vr-text-meter.js";
 
 function buildStarfield(count = 900) {
   const pos = new Float32Array(count * 3);
@@ -62,12 +62,15 @@ export function mountRocketVR({ container = document.body, search = window.locat
   overlay.appendChild(renderer.domElement);
 
   if (xrsim) {
+    const exitWrap = document.createElement("div");
+    exitWrap.id = "rmVrExitWrap";
+    exitWrap.style.cssText = "position:fixed;top:12px;right:12px;z-index:10001;";
     const exitBtn = document.createElement("button");
     exitBtn.type = "button";
     exitBtn.id = "rmVrExitBtn";
     exitBtn.textContent = "Exit VR Preview";
     exitBtn.style.cssText =
-      "position:fixed;bottom:16px;right:16px;z-index:9995;min-height:44px;min-width:44px;padding:10px 16px;" +
+      "position:relative;min-height:44px;min-width:44px;padding:10px 16px;" +
       "border-radius:8px;border:2px solid #E6A82E;background:#1C2736;color:#F4EFE6;" +
       "font:700 14px/1.2 system-ui,sans-serif;cursor:pointer;";
     exitBtn.addEventListener("click", () => {
@@ -75,7 +78,14 @@ export function mountRocketVR({ container = document.body, search = window.locat
       url.searchParams.delete("xrsim");
       window.location.href = url.pathname + url.search + url.hash;
     });
-    document.body.appendChild(exitBtn);
+    exitWrap.appendChild(exitBtn);
+    document.body.appendChild(exitWrap);
+    const sweepKitExit = () => {
+      for (const el of document.querySelectorAll(".vr-kit-exit-preview")) el.remove();
+    };
+    sweepKitExit();
+    const sweepTimer = setInterval(sweepKitExit, 250);
+    setTimeout(() => clearInterval(sweepTimer), 12000);
   }
 
   const scene = new THREE.Scene();
@@ -98,7 +108,7 @@ export function mountRocketVR({ container = document.body, search = window.locat
 
   const EYE_Y = 1.50;
   const dioramaRoot = new THREE.Group();
-  dioramaRoot.position.set(0, EYE_Y - 0.50, -1.15);
+  dioramaRoot.position.set(0.16, EYE_Y - 0.50, -1.28);
   scene.add(dioramaRoot);
 
   // 1) Launch / Thrust / Equation / Staging / Sandbox rocket group
@@ -201,7 +211,7 @@ export function mountRocketVR({ container = document.body, search = window.locat
     const modeIdx = ROCKET_ALL_MODES.indexOf(state.mode);
     const nextMode = ROCKET_ALL_MODES[(modeIdx + 1) % ROCKET_ALL_MODES.length];
     const buttons = [
-      { id: "mode_next", label: "Mode: " + nextMode },
+      { id: "mode_next", label: nextMode === "mars-lander" ? "Lander" : nextMode },
       { id: "mode_hohmann", label: "To Mars", active: state.mode === "hohmann" },
       { id: "mode_lander", label: "Mars Lander", active: state.mode === "mars-lander" },
       { id: "play_pause", label: state.paused ? "Play" : "Pause", active: !state.paused },
@@ -247,7 +257,7 @@ export function mountRocketVR({ container = document.body, search = window.locat
 
   function placeRocketLayout() {
     const eyeY = state.standing ? 1.70 : EYE_Y;
-    dioramaRoot.position.set(0, eyeY - 0.50, -1.15);
+    dioramaRoot.position.set(0.16, eyeY - 0.50, -1.28);
     const eye = camera.position;
     const panelY = eye.y - 0.15;
     const radius = 1.20;
@@ -440,6 +450,10 @@ export function mountRocketVR({ container = document.body, search = window.locat
     getEffectiveText: () => ({
       console: panelEffectiveReport(THREE, consolePanel),
       telemetry: panelEffectiveReport(THREE, telemetryPanel),
+    }),
+    getTextLayout: () => ({
+      console: panelTextLayoutReport(consolePanel.ctx),
+      telemetry: panelTextLayoutReport(telemetryPanel.ctx),
     }),
     getPanelFrame: () => {
       camera.updateMatrixWorld(true);
