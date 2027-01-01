@@ -61,7 +61,7 @@ button:focus-visible, input:focus-visible, canvas:focus-visible { outline: 2px s
 
 .hud { display: flex; align-items: center; gap: 12px; background: rgba(19, 27, 38, 0.94); color: #F4EFE6;
   padding: 12px; }
-.title { margin: 0; font-size: 18px; font-weight: 500; color: #F4EFE6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+.title { margin: 0; font-size: 18px; font-weight: 500; color: #F4EFE6; white-space: normal; overflow: visible; text-overflow: clip; flex: 1; min-width: 0; }
 .hud button, .toolbar .tool {
   min-width: var(--pj-hit); min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   padding: 8px 14px; border-radius: 999px; border: 1px solid #33465E; background: #1C2736; color: #F4EFE6;

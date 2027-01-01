@@ -107,4 +107,6 @@ test("projectile VR audit: canvas labels stay at or above 14 px", () => {
   assert.match(src, /size = 14/);
   assert.match(src, /T\.ink, 14\)/);
   assert.doesNotMatch(src, /T\.ink, 1[0-3]\)/);
+  const css = read("public/projectile/projectile-theme.css");
+  assert.doesNotMatch(css, /text-overflow:\s*ellipsis/);
 });
