@@ -268,13 +268,31 @@ test("solo pages load no Class Session code; each lab keeps its solo immersive-v
 });
 
 // ---------- Spaceships VR: no select path bypasses Demo Lock ----------
-test("spaceships VR: every select action, reset (a select on empty space) included, goes through press() and its Demo Lock gate", () => {
+test("spaceships VR: every select action, reset (a select on empty space) included, goes through press() and its Demo Lock gate", async () => {
   const vr = read("spaceships/ss-vr.js");
   const sel = vr.slice(vr.indexOf("onSelectStart(i) {"), vr.indexOf("onSelectEnd() {}"));
   assert.ok(sel.length > 50, "onSelectStart found");
   assert.doesNotMatch(sel, /resetTransform\(/, "no direct resetTransform() from a select");
-  assert.match(sel, /if \(decision\.action\) \{ press\(decision\.action\);/);
-  assert.match(vr, /function press\(id\) \{\s*if \(mpLocked && \(String\(id\)\.startsWith\("speed-"\) \|\| id === "next" \|\| id === "prev" \|\| id === "reset"\)\)/, "press() gates reset while locked");
+  assert.match(sel, /if \(decision\.action\) \{ press\(decision\.action, i\);/);
+  const { resolveSelect } = await import("../public/spaceships/ss-vr-model.js");
+  assert.equal(resolveSelect({ button: "reset", panel: true }).action, "reset");
+  assert.equal(resolveSelect({ button: null, panel: false }).action, null);
+  const pressStart = vr.indexOf("function press(id, ctrlIndex) {");
+  const pressEnd = vr.indexOf("function readStick()", pressStart);
+  assert.ok(pressStart >= 0 && pressEnd > pressStart, "press() found");
+  const runPress = new Function("mpLocked", "id", [
+    "const calls = []; let pressedOnce = false, dirty = false, pressedId = null, pressedUntil = 0;",
+    "const resetTransform = () => calls.push('reset');",
+    "const setTimeScale = () => calls.push('speed');",
+    "const go = (delta) => calls.push(delta);",
+    "const drawPanel = () => {};",
+    vr.slice(pressStart, pressEnd),
+    "press(id); return calls;"
+  ].join("\n"));
+  for (const id of ["reset", "next", "prev", "speed-10"]) {
+    assert.deepEqual(runPress(true, id), [], id + " blocked while locked");
+    assert.equal(runPress(false, id).length, 1, id + " allowed while unlocked");
+  }
   const calls = [...vr.matchAll(/resetTransform\(\)/g)].length;
   assert.equal(calls, 2, "resetTransform is defined once and called once, from press()");
 });
