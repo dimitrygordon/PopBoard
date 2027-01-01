@@ -612,11 +612,11 @@ export function initDoublePendulumVR() {
 
     vrInput = new VRInput(THREE, renderer, rig, {
       interactables: [panel.mesh],
-      onSelect: (hit) => {
-        if (hit && hit.object === panel.mesh && hit.uv) {
-          const btn = panel.hitTestUV(hit.uv.x, hit.uv.y);
-          if (btn) handleAction(btn.id);
-        }
+      onSelectStart: (i, ray, source) => {
+        if (!vrInput || !ray) return;
+        const hit = vrInput.hitTest(ray, [panel.mesh]).find((h) => h.object === panel.mesh);
+        const btn = hit && hit.uv ? panel.hitTestUV(hit.uv.x, hit.uv.y) : null;
+        if (btn) handleAction(btn.id);
       },
       onSecondaryPress: () => {
         state.hudVisible = !state.hudVisible;
