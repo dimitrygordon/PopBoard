@@ -326,3 +326,56 @@ test("R2 Fix 10 & Hygiene: F_N floor notation, zero em/en dashes, zero CDN URLs"
     }
   }
 });
+
+test("Audit fixes: Recenter + Seat/Stand, plain telemetry, Guided prediction, non-spoiler challenges, CER + Completion Card, calm blink skip, GLBs & CC-1", () => {
+  const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+  const sampleState = {
+    mode: "blocks",
+    fluidId: "water",
+    gravityId: "earth",
+    subId: "earth_sub",
+    materialShort: "Pine",
+    heldOnScale: false,
+    showPressure: true,
+    viewpoint: "front",
+    seated: true,
+    guidedStep: 0,
+    stepsDone: 0,
+    prediction: "",
+    stateLabel: "FLOATS",
+    fluidLabel: "Fresh Water",
+    gravityLabel: "Earth g",
+  };
+  const evalData = { Fb: 43.15, Fg: 43.15, WApp: 0, VDispL: 4.4, fSub: 0.55, PTop: 101325, PBot: 102400, FPressureNet: 43.15 };
+  const hud = createBuoyancyVRHud({ THREE: null, vrState: sampleState, evalData, subInfo: null });
+  const cLayout = hud.consolePanel.getLayout();
+  assert.ok(cLayout.buttons.some((b) => b.id === "recenter"), "VR console must have Recenter button");
+  assert.ok(cLayout.buttons.some((b) => b.id === "toggle_seat"), "VR console must have Seat/Stand button");
+
+  const hudSrc = fs.readFileSync(path.join(root, "public/buoyancy/vr/buoyancy-vr-hud.js"), "utf8");
+  assert.ok(hudSrc.includes("Buoyant force (up)"));
+  assert.ok(hudSrc.includes("Weight (down)"));
+  assert.ok(hudSrc.includes("Part underwater"));
+  assert.ok(hudSrc.includes("Why does a steel ship float?"));
+  assert.ok(hudSrc.includes("Show teacher"));
+
+  const html = fs.readFileSync(path.join(root, "public/study-buoyancy.html"), "utf8");
+  assert.ok(html.includes('href="/study"'), "Back link must point to /study");
+  assert.ok(html.includes('rel="icon"'), "Favicon must be declared to prevent 404");
+  assert.ok(html.includes("Will this pine block float?"));
+  assert.ok(html.includes("Why does a steel ship float?"));
+  assert.ok(!html.includes("floats 50%"), "Challenge 1 must not spoil result");
+  assert.ok(!html.includes("stays locked at 91.7%"), "Challenge 4 must not spoil result");
+
+  const entrySrc = fs.readFileSync(path.join(root, "public/buoyancy/vr/vr-entry.js"), "utf8");
+  assert.ok(entrySrc.includes('params.get("calm") === "1"'));
+  assert.ok(entrySrc.includes("st.ray.visible = true"));
+  assert.ok(entrySrc.includes("onSqueezeStart"));
+  assert.ok(entrySrc.includes("PMREMGenerator"));
+
+  const sceneSrc = fs.readFileSync(path.join(root, "public/buoyancy/vr/buoyancy-vr-scene.js"), "utf8");
+  assert.ok(sceneSrc.includes("hydrostatics_rig.glb"));
+  assert.ok(sceneSrc.includes("research_submersible.glb"));
+  assert.ok(sceneSrc.includes("MeshoptDecoder"));
+  assert.ok(sceneSrc.includes("Press B/Y to show console"));
+});

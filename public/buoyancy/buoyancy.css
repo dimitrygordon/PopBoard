@@ -890,3 +890,74 @@ input[type="range"] {
     text-overflow: clip;
   }
 }
+
+/* Mobile typography >= 14px & touch targets >= 44px (Rehoboam + 2LEO BY-4) */
+@media (max-width: 860px) {
+  body,
+  .topbar,
+  .back-link,
+  .subtitle,
+  .standards-badge,
+  .stage-hint,
+  .state-pill,
+  .tele-label,
+  .tele-value,
+  .tele-sub,
+  .equations-drawer,
+  .equations-drawer summary,
+  .eq-box p,
+  .eq-box code,
+  .mode-tab,
+  .group-head h2,
+  .mono-badge,
+  .choice-btn,
+  .choice-btn small,
+  .mat-btn,
+  .mat-btn small,
+  .action-btn,
+  .valve-btn,
+  .valve-btn small,
+  .slider-block label,
+  .slider-block span,
+  .slider-block strong,
+  .info-note,
+  .challenge-card,
+  .challenge-card strong,
+  .challenge-card span,
+  .challenge-result,
+  .toggle-chip,
+  .toggle-chip span,
+  .sub-stat-row,
+  .sub-stat-row span,
+  .sub-stat-row strong {
+    font-size: 14px !important;
+  }
+  .mode-tab,
+  .choice-btn,
+  .mat-btn,
+  .action-btn,
+  .valve-btn,
+  .toggle-chip,
+  .back-link {
+    min-height: 44px !important;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+}
+
+@media (max-width: 860px) {
+  .vr-btn-slot button,
+  .vr-btn-slot *,
+  #guided-predict-box,
+  #guided-predict-box *,
+  #buoyancy-exit-cer,
+  #buoyancy-exit-cer * {
+    font-size: 14px !important;
+  }
+}
+
+@media (max-width: 860px) {
+  .app-shell h1, .app-shell h2, .app-shell h3, .app-shell p, .app-shell span, .app-shell a, .app-shell button, .app-shell label, .app-shell small, .app-shell strong {
+    font-size: max(14px, 0.875rem) !important;
+  }
+}
