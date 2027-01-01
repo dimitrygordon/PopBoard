@@ -223,6 +223,7 @@ export function initMachinesVR() {
   let effortArrow = null;
   let loadArrow = null;
   let lossArrow = null;
+  let diorama = null;
 
   const presetOrder = ["seesaw", "wheelbarrow", "tweezers"];
   let presetIdx = 0;
@@ -232,8 +233,8 @@ export function initMachinesVR() {
     scene.background = new THREE.Color(0x060a14);
 
     camera = new THREE.PerspectiveCamera(82, window.innerWidth / window.innerHeight, 0.05, 40);
-    camera.position.set(0, 1.42, 1.06);
-    camera.lookAt(0, originY + 0.04, originZ);
+    camera.position.set(0, 1.42, 1.16);
+    camera.lookAt(0, 1.10, -0.20);
 
     rig = new THREE.Group();
     rig.add(camera);
@@ -244,13 +245,18 @@ export function initMachinesVR() {
     keyLight.position.set(2.0, 3.5, 2.0);
     scene.add(keyLight);
 
+    diorama = new THREE.Group();
+    diorama.position.set(0, -0.74, 1.02);
+    diorama.scale.setScalar(1.42);
+    scene.add(diorama);
+
     // Tabletop workbench
     const bench = new THREE.Mesh(
       new THREE.BoxGeometry(1.12, 0.06, 0.64),
-      new THREE.MeshLambertMaterial({ color: 0x1d2432 })
+      new THREE.MeshLambertMaterial({ color: 0x3d4a5c })
     );
     bench.position.set(0, originY - 0.18, originZ);
-    scene.add(bench);
+    diorama.add(bench);
 
     // Back stroke ruler bar
     const ruler = new THREE.Mesh(
@@ -258,7 +264,7 @@ export function initMachinesVR() {
       new THREE.MeshLambertMaterial({ color: 0x94a3b8 })
     );
     ruler.position.set(0, originY - 0.13, originZ - 0.24);
-    scene.add(ruler);
+    diorama.add(ruler);
 
     // Fulcrum / wedge prism
     leverFulcrum = new THREE.Mesh(
@@ -266,7 +272,7 @@ export function initMachinesVR() {
       new THREE.MeshLambertMaterial({ color: 0xe6b84c })
     );
     leverFulcrum.position.set(0, originY - 0.07, originZ);
-    scene.add(leverFulcrum);
+    diorama.add(leverFulcrum);
 
     // Lever / ramp beam
     leverBeam = new THREE.Mesh(
@@ -274,7 +280,7 @@ export function initMachinesVR() {
       new THREE.MeshLambertMaterial({ color: 0x94a3b8 })
     );
     leverBeam.position.set(0, originY + 0.03, originZ);
-    scene.add(leverBeam);
+    diorama.add(leverBeam);
 
     // Inclined plane / wedge body
     planeRamp = new THREE.Mesh(
@@ -283,7 +289,7 @@ export function initMachinesVR() {
     );
     planeRamp.position.set(0, originY - 0.03, originZ);
     planeRamp.visible = false;
-    scene.add(planeRamp);
+    diorama.add(planeRamp);
 
     // Pulley / wheel-axle drum
     pulleyWheel = new THREE.Mesh(
@@ -292,7 +298,7 @@ export function initMachinesVR() {
     );
     pulleyWheel.position.set(0, originY + 0.24, originZ);
     pulleyWheel.visible = false;
-    scene.add(pulleyWheel);
+    diorama.add(pulleyWheel);
 
     // Screw helix cylinder
     screwHelix = new THREE.Mesh(
@@ -301,7 +307,7 @@ export function initMachinesVR() {
     );
     screwHelix.position.set(0, originY + 0.06, originZ);
     screwHelix.visible = false;
-    scene.add(screwHelix);
+    diorama.add(screwHelix);
 
     // Brass Load Mass (F_out)
     loadCube = new THREE.Mesh(
@@ -309,7 +315,7 @@ export function initMachinesVR() {
       new THREE.MeshLambertMaterial({ color: 0xe6b84c })
     );
     loadCube.position.set(-0.28, originY + 0.11, originZ);
-    scene.add(loadCube);
+    diorama.add(loadCube);
 
     // Cyan Effort Handle (F_in)
     effortHandle = new THREE.Mesh(
@@ -317,13 +323,13 @@ export function initMachinesVR() {
       new THREE.MeshLambertMaterial({ color: 0x56b4e9 })
     );
     effortHandle.position.set(0.32, originY + 0.11, originZ);
-    scene.add(effortHandle);
+    diorama.add(effortHandle);
 
     // Colorblind-safe 3D Force Arrows
     effortArrow = new THREE.ArrowHelper(new THREE.Vector3(0, -1, 0), new THREE.Vector3(), 0.22, 0x56b4e9);
     loadArrow = new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(), 0.22, 0xe6b84c);
     lossArrow = new THREE.ArrowHelper(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(), 0.16, 0xe69f00);
-    scene.add(effortArrow, loadArrow, lossArrow);
+    diorama.add(effortArrow, loadArrow, lossArrow);
 
     // World-space Control Console
     panel = createHudPanel({
@@ -354,13 +360,13 @@ export function initMachinesVR() {
       const place = (mesh, azDeg) => {
         const az = (azDeg * Math.PI) / 180;
         mesh.position.copy(eye)
-          .addScaledVector(forward, Math.cos(az) * 1.62)
-          .addScaledVector(right, Math.sin(az) * 1.62);
-        mesh.position.y = eye.y + 0.04;
+          .addScaledVector(forward, Math.cos(az) * 1.88)
+          .addScaledVector(right, Math.sin(az) * 1.88);
+        mesh.position.y = eye.y + 0.18;
         mesh.lookAt(eye.x, mesh.position.y, eye.z);
       };
-      place(telemetry.mesh, -18);
-      place(panel.mesh, 18);
+      place(telemetry.mesh, -20);
+      place(panel.mesh, 20);
     }
 
     comfort = createVRComfort({
@@ -451,7 +457,7 @@ export function initMachinesVR() {
     window.__vrPreview = {
       camera,
       panels: [telemetry.mesh, panel.mesh],
-      subjectRoot: scene,
+      subjectRoot: diorama,
       controlMesh: panel.mesh,
       controlCanvas: panel.canvas,
       telemetryCanvas: telemetry.canvas,

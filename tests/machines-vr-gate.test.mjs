@@ -175,6 +175,73 @@ test("machines VR gate: runtime draws, buttons, contrast, mobile text, and portr
         if (overlaps(panelBox(mesh), subject)) hits.push(subject);
       }
     });
+    const camera = preview.camera;
+    camera.updateMatrixWorld(true);
+    const frameW = window.innerWidth;
+    const frameH = window.innerHeight;
+    const subjectUnion = { minX: Infinity, minY: Infinity, minZ: Infinity, maxX: -Infinity, maxY: -Infinity, maxZ: -Infinity };
+    preview.subjectRoot.traverse((obj) => {
+      if (!obj.isMesh || !obj.visible || panelSet.has(obj) || !obj.geometry) return;
+      const mat = obj.material;
+      if (mat && mat.transparent && mat.opacity < 0.05) return;
+      obj.updateWorldMatrix(true, false);
+      if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
+      const bb = obj.geometry.boundingBox.clone().applyMatrix4(obj.matrixWorld);
+      if (bb.max.x - bb.min.x > 8 || bb.max.y - bb.min.y > 8 || bb.max.z - bb.min.z > 8) return;
+      const dims = [bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z].sort((a, b) => a - b);
+      if (dims[0] < 0.02 && dims[1] < 0.03) return;
+      subjectUnion.minX = Math.min(subjectUnion.minX, bb.min.x); subjectUnion.maxX = Math.max(subjectUnion.maxX, bb.max.x);
+      subjectUnion.minY = Math.min(subjectUnion.minY, bb.min.y); subjectUnion.maxY = Math.max(subjectUnion.maxY, bb.max.y);
+      subjectUnion.minZ = Math.min(subjectUnion.minZ, bb.min.z); subjectUnion.maxZ = Math.max(subjectUnion.maxZ, bb.max.z);
+    });
+    let sMinX = Infinity, sMinY = Infinity, sMaxX = -Infinity, sMaxY = -Infinity;
+    for (const x of [subjectUnion.minX, subjectUnion.maxX]) {
+      for (const y of [subjectUnion.minY, subjectUnion.maxY]) {
+        for (const z of [subjectUnion.minZ, subjectUnion.maxZ]) {
+          const v = camera.position.clone().set(x, y, z).project(camera);
+          const sx = (v.x * 0.5 + 0.5) * frameW;
+          const sy = (-v.y * 0.5 + 0.5) * frameH;
+          sMinX = Math.min(sMinX, sx); sMaxX = Math.max(sMaxX, sx);
+          sMinY = Math.min(sMinY, sy); sMaxY = Math.max(sMaxY, sy);
+        }
+      }
+    }
+    const panelQuads = preview.panels.map((mesh) => {
+      mesh.updateWorldMatrix(true, false);
+      const hw = mesh.geometry.parameters.width / 2;
+      const hh = mesh.geometry.parameters.height / 2;
+      return [[-hw, -hh, 0], [hw, -hh, 0], [hw, hh, 0], [-hw, hh, 0]].map((corner) => {
+        const v = mesh.position.clone().set(corner[0], corner[1], corner[2]).applyMatrix4(mesh.matrixWorld).project(camera);
+        return { x: (v.x * 0.5 + 0.5) * frameW, y: (-v.y * 0.5 + 0.5) * frameH };
+      });
+    });
+    const inQuad = (px, py, quad) => {
+      let sign = 0;
+      for (let i = 0; i < quad.length; i++) {
+        const a = quad[i];
+        const b = quad[(i + 1) % quad.length];
+        const cross = (b.x - a.x) * (py - a.y) - (b.y - a.y) * (px - a.x);
+        if (Math.abs(cross) < 1e-6) continue;
+        const next = cross > 0 ? 1 : -1;
+        if (!sign) sign = next;
+        else if (next !== sign) return false;
+      }
+      return true;
+    };
+    const clipMinX = Math.max(0, sMinX);
+    const clipMinY = Math.max(0, sMinY);
+    const clipMaxX = Math.min(frameW, sMaxX);
+    const clipMaxY = Math.min(frameH, sMaxY);
+    let covered = 0;
+    let samples = 0;
+    for (let y = clipMinY; y <= clipMaxY; y += 4) {
+      for (let x = clipMinX; x <= clipMaxX; x += 4) {
+        samples++;
+        if (panelQuads.some((quad) => inQuad(x, y, quad))) covered++;
+      }
+    }
+    const subjectArea = Math.max(0, clipMaxX - clipMinX) * Math.max(0, clipMaxY - clipMinY);
+    const unoccluded = samples ? subjectArea * (1 - covered / samples) : 0;
     const exitDraws = canvasDraws(preview.controlCanvas).filter((draw) => draw.text === "Exit VR");
     const belowExit = exit ? canvasDraws(preview.controlCanvas).filter((draw) => draw.y > exit.y + exit.height) : [];
     return {
@@ -199,6 +266,8 @@ test("machines VR gate: runtime draws, buttons, contrast, mobile text, and portr
         contentBottom(preview.telemetryCanvas) / preview.telemetryCanvas.height,
         contentBottom(preview.controlCanvas) / preview.controlCanvas.height,
       ],
+      heroFrac: unoccluded / (frameW * frameH),
+      heroClear: covered === 0,
     };
   });
   assert.ok(runtime.draws.length > 0, "runtime fillText draws");
@@ -216,6 +285,8 @@ test("machines VR gate: runtime draws, buttons, contrast, mobile text, and portr
   assert.equal(runtime.exitFullWidth, true, "Exit VR full width");
   assert.equal(runtime.exitIsBottom, true, "Exit VR bottom row");
   assert.equal(runtime.hits, 0, "panel intersects subject");
+  assert.ok(runtime.heroFrac >= 0.15, "subject hero fraction " + runtime.heroFrac);
+  assert.equal(runtime.heroClear, true, "subject unoccluded by panels");
   for (const fill of runtime.fill) assert.ok(fill >= 0.72, "panel fill " + fill);
   let minContrast = Infinity;
   for (const [fg, bg] of runtime.contrast) minContrast = Math.min(minContrast, contrast(fg, bg));
