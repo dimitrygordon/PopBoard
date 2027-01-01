@@ -1856,3 +1856,10 @@ button.rts-badge { cursor: pointer; }
     padding-right: 8px;
   }
 }
+
+/* Keep the Mission 1 completion card above the filter dock on desktop. */
+@media (min-width: 961px) {
+  .rts-completion-card {
+    bottom: 152px;
+  }
+}
