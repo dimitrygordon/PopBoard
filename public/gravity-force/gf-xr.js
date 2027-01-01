@@ -4,9 +4,9 @@
 import { INK, CREAM } from "./gf-props.js";
 import { pretty } from "./gf-scenes.js";
 
-export const XRP = { W: 1024, H: 1536, M: 0.8 };   // texture px and panel width in metres (1280 px per metre)
+export const XRP = { W: 1024, H: 1536, M: 0.85 };  // 56 px on 1024 px canvas = 56.0 effective px at 1204.7 px/m
 /** World-locked spawn: metres in front of the head, and how far below the eyes. */
-export const PANEL_SPAWN = { dist: 1.05, below: 0.1, minHeadY: 0.4, waitFrames: 8, maxWaitFrames: 45 };
+export const PANEL_SPAWN = { dist: 1.05, below: 0.04, minHeadY: 0.4, waitFrames: 8, maxWaitFrames: 45 };
 /** True once the XR viewer pose has settled (not the 0,0,0 origin or a local-floor height guess). */
 export function panelPoseReady(headPos, frames) {
   if (frames < PANEL_SPAWN.waitFrames) return false;
@@ -98,22 +98,26 @@ export class XRPanel {
     g.strokeStyle = "#33465E"; g.lineWidth = 3; g.stroke();
     let y = 24;
     // scene tabs (two rows so every label has >= 12 px gap and zero overlap)
-    let x = 32;
-    const tabGap = 12, row1Count = Math.ceil(tabs.length / 2), tabH = 72;
+    let x = 16;
+    const tabGap = 8, row1Count = Math.ceil(tabs.length / 2), tabH = 72;
+    g.font = FONT(56, 650);
     for (let r = 0; r < 2; r++) {
       const slice = r === 0 ? tabs.slice(0, row1Count) : tabs.slice(row1Count);
       if (!slice.length) continue;
-      const tw = (W - 64 - (slice.length - 1) * tabGap) / slice.length;
-      x = 32;
-      for (const t of slice) { this.btn(t.id, t.label, x, y, tw, tabH, t.on, t.disabled); x += tw + tabGap; }
+      const avail = W - 32 - (slice.length - 1) * tabGap;
+      const ws = slice.map((t) => g.measureText(t.label).width + 20);
+      const sum = ws.reduce((a, b) => a + b, 0) || 1;
+      const extra = Math.max(0, (avail - sum) / slice.length);
+      x = 16;
+      slice.forEach((t, idx) => { const tw = sum > avail ? ws[idx] * (avail / sum) : ws[idx] + extra; this.btn(t.id, t.label, x, y, tw, tabH, t.on, t.disabled); x += tw + tabGap; });
       y += tabH + 10;
     }
     y += 4;
-    g.fillStyle = "#A9B0D0"; g.font = FONT(56, 600); g.fillText(M.kicker || "", 40, y + 52, W - 80); y += 64;
-    g.fillStyle = "#FFFFFF"; g.font = FONT(68, 700); g.fillText(M.title || "", 40, y + 64, W - 80); y += 82;
+    g.fillStyle = "#A9B0D0"; g.font = FONT(56, 600); g.fillText(M.kicker || "", 40, y + 52); y += 64;
+    g.fillStyle = "#FFFFFF"; g.font = FONT(68, 700); g.fillText(M.title || "", 40, y + 64); y += 82;
     const bodyPx = M.figure ? 56 : 56; let lead = 1.16;
     const wrap = (text, px, col, maxLines = 12, wgt = 600) => { const sz = Math.max(56, px); g.font = FONT(sz, wgt); g.fillStyle = col;
-      for (const line of wrapLines((t) => g.measureText(t).width, text, W - 80).slice(0, maxLines)) { g.fillText(line, 40, y + sz, W - 80); y += sz * lead; } };
+      for (const line of wrapLines((t) => g.measureText(t).width, text, W - 80).slice(0, maxLines)) { g.fillText(line, 40, y + sz); y += sz * lead; } };
     // predict strip
     if (M.predict) {
       wrap(M.predict.text, 56, "#C9BDFF", 3, 600); y += 8; x = 40;
@@ -132,11 +136,11 @@ export class XRPanel {
     }
     // S3 recorded readings: one compact row per world already weighed (only the student's, or only the robot's)
     if (M.log && M.log.rows.length) {
-      g.fillStyle = "#A9B0D0"; g.font = FONT(56, 650); g.fillText(M.log.title, 40, y + 52, W - 80); y += 66;
+      g.fillStyle = "#A9B0D0"; g.font = FONT(56, 650); g.fillText(M.log.title, 40, y + 52); y += 66;
       const cols = 1, cw = W - 80, rh = 66;
       M.log.rows.forEach((r, i) => { const cx = 40, cy = y + i * rh;
-        g.fillStyle = "#E6E9F8"; g.font = FONT(56, 650); g.fillText(r.name, cx, cy + 52, cw * 0.42);
-        g.fillStyle = "#C3C9E6"; g.font = FONT(56, 600); g.fillText(`${pretty(r.main)}, ${r.sub.replace(/^about /, "")}`, cx + cw * 0.44, cy + 52, cw * 0.56); });
+        g.fillStyle = "#E6E9F8"; g.font = FONT(56, 650); g.fillText(r.name, cx, cy + 52);
+        g.fillStyle = "#C3C9E6"; g.font = FONT(56, 600); g.fillText(`${pretty(r.main)}, ${r.sub.replace(/^about /, "")}`, cx + cw * 0.44, cy + 52); });
       y += M.log.rows.length * rh + 10;
     }
     // S6: the live equation tiles (Leo's round 8 frame), drawn on cream like the dial
@@ -145,13 +149,13 @@ export class XRPanel {
         const col = i % 2, row = Math.floor(i / 2); const tx = 40 + col * (tw + 16), ty = y + row * (th + 10);
         g.fillStyle = t.glow ? "#F7E2B8" : CREAM; g.beginPath(); g.roundRect ? g.roundRect(tx, ty, tw, th, 24) : g.rect(tx, ty, tw, th); g.fill();
         g.fillStyle = INK; g.font = FONT(56, 700); g.fillText(pretty(t.sym), tx + 18, ty + 58);
-        g.font = FONT(56, 600); if ("fontVariantNumeric" in g) g.fontVariantNumeric = "tabular-nums"; g.fillText(pretty(t.val), tx + 18, ty + 118, tw - 36);
-        const unit = pretty(t.unit || ""); if (unit && unit.length <= 18) { g.globalAlpha = 0.75; g.font = FONT(56, 400); g.fillText(unit, tx + 18, ty + 166, tw - 36); g.globalAlpha = 1; }
+        g.font = FONT(56, 600); if ("fontVariantNumeric" in g) g.fontVariantNumeric = "tabular-nums"; g.fillText(pretty(t.val), tx + 18, ty + 118);
+        const unit = pretty(t.unit || ""); if (unit && unit.length <= 18) { g.globalAlpha = 0.75; g.font = FONT(56, 400); g.fillText(unit, tx + 18, ty + 166); g.globalAlpha = 1; }
       });
       y += 2 * (th + 10) + 8;
-      g.fillStyle = "#FFFFFF"; g.font = FONT(56, 650); g.fillText(`F = G m\u2081 m\u2082 / r\u00B2 = ${pretty(M.force)}`, 40, y + 56, W - 80); y += 72;
+      g.fillStyle = "#FFFFFF"; g.font = FONT(56, 650); g.fillText(`F = G m\u2081 m\u2082 / r\u00B2 = ${pretty(M.force)}`, 40, y + 56); y += 72;
       const rt = M.tiles.find((t) => t.id === "r");
-      if (rt && rt.bubble) { g.fillStyle = "#E8A85A"; g.font = FONT(56, 650); g.fillText(pretty(rt.bubble), 40, y + 56, W - 80); y += 72; }
+      if (rt && rt.bubble) { g.fillStyle = "#E8A85A"; g.font = FONT(56, 650); g.fillText(pretty(rt.bubble), 40, y + 56); y += 72; }
     }
     if (M.figure && M.view !== "sort") {
       const mainBody = [...(M.cards || []).slice(0, 1).map((c) => [c, "#E6E9F8"]), ...(M.lines || []).slice(0, 2).map((l) => [l, "#C3C9E6"])];
@@ -186,7 +190,7 @@ export class XRPanel {
         for (const item of pair) {
           const tx = 40 + item.col * (colW + 20), ty = y;
           g.font = FONT(typ, 550); g.fillStyle = "#E6E9F8"; let yy = ty + typ;
-          for (const line of item.lines) { g.fillText(line, tx, yy, maxW); yy += lineH; }
+          for (const line of item.lines) { g.fillText(line, tx, yy); yy += lineH; }
           const byCard = ty + 12 + lineH * item.lines.length + 8;
           this.btn(`sort:${item.c.id}:real`, "Real", tx, byCard, (colW - 16) / 2, btnH, item.c.picked === "real");
           this.btn(`sort:${item.c.id}:model`, "Model", tx + (colW - 16) / 2 + 16, byCard, (colW - 16) / 2, btnH, item.c.picked === "model");
@@ -200,9 +204,9 @@ export class XRPanel {
     if (by + bh > hy) by = Math.max(y + 4, hy - bh - 4);
     x = 40;
     for (const b of controls.filter((c) => !/^sort:/.test(c.id))) { g.font = FONT(56, 650); const w = Math.max(170, Math.min(460, g.measureText(b.label).width + 44)); if (x + w > W - 30) { x = 40; by += step; } if (by + bh > hy) break; this.btn(b.id, b.label, x, by, w, bh, !!b.on || !!b.primary, b.disabled); x += w + 10; }
-    x = 64; g.textAlign = "left"; g.fillStyle = "#A9B0D0"; g.font = FONT(56, 600); g.fillText("Help", x, hy + 56, 130); x += 144;
-    const hw = Math.floor((W - 40 - x - (helps.length - 1) * 10) / Math.max(1, helps.length));
-    for (const h of helps) { this.btn(h.id, h.label, x, hy, hw, 76, h.on, h.disabled); x += hw + 10; }
+    x = 24; g.textAlign = "left"; g.fillStyle = "#A9B0D0"; g.font = FONT(56, 600); g.fillText("Help", x, hy + 56); x += 132;
+    const hw = Math.floor((W - 24 - x - (helps.length - 1) * 8) / Math.max(1, helps.length));
+    for (const h of helps) { this.btn(h.id, h.label, x, hy, hw, 76, h.on, h.disabled); x += hw + 8; }
     this.tex.needsUpdate = true;
   }
   /** Rows the control buttons take, with the same wrap as draw(). */
@@ -215,16 +219,16 @@ export class XRPanel {
     const g = this.g; main = pretty(main); g.fillStyle = READOUT.dial; g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, 28) : g.rect(x, y, w, h); g.fill();
     const sh = g.createLinearGradient(0, y, 0, y + h * 0.2); sh.addColorStop(0, "rgba(42,36,32,0.02)"); sh.addColorStop(1, "rgba(42,36,32,0)"); g.fillStyle = sh; g.fill();
     if ("fontVariantNumeric" in g) g.fontVariantNumeric = "tabular-nums";
-    g.fillStyle = READOUT.ink; g.globalAlpha = 0.7; g.font = FONT(56, 600); g.fillText(label || "", x + 24, y + 58, w - 48); g.globalAlpha = 1;
+    g.fillStyle = READOUT.ink; g.globalAlpha = 0.7; g.font = FONT(56, 600); g.fillText(label || "", x + 24, y + 58); g.globalAlpha = 1;
     let px = READOUT.mainPx; g.font = FONT(px, 600); while (g.measureText(main).width > w - 48 && px > 56) { px -= 4; g.font = FONT(px, 600); }
-    const mainBase = y + 66 + px * 0.88; g.fillText(main, x + 24, mainBase, w - 48);
-    if (sub) { const subPx = Math.max(56, Math.round(READOUT.mainPx * READOUT.subScale * (subIsUnit ? 0.6 : 1))); g.globalAlpha = READOUT.subAlpha; g.font = FONT(subPx, 600); const gap = 0.16 * subPx; g.fillText(sub, x + 24, mainBase + gap + subPx * 0.85, w - 48); g.globalAlpha = 1; }
+    const mainBase = y + 66 + px * 0.88; g.fillText(main, x + 24, mainBase);
+    if (sub) { const subPx = Math.max(56, Math.round(READOUT.mainPx * READOUT.subScale * (subIsUnit ? 0.6 : 1))); g.globalAlpha = READOUT.subAlpha; g.font = FONT(subPx, 600); const gap = 0.16 * subPx; g.fillText(sub, x + 24, mainBase + gap + subPx * 0.85); g.globalAlpha = 1; }
   }
   btn(id, label, x, y, w, h, on, disabled) {
     const g = this.g; const hov = this.hover === id;
     g.fillStyle = disabled ? "rgba(255,255,255,0.05)" : on ? "rgba(127,178,255,0.42)" : hov ? "rgba(255,255,255,0.22)" : "rgba(255,255,255,0.12)";
     g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, h / 2) : g.rect(x, y, w, h); g.fill(); if (on || hov) { g.strokeStyle = "rgba(170,205,255,0.9)"; g.lineWidth = 3; g.stroke(); }
-    g.fillStyle = disabled ? "#6E7B8B" : on ? "#0B1018" : "#F4EFE6"; g.font = FONT(56, 650); g.textAlign = "center"; g.fillText(label, x + w / 2, y + h * 0.68, w - 20); g.textAlign = "left";
+    g.fillStyle = disabled ? "#6E7B8B" : on ? "#0B1018" : "#F4EFE6"; g.font = FONT(56, 650); g.textAlign = "center"; g.fillText(label, x + w / 2, y + h * 0.68); g.textAlign = "left";
     if (!disabled) this.hits.push({ id, x, y, w, h });
   }
 }

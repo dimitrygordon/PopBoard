@@ -120,21 +120,22 @@ export class LabView {
     const aE = this.arrow(), aM = this.arrow(), gE = this.arrow(ARROW.ghost, true), gM = this.arrow(ARROW.ghost, true);
     aM.rotation.y = Math.PI; gM.rotation.y = Math.PI; g.add(aE, aM, gE, gM);
     const lE = this.label("Pull on Earth", { size: 0.028 }), lM = this.label("Pull on the Moon", { size: 0.028 }); g.add(lE, lM);
-    const lPull = this.label("Pull: the same as the start", { size: 0.036, color: "#FFE3A6" }); lPull.position.set(-0.28, 1.38, z - 0.05); g.add(lPull);
+    const lPull = this.label("Pull: the same as the start", { size: 0.036, color: "#FFE3A6" }); lPull.position.set(-0.40, 1.38, z - 0.05); g.add(lPull);
     // Pin it graph
-    const gc = document.createElement("canvas"); gc.width = 1600; gc.height = 1100; const gtex = new T.CanvasTexture(gc); gtex.colorSpace = T.SRGBColorSpace;
-    const graph = new T.Mesh(new T.PlaneGeometry(0.46, 0.316), new T.MeshBasicMaterial({ map: gtex, transparent: true, toneMapped: false })); graph.position.set(0.54, 1.06, z - 0.1); graph.rotation.y = -0.22; g.add(graph);
+    const gc = document.createElement("canvas"); gc.width = 800; gc.height = 550; const gtex = new T.CanvasTexture(gc); gtex.colorSpace = T.SRGBColorSpace;
+    const graph = new T.Mesh(new T.PlaneGeometry(0.68, 0.468), new T.MeshBasicMaterial({ map: gtex, transparent: true, toneMapped: false })); graph.position.set(0.58, 1.12, z - 0.14); graph.rotation.y = -0.22; g.add(graph);
     this.s1 = { earth, moon, aE, aM, gE, gM, lE, lM, lPull, pegM, gc, gtex, graph, x0, y, z, pinsKey: "" };
   }
   drawPins(pins) {
     const c = this.s1.gc, g = c.getContext("2d"); const W = c.width, H = c.height;
-    g.clearRect(0, 0, W, H); g.fillStyle = "#F3E9D2"; g.beginPath(); g.roundRect ? g.roundRect(0, 0, W, H, 65) : g.rect(0, 0, W, H); g.fill();
-    g.fillStyle = "#2A2420"; g.font = FONT(68, 700); g.fillText("Pin it", 60, 108);
-    const L = 190, B = H - 175, R = W - 75, Tp = 175; g.strokeStyle = "#6B6158"; g.lineWidth = 8; g.beginPath(); g.moveTo(L, Tp); g.lineTo(L, B); g.lineTo(R, B); g.stroke();
-    g.fillStyle = "#2A2420"; g.font = FONT(56, 600);
-    for (let i = 0; i <= 4; i++) { const x = L + (R - L) * i / 4; g.fillText(String(i), x - 16, B + 68); const yy = B - (B - Tp) * i / 4; g.fillText(String(i), L - 68, yy + 20); }
-    g.fillText("distance (times the start)", L + 220, H - 30); g.save(); g.translate(72, B - 150); g.rotate(-Math.PI / 2); g.fillText("pull", 0, 0); g.restore();
-    pins.forEach((p, i) => { const x = L + (R - L) * p.dist / 4, yy = B - (B - Tp) * Math.min(4, p.pull) / 4; g.fillStyle = "#E8A85A"; g.beginPath(); g.arc(x, yy, 36, 0, 7); g.fill(); g.fillStyle = "#2A2420"; g.font = FONT(56, 700); g.textAlign = "center"; g.fillText(String(i + 1), x, yy + 18); g.textAlign = "left"; });
+    g.clearRect(0, 0, W, H); g.fillStyle = "#F3E9D2"; g.beginPath(); g.roundRect ? g.roundRect(0, 0, W, H, 36) : g.rect(0, 0, W, H); g.fill();
+    g.fillStyle = "#2A2420"; g.font = FONT(64, 700); g.fillText("Pin it", 36, 68);
+    const L = 128, R = W - 44, Tp = 96, B = H - 120;
+    g.strokeStyle = "#6B6158"; g.lineWidth = 5; g.beginPath(); g.moveTo(L, Tp); g.lineTo(L, B); g.lineTo(R, B); g.stroke();
+    g.font = FONT(56, 600); g.fillStyle = "#6B6158";
+    for (let i = 0; i <= 4; i++) { const x = L + (R - L) * i / 4; g.fillText(String(i), x - 14, B + 54); const yy = B - (B - Tp) * i / 4; g.fillText(String(i), L - 52, yy + 18); }
+    g.fillText("distance (times start)", L + 20, H - 16); g.save(); g.translate(54, B - 70); g.rotate(-Math.PI / 2); g.fillText("pull", 0, 0); g.restore();
+    pins.forEach((p, i) => { const x = L + (R - L) * p.dist / 4, yy = B - (B - Tp) * Math.min(4, p.pull) / 4; g.fillStyle = "#E8A85A"; g.beginPath(); g.arc(x, yy, 26, 0, 7); g.fill(); g.fillStyle = "#2A2420"; g.font = FONT(56, 700); g.textAlign = "center"; g.fillText(String(i + 1), x, yy + 18); g.textAlign = "left"; });
     this.s1.gtex.needsUpdate = true;
   }
   updatePull(m, lab) {
@@ -155,18 +156,18 @@ export class LabView {
     const lA = this.label("A", { size: 0.04 }), lB = this.label("B", { size: 0.04 }); g.add(lA, lB);
     const same = this.label("Same size on both", { size: 0.032, color: "#FFE3A6" }); same.position.set(0, 1.3, z); g.add(same);
     // power-of-ten meter
-    const mc = document.createElement("canvas"); mc.width = 2400; mc.height = 440; const mtex = new T.CanvasTexture(mc); mtex.colorSpace = T.SRGBColorSpace;
-    const meter = new T.Mesh(new T.PlaneGeometry(1.0, 0.183), new T.MeshBasicMaterial({ map: mtex, transparent: true, toneMapped: false })); meter.position.set(0, 1.5, z - 0.12); g.add(meter);
+    const mc = document.createElement("canvas"); mc.width = 1200; mc.height = 280; const mtex = new T.CanvasTexture(mc); mtex.colorSpace = T.SRGBColorSpace;
+    const meter = new T.Mesh(new T.PlaneGeometry(1.04, 0.243), new T.MeshBasicMaterial({ map: mtex, transparent: true, toneMapped: false })); meter.position.set(0, 1.54, z - 0.12); g.add(meter);
     this.s2 = { A, B, aA, aB, lA, lB, same, mc, mtex, meter, y, z, key: "" };
   }
   drawMeter(pos) {
     const c = this.s2.mc, g = c.getContext("2d"); const W = c.width, H = c.height;
-    g.clearRect(0, 0, W, H); g.fillStyle = "#F3E9D2"; g.beginPath(); g.roundRect ? g.roundRect(0, 0, W, H, 52) : g.rect(0, 0, W, H); g.fill();
-    g.fillStyle = "#2A2420"; g.font = FONT(60, 650); g.fillText("This meter counts in powers of ten. Each step is 10 times as strong.", 56, 88);
-    const L = 120, R = W - 120, Y = 260; g.strokeStyle = "#6B6158"; g.lineWidth = 8; g.beginPath(); g.moveTo(L, Y); g.lineTo(R, Y); g.stroke();
+    g.clearRect(0, 0, W, H); g.fillStyle = "#F3E9D2"; g.beginPath(); g.roundRect ? g.roundRect(0, 0, W, H, 36) : g.rect(0, 0, W, H); g.fill();
+    g.fillStyle = "#2A2420"; g.font = FONT(56, 650); g.fillText("This meter counts in powers of ten.", 36, 62); g.fillText("Each step is 10 times as strong.", 36, 122);
+    const L = 100, R = W - 80, Y = 186; g.strokeStyle = "#6B6158"; g.lineWidth = 6; g.beginPath(); g.moveTo(L, Y); g.lineTo(R, Y); g.stroke();
     const n = S2.meterMax - S2.meterMin;
-    for (let i = 0; i <= n; i++) { const x = L + (R - L) * i / n; const big = (S2.meterMin + i) % 10 === 0; g.lineWidth = big ? 8 : 4; g.beginPath(); g.moveTo(x, Y - (big ? 36 : 16)); g.lineTo(x, Y + (big ? 36 : 16)); g.stroke(); if (big) { g.fillStyle = "#2A2420"; g.font = FONT(56, 600); g.textAlign = "center"; g.fillText(i === 0 ? "step 0" : String(i), x, Y + 104); g.textAlign = "left"; } }
-    const x = L + (R - L) * pos; g.fillStyle = "#E8A85A"; g.beginPath(); g.moveTo(x, Y - 12); g.lineTo(x - 32, Y - 80); g.lineTo(x + 32, Y - 80); g.closePath(); g.fill();
+    for (let i = 0; i <= n; i++) { const x = L + (R - L) * i / n; const big = (S2.meterMin + i) % 10 === 0; g.lineWidth = big ? 6 : 3; g.beginPath(); g.moveTo(x, Y - (big ? 24 : 12)); g.lineTo(x, Y + (big ? 24 : 12)); g.stroke(); if (big) { g.fillStyle = "#2A2420"; g.font = FONT(56, 600); g.textAlign = "center"; g.fillText(i === 0 ? "step 0" : String(i), x, Y + 74); g.textAlign = "left"; } }
+    const x = L + (R - L) * pos; g.fillStyle = "#E8A85A"; g.beginPath(); g.moveTo(x, Y - 8); g.lineTo(x - 22, Y - 50); g.lineTo(x + 22, Y - 50); g.closePath(); g.fill();
     this.s2.mtex.needsUpdate = true;
   }
   updateMass(m, lab) {
@@ -279,7 +280,7 @@ export class LabView {
     const edges = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(0.2, 0.26, 0.2)), new T.LineBasicMaterial({ color: 0xE6E9F8, transparent: true, opacity: 0.7 })); cab.add(edges);
     const fig = traveler(T, 0.16); fig.position.set(-0.03, -0.12, 0); cab.add(fig);
     const ball = new T.Mesh(new T.SphereGeometry(0.014, 14, 10), this.mat(0xE2B27C)); ball.position.set(0.05, 0, 0.03); cab.add(ball);
-    const mini = springScale(T); mini.scale.setScalar(0.35); mini.position.set(-0.03, -0.13, 0); cab.add(mini); fig.position.y = -0.12 + 0.019;
+    const mini = springScale(T); mini.scale.setScalar(0.35); if (mini.userData.plate) mini.userData.plate.scale.setScalar(1 / 0.35); mini.position.set(-0.03, -0.13, 0); cab.add(mini); fig.position.y = -0.12 + 0.019;
     g.add(cab);
     const ghost = this.arrow(ARROW.ghost, true), pullA = this.arrow(); ghost.rotation.z = -Math.PI / 2; pullA.rotation.z = -Math.PI / 2; g.add(ghost, pullA);
     const ghostL = this.label("Pull on the ground", { size: 0.05 }); g.add(ghostL); const pullL = this.label("Pull here", { size: 0.05 }); g.add(pullL);
@@ -351,17 +352,17 @@ export class LabView {
     const cards = {};
     {
       SORT_CARDS.forEach((c, i) => {
-        const cv = document.createElement("canvas"); cv.width = 1024; cv.height = 384; const cg = cv.getContext("2d");
-        cg.fillStyle = CREAM; cg.beginPath(); cg.roundRect ? cg.roundRect(4, 4, 1016, 376, 48) : cg.rect(4, 4, 1016, 376); cg.fill(); cg.strokeStyle = "rgba(42,36,32,0.45)"; cg.lineWidth = 8; cg.stroke();
-        cg.fillStyle = INK; cg.font = FONT(68, 600); cg.textBaseline = "top";
-        const words = c.text.split(" "); let line = "", yy = 44; for (const wd of words) { const t = line ? line + " " + wd : wd; if (cg.measureText(t).width > 920) { cg.fillText(line, 52, yy); yy += 88; line = wd; } else line = t; } cg.fillText(line, 52, yy);
+        const cv = document.createElement("canvas"); cv.width = 512; cv.height = 360; const cg = cv.getContext("2d");
+        cg.fillStyle = "#F3E9D2"; cg.fillRect(0, 0, cv.width, cv.height);
+        cg.strokeStyle = "#2A2420"; cg.lineWidth = 8; cg.strokeRect(8, 8, cv.width - 16, cv.height - 16);
+        cg.fillStyle = "#2A2420"; cg.font = FONT(60, 600); cg.textBaseline = "top";
+        const words = c.text.split(" "); let line = "", yy = 28; for (const wd of words) { const t = line ? line + " " + wd : wd; if (cg.measureText(t).width > 448) { cg.fillText(line, 32, yy); yy += 74; line = wd; } else line = t; } cg.fillText(line, 32, yy);
         const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4;
-        const cardW = 0.2, cardH = 0.155, gap = 0.024, n = SORT_CARDS.length;
+        const cardW = 0.40, cardH = 0.281, gap = 0.03, cols = 3, row = Math.floor(i / cols), col = i % cols;
         const card = new T.Mesh(new T.PlaneGeometry(cardW, cardH), new T.MeshBasicMaterial({ map: tex, toneMapped: false, side: T.DoubleSide }));
         card.userData.noPaint = true;
-        const mid = (n - 1) / 2, t = mid === 0 ? 0 : (i - mid) / mid;
-        const span = n * cardW + (n - 1) * gap; const x0 = -span / 2 + cardW / 2;
-        const home = new T.Vector3(x0 + i * (cardW + gap), 1.34, z - 0.06 + 0.035 * t * t);
+        const t = col - 1;
+        const home = new T.Vector3(t * (cardW + gap), 1.48 - row * (cardH + 0.03), z - 0.08 + 0.03 * t * t);
         card.position.copy(home); card.rotation.set(-0.18, t * 0.1, 0); card.userData.home = home; card.userData.homeRot = [-0.18, t * 0.1, 0];
         g.add(card); cards[c.id] = card;
       });
@@ -371,15 +372,14 @@ export class LabView {
   updateSort(m, lab, dt) {
     const S = this.sortV; const T = this.T; const count = { real: 0, model: 0 };
     const floating = Object.entries(S.cards).filter(([id]) => !lab.sortPicks[id]);
-    const nF = floating.length, cardW = 0.2, gap = 0.024;
-    const span = nF * cardW + Math.max(0, nF - 1) * gap, x0 = -span / 2 + cardW / 2;
+    const cardW = 0.40, cardH = 0.281, gap = 0.03, cols = 3;
     let fi = 0;
     for (const [id, card] of Object.entries(S.cards)) {
       const bin = lab.sortPicks[id]; let tgt, rot;
       if (bin) { const n = count[bin]++; const b = S.bins[bin].position; tgt = new T.Vector3(b.x + ((n % 2) ? 0.08 : -0.08), S.y + 0.16 + n * 0.045, b.z + 0.04 - n * 0.02); rot = [-0.48, 0, 0]; }
       else {
-        const mid = (nF - 1) / 2, t = mid === 0 ? 0 : (fi - mid) / mid;
-        tgt = new T.Vector3(x0 + fi * (cardW + gap), 1.34, S.z - 0.06 + 0.035 * t * t);
+        const row = Math.floor(fi / cols), col = fi % cols, t = col - 1;
+        tgt = new T.Vector3(t * (cardW + gap), 1.48 - row * (cardH + 0.03), S.z - 0.08 + 0.03 * t * t);
         rot = [-0.18, t * 0.1, 0]; fi++;
       }
       const k = this.calm ? 1 : Math.min(1, dt * 6); card.position.lerp(tgt, k);
@@ -453,7 +453,7 @@ export class LabView {
       l.getWorldPosition(wp);
       if (cam.xr) l.lookAt(cam.pos); else { l.parent.getWorldQuaternion(pq); l.quaternion.copy(pq.invert().multiply(cam.quat)); }
       const d = Math.max(0.05, cam.xr ? wp.distanceTo(cam.pos) : wp.clone().sub(cam.pos).dot(fwd));
-      const font = cam.xr ? d * LABEL.xrPerM : px * d * k;
+      const font = cam.xr ? Math.max(0.047, d * LABEL.xrPerM) : cam.xrsim ? Math.max(0.047, px * d * k) : px * d * k;
       const ps = l.parent.getWorldScale(new T.Vector3()).x || 1; const sc = font / LABEL.fontPx / ps;
       l.scale.set(l.userData.w * sc, l.userData.h * sc, 1);
       if (cam.xr) continue;

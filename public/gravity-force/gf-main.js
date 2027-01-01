@@ -334,7 +334,7 @@ function frame(now) {
       if (camera.fov !== xrFov) { camera.fov = xrFov; camera.updateProjectionMatrix(); }
       const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
       const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
-      panel.mesh.position.copy(camera.position).addScaledVector(fwd, 1.32).addScaledVector(right, aspect < 1.1 ? 0.28 : 0.44);
+      panel.mesh.position.copy(camera.position).addScaledVector(fwd, 1.44).addScaledVector(right, aspect < 1.1 ? 0.36 : 0.50);
       panel.mesh.position.y -= 0.02;
       panel.mesh.scale.setScalar(1);
       panel.mesh.lookAt(camera.position);
@@ -348,7 +348,7 @@ function frame(now) {
   if (xin) xin.update(dt);
   let cam;
   if (presenting) { const xc = renderer.xr.getCamera(); cam = { pos: camPos, quat: xc.getWorldQuaternion(new THREE.Quaternion()), fov: 90, xr: true }; view.U.uRes.value.set(1700, 1700); }
-  else { const pr2 = (!layout.phone && !xrsimOn) ? panelEl.getBoundingClientRect() : null; cam = { pos: camera.position, quat: camera.quaternion, fov: camera.fov, hCss: layout.h, wCss: layout.w, visibleW: pr2 && pr2.width ? pr2.left : layout.w, phone: layout.phone, camera }; view.U.uRes.value.set(layout.w, layout.h); }
+  else { const pr2 = (!layout.phone && !xrsimOn) ? panelEl.getBoundingClientRect() : null; cam = { pos: camera.position, quat: camera.quaternion, fov: camera.fov, hCss: layout.h, wCss: layout.w, visibleW: pr2 && pr2.width ? pr2.left : layout.w, phone: layout.phone, camera, xrsim: xrsimOn }; view.U.uRes.value.set(layout.w, layout.h); }
   const M = sceneModel(lab); view.update(M, lab, dt, cam);
   if (!presenting && lab.url.scene === "well" && !lab.view && lab.marbles.some((m) => !m.done)) renderPanelDom();
   if (mpLayer) { const g = scene.getObjectByName("vr-mp"), on = presenting || MP_PREVIEW; if (g) g.visible = on; if (on) mpLayer.frame(dt, presenting ? renderer.xr.getCamera() : camera); } // classmates only in the headset (or the class preview)
