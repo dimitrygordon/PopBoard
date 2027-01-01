@@ -9,7 +9,8 @@ import { CON_W, CON_H, CONSOLE_BUTTONS, consoleRect, consoleHit } from "./mft-vr
 import { textSprite } from "./mft-scene.js?v=20261212a";
 
 export const CON_PW = 0.85;   // 0.85 m wide, the vr-kit standard panel, so 98 px canvas text is 56 px effective
-const HEAD = 0;             // extra canvas rows above the buttons so the Exit VR button can be a tall target
+export const CON_HEAD = 90; // extra canvas rows above the buttons so the Exit VR button is >= 0.0875 m tall
+const HEAD = CON_HEAD;
 export const CON_PH = CON_PW * (Math.round(CON_H * 1.75) + HEAD) / Math.round(CON_W * 1.75);   // 0.85 m wide, the vr-kit standard panel, so 98 px canvas text is 56 px effective
 const TILT = 25 * Math.PI / 180;                       // desk surface tilt from horizontal
 
@@ -30,7 +31,7 @@ export function createConsole() {
   const group = new THREE.Group();
   const SCALE = 1.75;
   const CW = Math.round(CON_W * SCALE), CH = Math.round(CON_H * SCALE) + HEAD;
-  const EXIT_RECT = { x: CW - 360, y: 8, w: 340, h: 120 };   // taller than the old 112 px header button, about 0.059 m on the 0.85 m mesh
+  const EXIT_RECT = { x: CW - 380, y: 18, w: 356, h: 190 };  // 0.090 m tall on the 0.85 m mesh (>= 0.0875 m)
   const canvas = document.createElement("canvas"); canvas.width = CW; canvas.height = CH;
   const g = canvas.getContext("2d");
   const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
@@ -59,13 +60,13 @@ export function createConsole() {
     if (key === last) return false; last = key;
     g.clearRect(0, 0, CW, CH);
     rr(g, 0, 0, CW, CH, 44); g.fillStyle = "#131B26"; g.fill(); g.lineWidth = 8; g.strokeStyle = "#56B4E9"; g.stroke();
-    g.fillStyle = "#F4EFE6"; g.font = "700 104px system-ui, sans-serif"; g.textAlign = "left"; g.textBaseline = "middle";
-    g.fillText("Moving-Front Tank", 36, 68);
+    g.fillStyle = "#F4EFE6"; g.font = "700 119px system-ui, sans-serif"; g.textAlign = "left"; g.textBaseline = "middle";
+    g.fillText("Moving-Front Tank", 36, 113);
     // Vermillion Exit VR button in console header
     const exFlash = pressed === "exit" && now - pressedAt < 220;
     rr(g, EXIT_RECT.x, EXIT_RECT.y + (exFlash ? 5 : 0), EXIT_RECT.w, EXIT_RECT.h - (exFlash ? 5 : 0), 24);
     g.fillStyle = exFlash ? "#D55E00" : "#2A1B18"; g.fill();
-    g.lineWidth = hover === "exit" ? 6 : 4; g.strokeStyle = hover === "exit" ? "#F0E442" : "#D55E00"; g.stroke();
+    g.lineWidth = hover === "exit" ? 8 : 6; g.strokeStyle = hover === "exit" ? "#F0E442" : "#D55E00"; g.stroke();
     g.fillStyle = "#F4EFE6"; g.font = "700 98px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
     g.fillText("Exit VR", EXIT_RECT.x + EXIT_RECT.w / 2, EXIT_RECT.y + EXIT_RECT.h / 2 + 4);
     for (const b of CONSOLE_BUTTONS) {

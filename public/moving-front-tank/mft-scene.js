@@ -108,7 +108,7 @@ function rulerTexture() {
     const x = 24 + cm / 100 * (c.width - 48);
     const len = cm % 10 === 0 ? 44 : cm % 5 === 0 ? 30 : 18;
     g.beginPath(); g.moveTo(x, 0); g.lineTo(x, len); g.stroke();
-    if (cm % 10 === 0) { if (cm === 100) { g.textAlign = "right"; g.fillText("100 cm", c.width - 12, 150); g.textAlign = "center"; } else g.fillText(String(cm), Math.max(x, 48), 150); }
+    if (cm % 20 === 0) { if (cm === 100) { g.textAlign = "right"; g.fillText("100 cm", c.width - 12, 150); g.textAlign = "center"; } else g.fillText(String(cm), Math.max(x, 48), 150); }
   }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
@@ -204,7 +204,7 @@ export function createApparatus() {
     spill: textSprite("Spill line"), bucket: textSprite(`Catch bucket ${Math.round(BUCKET_L)} L`), front: textSprite("Front", { size: 0.032, bg: "rgba(28,35,43,0.85)", color: "#ffffff" }),
   };
   labels.res.position.set(RES.x + 1.15, RES.y + RES.h + 0.16, 0.10);
-  labels.valve.position.set(VALVE.x + 0.15, VALVE.y + 0.07, 0.04);
+  labels.valve.position.set(VALVE.x - 0.02, VALVE.y - 0.11, 0.14);
   labels.bucket.position.set(BUCKET.x - 0.06, BUCKET.y + BUCKET.h + 0.08, BUCKET.r + 0.02);
   const labelGroup = new THREE.Group(); Object.values(labels).forEach((s) => labelGroup.add(s)); root.add(labelGroup);
 
@@ -253,7 +253,7 @@ export function createApparatus() {
     ], 0.011, 64), feedMat);
     root.add(feedUp, feedDown);
     portMark.position.set(portX, portY, 0);
-    labels.port.position.set(twX(0.02) - 0.04, portY + 0.12, W / 2 + 0.05);
+    labels.port.position.set(twX(0.02) - 0.16, portY + 0.03, W / 2 + 0.24);
     const sY = twY(D - 0.006), x1 = 0.5 * sx * L;
     disposeMesh(spill);
     spill = new THREE.Mesh(curve([
