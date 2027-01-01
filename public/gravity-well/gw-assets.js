@@ -66,6 +66,11 @@ export function prepareSaturnRing(root, THREE) {
 }
 
 /** Load one delivered GLB once. Resolves to the glTF scene, or null (placeholder stays). */
+let _loaderP = null;
+function getLoader() {
+  if (!_loaderP) _loaderP = Promise.all([import("../vendor/three/GLTFLoader.js"), import("../vendor/three/meshopt_decoder.module.js")]).then(([{ GLTFLoader }, { MeshoptDecoder }]) => { const l = new GLTFLoader(); l.setMeshoptDecoder(MeshoptDecoder); return l; });
+  return _loaderP;
+}
 export function loadModel(THREE, name) {
   if (!SHIPPED.includes(name) || !ASSET_FILES[name]) return Promise.resolve(null);
   if (!GLTF[name]) GLTF[name] = (async () => {

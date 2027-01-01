@@ -86,9 +86,21 @@ export function fmtPeriodYears(periodRad) {
   return fmtVal(periodRad / (2 * Math.PI), 3) + " yr";
 }
 
+export function bodyCountLabel(n) {
+  return n + (n === 1 ? " body" : " bodies");
+}
+
+export function speedStateLabel(body, sys) {
+  if (!body || body.kind === "star") return "n/a";
+  const speed = Math.hypot(body.vx, body.vy);
+  const escape = escapeVelocity(sys, body.x, body.y);
+  const tag = speed > escape ? "Escaping" : "Bound";
+  return speed.toFixed(2) + " (" + tag + ")";
+}
+
 export function clampDisplayRadius(m, kind) {
-  const raw = defaultRadius(m, kind) * 0.18;
-  return Math.max(0.012, Math.min(0.060, raw));
+  const raw = defaultRadius(m, kind) * 0.78;
+  return Math.max(0.070, Math.min(0.170, raw));
 }
 
 export function worldToTablePos(x, y, solarMode = false, trueAuRuler = false) {
@@ -197,6 +209,7 @@ export function createOrbitsVRState(search = "", { calm = false } = {}) {
     lastLaunchSpeed: null,
   };
 
+  seedStarterOrbits(state);
   if (state.sys.bodies.length > 1) {
     state.selectedBodyId = state.sys.bodies[1].id;
   } else if (state.sys.bodies.length === 1) {
@@ -210,11 +223,31 @@ export function createOrbitsVRState(search = "", { calm = false } = {}) {
   return state;
 }
 
+export function seedStarterOrbits(state) {
+  if (!state || state.solarMode || state.presetId !== "sandbox" || !state.sys || state.sys.bodies.length !== 1) return state;
+  for (const radius of [0.85, 1.35]) {
+    const vel = circularVelocity(state.sys, radius, 0);
+    const planet = makeBody({
+      id: "planet_starter_" + String(radius).replace(".", "_"),
+      name: "Planet",
+      kind: "planet",
+      m: 1e-4,
+      x: radius,
+      y: 0,
+      vx: vel.vx,
+      vy: vel.vy,
+    });
+    state.sys.bodies.push(planet);
+  }
+  return state;
+}
+
 export function loadPlaygroundPreset(state, presetId) {
   const key = PRESETS[presetId] ? presetId : "sandbox";
   state.solarMode = false;
   state.presetId = key;
   state.sys = buildPreset(key);
+  seedStarterOrbits(state);
   state.showLagrange = key === "trojans";
   state.selectedBodyId = state.sys.bodies.length > 1 ? state.sys.bodies[1].id : (state.sys.bodies[0] ? state.sys.bodies[0].id : null);
   state.stabilityTracker = key === "challenge" && state.sys.bodies.length >= 2
@@ -320,7 +353,6 @@ export function getOrbitsTelemetry(state) {
   const vCircVec = sel && dom ? circularVelocity(sys, sel.x, sel.y, dom) : null;
   const vCircMag = vCircVec ? Math.hypot(vCircVec.vx - (dom ? dom.vx : 0), vCircVec.vy - (dom ? dom.vy : 0)) : 0;
   const eps = sel ? specificEnergy(sys, sel) : 0;
-  const boundState = eps < 0 ? "Bound" : "Escaping";
 
   const planets = sys.bodies.filter((b) => b.kind !== "star");
   let resLabel = "none";
@@ -334,10 +366,10 @@ export function getOrbitsTelemetry(state) {
   }
 
   const readouts = [
-    { id: "time", label: "Time / Bodies", value: fmtVal(sys.t / (2 * Math.PI), 3) + " yr, " + sys.bodies.length + " bodies" },
-    { id: "sel", label: "Selected", value: sel ? (sel.name + " (m=" + fmtVal(sel.m, 2) + ")") : "none" },
-    { id: "vel", label: "Speed v", value: fmtVal(vMag, 3) + " (" + boundState + ")" },
-    { id: "orb", label: "a / e / P", value: el ? (fmtVal(el.a, 3) + " / " + fmtVal(el.e, 3) + " / " + fmtPeriodYears(el.period)) : "n/a" },
+    { id: "time", label: "Time / Bodies", value: (sys.t / (2 * Math.PI)).toFixed(1) + " yr, " + bodyCountLabel(sys.bodies.length) },
+    { id: "sel", label: "Selected", value: sel ? sel.name : "none" },
+    { id: "vel", label: "Speed v", value: speedStateLabel(sel, sys) },
+    { id: "orb", label: "a / e / P", value: el && Number.isFinite(el.a) && Number.isFinite(el.e) ? (el.a.toFixed(2) + " / " + el.e.toFixed(2) + " / " + (Number.isFinite(el.period) ? (el.period / (2 * Math.PI)).toFixed(2) + " yr" : "n/a")) : "n/a" },
   ];
 
   if (state.showEscape) {
@@ -356,13 +388,13 @@ export function getOrbitsTelemetry(state) {
     readouts.push({
       id: "res",
       label: "Resonance",
-      value: resLabel + " | " + PLAYGROUND_SCALE_NOTE,
+      value: resLabel,
     });
   }
 
   return {
     mode: state.presetId,
-    title: "Orbital Mechanics: " + (PRESETS[state.presetId] ? PRESETS[state.presetId].label : state.presetId),
+    title: "Telemetry",
     disclaimer: PLAYGROUND_SCALE_NOTE,
     selected: sel ? { name: sel.name, m: sel.m, v: vMag, vEsc, vCirc: vCircMag, bound: eps < 0, elements: el } : null,
     lagrange: state.showLagrange && sys.bodies.length >= 2 ? lagrangePoints(sys.bodies[0], sys.bodies[1]) : null,

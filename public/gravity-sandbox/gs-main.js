@@ -24,7 +24,18 @@ const xrSim = q.get("xrsim") === "1";
 const xrMono = q.get("xr_mono") === "1";
 const SIM_EYE = q.get("xr_eye") ? +q.get("xr_eye") : 1.6, SIM_FOV = q.get("xr_fov") ? +q.get("xr_fov") : 90;
 const SIM_X = q.get("xr_x") ? +q.get("xr_x") : 0, SIM_Z = q.get("xr_z") ? +q.get("xr_z") : 1.0, SIM_PITCH = q.get("xr_pitch") ? +q.get("xr_pitch") : 28, SIM_YAW = q.get("xr_yaw") ? +q.get("xr_yaw") : 0;
-if (xrSim) document.body.classList.add("gs-xrsim", "gs-noui");
+if (xrSim) {
+  document.body.classList.add("gs-xrsim", "gs-noui");
+  const ex = document.createElement("button"); ex.type = "button"; ex.className = "gs-xrsim-exit"; ex.textContent = UI.exitPreview;
+  ex.addEventListener("click", () => { document.body.classList.remove("gs-xrsim", "gs-noui"); ex.remove(); hint.remove(); });
+  document.body.appendChild(ex);
+  const hint = document.createElement("div"); hint.className = "gs-xrsim-hint";
+  hint.textContent = UI.xrHint;
+  document.body.appendChild(hint);
+  const hideHint = () => { hint.style.opacity = "0"; };
+  window.addEventListener("pointerdown", hideHint, { once: true });
+  window.addEventListener("keydown", hideHint, { once: true });
+}
 
 const canvas = $("gsCanvas");
 let renderer;
@@ -99,7 +110,7 @@ function drawBar() {
     <button type="button" class="gs-ib tool" data-act="rig:left" aria-label="${UI.rigLeft}" title="${UI.rigLeft}" style="transform:scaleX(-1)">${ic("t:rig", SVG.rig)}</button>
     <button type="button" class="gs-ib tool" data-act="hold2" aria-pressed="${pair.on}" aria-label="${UI.holdTwo}" title="${UI.holdTwo}">${ic("t:hold2", SVG.hold2)}</button>
     <button type="button" class="gs-ib tool" data-act="drop2" aria-label="${UI.dropTogether}" title="${UI.dropTogether}"${pair.ids.length ? "" : " disabled"}>${ic("t:drop2", SVG.drop2)}</button>
-    <button type="button" class="gs-ib tool" data-act="reset" aria-label="${UI.reset}" title="${UI.reset}">${ICON["t:reset"] || '<span class="gl reset"></span>'}</button>
+    <button type="button" class="gs-ib tool" data-act="reset" aria-label="${UI.reset}" title="${UI.reset}">${ICON["t:reset"] || '<span class="gl reset"></span>'}<span class="nm">${UI.resetShort}</span></button>
     <button type="button" class="gs-ib tool" data-act="pause" aria-pressed="${S.paused}" aria-label="${S.paused ? UI.resume : UI.pause}" title="${S.paused ? UI.resume : UI.pause}">${S.paused ? ic("t:resume", SVG.play) : ic("t:pause", SVG.pause)}</button>
     <button type="button" class="gs-ib tool" data-act="rig:right" aria-label="${UI.rigRight}" title="${UI.rigRight}">${ic("t:rig", SVG.rig)}</button>
   </div>`);
@@ -286,11 +297,23 @@ function simHead() {
   camera.position.set(SIM_X, SIM_EYE, SIM_Z); camera.rotation.set(-SIM_PITCH * Math.PI / 180, SIM_YAW * Math.PI / 180, 0, "YXZ"); camera.updateMatrixWorld();
 }
 function renderStereo() {
-  stereo.update(camera); const w = layout.w, h = layout.h;
+  stereo.update(camera); const w = layout.w, h = layout.h, hw = Math.floor(w / 2);
+  const prevAutoClear = renderer.autoClear;
+  const prevShadowAuto = renderer.shadowMap.autoUpdate;
+  renderer.autoClear = false;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = (window.__gs.frames % 2 === 0);
   renderer.setScissorTest(true);
-  renderer.setScissor(0, 0, w / 2, h); renderer.setViewport(0, 0, w / 2, h); renderer.render(scene, stereo.cameraL);
-  renderer.setScissor(w / 2, 0, w / 2, h); renderer.setViewport(w / 2, 0, w / 2, h); renderer.render(scene, stereo.cameraR);
+  renderer.setScissor(0, 0, hw, h); renderer.setViewport(0, 0, hw, h);
+  renderer.clear(true, true, true);
+  renderer.render(scene, stereo.cameraL);
+  renderer.shadowMap.needsUpdate = false;
+  renderer.setScissor(hw, 0, w - hw, h); renderer.setViewport(hw, 0, w - hw, h);
+  renderer.clear(true, true, true);
+  renderer.render(scene, stereo.cameraR);
   renderer.setScissorTest(false); renderer.setViewport(0, 0, w, h);
+  renderer.autoClear = prevAutoClear;
+  renderer.shadowMap.autoUpdate = prevShadowAuto;
 }
 if (statusEl) statusEl.hidden = true;
 drawBar(); checkXr(); resize();
