@@ -1,3 +1,4 @@
+import { findChrome, CHROME_ARGS } from "./vr-launch.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -50,7 +51,7 @@ async function fitLabelsInChrome(buttons, pad) {
   const browser = await puppeteer.launch({
     executablePath: chrome,
     headless: "new",
-    args: ["--no-sandbox", "--disable-gpu"],
+    args: CHROME_ARGS,
   });
   try {
     const page = await browser.newPage();

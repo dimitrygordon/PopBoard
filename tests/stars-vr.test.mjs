@@ -1,3 +1,4 @@
+import { findChrome, CHROME_ARGS } from "./vr-launch.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -103,9 +104,9 @@ test("xrsim effective px stays at least 56 for student facing panel labels", asy
   );
   const puppeteer = puppeteerMod.default || puppeteerMod;
   const browser = await puppeteer.launch({
-    executablePath: "/usr/local/bin/google-chrome",
+    executablePath: findChrome(),
     headless: "new",
-    args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"],
+    args: CHROME_ARGS,
   });
   try {
     const page = await browser.newPage();
@@ -164,9 +165,9 @@ test("portrait xrsim keeps every panel in frame at 1832x1920", async () => {
   );
   const puppeteer = puppeteerMod.default || puppeteerMod;
   const browser = await puppeteer.launch({
-    executablePath: "/usr/local/bin/google-chrome",
+    executablePath: findChrome(),
     headless: "new",
-    args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"],
+    args: CHROME_ARGS,
   });
   try {
     const page = await browser.newPage();
@@ -205,9 +206,9 @@ test("mobile study page text stays at least 14 px", async () => {
   );
   const puppeteer = puppeteerMod.default || puppeteerMod;
   const browser = await puppeteer.launch({
-    executablePath: "/usr/local/bin/google-chrome",
+    executablePath: findChrome(),
     headless: "new",
-    args: ["--no-sandbox", "--disable-gpu"],
+    args: CHROME_ARGS,
   });
   try {
     const page = await browser.newPage();
@@ -272,9 +273,9 @@ test("telemetry label and value pairs share a fillText baseline within 2 px", as
   );
   const puppeteer = puppeteerMod.default || puppeteerMod;
   const browser = await puppeteer.launch({
-    executablePath: "/usr/local/bin/google-chrome",
+    executablePath: findChrome(),
     headless: "new",
-    args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"],
+    args: CHROME_ARGS,
   });
   try {
     const page = await browser.newPage();
@@ -337,25 +338,25 @@ test("mocked immersive select fires kit args at Exit VR and another button", asy
   );
   const puppeteer = puppeteerMod.default || puppeteerMod;
   const browser = await puppeteer.launch({
-    executablePath: "/usr/local/bin/google-chrome",
+    executablePath: findChrome(),
     headless: "new",
-    args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"],
+    args: CHROME_ARGS,
   });
   try {
     const page = await browser.newPage();
     await page.setViewport({ width: 1280, height: 800 });
     await page.goto("http://127.0.0.1:" + port + "/study-stars.html?xrsim=1", { waitUntil: "domcontentloaded", timeout: 45000 });
-    await new Promise((r) => setTimeout(r, 2800));
+    await page.waitForFunction(() => window.__starsVR && window.__starsVR.effective, { timeout: 15000 });
     const result = await page.evaluate(() => {
       const diag = window.__starsVR;
-      const other = diag.selectRay(0, diag.rayAtButton("m_mass"));
+      diag.aimKit(0, "m_mass");
+      window.__vrKitTarget0.dispatchEvent({ type: "selectstart" });
       const mass = diag.state.mass;
-      const exit = diag.selectRay(1, diag.rayAtButton("exit-vr"));
-      return { other: other && other.id, mass, exit: exit && exit.id, exited: diag.exited() };
+      diag.aimKit(1, "exit-vr");
+      window.__vrKitTarget1.dispatchEvent({ type: "selectstart" });
+      return { mass, exited: diag.exited() };
     });
-    assert.equal(result.other, "m_mass");
     assert.equal(result.mass, 10);
-    assert.equal(result.exit, "exit-vr");
     assert.equal(result.exited, true);
     const vr = fs.readFileSync(path.resolve("public/stars/vr/stars-vr.js"), "utf8");
     assert.match(vr, /onSelectStart: \(handIndex, ray\) => handleControllerSelect\(handIndex, ray\)/);
@@ -389,9 +390,9 @@ test("Stars panel text bounds stay clear and button labels keep 16 px padding", 
   );
   const puppeteer = puppeteerMod.default || puppeteerMod;
   const browser = await puppeteer.launch({
-    executablePath: "/usr/local/bin/google-chrome",
+    executablePath: findChrome(),
     headless: "new",
-    args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"],
+    args: CHROME_ARGS,
   });
   try {
     const page = await browser.newPage();

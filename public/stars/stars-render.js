@@ -99,7 +99,7 @@ export function arrow(g, x0, y0, x1, y1, w, color = null, head = 12) {
   g.closePath(); g.fill(); g.restore();
 }
 
-function text(g, s, x, y, { size = 13, weight = 500, color = null, align = "left", base = "alphabetic" } = {}) {
+function text(g, s, x, y, { size = 14, weight = 500, color = null, align = "left", base = "alphabetic" } = {}) {
   g.font = `${weight} ${size}px Inter, system-ui, sans-serif`; g.fillStyle = color || INK; g.textAlign = align; g.textBaseline = base; g.fillText(s, x, y);
 }
 
@@ -173,19 +173,24 @@ export function drawReaction(g, W, H, fusionKind, cnoShare, onload, dpr) {
 
 export function drawHR(g, W, H, d) {
   g.clearRect(0, 0, W, H);
-  const L = 44, R = W - 12, T = 10, B = H - 32;
+  const L = 52, R = W - 16, T = 12, B = H - 40;
   const lt0 = Math.log10(50000), lt1 = Math.log10(2300), ll0 = -4.5, ll1 = 7;
   const X = (t) => L + (Math.log10(t) - lt0) / (lt1 - lt0) * (R - L);
   const Y = (l) => B - (Math.log10(l) - ll0) / (ll1 - ll0) * (B - T);
   g.strokeStyle = INK; g.lineWidth = 1.5; g.strokeRect(L, T, R - L, B - T);
-  for (const e of [-4, -2, 0, 2, 4, 6]) { text(g, e === 0 ? "1" : "10" + sup(e), L - 6, Y(Math.pow(10, e)) + 4, { size: 13, align: "right", color: INK2 }); }
-  for (const t of [40000, 20000, 10000, 5000, 3000]) { text(g, (t / 1000) + "k", X(t), B + 15, { size: 13, align: "center", color: INK2 }); }
-  text(g, "Surface temperature (K), hotter to the left", (L + R) / 2, H - 3, { size: 13, align: "center", color: INK2 });
-  g.save(); g.translate(11, (T + B) / 2); g.rotate(-Math.PI / 2); text(g, "L (L\u2609)", 0, 0, { size: 13, align: "center", color: INK2 }); g.restore();
+  for (const e of [-4, -2, 0, 2, 4, 6]) { text(g, e === 0 ? "1" : "10" + sup(e), L - 6, Y(Math.pow(10, e)) + 4, { size: 14, align: "right", color: INK2 }); }
+  for (const t of [40000, 20000, 10000, 5000, 3000]) { text(g, (t / 1000) + "k", X(t), B + 15, { size: 14, align: "center", color: INK2 }); }
+  text(g, "Surface temperature (K), hotter to the left", (L + R) / 2, H - 8, { size: 14, align: "center", color: INK2 });
+  g.save(); g.translate(11, (T + B) / 2); g.rotate(-Math.PI / 2); text(g, "L (L\u2609)", 0, 0, { size: 14, align: "center", color: INK2 }); g.restore();
   g.save(); g.beginPath(); g.rect(L, T, R - L, B - T); g.clip();
   g.strokeStyle = INK3; g.lineWidth = 6; g.lineCap = "round"; g.globalAlpha = 0.35; g.beginPath();
   d.msLine.forEach((p, i) => (i ? g.lineTo(X(p.teff), Y(p.L)) : g.moveTo(X(p.teff), Y(p.L)))); g.stroke(); g.globalAlpha = 1;
-  text(g, "main sequence", X(d.msLine[2].teff) + 10, Y(d.msLine[2].L) + 4, { size: 13, color: INK3 });
+  const msLabel = "main sequence";
+  g.font = "14px system-ui, sans-serif";
+  const msW = g.measureText(msLabel).width;
+  const msX = Math.max(L + 4, Math.min(R - msW - 4, X(d.msLine[2].teff) + 10));
+  const msY = Math.max(T + 16, Math.min(B - 6, Y(d.msLine[2].L) + 4));
+  text(g, msLabel, msX, msY, { size: 14, color: INK3 });
   g.setLineDash([4, 4]); g.strokeStyle = INK2; g.lineWidth = 1.2; g.beginPath();
   d.track.forEach((p, i) => (i ? g.lineTo(X(p.teff), Y(p.L)) : g.moveTo(X(p.teff), Y(p.L)))); g.stroke(); g.setLineDash([]);
   if (d.here) {
@@ -193,7 +198,7 @@ export function drawHR(g, W, H, d) {
     g.beginPath(); g.arc(x, y, 8, 0, Math.PI * 2); g.fillStyle = rgb(d.color); g.fill(); g.lineWidth = 2; g.strokeStyle = INK; g.stroke();
   }
   g.restore();
-  if (!d.here) text(g, "Off the diagram: no light of its own to plot", (L + R) / 2, (T + B) / 2, { size: 13, align: "center", color: INK2 });
+  if (!d.here) text(g, "Off the diagram: no light of its own to plot", (L + R) / 2, (T + B) / 2, { size: 14, align: "center", color: INK2 });
 }
 const SUP = { "-": "\u207b", 0: "\u2070", 1: "\u00b9", 2: "\u00b2", 3: "\u00b3", 4: "\u2074", 5: "\u2075", 6: "\u2076", 7: "\u2077", 8: "\u2078", 9: "\u2079" };
 export const sup = (n) => String(n).split("").map((c) => SUP[c] || c).join("");
@@ -220,14 +225,14 @@ export function drawEquilibrium(g, W, H, d) {
   text(g, "Pressure (outward)", narrow ? tx + 140 : tx, ty - 10 + (narrow ? -10 : 0), { size: 14, weight: 700, color: INK2 });
   const ratio = d.pressure / d.gravity;
   const state = Math.abs(ratio - 1) < 0.02 ? "Balanced: hydrostatic equilibrium" : ratio > 1 ? "Pressure wins: the star pushes back out" : "Gravity wins: the star falls back in";
-  text(g, state, tx, ty + 22 - (narrow ? 8 : 0), { size: 13 });
+  text(g, state, tx, ty + 22 - (narrow ? 8 : 0), { size: 14 });
   // Balance needle.
   const nx = tx, ny = ty + 52 - (narrow ? 12 : 0), nw = Math.min(180, W - tx - 12);
   g.strokeStyle = INK; g.lineWidth = 1.5; g.beginPath(); g.moveTo(nx, ny); g.lineTo(nx + nw, ny); g.stroke();
   g.beginPath(); g.moveTo(nx + nw / 2, ny - 6); g.lineTo(nx + nw / 2, ny + 6); g.stroke();
   const k = Math.max(-1, Math.min(1, Math.log(ratio) * 3));
   g.beginPath(); g.arc(nx + nw / 2 + k * nw / 2, ny, 6, 0, Math.PI * 2); g.fillStyle = INK; g.fill();
-  text(g, "gravity", nx, ny + 18, { size: 13, color: INK2 }); text(g, "pressure", nx + nw, ny + 18, { size: 13, color: INK2, align: "right" });
+  text(g, "gravity", nx, ny + 18, { size: 14, color: INK2 }); text(g, "pressure", nx + nw, ny + 18, { size: 14, color: INK2, align: "right" });
 }
 
 /** pp vs CNO split bar plus the reaction steps, labeled in code. */
@@ -236,8 +241,8 @@ export function drawFusion(g, W, H, d, onload, dpr) {
   let y = 8;
   if (d.fusion === "hydrogen" && d.where === "core") {
     const bw = W - 20, pp = 1 - d.cno;
-    text(g, `pp chain ${pct(pp)}`, 10, y + 12, { size: 13, weight: 700 });
-    text(g, `CNO cycle ${pct(d.cno)}`, W - 10, y + 12, { size: 13, weight: 700, align: "right" });
+    text(g, `pp chain ${pct(pp)}`, 10, y + 12, { size: 14, weight: 700 });
+    text(g, `CNO cycle ${pct(d.cno)}`, W - 10, y + 12, { size: 14, weight: 700, align: "right" });
     y += 20;
     g.fillStyle = BAR_BG; g.fillRect(10, y, bw, 14); g.fillStyle = rgb(d.color); g.fillRect(10, y, bw * pp, 14);
     g.strokeStyle = INK; g.lineWidth = 1.5; g.strokeRect(10, y, bw, 14);
@@ -248,10 +253,10 @@ export function drawFusion(g, W, H, d, onload, dpr) {
       : ["1. p + p \u2192 \u00b2H + e\u207a + \u03bd", "2. \u00b2H + p \u2192 \u00b3He + \u03b3", "3. \u00b3He + \u00b3He \u2192 \u2074He + 2p", "Net: 4p \u2192 \u2074He + 2e\u207a + 2\u03bd + energy", "ppI only, the main branch in the Sun"];
     drawSteps(g, W, H, y, steps, d.cno > 0.5 ? "fusion-cno-cycle" : "fusion-pp-chain", onload, dpr);
   } else if (d.fusion === "helium") {
-    if (d.where === "shell") { text(g, "Core: inert carbon and oxygen. Helium and hydrogen burn in shells.", 10, y + 12, { size: 13, weight: 700 }); y += 22; }
+    if (d.where === "shell") { text(g, "Core: inert carbon and oxygen. Helium and hydrogen burn in shells.", 10, y + 12, { size: 14, weight: 700 }); y += 22; }
     drawSteps(g, W, H, y + 6, ["1. \u2074He + \u2074He \u21cc \u2078Be", "2. \u2078Be + \u2074He \u2192 \u00b9\u00b2C + \u03b3", "Then \u00b9\u00b2C + \u2074He \u2192 \u00b9\u2076O + \u03b3", "Needs about 100 million K"], "fusion-triple-alpha", onload, dpr);
   } else if (d.fusion === "hydrogen") {
-    text(g, "Core: inert helium, contracting and heating.", 10, y + 12, { size: 13, weight: 700 });
+    text(g, "Core: inert helium, contracting and heating.", 10, y + 12, { size: 14, weight: 700 });
     drawSteps(g, W, H, y + 30, ["Hydrogen burns in a shell", "around the core (pp + CNO).", "Helium ash piles onto the core", "until it reaches about 100 MK."], "fusion-pp-chain", onload, dpr);
   } else {
     text(g, "No fusion now.", 10, y + 14, { size: 14, weight: 700 });
@@ -275,16 +280,16 @@ export function drawTransport(g, W, H, d, onload, dpr) {
     const a = x0 + z.from * (x1 - x0), b = x0 + z.to * (x1 - x0);
     g.fillStyle = ZONE[z.kind] || ZONE.core;
     g.fillRect(a, y, b - a, h); g.strokeStyle = INK; g.lineWidth = 1.5; g.strokeRect(a, y, b - a, h);
-    if (b - a > 60) text(g, z.label, (a + b) / 2, y + h / 2 + 1, { size: 13, weight: 600, align: "center", base: "middle" });
+    if (b - a > 60) text(g, z.label, (a + b) / 2, y + h / 2 + 1, { size: 14, weight: 600, align: "center", base: "middle" });
   }
-  text(g, "center", x0, y - 8, { size: 13, color: INK2 }); text(g, "surface", x1, y - 8, { size: 13, color: INK2, align: "right" });
+  text(g, "center", x0, y - 8, { size: 14, color: INK2 }); text(g, "surface", x1, y - 8, { size: 14, color: INK2, align: "right" });
   const show = [];
   if (zones.some((z) => z.kind === "radiative")) show.push(["energy-photon-random-walk", "Radiative zone: photons random-walk outward, absorbed and re-emitted countless times."]);
   if (zones.some((z) => z.kind === "convective")) show.push(["energy-convection-loop", "Convective zone: hot gas rises, cools, and sinks, like a boiling pot."]);
-  const cw = (W - 12) / show.length, top = y + h + 12, ah = H - top - 46;
+  const cw = (W - 12) / show.length, top = y + h + 12, ah = Math.max(48, H - top - 78);
   show.forEach(([art, cap], i) => {
     contain(g, tinted(art, null, Math.min(512, ah * dpr * 1.6), onload), 6 + i * cw, top, cw - 6, ah);
-    wrap(g, cap, 10 + i * cw, top + ah + 14, cw - 16, 16, 13);
+    wrap(g, cap, 10 + i * cw, Math.min(top + ah + 16, H - 40), cw - 16, 18, 14);
   });
 }
 function wrap(g, s, x, y, w, lh, size) {
@@ -316,13 +321,13 @@ export function drawHourglass(g, W, H, d) {
   // Stage timeline beside it.
   const tx = 12 + hw + 28, tw = W - tx - 10;
   text(g, d.title, tx, top + 14, { size: 15, weight: 700 });
-  wrap(g, d.sub, tx, top + 34, tw, 16, 13);
+  wrap(g, d.sub, tx, top + 34, tw, 18, 14);
   const ty = top + 92;
   d.stages.forEach((s, i) => {
     const yy = ty + i * 22, on = i === d.index;
     g.beginPath(); g.arc(tx + 6, yy - 4, 5, 0, Math.PI * 2); g.fillStyle = on ? col : i < d.index ? INK3 : PAPER; g.fill(); g.strokeStyle = INK; g.lineWidth = 1.5; g.stroke();
-    text(g, s.name, tx + 18, yy, { size: 13, weight: on ? 700 : 500, color: on ? INK : INK2 });
-    text(g, s.dur, W - 10, yy, { size: 13, align: "right", color: INK2 });
+    text(g, s.name, tx + 18, yy, { size: 14, weight: on ? 700 : 500, color: on ? INK : INK2 });
+    text(g, s.dur, W - 10, yy, { size: 14, align: "right", color: INK2 });
   });
 }
 
@@ -335,10 +340,10 @@ export function drawFateMap(g, W, H, d) {
   d.bands.forEach((b, i) => {
     const a = X(b.from), c = X(b.to);
     g.fillStyle = fills[i]; g.fillRect(a, y, c - a, h); g.strokeStyle = INK; g.lineWidth = 1.5; g.strokeRect(a, y, c - a, h);
-    wrap(g, b.label, a + 4, y + h + 16, Math.max(40, c - a - 6), 14, 11);
+    wrap(g, b.label, a + 4, y + h + 16, Math.max(40, c - a - 6), 16, 14);
   });
-  for (const t of d.ticks) { g.strokeStyle = INK; g.beginPath(); g.moveTo(X(t), y - 4); g.lineTo(X(t), y); g.stroke(); text(g, String(t), X(t), y - 8, { size: 13, align: "center", color: INK2 }); }
-  text(g, "Initial mass (M\u2609)", x0, 14, { size: 13, weight: 700 });
+  for (const t of d.ticks) { g.strokeStyle = INK; g.beginPath(); g.moveTo(X(t), y - 4); g.lineTo(X(t), y); g.stroke(); text(g, String(t), X(t), y - 8, { size: 14, align: "center", color: INK2 }); }
+  text(g, "Initial mass (M\u2609)", x0, 14, { size: 14, weight: 700 });
   const mx = X(d.mass);
   g.beginPath(); g.moveTo(mx, y + 2); g.lineTo(mx - 8, y - 12 + 2); g.lineTo(mx + 8, y - 12 + 2); g.closePath();
   g.beginPath(); g.arc(mx, y + h / 2, 9, 0, Math.PI * 2); g.fillStyle = rgb(d.color); g.fill(); g.lineWidth = 2; g.strokeStyle = INK; g.stroke();
