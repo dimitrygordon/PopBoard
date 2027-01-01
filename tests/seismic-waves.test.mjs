@@ -212,6 +212,7 @@ test("Hygiene: zero em dashes, zero en dashes, zero external CDN URLs, corners &
   assert.ok(files.length >= 10);
 
   for (const f of files) {
+    if (/\.(glb|png|jpg|jpeg|webp|woff2?)$/i.test(f)) continue;
     const txt = fs.readFileSync(f, "utf8");
     assert.equal(/[\u2013\u2014]/.test(txt), false, `Found em/en dash in ${f}`);
     assert.equal(/https?:\/\/(cdn|unpkg|jsdelivr|cdnjs)/i.test(txt), false, `Found CDN URL in ${f}`);

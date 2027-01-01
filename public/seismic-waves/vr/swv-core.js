@@ -57,9 +57,12 @@ export function createVRState(initial = {}) {
     customStationDeltas: null,
     // Guided Lab parity (unspoiled, real prediction choices)
     guidedStep: 0,
+    guidedStepsSeen: [0],
     guidedChoices: {},
     stepRevealed: false,
     quakeTriggeredInStep2: false,
+    hasTriggeredQuake: false,
+    recenterCount: 0,
     // Mystery Quake parity (unspoiled: 0 pre-drawn rings, student-picked P/S onsets, Check-only scoring)
     mysterySeed: Number(initial.mysterySeed) || 2026,
     mystery: null,
@@ -176,11 +179,16 @@ export function applyVRAction(state, actionId, nowMs = 0) {
     state.showPkikp = !state.showPkikp;
     state.callout = state.showPkikp ? SW_STRINGS.pkikpLehmann : SW_STRINGS.coreLiquid;
   } else if (actionId === "trigger") {
+    state.hasTriggeredQuake = true;
     state.modelTimeSec = state.calm ? 360 : 1;
     state.playing = !state.calm;
     if (state.mode === "guided" && state.guidedStep === 1) {
       state.quakeTriggeredInStep2 = true;
     }
+  } else if (actionId === "recenter") {
+    state.recenterCount = (state.recenterCount || 0) + 1;
+    state.consoleVisible = true;
+    state.callout = "View recentered.";
   } else if (actionId === "play_pause") {
     if (state.calm) {
       state.modelTimeSec = (state.modelTimeSec + 140) % 1650;
@@ -239,6 +247,8 @@ export function applyVRAction(state, actionId, nowMs = 0) {
     state.exitAnswers[qId] = aId;
   } else if (actionId === "exit_submit") {
     state.exitSubmitted = true;
+  } else if (actionId === "exit_review") {
+    state.exitSubmitted = false;
   } else if (actionId === "step_next") {
     if (state.exitOpen) {
       const ratings = ["Got It", "Getting There", "Got Stuck"];
@@ -246,6 +256,8 @@ export function applyVRAction(state, actionId, nowMs = 0) {
       state.exitSelfRating = ratings[(idx + 1) % ratings.length];
     } else if (state.mode === "guided") {
       state.guidedStep = (state.guidedStep + 1) % GUIDED_STEPS.length;
+      if (!state.guidedStepsSeen) state.guidedStepsSeen = [0];
+      if (!state.guidedStepsSeen.includes(state.guidedStep)) state.guidedStepsSeen.push(state.guidedStep);
       state.stepRevealed = state.guidedStep >= 2 && state.guidedStep < 4;
       state.callout = state.guidedStep === 4 ? "Test Deep 600 km, then press Exit for Exit Ticket." : "";
     } else if (state.mode === "mystery") {
@@ -261,7 +273,7 @@ export function applyVRAction(state, actionId, nowMs = 0) {
     state.exitOpen = !state.exitOpen;
   }
 
-  if (needsBlink) {
+  if (needsBlink && !state.calm) {
     state.blinkUntilMs = (nowMs || Date.now()) + 200;
   }
 

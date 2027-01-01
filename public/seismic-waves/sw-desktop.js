@@ -898,12 +898,21 @@ function renderExitTicket() {
   if (state.exitSubmitted) {
     const correct = EXIT_TICKET_ITEMS.filter((it) => state.exitAnswers[it.id] === it.correctId).length;
     const rubric = correct === 3 ? "Got It" : correct === 2 ? "Getting There" : "Got Stuck";
+    const rings = state.mystery && state.mystery.stations
+      ? state.mystery.stations.filter((s) => s.pickedLag !== null && s.pickedLag !== undefined).length
+      : 0;
     scoreBanner =
-      '<p style="color:#F0E442;margin:6px 0;"><strong>' +
-      rubric +
-      "</strong> (" +
-      correct +
-      "/3 correct)</p>";
+      '<div id="swCompletionCard" style="margin-top:12px;padding:12px 14px;border-radius:10px;background:#131B26;border:2px solid #E6A82E;color:#F4EFE6;">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">' +
+      '<strong style="color:#E6A82E;font-size:15px;">Completion Card</strong>' +
+      '<span style="background:#E6A82E;color:#0B1018;font-weight:700;padding:3px 10px;border-radius:6px;font-size:13px;">Show teacher</span>' +
+      "</div>" +
+      '<div style="font-size:14px;line-height:1.5;">' +
+      "<div><strong>Exit Ticket:</strong> " + correct + "/3 (" + rubric + ")</div>" +
+      "<div><strong>Guided Step Reached:</strong> " + Math.min(5, (state.guidedStep || 0) + 1) + "/5</div>" +
+      "<div><strong>Mystery Rings:</strong> " + rings + "/3</div>" +
+      "<div><strong>Self-Rating:</strong> " + (state.exitSelfRating || "Not selected") + "</div>" +
+      "</div></div>";
   }
 
   body.innerHTML =
