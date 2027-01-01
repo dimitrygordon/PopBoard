@@ -433,7 +433,7 @@ export function mountWavesVR({ search = "", xrsim = false } = {}) {
     title: "Waves & Interference",
     width: 1024,
     height: 1080,
-    worldWidth: 0.66,
+    worldWidth: 0.86,
     fontPx: 56,
     titleFontPx: 72,
     buttonHeight: 112,
@@ -470,7 +470,7 @@ export function mountWavesVR({ search = "", xrsim = false } = {}) {
     readouts: toPanelReadouts(getWavesTelemetry(state).readouts),
     palette: VR_HUD_PALETTE,
   });
-  telemetryPanel.mesh.position.set(0, 1.54, -1.78);
+  telemetryPanel.mesh.position.set(-0.16, 1.54, -1.78);
   telemetryPanel.render();
   scene.add(telemetryPanel.mesh);
 
@@ -558,6 +558,58 @@ export function mountWavesVR({ search = "", xrsim = false } = {}) {
       }
     },
   });
+
+  // Preview only: pull the preview camera back along its view direction until both panels fit inside
+  // 0.96 of the frame, as Vectors does in frameXrsimPreview(). Headset placement is unchanged.
+  const previewCamHome = camera.position.clone();
+  const previewCorner = new THREE.Vector3();
+  const previewBack = new THREE.Vector3();
+  function previewPanelFits(mesh, margin = 0.96) {
+    mesh.updateWorldMatrix(true, false);
+    camera.updateWorldMatrix(true, false);
+    const pos = mesh.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      previewCorner.fromBufferAttribute(pos, i);
+      mesh.localToWorld(previewCorner);
+      previewCorner.project(camera);
+      if (previewCorner.z > 1 || Math.abs(previewCorner.x) > margin || Math.abs(previewCorner.y) > margin) return false;
+    }
+    return true;
+  }
+  function setPreviewDolly(dist) {
+    camera.position.copy(previewCamHome);
+    camera.getWorldDirection(previewBack);
+    camera.position.addScaledVector(previewBack, -dist);
+    camera.updateWorldMatrix(true, false);
+  }
+  function frameXrsimPreview() {
+    if (!xrsim) return;
+    const w = window.innerWidth;
+    const h = Math.max(1, window.innerHeight);
+    renderer.setSize(w, h);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    setPreviewDolly(0);
+    if (previewPanelFits(consolePanel.mesh) && previewPanelFits(telemetryPanel.mesh)) return;
+    let lo = 0;
+    let hi = 0.5;
+    while (hi < 8) {
+      setPreviewDolly(hi);
+      if (previewPanelFits(consolePanel.mesh) && previewPanelFits(telemetryPanel.mesh)) break;
+      hi *= 1.6;
+    }
+    for (let i = 0; i < 14; i++) {
+      const mid = (lo + hi) / 2;
+      setPreviewDolly(mid);
+      if (previewPanelFits(consolePanel.mesh) && previewPanelFits(telemetryPanel.mesh)) hi = mid;
+      else lo = mid;
+    }
+    setPreviewDolly(hi);
+  }
+  if (xrsim) {
+    frameXrsimPreview();
+    window.addEventListener("resize", () => frameXrsimPreview());
+  }
 
   updateBenches();
   let lastT = performance.now();
