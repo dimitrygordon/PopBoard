@@ -440,7 +440,7 @@ export function mountWavesVR({ search = "", xrsim = false } = {}) {
     columns: 2,
     buttons: buildConsoleButtons(),
   });
-  consolePanel.mesh.position.set(1.02, SEATED_CENTER_Y + 0.08, -0.84);
+  consolePanel.mesh.position.set(1.16, SEATED_CENTER_Y + 0.08, -0.84);
   consolePanel.mesh.rotation.set(-0.08, -0.34, 0);
   consolePanel.render();
   scene.add(consolePanel.mesh);
@@ -509,7 +509,7 @@ export function mountWavesVR({ search = "", xrsim = false } = {}) {
       state.mode = "basics";
       state.sim.kind = state.sim.kind === "transverse" ? "longitudinal" : "transverse";
     } else if (id === "viewpoint") {
-      comfort.cycleViewpoint();
+      comfort.nextViewpoint();
     } else if (id === "self_check") {
       const idx = (SELF_CHECK_LEVELS.indexOf(state.selfCheck) + 1) % SELF_CHECK_LEVELS.length;
       state.selfCheck = SELF_CHECK_LEVELS[idx];
@@ -534,14 +534,14 @@ export function mountWavesVR({ search = "", xrsim = false } = {}) {
             state.standing = !state.standing;
             applyStandingPose();
           } else {
-            comfort.cycleViewpoint();
+            comfort.nextViewpoint();
           }
         },
         onSelectStart: (_index, ray) => {
           if (!vrInput) return;
           const hits = vrInput.hitTest(ray, [consolePanel.mesh]);
           if (hits.length && hits[0].uv) {
-            const btn = consolePanel.hitTest(hits[0].uv.x, hits[0].uv.y);
+            const btn = consolePanel.hitTestUV(hits[0].uv.x, hits[0].uv.y);
             if (btn) handleAction(btn.id);
           }
         },
