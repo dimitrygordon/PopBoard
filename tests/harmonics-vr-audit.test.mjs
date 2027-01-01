@@ -148,3 +148,98 @@ test("mobile CSS raises labels and touch targets", () => {
   assert.match(html, /#D55E00/);
   assert.match(html, /#56B4E9/);
 });
+
+function panelCorners(pose, worldW, worldH, eye) {
+  const dx = eye.x - pose.x;
+  const dz = eye.z - pose.z;
+  const len = Math.hypot(dx, dz) || 1;
+  const wx = dz / len;
+  const wz = -dx / len;
+  const hw = worldW / 2;
+  const hh = worldH / 2;
+  return [
+    { x: pose.x - hw * wx, y: pose.y + hh, z: pose.z - hw * wz },
+    { x: pose.x + hw * wx, y: pose.y + hh, z: pose.z + hw * wz },
+    { x: pose.x + hw * wx, y: pose.y - hh, z: pose.z + hw * wz },
+    { x: pose.x - hw * wx, y: pose.y - hh, z: pose.z - hw * wz }
+  ];
+}
+
+function projectPoint(point, cam, fov, width, height) {
+  const rel = { x: point.x - cam.x, y: point.y - cam.y, z: point.z - cam.z };
+  const depth = -rel.z;
+  const tanV = Math.tan(fov * Math.PI / 360);
+  const tanH = tanV * (width / height);
+  return {
+    x: ((rel.x / depth) / tanH + 1) / 2 * width,
+    y: (1 - (rel.y / depth) / tanV) / 2 * height,
+    depth
+  };
+}
+
+function projectedPanel(pose, worldW, worldH, cam, fov, width, height) {
+  const pts = panelCorners(pose, worldW, worldH, cam).map((p) => projectPoint(p, cam, fov, width, height));
+  let area = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    area += a.x * b.y - b.x * a.y;
+  }
+  return {
+    pts,
+    areaPct: Math.abs(area) / 2 / (width * height) * 100,
+    inside: pts.every((p) => p.depth > 0.05 && p.x >= 4 && p.x <= width - 4 && p.y >= 4 && p.y <= height - 4)
+  };
+}
+
+test("in-world Exit VR button exists and calls the shared exit API", () => {
+  const layout = L.harmonicsConsoleLayout(M.defaultHarmonicsState());
+  const exit = layout.items.find((it) => it.id === "exit");
+  assert.ok(exit, "missing Exit VR");
+  assert.equal(exit.label, "Exit VR");
+  assert.equal(exit.exit, true);
+  assert.ok(exit.rect.h >= 112);
+  const src = read("harmonics/vr/hm-vr.js");
+  assert.match(src, /id === "exit"/);
+  assert.match(src, /session\.exitVR\(\)/);
+  const paint = read("harmonics/vr/hm-vr-panels.js");
+  assert.match(paint, /#2A1B18/);
+  assert.match(paint, /#D55E00/);
+  assert.match(paint, /#F4EFE6/);
+  assert.match(paint, /lineWidth = it\.exit \? 3/);
+});
+
+test("buttons are at least 112 px tall at the standard panel scale", () => {
+  const state = M.defaultHarmonicsState();
+  for (const mode of ["string", "air", "timbre"]) {
+    const con = L.harmonicsConsoleLayout({ ...state, mode });
+    for (const it of con.items) {
+      if (it.kind !== "button" && it.kind !== "slider") continue;
+      const px = L.standardHitPx(it.rect.h, L.PANEL_WORLD_W, L.CON_W);
+      assert.ok(px >= 112 - 1e-6, mode + " " + it.id + " " + px);
+    }
+  }
+  const board = L.harmonicsBoardLayout(state);
+  for (const it of board.items) {
+    if (it.kind !== "button") continue;
+    const px = L.standardHitPx(it.rect.h, L.BOARD_WORLD_W, L.BOARD_W);
+    assert.ok(px >= 112 - 1e-6, it.id + " " + px);
+  }
+});
+
+test("both panels stay fully inside the 1280x800 and 1832x1920 preview frames", () => {
+  const cam = { x: 0, y: 1.22, z: L.PREVIEW_CAMERA_Z };
+  const panels = [
+    { pose: L.panelPose(-L.PANEL_AZIMUTH_DEG), w: L.BOARD_WORLD_W, h: L.BOARD_WORLD_H },
+    { pose: L.panelPose(L.PANEL_AZIMUTH_DEG), w: L.PANEL_WORLD_W, h: L.PANEL_WORLD_H }
+  ];
+  for (const [width, height] of [[1280, 800], [1832, 1920]]) {
+    for (const panel of panels) {
+      const proj = projectedPanel(panel.pose, panel.w, panel.h, cam, L.PREVIEW_FOV, width, height);
+      assert.ok(proj.inside, width + "x" + height + " panel out of frame " + JSON.stringify(proj.pts));
+      assert.ok(proj.areaPct > 1, "panel area " + proj.areaPct);
+    }
+  }
+  assert.equal(L.PANEL_RADIUS, 1.20);
+  assert.match(read("harmonics/vr/hm-vr.js"), /PREVIEW_CAMERA_Z/);
+});

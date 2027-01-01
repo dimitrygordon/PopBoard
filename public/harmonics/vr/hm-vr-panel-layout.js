@@ -1,9 +1,13 @@
 // Harmonics VR HUD layout. Pure, node-testable.
 
 export const CON_W = 1560;
-export const CON_H = 1536;
+export const CON_H = 1664;
 export const BOARD_W = 1100;
 export const BOARD_H = 1280;
+export const STANDARD_PANEL_PX = 1024;
+export const STANDARD_PANEL_M = 0.80;
+export const PREVIEW_FOV = 70;
+export const PREVIEW_CAMERA_Z = 1.20;
 export const MIN_TEXT = 103;
 export const MIN_HIT = 112;
 export const TITLE_PX = 103;
@@ -24,10 +28,10 @@ export const PANEL_AZIMUTH_DEG = 34;
 export const PANEL_Y = EYE_Y - 0.15;
 export const BENCH_POS = Object.freeze([0, 1.02, -1.08]);
 export const BENCH_SIZE = Object.freeze([0.74, 0.05, 0.22]);
-export const PANEL_WORLD_H = 0.70;
-export const BOARD_WORLD_H = 0.70;
-export const PANEL_WORLD_W = PANEL_WORLD_H * CON_W / CON_H;
-export const BOARD_WORLD_W = BOARD_WORLD_H * BOARD_W / BOARD_H;
+export const PANEL_WORLD_W = CON_W * STANDARD_PANEL_M / STANDARD_PANEL_PX;
+export const PANEL_WORLD_H = CON_H * STANDARD_PANEL_M / STANDARD_PANEL_PX;
+export const BOARD_WORLD_W = BOARD_W * STANDARD_PANEL_M / STANDARD_PANEL_PX;
+export const BOARD_WORLD_H = BOARD_H * STANDARD_PANEL_M / STANDARD_PANEL_PX;
 export const LABEL_PAD = 20;
 export const LABEL_GAP = 24;
 export const INTER_BOLD_UNITS = 2048;
@@ -103,7 +107,8 @@ function consoleButtons(state) {
     { id: "view:0", kind: "button", label: "1 Bench", on: state.viewpoint === 0 },
     { id: "view:1", kind: "button", label: "2 Close", on: state.viewpoint === 1 },
     { id: "view:2", kind: "button", label: "3 End-On", on: state.viewpoint === 2 },
-    { id: "reset", kind: "button", label: "Reset", on: false, danger: true }
+    { id: "reset", kind: "button", label: "Reset", on: false, danger: true },
+    { id: "exit", kind: "button", label: "Exit VR", on: false, exit: true }
   );
   if (buttons.length % 2 === 1) {
     buttons.push({ id: "recenter", kind: "button", label: "Recenter", on: false });
@@ -240,6 +245,10 @@ export function unfitButtonLabels(layout, px = panelLabelPx(layout)) {
     const wrapped = wrapLabelWords(it.label, buttonTextWidth(it.rect), px);
     return !wrapped.ok || wrapped.lines.join(" ") !== String(it.label).trim().replace(/\s+/g, " ");
   });
+}
+
+export function standardHitPx(buttonCanvasPx, worldWidthM, canvasWidthPx) {
+  return buttonCanvasPx * worldWidthM / canvasWidthPx * (STANDARD_PANEL_PX / STANDARD_PANEL_M);
 }
 
 export function panelPose(azimuthDeg, radius = PANEL_RADIUS, eyeY = EYE_Y) {

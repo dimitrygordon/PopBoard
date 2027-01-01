@@ -9,7 +9,7 @@ import {
 } from "./hm-vr-model.js";
 import {
   harmonicsConsoleLayout, harmonicsBoardLayout, hitItem, sliderValueAt, CON_W, CON_H, BOARD_W, BOARD_H,
-  panelPose, PANEL_WORLD_H, BOARD_WORLD_H
+  panelPose, PANEL_WORLD_H, BOARD_WORLD_H, PREVIEW_CAMERA_Z, PREVIEW_FOV
 } from "./hm-vr-panel-layout.js";
 import { paintLayout, configureTexture, canvasTextDraws } from "./hm-vr-panels.js";
 import { effectivePx, meshWorldWidth } from "./hm-vr-text.js";
@@ -59,13 +59,13 @@ export async function startHarmonicsVR({ xrsim = false } = {}) {
 
   const built = buildHarmonicsScene(THREE, renderer);
   const { scene } = built;
-  const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 30);
-  camera.position.set(0, 1.22, xrsim ? 0.42 : 0);
+  const camera = new THREE.PerspectiveCamera(PREVIEW_FOV, 1, 0.05, 30);
+  camera.position.set(0, 1.22, xrsim ? PREVIEW_CAMERA_Z : 0);
   const rig = new THREE.Group();
   scene.add(rig);
   rig.add(camera);
 
-  const eyeZ = xrsim ? 0.42 : 0;
+  const eyeZ = xrsim ? PREVIEW_CAMERA_Z : 0;
   function faceEyeYaw(mesh) {
     mesh.lookAt(0, mesh.position.y, eyeZ);
     mesh.rotation.x = 0;
@@ -133,6 +133,13 @@ export async function startHarmonicsVR({ xrsim = false } = {}) {
     } else if (id === "recenter") {
       state.viewpoint = 0;
       comfort.setViewpoint(VIEWPOINTS[0].id);
+    } else if (id === "exit") {
+      if (session && session.isActive()) session.exitVR();
+      else if (xrsim) {
+        const q = new URLSearchParams(location.search);
+        q.delete("xrsim");
+        location.assign(location.pathname + (q.toString() ? "?" + q.toString() : "") + location.hash);
+      }
     }
     dirty = true;
   }
@@ -261,6 +268,30 @@ export async function startHarmonicsVR({ xrsim = false } = {}) {
     selectControl(id) { applyControl(id); return handle.state; },
     setViewpoint(index) { applyControl("view:" + index); return state.viewpoint; },
     visualHz: VISUAL_HZ,
+    sessionActive() { return !!(session && session.isActive()); },
+    aimController(i, px, py) {
+      const mesh = consoleP.mesh;
+      mesh.updateWorldMatrix(true, false);
+      const worldW = mesh.geometry.parameters.width;
+      const worldH = mesh.geometry.parameters.height;
+      const local = new THREE.Vector3((px / consoleP.canvas.width - 0.5) * worldW, (0.5 - py / consoleP.canvas.height) * worldH, 0.02);
+      const world = mesh.localToWorld(local);
+      const normal = new THREE.Vector3(0, 0, 1).transformDirection(mesh.matrixWorld);
+      const ctrl = renderer.xr.getController(i);
+      if (ctrl.parent) ctrl.parent.updateWorldMatrix(true, true);
+      const origin = world.clone().addScaledVector(normal, 0.35);
+      if (ctrl.parent) ctrl.position.copy(ctrl.parent.worldToLocal(origin.clone()));
+      else ctrl.position.copy(origin);
+      ctrl.matrixAutoUpdate = true;
+      ctrl.lookAt(origin.clone().sub(world).add(origin));
+      ctrl.updateMatrix();
+      ctrl.updateMatrixWorld(true);
+    },
+    fireKitSelect(i) {
+      const ctrl = renderer.xr.getController(i);
+      ctrl.updateMatrixWorld(true);
+      ctrl.dispatchEvent({ type: "selectstart" });
+    },
     enterVR: () => session.enterVR()
   };
   window.__POPBOARD_XRSIM__ = handle;

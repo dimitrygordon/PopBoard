@@ -93,13 +93,13 @@ export function paintLayout(canvas, layout, extras = {}) {
       wrapped.lines.forEach((line, i) => ctx.fillText(line, r.x, r.y + r.h / 2 + i * (titlePx + 6)));
     } else if (it.kind === "button") {
       roundRect(ctx, r.x, r.y, r.w, r.h, 24);
-      ctx.fillStyle = it.on ? PAL.gold : PAL.surface;
+      ctx.fillStyle = it.exit ? "#2A1B18" : it.on ? PAL.gold : PAL.surface;
       ctx.fill();
-      ctx.strokeStyle = it.danger ? PAL.danger : it.on ? PAL.gold : PAL.border;
-      ctx.lineWidth = it.danger || it.on ? 5 : 3;
+      ctx.strokeStyle = it.exit ? "#D55E00" : it.danger ? PAL.danger : it.on ? PAL.gold : PAL.border;
+      ctx.lineWidth = it.exit ? 3 : it.danger || it.on ? 5 : 3;
       ctx.stroke();
       ctx.font = "700 " + labelPx + "px Inter, system-ui, sans-serif";
-      ctx.fillStyle = it.on ? PAL.activeText : PAL.text;
+      ctx.fillStyle = it.exit ? "#F4EFE6" : it.on ? PAL.activeText : PAL.text;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       const wrapped = wrapWithCanvas(ctx, it.label, buttonTextWidth(r), labelPx);
