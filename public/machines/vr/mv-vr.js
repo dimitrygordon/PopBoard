@@ -6,9 +6,10 @@ import {
   createVRSession,
   isWebXRSupported,
   VRInput,
-  createVRPanel,
   createVRComfort,
 } from "../../shared/vr-kit/index.js";
+import { installEffectiveTextProbe, publishEffectiveText } from "./effective-text.js";
+import { createHudPanel } from "./hud-panel.js";
 import {
   MV_VIEWPOINTS,
   MV_DISCLAIMER,
@@ -17,6 +18,8 @@ import {
   evaluateMachinesVR,
   getMachinesPanelButtons,
 } from "./mv-vr-model.js";
+
+installEffectiveTextProbe();
 
 function isSimFlag() {
   return new URLSearchParams(window.location.search).get("xrsim") === "1";
@@ -88,7 +91,7 @@ function createOverlay() {
 function createTelemetryBoard() {
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
-  canvas.height = 960;
+  canvas.height = 860;
   const ctx = canvas.getContext("2d");
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -97,19 +100,19 @@ function createTelemetryBoard() {
   tex.magFilter = THREE.LinearFilter;
 
   const mesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.78, 0.73),
+    new THREE.PlaneGeometry(0.69, 0.580),
     new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false })
   );
 
   function draw(state, res) {
     ctx.fillStyle = "#111827";
-    ctx.fillRect(0, 0, 1024, 960);
+    ctx.fillRect(0, 0, 1024, 860);
     ctx.strokeStyle = "#E6B84C";
     ctx.lineWidth = 6;
-    ctx.strokeRect(12, 12, 1000, 936);
+    ctx.strokeRect(12, 12, 1000, 836);
 
     ctx.fillStyle = "#E6B84C";
-    ctx.font = "700 68px system-ui, sans-serif";
+    ctx.font = "700 70px system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.fillText("MA & WORK TELEMETRY", 40, 82);
 
@@ -121,8 +124,8 @@ function createTelemetryBoard() {
       ["Output force", res.fOut.toFixed(1) + " N", "#E6B84C"],
     ];
     rows.forEach((row, i) => {
-      const y = 156 + i * 68;
-      ctx.font = "600 56px system-ui, sans-serif";
+      const y = 146 + i * 70;
+      ctx.font = "600 70px system-ui, sans-serif";
       ctx.textAlign = "left";
       ctx.fillStyle = "#B9C4D4";
       ctx.fillText(row[0], 40, y);
@@ -136,20 +139,20 @@ function createTelemetryBoard() {
     const maxW = Math.max(1, res.wIn, res.wOut);
     const barW = 860;
     ctx.fillStyle = "#1D2432";
-    ctx.fillRect(40, 500, barW, 36);
+    ctx.fillRect(40, 500, barW, 18);
     ctx.fillStyle = "#56B4E9";
-    ctx.fillRect(40, 500, Math.min(barW, (res.wIn / maxW) * barW), 36);
+    ctx.fillRect(40, 500, Math.min(barW, (res.wIn / maxW) * barW), 18);
 
     ctx.fillStyle = "#1D2432";
-    ctx.fillRect(40, 548, barW, 36);
+    ctx.fillRect(40, 526, barW, 18);
     ctx.fillStyle = "#E6B84C";
-    ctx.fillRect(40, 548, Math.min(barW, (res.wOut / maxW) * barW), 36);
+    ctx.fillRect(40, 526, Math.min(barW, (res.wOut / maxW) * barW), 18);
 
     if (res.wLoss > 1e-4) {
       const wOutPx = Math.min(barW, (res.wOut / maxW) * barW);
       const wLossPx = Math.min(barW - wOutPx, (res.wLoss / maxW) * barW);
       ctx.fillStyle = "#E69F00";
-      ctx.fillRect(40 + wOutPx, 548, wLossPx, 36);
+      ctx.fillRect(40 + wOutPx, 526, wLossPx, 18);
     }
 
     const workRows = [
@@ -158,8 +161,8 @@ function createTelemetryBoard() {
       ["Mode", state.mode.toUpperCase() + (state.frictionOn ? " REAL" : " IDEAL"), "#B9C4D4"],
     ];
     workRows.forEach((row, i) => {
-      const y = 640 + i * 68;
-      ctx.font = "600 56px system-ui, sans-serif";
+      const y = 620 + i * 72;
+      ctx.font = "600 70px system-ui, sans-serif";
       ctx.textAlign = "left";
       ctx.fillStyle = "#B9C4D4";
       ctx.fillText(row[0], 40, y);
@@ -173,18 +176,18 @@ function createTelemetryBoard() {
       ctx.fillStyle = "#E69F00";
       ctx.fillRect(40, 820, 944, 68);
       ctx.fillStyle = "#060A14";
-      ctx.font = "700 56px system-ui, sans-serif";
+      ctx.font = "700 70px system-ui, sans-serif";
       ctx.fillText(res.selfLockingBadge, 64, 868);
     }
 
     ctx.fillStyle = "#B9C4D4";
-    ctx.font = "600 56px system-ui, sans-serif";
-    ctx.fillText("Tabletop model. Friction shows loss.", 40, 900);
+    ctx.font = "600 70px system-ui, sans-serif";
+    ctx.fillText("Friction shows loss.", 40, 840);
 
     tex.needsUpdate = true;
   }
 
-  return { mesh, draw };
+  return { mesh, canvas, draw };
 }
 
 export function initMachinesVR() {
@@ -321,13 +324,16 @@ export function initMachinesVR() {
     scene.add(effortArrow, loadArrow, lossArrow);
 
     // World-space Control Console
-    panel = createVRPanel({
+    panel = createHudPanel({
       title: "Simple Machines",
-      width: 1024,
-      height: 1024,
-      worldWidth: 0.62,
+      width: 780,
+      height: 640,
+      worldWidth: 0.66,
       columns: 3,
       fontPx: 56,
+      buttonHeight: 84,
+      padding: 16,
+      gap: 8,
       buttons: getMachinesPanelButtons(state),
       THREE,
     });
@@ -349,7 +355,7 @@ export function initMachinesVR() {
           .addScaledVector(forward, Math.cos(az) * 1.20)
           .addScaledVector(right, Math.sin(az) * 1.20);
         mesh.position.y = eye.y - 0.15;
-        mesh.lookAt(eye);
+        mesh.lookAt(eye.x, mesh.position.y, eye.z);
       };
       place(telemetry.mesh, -34);
       place(panel.mesh, 34);
@@ -426,6 +432,10 @@ export function initMachinesVR() {
     panel.setButtons(getMachinesPanelButtons(state));
     panel.render();
     telemetry.draw(state, evaluateMachinesVR(state));
+    publishEffectiveText([
+      { id: "telemetry", mesh: telemetry.mesh, canvas: telemetry.canvas },
+      { id: "console", mesh: panel.mesh, canvas: panel.canvas },
+    ]);
   }
 
   function handleAction(id) {

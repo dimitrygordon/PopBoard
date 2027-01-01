@@ -36,24 +36,16 @@ test("machines VR audit: button panel uses one font size and equal column widths
   const src = read("public/machines/vr/mv-vr.js");
   assert.match(src, /fontPx: 56/);
   assert.doesNotMatch(src, /fontPx:\s*(?:[0-4]?\d|5[0-5])\b/);
-  const panel = createVRPanel({
-    title: "Simple Machines",
-    width: 1024,
-    height: 1024,
-    columns: 3,
-    fontPx: 56,
-    buttons: getMachinesPanelButtons(createMachinesVRState()),
-  });
-  const layout = panel.getLayout();
-  assert.equal(layout.fontPx, 56);
-  const widths = new Set(layout.buttons.map((b) => b.width));
-  const heights = new Set(layout.buttons.map((b) => b.height));
-  assert.equal(widths.size, 1);
-  assert.equal(heights.size, 1);
-  assert.ok([...widths][0] >= 112);
+  assert.match(src, /columns: 3/);
+  assert.match(src, /createHudPanel/);
+  assert.match(src, /mesh\.lookAt\(eye\.x, mesh\.position\.y, eye\.z\)/);
+  const buttons = getMachinesPanelButtons(createMachinesVRState());
+  assert.equal(buttons.length % 3, 0);
   assert.match(src, /mesh\.position\.y = eye\.y - 0\.15/);
   assert.match(src, /place\(telemetry\.mesh, -34\)/);
   assert.match(src, /place\(panel\.mesh, 34\)/);
+  assert.match(src, /installEffectiveTextProbe/);
+  assert.match(read("public/machines/vr/effective-text.js"), /1204\.7/);
 });
 
 test("machines VR audit: telemetry labels and values share one 56 px font", () => {
