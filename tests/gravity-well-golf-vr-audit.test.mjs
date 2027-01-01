@@ -263,6 +263,8 @@ test("Gravity Well Golf fillText pairs share a baseline and button labels share 
       const value = draws.find((d) => d.text === row.value);
       assert.ok(label && value, spec.title + " " + row.label);
       assert.equal(fontPx(label), fontPx(value), row.label + " font");
+      assert.equal(label.align, "left", row.label + " align");
+      assert.equal(value.align, "right", row.value + " align");
       assert.ok(Math.abs(label.y - value.y) <= 2, row.label + " y " + label.y + " vs " + value.y);
       assert.ok(value.left - label.right >= 24, row.label + " gap " + (value.left - label.right));
     }
