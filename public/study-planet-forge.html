@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#050A14">
 <title>Planet Forge // PopBoard</title>
 <link rel="icon" type="image/png" href="popboard-logo.png">
-<link rel="preload" href="fonts/vt323-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="night-sky/ui/fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="planet-forge/planet-forge.css?v=20261212a">
 <link rel="stylesheet" href="/shared/corners/corners.css?v=20261124a">
 <script defer src="/shared/corners/corners.js?v=20261124a"></script>
@@ -34,9 +34,9 @@
 <p class="sr-only">Pick a mass and a radius, and optionally an altitude. See the gravity, density, and object type your numbers make, style the world, and save a World Card.</p>
 
 <header class="pf-top">
-  <button id="studyBackBtn" class="pf-btn pf-back" type="button" data-study-back aria-label="Back to Study library">
+  <a id="studyBackBtn" class="pf-btn pf-back" href="/study" data-study-back aria-label="Back to Study library">
     <span aria-hidden="true">&lt;</span> <span class="back-label">Back</span>
-  </button>
+  </a>
   <p class="pf-title">PLANET <b>FORGE</b> <span class="pf-sub">Design Your Own Planet</span></p>
   <span class="pf-tag" id="lensTag">LENS [ ]</span>
   <button id="vrBtn" class="pf-btn pf-vrbtn" type="button" hidden aria-label="Enter VR: build your world in 3D voxels">ENTER VR</button>
@@ -87,6 +87,7 @@
       <select id="refSel"><option value="">Pick one to compare</option></select>
     </div>
     <button type="button" class="pf-btn" id="shrinkBtn">Shrink to a black hole</button>
+    <button type="button" class="pf-btn" id="resetBtn">Reset to Earth</button>
     <button type="button" class="pf-btn pf-link" id="insideBtn">What about inside a planet?</button>
     <p class="pf-small pf-warn" id="insideNote" hidden></p>
   </section>
