@@ -319,7 +319,7 @@ layoutUI(); fit();
 requestAnimationFrame(frame);
 window.__cb = {
   get c() { return circ; }, set c(v) { circ = sanitizeCircuit(v); changed(); }, get sol() { return sol; }, applyScene, setMode, flip, addPart, clipVoltmeter, removePart: (i) => { circ = removePart(circ, i); sel = -1; changed(); },
-  select(i) { sel = i; readout(); renderMode(); }, get view() { return scene.view; }, labels: () => { const m = canvas.getContext("2d"); m.font = `700 ${scene.view.u * PART_U < 70 ? 11 : 13}px system-ui, sans-serif`; return circ.parts.map((p) => { const l = scene.labelGeo(p, circ), g = scene.geo(p); return { ...l, bottom: g.bottom, art: { left: g.left + g.s * 0.12, right: g.right - g.s * 0.12, top: g.top, bottom: g.bottom } }; }); },
+  select(i) { sel = i; readout(); renderMode(); }, get view() { return scene.view; }, labels: () => { const m = canvas.getContext("2d"); m.font = "700 14px system-ui, sans-serif"; return circ.parts.map((p) => { const l = scene.labelGeo(p, circ), g = scene.geo(p); return { ...l, bottom: g.bottom, art: { left: g.left + g.s * 0.12, right: g.right - g.s * 0.12, top: g.top, bottom: g.bottom } }; }); },
   wireSegs: () => scene.wireSegs(circ), termScreen: (t) => { const p = circ.parts[t >> 1]; const q = terminal(p, t & 1); return scene.toScreen(q.x, q.y); }, partScreen: (i) => scene.toScreen(circ.parts[i].x, circ.parts[i].y),
   CAPTION_GAP, snaps: () => (sheet ? snaps() : null), get mode() { return mode; }, get scene() { return sceneId; }, get layout() { return layout; }, openAbout, get glow() { return glow; }
 };

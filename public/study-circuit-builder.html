@@ -47,6 +47,7 @@
   </button>
   <p class="title">Circuit Builder</p>
   <button id="vrEnterBtn" type="button" aria-label="Enter VR">Enter VR</button>
+  <button id="resetBtn" type="button">Reset</button>
   <button id="helpBtn" type="button" class="fun-help" aria-label="About this model" aria-haspopup="dialog">?</button>
   <button id="soundBtn" type="button" aria-pressed="false" aria-label="Sound is off">Sound</button>
   <button id="themeBtn" type="button"><span id="themeLabel">Paper</span></button>
@@ -88,5 +89,10 @@
 
 <script type="module" src="circuit-builder/cb-ui.js"></script>
 <script type="module" src="circuit-builder/vr/cbv-vr.js"></script>
+<script>
+document.getElementById("resetBtn")?.addEventListener("click", function () {
+  location.href = location.pathname + location.search;
+});
+</script>
 </body>
 </html>
