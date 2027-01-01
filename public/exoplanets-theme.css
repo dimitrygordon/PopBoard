@@ -20,7 +20,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--ob-ink); ou
 .hud button svg, .toolbar svg, .submit svg { width: 22px; height: 22px; }
 .hud button[aria-pressed="true"] { color: var(--ob-void-bottom); background: var(--ob-ink); }
 .study-back-btn svg { width: 14px !important; height: 14px !important; }
-.target-title { margin: 0; font: 600 14px "JetBrains Mono", ui-monospace, monospace; color: var(--ob-gold-300); text-shadow: 0 1px 3px #000; text-align: center; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.target-title { margin: 0; font: 600 14px "JetBrains Mono", ui-monospace, monospace; color: var(--ob-gold-300); text-shadow: 0 1px 3px #000; text-align: center; flex: 1; min-width: 0; overflow: visible; text-overflow: clip; white-space: normal; line-height: 1.2; }
 
 .field-view { position: fixed; inset: 0; }
 .field-hint { position: absolute; left: 0; right: 0; bottom: calc(24px + env(safe-area-inset-bottom)); text-align: center; color: var(--ob-ink-dim); margin: 0; }
@@ -80,7 +80,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--ob-ink); ou
 /* Desktop shows the grid; the toolbar's panel buttons scroll a panel into focus.
    Phones show one panel at a time. */
 @media (max-width: 760px) {
-  .analysis { grid-template-columns: 1fr; grid-template-rows: 1fr; grid-template-areas: "only"; }
+  .analysis { top: calc(88px + env(safe-area-inset-top)); grid-template-columns: 1fr; grid-template-rows: 1fr; grid-template-areas: "only"; }
   .panel { grid-area: only !important; display: none; }
   .panel.active { display: flex; }
   .study-back-btn .back-label { display: none; }

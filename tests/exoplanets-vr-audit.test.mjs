@@ -271,8 +271,8 @@ test("Exoplanet xrsim keeps one owned Exit VR Preview control", () => {
   const vr = pub("exoplanets/vr/exo-vr.js");
   assert.match(vr, /exoVrExitWrap/);
   assert.match(vr, /vr-kit-exit-preview/);
-  assert.match(vr, /heroScale = 1\.45/);
-  assert.match(vr, /bits\.root\.position\.set\(0, bits\.cy \* \(1 - heroScale\) - 0\.68, bits\.cz \* \(1 - heroScale\) - 0\.36\)/);
+  assert.match(vr, /heroScale = 1\.05/);
+  assert.match(vr, /bits\.root\.position\.set\(0, bits\.cy \* \(1 - heroScale\) - 0\.78, bits\.cz \* \(1 - heroScale\) - 0\.92\)/);
 });
 
 test("Exoplanet kit select and thumbstick use the kit argument lists", () => {
@@ -345,11 +345,9 @@ test("Exoplanet panel world bounds stay clear of the subject bounds", async () =
 test("Exoplanet mocked immersive session fires kit select at Exit VR and Pause", { timeout: 60000 }, async () => {
   const { createRequire } = await import("node:module");
   const require = createRequire(new URL("./package.json", import.meta.url));
-  let puppeteer = null;
-  try { puppeteer = require("puppeteer-core"); } catch {}
-  if (!puppeteer) return;
-  const { serve, chromePath } = await import("./responsive-lib.mjs");
-  const exe = "/usr/local/bin/google-chrome";
+  const puppeteer = require("puppeteer-core");
+  const { serve } = await import("./responsive-lib.mjs");
+  const exe = process.env.PUPPETEER || process.env.PUPPETEER_EXECUTABLE_PATH || undefined;
   const { server, base } = await serve();
   const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
   try {
@@ -400,6 +398,146 @@ test("Exoplanet mocked immersive session fires kit select at Exit VR and Pause",
     });
     assert.equal(result.playingAfter, !before);
     assert.equal(result.exitCount, 1);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
+function chromeExecutable() {
+  return process.env.PUPPETEER || process.env.PUPPETEER_EXECUTABLE_PATH || undefined;
+}
+
+function installFakeXR() {
+  const proto = WebGLRenderingContext.prototype;
+  proto.makeXRCompatible = async function () {};
+  if (window.WebGL2RenderingContext) {
+    WebGL2RenderingContext.prototype.makeXRCompatible = async function () {};
+  }
+  window.XRWebGLLayer = class {
+    constructor() {
+      this.framebuffer = null;
+      this.framebufferWidth = 1280;
+      this.framebufferHeight = 800;
+    }
+    getViewport() { return { x: 0, y: 0, width: 1280, height: 800 }; }
+  };
+  class FakeSession extends EventTarget {
+    constructor() {
+      super();
+      this.renderState = {};
+      this.inputSources = [];
+      this.environmentBlendMode = "opaque";
+      this.visibilityState = "visible";
+      this.ended = false;
+    }
+    updateRenderState(init) { Object.assign(this.renderState, init || {}); }
+    async requestReferenceSpace() {
+      const space = { getOffsetReferenceSpace() { return space; } };
+      return space;
+    }
+    requestAnimationFrame(cb) {
+      return window.requestAnimationFrame((t) => cb(t, { session: this, getViewerPose() { return null; } }));
+    }
+    cancelAnimationFrame(id) { window.cancelAnimationFrame(id); }
+    async end() {
+      if (this.ended) return;
+      this.ended = true;
+      this.dispatchEvent(new Event("end"));
+    }
+  }
+  Object.defineProperty(navigator, "xr", {
+    configurable: true,
+    value: {
+      isSessionSupported: async () => true,
+      requestSession: async () => new FakeSession(),
+    },
+  });
+}
+
+test("Exoplanet chart labels use at least 14 px", () => {
+  assert.match(pub("exoplanets-render.js"), /const MONO = "14px ui-monospace, Menlo, monospace"/);
+});
+
+test("Exoplanet fillText boxes stay inside each canvas in every view", { timeout: 90000 }, async () => {
+  const { createRequire } = await import("node:module");
+  const require = createRequire(new URL("./package.json", import.meta.url));
+  const puppeteer = require("puppeteer-core");
+  const { serve } = await import("./responsive-lib.mjs");
+  const { server, base } = await serve();
+  const browser = await puppeteer.launch({ executablePath: chromeExecutable(), headless: true, args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
+  try {
+    const page = await browser.newPage();
+    await page.setViewport({ width: 1280, height: 800 });
+    await page.goto(base + "/study-exoplanets.html?xrsim=1", { waitUntil: "domcontentloaded", timeout: 30000 });
+    await page.waitForFunction("window.__POPBOARD_XRSIM__ && window.__POPBOARD_XRSIM__.getCanvasSize", { timeout: 25000 });
+    const steps = [
+      () => {},
+      () => window.__POPBOARD_XRSIM__.selectControl("view-2"),
+      () => window.__POPBOARD_XRSIM__.selectControl("view-3"),
+      () => window.__POPBOARD_XRSIM__.selectControl("view-1"),
+      () => window.__POPBOARD_XRSIM__.selectControl("height"),
+      () => window.__POPBOARD_XRSIM__.selectControl("view-2"),
+    ];
+    for (const step of steps) {
+      await page.evaluate(step);
+      await new Promise((r) => setTimeout(r, 250));
+      const report = await page.evaluate(() => {
+        const api = window.__POPBOARD_XRSIM__;
+        const draws = api.getTextDraws();
+        const size = api.getCanvasSize();
+        const bad = [];
+        for (const [name, list] of Object.entries(draws)) {
+          const box = size[name];
+          for (const d of list) {
+            if (d.left < 0 || d.top < 0 || d.right > box.width || d.bottom > box.height) {
+              bad.push({ name, text: d.text, left: d.left, right: d.right, top: d.top, bottom: d.bottom, box });
+            }
+          }
+        }
+        return { bad, view: api.state.viewIndex };
+      });
+      assert.equal(report.bad.length, 0, JSON.stringify(report.bad));
+    }
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
+test("Exoplanet page session enters and exits twice", { timeout: 90000 }, async () => {
+  const { createRequire } = await import("node:module");
+  const require = createRequire(new URL("./package.json", import.meta.url));
+  const puppeteer = require("puppeteer-core");
+  const { serve } = await import("./responsive-lib.mjs");
+  const { server, base } = await serve();
+  const browser = await puppeteer.launch({ executablePath: chromeExecutable(), headless: true, args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
+  try {
+    const page = await browser.newPage();
+    await page.evaluateOnNewDocument(installFakeXR);
+    await page.setViewport({ width: 1280, height: 800 });
+    await page.goto(base + "/study-exoplanets.html", { waitUntil: "domcontentloaded", timeout: 30000 });
+    await page.waitForSelector("#enterVrBtn:not([hidden])", { timeout: 20000 });
+    await page.click("#enterVrBtn");
+    await page.waitForFunction("window.__POPBOARD_XRSIM__ && window.__POPBOARD_XRSIM__.session", { timeout: 25000 });
+    const result = await page.evaluate(async () => {
+      const session = window.__POPBOARD_XRSIM__.session;
+      const log = [];
+      if (session.isActive()) await session.exitVR();
+      for (let i = 0; i < 2; i++) {
+        const entered = await session.enterVR();
+        log.push({ i, entered: Boolean(entered), active: session.isActive() });
+        await session.exitVR();
+        log.push({ i, activeAfterExit: session.isActive() });
+      }
+      return log;
+    });
+    assert.equal(result[0].entered, true, JSON.stringify(result));
+    assert.equal(result[0].active, true, JSON.stringify(result));
+    assert.equal(result[1].activeAfterExit, false, JSON.stringify(result));
+    assert.equal(result[2].entered, true, JSON.stringify(result));
+    assert.equal(result[2].active, true, JSON.stringify(result));
+    assert.equal(result[3].activeAfterExit, false, JSON.stringify(result));
   } finally {
     await browser.close();
     server.close();

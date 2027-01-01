@@ -113,9 +113,9 @@ async function boot() {
   board.mesh.renderOrder = 8;
   con.mesh.renderOrder = 8;
   rig.add(con.mesh, board.mesh);
-  const heroScale = 1.45;
+  const heroScale = 1.05;
   bits.root.scale.setScalar(heroScale);
-  bits.root.position.set(0, bits.cy * (1 - heroScale) - 0.68, bits.cz * (1 - heroScale) - 0.36);
+  bits.root.position.set(0, bits.cy * (1 - heroScale) - 0.78, bits.cz * (1 - heroScale) - 0.92);
 
   const viewpoints = [
     { id: "overview", position: [0, 0, 0], yawDeg: 0 },
@@ -537,6 +537,11 @@ async function boot() {
       console: (con.ctx.__textMeter && con.ctx.__textMeter.draws) || [],
       board: (board.ctx.__textMeter && board.ctx.__textMeter.draws) || [],
     }),
+    getCanvasSize: () => ({
+      console: { width: con.canvas.width, height: con.canvas.height },
+      board: { width: board.canvas.width, height: board.canvas.height },
+    }),
+    session,
     setViewpoint: (i) => setView(i),
     budget: { drawCalls: DRAW_CALL_BUDGET, triangles: TRIANGLE_BUDGET },
     allowSmoothYaw: ALLOW_SMOOTH_YAW,
