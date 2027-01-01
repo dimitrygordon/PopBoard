@@ -20,7 +20,7 @@ const PANEL_W = 0.85, PANEL_H = PANEL_W * PANEL.H / PANEL.W;
 const STEP_MS = 100; // SCENE.fps = 10: the voxel world steps like the 2D scene
 const SLICE_MS = 3; // planet shell colors are filled in slices of at most this much time per frame
 const SLICE_SYNC_MS = 6; // after a press the new body gets a bigger slice, still never the whole job in one frame
-const SIM_CAM = { pos: new THREE.Vector3(0.45, 1.62, 1.1), target: new THREE.Vector3(0.45, 1.42, -1.4) };
+const SIM_CAM = { pos: new THREE.Vector3(0.48, 1.62, 1.62), target: new THREE.Vector3(0.48, 1.42, -1.4) };
 const WORLD_ALIAS = { pulsar: "neutron", "neutron-star": "neutron", whitedwarf: "sirius-b", "white-dwarf": "sirius-b", blackhole: "@blackhole", "black-hole": "@blackhole" };
 
 // sRGB byte -> linear float, so the palette survives the sRGB output encode exactly (unlit, no tone mapping)
