@@ -117,8 +117,8 @@ export function mountRocketVR({ container = document.body, search = window.locat
 
   const EYE_Y = 1.50;
   const dioramaRoot = new THREE.Group();
-  dioramaRoot.position.set(0.16, EYE_Y - 0.50, -1.28);
-  scene.add(dioramaRoot);
+  dioramaRoot.position.set(0.30, EYE_Y - 0.50, -1.62);
+  rig.add(dioramaRoot);
 
   // 1) Launch / Thrust / Equation / Staging / Sandbox rocket group
   const rocketGroup = new THREE.Group();
@@ -177,6 +177,7 @@ export function mountRocketVR({ container = document.body, search = window.locat
     new THREE.MeshBasicMaterial({ color: OKABE_ITO_HEX.bluishGreen })
   );
   orbitGroup.add(transferShip);
+  orbitGroup.scale.setScalar(0.72);
   dioramaRoot.add(orbitGroup);
 
   // 3) Mars Lander terrain slab (0.96 m wide x 0.60 m deep, 0.004 m per m)
@@ -267,7 +268,7 @@ export function mountRocketVR({ container = document.body, search = window.locat
 
   function placeRocketLayout() {
     const eyeY = state.standing ? 1.70 : EYE_Y;
-    dioramaRoot.position.set(0.16, eyeY - 0.50, -1.28);
+    dioramaRoot.position.set(0.30, eyeY - 0.50, -1.62);
     const eye = camera.position;
     const panelY = eye.y - 0.15;
     const radius = PANEL_RADIUS;
@@ -346,7 +347,7 @@ export function mountRocketVR({ container = document.body, search = window.locat
       else if (state.mode === "equation") state.massRatio = Math.max(1.1, state.massRatio - 1);
       else if (state.mode === "orbits") state.orbitSpeedKms = Math.max(6, state.orbitSpeedKms - 0.3);
     } else if (id === "viewpoint") {
-      comfort.cycleViewpoint();
+      comfort.nextViewpoint();
     } else if (id === "self_check") {
       state.selfCheck = SELF_CHECK_LEVELS[(SELF_CHECK_LEVELS.indexOf(state.selfCheck) + 1) % SELF_CHECK_LEVELS.length];
     } else if (id === "exit_vr") {
@@ -385,7 +386,7 @@ export function mountRocketVR({ container = document.body, search = window.locat
             state.standing = !state.standing;
             placeRocketLayout();
           } else {
-            comfort.cycleViewpoint();
+            comfort.nextViewpoint();
           }
         },
         onSelectStart: (index, ray) => { selectFromKit(index, ray); },
@@ -544,10 +545,14 @@ export function mountRocketVR({ container = document.body, search = window.locat
       console: (consolePanel.ctx.__textMeter && consolePanel.ctx.__textMeter.draws) || [],
       telemetry: (telemetryPanel.ctx.__textMeter && telemetryPanel.ctx.__textMeter.draws) || [],
     }),
+    getCanvasSize: () => ({
+      console: { width: consolePanel.canvas.width, height: consolePanel.canvas.height },
+      telemetry: { width: telemetryPanel.canvas.width, height: telemetryPanel.canvas.height },
+    }),
     setMode: (mode) => { setRocketMode(state, mode); refreshHUD(); },
     step: (dt) => { stepRocketVR(state, dt); syncMeshes(); refreshHUD(); },
     snapTurn: (dir) => comfort.snapTurn(dir),
-    cycleViewpoint: () => comfort.cycleViewpoint(),
+    cycleViewpoint: () => comfort.nextViewpoint(),
     dispose,
   };
 

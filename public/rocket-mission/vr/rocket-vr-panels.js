@@ -63,13 +63,32 @@ function isFooterRow(row) {
   return id === "scale" || id === "ring" || /^note$/i.test(label) || /scale note/i.test(label);
 }
 
+function wrapLines(ctx, text, maxW) {
+  const words = String(text).split(/\s+/).filter(Boolean);
+  if (!words.length) return [""];
+  const lines = [];
+  let cur = "";
+  for (const word of words) {
+    const next = cur ? cur + " " + word : word;
+    if (!cur || ctx.measureText(next).width <= maxW) cur = next;
+    else {
+      lines.push(cur);
+      cur = word;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
 export function createRocketTelemetryPanel(THREE) {
   const canvas = document.createElement("canvas");
   canvas.width = TELEMETRY_W;
   canvas.height = TELEMETRY_H;
   const ctx = canvas.getContext("2d");
   instrumentFillText(ctx);
-  const { tex, mesh } = makeMesh(THREE, canvas, TELEMETRY_WORLD_W);
+  const made = makeMesh(THREE, canvas, TELEMETRY_WORLD_W);
+  let tex = made.tex;
+  const mesh = made.mesh;
   let title = "Mission Telemetry";
   let readouts = [];
 
@@ -77,53 +96,82 @@ export function createRocketTelemetryPanel(THREE) {
   function setReadouts(next) { readouts = (next || []).map((r) => ({ ...r })); }
 
   function render() {
-    resetTextMeter(ctx);
-    const width = canvas.width;
-    const height = canvas.height;
+    const width = TELEMETRY_W;
     const fontPx = TELEMETRY_FONT;
     const pad = 32;
-    const labelW = Math.floor((width - pad * 2 - ROW_GAP) * (1 - VALUE_CAP));
-    const valueW = Math.floor((width - pad * 2 - ROW_GAP) * VALUE_CAP);
     const footerRows = readouts.filter(isFooterRow);
     const rows = readouts.filter((row) => !isFooterRow(row));
-    const titleH = fontPx + 28;
-    const rowH = fontPx + 40;
+    const lineH = fontPx + 16;
+    ctx.font = "700 " + fontPx + "px system-ui, sans-serif";
+    const labelColW = Math.ceil(rows.reduce((max, row) => Math.max(max, ctx.measureText(String(row.label)).width), 0));
+    const valueX = pad + labelColW + ROW_GAP;
+    const valueW = width - pad - valueX;
+    const titleLines = wrapLines(ctx, title, width - pad * 2);
+    const rowLines = rows.map((row) => ({
+      label: String(row.label),
+      lines: wrapLines(ctx, String(row.value), valueW),
+    }));
+    const footer = footerRows[0] ? String(footerRows[0].value) : "";
+    const footerLines = footer ? wrapLines(ctx, footer, width - pad * 2) : [];
+    const needed = 16 + titleLines.length * lineH + 12
+      + rowLines.reduce((sum, row) => sum + Math.max(1, row.lines.length) * lineH + 16, 0)
+      + (footerLines.length ? 16 + footerLines.length * lineH : 0)
+      + 28;
+    const height = Math.max(TELEMETRY_H, needed);
+    if (canvas.height !== height) {
+      canvas.height = height;
+      mesh.geometry.dispose();
+      mesh.geometry = new THREE.PlaneGeometry(TELEMETRY_WORLD_W, TELEMETRY_WORLD_W * (height / width));
+      tex.dispose();
+      tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.generateMipmaps = false;
+      tex.minFilter = THREE.LinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      mesh.material.map = tex;
+      mesh.material.needsUpdate = true;
+      instrumentFillText(ctx);
+    }
+    resetTextMeter(ctx);
     ctx.fillStyle = PAL.bg;
     ctx.fillRect(0, 0, width, height);
     ctx.strokeStyle = PAL.border;
     ctx.lineWidth = 6;
     ctx.strokeRect(8, 8, width - 16, height - 16);
-    ctx.fillStyle = PAL.text;
     ctx.font = "700 " + fontPx + "px system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    registerCell(ctx, { id: "title", x: pad, y: 16, w: width - pad * 2, h: titleH, role: "title" });
-    ctx.fillText(title, pad, 16 + titleH / 2);
-
-    let y = 16 + titleH;
-    for (const row of rows) {
-      const mid = y + rowH / 2;
-      const label = String(row.label);
-      const value = String(row.value);
-      const labelWidth = ctx.measureText(label).width;
-      const valueWidth = ctx.measureText(value).width;
-      registerCell(ctx, { id: "label-" + row.label, x: pad, y, w: labelWidth + 4, h: rowH, role: "label" });
-      registerCell(ctx, { id: "value-" + row.label, x: width - pad - valueWidth - 4, y, w: valueWidth + 8, h: rowH, role: "value" });
-      ctx.textAlign = "left";
-      ctx.fillStyle = PAL.muted;
-      ctx.fillText(label, pad, mid);
-      ctx.textAlign = "right";
+    let y = 16;
+    for (const line of titleLines) {
+      registerCell(ctx, { id: "title", x: pad, y, w: width - pad * 2, h: lineH, role: "title" });
       ctx.fillStyle = PAL.text;
-      ctx.fillText(value, width - pad, mid);
-      y += rowH;
+      ctx.fillText(line, pad, y + lineH / 2);
+      y += lineH;
     }
-
-    const footer = footerRows[0] ? String(footerRows[0].value) : "";
-    if (footer) {
-      registerCell(ctx, { id: "footer", x: pad, y: height - 108, w: width - pad * 2, h: 92, role: "footer" });
-      ctx.textAlign = "left";
+    y += 12;
+    for (const row of rowLines) {
+      const rowH = Math.max(1, row.lines.length) * lineH;
+      registerCell(ctx, { id: "label-" + row.label, x: pad, y, w: labelColW, h: rowH, role: "label" });
+      registerCell(ctx, { id: "value-" + row.label, x: valueX, y, w: valueW, h: rowH, role: "value" });
       ctx.fillStyle = PAL.muted;
-      ctx.fillText(footer, pad, height - 62);
+      ctx.textAlign = "left";
+      ctx.fillText(row.label, pad, y + lineH / 2);
+      ctx.fillStyle = PAL.text;
+      ctx.textAlign = "right";
+      row.lines.forEach((line, i) => {
+        ctx.fillText(line, width - pad, y + lineH / 2 + i * lineH);
+      });
+      ctx.textAlign = "left";
+      y += rowH + 16;
+    }
+    if (footerLines.length) {
+      y += 8;
+      for (const line of footerLines) {
+        registerCell(ctx, { id: "footer", x: pad, y, w: width - pad * 2, h: lineH, role: "footer" });
+        ctx.fillStyle = PAL.muted;
+        ctx.fillText(line, pad, y + lineH / 2);
+        y += lineH;
+      }
     }
     tex.needsUpdate = true;
     return { fontPx, valueMax: valueW };

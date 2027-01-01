@@ -46,7 +46,8 @@ test("Rocket VR Preview launcher hides while xrsim is active", () => {
 
 test("Rocket launch pad and telemetry panel keep clearance from the nosecone", () => {
   const vr = pub("rocket-mission/vr/rocket-vr.js");
-  assert.match(vr, /dioramaRoot\.position\.set\(0\.16, eyeY - 0\.50, -1\.28\)/);
+  assert.match(vr, /dioramaRoot\.position\.set\(0\.30, eyeY - 0\.50, -1\.62\)/);
+  assert.match(vr, /rig\.add\(dioramaRoot\)/);
   assert.match(vr, /PANEL_AZ_DEG/);
   assert.match(vr, /PANEL_RADIUS/);
   assert.match(vr, /panelY = eye\.y - 0\.15/);
@@ -338,11 +339,9 @@ test("Rocket panel world bounds stay clear of the rocket bounds", async () => {
 test("Rocket mocked immersive session fires kit select at Exit VR and Pause", { timeout: 60000 }, async () => {
   const { createRequire } = await import("node:module");
   const require = createRequire(new URL("./package.json", import.meta.url));
-  let puppeteer = null;
-  try { puppeteer = require("puppeteer-core"); } catch {}
-  if (!puppeteer) return;
-  const { serve, chromePath } = await import("./responsive-lib.mjs");
-  const exe = "/usr/local/bin/google-chrome";
+  const puppeteer = require("puppeteer-core");
+  const { serve } = await import("./responsive-lib.mjs");
+  const exe = process.env.PUPPETEER || process.env.PUPPETEER_EXECUTABLE_PATH || undefined;
   const { server, base } = await serve();
   const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
   try {
@@ -389,6 +388,151 @@ test("Rocket mocked immersive session fires kit select at Exit VR and Pause", { 
     });
     assert.equal(result.pausedAfter, !before);
     assert.equal(result.exitCount, 1);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
+function chromeExecutable() {
+  return process.env.PUPPETEER || process.env.PUPPETEER_EXECUTABLE_PATH || undefined;
+}
+
+function installFakeXR() {
+  const proto = WebGLRenderingContext.prototype;
+  proto.makeXRCompatible = async function () {};
+  if (window.WebGL2RenderingContext) {
+    WebGL2RenderingContext.prototype.makeXRCompatible = async function () {};
+  }
+  window.XRWebGLLayer = class {
+    constructor() {
+      this.framebuffer = null;
+      this.framebufferWidth = 1280;
+      this.framebufferHeight = 800;
+    }
+    getViewport() { return { x: 0, y: 0, width: 1280, height: 800 }; }
+  };
+  class FakeSession extends EventTarget {
+    constructor() {
+      super();
+      this.renderState = {};
+      this.inputSources = [];
+      this.environmentBlendMode = "opaque";
+      this.visibilityState = "visible";
+      this.ended = false;
+    }
+    updateRenderState(init) { Object.assign(this.renderState, init || {}); }
+    async requestReferenceSpace() {
+      const space = { getOffsetReferenceSpace() { return space; } };
+      return space;
+    }
+    requestAnimationFrame(cb) {
+      return window.requestAnimationFrame((t) => cb(t, { session: this, getViewerPose() { return null; } }));
+    }
+    cancelAnimationFrame(id) { window.cancelAnimationFrame(id); }
+    async end() {
+      if (this.ended) return;
+      this.ended = true;
+      this.dispatchEvent(new Event("end"));
+    }
+  }
+  Object.defineProperty(navigator, "xr", {
+    configurable: true,
+    value: {
+      isSessionSupported: async () => true,
+      requestSession: async () => new FakeSession(),
+    },
+  });
+}
+
+test("Rocket viewpoint controls call nextViewpoint", () => {
+  const vr = pub("rocket-mission/vr/rocket-vr.js");
+  assert.equal(vr.includes("comfort.cycleViewpoint"), false);
+  assert.match(vr, /comfort\.nextViewpoint\(\)/);
+  assert.match(vr, /cycleViewpoint: \(\) => comfort\.nextViewpoint\(\)/);
+});
+
+test("Rocket fillText boxes stay inside each canvas in every mode and view", { timeout: 120000 }, async () => {
+  const { createRequire } = await import("node:module");
+  const require = createRequire(new URL("./package.json", import.meta.url));
+  const puppeteer = require("puppeteer-core");
+  const { serve } = await import("./responsive-lib.mjs");
+  const { server, base } = await serve();
+  const browser = await puppeteer.launch({ executablePath: chromeExecutable(), headless: true, args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
+  try {
+    const page = await browser.newPage();
+    await page.setViewport({ width: 1280, height: 800 });
+    await page.goto(base + "/study-rocket-mission.html?xrsim=1", { waitUntil: "domcontentloaded", timeout: 30000 });
+    await page.waitForFunction("window.__rmVR && window.__rmVR.getCanvasSize", { timeout: 25000 });
+    const modes = ["thrust", "equation", "staging", "launch", "orbits", "hohmann", "sandbox", "mars-lander"];
+    for (const mode of modes) {
+      await page.evaluate((m) => window.__rmVR.setMode(m), mode);
+      if (mode === "hohmann") {
+        for (const target of ["target_venus", "target_mars", "target_jupiter"]) {
+          await page.evaluate((id) => window.__rmVR.pressButton(id), target);
+          await new Promise((r) => setTimeout(r, 200));
+        }
+      }
+      for (let view = 0; view < 3; view++) {
+        if (view) await page.evaluate(() => window.__rmVR.cycleViewpoint());
+        await new Promise((r) => setTimeout(r, 200));
+        const bad = await page.evaluate(() => {
+          const api = window.__rmVR;
+          const draws = api.getTextDraws();
+          const size = api.getCanvasSize();
+          const out = [];
+          for (const [name, list] of Object.entries(draws)) {
+            const box = size[name];
+            for (const d of list) {
+              if (d.left < 0 || d.top < 0 || d.right > box.width || d.bottom > box.height) {
+                out.push({ name, text: d.text, left: d.left, right: d.right, top: d.top, bottom: d.bottom, box });
+              }
+            }
+          }
+          return out;
+        });
+        assert.equal(bad.length, 0, mode + " view " + view + " " + JSON.stringify(bad));
+      }
+    }
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
+test("Rocket page session enters and exits twice", { timeout: 90000 }, async () => {
+  const { createRequire } = await import("node:module");
+  const require = createRequire(new URL("./package.json", import.meta.url));
+  const puppeteer = require("puppeteer-core");
+  const { serve } = await import("./responsive-lib.mjs");
+  const { server, base } = await serve();
+  const browser = await puppeteer.launch({ executablePath: chromeExecutable(), headless: true, args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
+  try {
+    const page = await browser.newPage();
+    await page.evaluateOnNewDocument(installFakeXR);
+    await page.setViewport({ width: 1280, height: 800 });
+    await page.goto(base + "/study-rocket-mission.html", { waitUntil: "domcontentloaded", timeout: 30000 });
+    await page.waitForSelector(".vr-kit-btn:not([hidden])", { timeout: 20000 });
+    await page.click(".vr-kit-btn");
+    await page.waitForFunction("window.__rmVR && window.__rmVR.sessionController && window.__rmVR.getCanvasSize", { timeout: 25000 });
+    const result = await page.evaluate(async () => {
+      const session = window.__rmVR.sessionController;
+      const log = [];
+      if (session.isActive()) await session.exitVR();
+      for (let i = 0; i < 2; i++) {
+        const entered = await session.enterVR();
+        log.push({ i, entered: Boolean(entered), active: session.isActive() });
+        await session.exitVR();
+        log.push({ i, activeAfterExit: session.isActive() });
+      }
+      return log;
+    });
+    assert.equal(result[0].entered, true, JSON.stringify(result));
+    assert.equal(result[0].active, true, JSON.stringify(result));
+    assert.equal(result[1].activeAfterExit, false, JSON.stringify(result));
+    assert.equal(result[2].entered, true, JSON.stringify(result));
+    assert.equal(result[2].active, true, JSON.stringify(result));
+    assert.equal(result[3].activeAfterExit, false, JSON.stringify(result));
   } finally {
     await browser.close();
     server.close();

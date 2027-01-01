@@ -40,13 +40,28 @@ export function readTokens() {
 
 // ---------- primitives ----------
 export function text(ctx, T, str, x, y, align = "left", color = T.ink, size = 13, bold = false) {
+  const floor = 14;
+  const fontPx = Math.max(floor, size);
   ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = "alphabetic";
-  ctx.font = `${bold ? "600 " : ""}${size}px ui-monospace, Menlo, monospace`;
-  // Shrink to fit inside the canvas so narrow screens never clip a label.
+  ctx.font = `${bold ? "600 " : ""}${fontPx}px ui-monospace, Menlo, monospace`;
+  // Keep the 14 CSS px floor. Wrap instead of shrinking when a label is wider than the canvas.
   const cw = ctx.canvas.width / (ctx.getTransform().a || 1);
   const room = align === "left" ? cw - x - 4 : align === "right" ? x - 4 : 2 * Math.min(x, cw - x) - 8;
   const w = ctx.measureText(str).width;
-  if (room > 0 && w > room) ctx.font = `${bold ? "600 " : ""}${Math.max(8, Math.floor(size * room / w))}px ui-monospace, Menlo, monospace`;
+  if (room > 0 && w > room) {
+    const words = String(str).split(/\s+/).filter(Boolean);
+    const lines = [];
+    let cur = "";
+    for (const word of words) {
+      const next = cur ? cur + " " + word : word;
+      if (!cur || ctx.measureText(next).width <= room) cur = next;
+      else { lines.push(cur); cur = word; }
+    }
+    if (cur) lines.push(cur);
+    const lineH = fontPx + 2;
+    lines.forEach((line, i) => ctx.fillText(line, x, y + i * lineH));
+    return;
+  }
   ctx.fillText(str, x, y);
 }
 export function line(ctx, pts, color, w = 2, dash = null) {
