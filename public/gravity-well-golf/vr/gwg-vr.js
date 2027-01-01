@@ -149,7 +149,8 @@ export function initGwgVR() {
     scene = new THREE.Scene();
     scene.background = new THREE.Color(GWG_PALETTE.voidHex);
 
-    camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.05, 40);
+    const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    camera = new THREE.PerspectiveCamera(aspect < 1.05 ? 104 : 96, aspect, 0.05, 40);
     camera.position.set(0, 1.62, 0.78);
     camera.lookAt(0, 1.47, TABLE_Z);
 
@@ -169,7 +170,7 @@ export function initGwgVR() {
     scene.add(keyLight);
 
     tableGroup = new THREE.Group();
-    tableGroup.position.set(0, model.getDioramaCenterY(), TABLE_Z);
+    tableGroup.position.set(0, model.getDioramaCenterY() - 0.28, TABLE_Z);
     scene.add(tableGroup);
 
     const sheetGeo = new THREE.PlaneGeometry(
@@ -251,6 +252,7 @@ export function initGwgVR() {
         { id: "mode", label: "Sandbox" },
         { id: "caveat", label: "? Model" },
         { id: "height", label: "Stand/Sit" },
+        { id: "exit_vr", label: "Exit VR" },
       ],
     });
     rig.add(consolePanel.mesh);
@@ -350,7 +352,8 @@ export function initGwgVR() {
 
   function onResize() {
     if (!renderer || !camera) return;
-    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    camera.fov = camera.aspect < 1.05 ? 104 : 96;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
   }
@@ -500,6 +503,10 @@ export function initGwgVR() {
       const y = model.toggleHeight();
       tableGroup.position.y = y;
       placePanelsOnArc();
+    } else if (id === "exit_vr") {
+      if (vrSession && typeof vrSession.exitVR === "function") vrSession.exitVR().catch(() => {});
+      if (previewActive) exitPreview();
+      return;
     } else if (id === "predict_yes") {
       model.setPrediction(true);
     } else if (id === "predict_no") {
@@ -619,14 +626,16 @@ export function initGwgVR() {
         mesh.updateMatrixWorld(true);
         const hw = mesh.geometry.parameters.width / 2;
         const hh = mesh.geometry.parameters.height / 2;
+        const vw = window.innerWidth || 1280;
+        const vh = window.innerHeight || 800;
         const corners = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([x, y]) => {
           const v = new THREE.Vector3(x, y, 0).applyMatrix4(mesh.matrixWorld).project(camera);
-          return { x: (v.x * 0.5 + 0.5) * 1280, y: (-v.y * 0.5 + 0.5) * 800 };
+          return { x: (v.x * 0.5 + 0.5) * vw, y: (-v.y * 0.5 + 0.5) * vh };
         });
         const ys = corners.map((c) => c.y);
         const xs = corners.map((c) => c.x);
         return {
-          heightPct: ((Math.max(...ys) - Math.min(...ys)) / 800) * 100,
+          heightPct: ((Math.max(...ys) - Math.min(...ys)) / vh) * 100,
           minX: Math.min(...xs),
           maxX: Math.max(...xs),
           minY: Math.min(...ys),

@@ -140,7 +140,7 @@ test("Gravity Well Golf runtime fillText meter keeps each panel at 56 effective 
     { title: "About This Model", buttons: [{ id: "predict_yes", label: "Sink: Yes" }, { id: "predict_no", label: "Sink: No" }, { id: "got_it", label: "Got It" }, { id: "getting_there", label: "Getting There" }], readouts: [{ label: "Status", value: "Tap Got It" }, { label: "Analogy", value: "Curved model" }, { label: "Self-Check", value: "none" }] },
   ];
   for (const spec of specs) {
-    const panel = createGwgPanel({ THREE, title: spec.title, buttons: spec.buttons });
+    const panel = createGwgPanel({ THREE, title: spec.title, buttons: spec.buttons.concat([{ id: "exit_vr", label: "Exit VR" }]) });
     panel.setReadouts(spec.readouts);
     panel.render();
     const report = meter.panelEffectiveReport(THREE, panel);
@@ -167,7 +167,7 @@ test("Gravity Well Golf fillText widths fit each cell and panel text boxes do no
     { title: "About This Model", buttons: [{ id: "predict_yes", label: "Sink: Yes" }, { id: "predict_no", label: "Sink: No" }, { id: "got_it", label: "Got It" }, { id: "getting_there", label: "Getting There" }], readouts: [{ label: "Status", value: "Tap Got It" }, { label: "Analogy", value: "Curved model" }, { label: "Self-Check", value: "none" }] },
   ];
   for (const spec of specs) {
-    const panel = createGwgPanel({ THREE, title: spec.title, buttons: spec.buttons });
+    const panel = createGwgPanel({ THREE, title: spec.title, buttons: spec.buttons.concat([{ id: "exit_vr", label: "Exit VR" }]) });
     panel.setReadouts(spec.readouts);
     panel.render();
     const report = meter.panelTextLayoutReport(panel.ctx);
@@ -177,4 +177,45 @@ test("Gravity Well Golf fillText widths fit each cell and panel text boxes do no
   }
   assert.doesNotMatch(pub("gravity-well-golf/vr/gwg-vr.js"), /statusLine\.slice/);
   assert.match(pub("gravity-well-golf/vr/gwg-vr.js"), /panelY = eye\.y - 0\.15/);
+});
+
+test("Gravity Well Golf console Exit VR uses the kit exit API and Vermillion paint", () => {
+  const vr = pub("gravity-well-golf/vr/gwg-vr.js");
+  const panels = pub("gravity-well-golf/vr/gwg-vr-panels.js");
+  assert.match(vr, /id: "exit_vr", label: "Exit VR"/);
+  assert.match(vr, /vrSession\.exitVR/);
+  assert.match(panels, /#2A1B18/);
+  assert.match(panels, /#D55E00/);
+  assert.match(panels, /#F4EFE6/);
+});
+
+test("Gravity Well Golf button hits stay at least 112 px at the standard panel scale", async () => {
+  const panels = await import("../public/gravity-well-golf/vr/gwg-vr-panels.js");
+  assert.ok(panels.MIN_HIT >= 112);
+  assert.ok(panels.buttonStdPx(panels.MIN_HIT) >= 112);
+});
+
+test("Gravity Well Golf portrait preview keeps both panels inside 1832 by 1920", async () => {
+  const THREE = await import("../public/vendor/three/three.module.min.js");
+  const panels = await import("../public/gravity-well-golf/vr/gwg-vr-panels.js");
+  const eye = new THREE.Vector3(0, 1.62, 0.78);
+  const panelY = eye.y - 0.15;
+  const radius = 1.20;
+  const camera = new THREE.PerspectiveCamera(104, 1832 / 1920, 0.05, 40);
+  camera.position.copy(eye);
+  camera.lookAt(0, 1.47, -0.95);
+  camera.updateMatrixWorld(true);
+  for (const azDeg of [-24, 24]) {
+    const az = (azDeg * Math.PI) / 180;
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(panels.PANEL_WORLD_W, panels.PANEL_WORLD_H));
+    mesh.position.set(eye.x + radius * Math.sin(az), panelY, eye.z - radius * Math.cos(az));
+    mesh.rotation.set(0, Math.atan2(eye.x - mesh.position.x, eye.z - mesh.position.z), 0);
+    mesh.updateMatrixWorld(true);
+    const hw = panels.PANEL_WORLD_W / 2;
+    const hh = panels.PANEL_WORLD_H / 2;
+    for (const [x, y] of [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]]) {
+      const v = new THREE.Vector3(x, y, 0).applyMatrix4(mesh.matrixWorld).project(camera);
+      assert.ok(v.x >= -1 && v.x <= 1 && v.y >= -1 && v.y <= 1, "panel corner " + v.x + "," + v.y);
+    }
+  }
 });

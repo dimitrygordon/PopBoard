@@ -14,12 +14,18 @@ const PAL = {
 
 export const MIN_TEXT = 56;
 export const PANEL_FONT = 108;
-export const MIN_HIT = 112;
+export const MIN_HIT = 156;
 export const VALUE_CAP = 0.58;
 export const PANEL_W = 1680;
-export const PANEL_H = 1008;
-export const PANEL_WORLD_W = 0.74;
-export const PANEL_WORLD_H = 0.444;
+export const PANEL_H = 1400;
+export const PANEL_WORLD_W = 0.96;
+export const PANEL_WORLD_H = 0.80;
+export const STD_PANEL_PX = 1024;
+export const STD_PANEL_M = 0.80;
+
+export function buttonStdPx(canvasBtnH, worldWidthM = PANEL_WORLD_W, canvasWidthPx = PANEL_W) {
+  return canvasBtnH * (worldWidthM / canvasWidthPx) * (STD_PANEL_PX / STD_PANEL_M);
+}
 
 function roundRect(ctx, x, y, w, h, r) {
   const rr = Math.min(r, w / 2, h / 2);
@@ -123,7 +129,9 @@ export function createGwgPanel({ THREE, title, width, height, worldWidth, worldH
     const innerW = canvas.width - pad * 2;
     const colW = Math.floor((innerW - gap) / cols);
     const btnH = MIN_HIT;
-    layoutButtons = currentButtons.map((btn, i) => {
+    const gridButtons = currentButtons.filter((btn) => btn.id !== "exit_vr");
+    const exitButton = currentButtons.find((btn) => btn.id === "exit_vr");
+    layoutButtons = gridButtons.map((btn, i) => {
       const col = i % cols;
       const row = Math.floor(i / cols);
       return {
@@ -134,18 +142,29 @@ export function createGwgPanel({ THREE, title, width, height, worldWidth, worldH
         h: btnH,
       };
     });
+    if (exitButton) {
+      const rows = Math.ceil(gridButtons.length / cols);
+      layoutButtons.push({
+        ...exitButton,
+        x: pad,
+        y: y + rows * btnH,
+        w: innerW,
+        h: btnH,
+      });
+    }
 
     ctx.font = "700 " + fontPx + "px system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     for (const btn of layoutButtons) {
       roundRect(ctx, btn.x, btn.y, btn.w, btn.h, 16);
-      ctx.fillStyle = btn.active ? PAL.active : PAL.surface;
+      const isExit = btn.id === "exit_vr";
+      ctx.fillStyle = isExit ? "#2A1B18" : btn.active ? PAL.active : PAL.surface;
       ctx.fill();
       ctx.lineWidth = 3;
-      ctx.strokeStyle = PAL.border;
+      ctx.strokeStyle = isExit ? "#D55E00" : PAL.border;
       ctx.stroke();
-      ctx.fillStyle = btn.active ? PAL.activeText : PAL.text;
+      ctx.fillStyle = isExit ? "#F4EFE6" : btn.active ? PAL.activeText : PAL.text;
       registerCell(ctx, { id: btn.id, x: btn.x + 4, y: btn.y, w: btn.w - 8, h: btn.h, role: "button" });
       const lines = wrapValueLines(ctx, btn.label, btn.w - 24);
       const lineH = fontPx + 8;

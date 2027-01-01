@@ -52,7 +52,7 @@ button:focus-visible, canvas:focus-visible { outline: 3px solid var(--gw-accent)
 
 .canvas-box { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
 .canvas-box > * { pointer-events: auto; }
-.canvas-box .fun-chip { top: calc(max(8px, env(safe-area-inset-top)) + 56px); right: 12px; min-height: var(--gw-hit); }
+.canvas-box .fun-chip { top: calc(max(8px, env(safe-area-inset-top)) + 56px); right: 12px; min-height: var(--gw-hit); font-size: 14px; }
 .canvas-box .fun-pop { top: calc(max(8px, env(safe-area-inset-top)) + 108px); right: 12px; }
 
 .caveat-wrap { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 16px; background: rgba(5, 8, 14, 0.55); }
