@@ -275,7 +275,7 @@ function drawExitThumbs(ctx, x, y) {
   ctx.stroke();
   ctx.setLineDash([]);
   ctx.fillStyle = "#E2E8F0";
-  ctx.font = "bold 44px system-ui, sans-serif";
+  ctx.font = "bold 68px system-ui, sans-serif";
   ctx.textAlign = "center";
   const captions = [["Obsidian", x + 42], ["Granite", x + 206], ["Gabbro", x + 370]];
   captions.forEach(([name, cx]) => {
@@ -283,7 +283,7 @@ function drawExitThumbs(ctx, x, y) {
     const left = Math.max(20, cx - tw / 2);
     ctx.fillText(name, left + tw / 2, y + 122);
   });
-  ctx.font = "bold 44px system-ui, sans-serif";
+  ctx.font = "bold 68px system-ui, sans-serif";
   nodes.forEach((n) => ctx.fillText(n.name, n.lx, n.ly));
   ctx.textAlign = "left";
 }
@@ -341,7 +341,7 @@ function hatchField(ctx, x, y, w, h, kind) {
   ctx.restore();
 }
 
-const PT_PAD = { left: 430, right: 126, top: 128, bottom: 120 };
+export const PT_PAD = { left: 150, right: 190, top: 210, bottom: 130 };
 
 function fieldAtPixel(state, x, y, w, h, pad) {
   const p = diagramInverse(x, y, w, h, pad);
@@ -376,7 +376,7 @@ function labelLines(field) {
 function plateSize(lines, measure, leader) {
   let tw = 0;
   for (const line of lines) tw = Math.max(tw, measure(line));
-  const lineH = 48;
+  const lineH = 76;
   return { w: tw + 10, h: lines.length * lineH + 8, tw, leader: !!leader };
 }
 
@@ -453,14 +453,7 @@ export function placeFieldLabels(state, measure, w = BOARD_W, h = BOARD_H, pad =
       const best = searchInterior(state, size, marker, plot, placed, field, w, h, pad);
       if (best && best.share >= 0.75 && (!chosen || best.share > chosen.best.share)) chosen = { lines, size, best, target, vertical: false };
     }
-    if (!chosen) {
-      for (const lines of lineOptions) {
-        const flat = plateSize(lines, measure, false);
-        const size = { w: flat.h, h: flat.w, tw: flat.tw };
-        const best = searchInterior(state, size, marker, plot, placed, field, w, h, pad);
-        if (best && best.share >= 0.75 && (!chosen || best.share > chosen.best.share)) chosen = { lines, size, best, target, vertical: true };
-      }
-    }
+    // Region labels stay horizontal. No rotated text.
     if (chosen) {
       placed.push(chosen.best.rect);
       labels.push({ field, text: chosen.lines.join(" "), lines: chosen.lines, plate: chosen.best.rect, share: chosen.best.share, leader: false, mode: "interior", vertical: !!chosen.vertical, target: chosen.target });
@@ -481,7 +474,7 @@ export function placeFieldLabels(state, measure, w = BOARD_W, h = BOARD_H, pad =
   const rowY = 16;
   const gap = 16;
   const totalW = leaderItems.reduce((sum, item) => sum + item.size.w, 0) + gap * Math.max(0, leaderItems.length - 1);
-  let cursor = Math.max(24, Math.min(430, w - 8 - totalW));
+  let cursor = Math.max(pad.left, Math.min(w - pad.right - totalW, (w - totalW) / 2));
   leaderItems.forEach((item) => {
     item.x = cursor;
     cursor += item.size.w + gap;
@@ -522,29 +515,8 @@ export function paintPTBoard(ctx, state) {
   ctx.fillStyle = "#F8FAFC";
   ctx.font = "bold " + TITLE_PX + "px system-ui, sans-serif";
   ctx.fillText("P-T Board", 24, 78);
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(0, 0, 400, h);
-  ctx.clip();
-  ctx.font = "600 56px system-ui, sans-serif";
-  const rawLeft = [
-    (d.rockName || d.node),
-    d.field,
-    d.pressureGPa.toFixed(3) + " GPa",
-    d.pressureKbar.toFixed(2) + " kbar",
-    d.crystalSizeMm.toFixed(2) + " mm",
-    (d.textureRock || d.texture),
-    Math.round(state.tempC) + " C | " + state.depthKm.toFixed(1) + " km",
-  ];
-  rawLeft.forEach((line, i) => ctx.fillText(line, 24, 144 + i * 76, 356));
-  const splitLines = wrapText((s) => ctx.measureText(s).width, STRINGS.coolingSplit, 356);
-  for (let i = 0; i < splitLines.length && i < 3; i++) {
-    ctx.fillText(splitLines[i], 24, 684 + i * 68, 356);
-  }
-  ctx.restore();
-
   const pad = PT_PAD;
-  ctx.font = "bold 44px system-ui, sans-serif";
+  ctx.font = "bold 68px system-ui, sans-serif";
   const labels = placeFieldLabels(state, (s) => Math.max(ctx.measureText(s).width, s.length * 24), w, h, pad);
   const drawn = new Set(labels.map((item) => item.field));
   for (const field of Object.values(FIELD)) {
@@ -613,9 +585,9 @@ export function paintPTBoard(ctx, state) {
     ctx.fillStyle = "rgba(11,16,32,0.82)";
     ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
     ctx.fillStyle = "#F8FAFC";
-    const fontPx = 44;
-    const lineH = 48;
-    ctx.font = "bold 44px system-ui, sans-serif";
+    const fontPx = 68;
+    const lineH = 76;
+    ctx.font = "bold 68px system-ui, sans-serif";
     ctx.textAlign = "center";
     const lines = item.lines || [item.text];
     if (item.vertical) {
@@ -630,24 +602,26 @@ export function paintPTBoard(ctx, state) {
     }
     ctx.textAlign = "left";
   });
-  ctx.font = "600 44px system-ui, sans-serif";
+  ctx.font = "600 56px system-ui, sans-serif";
   ctx.fillStyle = "#F4EFE6";
   [0, 10, 20, 30, 40].forEach((z) => {
     const p = diagramPoint(T_MIN_C, z, w, h, pad);
-    ctx.fillText(String(z), 372, p.y + 14, 54);
+    ctx.textAlign = "right";
+    ctx.fillText(String(z), pad.left - 16, p.y + 18);
+    ctx.textAlign = "left";
     const tick = z === 0 ? "0" : z === 10 ? "0.274" : z === 20 ? "0.549" : z === 30 ? "0.823" : "1.10";
-    ctx.fillText(tick, w - pad.right + 6, p.y + 14, 118);
+    ctx.fillText(tick, w - pad.right + 12, p.y + 18);
   });
   const p35 = diagramPoint(T_MIN_C, 35, w, h, pad);
-  ctx.fillText("0.960", w - pad.right + 6, p35.y + 14, 118);
-  ctx.font = "600 44px system-ui, sans-serif";
+  ctx.fillText("0.960", w - pad.right + 12, p35.y + 18);
+  ctx.font = "600 56px system-ui, sans-serif";
   ctx.fillStyle = "#E69F00";
-  ctx.fillText("Melting begins", pad.left, plotBottom + 72, 275);
+  ctx.fillText("Melting begins", pad.left, plotBottom + 86);
   ctx.fillStyle = "#56B4E9";
-  ctx.fillText("Liquidus", pad.left + 290, plotBottom + 72, 185);
+  ctx.fillText("Liquidus", pad.left + 420, plotBottom + 86);
   ctx.fillStyle = "#F0E442";
-  ctx.fillText("Geotherm", pad.left + 490, plotBottom + 72, 240);
-  if (d.field === FIELD.NOT_TYPICAL) ctx.fillText(STRINGS.notTypical, GUTTER_PX, h - 20);
+  ctx.fillText("Geotherm", pad.left + 700, plotBottom + 86);
+  if (d.field === FIELD.NOT_TYPICAL) ctx.fillText(STRINGS.notTypical, GUTTER_PX, h - 24);
 }
 
 export function paintWebBoard(ctx, state) {
@@ -660,11 +634,11 @@ export function paintWebBoard(ctx, state) {
   ctx.font = "bold " + TITLE_PX + "px system-ui, sans-serif";
   ctx.fillText("History Web", GUTTER_PX, 90);
   const pos = {};
-  pos.Magma = { x: 512, y: 220 };
-  pos.Igneous = { x: 860, y: 340 };
-  pos.Sediment = { x: 760, y: 620 };
-  pos.Sedimentary = { x: 280, y: 620 };
-  pos.Metamorphic = { x: 180, y: 340 };
+  pos.Magma = { x: 800, y: 250 };
+  pos.Igneous = { x: 1320, y: 500 };
+  pos.Sediment = { x: 1160, y: 900 };
+  pos.Sedimentary = { x: 440, y: 900 };
+  pos.Metamorphic = { x: 280, y: 500 };
   function edge(e, color, dash) {
     const a = pos[e.fromNode];
     const b = pos[e.toNode];
@@ -674,7 +648,7 @@ export function paintWebBoard(ctx, state) {
     ctx.lineWidth = 6;
     ctx.setLineDash(dash || []);
     const mx = (a.x + b.x) / 2;
-    const my = (a.y + b.y) / 2 - 28;
+    const my = (a.y + b.y) / 2;
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
     ctx.quadraticCurveTo(mx, my, b.x, b.y);
@@ -690,10 +664,27 @@ export function paintWebBoard(ctx, state) {
     if (e.process) {
       ctx.font = "bold 56px system-ui, sans-serif";
       const tw = ctx.measureText(e.process).width;
-      ctx.fillStyle = "rgba(11,16,32,0.82)";
-      ctx.fillRect(mx - tw / 2 - 8, my - 52, tw + 16, 50);
+      // Chip sits on the edge midpoint, pushed outward from the web center.
+      const cx = 800;
+      const cy = 620;
+      let ox = mx - cx;
+      let oy = my - cy;
+      const olen = Math.hypot(ox, oy) || 1;
+      const chipX = mx + (ox / olen) * 36;
+      const chipY = my + (oy / olen) * 36;
+      const chipW = tw + 28;
+      const chipH = 72;
+      ctx.fillStyle = "rgba(11,16,32,0.92)";
+      ctx.fillRect(chipX - chipW / 2, chipY - chipH / 2, chipW, chipH);
+      ctx.strokeStyle = "#33465E";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(chipX - chipW / 2, chipY - chipH / 2, chipW, chipH);
       ctx.fillStyle = "#E2E8F0";
-      ctx.fillText(e.process, mx - tw / 2, my - 14);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(e.process, chipX, chipY);
+      ctx.textAlign = "left";
+      ctx.textBaseline = "alphabetic";
     }
   }
   if (state.classicCircle) CLASSIC_CIRCLE.forEach((e) => edge(e, "#475569", []));
@@ -711,7 +702,7 @@ export function paintWebBoard(ctx, state) {
     ctx.fill();
     ctx.fillStyle = "#F8FAFC";
     ctx.textAlign = "center";
-    ctx.fillText(n, p.x, n === "Magma" ? p.y - 42 : p.y + 48);
+    ctx.fillText(n, p.x, n === "Magma" ? p.y - 48 : p.y + 72);
     ctx.textAlign = "left";
   });
 }
