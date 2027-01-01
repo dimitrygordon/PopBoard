@@ -10,8 +10,9 @@ import {
   orbitState,
 } from "../../exoplanets-physics.js";
 import { buildSandboxTarget, derivedSandbox } from "./exo-vr-system.js";
-import { layoutConsole, hitTest, SNAP_TURN_DEG, ALLOW_SMOOTH_YAW, DRAW_CALL_BUDGET, TRIANGLE_BUDGET } from "./exo-vr-panel-layout.js";
+import { layoutConsole, hitTest, SNAP_TURN_DEG, ALLOW_SMOOTH_YAW, DRAW_CALL_BUDGET, TRIANGLE_BUDGET, CONSOLE_W, CONSOLE_H, BOARD_W, BOARD_H, PANEL_WORLD_W, PANEL_RADIUS, PANEL_AZ_DEG, PANEL_AZ_PORTRAIT_DEG } from "./exo-vr-panel-layout.js";
 import { paintConsole, paintBoard } from "./exo-vr-panels.js";
+import { instrumentFillText, resetTextMeter, panelEffectiveReport, panelTextLayoutReport } from "./exo-vr-text-meter.js";
 import { buildExoScene, updateExoScene } from "./exo-vr-scene.js";
 
 const EYE_SEATED = 1.05;
@@ -32,7 +33,21 @@ function makePanel(w, h, worldW) {
     new THREE.PlaneGeometry(worldW, worldW * (h / w)),
     new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false })
   );
-  return { canvas, ctx: canvas.getContext("2d"), tex, mesh };
+  const ctx = canvas.getContext("2d");
+  instrumentFillText(ctx);
+  return { canvas, ctx, tex, mesh };
+}
+
+const INC_ARC_RADIUS = 0.20;
+
+function clipSceneLines(bits) {
+  const pts = [];
+  for (let i = 0; i <= 24; i++) {
+    const a = (i / 24) * (Math.PI / 2);
+    pts.push(new THREE.Vector3(INC_ARC_RADIUS * Math.cos(a), INC_ARC_RADIUS * Math.sin(a), 0));
+  }
+  bits.arc.geometry.dispose();
+  bits.arc.geometry = new THREE.BufferGeometry().setFromPoints(pts);
 }
 
 export async function startExoplanetsVR() {
@@ -92,9 +107,15 @@ async function boot() {
 
   const bits = buildExoScene(THREE, state.eyeY);
   scene.add(bits.root);
-  const con = makePanel(1024, 768, 0.86);
-  const board = makePanel(1280, 800, 1.04);
-  scene.add(con.mesh, board.mesh);
+  clipSceneLines(bits);
+  const con = makePanel(CONSOLE_W, CONSOLE_H, PANEL_WORLD_W);
+  const board = makePanel(BOARD_W, BOARD_H, PANEL_WORLD_W);
+  board.mesh.renderOrder = 8;
+  con.mesh.renderOrder = 8;
+  rig.add(con.mesh, board.mesh);
+  const heroScale = 1.05;
+  bits.root.scale.setScalar(heroScale);
+  bits.root.position.set(0, bits.cy * (1 - heroScale) - 0.78, bits.cz * (1 - heroScale) - 0.92);
 
   const viewpoints = [
     { id: "overview", position: [0, 0, 0], yawDeg: 0 },
@@ -160,12 +181,32 @@ async function boot() {
     }
   }
 
+  function facePanelToEye(mesh, eye) {
+    const dx = eye.x - mesh.position.x;
+    const dz = eye.z - mesh.position.z;
+    mesh.rotation.set(0, Math.atan2(dx, dz), 0);
+  }
+
   function placePanels() {
-    const y = state.eyeY;
-    con.mesh.position.set(-0.68, y - 0.08, -0.72);
-    con.mesh.rotation.y = 0.42;
-    board.mesh.position.set(0.68, y + 0.02, -0.82);
-    board.mesh.rotation.y = -0.42;
+    const eye = camera.position;
+    const panelY = eye.y - 0.15;
+    const radius = PANEL_RADIUS;
+    const portrait = ((canvas.clientWidth || 1280) / Math.max(1, canvas.clientHeight || 800)) < 1.05;
+    const azDeg = portrait ? PANEL_AZ_PORTRAIT_DEG : PANEL_AZ_DEG;
+    const leftAz = (-azDeg * Math.PI) / 180;
+    const rightAz = (azDeg * Math.PI) / 180;
+    con.mesh.position.set(
+      eye.x + radius * Math.sin(leftAz),
+      panelY,
+      eye.z - radius * Math.cos(leftAz)
+    );
+    board.mesh.position.set(
+      eye.x + radius * Math.sin(rightAz),
+      panelY,
+      eye.z - radius * Math.cos(rightAz)
+    );
+    facePanelToEye(con.mesh, eye);
+    facePanelToEye(board.mesh, eye);
     con.mesh.visible = panelsVisible;
     board.mesh.visible = panelsVisible;
   }
@@ -175,6 +216,15 @@ async function boot() {
     if (!force && !dirty && now - lastHud < 1000 / 15) return;
     lastHud = now;
     fillSamples();
+    const layout = layoutConsole(state);
+    if (con.canvas.height !== layout.height) {
+      con.canvas.height = layout.height;
+      con.mesh.geometry.dispose();
+      con.mesh.geometry = new THREE.PlaneGeometry(PANEL_WORLD_W, PANEL_WORLD_W * (layout.height / layout.width));
+      instrumentFillText(con.ctx);
+    }
+    resetTextMeter(con.ctx);
+    resetTextMeter(board.ctx);
     paintConsole(con.ctx, state, hoverId);
     paintBoard(board.ctx, state, currentDerived(), samples);
     con.tex.needsUpdate = true;
@@ -190,7 +240,7 @@ async function boot() {
 
   function applySimCamera() {
     const y = state.eyeY;
-    camera.fov = 72;
+    camera.fov = (canvas.clientWidth / Math.max(1, canvas.clientHeight)) < 1.05 ? 122 : 96;
     camera.updateProjectionMatrix();
     if (state.viewIndex === 0) {
       camera.position.set(0, y + 0.18, 0.55);
@@ -214,12 +264,38 @@ async function boot() {
     else if (id === "toggle-k") state.trueK = !state.trueK;
     else if (id === "inc-down") { state.incDeg = Math.max(0, state.incDeg - 1); rebuildTarget(); }
     else if (id === "inc-up") { state.incDeg = Math.min(90, state.incDeg + 1); rebuildTarget(); }
+    else if (id === "inc-reset") { state.incDeg = 90; rebuildTarget(); }
     else if (id === "play") state.playing = !state.playing;
     else if (id === "noise") state.showNoise = !state.showNoise;
     else if (id === "hz") state.showHZ = !state.showHZ;
     else if (id === "view-1") setView(0);
     else if (id === "view-2") setView(1);
     else if (id === "view-3") setView(2);
+    else if (id === "exit-vr") {
+      window.__VR_EXIT_COUNT__ = (window.__VR_EXIT_COUNT__ || 0) + 1;
+      if (session && typeof session.exitVR === "function") session.exitVR();
+      if (sim && !window.__POPBOARD_VR_TEST__) {
+        const url = new URL(location.href);
+        url.searchParams.delete("xrsim");
+        location.href = url.pathname + url.search + url.hash;
+      }
+    }
+    else if (id === "height") {
+      state.standing = !state.standing;
+      state.eyeY = state.standing ? EYE_STANDING : EYE_SEATED;
+      placePanels();
+      if (sim) applySimCamera();
+    }
+    else if (id === "reset") {
+      state.presetId = "hot-jupiter";
+      state.incDeg = 90;
+      state.trueK = true;
+      state.showNoise = false;
+      state.showHZ = true;
+      state.playing = true;
+      state.equationsOpen = false;
+      rebuildTarget();
+    }
     else if (id === "next-star") {
       state.fieldIndex = (state.fieldIndex + 1) % field.length;
       state.seed = field[state.fieldIndex].seed;
@@ -247,7 +323,8 @@ async function boot() {
     raycaster.setFromCamera(ndc, camera);
     const hit = raycaster.intersectObject(con.mesh, false)[0];
     if (!hit || !hit.uv) return;
-    const b = hitTest(layoutConsole(state), hit.uv.x * 1024, (1 - hit.uv.y) * 768);
+    const layout = layoutConsole(state);
+    const b = hitTest(layout, hit.uv.x * layout.width, (1 - hit.uv.y) * layout.height);
     if (b) applyControl(b.id);
   }
 
@@ -258,7 +335,34 @@ async function boot() {
   addEventListener("resize", resize);
 
   if (sim) {
+    const enterVrBtn = document.getElementById("enterVrBtn");
+    if (enterVrBtn) enterVrBtn.hidden = true;
+    const exitWrap = document.createElement("div");
+    exitWrap.id = "exoVrExitWrap";
+    exitWrap.style.cssText = "position:fixed;top:12px;right:12px;z-index:10001;";
+    const exitBtn = document.createElement("button");
+    exitBtn.type = "button";
+    exitBtn.id = "exoVrExitBtn";
+    exitBtn.textContent = "Exit VR Preview";
+    exitBtn.style.cssText =
+      "position:relative;min-height:44px;min-width:44px;padding:10px 16px;" +
+      "border-radius:8px;border:2px solid #E6A82E;background:#1C2736;color:#F4EFE6;" +
+      "font:700 14px/1.2 system-ui,sans-serif;cursor:pointer;";
+    exitBtn.addEventListener("click", () => {
+      const url = new URL(location.href);
+      url.searchParams.delete("xrsim");
+      location.href = url.pathname + url.search + url.hash;
+    });
+    exitWrap.appendChild(exitBtn);
+    document.body.appendChild(exitWrap);
+    const sweepKitExit = () => {
+      for (const el of document.querySelectorAll(".vr-kit-exit-preview")) el.remove();
+    };
+    sweepKitExit();
+    const sweepTimer = setInterval(sweepKitExit, 250);
+    setTimeout(() => clearInterval(sweepTimer), 12000);
     applySimCamera();
+    placePanels();
     addEventListener("keydown", (e) => {
       if (e.key === "1") setView(0);
       if (e.key === "2") setView(1);
@@ -275,18 +379,26 @@ async function boot() {
     canvas.addEventListener("pointerdown", (e) => selectAt(e.clientX, e.clientY));
   }
 
+  function selectFromKit(i, ray) {
+    if (!ray || !ray.origin || !ray.dir) return null;
+    raycaster.set(ray.origin, ray.dir);
+    const hit = raycaster.intersectObject(con.mesh, false)[0];
+    if (hit && hit.uv) {
+      const layout = layoutConsole(state);
+      const b = hitTest(layout, hit.uv.x * layout.width, (1 - hit.uv.y) * layout.height);
+      if (b) {
+        applyControl(b.id);
+        return b.id;
+      }
+    }
+    return null;
+  }
+
   const session = createVRSession({
     renderer,
     onBuildRig: () => {
-      vrInput = new VRInput(THREE, renderer, scene, {
-        onSelectStart: (i, ray) => {
-          raycaster.set(ray.origin, ray.dir);
-          const hit = raycaster.intersectObject(con.mesh, false)[0];
-          if (hit && hit.uv) {
-            const b = hitTest(layoutConsole(state), hit.uv.x * 1024, (1 - hit.uv.y) * 768);
-            if (b) applyControl(b.id);
-          }
-        },
+      vrInput = new VRInput(THREE, renderer, rig, {
+        onSelectStart: (i, ray) => { selectFromKit(i, ray); },
         onThumbstick: (i, axes) => {
           if (i === 1) comfort.processThumbstick(axes.x);
           if (i === 0 && Math.abs(axes.y) > 0.65) {
@@ -312,6 +424,7 @@ async function boot() {
     const derived = currentDerived();
     updateExoScene(bits, derived.mapped, derived, state);
     if (vrInput) vrInput.update(dt);
+    placePanels();
     paintHud(false);
     renderer.render(scene, camera);
   });
@@ -337,8 +450,98 @@ async function boot() {
       };
     },
     panels: { console: true, board: true },
+    getEffectiveText: () => ({
+      console: panelEffectiveReport(THREE, con),
+      board: panelEffectiveReport(THREE, board),
+    }),
+    getTextLayout: () => ({
+      console: panelTextLayoutReport(con.ctx),
+      board: panelTextLayoutReport(board.ctx),
+    }),
+    getPanelFrame: () => {
+      camera.updateMatrixWorld(true);
+      const measure = (mesh) => {
+        mesh.updateMatrixWorld(true);
+        const hw = mesh.geometry.parameters.width / 2;
+        const hh = mesh.geometry.parameters.height / 2;
+        const vw = canvas.clientWidth || 1280;
+        const vh = canvas.clientHeight || 800;
+        const corners = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([x, y]) => {
+          const v = new THREE.Vector3(x, y, 0).applyMatrix4(mesh.matrixWorld).project(camera);
+          return { x: (v.x * 0.5 + 0.5) * vw, y: (-v.y * 0.5 + 0.5) * vh };
+        });
+        const ys = corners.map((c) => c.y);
+        const xs = corners.map((c) => c.x);
+        return {
+          heightPct: ((Math.max(...ys) - Math.min(...ys)) / vh) * 100,
+          minX: Math.min(...xs),
+          maxX: Math.max(...xs),
+          minY: Math.min(...ys),
+          maxY: Math.max(...ys),
+        };
+      };
+      return { console: measure(con.mesh), board: measure(board.mesh), fov: camera.fov, cam: camera.position.toArray() };
+    },
+    getPanelFacing: () => {
+      camera.updateMatrixWorld(true);
+      const eye = new THREE.Vector3();
+      camera.getWorldPosition(eye);
+      const measure = (mesh) => {
+        mesh.updateMatrixWorld(true);
+        const pos = mesh.getWorldPosition(new THREE.Vector3());
+        const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(mesh.getWorldQuaternion(new THREE.Quaternion()));
+        const toEye = new THREE.Vector3(eye.x - pos.x, 0, eye.z - pos.z).normalize();
+        const flat = new THREE.Vector3(normal.x, 0, normal.z).normalize();
+        const dot = Math.min(1, Math.max(-1, flat.dot(toEye)));
+        return { angleDeg: Math.acos(dot) * 180 / Math.PI, y: pos.y };
+      };
+      return { console: measure(con.mesh), board: measure(board.mesh) };
+    },
     viewpoints: viewpoints.map((v) => v.id),
     selectControl: (id) => applyControl(id),
+    selectFromKit: (i, ray) => selectFromKit(i, ray),
+    getButtonAim: (id) => {
+      const layout = layoutConsole(state);
+      const button = layout.buttons.find((b) => b.id === id);
+      if (!button) return null;
+      con.mesh.updateMatrixWorld(true);
+      const u = (button.x + button.w / 2) / layout.width;
+      const v = 1 - (button.y + button.h / 2) / layout.height;
+      const local = new THREE.Vector3((u - 0.5) * con.mesh.geometry.parameters.width, (v - 0.5) * con.mesh.geometry.parameters.height, 0);
+      const world = local.applyMatrix4(con.mesh.matrixWorld);
+      const eye = new THREE.Vector3();
+      camera.getWorldPosition(eye);
+      return {
+        origin: eye.toArray(),
+        target: world.toArray(),
+        dir: world.clone().sub(eye).normalize().toArray(),
+      };
+    },
+    getWorldBounds: () => {
+      const boxOf = (obj) => {
+        obj.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(obj);
+        return { minX: box.min.x, minY: box.min.y, minZ: box.min.z, maxX: box.max.x, maxY: box.max.y, maxZ: box.max.z };
+      };
+      const stage = bits.root.getObjectByName("star") || bits.root;
+      const subject = boxOf(stage);
+      subject.minX -= 0.55;
+      subject.maxX += 0.55;
+      subject.minZ -= 0.55;
+      subject.maxZ += 0.55;
+      subject.minY -= 0.20;
+      subject.maxY += 0.20;
+      return { console: boxOf(con.mesh), board: boxOf(board.mesh), subject };
+    },
+    getTextDraws: () => ({
+      console: (con.ctx.__textMeter && con.ctx.__textMeter.draws) || [],
+      board: (board.ctx.__textMeter && board.ctx.__textMeter.draws) || [],
+    }),
+    getCanvasSize: () => ({
+      console: { width: con.canvas.width, height: con.canvas.height },
+      board: { width: board.canvas.width, height: board.canvas.height },
+    }),
+    session,
     setViewpoint: (i) => setView(i),
     budget: { drawCalls: DRAW_CALL_BUDGET, triangles: TRIANGLE_BUDGET },
     allowSmoothYaw: ALLOW_SMOOTH_YAW,

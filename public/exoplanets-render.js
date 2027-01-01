@@ -51,7 +51,7 @@ export function readTokens() {
   };
 }
 
-const MONO = "11px ui-monospace, Menlo, monospace";
+const MONO = "14px ui-monospace, Menlo, monospace";
 
 function frame(ctx, w, h, T, pad) {
   ctx.strokeStyle = `rgba(${T.goldRgb},0.12)`;
@@ -77,7 +77,7 @@ export function fluxRange(f) {
 const ppm = (x) => (x * 1e6 >= 1000 ? (x * 100).toFixed(2) + "%" : Math.round(x * 1e6) + " ppm");
 
 export function drawLightCurve(ctx, w, h, T, d) {
-  const pad = { l: 46, r: 8, t: 8, b: 20 };
+  const pad = { l: 62, r: 8, t: 10, b: 24 };
   ctx.clearRect(0, 0, w, h);
   frame(ctx, w, h, T, pad);
   const [y0, y1] = d.yRange;
@@ -108,8 +108,8 @@ export function drawLightCurve(ctx, w, h, T, d) {
   ctx.restore();
   label(ctx, T, (1).toFixed(4), pad.l - 4, Y(1), "right");
   label(ctx, T, (y0 + (y1 - y0) * 0.1).toFixed(4), pad.l - 4, Y(y0 + (y1 - y0) * 0.1), "right");
-  label(ctx, T, `${d.x0.toFixed(1)} d`, pad.l, h - 9);
-  label(ctx, T, `${d.x1.toFixed(1)} d`, w - pad.r, h - 9, "right");
+  label(ctx, T, `${d.x0.toFixed(1)} d`, pad.l, h - 12);
+  label(ctx, T, `${d.x1.toFixed(1)} d`, w - pad.r, h - 12, "right");
   return { pad, X, Y };
 }
 
@@ -117,7 +117,8 @@ export function drawLightCurve(ctx, w, h, T, d) {
 // and the BLS periodogram strip along the bottom.
 export function drawFold(ctx, w, h, T, S, d) {
   const strip = Math.max(36, Math.min(64, h * 0.22));
-  const pad = { l: 46, r: 8, t: 22, b: strip + 22 };
+  const bottomPad = 16;
+  const pad = { l: 62, r: 8, t: 24, b: strip + bottomPad + 22 };
   ctx.clearRect(0, 0, w, h);
   frame(ctx, w, h, T, pad);
   const [y0, y1] = d.yRange;
@@ -143,7 +144,7 @@ export function drawFold(ctx, w, h, T, S, d) {
   label(ctx, T, "phase −0.5", pad.l, h - pad.b + 10);
   label(ctx, T, "+0.5", pad.l + W, h - pad.b + 10, "right");
   // periodogram strip
-  const sy = h - strip - 4, sh = strip - 8;
+  const sy = h - strip - bottomPad, sh = strip - 8;
   ctx.strokeStyle = `rgba(${T.goldRgb},0.35)`; ctx.strokeRect(pad.l + 0.5, sy + 0.5, W - 1, sh);
   const pg = d.periodogram;
   if (pg) {
@@ -166,7 +167,7 @@ export function drawFold(ctx, w, h, T, S, d) {
 }
 
 export function drawRV(ctx, w, h, T, S, d) {
-  const pad = { l: 52, r: 8, t: 10, b: 20 };
+  const pad = { l: 68, r: 8, t: 12, b: 24 };
   ctx.clearRect(0, 0, w, h);
   frame(ctx, w, h, T, pad);
   const vmax = d.vmax;
@@ -243,10 +244,10 @@ export function drawOrbit(ctx, w, h, T, S, sys) {
   // line of sight from the right
   ctx.strokeStyle = `rgba(${T.goldRgb},0.5)`; ctx.setLineDash([3, 5]);
   ctx.beginPath(); ctx.moveTo(w - 40, cy); ctx.lineTo(w - 8, cy); ctx.stroke(); ctx.setLineDash([]);
-  label(ctx, T, "to Earth →", w - 8, cy - 10, "right");
-  if (sys.hz) label(ctx, T, `HZ ${sys.hz.inner.toFixed(2)}–${sys.hz.outer.toFixed(2)} AU`, 10, h - 22, "left", T.stable);
-  label(ctx, T, sys.caption || "", 10, h - 8);
-  label(ctx, T, `${(sys.scaleBarAU).toFixed(sys.scaleBarAU < 0.1 ? 2 : 1)} AU`, w - 10, h - 8, "right");
+  label(ctx, T, "to Earth →", w - 8, cy - 12, "right");
+  if (sys.hz) label(ctx, T, `HZ ${sys.hz.inner.toFixed(2)} to ${sys.hz.outer.toFixed(2)} AU`, 10, h - 36, "left", T.stable);
+  label(ctx, T, sys.caption || "", 10, h - 16);
+  label(ctx, T, `${(sys.scaleBarAU).toFixed(sys.scaleBarAU < 0.1 ? 2 : 1)} AU`, w - 10, h - 16, "right");
   ctx.fillStyle = T.dim; ctx.fillRect(w - 10 - sys.scaleBarAU * s, h - 18, sys.scaleBarAU * s, 2);
 }
 
@@ -263,7 +264,7 @@ export function drawInclination(ctx, w, h, T, S, d) {
   ctx.fillStyle = T.star[d.starClass] || T.gold; ctx.beginPath(); ctx.arc(cx, cy, 5, 0, 7); ctx.fill();
   ctx.strokeStyle = `rgba(${T.goldRgb},0.35)`; ctx.setLineDash([2, 4]);
   ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(half, cy); ctx.stroke(); ctx.setLineDash([]);
-  label(ctx, T, `i = ${(d.inc * 180 / Math.PI).toFixed(2)}°`, 8, 12, "left", T.gold100);
+  label(ctx, T, `i = ${(d.inc * 180 / Math.PI).toFixed(2)}°`, 8, 16, "left", T.gold100);
   label(ctx, T, "eye →", half - 2, cy - 10, "right");
   // observer's view, star radius fixed; track offset b in stellar radii
   const ox = half + (w - half) / 2, R = Math.min((w - half) / 2 - 10, h / 2 - 22) * 0.6;
@@ -280,6 +281,6 @@ export function drawInclination(ctx, w, h, T, S, d) {
   ctx.globalAlpha = 0.85;
   if (sh) ctx.drawImage(sh, ox - pr, yb - pr, pr * 2, pr * 2); else { ctx.fillStyle = "#000"; ctx.beginPath(); ctx.arc(ox, yb, pr, 0, 7); ctx.fill(); }
   ctx.restore();
-  label(ctx, T, `b = ${d.b.toFixed(2)}`, w - 8, 12, "right", T.gold100);
-  label(ctx, T, d.transits ? "transits" : "misses the star", w - 8, h - 10, "right", d.transits ? T.stable : T.danger);
+  label(ctx, T, `b = ${d.b.toFixed(2)}`, w - 8, 16, "right", T.gold100);
+  label(ctx, T, d.transits ? "transits" : "misses the star", w - 8, h - 16, "right", d.transits ? T.stable : T.danger);
 }

@@ -136,7 +136,7 @@ document.fonts?.ready?.then(() => layoutField());
 
 function showField() {
   $("fieldView").hidden = false; $("analysis").hidden = true; $("toolbar").hidden = true; $("verdict").hidden = true;
-  $("fieldBtn").hidden = true; $("noiseBtn").hidden = true;
+  $("fieldBtn").hidden = true; $("noiseBtn").hidden = true; $("resetBtn").hidden = true;
   $("targetTitle").textContent = "Pick a star";
   buildField();
 }
@@ -161,7 +161,7 @@ function openTarget(seed) {
   st.inc = Math.PI / 2 - 0.02;
   refold();
   $("fieldView").hidden = true; $("analysis").hidden = false; $("toolbar").hidden = false;
-  $("fieldBtn").hidden = false; $("noiseBtn").hidden = false; $("noiseBtn").setAttribute("aria-pressed", "false");
+  $("fieldBtn").hidden = false; $("noiseBtn").hidden = false; $("resetBtn").hidden = false; $("noiseBtn").setAttribute("aria-pressed", "false");
   $("verdict").hidden = mode !== "verdict"; $("verdictBtn").setAttribute("aria-pressed", String(mode === "verdict"));
   for (const b of document.querySelectorAll(".ex-verdict")) b.setAttribute("aria-pressed", "false");
   $("result").textContent = "";
@@ -288,7 +288,7 @@ function draw(name) {
     const twin = Math.asin(R_SUN / AU) * 180 / Math.PI;
     drawInclination(ctx, w, h, T, S, { inc: st.inc, b, k, transits, starClass: s.spectral });
     $("incReadout").textContent = `b ${b.toFixed(2)}`;
-    $("incCaption").textContent = `Transits need cos i < R*/a: here within ${win.toFixed(2)}° of edge-on. For an Earth–Sun twin the window is only about ${twin.toFixed(2)}°, so most orbits never transit.`;
+    $("incCaption").textContent = `Transits need cos i < R*/a: here within ${win.toFixed(2)}° of edge-on. For an Earth-Sun twin the window is only about ${twin.toFixed(2)}°, so most orbits never transit.`;
   }
 }
 
@@ -440,6 +440,9 @@ $("noiseBtn").addEventListener("click", () => {
   markAll();
 });
 $("fieldBtn").addEventListener("click", showField);
+$("resetBtn").addEventListener("click", () => {
+  if (st.target) openTarget(st.target.seed);
+});
 $("studyBackBtn").addEventListener("click", (e) => {
   e.preventDefault();
   forwardStudyQuery(location.search);

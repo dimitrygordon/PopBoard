@@ -48,6 +48,7 @@
   <div class="hud-right">
     <button id="fieldBtn" type="button" aria-label="Back to the star field" title="Star field"><svg aria-hidden="true"><use href="exoplanets/assets/icons/sprite.svg#ex-target-field"/></svg></button>
     <button id="noiseBtn" type="button" aria-pressed="false" aria-label="Show noise-free model" title="Noise"><svg aria-hidden="true"><use href="exoplanets/assets/icons/sprite.svg#ex-noise"/></svg></button>
+    <button id="resetBtn" type="button" hidden aria-label="Reset current target">Reset</button>
     <button id="enterVrBtn" type="button" hidden>Enter VR</button>
   </div>
 </div>
@@ -123,7 +124,7 @@ async function xrOk() {
   catch { return false; }
 }
 if (btn && await xrOk()) {
-  btn.hidden = false;
+  btn.hidden = sim;
   btn.addEventListener("click", async () => {
     const mod = await import("./exoplanets/vr/exo-vr.js");
     const vr = await mod.startExoplanetsVR();
@@ -131,6 +132,7 @@ if (btn && await xrOk()) {
   });
 }
 if (sim) {
+  if (btn) btn.hidden = true;
   const mod = await import("./exoplanets/vr/exo-vr.js");
   await mod.startExoplanetsVR();
 }
