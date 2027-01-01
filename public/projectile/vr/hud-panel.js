@@ -117,3 +117,80 @@ export function createHudPanel({
   layout();
   return { mesh, canvas, render, setButtons, hitTestUV, setTitle(next) { currentTitle = String(next || ""); } };
 }
+
+export function createTelemetryPanel({
+  THREE,
+  title = "",
+  width,
+  height,
+  worldWidth,
+  fontPx = 68,
+  padding = 48,
+  gap = 20,
+  readouts = [],
+}) {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.generateMipmaps = false;
+  texture.minFilter = THREE.LinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  if ("SRGBColorSpace" in THREE) texture.colorSpace = THREE.SRGBColorSpace;
+  const worldHeight = worldWidth * (height / width);
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(worldWidth, worldHeight),
+    new THREE.MeshBasicMaterial({ map: texture, transparent: true, toneMapped: false })
+  );
+
+  let currentTitle = String(title);
+  let currentReadouts = readouts.map((row) => ({ ...row }));
+
+  function setTitle(next) {
+    currentTitle = String(next || "");
+  }
+
+  function setReadouts(next) {
+    currentReadouts = (next || []).map((row) => ({ ...row }));
+  }
+
+  function render() {
+    ctx.clearRect(0, 0, width, height);
+    drawRoundedRect(ctx, 4, 4, width - 8, height - 8, 28);
+    ctx.fillStyle = "#111827";
+    ctx.fill();
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = "#56B4E9";
+    ctx.stroke();
+
+    ctx.font = "700 " + fontPx + "px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#F3EAD6";
+    const titleH = Math.ceil(fontPx * 1.25);
+    ctx.fillText(currentTitle, padding, padding + titleH / 2);
+
+    const rowH = Math.ceil(fontPx * 1.3);
+    let y = padding + titleH + gap;
+    ctx.font = "600 " + fontPx + "px system-ui, sans-serif";
+    let labelCol = 0;
+    for (const row of currentReadouts) {
+      labelCol = Math.max(labelCol, ctx.measureText(String(row.label || "")).width);
+    }
+    const valueX = padding + Math.ceil(labelCol) + 36;
+    for (const row of currentReadouts) {
+      const midY = y + rowH / 2;
+      ctx.font = "600 " + fontPx + "px system-ui, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#B9C4D4";
+      ctx.fillText(String(row.label || ""), padding, midY);
+      ctx.fillStyle = row.color || "#F3EAD6";
+      ctx.fillText(String(row.value !== undefined ? row.value : ""), valueX, midY);
+      y += rowH + Math.floor(gap * 0.6);
+    }
+    texture.needsUpdate = true;
+  }
+
+  return { mesh, canvas, render, setTitle, setReadouts };
+}

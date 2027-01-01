@@ -2,15 +2,13 @@
 import * as THREE from "../../vendor/three/three.module.min.js";
 import {
   OKABE_ITO_HEX,
-  VR_HUD_PALETTE,
   createVRSession,
   VRInput,
-  createVRPanel,
   createVRComfort,
   isReducedMotion,
 } from "../../shared/vr-kit/index.js";
 import { installEffectiveTextProbe, publishEffectiveText } from "./effective-text.js";
-import { createHudPanel } from "./hud-panel.js";
+import { createHudPanel, createTelemetryPanel } from "./hud-panel.js";
 
 import {
   MODES,
@@ -168,28 +166,24 @@ export function mountProjectileVR({ container = document.body, search = window.l
     THREE,
     title: "Projectile Motion",
     width: 840,
-    height: 660,
-    worldWidth: 0.70,
-    fontPx: 56,
-    buttonHeight: 92,
+    height: 720,
+    worldWidth: 0.64,
+    fontPx: 62,
+    buttonHeight: 112,
     columns: 2,
     buttons: buildConsoleButtons(),
   });
   consolePanel.render();
   scene.add(consolePanel.mesh);
 
-  const telemetryPanel = createVRPanel({
+  const telemetryPanel = createTelemetryPanel({
     THREE,
     title: "Projectile Telemetry",
     width: 1600,
     height: 860,
     worldWidth: 1.10,
     fontPx: 68,
-    titleFontPx: 68,
-    buttonHeight: 112,
-    columns: 1,
     readouts: getProjectileTelemetry(state).readouts,
-    palette: VR_HUD_PALETTE,
   });
   telemetryPanel.render();
   scene.add(telemetryPanel.mesh);
@@ -222,7 +216,7 @@ export function mountProjectileVR({ container = document.body, search = window.l
     consolePanel.setButtons(buildConsoleButtons());
     consolePanel.render();
     publishEffectiveText([
-      { id: "telemetry", mesh: telemetryPanel.mesh, canvas: telemetryPanel.mesh.material.map.image },
+      { id: "telemetry", mesh: telemetryPanel.mesh, canvas: telemetryPanel.canvas },
       { id: "console", mesh: consolePanel.mesh, canvas: consolePanel.canvas },
     ]);
   }
