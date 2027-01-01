@@ -24,8 +24,8 @@ export function buildRelativityScene(THREE, eyeY) {
   const mirrorMat = new THREE.MeshStandardMaterial({ color: 0x56b4e9, metalness: 0.4, roughness: 0.3 });
   const top = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.03, 0.18), mirrorMat);
   const bot = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.03, 0.18), mirrorMat);
-  top.position.set(-0.42, TABLE_Y + 0.42, -0.85);
-  bot.position.set(-0.42, TABLE_Y + 0.08, -0.85);
+  top.position.set(0, TABLE_Y + 0.42, -0.92);
+  bot.position.set(0, TABLE_Y + 0.08, -0.92);
   const photon = new THREE.Mesh(
     new THREE.SphereGeometry(0.025, 10, 8),
     new THREE.MeshBasicMaterial({ color: 0xf0e442 })
@@ -38,7 +38,7 @@ export function buildRelativityScene(THREE, eyeY) {
     new THREE.BoxGeometry(0.7, 0.14, 0.22),
     new THREE.MeshStandardMaterial({ color: 0xe69f00, roughness: 0.45 })
   );
-  train.position.set(0.18, TABLE_Y + 0.12, -0.85);
+  train.position.set(0, TABLE_Y + 0.12, -0.92);
   root.add(train);
 
   const flashA = new THREE.Mesh(
@@ -46,22 +46,23 @@ export function buildRelativityScene(THREE, eyeY) {
     new THREE.MeshBasicMaterial({ color: 0xd55e00 })
   );
   const flashB = flashA.clone();
-  flashA.position.set(-0.12, TABLE_Y + 0.18, -0.7);
-  flashB.position.set(0.36, TABLE_Y + 0.18, -0.7);
+  flashA.position.set(-0.34, TABLE_Y + 0.18, -0.82);
+  flashB.position.set(0.34, TABLE_Y + 0.18, -0.82);
   root.add(flashA, flashB);
 
   const mink = new THREE.Mesh(
     new THREE.PlaneGeometry(0.42, 0.32),
     new THREE.MeshBasicMaterial({ color: 0x18222e })
   );
-  mink.position.set(0.52, TABLE_Y + 0.28, -0.55);
+  mink.position.set(0.24, TABLE_Y + 0.28, -0.82);
   mink.rotation.y = -0.3;
   root.add(mink);
 
-  const light = new THREE.DirectionalLight(0xffffff, 1.1);
-  light.position.set(0.4, 2.2, 0.6);
-  root.add(light);
-  root.add(new THREE.AmbientLight(0x8899aa, 0.55));
+  const keyLight = new THREE.DirectionalLight(0xfff3dc, 2.0);
+  keyLight.position.set(0.6, 2.4, 0.8);
+  const fillLight = new THREE.DirectionalLight(0x8ab4e8, 0.85);
+  fillLight.position.set(-1.2, 1.4, -0.4);
+  root.add(keyLight, fillLight, new THREE.HemisphereLight(0xdce6f5, 0x1a2230, 0.85));
 
   return { root, table, clock, photon, train, flashA, flashB, mink, eyeY };
 }

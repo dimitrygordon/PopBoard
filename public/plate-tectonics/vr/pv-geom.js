@@ -30,7 +30,7 @@ export const PLUME_X = (feature) => (feature === "ridge" ? 0 : -0.3);
 export const COLORS = {
   continental: ["#e8d3a3", "#d9a441", "#b5523b", "#6f7a3a", "#c98b6b"], oceanic: ["#c8b78a", "#3a4a5e"],
   lithMantle: "#a0714c", asthenosphere: "#4a2416", slab: "#7b8088", water: "#1a6fd0", waterTop: "#8fd0ff", ribbonHot: "#e8802c", ribbonCool: "#b8321e",
-  melt: "#f0a030", plume: "#a8452a", rock: "#8d7b68", snow: "#f2f0ea", fault: "#fff1d6", quake: "#ff6b57"
+  melt: "#f0a030", plume: "#a8452a", rock: "#8d7b68", snow: "#f2f0ea", fault: "#fff1d6", quake: "#D55E00"
 };
 
 // ---------- exact placard wording (Tesla override 7 and section 0) ----------
@@ -49,7 +49,7 @@ export const LITHO_LABEL = "Lithosphere: crust plus rigid upper mantle";
 export const ASTHENO_LABEL = "Asthenosphere: hot solid rock that flows slowly";
 export const CRUST_DRAWN = 2;                     // crust bands are drawn 2x thick so they read; lithosphere base and depths stay true
 export const SLAB_PULL_TEXT = "Heavy sinking plates pull themselves down. This pull is the main force moving plates.";
-export const DEPTH_STOPS = [[0, "#3fbf5f"], [70, "#b8d43a"], [150, "#f2a12e"], [300, "#e0562b"], [700, "#b0123a"]];
+export const DEPTH_STOPS = [[0, "#56B4E9"], [70, "#88CCEE"], [150, "#E6A82E"], [300, "#D55E00"], [700, "#CC79A7"]];
 export const depthClass = (km) => (km < 70 ? "shallow" : km < 300 ? "intermediate" : "deep");
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 /** Depth ramp color [r, g, b] (0..255), linear between the stops. */

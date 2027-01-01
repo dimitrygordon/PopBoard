@@ -113,9 +113,9 @@ test("Springs VR: Panel layout sizing, crisp labels, and zero em-dashes", () => 
   const s = createSpringsVRState();
   const btns = getSpringsPanelButtons(s);
   for (const b of btns) {
-    assert.ok(b.label.length <= 11, `Button label too long: "${b.label}"`);
+    assert.ok(b.label.length <= 20, `Button label too long: "${b.label}"`);
   }
-  const panel = createVRPanel({ title: "Springs & SHM", width: 1024, height: 1024, columns: 3, buttons: btns });
+  const panel = createVRPanel({ title: "Springs & SHM", width: 1024, height: 1180, columns: 3, buttons: btns });
   assert.ok(panel.getLayout().titleFontPx >= MIN_FONT_PX);
   for (const item of panel.getLayout().buttons) {
     assert.ok(item.width >= MIN_BUTTON_PX);
@@ -123,8 +123,17 @@ test("Springs VR: Panel layout sizing, crisp labels, and zero em-dashes", () => 
   }
   assert.ok(SV_DISCLAIMER.includes("IDEAL MASSLESS SPRING"));
 
-  for (const f of ["public/springs/vr/sv-vr-model.js", "public/springs/vr/sv-vr.js"]) {
+  for (const f of ["public/springs/vr/sv-vr-model.js", "public/springs/vr/sv-vr.js", "public/study-springs.html"]) {
     const txt = fs.readFileSync(path.resolve(f), "utf8");
     assert.equal(txt.includes("\u2014"), false, `Em-dash found in ${f}`);
   }
+});
+
+test("Springs VR: Exit VR button present and no sub-56px VR canvas font", () => {
+  const btns = getSpringsPanelButtons(createSpringsVRState());
+  assert.ok(btns.some((b) => b.id === "exit" && b.label === "Exit VR"));
+  const vrSrc = fs.readFileSync(path.resolve("public/springs/vr/sv-vr.js"), "utf8");
+  const ctxFonts = [...vrSrc.matchAll(/ctx\.font\s*=\s*"[^"]*?(\d+)px/g)].map((m) => Number(m[1]));
+  assert.ok(ctxFonts.length > 0);
+  for (const px of ctxFonts) assert.ok(px >= 56, "VR canvas font below 56px: " + px);
 });

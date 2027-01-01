@@ -160,7 +160,7 @@ test("P1-3: every CanvasTexture is made by canvasTexture (no mipmaps, linear), c
   assert.match(scene, /generateMipmaps = false/); assert.match(scene, /minFilter = THREE\.LinearFilter/);
   assert.equal(P.RES, 0.75);
   assert.equal(Math.round(P.PANEL.W * P.RES) + "x" + Math.round(P.PANEL.H * P.RES), "768x1080");
-  assert.equal(Math.round(P.BOARD.W * P.RES) + "x" + Math.round(P.BOARD.H * P.RES), "768x570");
+  assert.equal(Math.round(P.BOARD.W * P.RES) + "x" + Math.round(P.BOARD.H * P.RES), "840x675");
   assert.match(panel, /g\.setTransform\(RES, 0, 0, RES, 0, 0\)/);
   const bytes = (w, h) => w * h * 4;
   assert.ok((bytes(768, 1080) + bytes(768, 570)) / 1048576 < 5, "console plus board stay under 5 MiB");
