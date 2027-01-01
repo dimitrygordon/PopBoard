@@ -32,17 +32,7 @@ function measureLabel(ctx, text) {
   return ctx.measureText(text).width;
 }
 
-function panelLabelPx(ctx, buttons) {
-  let px = 64;
-  while (px > MIN_TEXT) {
-    ctx.font = "700 " + px + "px Inter, system-ui, sans-serif";
-    const fits = buttons.every((b) => {
-      const lines = wrapLabelLines(b.label, b.w - BTN_PAD * 2, (text) => measureLabel(ctx, text));
-      return lines.every((line) => measureLabel(ctx, line) <= b.w - BTN_PAD * 2);
-    });
-    if (fits) return px;
-    px -= 1;
-  }
+function panelLabelPx() {
   return MIN_TEXT;
 }
 
@@ -110,8 +100,9 @@ export function paintConsole(ctx, state, hoverId) {
     "mode-builder": state.mode === "builder",
     "mode-compare": state.mode === "compare",
     "eq-toggle": !!state.equationsOpen,
+    "caption-toggle": !!state.captionOpen,
   };
-  const labelPx = panelLabelPx(ctx, layout.buttons);
+  const labelPx = panelLabelPx();
   for (const b of layout.buttons) drawButton(ctx, b, !!active[b.id], hoverId === b.id, labelPx);
   if (state.equationsOpen) {
     ctx.fillStyle = PAL.muted;
@@ -131,6 +122,14 @@ export function paintBoard(ctx, state) {
   ctx.strokeStyle = PAL.cyan;
   ctx.lineWidth = 6;
   ctx.strokeRect(8, 8, layout.width - 16, layout.height - 16);
+  if (state.captionOpen) {
+    ctx.fillStyle = PAL.text;
+    ctx.font = "700 72px Inter, system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    wrapText(ctx, A.catalog ? CATALOG_MV_CAPTION : BOLOMETRIC_CAPTION, 36, layout.captionY, layout.textMaxW, layout.captionLineH);
+    return layout;
+  }
   ctx.fillStyle = PAL.text;
   ctx.font = "700 68px Inter, system-ui, sans-serif";
   ctx.textAlign = "left";
@@ -151,8 +150,8 @@ export function paintBoard(ctx, state) {
   const valueMax = rowW * layout.valueMaxFrac;
   rows.forEach((row, i) => {
     const y = 128 + i * 64;
-    ctx.font = "600 56px Inter, system-ui, sans-serif";
-    ctx.fillStyle = PAL.muted;
+    ctx.font = "700 56px Inter, system-ui, sans-serif";
+    ctx.fillStyle = PAL.text;
     ctx.textAlign = "left";
     ctx.fillText(row[0], 36, y);
     ctx.fillStyle = PAL.text;
@@ -167,12 +166,6 @@ export function paintBoard(ctx, state) {
 
   const plot = layout.plot;
   drawFluxPlot(ctx, state, plot.x, plot.y, plot.w, plot.h);
-
-  ctx.fillStyle = PAL.muted;
-  ctx.font = "600 56px Inter, system-ui, sans-serif";
-  ctx.textAlign = "left";
-  ctx.textBaseline = "alphabetic";
-  wrapText(ctx, A.catalog ? CATALOG_MV_CAPTION : BOLOMETRIC_CAPTION, 36, layout.captionY, layout.textMaxW, layout.captionLineH);
 
   if (state.compare) {
     ctx.fillStyle = PAL.orchid;
@@ -223,10 +216,10 @@ function drawFluxPlot(ctx, state, x, y, w, h) {
   plot(state.starA, PAL.brass, false);
   if (state.compare) plot(state.starB, PAL.orchid, true);
   ctx.fillStyle = PAL.text;
-  ctx.font = "600 56px Inter, system-ui, sans-serif";
+  ctx.font = "700 64px Inter, system-ui, sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText("F", x + 16, y + 64);
-  ctx.fillText("0.2 pc", left, y + h - 16);
+  ctx.fillText("F", x + 16, y + 72);
+  ctx.fillText("0.2 pc", left, y + h - 18);
   ctx.textAlign = "right";
   ctx.fillText("20 pc", right, y + h - 16);
   ctx.textAlign = "left";

@@ -99,8 +99,10 @@ function stubBoardContext(calls) {
 }
 
 test("VR board draws the cool star caveat with fillText", () => {
+  const presetState = M.defaultState();
+  presetState.captionOpen = true;
   const presetCalls = [];
-  paintBoard(stubBoardContext(presetCalls), M.defaultState());
+  paintBoard(stubBoardContext(presetCalls), presetState);
   const presetDrawn = presetCalls.join(" ");
   assert.match(presetDrawn, /catalog visible M_V/);
   assert.match(presetDrawn, /mostly infrared/);
@@ -111,6 +113,7 @@ test("VR board draws the cool star caveat with fillText", () => {
   builder.starA.preset = null;
   builder.starA.name = "Custom";
   builder.starA.L = 2;
+  builder.captionOpen = true;
   const builderCalls = [];
   paintBoard(stubBoardContext(builderCalls), builder);
   const builderDrawn = builderCalls.join(" ");
@@ -127,6 +130,7 @@ test("VR board draws the cool star caveat with fillText", () => {
   assert.match(panels, /CATALOG_MV_CAPTION/);
   assert.match(panels, /BOLOMETRIC_CAPTION/);
   assert.match(panels, /A\.catalog \? CATALOG_MV_CAPTION : BOLOMETRIC_CAPTION/);
+  assert.match(panels, /captionOpen/);
 });
 
 test("IAU 2015 T_sun = 5772 K in Module 28 (Tesla Q2)", () => {

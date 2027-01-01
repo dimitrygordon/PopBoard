@@ -4,9 +4,9 @@
 export const MIN_TEXT = 56;
 export const MIN_HIT = 112;
 export const CONSOLE_W = 1280;
-export const CONSOLE_H = 1448;
+export const CONSOLE_H = 1408;
 export const BOARD_W = 1280;
-export const BOARD_H = 1504;
+export const BOARD_H = 1100;
 export const DRAW_CALL_BUDGET = 80;
 export const TRIANGLE_BUDGET = 50000;
 export const SNAP_TURN_DEG = 30;
@@ -104,6 +104,7 @@ export function layoutConsole(state = {}) {
     ["page-main", "Main"],
     ["page-stars", "Stars"],
     ["eq-toggle", state.equationsOpen ? "Hide equations" : "Equations"],
+    ["caption-toggle", state.captionOpen ? "Hide caption" : "Caption"],
   ];
   if (page === "main") {
     items.push(
@@ -145,9 +146,10 @@ export function layoutConsole(state = {}) {
   }
   const buttons = place(items);
   const last = buttons[buttons.length - 1];
+  const contentH = state.equationsOpen ? last.y + last.h + 160 : last.y + last.h + PANEL_PAD;
   return {
     width: CONSOLE_W,
-    height: CONSOLE_H,
+    height: contentH,
     fontPx: MIN_TEXT,
     titlePx: 68,
     captionPx: 56,
@@ -165,9 +167,10 @@ export function layoutBoard() {
     titlePx: 68,
     captionPx: 56,
     buttons: [],
-    plot: { x: 36, y: 700, w: 1208, h: 220 },
-    captionY: 980,
-    captionLineH: 64,
+    plot: { x: 36, y: 640, w: 1208, h: 300 },
+    captionY: 160,
+    captionLineH: 84,
+    captionPx: 72,
     textMaxW: 1208,
     rowW: 1208,
     valueMaxFrac: 0.48,

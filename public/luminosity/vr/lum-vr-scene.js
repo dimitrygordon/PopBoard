@@ -98,8 +98,8 @@ export function buildLuminosityScene(THREE, eyeY = 1.2) {
 export function updateLuminosityScene(sceneBits, state) {
   const { starMesh, corona, starB, sled, dust, star } = sceneBits;
   const r = visualRadiusM(state.starA.R || 1);
-  starMesh.scale.setScalar((r / 0.07) * 1.2);
-  corona.scale.setScalar((r / 0.07) * 1.2);
+  starMesh.scale.setScalar((r / 0.07) * 1.7);
+  corona.scale.setScalar((r / 0.07) * 1.7);
   const rgb = starColorRgb(state.starA.T || 5772);
   starMesh.material.color.setRGB(rgb.r / 255, rgb.g / 255, rgb.b / 255);
   starB.visible = !!state.compare;

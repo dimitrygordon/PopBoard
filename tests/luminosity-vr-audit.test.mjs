@@ -42,7 +42,7 @@ test("VR captions and layout floors stay at 56 px with padded buttons", () => {
   const closed = L.layoutConsole({ equationsOpen: false, consolePage: "main" });
   const stars = L.layoutConsole({ equationsOpen: true, consolePage: "stars" });
   assert.equal(closed.captionPx, 56);
-  assert.equal(L.layoutBoard().captionPx, 56);
+  assert.ok(L.layoutBoard().captionPx >= 56);
   assert.ok(L.layoutMeetsFloors(closed));
   assert.ok(L.layoutMeetsFloors(stars));
   assert.ok(closed.buttons.some((b) => b.label === "Builder"));
@@ -172,9 +172,11 @@ test("2LEO grid, telemetry rows, reset outline, and arc placement", () => {
   assert.match(vr, /ARC_R = 1\.20/);
   assert.match(vr, /con\.mesh\.lookAt\(eye\.x, panelY, eye\.z\)/);
   assert.match(vr, /board\.mesh\.lookAt\(eye\.x, panelY, eye\.z\)/);
-  assert.match(vr, /CON_WORLD_H = 0\.48/);
+  assert.match(vr, /CON_WORLD_H = 0\.50/);
+  assert.match(vr, /con\.mesh\.lookAt\(eye\.x, panelY, eye\.z\)/);
+  assert.match(vr, /board\.mesh\.lookAt\(eye\.x, panelY, eye\.z\)/);
   const panelsSrc = pub("luminosity/vr/lum-vr-panels.js");
-  assert.match(panelsSrc, /600 56px Inter/);
+  assert.match(panelsSrc, /700 56px Inter/);
   assert.doesNotMatch(panelsSrc, /slice\(0, -1\)/);
   const scene = pub("luminosity/vr/lum-vr-scene.js");
   assert.doesNotMatch(scene, /plinth/);

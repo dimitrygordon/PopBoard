@@ -20,8 +20,8 @@ const EYE_STANDING = 1.2;
 const ARC_R = 1.20;
 const ARC_YAW = 34 * Math.PI / 180;
 const PANEL_Y_OFF = -0.15;
-const CON_WORLD_H = 0.48;
-const BOARD_WORLD_H = 0.46 * (BOARD_H / 1152);
+const CON_WORLD_H = 0.50;
+const BOARD_WORLD_H = 0.50;
 
 let bootPromise = null;
 
@@ -43,6 +43,12 @@ function makePanel(w, h, worldW) {
     new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false })
   );
   return { canvas, ctx: canvas.getContext("2d"), tex, mesh };
+}
+
+function faceEye(mesh, eye) {
+  const dx = eye.x - mesh.position.x;
+  const dz = eye.z - mesh.position.z;
+  mesh.rotation.set(0, Math.atan2(dx, dz), 0);
 }
 
 function countBudget(renderer) {
@@ -93,7 +99,7 @@ async function boot() {
   const bits = buildLuminosityScene(THREE, state.eyeY);
   scene.add(bits.root);
 
-  const con = makePanel(CONSOLE_W, CONSOLE_H, CON_WORLD_H * (CONSOLE_W / CONSOLE_H));
+  const con = makePanel(CONSOLE_W, layoutConsole(state).height, CON_WORLD_H * (CONSOLE_W / layoutConsole(state).height));
   const board = makePanel(BOARD_W, BOARD_H, BOARD_WORLD_H * (BOARD_W / BOARD_H));
   scene.add(con.mesh, board.mesh);
 
@@ -150,14 +156,26 @@ async function boot() {
     );
     con.mesh.lookAt(eye.x, panelY, eye.z);
     board.mesh.lookAt(eye.x, panelY, eye.z);
+    con.mesh.rotation.set(0, con.mesh.rotation.y, 0);
+    board.mesh.rotation.set(0, board.mesh.rotation.y, 0);
     con.mesh.visible = panelsVisible;
     board.mesh.visible = panelsVisible;
+  }
+
+  function syncConsoleCanvas() {
+    const h = layoutConsole(state).height;
+    if (con.canvas.height === h) return;
+    con.canvas.height = h;
+    con.mesh.geometry.dispose();
+    const worldW = CON_WORLD_H * (CONSOLE_W / h);
+    con.mesh.geometry = new THREE.PlaneGeometry(worldW, CON_WORLD_H);
   }
 
   function paintHud(force) {
     const now = performance.now();
     if (!force && !dirty && now - lastHud < 1000 / 15) return;
     lastHud = now;
+    syncConsoleCanvas();
     paintConsole(con.ctx, state, hoverId);
     paintBoard(board.ctx, state);
     con.tex.needsUpdate = true;
@@ -169,6 +187,7 @@ async function boot() {
     if (id === "page-main") state.consolePage = "main";
     else if (id === "page-stars") state.consolePage = "stars";
     else if (id === "eq-toggle") state.equationsOpen = !state.equationsOpen;
+    else if (id === "caption-toggle") state.captionOpen = !state.captionOpen;
     else if (id === "mode-shell") { state.mode = "shell"; state.shellMode = true; state.compare = false; }
     else if (id === "mode-builder") { state.mode = "builder"; state.shellMode = false; }
     else if (id === "mode-compare") { state.mode = "compare"; state.compare = true; }
