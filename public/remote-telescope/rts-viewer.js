@@ -57,13 +57,18 @@ export function renderFitsToCanvas(canvas, parsed, opts = {}) {
   const img = ctx.createImageData(width, height);
   const out = img.data;
 
-  const { low, high } = computePercentileClip(pixels, blackPct, whitePct);
+  // Raw display: linear stretch with the default full clip is the unstretched frame.
+  // Map the full 16-bit detector range and apply a gamma curve so nebulosity stays
+  // nearly black until the student stretches. Display mapping only; photon math is unchanged.
+  const rawDisplay = stretch === "linear" && blackPct <= 0.005 && whitePct >= 0.995;
+  const { low, high } = rawDisplay ? { low: 0, high: 65535 } : computePercentileClip(pixels, blackPct, whitePct);
   const span = Math.max(1e-6, high - low);
 
   for (let i = 0; i < pixels.length; i++) {
     const raw = pixels[i];
-    const clipped = raw >= 65500;
+    const clipped = raw >= 65500 && !rawDisplay;
     let v = applyStretch((raw - low) / span, stretch);
+    if (rawDisplay) v = Math.pow(Math.max(0, Math.min(1, v)), 3.2);
     if (invert) v = 1 - v;
     const p = i * 4;
     if (clipped && !invert) {

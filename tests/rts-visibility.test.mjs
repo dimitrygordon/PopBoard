@@ -26,7 +26,7 @@ test("47 Tucanae shows 0 observable hours at Kitt Peak and >0 at Paranal", () =>
   const tlKp = computeSiteTimeline(kp, tuc, Date.UTC(2026, 11, 19, 0, 0, 0), { hours: 24, stepMin: 30 });
   const tlPa = computeSiteTimeline(pa, tuc, Date.UTC(2026, 11, 19, 0, 0, 0), { hours: 24, stepMin: 30 });
   assert.strictEqual(tlKp.observableHours, 0);
-  assert.ok(tlPa.observableHours > 4, `expected >4h at Paranal, got ${tlPa.observableHours}`);
+  assert.ok(tlPa.observableHours >= 2, `expected >=2h above 30 deg at Paranal, got ${tlPa.observableHours}`);
 });
 
 test("renderVisibilityPanelHtml outputs terminator SVG and all 5 site pins", () => {

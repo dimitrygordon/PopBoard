@@ -1,6 +1,8 @@
 // Three.js r170 Observatory Diorama (Exterior + Interior Dome Bay + Stylized/HyperReal PBR + WebXR VR + 2D SVG fallback).
 import * as THREE from "../vendor/three/three.module.min.js";
 import { GLTFLoader } from "../vendor/three/GLTFLoader.js";
+import { MeshoptDecoder } from "../vendor/three/meshopt_decoder.mjs";
+import { createRtsVrHud } from "./rts-vr-hud.js";
 import { OrbitControls } from "../vendor/three/OrbitControls.js";
 import {
   OBS_STATES,
@@ -353,8 +355,12 @@ export function createObservatoryViewport({
   hyperrealInteriorModelUrl = "remote-telescope/models/observatory_interior_hyperreal.glb",
   initialTheme = "stylized",
   forceFallback = false,
+  calmMode = false,
+  store = null,
+  vrActions = null,
   onStateChange = () => {},
   onVrSupport = () => {},
+  onVrSessionChange = () => {},
 }) {
   let mode = "preview";
   let viewMode = "exterior"; // "exterior" | "interior"
@@ -373,6 +379,9 @@ export function createObservatoryViewport({
   let scene = null;
   let camera = null;
   let vrRig = null;
+  let vrHud = null;
+  let xrSimMode = false;
+  let activeXrSession = null;
   let controls = null;
   let skyBackdrop = null;
   let exteriorRoot = null;
@@ -413,6 +422,7 @@ export function createObservatoryViewport({
     environmentIntensity: () => (scene ? scene.environmentIntensity : null),
     hasEnvironment: () => !!(scene && scene.environment),
     sm: () => ({ ...sm }),
+    renderInfo: () => (renderer ? { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures } : null),
     loaded: false,
   };
   window.__RTS_DEBUG__ = debugInfo;
@@ -601,6 +611,7 @@ export function createObservatoryViewport({
     slot.loading = true;
     const url = theme === "hyperreal" ? hyperrealModelUrl : modelUrl;
     const loader = new GLTFLoader();
+      loader.setMeshoptDecoder(MeshoptDecoder);
     loader.load(
       url,
       (gltf) => {
@@ -666,6 +677,7 @@ export function createObservatoryViewport({
     const url = theme === "hyperreal" ? hyperrealInteriorModelUrl : interiorModelUrl;
     if (url) {
       const loader = new GLTFLoader();
+      loader.setMeshoptDecoder(MeshoptDecoder);
       loader.load(
         url,
         (gltf) => {
@@ -788,6 +800,20 @@ export function createObservatoryViewport({
     vrRig.add(camera);
     scene.add(vrRig);
 
+    if (store && vrActions) {
+      vrHud = createRtsVrHud({
+        THREE,
+        renderer,
+        scene,
+        camera,
+        vrRig,
+        store,
+        getSM: () => ({ ...sm }),
+        actions: vrActions,
+        isCalm: () => !!calmMode || isReduced(),
+      });
+    }
+
     controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.06;
@@ -889,7 +915,8 @@ export function createObservatoryViewport({
       applyPoseToSet(curInt.nodes, curInt.beamMat, sm.azDeg, sm.altDeg, sm.shutterOpen, beamOn, beamAlpha, MAX_INT_SHUTTER_RAD);
     }
 
-    if (controls && !renderer.xr.isPresenting) controls.update();
+    if (vrHud) vrHud.update();
+    if (controls && !renderer.xr.isPresenting && !xrSimMode) controls.update();
     renderer.render(scene, camera);
   }
 
@@ -934,26 +961,107 @@ export function createObservatoryViewport({
       if (extSlots[activeTheme].loaded) applyCurrentPoseToSlot(extSlots[activeTheme], false);
       if (intSlots[activeTheme].loaded) applyCurrentPoseToSlot(intSlots[activeTheme], true);
     },
+    setXrSimMode(enabled) {
+      xrSimMode = !!enabled;
+      if (xrSimMode) {
+        mode = "sim";
+        this.setViewMode("interior");
+        if (controls) controls.enabled = false;
+        if (vrRig) {
+          vrRig.position.set(0.85, 0, 3.85);
+          vrRig.rotation.set(0, THREE.MathUtils.degToRad(16), 0);
+        }
+        if (camera) {
+          camera.fov = 62;
+          camera.updateProjectionMatrix();
+          camera.position.set(0, 1.55, 0);
+          camera.lookAt(
+            vrRig.position.x - Math.sin(vrRig.rotation.y) * 1.4,
+            1.44,
+            vrRig.position.z - Math.cos(vrRig.rotation.y) * 1.4
+          );
+        }
+        if (vrHud) vrHud.setActive(true);
+      } else {
+        if (vrHud) vrHud.setActive(false);
+        if (vrRig) {
+          vrRig.position.set(0, 0, 0);
+          vrRig.rotation.set(0, 0, 0);
+        }
+        if (camera) {
+          camera.fov = 42;
+          camera.updateProjectionMatrix();
+        }
+        if (controls) controls.enabled = mode === "sim";
+        positionCameraForView();
+      }
+    },
     async enterVR() {
-      if (!renderer || !navigator.xr) return false;
+      if (!renderer) return false;
+      if (!navigator.xr || typeof navigator.xr.requestSession !== "function") {
+        this.setXrSimMode(true);
+        onVrSessionChange({ presenting: false, xrSim: true });
+        return true;
+      }
       this.setViewMode("interior");
       const curInt = getActiveIntSlot();
       const spawn = curInt.nodes.VR_Spawn;
       if (vrRig && spawn) {
         vrRig.position.copy(spawn.position);
-        vrRig.rotation.y = THREE.MathUtils.degToRad(16);
+        vrRig.rotation.set(0, THREE.MathUtils.degToRad(16), 0);
       } else if (vrRig) {
         vrRig.position.set(0.85, 0, 3.85);
-        vrRig.rotation.y = THREE.MathUtils.degToRad(16);
+        vrRig.rotation.set(0, THREE.MathUtils.degToRad(16), 0);
       }
       try {
         const session = await navigator.xr.requestSession("immersive-vr", {
-          optionalFeatures: ["local-floor"],
+          optionalFeatures: ["local-floor", "hand-tracking"],
+        });
+        activeXrSession = session;
+        if (vrHud) vrHud.setActive(true);
+        session.addEventListener("end", () => {
+          activeXrSession = null;
+          if (!xrSimMode && vrHud) vrHud.setActive(false);
+          onVrSessionChange({ presenting: false, xrSim: xrSimMode });
         });
         await renderer.xr.setSession(session);
+        onVrSessionChange({ presenting: true, xrSim: false });
         return true;
       } catch {
-        return false;
+        // Fallback to interactive VR Preview cockpit when headset session is unavailable
+        this.setXrSimMode(true);
+        onVrSessionChange({ presenting: false, xrSim: true });
+        return true;
+      }
+    },
+    async exitVR() {
+      if (activeXrSession) {
+        try {
+          await activeXrSession.end();
+        } catch {
+          // ignore
+        }
+        activeXrSession = null;
+      }
+      if (xrSimMode) {
+        this.setXrSimMode(false);
+      }
+      onVrSessionChange({ presenting: false, xrSim: false });
+    },
+    recenterVR() {
+      if (vrHud) vrHud.recenter();
+    },
+    snapTurnVR(dir) {
+      if (vrHud) {
+        vrHud.snapTurn(dir);
+        if (xrSimMode && camera && vrRig) {
+          camera.position.set(0, 1.55, 0);
+          camera.lookAt(
+            vrRig.position.x - Math.sin(vrRig.rotation.y) * 1.4,
+            1.44,
+            vrRig.position.z - Math.cos(vrRig.rotation.y) * 1.4
+          );
+        }
       }
     },
     send(event) {
@@ -978,6 +1086,7 @@ export function createObservatoryViewport({
     getSM: () => ({ ...sm }),
     destroy() {
       destroyed = true;
+      if (vrHud) { vrHud.destroy(); vrHud = null; }
       window.removeEventListener("resize", resize);
       if (hyperrealEnvRT) {
         hyperrealEnvRT.dispose();

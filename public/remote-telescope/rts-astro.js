@@ -1,6 +1,8 @@
 // Thin astronomy adapter over PopBoard's tested Night Sky ephemeris engine.
 import {
   julianDate,
+  centuriesSinceJ2000,
+  precessRaDec,
   gmstDeg,
   lstDeg,
   raDecToAltAz,
@@ -8,7 +10,7 @@ import {
   extinctionMag,
   angleBetweenDeg,
 } from "../night-sky/ns-astro.js";
-import { sunPosition, moonTopocentric, moonPhase } from "../night-sky/ns-ephem.js";
+import { sunPosition, moonGeocentric, moonTopocentric, moonPhase } from "../night-sky/ns-ephem.js";
 
 export { julianDate, gmstDeg, lstDeg, airmass, extinctionMag, angleBetweenDeg };
 
@@ -27,15 +29,19 @@ export function formatUtcHm(unixMs) {
 
 /** Compute live observing geometry for a site and J2000 target at unixMs. */
 export function computeTargetGeometry(site, target, unixMs) {
+  const T = centuriesSinceJ2000(unixMs);
+  const targetOfDate = precessRaDec(target.raDeg, target.decDeg, T);
   const sun = sunPosition(unixMs);
-  const sunSepDeg = angleBetweenDeg(target.raDeg, target.decDeg, sun.raDeg, sun.decDeg);
+  const sunSepDeg = angleBetweenDeg(targetOfDate.raDeg, targetOfDate.decDeg, sun.raDeg, sun.decDeg);
   const moonLit = moonPhase(unixMs);
 
   if (site.isSpace) {
-    const moon = moonTopocentric(unixMs, 0, 0);
-    const moonSepDeg = angleBetweenDeg(target.raDeg, target.decDeg, moon.raDeg, moon.decDeg);
-    const sunBlocked = sunSepDeg <= (site.sunAvoidDeg ?? 62.5);
-    const moonBlocked = moonSepDeg < (site.moonAvoidDeg ?? 9.0);
+    const moon = moonGeocentric(unixMs);
+    const moonSepDeg = angleBetweenDeg(targetOfDate.raDeg, targetOfDate.decDeg, moon.raDeg, moon.decDeg);
+    const sunLimit = site.sunAvoidDeg ?? 50.0;
+    const moonLimit = site.moonAvoidDeg ?? 9.0;
+    const sunBlocked = sunSepDeg <= sunLimit;
+    const moonBlocked = moonSepDeg < moonLimit;
     return {
       isSpace: true,
       altDeg: 62,
@@ -52,19 +58,19 @@ export function computeTargetGeometry(site, target, unixMs) {
       lstLabel: "ORBIT",
       observable: !sunBlocked && !moonBlocked,
       blockReason: sunBlocked
-        ? `Sun avoidance (< ${site.sunAvoidDeg ?? 62.5} deg)`
+        ? `Sun avoidance (< ${sunLimit} deg)`
         : moonBlocked
-          ? "Moon avoidance (< 9 deg)"
+          ? `Moon avoidance (< ${moonLimit} deg)`
           : null,
       status: sunBlocked || moonBlocked ? "blocked" : "optimal",
     };
   }
 
   const targetPos = raDecToAltAz(target.raDeg / 15, target.decDeg, unixMs, site.latDeg, site.lonDeg);
-  const sunPos = raDecToAltAz(sun.raDeg / 15, sun.decDeg, unixMs, site.latDeg, site.lonDeg);
+  const sunPos = raDecToAltAz(sun.raDeg / 15, sun.decDeg, unixMs, site.latDeg, site.lonDeg, { precession: false });
   const moon = moonTopocentric(unixMs, site.latDeg, site.lonDeg);
-  const moonPos = raDecToAltAz(moon.raDeg / 15, moon.decDeg, unixMs, site.latDeg, site.lonDeg);
-  const moonSepDeg = angleBetweenDeg(target.raDeg, target.decDeg, moon.raDeg, moon.decDeg);
+  const moonPos = raDecToAltAz(moon.raDeg / 15, moon.decDeg, unixMs, site.latDeg, site.lonDeg, { precession: false });
+  const moonSepDeg = angleBetweenDeg(targetOfDate.raDeg, targetOfDate.decDeg, moon.raDeg, moon.decDeg);
   const lst = lstDeg(unixMs, site.lonDeg);
   const X = airmass(targetPos.alt);
   const ext = extinctionMag(targetPos.alt);
@@ -155,8 +161,11 @@ export function estimateExposureMetrics({ site, target, filterId, exptimeSec, st
   const wellPct = Math.min(180, (peakElectrons / site.fullWellE) * 100);
   const clipped = wellPct >= 100;
 
-  const signalE = Math.max(1, 7.5 * apertureFactor * Math.sqrt(magFlux) * filterPass * extFactor * exptimeSec * bin2);
-  const skyE = (isNarrow ? 4 : 18) * exptimeSec * bin2;
+  // Linear Pogson flux (every 5 magnitudes fainter = 100x less light)
+  const signalE = Math.max(1e-6, 120 * apertureFactor * magFlux * filterPass * extFactor * exptimeSec * bin2);
+  // Sky background scales with collecting area and pixel solid angle
+  const pixelAreaFactor = Math.pow((site.pixelScaleArcsec ?? 0.11) / 0.11, 2);
+  const skyE = (isNarrow ? 4 : 18) * apertureFactor * pixelAreaFactor * exptimeSec * bin2;
   const rn = site.readNoiseE;
   const singleSnr = signalE / Math.sqrt(signalE + skyE + rn * rn);
   const snr = singleSnr * Math.sqrt(Math.max(1, stackCount));
@@ -175,6 +184,8 @@ export function estimateExposureMetrics({ site, target, filterId, exptimeSec, st
     wellPct: Math.round(wellPct),
     clipped,
     totalIntSec: exptimeSec * stackCount,
+    signalE,
+    skyE,
     status,
     label,
   };
