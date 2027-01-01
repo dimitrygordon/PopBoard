@@ -1,14 +1,15 @@
 // Optics VR HUD layout. Pure, node-testable. 1024 px canvases, 56 px text, 112 px hits.
 
-export const CON_W = 1024;
+export const CON_W = 1600;
 export const CON_H = 1280;
-export const BOARD_W = 1024;
+export const BOARD_W = 1600;
 export const BOARD_H = 1280;
-export const MIN_TEXT = 56;
+export const MIN_TEXT = 92;
 export const MIN_HIT = 112;
-export const TITLE_PX = 68;
-export const READOUT_PX = 56;
-export const DISCLAIMER_PX = 56;
+export const TITLE_PX = 92;
+export const READOUT_PX = 92;
+export const DISCLAIMER_PX = 92;
+export const PANEL_WORLD_W = 0.82;
 export const PAD = 24;
 export const GAP = 16;
 export const COLS = 2;
@@ -53,7 +54,7 @@ function row(items, y, h = MIN_HIT, cols = items.length) {
 export function opticsConsoleLayout(state) {
   const items = [];
   let y = 16;
-  items.push({ id: "title", kind: "title", label: "Optics Console", rect: R(PAD, y, CON_W - 2 * PAD, 68), fontPx: TITLE_PX });
+  items.push({ id: "title", kind: "title", label: "Optics Console", rect: R(PAD, y, CON_W - 2 * PAD, 88), fontPx: TITLE_PX });
   y += 76;
   items.push(...row([
     { id: "mode:lenses", kind: "button", label: "Convex Lens", on: state.mode === "lenses" },
@@ -107,7 +108,8 @@ export function opticsConsoleLayout(state) {
   items.push(...row([
     { id: "view:0", kind: "button", label: "1 Bench", on: state.viewpoint === 0 },
     { id: "view:1", kind: "button", label: "2 Eye", on: state.viewpoint === 1 },
-    { id: "view:2", kind: "button", label: "3 Top", on: state.viewpoint === 2 }
+    { id: "view:2", kind: "button", label: "3 Top", on: state.viewpoint === 2 },
+    { id: "reset", kind: "button", label: "Reset", on: false }
   ], y, MIN_HIT, COLS));
   return { w: CON_W, h: CON_H, items, minText: MIN_TEXT, minHit: MIN_HIT, cols: COLS, labelPx: MIN_TEXT };
 }
@@ -115,10 +117,10 @@ export function opticsConsoleLayout(state) {
 export function opticsBoardLayout(state) {
   const items = [];
   let y = 16;
-  items.push({ id: "title", kind: "title", label: "Optics Telemetry", rect: R(PAD, y, BOARD_W - 2 * PAD, 68), fontPx: TITLE_PX });
-  y += 80;
-  items.push({ id: "readout", kind: "readout", label: "Live", rect: R(PAD, y, BOARD_W - 2 * PAD, 280), fontPx: READOUT_PX });
-  y += 296;
+  items.push({ id: "title", kind: "title", label: "Optics Telemetry", rect: R(PAD, y, BOARD_W - 2 * PAD, 88), fontPx: TITLE_PX });
+  y += 104;
+  items.push({ id: "readout", kind: "readout", label: "Live", rect: R(PAD, y, BOARD_W - 2 * PAD, 520), fontPx: READOUT_PX });
+  y += 536;
   items.push({
     id: "eqToggle",
     kind: "button",
@@ -135,7 +137,7 @@ export function opticsBoardLayout(state) {
     id: "disclaimer",
     kind: "note",
     label: "Paraxial Thin-Element Model",
-    rect: R(PAD, Math.min(y, BOARD_H - 140), BOARD_W - 2 * PAD, 112),
+    rect: R(PAD, Math.max(y + 24, BOARD_H - 168), BOARD_W - 2 * PAD, 140),
     fontPx: DISCLAIMER_PX
   });
   return { w: BOARD_W, h: BOARD_H, items, minText: MIN_TEXT, minHit: MIN_HIT, cols: 1, labelPx: MIN_TEXT };
@@ -209,7 +211,7 @@ export function buttonTextWidth(rect) {
 export function panelLabelPx(layout) {
   const buttons = layout.items.filter((it) => it.kind === "button" || it.kind === "slider");
   if (!buttons.length) return MIN_TEXT;
-  for (const px of [64, 60, MIN_TEXT]) {
+  for (const px of [MIN_TEXT]) {
     const ok = buttons.every((it) => {
       const label = it.kind === "slider" ? String(it.label) + " 00.0" : String(it.label || "");
       const wrapped = wrapLabelWords(label, buttonTextWidth(it.rect), px);

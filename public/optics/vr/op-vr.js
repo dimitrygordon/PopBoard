@@ -4,15 +4,16 @@ import {
   createVRSession, VRInput, createVRComfort, isReducedMotion
 } from "../../shared/vr-kit/index.js";
 import { shown, imageDistance } from "../optics-physics.js";
-import { defaultOpticsState, signedF, DISCLAIMERS, imageReadout } from "./op-vr-bench.js";
+import { defaultOpticsState, signedF, imageReadout } from "./op-vr-bench.js";
 import {
   opticsConsoleLayout, opticsBoardLayout, hitItem, sliderValueAt, CON_W, CON_H, BOARD_W, BOARD_H,
   panelPose, EYE_Y
 } from "./op-vr-panel-layout.js";
-import { paintLayout, configureTexture } from "./op-vr-panels.js";
+import { paintLayout, configureTexture, canvasTextDraws } from "./op-vr-panels.js";
+import { effectivePx, meshWorldWidth } from "./op-vr-text.js";
 import { buildOpticsScene, VIEWPOINTS } from "./op-vr-scene.js";
 
-const CON_WLD = 0.70, BOARD_WLD = 0.70;
+const CON_WLD = 0.82, BOARD_WLD = 0.82;
 
 function makePanel(scene, w, h, worldW) {
   const canvas = document.createElement("canvas");
@@ -63,11 +64,15 @@ export async function startOpticsVR({ xrsim = false } = {}) {
   const consoleP = makePanel(scene, CON_W, CON_H, CON_WLD);
   const conPose = panelPose(34);
   consoleP.mesh.position.set(conPose.x, conPose.y, conPose.z);
-  consoleP.mesh.lookAt(eye);
+  consoleP.mesh.lookAt(eye.x, consoleP.mesh.position.y, eye.z);
+  consoleP.mesh.rotation.x = 0;
+  consoleP.mesh.rotation.z = 0;
   const boardP = makePanel(scene, BOARD_W, BOARD_H, BOARD_WLD);
   const boardPose = panelPose(-34);
   boardP.mesh.position.set(boardPose.x, boardPose.y, boardPose.z);
-  boardP.mesh.lookAt(eye);
+  boardP.mesh.lookAt(eye.x, boardP.mesh.position.y, eye.z);
+  boardP.mesh.rotation.x = 0;
+  boardP.mesh.rotation.z = 0;
 
   const comfort = createVRComfort({ rig, viewpoints: VIEWPOINTS });
   let panelsVisible = true;
@@ -100,6 +105,9 @@ export async function startOpticsVR({ xrsim = false } = {}) {
     else if (id.startsWith("view:")) {
       state.viewpoint = Number(id.slice(5));
       comfort.setViewpoint(VIEWPOINTS[state.viewpoint].id);
+    } else if (id === "reset") {
+      Object.assign(state, defaultOpticsState(window.__TRACKH_SEARCH__ || location.search));
+      comfort.setViewpoint(VIEWPOINTS[0].id);
     } else if (id === "slider:dObj") state.dObj = sliderValueAt(opticsConsoleLayout(state).items.find((i) => i.id === id), px);
     else if (id === "slider:f") state.f = sliderValueAt(opticsConsoleLayout(state).items.find((i) => i.id === id), px);
     else if (id === "slider:angle") state.angle = sliderValueAt(opticsConsoleLayout(state).items.find((i) => i.id === id), px);
@@ -222,6 +230,15 @@ export async function startOpticsVR({ xrsim = false } = {}) {
     viewpoints: VIEWPOINTS,
     selectControl(id) { applyControl(id); return handle.state; },
     setViewpoint(index) { applyControl("view:" + index); return state.viewpoint; },
+    textMetrics() {
+      const pack = (mesh, canvas) => {
+        const worldW = meshWorldWidth(mesh) || CON_WLD;
+        const mapped = canvasTextDraws(canvas).map((d) => ({ ...d, effectivePx: effectivePx(d.drawnPx, worldW, canvas.width) }));
+        const minEffectivePx = mapped.length ? Math.min(...mapped.map((r) => r.effectivePx)) : 0;
+        return { worldWidthM: worldW, canvasWidth: canvas.width, canvasHeight: canvas.height, minEffectivePx, draws: mapped };
+      };
+      return { console: pack(consoleP.mesh, consoleP.canvas), board: pack(boardP.mesh, boardP.canvas) };
+    },
     enterVR: () => session.enterVR()
   };
   window.__POPBOARD_XRSIM__ = handle;
@@ -232,5 +249,24 @@ export async function startOpticsVR({ xrsim = false } = {}) {
 
 if (typeof window !== "undefined") {
   const xrsim = new URLSearchParams(location.search).get("xrsim") === "1";
-  if (xrsim) startOpticsVR({ xrsim: true });
+  if (xrsim) {
+    startOpticsVR({ xrsim: true });
+    if (!document.querySelector(".vr-kit-exit-preview, #op-exit-preview")) {
+      const exit = document.createElement("button");
+      exit.id = "op-exit-preview";
+      exit.type = "button";
+      exit.textContent = "Exit VR Preview";
+      Object.assign(exit.style, {
+        position: "fixed", top: "12px", right: "12px", zIndex: "10000", minHeight: "44px",
+        padding: "8px 16px", borderRadius: "999px", background: "#2A1B18", border: "2px solid #D55E00",
+        color: "#F4EFE6", font: "600 14px/1.2 Inter, system-ui, sans-serif", cursor: "pointer"
+      });
+      exit.addEventListener("click", () => {
+        const q = new URLSearchParams(location.search);
+        q.delete("xrsim");
+        location.assign(location.pathname + (q.toString() ? "?" + q.toString() : "") + location.hash);
+      });
+      document.body.appendChild(exit);
+    }
+  }
 }

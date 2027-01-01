@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import * as B from "../public/optics/vr/op-vr-bench.js";
 import * as L from "../public/optics/vr/op-vr-panel-layout.js";
+import { paintLayout } from "../public/optics/vr/op-vr-panels.js";
+import { effectivePx, recordingCanvas } from "../public/optics/vr/op-vr-text.js";
 
 const pub = new URL("../public/", import.meta.url);
 const read = (n) => readFileSync(new URL(n, pub), "utf8");
@@ -63,8 +65,8 @@ test("bench and right panel match the audit placement", () => {
 
 test("slider painter keeps the label above the track", () => {
   const src = read("optics/vr/op-vr-panels.js");
-  assert.match(src, /r\.y \+ 32/);
-  assert.match(src, /r\.y \+ 72/);
+  assert.match(src, /r\.y \+ 40/);
+  assert.match(src, /r\.y \+ 80/);
   assert.match(src, /wrapLabelWords|wrapWithCanvas/);
   assert.doesNotMatch(src, /fitLabel/);
   assert.doesNotMatch(src, /out\.slice\(0, -1\)/);
@@ -197,5 +199,29 @@ test("every button label fits inside its button with padding and whole words", (
         }
       }
     }
+  }
+});
+
+test("runtime fillText stays at least 56 effective px on each panel", () => {
+  const state = B.defaultOpticsState();
+  const extras = {
+    rows: [
+      { label: "Image distance", value: "26.2 cm" },
+      { label: "Magnification", value: "-0.75" },
+      { label: "Image type", value: "Real, inverted" }
+    ],
+    equations: ["1/f = 1/d_o + 1/d_i", "m = -d_i / d_o"],
+    disclaimer: ["Paraxial Thin-Element Model"]
+  };
+  const con = recordingCanvas(L.CON_W, L.CON_H);
+  paintLayout(con.canvas, L.opticsConsoleLayout(state));
+  const board = recordingCanvas(L.BOARD_W, L.BOARD_H);
+  paintLayout(board.canvas, L.opticsBoardLayout(state), extras);
+  for (const [name, rec] of [["console", con], ["board", board]]) {
+    assert.ok(rec.draws.length > 0, name + " drew no text");
+    const min = Math.min(...rec.draws.map((d) => effectivePx(d.drawnPx, L.PANEL_WORLD_W, rec.canvas.width)));
+    assert.ok(min >= 56, name + " min effective px " + min);
+    const sizes = new Set(rec.draws.map((d) => Math.round(d.drawnPx)));
+    assert.equal(sizes.size, 1, name + " fonts " + [...sizes]);
   }
 });
