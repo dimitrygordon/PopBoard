@@ -79,3 +79,54 @@ test("Exoplanet mobile text stays at or above 14 px across every view", { timeou
     server.close();
   }
 });
+
+function hookFoldText() {
+  window.__foldDraws = [];
+  const orig = CanvasRenderingContext2D.prototype.fillText;
+  CanvasRenderingContext2D.prototype.fillText = function (str, x, y, maxW) {
+    const canvas = this.canvas;
+    if (canvas && canvas.id === "foldCanvas") {
+      const match = String(this.font).match(/(\d+(?:\.\d+)?)px/);
+      const fontPx = match ? Number(match[1]) : 0;
+      const width = this.measureText(String(str)).width;
+      let left = x;
+      if (this.textAlign === "center") left = x - width / 2;
+      if (this.textAlign === "right") left = x - width;
+      const top = this.textBaseline === "middle" ? y - fontPx / 2 : y - fontPx;
+      const bottom = this.textBaseline === "middle" ? y + fontPx / 2 : y;
+      const cssW = canvas.getBoundingClientRect().width;
+      const cssH = canvas.getBoundingClientRect().height;
+      window.__foldDraws.push({ text: String(str), left, right: left + width, top, bottom, cssW, cssH });
+    }
+    return orig.call(this, str, x, y, maxW);
+  };
+}
+
+async function assertFoldLabelsInside(page, label) {
+  await page.evaluate(() => { window.__foldDraws = []; });
+  await page.click('.tool[data-show="fold"]');
+  await new Promise((r) => setTimeout(r, 300));
+  const bad = await page.evaluate(() => (window.__foldDraws || []).filter((d) => d.left < -0.5 || d.top < -0.5 || d.right > d.cssW + 0.5 || d.bottom > d.cssH + 0.5));
+  assert.equal(bad.length, 0, label + " fold labels clipped: " + JSON.stringify(bad));
+}
+
+test("Exoplanet Fold chart labels stay inside the canvas on desktop and mobile", { timeout: 90000 }, async () => {
+  const { server, base } = await serve();
+  const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
+  try {
+    for (const view of [{ width: 1280, height: 800, mobile: false }, { width: 390, height: 844, mobile: true }]) {
+      const page = await browser.newPage();
+      await page.evaluateOnNewDocument(hookFoldText);
+      await page.setViewport({ width: view.width, height: view.height, deviceScaleFactor: 1, isMobile: view.mobile, hasTouch: view.mobile });
+      await page.goto(base + "/study-exoplanets.html", { waitUntil: "domcontentloaded", timeout: 30000 });
+      await page.waitForSelector("#fieldStars .field-star", { timeout: 15000 });
+      await page.click("#fieldStars .field-star");
+      await new Promise((r) => setTimeout(r, 300));
+      await assertFoldLabelsInside(page, view.mobile ? "mobile" : "desktop");
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});

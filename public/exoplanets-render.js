@@ -117,7 +117,8 @@ export function drawLightCurve(ctx, w, h, T, d) {
 // and the BLS periodogram strip along the bottom.
 export function drawFold(ctx, w, h, T, S, d) {
   const strip = Math.max(36, Math.min(64, h * 0.22));
-  const pad = { l: 62, r: 8, t: 24, b: strip + 26 };
+  const bottomPad = 16;
+  const pad = { l: 62, r: 8, t: 24, b: strip + bottomPad + 22 };
   ctx.clearRect(0, 0, w, h);
   frame(ctx, w, h, T, pad);
   const [y0, y1] = d.yRange;
@@ -143,7 +144,7 @@ export function drawFold(ctx, w, h, T, S, d) {
   label(ctx, T, "phase −0.5", pad.l, h - pad.b + 10);
   label(ctx, T, "+0.5", pad.l + W, h - pad.b + 10, "right");
   // periodogram strip
-  const sy = h - strip - 4, sh = strip - 8;
+  const sy = h - strip - bottomPad, sh = strip - 8;
   ctx.strokeStyle = `rgba(${T.goldRgb},0.35)`; ctx.strokeRect(pad.l + 0.5, sy + 0.5, W - 1, sh);
   const pg = d.periodogram;
   if (pg) {
