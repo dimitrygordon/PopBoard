@@ -1,3 +1,4 @@
+import { findChrome, CHROME_ARGS } from "./vr-launch.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
@@ -72,7 +73,7 @@ async function fitLabelsInChrome(buttons, pad) {
   const browser = await puppeteer.launch({
     executablePath: chrome,
     headless: "new",
-    args: ["--no-sandbox", "--disable-gpu"],
+    args: CHROME_ARGS,
   });
   try {
     const page = await browser.newPage();
@@ -220,9 +221,9 @@ test("telemetry label and value pairs share a fillText baseline within 2 px", as
   );
   const puppeteer = puppeteerMod.default || puppeteerMod;
   const browser = await puppeteer.launch({
-    executablePath: "/usr/local/bin/google-chrome",
+    executablePath: findChrome(),
     headless: "new",
-    args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"],
+    args: CHROME_ARGS,
   });
   try {
     const page = await browser.newPage();
@@ -283,15 +284,15 @@ test("portrait xrsim keeps every panel in frame at 1832x1920", async () => {
   );
   const puppeteer = puppeteerMod.default || puppeteerMod;
   const browser = await puppeteer.launch({
-    executablePath: "/usr/local/bin/google-chrome",
+    executablePath: findChrome(),
     headless: "new",
-    args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"],
+    args: CHROME_ARGS,
   });
   try {
     const page = await browser.newPage();
     await page.setViewport({ width: 1832, height: 1920 });
     await page.goto("http://127.0.0.1:" + port + "/study-spectra.html?xrsim=1", { waitUntil: "domcontentloaded", timeout: 45000 });
-    await new Promise((r) => setTimeout(r, 2500));
+    await page.waitForFunction(() => window.__POPBOARD_XRSIM__ && window.__POPBOARD_XRSIM__.drawCalls > 0, { timeout: 15000 });
     const framing = await page.evaluate(() => window.__POPBOARD_XRSIM__.framing());
     assert.equal(framing.allInFrame, true, JSON.stringify(framing));
     const buttons = await page.evaluate(() => window.__POPBOARD_XRSIM__.buttons());
@@ -325,9 +326,9 @@ test("mobile study page text stays at least 14 px", async () => {
   );
   const puppeteer = puppeteerMod.default || puppeteerMod;
   const browser = await puppeteer.launch({
-    executablePath: "/usr/local/bin/google-chrome",
+    executablePath: findChrome(),
     headless: "new",
-    args: ["--no-sandbox", "--disable-gpu"],
+    args: CHROME_ARGS,
   });
   try {
     const page = await browser.newPage();
@@ -393,25 +394,25 @@ test("mocked immersive select fires kit args at Exit VR and another button", asy
   );
   const puppeteer = puppeteerMod.default || puppeteerMod;
   const browser = await puppeteer.launch({
-    executablePath: "/usr/local/bin/google-chrome",
+    executablePath: findChrome(),
     headless: "new",
-    args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"],
+    args: CHROME_ARGS,
   });
   try {
     const page = await browser.newPage();
     await page.setViewport({ width: 1280, height: 800 });
     await page.goto("http://127.0.0.1:" + port + "/study-spectra.html?xrsim=1", { waitUntil: "domcontentloaded", timeout: 45000 });
-    await new Promise((r) => setTimeout(r, 2500));
+    await page.waitForFunction(() => window.__POPBOARD_XRSIM__ && window.__POPBOARD_XRSIM__.drawCalls > 0, { timeout: 15000 });
     const result = await page.evaluate(() => {
       const diag = window.__POPBOARD_XRSIM__;
-      const other = diag.selectRay(0, diag.rayAtButton("mode-emission"));
+      diag.aimKit(0, "mode-emission");
+      window.__vrKitTarget0.dispatchEvent({ type: "selectstart" });
       const mode = diag.state.mode;
-      const exit = diag.selectRay(1, diag.rayAtButton("exit-vr"));
-      return { other: other && other.id, mode, exit: exit && exit.id, exited: diag.exited() };
+      diag.aimKit(1, "exit-vr");
+      window.__vrKitTarget1.dispatchEvent({ type: "selectstart" });
+      return { mode, exited: diag.exited() };
     });
-    assert.equal(result.other, "mode-emission");
     assert.equal(result.mode, "emission");
-    assert.equal(result.exit, "exit-vr");
     assert.equal(result.exited, true);
     const vr = pub("spectra/vr/sp-vr.js");
     assert.match(vr, /onSelectStart: \(i, ray\) => handleControllerSelect\(i, ray\)/);

@@ -106,7 +106,7 @@ export function paintConsole(ctx, state, hoverId) {
   ctx.font = "700 " + PANEL_FONT + "px Inter, system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText("Spectra Console", 20, 56);
+  ctx.fillText("Spectra Console", 28, 92);
   const labelPx = panelLabelPx();
   for (const b of layout.buttons) {
     const active =
@@ -122,7 +122,7 @@ export function paintConsole(ctx, state, hoverId) {
   if (state.equationsOpen) {
     ctx.fillStyle = PAL.muted;
     ctx.font = "700 " + PANEL_FONT + "px Inter, system-ui, sans-serif";
-    wrapText(ctx, "Bohr model rounded to 13.6 eV", 20, layout.footerY, layout.width - 40, PANEL_FONT + 12);
+    wrapText(ctx, "Bohr model rounded to 13.6 eV", 28, layout.footerY, layout.width - 56, PANEL_FONT + 12);
   }
   return layout;
 }
@@ -138,7 +138,7 @@ export function paintBoard(ctx, state) {
   ctx.font = "700 " + PANEL_FONT + "px Inter, system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText("Spectrometer", 20, 64);
+  ctx.fillText("Spectrometer", 28, 92);
 
   const badge = dopplerBadge(state.z);
   const rows = [
@@ -152,15 +152,15 @@ export function paintBoard(ctx, state) {
   const valueMax = rowW * layout.valueMaxFrac;
   const rowPitch = PANEL_FONT + 24;
   rows.forEach((row, i) => {
-    const y = 156 + i * rowPitch;
+    const y = 188 + i * rowPitch;
     ctx.font = "700 " + PANEL_FONT + "px Inter, system-ui, sans-serif";
     ctx.fillStyle = PAL.text;
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
-    ctx.fillText(row[0], 20, y);
+    ctx.fillText(row[0], 28, y);
     ctx.fillStyle = i === 0 ? badge.color : PAL.text;
     ctx.textAlign = "right";
-    ctx.fillText(row[1], 20 + rowW, y);
+    ctx.fillText(row[1], 28 + rowW, y);
     ctx.textAlign = "left";
   });
   if (valueMax < layout.labelValueGap) return layout;
@@ -174,9 +174,9 @@ export function paintBoard(ctx, state) {
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
   const warn = lowZWarning(state.z);
-  let noteY = wrapText(ctx, warn ? "Low-z: v ~ z c differs from v_rel." : "Schematic strengths only.", 20, 1000, layout.width - 40, PANEL_FONT + 24);
-  noteY = wrapText(ctx, "Bohr model rounded to 13.6 eV.", 20, noteY + PANEL_FONT + 24, layout.width - 40, PANEL_FONT + 24);
-  if (state.checkMsg) wrapText(ctx, state.checkMsg, 20, noteY + PANEL_FONT + 24, layout.width - 40, PANEL_FONT + 24);
+  let noteY = wrapText(ctx, warn ? "Low-z: v ~ z c differs from v_rel." : "Schematic strengths only.", 28, 1040, layout.width - 56, PANEL_FONT + 24);
+  noteY = wrapText(ctx, "Bohr model rounded to 13.6 eV.", 28, noteY + PANEL_FONT + 24, layout.width - 56, PANEL_FONT + 24);
+  if (state.checkMsg) wrapText(ctx, state.checkMsg, 28, noteY + PANEL_FONT + 24, layout.width - 56, PANEL_FONT + 24);
   return layout;
 }
 

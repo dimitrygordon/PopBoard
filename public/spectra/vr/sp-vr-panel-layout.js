@@ -25,7 +25,7 @@ export const GRID_GAP = 16;
 export const BTN_PAD = 12;
 export const BTN_H = 160;
 export const BTN_W = Math.floor((CONSOLE_W - PANEL_PAD * 2 - GRID_GAP * (GRID_COLS - 1)) / GRID_COLS);
-export const BUTTON_TOP = 108;
+export const BUTTON_TOP = 148;
 export const ROW_PITCH = BTN_H + GRID_GAP;
 
 export function rectsOverlap(a, b) {
@@ -176,7 +176,7 @@ export function layoutConsole(state = {}) {
   const exitY = last.y + last.h + GRID_GAP;
   const buttons = grid.concat([exitButton(CONSOLE_W, exitY)]);
   const exit = buttons[buttons.length - 1];
-  const contentH = state.equationsOpen ? exit.y + exit.h + 200 : exit.y + exit.h + PANEL_PAD;
+  const contentH = state.equationsOpen ? exit.y + exit.h + 240 : exit.y + exit.h + PANEL_PAD;
   return {
     width: CONSOLE_W,
     height: contentH,
@@ -197,10 +197,10 @@ export function layoutBoard() {
     titlePx: PANEL_FONT,
     captionPx: PANEL_FONT,
     buttons: [],
-    rowW: 880,
+    rowW: BOARD_W - 56,
     valueMaxFrac: 0.48,
     labelValueGap: 24,
-    plot: { x: 20, y: 680, w: 880, h: 240 },
+    plot: { x: 28, y: 700, w: BOARD_W - 56, h: 240 },
   };
 }
 

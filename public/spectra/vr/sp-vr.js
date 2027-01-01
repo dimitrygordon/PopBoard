@@ -152,6 +152,44 @@ async function boot() {
     board.mesh.visible = panelsVisible;
   }
 
+  function panelOccluded(mesh, eye) {
+    mesh.updateWorldMatrix(true, false);
+    const center = new THREE.Vector3();
+    mesh.getWorldPosition(center);
+    const dir = center.clone().sub(eye);
+    const dist = dir.length();
+    if (dist < 1e-4) return false;
+    raycaster.set(eye, dir.normalize());
+    const hits = raycaster.intersectObjects(scene.children, true);
+    for (const hit of hits) {
+      if (hit.object === mesh) return false;
+      if (hit.object === con.mesh || hit.object === board.mesh) continue;
+      if (hit.point && hit.point.y < eye.y - 0.7) continue;
+      if (hit.distance < dist - 0.02) return true;
+    }
+    return false;
+  }
+
+  function clearPanelOcclusion(mesh, eye) {
+    for (let step = 0; step < 24 && panelOccluded(mesh, eye); step += 1) {
+      mesh.position.lerp(eye, 0.12);
+      mesh.lookAt(eye.x, mesh.position.y, eye.z);
+      mesh.rotation.set(0, mesh.rotation.y, 0);
+      if (sim) {
+        const viewQ = new THREE.Quaternion();
+        camera.getWorldQuaternion(viewQ);
+        mesh.quaternion.copy(viewQ);
+      }
+    }
+    if (panelOccluded(mesh, eye)) {
+      mesh.material.depthTest = false;
+      mesh.renderOrder = 20;
+    } else {
+      mesh.material.depthTest = true;
+      mesh.renderOrder = 0;
+    }
+  }
+
   function syncConsoleCanvas() {
     const h = layoutConsole(state).height;
     if (con.canvas.height === h) return;
@@ -241,11 +279,11 @@ async function boot() {
       camera.position.set(0, y, 0.72);
       camera.lookAt(0, y - 0.15, -1.05);
     } else if (state.viewIndex === 1) {
-      camera.position.set(0.14, y - 0.04, -0.52);
-      camera.lookAt(0.18, y - 0.08, -1.32);
+      camera.position.set(0.22, y - 0.02, 0.18);
+      camera.lookAt(0.16, y - 0.08, -1.32);
     } else {
-      camera.position.set(-0.34, y - 0.02, -0.48);
-      camera.lookAt(-0.4, y - 0.02, -1.15);
+      camera.position.set(-0.28, y - 0.02, 0.16);
+      camera.lookAt(-0.22, y - 0.04, -1.20);
     }
     fitPortraitPreview();
   }
@@ -313,7 +351,10 @@ async function boot() {
   function handleControllerSelect(i, ray) {
     if (!ray) return null;
     raycaster.set(ray.origin, ray.dir);
-    const hits = raycaster.intersectObjects([con.mesh, board.mesh], false);
+    const targets = [];
+    if (con.mesh.visible) targets.push(con.mesh);
+    if (board.mesh.visible) targets.push(board.mesh);
+    const hits = raycaster.intersectObjects(targets, false);
     if (!hits.length || !hits[0].uv) return null;
     const target = hits[0].object === board.mesh ? board : con;
     const layout = hits[0].object === board.mesh ? layoutBoard() : layoutConsole(state);
@@ -341,7 +382,10 @@ async function boot() {
     const rect = canvas.getBoundingClientRect();
     const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     raycaster.setFromCamera(ndc, camera);
-    const hits = raycaster.intersectObjects([con.mesh, board.mesh], false);
+    const targets = [];
+    if (con.mesh.visible) targets.push(con.mesh);
+    if (board.mesh.visible) targets.push(board.mesh);
+    const hits = raycaster.intersectObjects(targets, false);
     if (!hits.length || !hits[0].uv) return;
     const panel = hits[0].object === board.mesh ? board : con;
     const layout = hits[0].object === board.mesh ? layoutBoard() : layoutConsole(state);
@@ -372,21 +416,43 @@ async function boot() {
     canvas.addEventListener("pointerdown", (e) => selectAt(e.clientX, e.clientY));
   }
 
+  const inputCallbacks = {
+    onSelectStart: (i, ray) => handleControllerSelect(i, ray),
+    onThumbstick: (i, axes) => {
+      if (i === 1) comfort.processThumbstick(axes.x);
+      if (i === 0 && Math.abs(axes.y) > 0.55) {
+        state.cursorNm = Math.max(380, Math.min(750, state.cursorNm + (axes.y > 0 ? 4 : -4)));
+        dirty = true;
+      }
+    },
+    onTogglePanel: () => { panelsVisible = !panelsVisible; placePanels(); },
+  };
+
+  function ensureKitInput() {
+    if (vrInput) return;
+    vrInput = new VRInput(THREE, renderer, scene, inputCallbacks);
+    window.__vrKitTarget0 = renderer.xr.getController(0);
+    window.__vrKitTarget1 = renderer.xr.getController(1);
+  }
+
+  function aimKit(i, buttonId) {
+    ensureKitInput();
+    const ray = rayAtButton(buttonId);
+    const controller = renderer.xr.getController(i);
+    const auto = controller.matrixAutoUpdate;
+    controller.matrixAutoUpdate = true;
+    controller.position.copy(ray.origin);
+    const aim = new THREE.Matrix4().lookAt(ray.origin, ray.origin.clone().add(ray.dir), new THREE.Vector3(0, 1, 0));
+    controller.quaternion.setFromRotationMatrix(aim);
+    controller.updateMatrixWorld(true);
+    controller.matrixAutoUpdate = auto;
+  }
+
+  if (sim) ensureKitInput();
+
   session = createVRSession({
     renderer,
-    onBuildRig: () => {
-      vrInput = new VRInput(THREE, renderer, scene, {
-        onSelectStart: (i, ray) => handleControllerSelect(i, ray),
-        onThumbstick: (i, axes) => {
-          if (i === 1) comfort.processThumbstick(axes.x);
-          if (i === 0 && Math.abs(axes.y) > 0.55) {
-            state.cursorNm = Math.max(380, Math.min(750, state.cursorNm + (axes.y > 0 ? 4 : -4)));
-            dirty = true;
-          }
-        },
-        onTogglePanel: () => { panelsVisible = !panelsVisible; placePanels(); },
-      });
-    },
+    onBuildRig: () => { ensureKitInput(); },
     onSessionStart: () => { canvas.style.display = "block"; placePanels(); },
     onSessionEnd: () => { canvas.style.display = sim ? "block" : "none"; vrInput && vrInput.dispose(); vrInput = null; },
   });
@@ -432,6 +498,12 @@ async function boot() {
     selectControl: (id) => applyControl(id),
     selectRay: (i, ray) => handleControllerSelect(i, ray),
     rayAtButton: (id) => rayAtButton(id),
+    aimKit: (i, id) => aimKit(i, id),
+    panelClear: () => {
+      const eye = new THREE.Vector3();
+      camera.getWorldPosition(eye);
+      return !panelOccluded(con.mesh, eye) && !panelOccluded(board.mesh, eye);
+    },
     exited: () => canvas.style.display === "none",
     setViewpoint: (i) => setView(i),
     budget: { drawCalls: DRAW_CALL_BUDGET, triangles: TRIANGLE_BUDGET },
@@ -443,6 +515,23 @@ async function boot() {
       wall: summarizePanel(wallPanel, "wall"),
     }),
     framing: () => framingReport(),
+    legibility: () => {
+      const eye = new THREE.Vector3();
+      camera.getWorldPosition(eye);
+      const rows = [];
+      for (const panel of [con, board]) {
+        panel.mesh.updateWorldMatrix(true, false);
+        const center = new THREE.Vector3();
+        panel.mesh.getWorldPosition(center);
+        const dist = center.distanceTo(eye);
+        const worldH = panel.mesh.geometry.parameters.height;
+        for (const sample of panel.samples || []) {
+          const glyphM = sample.drawn * worldH / panel.canvas.height;
+          rows.push({ kind: "panel", text: sample.text, dist, deg: Math.atan(glyphM / dist) * 180 / Math.PI });
+        }
+      }
+      return rows;
+    },
     buttons: () => {
       const conLayout = layoutConsole(state);
       const boardLayout = layoutBoard();
