@@ -30,8 +30,8 @@ import {
   massVisualRadiusMeters,
   createGwgVRState,
 } from "./gwg-vr-model.js";
-import { createGwgPanel } from "./gwg-vr-panels.js";
-import { panelEffectiveReport } from "./gwg-vr-text-meter.js";
+import { createGwgPanel, PANEL_W, PANEL_H, PANEL_WORLD_W, PANEL_WORLD_H } from "./gwg-vr-panels.js";
+import { panelEffectiveReport, panelTextLayoutReport } from "./gwg-vr-text-meter.js";
 
 function parseCalmFlag() {
   const params = new URLSearchParams(window.location.search);
@@ -151,7 +151,7 @@ export function initGwgVR() {
 
     camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.05, 40);
     camera.position.set(0, 1.62, 0.78);
-    camera.lookAt(0, model.getDioramaCenterY(), TABLE_Z);
+    camera.lookAt(0, 1.47, TABLE_Z);
 
     rig = new THREE.Group();
     rig.add(camera);
@@ -238,10 +238,10 @@ export function initGwgVR() {
     consolePanel = createGwgPanel({
       THREE,
       title: "Gravity Well Golf",
-      width: 1400,
-      height: 1120,
-      worldWidth: 0.52,
-      worldHeight: 0.416,
+      width: PANEL_W,
+      height: PANEL_H,
+      worldWidth: PANEL_WORLD_W,
+      worldHeight: PANEL_WORLD_H,
       buttons: [
         { id: "putt", label: "Putt" },
         { id: "restart", label: "Restart" },
@@ -258,10 +258,10 @@ export function initGwgVR() {
     infoPanel = createGwgPanel({
       THREE,
       title: "Model Caveat & Lab",
-      width: 1400,
-      height: 1120,
-      worldWidth: 0.52,
-      worldHeight: 0.416,
+      width: PANEL_W,
+      height: PANEL_H,
+      worldWidth: PANEL_WORLD_W,
+      worldHeight: PANEL_WORLD_H,
       buttons: [
         { id: "predict_yes", label: "Sink: Yes" },
         { id: "predict_no", label: "Sink: No" },
@@ -453,23 +453,23 @@ export function initGwgVR() {
     const snap = model.getSnapshot();
     consolePanel.setTitle("Hole " + (snap.holeNumber || "SB") + ": " + snap.holeName);
     consolePanel.setReadouts([
-      { label: "Par / Shots", value: snap.par + " / " + snap.strokes + " (" + snap.scoreWord + ")" },
+      { label: "Par / Shots", value: snap.par + " / " + snap.strokes },
       { label: "Aim / Power", value: snap.aimAngleDeg + " deg / " + snap.aimPowerPct + "%" },
       { label: "Pull", value: "Newtonian 1/r^2" },
-      { label: "Friction", value: "Game rule (not gravity)" },
+      { label: "Friction", value: "Game friction" },
     ]);
     consolePanel.render();
 
     const statusLine = snap.sunk
-      ? "Sunk (cyan ring)"
+      ? "Sunk, cyan ring"
       : snap.predictionResult
-        ? snap.predictionResult.correct ? "Prediction matched" : "Missed (amber ring)"
-        : snap.caveatVisible ? "Read the note, tap Got It" : LAB_PROMPT_TEXT;
+        ? snap.predictionResult.correct ? "Prediction matched" : "Missed, amber ring"
+        : snap.caveatVisible ? "Tap Got It" : "Predict the putt";
 
     infoPanel.setTitle(snap.caveatVisible ? "About This Model" : "Lab Prompt & Self-Check");
     infoPanel.setReadouts([
-      { label: "Status", value: statusLine.slice(0, 28) },
-      { label: "Analogy", value: "Curved spacetime model" },
+      { label: "Status", value: statusLine },
+      { label: "Analogy", value: "Curved model" },
       { label: "Self-Check", value: snap.selfCheck },
     ]);
     infoPanel.render();
@@ -603,6 +603,13 @@ export function initGwgVR() {
       return {
         console: panelEffectiveReport(THREE, consolePanel),
         info: panelEffectiveReport(THREE, infoPanel),
+      };
+    },
+    getTextLayout: () => {
+      if (!consolePanel || !infoPanel) return null;
+      return {
+        console: panelTextLayoutReport(consolePanel.ctx),
+        info: panelTextLayoutReport(infoPanel.ctx),
       };
     },
     getPanelFrame: () => {

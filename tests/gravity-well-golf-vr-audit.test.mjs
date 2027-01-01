@@ -50,7 +50,7 @@ test("Gravity Well Golf preview chrome uses 14 px type and 44 px exit height", (
 });
 
 test("Gravity Well Golf caveat prompt is plain language and Reset is labeled", () => {
-  assert.match(pub("gravity-well-golf/vr/gwg-vr.js"), /Read the note, tap Got It/);
+  assert.match(pub("gravity-well-golf/vr/gwg-vr.js"), /Tap Got It/);
   assert.match(pub("gravity-well-golf/gwg-ui.js"), /Reset ball/);
   assert.match(pub("gravity-well-golf/vr/gwg-vr.js"), /label: "Restart"/);
 });
@@ -62,15 +62,15 @@ test("Gravity Well Golf VRInput still receives the moving rig", () => {
 test("Gravity Well Golf info panel faces the eye and fits its content", () => {
   const vr = pub("gravity-well-golf/vr/gwg-vr.js");
   const panels = pub("gravity-well-golf/vr/gwg-vr-panels.js");
-  assert.match(vr, /width: 1400/);
-  assert.match(vr, /height: 1120/);
+  assert.match(vr, /PANEL_W/);
+  assert.match(vr, /PANEL_H/);
   assert.match(vr, /radius = 1\.20/);
   assert.match(vr, /panelY = eye\.y - 0\.15/);
   assert.match(vr, /mesh\.rotation\.set\(0, Math\.atan2\(dx, dz\), 0\)/);
   assert.match(vr, /rig\.add\(infoPanel\.mesh\)/);
   assert.match(panels, /MIN_TEXT = 56/);
-  assert.match(panels, /PANEL_FONT = 126/);
-  assert.match(panels, /VALUE_CAP = 0\.48/);
+  assert.match(panels, /PANEL_FONT = 108/);
+  assert.match(panels, /VALUE_CAP = 0\.58/);
   assert.match(panels, /wrapValueLines/);
   assert.match(vr, /getPanelFacing/);
 });
@@ -118,7 +118,7 @@ function makeMockCtx(canvas) {
     measureText(text) {
       const m = String(this.font).match(/(\d+(?:\.\d+)?)px/);
       const px = m ? Number(m[1]) : 16;
-      return { width: String(text).length * px * 0.62 };
+      return { width: String(text).length * px * 0.55 };
     },
     fillText() {},
   };
@@ -136,11 +136,11 @@ test("Gravity Well Golf runtime fillText meter keeps each panel at 56 effective 
   const { createGwgPanel } = await import("../public/gravity-well-golf/vr/gwg-vr-panels.js");
   const meter = await import("../public/gravity-well-golf/vr/gwg-vr-text-meter.js");
   const specs = [
-    { title: "Hole 1: First putt", buttons: [{ id: "putt", label: "Putt" }, { id: "restart", label: "Restart" }, { id: "prev", label: "Prev Hole" }, { id: "next", label: "Next Hole" }, { id: "view", label: "Viewpoint" }, { id: "mode", label: "Sandbox" }, { id: "caveat", label: "? Model" }, { id: "height", label: "Stand/Sit" }], readouts: [{ label: "Par / Shots", value: "2 / 0 (none)" }, { label: "Aim / Power", value: "0 deg / 45%" }, { label: "Pull", value: "Newtonian 1/r^2" }, { label: "Friction", value: "Game rule (not gravity)" }] },
-    { title: "About This Model", buttons: [{ id: "predict_yes", label: "Sink: Yes" }, { id: "predict_no", label: "Sink: No" }, { id: "got_it", label: "Got It" }, { id: "getting_there", label: "Getting There" }], readouts: [{ label: "Status", value: "Read the note, tap Got It" }, { label: "Analogy", value: "Curved spacetime model" }, { label: "Self-Check", value: "none" }] },
+    { title: "Hole 1: First putt", buttons: [{ id: "putt", label: "Putt" }, { id: "restart", label: "Restart" }, { id: "prev", label: "Prev Hole" }, { id: "next", label: "Next Hole" }, { id: "view", label: "Viewpoint" }, { id: "mode", label: "Sandbox" }, { id: "caveat", label: "? Model" }, { id: "height", label: "Stand/Sit" }], readouts: [{ label: "Par / Shots", value: "1 / 0" }, { label: "Aim / Power", value: "0 deg / 45%" }, { label: "Pull", value: "Newtonian 1/r^2" }, { label: "Friction", value: "Game friction" }] },
+    { title: "About This Model", buttons: [{ id: "predict_yes", label: "Sink: Yes" }, { id: "predict_no", label: "Sink: No" }, { id: "got_it", label: "Got It" }, { id: "getting_there", label: "Getting There" }], readouts: [{ label: "Status", value: "Tap Got It" }, { label: "Analogy", value: "Curved model" }, { label: "Self-Check", value: "none" }] },
   ];
   for (const spec of specs) {
-    const panel = createGwgPanel({ THREE, title: spec.title, width: 1400, height: 1120, worldWidth: 0.52, worldHeight: 0.416, buttons: spec.buttons });
+    const panel = createGwgPanel({ THREE, title: spec.title, buttons: spec.buttons });
     panel.setReadouts(spec.readouts);
     panel.render();
     const report = meter.panelEffectiveReport(THREE, panel);
@@ -149,4 +149,32 @@ test("Gravity Well Golf runtime fillText meter keeps each panel at 56 effective 
   }
   assert.match(pub("gravity-well-golf/vr/gwg-vr.js"), /getEffectiveText/);
   assert.match(pub("gravity-well-golf/vr/gwg-vr-panels.js"), /instrumentFillText/);
+});
+
+test("Gravity Well Golf fillText widths fit each cell and panel text boxes do not overlap", async () => {
+  const THREE = await import("../public/vendor/three/three.module.min.js");
+  globalThis.document = {
+    createElement(tag) {
+      if (tag !== "canvas") return {};
+      const canvas = { width: 0, height: 0, getContext() { return makeMockCtx(canvas); } };
+      return canvas;
+    },
+  };
+  const { createGwgPanel } = await import("../public/gravity-well-golf/vr/gwg-vr-panels.js");
+  const meter = await import("../public/gravity-well-golf/vr/gwg-vr-text-meter.js");
+  const specs = [
+    { title: "Hole 1: First putt", buttons: [{ id: "putt", label: "Putt" }, { id: "restart", label: "Restart" }, { id: "prev", label: "Prev Hole" }, { id: "next", label: "Next Hole" }, { id: "view", label: "Viewpoint" }, { id: "mode", label: "Sandbox" }, { id: "caveat", label: "? Model" }, { id: "height", label: "Stand/Sit" }], readouts: [{ label: "Par / Shots", value: "1 / 0" }, { label: "Aim / Power", value: "0 deg / 45%" }, { label: "Pull", value: "Newtonian 1/r^2" }, { label: "Friction", value: "Game friction" }] },
+    { title: "About This Model", buttons: [{ id: "predict_yes", label: "Sink: Yes" }, { id: "predict_no", label: "Sink: No" }, { id: "got_it", label: "Got It" }, { id: "getting_there", label: "Getting There" }], readouts: [{ label: "Status", value: "Tap Got It" }, { label: "Analogy", value: "Curved model" }, { label: "Self-Check", value: "none" }] },
+  ];
+  for (const spec of specs) {
+    const panel = createGwgPanel({ THREE, title: spec.title, buttons: spec.buttons });
+    panel.setReadouts(spec.readouts);
+    panel.render();
+    const report = meter.panelTextLayoutReport(panel.ctx);
+    assert.equal(report.missingCell.length, 0, spec.title + " missing cell " + report.missingCell.join(", "));
+    assert.equal(report.overflow.length, 0, spec.title + " overflow " + report.overflow.join(", "));
+    assert.equal(report.overlaps.length, 0, spec.title + " overlap " + JSON.stringify(report.overlaps));
+  }
+  assert.doesNotMatch(pub("gravity-well-golf/vr/gwg-vr.js"), /statusLine\.slice/);
+  assert.match(pub("gravity-well-golf/vr/gwg-vr.js"), /panelY = eye\.y - 0\.15/);
 });
