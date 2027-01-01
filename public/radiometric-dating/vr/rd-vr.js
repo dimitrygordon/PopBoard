@@ -578,8 +578,8 @@ async function boot(opts = {}) {
       { id: "view-bench", label: "Bench", x: 944, y: 632, w: 416, h: 112 },
       { id: "view-crystal", label: "Crystal", x: 48, y: 776, w: 416, h: 112 },
       { id: "view-wall", label: "Wall", x: 496, y: 776, w: 416, h: 112 },
-      { id: "turn-left", label: "Turn L (-30 deg)", x: 48, y: 920, w: 640, h: 112 },
-      { id: "turn-right", label: "Turn R (+30 deg)", x: 720, y: 920, w: 640, h: 112 },
+      { id: "turn-left", label: "Turn L (-30 deg)", x: 48, y: 920, w: 416, h: 112 },
+      { id: "turn-right", label: "Turn R (+30 deg)", x: 496, y: 920, w: 416, h: 112 },
     ];
     hud.buttons = buttons;
     for (const b of buttons) {
