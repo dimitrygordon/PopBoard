@@ -1,15 +1,21 @@
 // Optics VR HUD layout. Pure, node-testable. 1024 px canvases, 56 px text, 112 px hits.
 
 export const CON_W = 1600;
-export const CON_H = 1280;
+export const CON_H = 1568;
+export const STANDARD_PANEL_PX = 1024;
+export const STANDARD_PANEL_M = 0.80;
+export const PREVIEW_FOV = 70;
+export const PREVIEW_CAMERA_Z = 1.20;
 export const BOARD_W = 1600;
-export const BOARD_H = 1280;
+export const BOARD_H = 1088;
 export const MIN_TEXT = 92;
 export const MIN_HIT = 112;
+export const SLIDER_H = 156;
+export const TITLE_H = 104;
 export const TITLE_PX = 92;
 export const READOUT_PX = 92;
 export const DISCLAIMER_PX = 92;
-export const PANEL_WORLD_W = 0.82;
+export const PANEL_WORLD_W = CON_W * STANDARD_PANEL_M / STANDARD_PANEL_PX;
 export const PAD = 24;
 export const GAP = 16;
 export const COLS = 2;
@@ -51,76 +57,92 @@ function row(items, y, h = MIN_HIT, cols = items.length) {
   }));
 }
 
+function pushSlider(items, spec, y) {
+  items.push({
+    ...spec,
+    kind: "slider",
+    rect: R(PAD, y, CON_W - 2 * PAD, SLIDER_H)
+  });
+  return y + SLIDER_H + GAP;
+}
+
 export function opticsConsoleLayout(state) {
   const items = [];
-  let y = 16;
-  items.push({ id: "title", kind: "title", label: "Optics Console", rect: R(PAD, y, CON_W - 2 * PAD, 88), fontPx: TITLE_PX });
-  y += 76;
-  items.push(...row([
+  let y = PAD;
+  items.push({ id: "title", kind: "title", label: "Optics Console", rect: R(PAD, y, CON_W - 2 * PAD, TITLE_H), fontPx: TITLE_PX });
+  y += TITLE_H + GAP;
+  const modes = [
     { id: "mode:lenses", kind: "button", label: "Convex Lens", on: state.mode === "lenses" },
     { id: "mode:mirrors", kind: "button", label: "Curved Mirror", on: state.mode === "mirrors" },
     { id: "mode:refraction", kind: "button", label: "Refraction", on: state.mode === "refraction" },
     { id: "mode:tir", kind: "button", label: "TIR", on: state.mode === "tir" },
     { id: "mode:dispersion", kind: "button", label: "Prism", on: state.mode === "dispersion" },
     { id: "mode:reflection", kind: "button", label: "Reflection", on: state.mode === "reflection" }
-  ], y, MIN_HIT, 2));
-  y += 3 * (MIN_HIT + GAP);
+  ];
+  items.push(...row(modes, y, MIN_HIT, 2));
+  y += Math.ceil(modes.length / 2) * (MIN_HIT + GAP);
 
   if (state.mode === "lenses") {
-    items.push(...row([
+    const kinds = [
       { id: "kind:converging", kind: "button", label: "Converging", on: state.kind === "converging" },
       { id: "kind:diverging", kind: "button", label: "Diverging", on: state.kind === "diverging" },
       { id: "half", kind: "button", label: "Half Lens", on: !!state.halfBlocked },
       { id: "fan", kind: "button", label: "7 Rays", on: !!state.rayFan }
-    ], y, MIN_HIT, 2));
-    y += 2 * (MIN_HIT + GAP);
+    ];
+    items.push(...row(kinds, y, MIN_HIT, 2));
+    y += Math.ceil(kinds.length / 2) * (MIN_HIT + GAP);
   } else if (state.mode === "mirrors") {
-    items.push(...row([
+    const kinds = [
       { id: "kind:concave", kind: "button", label: "Concave", on: state.kind === "concave" },
       { id: "kind:convex", kind: "button", label: "Convex", on: state.kind === "convex" },
       { id: "showC", kind: "button", label: "Show C", on: !!state.showC },
       { id: "fan", kind: "button", label: "7-Ray Fan", on: !!state.rayFan }
-    ], y, MIN_HIT, 2));
-    y += 2 * (MIN_HIT + GAP);
+    ];
+    items.push(...row(kinds, y, MIN_HIT, 2));
+    y += Math.ceil(kinds.length / 2) * (MIN_HIT + GAP);
   } else {
     const mats = state.mode === "dispersion"
       ? [["glass", "Crown"], ["flint", "Flint"], ["diamond", "Diamond"], ["water", "Water"]]
       : state.mode === "tir"
         ? [["water", "Water"], ["glass", "Crown"], ["flint", "Flint"], ["diamond", "Diamond"]]
         : [["air", "Air"], ["water", "Water"], ["glass", "Crown"], ["diamond", "Diamond"]];
-    items.push(...row(mats.map(([id, label]) => ({
+    const matButtons = mats.map(([id, label]) => ({
       id: "mat:" + id, kind: "button", label, on: state.mat === id || state.bottom === id
-    })), y, MIN_HIT, 2));
-    y += 2 * (MIN_HIT + GAP);
+    }));
+    items.push(...row(matButtons, y, MIN_HIT, 2));
+    y += Math.ceil(matButtons.length / 2) * (MIN_HIT + GAP);
   }
 
   if (state.mode === "lenses" || state.mode === "mirrors") {
-    items.push({ id: "slider:dObj", kind: "slider", label: "d_o", min: 5, max: 80, value: state.dObj, rect: R(PAD, y, CON_W - 2 * PAD, MIN_HIT) });
-    y += MIN_HIT + GAP;
-    items.push({ id: "slider:f", kind: "slider", label: "|f|", min: 5, max: 40, value: state.f, rect: R(PAD, y, CON_W - 2 * PAD, MIN_HIT) });
+    y = pushSlider(items, { id: "slider:dObj", label: "d_o", min: 5, max: 80, value: state.dObj }, y);
+    y = pushSlider(items, { id: "slider:f", label: "|f|", min: 5, max: 40, value: state.f }, y);
   } else {
     const min = state.mode === "dispersion" ? 20 : 5;
-    items.push({ id: "slider:angle", kind: "slider", label: "Angle", min, max: 85, value: state.angle, rect: R(PAD, y, CON_W - 2 * PAD, MIN_HIT) });
-    y += MIN_HIT + GAP;
+    y = pushSlider(items, { id: "slider:angle", label: "Angle", min, max: 85, value: state.angle }, y);
     items.push({ id: "eqToggle", kind: "button", label: state.equationsOpen ? "Hide equations" : "Equations", on: !!state.equationsOpen, rect: R(PAD, y, CON_W - 2 * PAD, MIN_HIT) });
+    y += MIN_HIT + GAP;
   }
-  y += MIN_HIT + GAP;
-  items.push(...row([
+  const views = [
     { id: "view:0", kind: "button", label: "1 Bench", on: state.viewpoint === 0 },
     { id: "view:1", kind: "button", label: "2 Eye", on: state.viewpoint === 1 },
     { id: "view:2", kind: "button", label: "3 Top", on: state.viewpoint === 2 },
     { id: "reset", kind: "button", label: "Reset", on: false }
-  ], y, MIN_HIT, COLS));
-  return { w: CON_W, h: CON_H, items, minText: MIN_TEXT, minHit: MIN_HIT, cols: COLS, labelPx: MIN_TEXT };
+  ];
+  items.push(...row(views, y, MIN_HIT, COLS));
+  y += Math.ceil(views.length / 2) * (MIN_HIT + GAP);
+  items.push({ id: "exit", kind: "button", label: "Exit VR", on: false, exit: true, rect: R(PAD, y, CON_W - 2 * PAD, MIN_HIT) });
+  y += MIN_HIT + GAP;
+  const h = Math.max(CON_H, y - GAP + PAD);
+  return { w: CON_W, h, items, minText: MIN_TEXT, minHit: MIN_HIT, cols: COLS, labelPx: MIN_TEXT };
 }
 
 export function opticsBoardLayout(state) {
   const items = [];
-  let y = 16;
-  items.push({ id: "title", kind: "title", label: "Optics Telemetry", rect: R(PAD, y, BOARD_W - 2 * PAD, 88), fontPx: TITLE_PX });
-  y += 104;
-  items.push({ id: "readout", kind: "readout", label: "Live", rect: R(PAD, y, BOARD_W - 2 * PAD, 520), fontPx: READOUT_PX });
-  y += 536;
+  let y = PAD;
+  items.push({ id: "title", kind: "title", label: "Optics Telemetry", rect: R(PAD, y, BOARD_W - 2 * PAD, TITLE_H), fontPx: TITLE_PX });
+  y += TITLE_H + GAP;
+  items.push({ id: "readout", kind: "readout", label: "Live", rect: R(PAD, y, BOARD_W - 2 * PAD, 400), fontPx: READOUT_PX });
+  y += 400 + GAP;
   items.push({
     id: "eqToggle",
     kind: "button",
@@ -130,17 +152,18 @@ export function opticsBoardLayout(state) {
   });
   y += MIN_HIT + GAP;
   if (state.equationsOpen) {
-    items.push({ id: "equations", kind: "note", label: "Equations", rect: R(PAD, y, BOARD_W - 2 * PAD, 140), fontPx: MIN_TEXT });
-    y += 156;
+    items.push({ id: "equations", kind: "note", label: "Equations", rect: R(PAD, y, BOARD_W - 2 * PAD, 220), fontPx: MIN_TEXT });
+    y += 220 + GAP;
   }
   items.push({
     id: "disclaimer",
     kind: "note",
     label: "Paraxial Thin-Element Model",
-    rect: R(PAD, Math.max(y + 24, BOARD_H - 168), BOARD_W - 2 * PAD, 140),
+    rect: R(PAD, y, BOARD_W - 2 * PAD, 112),
     fontPx: DISCLAIMER_PX
   });
-  return { w: BOARD_W, h: BOARD_H, items, minText: MIN_TEXT, minHit: MIN_HIT, cols: 1, labelPx: MIN_TEXT };
+  y += 112 + PAD;
+  return { w: BOARD_W, h: y, items, minText: MIN_TEXT, minHit: MIN_HIT, cols: 1, labelPx: MIN_TEXT };
 }
 
 export function hitItem(layout, px, py) {
@@ -331,6 +354,10 @@ export function fittedPanelLines(layout, extras = {}) {
     }
   }
   return lines;
+}
+
+export function standardHitPx(buttonCanvasPx, worldWidthM, canvasWidthPx) {
+  return buttonCanvasPx * worldWidthM / canvasWidthPx * (STANDARD_PANEL_PX / STANDARD_PANEL_M);
 }
 
 export function panelPose(azimuthDeg, radius = PANEL_RADIUS, eyeY = EYE_Y) {

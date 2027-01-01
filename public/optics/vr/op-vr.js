@@ -7,13 +7,13 @@ import { shown, imageDistance } from "../optics-physics.js";
 import { defaultOpticsState, signedF, imageReadout } from "./op-vr-bench.js";
 import {
   opticsConsoleLayout, opticsBoardLayout, hitItem, sliderValueAt, CON_W, CON_H, BOARD_W, BOARD_H,
-  panelPose, EYE_Y
+  panelPose, EYE_Y, PANEL_WORLD_W, PREVIEW_CAMERA_Z, PREVIEW_FOV
 } from "./op-vr-panel-layout.js";
 import { paintLayout, configureTexture, canvasTextDraws } from "./op-vr-panels.js";
 import { effectivePx, meshWorldWidth } from "./op-vr-text.js";
 import { buildOpticsScene, VIEWPOINTS } from "./op-vr-scene.js";
 
-const CON_WLD = 0.82, BOARD_WLD = 0.82;
+const CON_WLD = PANEL_WORLD_W, BOARD_WLD = PANEL_WORLD_W;
 
 function makePanel(scene, w, h, worldW) {
   const canvas = document.createElement("canvas");
@@ -25,7 +25,16 @@ function makePanel(scene, w, h, worldW) {
     new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false })
   );
   scene.add(mesh);
-  return { canvas, tex, mesh };
+  return { canvas, tex, mesh, worldW };
+}
+
+function fitPanel(panel, layout) {
+  if (panel.canvas.width === layout.w && panel.canvas.height === layout.h) return;
+  panel.canvas.width = layout.w;
+  panel.canvas.height = layout.h;
+  panel.mesh.geometry.dispose();
+  panel.mesh.geometry = new THREE.PlaneGeometry(panel.worldW, panel.worldW * layout.h / layout.w);
+  panel.tex.needsUpdate = true;
 }
 
 function panelPixel(mesh, point, W, H, worldW) {
@@ -54,13 +63,13 @@ export async function startOpticsVR({ xrsim = false } = {}) {
 
   const built = buildOpticsScene(THREE, renderer);
   const { scene } = built;
-  const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 30);
-  camera.position.set(0, 1.22, xrsim ? 0.42 : 0);
+  const camera = new THREE.PerspectiveCamera(PREVIEW_FOV, 1, 0.05, 30);
+  camera.position.set(0, 1.22, xrsim ? PREVIEW_CAMERA_Z : 0);
   const rig = new THREE.Group();
   scene.add(rig);
   rig.add(camera);
 
-  const eye = new THREE.Vector3(0, EYE_Y, xrsim ? 0.42 : 0);
+  const eye = new THREE.Vector3(0, EYE_Y, xrsim ? PREVIEW_CAMERA_Z : 0);
   const consoleP = makePanel(scene, CON_W, CON_H, CON_WLD);
   const conPose = panelPose(34);
   consoleP.mesh.position.set(conPose.x, conPose.y, conPose.z);
@@ -108,6 +117,13 @@ export async function startOpticsVR({ xrsim = false } = {}) {
     } else if (id === "reset") {
       Object.assign(state, defaultOpticsState(window.__TRACKH_SEARCH__ || location.search));
       comfort.setViewpoint(VIEWPOINTS[0].id);
+    } else if (id === "exit") {
+      if (session && session.isActive()) session.exitVR();
+      else if (xrsim) {
+        const q = new URLSearchParams(location.search);
+        q.delete("xrsim");
+        location.assign(location.pathname + (q.toString() ? "?" + q.toString() : "") + location.hash);
+      }
     } else if (id === "slider:dObj") state.dObj = sliderValueAt(opticsConsoleLayout(state).items.find((i) => i.id === id), px);
     else if (id === "slider:f") state.f = sliderValueAt(opticsConsoleLayout(state).items.find((i) => i.id === id), px);
     else if (id === "slider:angle") state.angle = sliderValueAt(opticsConsoleLayout(state).items.find((i) => i.id === id), px);
@@ -142,8 +158,12 @@ export async function startOpticsVR({ xrsim = false } = {}) {
   }
 
   function redraw() {
-    paintLayout(consoleP.canvas, opticsConsoleLayout(state));
-    paintLayout(boardP.canvas, opticsBoardLayout(state), {
+    const consoleLayout = opticsConsoleLayout(state);
+    const boardLayout = opticsBoardLayout(state);
+    fitPanel(consoleP, consoleLayout);
+    fitPanel(boardP, boardLayout);
+    paintLayout(consoleP.canvas, consoleLayout);
+    paintLayout(boardP.canvas, boardLayout, {
       rows: telemetryRows(),
       equations: ["1/f = 1/d_o + 1/d_i", "m = -d_i / d_o"],
       disclaimer: ["Paraxial Thin-Element Model"]
@@ -162,8 +182,8 @@ export async function startOpticsVR({ xrsim = false } = {}) {
     const hit = hits[0];
     const panel = hit.object === consoleP.mesh ? consoleP : boardP;
     const layout = hit.object === consoleP.mesh ? opticsConsoleLayout(state) : opticsBoardLayout(state);
-    const W = hit.object === consoleP.mesh ? CON_W : BOARD_W;
-    const H = hit.object === consoleP.mesh ? CON_H : BOARD_H;
+    const W = panel.canvas.width;
+    const H = panel.canvas.height;
     const pix = panelPixel(panel.mesh, hit.point, W, H, CON_WLD);
     const item = hitItem(layout, pix.px, pix.py);
     if (item) applyControl(item.id, pix.px);
@@ -189,9 +209,8 @@ export async function startOpticsVR({ xrsim = false } = {}) {
           if (!hits.length) return;
           const hit = hits[0];
           const layout = hit.object === consoleP.mesh ? opticsConsoleLayout(state) : opticsBoardLayout(state);
-          const W = hit.object === consoleP.mesh ? CON_W : BOARD_W;
-          const H = hit.object === consoleP.mesh ? CON_H : BOARD_H;
-          const pix = panelPixel(hit.object, hit.point, W, H, CON_WLD);
+          const panel = hit.object === consoleP.mesh ? consoleP : boardP;
+          const pix = panelPixel(hit.object, hit.point, panel.canvas.width, panel.canvas.height, CON_WLD);
           const item = hitItem(layout, pix.px, pix.py);
           if (item) applyControl(item.id, pix.px);
         },
@@ -230,6 +249,30 @@ export async function startOpticsVR({ xrsim = false } = {}) {
     viewpoints: VIEWPOINTS,
     selectControl(id) { applyControl(id); return handle.state; },
     setViewpoint(index) { applyControl("view:" + index); return state.viewpoint; },
+    sessionActive() { return !!(session && session.isActive()); },
+    aimController(i, px, py) {
+      const mesh = consoleP.mesh;
+      mesh.updateWorldMatrix(true, false);
+      const worldW = mesh.geometry.parameters.width;
+      const worldH = mesh.geometry.parameters.height;
+      const local = new THREE.Vector3((px / consoleP.canvas.width - 0.5) * worldW, (0.5 - py / consoleP.canvas.height) * worldH, 0.02);
+      const world = mesh.localToWorld(local);
+      const normal = new THREE.Vector3(0, 0, 1).transformDirection(mesh.matrixWorld);
+      const ctrl = renderer.xr.getController(i);
+      if (ctrl.parent) ctrl.parent.updateWorldMatrix(true, true);
+      const origin = world.clone().addScaledVector(normal, 0.35);
+      if (ctrl.parent) ctrl.position.copy(ctrl.parent.worldToLocal(origin.clone()));
+      else ctrl.position.copy(origin);
+      ctrl.matrixAutoUpdate = true;
+      ctrl.lookAt(origin.clone().sub(world).add(origin));
+      ctrl.updateMatrix();
+      ctrl.updateMatrixWorld(true);
+    },
+    fireKitSelect(i) {
+      const ctrl = renderer.xr.getController(i);
+      ctrl.updateMatrixWorld(true);
+      ctrl.dispatchEvent({ type: "selectstart" });
+    },
     textMetrics() {
       const pack = (mesh, canvas) => {
         const worldW = meshWorldWidth(mesh) || CON_WLD;

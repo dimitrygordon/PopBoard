@@ -101,13 +101,13 @@ export function paintLayout(canvas, layout, extras = {}) {
       ctx.fillRect(r.x, r.y + r.h - 6, 180, 6);
     } else if (it.kind === "button") {
       roundRect(ctx, r.x, r.y, r.w, r.h, 24);
-      ctx.fillStyle = it.on ? PAL.gold : PAL.surface;
+      ctx.fillStyle = it.exit ? "#2A1B18" : it.on ? PAL.gold : PAL.surface;
       ctx.fill();
-      ctx.lineWidth = it.danger || it.on ? 5 : 3;
-      ctx.strokeStyle = it.danger ? PAL.danger : it.on ? PAL.gold : PAL.border;
+      ctx.lineWidth = it.exit ? 3 : it.danger || it.on ? 5 : 3;
+      ctx.strokeStyle = it.exit ? "#D55E00" : it.danger ? PAL.danger : it.on ? PAL.gold : PAL.border;
       ctx.stroke();
       ctx.font = "700 " + labelPx + "px Inter, system-ui, sans-serif";
-      ctx.fillStyle = it.on ? PAL.activeText : PAL.text;
+      ctx.fillStyle = it.exit ? "#F4EFE6" : it.on ? PAL.activeText : PAL.text;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       const wrapped = wrapWithCanvas(ctx, it.label, buttonTextWidth(r), labelPx);
@@ -125,16 +125,16 @@ export function paintLayout(canvas, layout, extras = {}) {
       ctx.textBaseline = "middle";
       const sliderLabel = it.label + " " + Number(it.value).toFixed(1);
       const wrapped = wrapWithCanvas(ctx, sliderLabel, r.w - 2 * LABEL_PAD, labelPx);
-      ctx.fillText(wrapped.lines[0], r.x + LABEL_PAD, r.y + 40);
+      ctx.fillText(wrapped.lines[0], r.x + LABEL_PAD, r.y + 18 + labelPx / 2);
       const u = (it.value - it.min) / (it.max - it.min);
       ctx.fillStyle = PAL.cyan;
-      ctx.fillRect(r.x + 20, r.y + 80, Math.max(8, (r.w - 40) * u), 20);
+      ctx.fillRect(r.x + 20, r.y + r.h - 40, Math.max(8, (r.w - 40) * u), 20);
     } else if (it.kind === "readout") {
       const rows = extras.rows || [];
       const px = Math.max(MIN_TEXT, READOUT_PX);
       ctx.font = "700 " + px + "px Inter, system-ui, sans-serif";
       ctx.textBaseline = "middle";
-      let y = r.y + 28;
+      let y = r.y + 8 + px / 2;
       rows.forEach((row) => {
         const fit = telemetryRowFit(row.label, row.value, r.w, px);
         const lineH = px + 8;

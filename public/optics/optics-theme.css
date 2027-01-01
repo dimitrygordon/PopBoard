@@ -91,7 +91,7 @@ input[type="range"] { width: 100%; min-height: var(--op-hit); margin: 0; accent-
 .formula { margin: 0; font: 14px/1.5 ui-monospace, Menlo, monospace; white-space: pre-line; color: var(--op-ink); }
 .caption { margin: 0; font-size: 14px; line-height: 1.45; color: var(--op-ink); }
 @media (max-width: 760px) {
-  .formula, .caption { font-size: 13px; }
+  .formula, .caption { font-size: 14px; }
 }
 .toolbar { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; background: rgba(19, 27, 38, 0.94); padding: 12px;
   padding: 8px calc(12px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
@@ -101,7 +101,7 @@ input[type="range"] { width: 100%; min-height: var(--op-hit); margin: 0; accent-
   .stage { overflow: visible; grid-template-columns: 1fr; }
   .canvas-box { min-height: 0; height: 400px; }
   .toolbar { position: sticky; bottom: 0; z-index: 5; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
-  .toolbar .tool { padding: 6px 2px; font-size: 13px; min-width: 0; min-height: 44px; }
+  .toolbar .tool { padding: 6px 2px; font-size: 14px; min-width: 0; min-height: 44px; }
   .title { font-size: 15px; }
   .hud button { padding: 8px 10px; }
 }
