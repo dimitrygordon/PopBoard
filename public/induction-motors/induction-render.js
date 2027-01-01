@@ -75,8 +75,15 @@ function text(ctx, T, str, x, y, align = "left", color = T.ink, size = 14, bold 
   const cw = ctx.canvas.width / (ctx.getTransform().a || 1);
   const room = align === "left" ? cw - x - 4 : align === "right" ? x - 4 : 2 * Math.min(x, cw - x) - 8;
   const w = ctx.measureText(str).width;
-  if (room > 0 && w > room) ctx.font = `${bold ? "600 " : ""}${Math.max(12, Math.floor(size * room / w))}px ui-monospace, Menlo, monospace`;
-  ctx.fillText(str, x, y);
+  if (room > 0 && w > room) ctx.font = `${bold ? "600 " : ""}${Math.max(14, Math.floor(size * room / w))}px ui-monospace, Menlo, monospace`;
+  const drawn = ctx.measureText(str).width;
+  let tx = x;
+  if (align === "center") tx = Math.max(drawn / 2 + 2, Math.min(cw - drawn / 2 - 2, x));
+  else if (align === "right") tx = Math.max(drawn + 2, Math.min(cw - 2, x));
+  else tx = Math.max(2, Math.min(cw - drawn - 2, x));
+  const ch = ctx.canvas.height / (ctx.getTransform().d || 1);
+  const ty = Math.max(14, Math.min(ch - 2, y));
+  ctx.fillText(str, tx, ty);
 }
 function arrow(ctx, x0, y0, x1, y1, color, w = 2, head = 8) {
   const a = Math.atan2(y1 - y0, x1 - x0);
@@ -117,7 +124,7 @@ function galvanometer(ctx, T, img, cx, cy, size, frac, label) {
     const a = -Math.PI / 2 + (k / 4) * span, r0 = L * (k % 2 ? 0.9 : 0.82);
     line(ctx, [[px + r0 * Math.cos(a), py + r0 * Math.sin(a)], [px + L * Math.cos(a), py + L * Math.sin(a)]], "#1c1c1c", 1.2);
   }
-  ctx.fillStyle = "#1c1c1c"; ctx.font = `${Math.max(9, Math.round(size * 0.05))}px ui-monospace, Menlo, monospace`; ctx.textAlign = "center";
+  ctx.fillStyle = "#1c1c1c"; ctx.font = `${Math.max(14, Math.round(size * 0.05))}px ui-monospace, Menlo, monospace`; ctx.textAlign = "center";
   ctx.fillText("0", px, py - L * 0.66);
   const f = Math.max(-1.08, Math.min(1.08, frac)), a = -Math.PI / 2 + f * span;
   line(ctx, [[px, py], [px + L * 0.98 * Math.cos(a), py + L * 0.98 * Math.sin(a)]], "#c62828", 2.2);
@@ -126,8 +133,11 @@ function galvanometer(ctx, T, img, cx, cy, size, frac, label) {
   return { t1: [cx - 165 * s, cy - 400 * s], t2: [cx + 165 * s, cy - 400 * s] };
 }
 function poleLabel(ctx, x, y, str, size) {
-  ctx.fillStyle = "#ffffff"; ctx.font = `600 ${size}px ui-monospace, Menlo, monospace`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.fillText(str, x, y); ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = "#ffffff"; ctx.font = `600 ${Math.max(14, size)}px ui-monospace, Menlo, monospace`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  const halfW = ctx.measureText(str).width / 2;
+  const cw = ctx.canvas.width / (ctx.getTransform().a || 1);
+  const ch = ctx.canvas.height / (ctx.getTransform().d || 1);
+  ctx.fillText(str, Math.max(halfW + 2, Math.min(cw - halfW - 2, x)), Math.max(halfW + 2, Math.min(ch - 2, y))); ctx.textBaseline = "alphabetic";
 }
 
 // ---------- coil and magnet scene (Faraday, Lenz, sandbox) ----------
@@ -146,9 +156,17 @@ function drawCoilScene(ctx, W, H, T, img, s, x, m) {
   // magnet: on top of the coil with the halo-free copy; its N end faces +x when m > 0 (art has N on the left)
   const ms = G.sc * 0.5, mx = G.toX(x), mag = img["bar-magnetBare"] || img["bar-magnet"];
   sprite(ctx, mag, mx, G.cy, ms, 512, 128, m > 0);
-  const half = 400 * ms * 0.5, fs = Math.max(10, Math.round(70 * ms));
-  poleLabel(ctx, mx - half, G.cy, m > 0 ? "S" : "N", fs);
-  poleLabel(ctx, mx + half, G.cy, m > 0 ? "N" : "S", fs);
+  const half = 400 * ms * 0.5, fs = Math.max(14, Math.round(70 * ms));
+  let leftX = mx - half, rightX = mx + half;
+  const sep = Math.max(28, half * 2);
+  leftX = Math.max(12, leftX);
+  rightX = Math.min(W - 12, rightX);
+  if (rightX - leftX < sep) {
+    if (leftX <= 12) rightX = Math.min(W - 12, leftX + sep);
+    else leftX = Math.max(12, rightX - sep);
+  }
+  poleLabel(ctx, leftX, G.cy, m > 0 ? "S" : "N", fs);
+  poleLabel(ctx, rightX, G.cy, m > 0 ? "N" : "S", fs);
   return G;
 }
 function leadPoints(G) {
@@ -228,7 +246,7 @@ export function drawFlux(ctx, W, H, T, img, s) {
   ctx.globalAlpha = 1;
   ctx.strokeStyle = T.wire; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, TAU); ctx.stroke();
   text(ctx, T, "Looking along B: each dot is a field line", 12, 20, "left", T.dim, 14);
-  text(ctx, T, "coming toward you. Tilted, the loop shows A cos \u03b8.", 12, 36, "left", T.dim, 14);
+  text(ctx, T, W < 520 ? "Tilted loop: A cos \u03b8." : "coming toward you. Tilted, the loop shows A cos \u03b8.", 12, 36, "left", T.dim, 14);
   // side view inset
   const sx = narrow ? 12 : vw + 8, sy = narrow ? vh + 6 : 50, sw = narrow ? W - 24 : W - vw - 20, sh = narrow ? H - vh - 40 : Math.min(280, H * 0.55);
   ctx.strokeStyle = T.grid; ctx.lineWidth = 1; ctx.strokeRect(sx, sy, sw, sh);

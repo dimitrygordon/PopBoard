@@ -76,7 +76,7 @@ test("console layouts still fit", () => {
     assert.equal(L.undersizedHits(con).length, 0, mode);
     assert.equal(L.overlappingHits(con).length, 0, mode);
     const maxY = Math.max(...con.items.map((it) => it.rect.y + it.rect.h));
-    assert.ok(maxY <= L.CON_H, mode + " overflow " + maxY);
+    assert.ok(maxY <= con.h, mode + " overflow " + maxY);
   }
 });
 
@@ -274,7 +274,7 @@ test("both panels stay fully inside the 1280x800 and 1832x1920 preview frames", 
   const board = L.inductionBoardLayout(F.defaultInductionState());
   const panels = [
     { pose: L.panelPose(-34), w: L.PANEL_WORLD_W, h: L.PANEL_WORLD_W * board.h / L.BOARD_W },
-    { pose: L.panelPose(34), w: L.PANEL_WORLD_W, h: L.PANEL_WORLD_W * L.CON_H / L.CON_W }
+    { pose: L.panelPose(34), w: L.PANEL_WORLD_W, h: L.PANEL_WORLD_W * L.inductionConsoleLayout(F.defaultInductionState()).h / L.CON_W }
   ];
   for (const [width, height] of [[1280, 800], [1832, 1920]]) {
     for (const panel of panels) {

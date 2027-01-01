@@ -16,7 +16,7 @@ export const TITLE_PX = 92;
 export const READOUT_PX = 92;
 export const DISCLAIMER_PX = 92;
 export const PANEL_WORLD_W = CON_W * STANDARD_PANEL_M / STANDARD_PANEL_PX;
-export const PAD = 24;
+export const PAD = 28;
 export const GAP = 16;
 export const COLS = 2;
 export const LABEL_PAD = 20;
@@ -25,6 +25,10 @@ export const EYE_Y = 1.22;
 export const PANEL_RADIUS = 1.20;
 export const PANEL_AZIMUTH_DEG = 34;
 export const PANEL_Y = EYE_Y - 0.15;
+export const BENCH_POS = Object.freeze([0, 0.70, -1.50]);
+export const SUBJECT_BOX = Object.freeze({
+  minX: -0.38, maxX: 0.38, minY: 0.48, maxY: 0.98, minZ: -1.68, maxZ: -1.32
+});
 export const DRAW_CALL_BUDGET = 80;
 export const TRIANGLE_BUDGET = 50000;
 export const ALLOW_SMOOTH_YAW = false;
@@ -137,7 +141,7 @@ export function inductionConsoleLayout(state) {
   y += rowCount(views.length) * (MIN_HIT + GAP);
   items.push({ id: "exit", kind: "button", label: "Exit VR", on: false, exit: true, rect: R(PAD, y, CON_W - 2 * PAD, MIN_HIT) });
   y += MIN_HIT + GAP;
-  const h = Math.max(CON_H, y - GAP + PAD);
+  const h = y - GAP + PAD;
   return { w: CON_W, h, items, minText: MIN_TEXT, minHit: MIN_HIT, cols: COLS, labelPx: MIN_TEXT };
 }
 

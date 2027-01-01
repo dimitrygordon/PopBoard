@@ -23,6 +23,7 @@ const CON_WLD = PANEL_WORLD_W;
 function makePanel(scene, w, h, worldW) {
   const canvas = document.createElement("canvas");
   canvas.width = w;
+  canvas.dataset.vrPanel = "1";
   canvas.height = h;
   const tex = configureTexture(THREE, new THREE.CanvasTexture(canvas));
   const mesh = new THREE.Mesh(
@@ -36,6 +37,7 @@ function makePanel(scene, w, h, worldW) {
 function fitPanel(panel, layout) {
   if (panel.canvas.width === layout.w && panel.canvas.height === layout.h) return;
   panel.canvas.width = layout.w;
+  panel.canvas.dataset.vrPanel = "1";
   panel.canvas.height = layout.h;
   panel.mesh.geometry.dispose();
   panel.mesh.geometry = new THREE.PlaneGeometry(panel.worldW, panel.worldW * layout.h / layout.w);
@@ -292,6 +294,32 @@ export async function startInductionVR({ xrsim = false } = {}) {
       ctrl.lookAt(origin.clone().sub(world).add(origin));
       ctrl.updateMatrix();
       ctrl.updateMatrixWorld(true);
+    },
+    redrawNow() { dirty = true; redraw(); },
+    controller(i) { return renderer.xr.getController(i); },
+    clearance() {
+      scene.updateMatrixWorld(true);
+      camera.updateMatrixWorld(true);
+      const cam = new THREE.Vector3();
+      camera.getWorldPosition(cam);
+      const raycaster = new THREE.Raycaster();
+      const panels = [consoleP.mesh, boardP.mesh];
+      const blocked = [];
+      for (const mesh of panels) {
+        const w = mesh.geometry.parameters.width;
+        const h = mesh.geometry.parameters.height;
+        for (const u of [-0.42, 0, 0.42]) {
+          for (const v of [-0.42, 0, 0.42]) {
+            const target = mesh.localToWorld(new THREE.Vector3(u * w, v * h, 0));
+            const dir = target.clone().sub(cam);
+            const dist = dir.length();
+            raycaster.set(cam, dir.normalize());
+            const hit = raycaster.intersectObjects(scene.children, true).find((row) => row.object.isMesh && row.object.visible && row.object !== consoleP.mesh && row.object !== boardP.mesh && !(row.object.material && row.object.material.transparent && row.object.material.opacity < 0.05) && row.distance < dist - 0.02);
+            if (hit) blocked.push({ panel: mesh === consoleP.mesh ? "console" : "board", distance: hit.distance, panelDistance: dist });
+          }
+        }
+      }
+      return blocked;
     },
     fireKitSelect(i) {
       const ctrl = renderer.xr.getController(i);
