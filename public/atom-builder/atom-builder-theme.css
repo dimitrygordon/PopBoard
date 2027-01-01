@@ -31,7 +31,7 @@ button:focus-visible, canvas:focus-visible { outline: 3px solid var(--ab-accent)
 @media (max-width: 600px) { .status, .status p, .facts, .status .facts { font-size: 13px; color: #F4EFE6; } }
 .hud .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; margin: 0 auto 0 4px; font-weight: 700; font-size: 1.05rem; letter-spacing: -0.02em; line-height: 1.05; }
 .hud .fun-help, .fun-help { min-width: var(--ab-hit) !important; min-height: var(--ab-hit) !important; width: var(--ab-hit) !important; height: var(--ab-hit) !important; }
-.fun-chip, .canvas-box .fun-chip { min-width: var(--ab-hit) !important; min-height: var(--ab-hit) !important; }
+.fun-chip, .canvas-box .fun-chip { min-width: var(--ab-hit) !important; min-height: var(--ab-hit) !important; font-size: 14px !important; }
 .fun-sheet-on .fun-handle { min-height: var(--ab-hit) !important; height: var(--ab-hit) !important; }
 .study-back-btn { display: inline-flex; gap: 4px; align-items: center; }
 .status { position: fixed; z-index: 4; top: calc(max(8px, env(safe-area-inset-top)) + 56px); left: 16px; pointer-events: none; }

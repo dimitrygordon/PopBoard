@@ -129,6 +129,99 @@ test("runtime text metrics keep every Atom Builder panel at least 56 effective p
   assert.match(vr, /font:700 14px/);
 });
 
+test("mobile 390x844 visible text is at least 14 px and the page does not overflow", { timeout: 60000 }, async () => {
+  const theme = pub("atom-builder/atom-builder-theme.css");
+  const living = pub("atom-builder/ab-living.css");
+  assert.match(theme, /\.fun-chip, \.canvas-box \.fun-chip \{[^}]*font-size: 14px !important/);
+  assert.match(living, /\.ab-charge, \.ab-massno \{ font-size: 14px/);
+  assert.match(living, /\.ab-meter \{[^}]*font-size: 14px/);
+  const { serve, chromePath } = await import("./responsive-lib.mjs");
+  let puppeteer = null;
+  try { puppeteer = (await import("puppeteer-core")).default; } catch {
+    try { puppeteer = (await import("/tmp/pptr/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js")).default; } catch {}
+  }
+  const exe = chromePath();
+  if (!puppeteer || !exe) return;
+  const { server, base } = await serve();
+  const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox"] });
+  try {
+    const page = await browser.newPage();
+    await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+    await page.goto(base + "/study-atom-builder.html", { waitUntil: "networkidle0", timeout: 30000 });
+    await new Promise((r) => setTimeout(r, 800));
+    const scan = await page.evaluate(() => {
+      const small = [];
+      let min = Infinity;
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        const text = node.textContent.replace(/\s+/g, " ").trim();
+        if (!text) continue;
+        const el = node.parentElement;
+        if (!el || el.closest("[hidden], .sr-only")) continue;
+        const cs = getComputedStyle(el);
+        if (cs.display === "none" || cs.visibility === "hidden" || Number(cs.opacity) === 0) continue;
+        const box = el.getBoundingClientRect();
+        if (box.width < 1 || box.height < 1) continue;
+        const px = parseFloat(cs.fontSize);
+        if (px < min) min = px;
+        if (px < 14) small.push({ px, text: text.slice(0, 48) });
+      }
+      return { min, small, overflow: document.documentElement.scrollWidth > innerWidth + 1 };
+    });
+    assert.equal(scan.overflow, false);
+    assert.deepEqual(scan.small, []);
+    assert.ok(scan.min >= 14, "min mobile px " + scan.min);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
+test("xrsim panel fillText draws stay at least 56 effective px", { timeout: 60000 }, async () => {
+  const { serve, chromePath } = await import("./responsive-lib.mjs");
+  let puppeteer = null;
+  try { puppeteer = (await import("puppeteer-core")).default; } catch {
+    try { puppeteer = (await import("/tmp/pptr/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js")).default; } catch {}
+  }
+  const exe = chromePath();
+  if (!puppeteer || !exe) return;
+  const { server, base } = await serve();
+  const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
+  try {
+    const page = await browser.newPage();
+    await page.setViewport({ width: 1280, height: 800 });
+    await page.goto(base + "/study-atom-builder.html?xrsim=1", { waitUntil: "networkidle0", timeout: 30000 });
+    await page.waitForFunction(() => window.__POPBOARD_XRSIM__ && window.__POPBOARD_XRSIM__.textReport, { timeout: 20000 });
+    await new Promise((r) => setTimeout(r, 800));
+    const report = await page.evaluate(() => window.__POPBOARD_XRSIM__.textReport());
+    const drawn = report.filter((p) => p.draws > 0);
+    assert.ok(drawn.length >= 2, "panels drew no text");
+    for (const panel of drawn) assert.ok(panel.minEffectivePx >= 56, panel.id + " " + panel.minEffectivePx + " " + panel.minText);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
+test("in-world Exit VR uses the Vermillion spec and calls the shared exit API", () => {
+  const exit = L.consoleLayout().buttons.find((b) => b.id === "exit-vr");
+  assert.ok(exit);
+  assert.equal(exit.label, "Exit VR");
+  assert.ok(exit.w >= 112 && exit.h >= 112);
+  const standardHit = exit.h * L.PANEL_WORLD_W / L.CON_W * (1024 / 0.80);
+  assert.ok(standardHit >= 112, "standard hit " + standardHit);
+  assert.ok((exit.fontPx || 56) >= 56);
+  const panels = pub("atom-builder/vr/ab-vr-panels.js");
+  assert.match(panels, /#2A1B18/);
+  assert.match(panels, /lineWidth = exit \? 3/);
+  assert.match(panels, /#D55E00/);
+  assert.match(panels, /#F4EFE6/);
+  const vr = pub("atom-builder/vr/ab-vr.js");
+  assert.match(vr, /session\.exitVR\(\)/);
+  assert.match(vr, /id === "exit-vr"/);
+});
+
 test("dash hygiene: no em dash, en dash, or dash entities in owned Atom Builder files", () => {
   const files = [
     "study-atom-builder.html",
