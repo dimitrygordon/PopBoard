@@ -1,5 +1,7 @@
 // Owned Rocket Mission VR panels: labels and values share one font, never under 56 px.
 
+import { instrumentFillText, resetTextMeter } from "./rocket-vr-text-meter.js";
+
 const PAL = {
   bg: "#0E141B",
   surface: "#18222E",
@@ -13,7 +15,8 @@ const PAL = {
 export const MIN_TEXT = 56;
 export const MIN_HIT = 112;
 export const VALUE_CAP = 0.48;
-export const TELEMETRY_FONT = 72;
+export const TELEMETRY_FONT = 88;
+export const CONSOLE_FONT = 76;
 
 function roundRect(ctx, x, y, w, h, r) {
   const rr = Math.min(r, w / 2, h / 2);
@@ -59,10 +62,11 @@ function makeMesh(THREE, canvas, worldWidth) {
 
 export function createRocketTelemetryPanel(THREE) {
   const canvas = document.createElement("canvas");
-  canvas.width = 1600;
-  canvas.height = 920;
+  canvas.width = 1400;
+  canvas.height = 720;
   const ctx = canvas.getContext("2d");
-  const { tex, mesh } = makeMesh(THREE, canvas, 1.02);
+  instrumentFillText(ctx);
+  const { tex, mesh } = makeMesh(THREE, canvas, 0.77);
   let title = "Mission Telemetry";
   let readouts = [];
 
@@ -70,6 +74,7 @@ export function createRocketTelemetryPanel(THREE) {
   function setReadouts(next) { readouts = (next || []).map((r) => ({ ...r })); }
 
   function render() {
+    resetTextMeter(ctx);
     const width = canvas.width;
     const height = canvas.height;
     const fontPx = TELEMETRY_FONT;
@@ -80,13 +85,13 @@ export function createRocketTelemetryPanel(THREE) {
     ctx.lineWidth = 6;
     ctx.strokeRect(8, 8, width - 16, height - 16);
     ctx.fillStyle = PAL.text;
-    ctx.font = "700 76px system-ui, sans-serif";
+    ctx.font = "700 " + fontPx + "px system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText(title, 36, 58);
+    ctx.fillText(title, 36, 56);
 
     const rowH = 140;
-    let y = 120;
+    let y = 110;
     ctx.font = "600 " + fontPx + "px system-ui, sans-serif";
     for (const row of readouts) {
       const mid = y + rowH / 2;
@@ -105,15 +110,16 @@ export function createRocketTelemetryPanel(THREE) {
     return { fontPx, valueMax };
   }
 
-  return { canvas, mesh, setTitle, setReadouts, render };
+  return { canvas, ctx, mesh, setTitle, setReadouts, render };
 }
 
 export function createRocketConsolePanel(THREE, buttons) {
   const canvas = document.createElement("canvas");
-  canvas.width = 1280;
-  canvas.height = 980;
+  canvas.width = 1200;
+  canvas.height = 640;
   const ctx = canvas.getContext("2d");
-  const { tex, mesh } = makeMesh(THREE, canvas, 0.78);
+  instrumentFillText(ctx);
+  const { tex, mesh } = makeMesh(THREE, canvas, 0.74);
   let currentButtons = (buttons || []).map((b) => ({ ...b }));
   let layoutButtons = [];
 
@@ -122,6 +128,7 @@ export function createRocketConsolePanel(THREE, buttons) {
   }
 
   function render() {
+    resetTextMeter(ctx);
     const width = canvas.width;
     const height = canvas.height;
     const pad = 28;
@@ -139,18 +146,12 @@ export function createRocketConsolePanel(THREE, buttons) {
     ctx.lineWidth = 6;
     ctx.strokeRect(8, 8, width - 16, height - 16);
     ctx.fillStyle = PAL.text;
-    ctx.font = "700 68px system-ui, sans-serif";
+    ctx.font = "700 " + CONSOLE_FONT + "px system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.fillText("Rocket Mission", pad, 56);
 
-    let fontPx = 64;
-    ctx.font = "700 " + fontPx + "px system-ui, sans-serif";
-    while (fontPx > MIN_TEXT && currentButtons.some((b) => ctx.measureText(b.label).width > colW - 36)) {
-      fontPx -= 1;
-      ctx.font = "700 " + fontPx + "px system-ui, sans-serif";
-    }
-    fontPx = Math.max(MIN_TEXT, fontPx);
+    const fontPx = CONSOLE_FONT;
     ctx.font = "700 " + fontPx + "px system-ui, sans-serif";
     ctx.textAlign = "center";
     layoutButtons = currentButtons.map((btn, i) => {
@@ -188,5 +189,5 @@ export function createRocketConsolePanel(THREE, buttons) {
   }
 
   render();
-  return { canvas, mesh, setButtons, render, hitTestUV };
+  return { canvas, ctx, mesh, setButtons, render, hitTestUV };
 }

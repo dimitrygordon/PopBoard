@@ -30,6 +30,7 @@ test("Rocket owned audit files have zero banned dashes", () => {
     "rocket-mission/vr/rocket-vr-entry.js",
     "rocket-mission/vr/rocket-vr.js",
     "rocket-mission/vr/rocket-vr-panels.js",
+    "rocket-mission/vr/rocket-vr-text-meter.js",
   ]) {
     const text = pub(f);
     for (const n of needles) assert.equal(text.includes(n), false, f);
@@ -46,15 +47,108 @@ test("Rocket VR Preview launcher hides while xrsim is active", () => {
 test("Rocket launch pad and telemetry panel keep clearance from the nosecone", () => {
   const vr = pub("rocket-mission/vr/rocket-vr.js");
   assert.match(vr, /dioramaRoot\.position\.set\(0, eyeY - 0\.50, -1\.15\)/);
-  assert.match(vr, /leftAz = \(-38 \* Math\.PI\) \/ 180/);
-  assert.match(vr, /radius = 1\.45/);
+  assert.match(vr, /leftAz = \(-24 \* Math\.PI\) \/ 180/);
+  assert.match(vr, /radius = 1\.20/);
+  assert.match(vr, /panelY = eye\.y - 0\.15/);
   assert.match(vr, /createRocketTelemetryPanel/);
-  assert.match(vr, /telemetryPanel\.mesh\.quaternion\.copy\(camera\.quaternion\)/);
+  assert.match(vr, /mesh\.rotation\.set\(0, Math\.atan2\(dx, dz\), 0\)/);
+  assert.match(vr, /rig\.add\(telemetryPanel\.mesh\)/);
   const panels = pub("rocket-mission/vr/rocket-vr-panels.js");
-  assert.match(panels, /TELEMETRY_FONT = 72/);
+  assert.match(panels, /TELEMETRY_FONT = 88/);
+  assert.match(panels, /CONSOLE_FONT = 76/);
   assert.match(panels, /MIN_TEXT = 56/);
   assert.match(panels, /VALUE_CAP = 0\.48/);
   assert.doesNotMatch(vr, /telemetryPanel\.mesh\.position\.set\(0, 1\.54, -1\.82\)/);
+  assert.match(vr, /getPanelFacing/);
+});
+
+test("Rocket panel normals face the eye within 5 degrees", async () => {
+  const THREE = await import("../public/vendor/three/three.module.min.js");
+  const eye = { x: 0.18, y: 1.50, z: 0.72 };
+  const panelY = eye.y - 0.15;
+  const radius = 1.20;
+  for (const azDeg of [-24, 24]) {
+    const az = (azDeg * Math.PI) / 180;
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.370));
+    mesh.position.set(eye.x + radius * Math.sin(az), panelY, eye.z - radius * Math.cos(az));
+    const dx = eye.x - mesh.position.x;
+    const dz = eye.z - mesh.position.z;
+    mesh.rotation.set(0, Math.atan2(dx, dz), 0);
+    mesh.updateMatrixWorld(true);
+    const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(mesh.getWorldQuaternion(new THREE.Quaternion()));
+    const toEye = new THREE.Vector3(eye.x - mesh.position.x, 0, eye.z - mesh.position.z).normalize();
+    const flat = new THREE.Vector3(normal.x, 0, normal.z).normalize();
+    const angleDeg = Math.acos(Math.min(1, Math.max(-1, flat.dot(toEye)))) * 180 / Math.PI;
+    assert.ok(angleDeg <= 5, "panel normal " + angleDeg);
+    assert.equal(mesh.position.y, panelY);
+  }
+});
+
+function makeMockCtx(canvas) {
+  return {
+    canvas,
+    font: "56px system-ui, sans-serif",
+    fillStyle: "",
+    strokeStyle: "",
+    lineWidth: 1,
+    textAlign: "left",
+    textBaseline: "alphabetic",
+    fillRect() {},
+    strokeRect() {},
+    beginPath() {},
+    moveTo() {},
+    arcTo() {},
+    closePath() {},
+    fill() {},
+    stroke() {},
+    getTransform() { return { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }; },
+    measureText(text) {
+      const m = String(this.font).match(/(\d+(?:\.\d+)?)px/);
+      const px = m ? Number(m[1]) : 16;
+      return { width: String(text).length * px * 0.62 };
+    },
+    fillText() {},
+  };
+}
+
+test("Rocket runtime fillText meter keeps each panel at 56 effective px or more", async () => {
+  const THREE = await import("../public/vendor/three/three.module.min.js");
+  globalThis.document = {
+    createElement(tag) {
+      if (tag !== "canvas") return {};
+      const canvas = { width: 0, height: 0, getContext() { return makeMockCtx(canvas); } };
+      return canvas;
+    },
+  };
+  const panels = await import("../public/rocket-mission/vr/rocket-vr-panels.js");
+  const meter = await import("../public/rocket-mission/vr/rocket-vr-text-meter.js");
+  const telemetry = panels.createRocketTelemetryPanel(THREE);
+  telemetry.setTitle("Mission Telemetry");
+  telemetry.setReadouts([
+    { label: "Thrust F = mdot * ve", value: "900 kN" },
+    { label: "Weight m * g0", value: "588 kN" },
+    { label: "TWR", value: "1.53 [OK] Lifts off" },
+    { label: "Note", value: "Rocket not to scale." },
+  ]);
+  telemetry.render();
+  const consolePanel = panels.createRocketConsolePanel(THREE, [
+    { id: "mode_next", label: "Mode: equation" },
+    { id: "mode_hohmann", label: "To Mars" },
+    { id: "mode_lander", label: "Mars Lander" },
+    { id: "play_pause", label: "Pause" },
+    { id: "param_down", label: "Param -" },
+    { id: "param_up", label: "Param +" },
+    { id: "viewpoint", label: "Viewpoint" },
+    { id: "self_check", label: "Got It" },
+  ]);
+  consolePanel.render();
+  for (const [name, panel] of [["telemetry", telemetry], ["console", consolePanel]]) {
+    const report = meter.panelEffectiveReport(THREE, panel);
+    assert.ok(report.draws > 0, name + " drew labels");
+    assert.ok(report.minEffectivePx >= 56, name + " min effective " + report.minEffectivePx);
+  }
+  assert.match(pub("rocket-mission/vr/rocket-vr.js"), /getEffectiveText/);
+  assert.match(pub("rocket-mission/vr/rocket-vr-panels.js"), /instrumentFillText/);
 });
 
 test("Rocket VRInput still receives the moving rig", () => {

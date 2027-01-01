@@ -26,6 +26,7 @@ import {
   getHohmannApsisLabels,
 } from "./rocket-vr-core.js";
 import { createRocketConsolePanel, createRocketTelemetryPanel } from "./rocket-vr-panels.js";
+import { panelEffectiveReport } from "./rocket-vr-text-meter.js";
 
 function buildStarfield(count = 900) {
   const pos = new Float32Array(count * 3);
@@ -231,30 +232,39 @@ export function mountRocketVR({ container = document.body, search = window.locat
   }
 
   const consolePanel = createRocketConsolePanel(THREE, buildConsoleButtons());
-  scene.add(consolePanel.mesh);
+  rig.add(consolePanel.mesh);
 
   const telemetryPanel = createRocketTelemetryPanel(THREE);
   telemetryPanel.setReadouts(getRocketTelemetry(state).readouts);
-  scene.add(telemetryPanel.mesh);
+  rig.add(telemetryPanel.mesh);
+  vehicle.scale.setScalar(1.85);
+
+  function facePanelToEye(mesh, eye) {
+    const dx = eye.x - mesh.position.x;
+    const dz = eye.z - mesh.position.z;
+    mesh.rotation.set(0, Math.atan2(dx, dz), 0);
+  }
 
   function placeRocketLayout() {
     const eyeY = state.standing ? 1.70 : EYE_Y;
     dioramaRoot.position.set(0, eyeY - 0.50, -1.15);
-    const radius = 1.45;
-    const leftAz = (-38 * Math.PI) / 180;
-    const rightAz = (38 * Math.PI) / 180;
+    const eye = camera.position;
+    const panelY = eye.y - 0.15;
+    const radius = 1.20;
+    const leftAz = (-24 * Math.PI) / 180;
+    const rightAz = (24 * Math.PI) / 180;
     telemetryPanel.mesh.position.set(
-      radius * Math.sin(leftAz),
-      eyeY - 0.12,
-      -radius * Math.cos(leftAz)
+      eye.x + radius * Math.sin(leftAz),
+      panelY,
+      eye.z - radius * Math.cos(leftAz)
     );
     consolePanel.mesh.position.set(
-      radius * Math.sin(rightAz),
-      eyeY - 0.18,
-      -radius * Math.cos(rightAz)
+      eye.x + radius * Math.sin(rightAz),
+      panelY,
+      eye.z - radius * Math.cos(rightAz)
     );
-    telemetryPanel.mesh.quaternion.copy(camera.quaternion);
-    consolePanel.mesh.quaternion.copy(camera.quaternion);
+    facePanelToEye(telemetryPanel.mesh, eye);
+    facePanelToEye(consolePanel.mesh, eye);
   }
   placeRocketLayout();
   telemetryPanel.render();
@@ -394,6 +404,7 @@ export function mountRocketVR({ container = document.body, search = window.locat
     if (vrInput) vrInput.update();
     stepRocketVR(state, dt);
     syncMeshes();
+    placeRocketLayout();
     if (now - lastHudMs >= 120) {
       lastHudMs = now;
       const tel = getRocketTelemetry(state);
@@ -426,6 +437,46 @@ export function mountRocketVR({ container = document.body, search = window.locat
       maxDrawCalls: 80,
       maxTriangles: 50000,
     }),
+    getEffectiveText: () => ({
+      console: panelEffectiveReport(THREE, consolePanel),
+      telemetry: panelEffectiveReport(THREE, telemetryPanel),
+    }),
+    getPanelFrame: () => {
+      camera.updateMatrixWorld(true);
+      const measure = (mesh) => {
+        mesh.updateMatrixWorld(true);
+        const hw = mesh.geometry.parameters.width / 2;
+        const hh = mesh.geometry.parameters.height / 2;
+        const corners = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([x, y]) => {
+          const v = new THREE.Vector3(x, y, 0).applyMatrix4(mesh.matrixWorld).project(camera);
+          return { x: (v.x * 0.5 + 0.5) * 1280, y: (-v.y * 0.5 + 0.5) * 800 };
+        });
+        const ys = corners.map((c) => c.y);
+        const xs = corners.map((c) => c.x);
+        return {
+          heightPct: ((Math.max(...ys) - Math.min(...ys)) / 800) * 100,
+          minX: Math.min(...xs),
+          maxX: Math.max(...xs),
+          minY: Math.min(...ys),
+          maxY: Math.max(...ys),
+        };
+      };
+      return { console: measure(consolePanel.mesh), telemetry: measure(telemetryPanel.mesh), fov: camera.fov, cam: camera.position.toArray() };
+    },
+    getPanelFacing: () => {
+      camera.updateMatrixWorld(true);
+      const eye = camera.getWorldPosition(new THREE.Vector3());
+      const measure = (mesh) => {
+        mesh.updateMatrixWorld(true);
+        const pos = mesh.getWorldPosition(new THREE.Vector3());
+        const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(mesh.getWorldQuaternion(new THREE.Quaternion()));
+        const toEye = new THREE.Vector3(eye.x - pos.x, 0, eye.z - pos.z).normalize();
+        const flat = new THREE.Vector3(normal.x, 0, normal.z).normalize();
+        const dot = Math.min(1, Math.max(-1, flat.dot(toEye)));
+        return { angleDeg: Math.acos(dot) * 180 / Math.PI, y: pos.y };
+      };
+      return { console: measure(consolePanel.mesh), telemetry: measure(telemetryPanel.mesh) };
+    },
     pressButton: handleAction,
     setMode: (mode) => { setRocketMode(state, mode); refreshHUD(); },
     step: (dt) => { stepRocketVR(state, dt); syncMeshes(); refreshHUD(); },
