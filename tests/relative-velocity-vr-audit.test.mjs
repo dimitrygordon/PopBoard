@@ -14,7 +14,7 @@ test("relative-velocity VR audit: self-drawn canvas fonts are at least 56 px", (
   assert.ok(fonts.length >= 8, "expected canvas font assignments");
   for (const px of fonts) assert.ok(px >= 56, "canvas font " + px + " below 56");
   assert.match(src, /RELV_BOARD_HEIGHT/);
-  assert.match(src, /vectorCanvas.height = 512/);
+  assert.match(src, /vectorCanvas.height = 640/);
 });
 
 test("relative-velocity VR audit: button panels use one font size and equal column widths", () => {
@@ -25,9 +25,9 @@ test("relative-velocity VR audit: button panels use one font size and equal colu
   assert.match(src, /installEffectiveTextProbe/);
   assert.match(read("public/relative-velocity/vr/effective-text.js"), /1204\.7/);
   assert.doesNotMatch(src, /fitPanelFont/);
-  assert.match(src, /mesh\.position\.y = eye\.y - 0\.02/);
-  assert.match(src, /place\(boardPanel\.mesh, -34\)/);
-  assert.match(src, /place\(consolePanel\.mesh, 34\)/);
+  assert.match(src, /mesh\.position\.y = eye\.y \+ 0\.10/);
+  assert.match(src, /place\(boardPanel\.mesh, -18\)/);
+  assert.match(src, /place\(consolePanel\.mesh, 18\)/);
   assert.match(src, /w: boardBtnW/);
   assert.equal((src.match(/w: boardBtnW/g) || []).length, 3);
 
@@ -35,16 +35,18 @@ test("relative-velocity VR audit: button panels use one font size and equal colu
   for (const scene of ["river", "truck", "walkway", "kart"]) {
     state.scene = scene;
     const buttons = getRelvConsoleButtons(state);
-    const widths = new Set(buttons.map((b) => b.w));
+    const grid = buttons.filter((b) => b.id !== "exit");
+    const widths = new Set(grid.map((b) => b.w));
     const heights = new Set(buttons.map((b) => b.h));
     assert.equal(widths.size, 1, scene + " widths");
     assert.equal(heights.size, 1, scene + " heights");
     assert.ok([...widths][0] >= 112);
-    assert.ok([...heights][0] >= 72);
+    assert.ok([...heights][0] >= 112);
     for (const b of buttons) {
       assert.ok(b.x + b.w <= RELV_CONSOLE_WIDTH - 16, b.id + " fits canvas");
     }
-    assert.equal(buttons.length % 2, 0, scene + " grid has no holes");
+    assert.equal(grid.length % 2, 0, scene + " grid has no holes");
+    assert.equal(buttons.some((b) => b.id === "exit" && b.label === "Exit VR"), true);
   }
 });
 
@@ -61,6 +63,10 @@ test("relative-velocity VR audit: preview hides Enter VR and keeps Exit VR Previ
   assert.match(src, /enterBtn.hidden = true/);
   assert.match(src, /Exit VR Preview/);
   assert.match(src, /new VRInput\(THREE, renderer, rig/);
+  assert.match(src, /onSelectStart: \(_index, ray\)/);
+  assert.match(src, /onThumbstick: \(index, axes\)/);
+  assert.doesNotMatch(src, /ev\.controller/);
+  assert.doesNotMatch(src, /ev\.handedness/);
 });
 
 test("relative-velocity VR audit: locked valve is labeled, not only dimmed", () => {
@@ -70,8 +76,10 @@ test("relative-velocity VR audit: locked valve is labeled, not only dimmed", () 
   assert.equal(valve.label, "Locked");
 });
 
-test("relative-velocity VR audit: mobile metadata is at least 13 px", () => {
+test("relative-velocity VR audit: mobile metadata is at least 14 px", () => {
   const css = read("public/relative-velocity/rv.css");
   assert.doesNotMatch(css, /font-size: 12px/);
-  assert.match(css, /\.rv-valve-tag[\s\S]*font-size: 13px/);
+  assert.doesNotMatch(css, /font-size: 13px/);
+  assert.match(css, /\.rv-valve-tag[\s\S]*font-size: 14px/);
+  assert.match(css, /\.rv-eq sub, \.rv sub \{ font-size: 14px; \}/);
 });

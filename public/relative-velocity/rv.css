@@ -133,7 +133,8 @@ html, body.rv { margin: 0; min-height: 100%; background: var(--rv-paper); color:
   box-shadow: 0 0 0 4px var(--rv-valve-ring, #8E8A84); }
 .rv-valve[data-state="on"] { --rv-valve-ring: var(--rv-medium); }
 .rv-valve-tag { position: absolute; left: 50%; bottom: -10px; transform: translateX(-50%); padding: 0 7px; border-radius: 999px; corner-shape: round; --sq: 0;
-  background: #8E8A84; color: #FCF7EB; font-size: 13px; font-weight: 700; line-height: 18px; letter-spacing: 0.04em; pointer-events: none; }
+  background: #8E8A84; color: #FCF7EB; font-size: 14px; font-weight: 700; line-height: 18px; letter-spacing: 0.04em; pointer-events: none; }
+.rv-eq sub, .rv sub { font-size: 14px; }
 .rv-valve[data-state="on"] .rv-valve-tag { background: var(--rv-medium); color: #1F1D1A; }
 .rv-valve img { width: 100%; height: 100%; display: block; pointer-events: none; transition: transform 0.15s ease-out; }
 .rv-valve[aria-disabled="true"] { cursor: not-allowed; }

@@ -164,12 +164,39 @@ function drawButton(ctx, b, hovered) {
           : "#94A3B8";
   ctx.stroke();
 
-  ctx.fillStyle = b.disabled ? "#64748B" : b.active ? "#0B1130" : "#F3EAD6";
-  ctx.font = "700 " + (b.fontPx || 110) + "px " + FONT_STACK;
+  if (b.exit) {
+    ctx.fillStyle = "#2A1B18";
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#D55E00";
+    ctx.stroke();
+    ctx.fillStyle = "#F4EFE6";
+  } else {
+    ctx.fillStyle = b.disabled ? "#F3EAD6" : b.active ? "#0B1130" : "#F3EAD6";
+  }
+  ctx.font = "700 " + (b.fontPx || 72) + "px " + FONT_STACK;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   const label = b.label;
-  ctx.fillText(label, b.x + b.w / 2, b.y + b.h / 2 + 2);
+  ctx.fillText(label, b.x + b.w / 2, b.y + b.h / 2);
+}
+
+function fillClampedLabel(ctx, text, x, y, canvasW) {
+  const margin = 16;
+  const maxW = canvasW - margin * 2;
+  const raw = String(text);
+  const width = ctx.measureText(raw).width;
+  if (width <= maxW) {
+    const half = width / 2;
+    const clamped = Math.min(canvasW - margin - half, Math.max(margin + half, x));
+    ctx.fillText(raw, clamped, y);
+    return;
+  }
+  const open = raw.lastIndexOf(" (");
+  const line1 = open > 0 ? raw.slice(0, open) : raw;
+  const line2 = open > 0 ? raw.slice(open + 1) : "";
+  ctx.fillText(line1, canvasW / 2, y - 36);
+  if (line2) ctx.fillText(line2, canvasW / 2, y);
 }
 
 function wrapFillText(ctx, text, x, y, maxW, lineH) {
@@ -281,13 +308,13 @@ export async function initRelativeVelocityVR() {
     const place = (mesh, azDeg) => {
       const az = (azDeg * Math.PI) / 180;
       mesh.position.copy(eye)
-        .addScaledVector(forward, Math.cos(az) * 1.20)
-        .addScaledVector(right, Math.sin(az) * 1.20);
-      mesh.position.y = eye.y - 0.02;
+        .addScaledVector(forward, Math.cos(az) * 1.78)
+        .addScaledVector(right, Math.sin(az) * 1.78);
+      mesh.position.y = eye.y + 0.10;
       mesh.lookAt(eye.x, mesh.position.y, eye.z);
     };
-    place(boardPanel.mesh, -34);
-    place(consolePanel.mesh, 34);
+    place(boardPanel.mesh, -18);
+    place(consolePanel.mesh, 18);
   }
 
   function updateViewerBadge() {
@@ -334,7 +361,7 @@ export async function initRelativeVelocityVR() {
         ctx.font = "700 68px " + FONT_STACK;
         ctx.textAlign = "center";
         ctx.textBaseline = "bottom";
-        ctx.fillText(entry.label + ": 0", xStart, y - 18);
+        fillClampedLabel(ctx, entry.label + ": 0", xStart, y - 18, W);
       } else {
         const xEnd = xStart + lenPx;
         if (dashed) ctx.setLineDash([14, 8]);
@@ -353,11 +380,7 @@ export async function initRelativeVelocityVR() {
         ctx.font = "700 68px " + FONT_STACK;
         ctx.textAlign = "center";
         ctx.textBaseline = "bottom";
-        ctx.fillText(
-          entry.label + " (" + entry.valueText + ")",
-          (xStart + xEnd) / 2,
-          y - 16
-        );
+        fillClampedLabel(ctx, entry.label + " (" + entry.valueText + ")", (xStart + xEnd) / 2, y - 16, W);
       }
       ctx.restore();
       return xStart + lenPx;
@@ -514,7 +537,7 @@ export async function initRelativeVelocityVR() {
       statusLine = "Kart " + k.kartSpeedMph + " | Boost " + (k.boostOn ? k.boostSpeedMph : 0) + " | Rival " + k.rivalSpeedMph + " mph";
     }
     if (state.calm) statusLine = CALM_CAPTION + " | " + statusLine;
-    ctx.fillText(statusLine, 34, H - 64);
+    ctx.fillText(statusLine, 34, 64);
 
     consolePanel.texture.needsUpdate = true;
     consoleDirty = false;
@@ -532,6 +555,66 @@ export async function initRelativeVelocityVR() {
     if (kartLblMesh) panels.push({ id: "kart", mesh: kartLblMesh, canvas: kartLblCanvas });
     if (rivalLblMesh) panels.push({ id: "rival", mesh: rivalLblMesh, canvas: rivalLblCanvas });
     publishEffectiveText(panels);
+    const buttons = [...getRelvConsoleButtons(state), ...BOARD_BUTTONS];
+    const consoleStd = Math.min(...getRelvConsoleButtons(state).map((b) => b.h)) * (consolePanel.mesh.geometry.parameters.width / consolePanel.canvas.width) * (1024 / 0.80);
+    const boardStd = Math.min(...BOARD_BUTTONS.map((b) => b.h)) * (boardPanel.mesh.geometry.parameters.width / boardPanel.canvas.width) * (1024 / 0.80);
+    window.__vrButtons = {
+      minCanvasH: Math.min(...buttons.map((b) => b.h)),
+      standardPx: Math.min(consoleStd, boardStd),
+    };
+    window.__vrPreview = {
+      camera,
+      panels: [consolePanel.mesh, boardPanel.mesh, vectorMesh].filter(Boolean),
+      subjectRoot: dioramaGroup,
+      controlMesh: consolePanel.mesh,
+      controlCanvas: consolePanel.canvas,
+      telemetryCanvas: boardPanel.canvas,
+      getControlButtons: () => getRelvConsoleButtons(state).map((b) => ({
+        id: b.id,
+        label: b.label,
+        x: b.x,
+        y: b.y,
+        width: b.w,
+        height: b.h,
+      })),
+    };
+    window.__vrSessionApi = {
+      get input() { return vrInput; },
+      isSessionActive: () => !!(sessionCtrl && sessionCtrl.isActive()),
+      getState: () => ({
+        scene: state.scene,
+        paused: state.paused,
+        exited: !running,
+      }),
+      rayForButton(id) {
+        const buttons = id === "exit" || getRelvConsoleButtons(state).some((b) => b.id === id)
+          ? getRelvConsoleButtons(state)
+          : BOARD_BUTTONS;
+        const button = buttons.find((b) => b.id === id);
+        const mesh = buttons === BOARD_BUTTONS ? boardPanel.mesh : consolePanel.mesh;
+        const canvas = buttons === BOARD_BUTTONS ? boardPanel.canvas : consolePanel.canvas;
+        if (!button || !mesh) return null;
+        mesh.updateWorldMatrix(true, false);
+        const u = (button.x + button.w / 2) / canvas.width;
+        const v = 1 - (button.y + button.h / 2) / canvas.height;
+        const local = new THREE.Vector3((u - 0.5) * mesh.geometry.parameters.width, (v - 0.5) * mesh.geometry.parameters.height, 0);
+        const target = local.applyMatrix4(mesh.matrixWorld);
+        const origin = new THREE.Vector3();
+        camera.getWorldPosition(origin);
+        const dir = target.clone().sub(origin).normalize();
+        return { origin, dir };
+      },
+    };
+    window.__vrContrastPairs = [
+      ["#F3EAD6", "#141B26"],
+      ["#F3EAD6", "#111827"],
+      ["#B9C4D4", "#111827"],
+      ["#E6B84C", "#111827"],
+      ["#56B4E9", "#111827"],
+      ["#0B1130", "#E6B84C"],
+      ["#F4EFE6", "#2A1B18"],
+      ["#F3EAD6", "#1D2432"],
+    ];
   }
 
   function drawBoardHUD() {
@@ -599,6 +682,10 @@ export async function initRelativeVelocityVR() {
   }
 
   function handleAction(id) {
+    if (id === "exit") {
+      stopPreview();
+      return;
+    }
     if (id.startsWith("scene:")) {
       setScene(state, id.slice(6));
       updateViewerBadge();
@@ -857,15 +944,15 @@ export async function initRelativeVelocityVR() {
 
     // Floating 1D vector stack canvas above the scene lane
     vectorCanvas = document.createElement("canvas");
-    vectorCanvas.width = 1024;
-    vectorCanvas.height = 512;
+    vectorCanvas.width = 1536;
+    vectorCanvas.height = 640;
     vectorTex = new THREE.CanvasTexture(vectorCanvas);
     vectorTex.colorSpace = THREE.SRGBColorSpace;
     vectorMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.72, 0.36),
+      new THREE.PlaneGeometry(1.08, 0.24),
       new THREE.MeshBasicMaterial({ map: vectorTex })
     );
-    vectorMesh.position.set(-0.08, 0.28, -0.78);
+    vectorMesh.position.set(-0.08, 0.24, -0.78);
     dioramaGroup.add(vectorMesh);
 
     // Lane fade overlay for frame/scene switch (100 ms / 200 ms)
@@ -1084,7 +1171,7 @@ export async function initRelativeVelocityVR() {
       THREE,
       width: RELV_CONSOLE_WIDTH,
       height: RELV_CONSOLE_HEIGHT,
-      worldWidth: 0.469,
+      worldWidth: 0.88,
       fontPx: 56,
     });
     scene.add(consolePanel.mesh);
@@ -1093,7 +1180,7 @@ export async function initRelativeVelocityVR() {
       THREE,
       width: RELV_BOARD_WIDTH,
       height: RELV_BOARD_HEIGHT,
-      worldWidth: 0.537,
+      worldWidth: 1.02,
       fontPx: 56,
     });
     scene.add(boardPanel.mesh);
@@ -1101,25 +1188,15 @@ export async function initRelativeVelocityVR() {
 
     // Comfort (30-deg snap turn only) & VRInput built strictly before setSession
     comfort = createVRComfort({ rig, snapTurnDeg: 30 });
-    const xrRaycaster = new THREE.Raycaster();
-    const xrMat = new THREE.Matrix4();
-
-    function pickPanelFromController(controller) {
-      if (!controller) return null;
-      xrMat.identity().extractRotation(controller.matrixWorld);
-      xrRaycaster.ray.origin.setFromMatrixPosition(controller.matrixWorld);
-      xrRaycaster.ray.direction.set(0, 0, -1).applyMatrix4(xrMat);
-      const hits = xrRaycaster.intersectObjects([consolePanel.mesh, boardPanel.mesh], false);
-      return hits.length > 0 ? hits[0] : null;
-    }
 
     sessionCtrl = createVRSession({
       renderer,
       onBuildRig: () => {
         if (!vrInput) {
           vrInput = new VRInput(THREE, renderer, rig, {
-            onSelectStart: (ev) => {
-              const hit = pickPanelFromController(ev && ev.controller);
+            onSelectStart: (_index, ray) => {
+              if (!vrInput || !ray) return;
+              const hit = vrInput.hitTest(ray, [consolePanel.mesh, boardPanel.mesh])[0];
               if (!hit || !hit.uv) return;
               if (hit.object === consolePanel.mesh) {
                 const px = hit.uv.x * consolePanel.canvas.width;
@@ -1141,10 +1218,8 @@ export async function initRelativeVelocityVR() {
                 }
               }
             },
-            onThumbstick: (ev) => {
-              if (ev && ev.handedness === "right") {
-                comfort.processThumbstick(ev.x || 0, performance.now());
-              }
+            onThumbstick: (index, axes) => {
+              if (index === 1 && axes) comfort.processThumbstick(axes.x, performance.now());
             },
           });
         }
@@ -1284,6 +1359,7 @@ export async function initRelativeVelocityVR() {
   function stopPreview() {
     running = false;
     if (rafId) cancelAnimationFrame(rafId);
+    if (sessionCtrl && sessionCtrl.isActive()) sessionCtrl.exitVR();
     overlay.style.display = "none";
     if (enterBtn) {
       enterBtn.hidden = false;

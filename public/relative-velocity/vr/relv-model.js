@@ -620,17 +620,18 @@ export function stepScenePhysics(state, dt) {
  * Console HUD button definitions (1024 x 768 canvas, all hit targets >= 112 px).
  * Concise labels so zero text overflows or overlaps.
  */
-export const RELV_CONSOLE_WIDTH = 1100;
-export const RELV_CONSOLE_HEIGHT = 1100;
+export const RELV_CONSOLE_WIDTH = 1280;
+export const RELV_CONSOLE_HEIGHT = 1560;
 export const RELV_BOARD_WIDTH = 1280;
 export const RELV_BOARD_HEIGHT = 940;
 
 const CONSOLE_COLS = 2;
 const CONSOLE_MARGIN = 32;
-const CONSOLE_GAP = 16;
+const CONSOLE_GAP = 20;
+const CONSOLE_TOP = 128;
 const CONSOLE_BTN_W = Math.floor((RELV_CONSOLE_WIDTH - CONSOLE_MARGIN * 2 - CONSOLE_GAP * (CONSOLE_COLS - 1)) / CONSOLE_COLS);
-const CONSOLE_BTN_H = 112;
-const CONSOLE_ROW_PITCH = 118;
+const CONSOLE_BTN_H = 128;
+const CONSOLE_ROW_PITCH = 140;
 
 function placeConsoleButton(buttons, spec) {
   const index = buttons.length;
@@ -640,7 +641,7 @@ function placeConsoleButton(buttons, spec) {
     id: spec.id,
     label: spec.label,
     x: CONSOLE_MARGIN + col * (CONSOLE_BTN_W + CONSOLE_GAP),
-    y: 24 + row * CONSOLE_ROW_PITCH,
+    y: CONSOLE_TOP + row * CONSOLE_ROW_PITCH,
     w: CONSOLE_BTN_W,
     h: CONSOLE_BTN_H,
     active: !!spec.active,
@@ -731,6 +732,19 @@ export function getRelvConsoleButtons(state) {
       active: state.heightMode === "standing",
     });
   }
+
+  const last = buttons[buttons.length - 1];
+  buttons.push({
+    id: "exit",
+    label: "Exit VR",
+    x: CONSOLE_MARGIN,
+    y: last.y + last.h + 20,
+    w: RELV_CONSOLE_WIDTH - CONSOLE_MARGIN * 2,
+    h: CONSOLE_BTN_H,
+    active: false,
+    disabled: false,
+    exit: true,
+  });
 
   return buttons;
 }
