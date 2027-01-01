@@ -11,7 +11,7 @@ export const ROOM = {
   pedestal: { x: 0, z: -0.85 }, plinthY: 0.8, specBase: 1.0,
   get seaY() { return this.specBase - BLOCK.bottom; },          // sea level 0.38 m above the specimen base (700 km fits)
   puzzle: { x: -1.45, z: -0.5, y: 0.8 },
-  board: { x: 0, y: 2.22, z: -1.8, w: 1.3 },
+  board: { x: 0, y: 1.92, z: -1.8, w: 1.14 },
   console: { x: 1.0, y: 1.28, z: -0.2, w: 0.55 }
 };
 /** Every CanvasTexture in the scene: sRGB, no mipmaps, plain linear filtering (RGBA8, w x h x 4 bytes on the GPU, no 4/3 mip tail). */
@@ -160,7 +160,7 @@ export function createDiorama(THREE, { fociCap = FOCI_CAP } = {}) {
     g.fillStyle = "#f6efe2"; g.font = FONT(64, 800); g.textBaseline = "top"; g.fillText(LEGEND_TITLE, 40, 26);
     const gr = g.createLinearGradient(40, 0, 1280, 0); for (const [k, col] of DEPTH_STOPS) gr.addColorStop(k / 700, col);
     g.fillStyle = gr; g.beginPath(); g.roundRect(40, 112, 1240, 44, 12); g.fill();
-    DEPTH_CLASSES.forEach((cl, i) => { const x = 40 + i * 420; g.font = FONT(56, 800); g.fillStyle = "#f6efe2"; g.fillText(cl.name, x, 178); g.fillStyle = "#cfc6b6"; g.font = FONT(50, 600); g.fillText(cl.km0 + " to " + cl.km1 + " km", x, 252); });
+    DEPTH_CLASSES.forEach((cl, i) => { const x = 40 + i * 420; g.font = FONT(56, 800); g.fillStyle = "#f6efe2"; g.fillText(cl.name, x, 174); g.fillStyle = "#cfc6b6"; g.font = FONT(56, 600); g.fillText(cl.km0 + " to " + cl.km1 + " km", x, 248); });
     const tex = own(canvasTexture(THREE, c));
     const m = new THREE.Mesh(own(new THREE.PlaneGeometry(0.5, 0.5 * 340 / 1320)), own(new THREE.MeshBasicMaterial({ map: tex, transparent: true })));
     m.name = "legend"; m.userData.text = LEGEND_TITLE; return m;
@@ -192,7 +192,7 @@ export function createDiorama(THREE, { fociCap = FOCI_CAP } = {}) {
       g.fillStyle = on ? hex : "#3a4048"; g.beginPath(); g.arc(128, 128, 124, 0, Math.PI * 2); g.fill();
       g.lineWidth = 12; g.strokeStyle = on ? "#fff3cf" : "#59606a"; g.beginPath(); g.arc(128, 128, 104, 0, Math.PI * 2); g.stroke();
       g.fillStyle = on ? "#3a2a10" : "#59606a"; g.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, r = k % 2 ? 30 : 70; g.lineTo(128 + r * Math.cos(a), 112 + r * Math.sin(a)); } g.closePath(); g.fill();
-      g.font = FONT(44, 800); g.textAlign = "center"; g.fillText(label, 128, 214); g.restore();
+      g.font = FONT(56, 800); g.textAlign = "center"; g.fillText(label, 128, 206); g.restore();
     }));
     return own(canvasTexture(THREE, c));
   })();

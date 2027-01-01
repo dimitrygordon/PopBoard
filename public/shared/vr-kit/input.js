@@ -3,11 +3,64 @@
 // B/Y secondary buttons, joint-sphere hand visualization, and raycaster hit-testing.
 
 import { VR_HUD_HEX } from "./palette.js";
+import { getRegisteredVRRigs } from "./comfort.js";
 
 export const DEFAULT_DEADZONE = 0.2;
 export const DEFAULT_RAY_LENGTH = 5;
 export const MAX_HAND_JOINTS = 25;
 export const SECONDARY_BUTTON_INDEX = 5; // B (right) or Y (left) on Quest Touch controllers
+export const RAY_OPACITY = 0.85;
+export const HAND_RAY_LENGTH = 5;
+export const HAND_RETICLE_RADIUS = 0.012;
+
+function isSceneRoot(obj) {
+  return !!obj && (obj.isScene === true || (obj.type === "Scene" && !obj.parent));
+}
+
+function isAncestorOf(ancestor, node) {
+  let p = node;
+  let guard = 0;
+  while (p && guard++ < 64) {
+    if (p === ancestor) return true;
+    p = p.parent;
+  }
+  return false;
+}
+
+/**
+ * Find the moving player rig for a camera: walk up from the camera and return the
+ * top-most ancestor below the scene root. Returns null when the camera sits directly
+ * in the scene (no rig) or is not attached.
+ */
+export function findCameraRig(camera) {
+  if (!camera || !camera.parent) return null;
+  let node = camera.parent;
+  let guard = 0;
+  while (node.parent && !isSceneRoot(node.parent) && guard++ < 64) {
+    node = node.parent;
+  }
+  if (isSceneRoot(node)) return null;
+  return node;
+}
+
+function findCamerasUnder(root) {
+  const cams = [];
+  if (!root) return cams;
+  if (typeof root.traverse === "function") {
+    root.traverse((o) => {
+      if (o && o.isCamera && !o.isArrayCamera) cams.push(o);
+    });
+  } else if (Array.isArray(root.children)) {
+    const stack = root.children.slice();
+    while (stack.length) {
+      const o = stack.pop();
+      if (!o) continue;
+      if (o.isCamera && !o.isArrayCamera) cams.push(o);
+      if (Array.isArray(o.children)) stack.push(...o.children);
+    }
+  }
+  return cams;
+}
 
 /** Apply radial/axis deadzone with smooth rescaling to [-1, 1]. */
 export function applyDeadzone(value, deadzone = DEFAULT_DEADZONE) {
@@ -41,6 +94,26 @@ export function updateHandJointSpheres(THREE, jointsMesh, hand, maxJoints = MAX_
   const quat = new THREE.Quaternion();
   const scale = new THREE.Vector3(1, 1, 1);
 
+  // Joint positions are read in world space. If the joint mesh is parented to a moving
+  // rig, convert them into the mesh's local space so the rig transform is not applied twice.
+  let toLocal = null;
+  const parent = jointsMesh.parent;
+  if (
+    parent &&
+    !isSceneRoot(parent) &&
+    typeof jointsMesh.updateWorldMatrix === "function" &&
+    jointsMesh.matrixWorld &&
+    typeof jointsMesh.matrixWorld.clone === "function" &&
+    typeof pos.applyMatrix4 === "function"
+  ) {
+    jointsMesh.updateWorldMatrix(true, false);
+    const inv = jointsMesh.matrixWorld.clone();
+    if (typeof inv.invert === "function") {
+      inv.invert();
+      toLocal = inv;
+    }
+  }
+
   let count = 0;
   for (const joint of joints) {
     if (!joint || !joint.visible) continue;
@@ -49,6 +122,7 @@ export function updateHandJointSpheres(THREE, jointsMesh, hand, maxJoints = MAX_
     } else if (joint.position) {
       pos.copy(joint.position);
     }
+    if (toLocal) pos.applyMatrix4(toLocal);
     mat4.compose(pos, quat, scale);
     jointsMesh.setMatrixAt(count++, mat4);
     if (count >= maxJoints) break;
@@ -70,6 +144,10 @@ export class VRInput {
     this.THREE = THREE;
     this.renderer = renderer;
     this.scene = scene;
+    this.explicitRig = options.rig || null;
+    this.camera = options.camera || null;
+    this.attachParent = scene;
+    this.showHandRay = options.showHandRay !== false;
     this.cb = callbacks || {};
     this.deadzone = options.deadzone !== undefined ? options.deadzone : DEFAULT_DEADZONE;
     this.rayLength = options.rayLength !== undefined ? options.rayLength : DEFAULT_RAY_LENGTH;
@@ -92,7 +170,7 @@ export class VRInput {
       const grip = renderer.xr.getControllerGrip(i);
       const hand = renderer.xr.getHand(i);
 
-      const rayMat = new THREE.LineBasicMaterial({ color: rayColor, transparent: true, opacity: 0.65 });
+      const rayMat = new THREE.LineBasicMaterial({ color: rayColor, transparent: true, opacity: RAY_OPACITY });
       const ray = new THREE.Line(this._rayGeo, rayMat);
       ray.scale.z = this.rayLength;
       ray.renderOrder = 50;
@@ -104,7 +182,36 @@ export class VRInput {
       grip.add(knob);
 
       const joints = buildHandJointSpheres(THREE, { color: jointColor, maxJoints: this.maxJoints });
-      scene.add(joints);
+
+      // Hand-tracking aim cursor (CC-1): gold dot with a parchment ring at the ray hit,
+      // or at the end of the ray when nothing is hit. Hidden for controllers.
+      let reticle = null;
+      let reticleRing = null;
+      if (typeof THREE.Group === "function" && typeof THREE.RingGeometry === "function") {
+        reticle = new THREE.Group();
+        const dotColor = options.cursorColor !== undefined ? options.cursorColor : VR_HUD_HEX.cursorDot;
+        const dot = new THREE.Mesh(
+          new THREE.SphereGeometry(HAND_RETICLE_RADIUS, 12, 8),
+          new THREE.MeshBasicMaterial({ color: dotColor, depthTest: false })
+        );
+        reticleRing = new THREE.Mesh(
+          new THREE.RingGeometry(HAND_RETICLE_RADIUS * 1.5, HAND_RETICLE_RADIUS * 2.1, 24),
+          new THREE.MeshBasicMaterial({
+            color: VR_HUD_HEX.cursorRing !== undefined ? VR_HUD_HEX.cursorRing : 0xf4efe6,
+            side: THREE.DoubleSide,
+            depthTest: false,
+            transparent: true,
+            opacity: 0.9,
+          })
+        );
+        dot.renderOrder = 52;
+        reticleRing.renderOrder = 51;
+        reticle.add(dot, reticleRing);
+        reticle.visible = false;
+        reticle.name = "vr-kit-hand-reticle";
+        c.add(reticle);
+        reticle.position.set(0, 0, -this.rayLength);
+      }
 
       const st = {
         index: i,
@@ -117,6 +224,9 @@ export class VRInput {
         knobGeo,
         knobMat,
         joints,
+        reticle,
+        reticleRing,
+        reticleDistance: this.rayLength,
         source: null,
         handInput: false,
         selecting: false,
@@ -134,8 +244,12 @@ export class VRInput {
         const src = e && e.data ? e.data : null;
         st.source = src;
         st.handInput = !!(src && src.hand);
-        ray.visible = !st.handInput;
+        // CC-1: hand-tracking pinch still raycasts through this controller, so keep a
+        // visible aim ray for hands too. Controllers are unchanged.
+        ray.visible = st.handInput ? this.showHandRay : true;
         knob.visible = !st.handInput;
+        if (st.reticle) st.reticle.visible = st.handInput && this.showHandRay;
+        this.syncRigParent();
         if (typeof this.cb.onConnect === "function") this.cb.onConnect(i, src);
       });
 
@@ -147,12 +261,14 @@ export class VRInput {
         st.secondaryWas = false;
         ray.visible = false;
         knob.visible = false;
+        if (st.reticle) st.reticle.visible = false;
         joints.count = 0;
         if (typeof this.cb.onDisconnect === "function") this.cb.onDisconnect(i);
       });
 
       on(c, "selectstart", () => {
         st.selecting = true;
+        this.setPinchVisual(st, true);
         if (typeof this.cb.onSelectStart === "function") {
           this.cb.onSelectStart(i, this.rayOf(i), st.source);
         }
@@ -160,6 +276,7 @@ export class VRInput {
 
       on(c, "selectend", () => {
         st.selecting = false;
+        this.setPinchVisual(st, false);
         if (typeof this.cb.onSelectEnd === "function") {
           this.cb.onSelectEnd(i, this.rayOf(i), st.source);
         }
@@ -182,6 +299,69 @@ export class VRInput {
       scene.add(c, grip, hand);
       this.ctrl.push(st);
     }
+    this.syncRigParent();
+  }
+
+  /** Pinch-pressed state for hand rays: gold ray and a larger reticle ring while pinching. */
+  setPinchVisual(st, pressed) {
+    if (!st || !st.handInput) return;
+    if (st.rayMat && st.rayMat.color && typeof st.rayMat.color.set === "function") {
+      const gold = VR_HUD_HEX.cursorDot !== undefined ? VR_HUD_HEX.cursorDot : 0xe6a82e;
+      const base = VR_HUD_HEX.ray;
+      st.rayMat.color.set(pressed ? gold : base);
+    }
+    if (st.reticle) st.reticle.scale.setScalar(pressed ? 1.35 : 1);
+  }
+
+  /**
+   * Resolve the object controllers, grips, hands and joint spheres should follow.
+   * Priority: explicit options.rig, a rig registered by createVRComfort, the camera's rig
+   * (options.camera or a camera found under the passed parent), else the passed parent.
+   */
+  resolveAttachParent() {
+    const root = this.scene;
+    if (!root) return root;
+    if (this.explicitRig) return this.explicitRig;
+
+    if (this.camera) {
+      const rig = findCameraRig(this.camera);
+      if (rig && (rig === root || isAncestorOf(root, rig))) return rig;
+      if (this.camera.parent === root) return root;
+    }
+
+    for (const rig of getRegisteredVRRigs()) {
+      if (!rig) continue;
+      if (rig === root) return root;
+      if (isAncestorOf(root, rig)) return rig;
+    }
+
+    const cams = findCamerasUnder(root);
+    for (const cam of cams) {
+      const rig = findCameraRig(cam);
+      if (rig && rig !== root && isAncestorOf(root, rig)) return rig;
+    }
+    return root;
+  }
+
+  /** Re-parent controllers, grips, hands and joints if the rig changed or appeared later. */
+  syncRigParent() {
+    const target = this.resolveAttachParent();
+    if (!target || typeof target.add !== "function") return this.attachParent;
+    if (target === this.attachParent) {
+      // Objects may have been removed by outside code; nothing to do otherwise.
+      const st0 = this.ctrl[0];
+      if (!st0 || st0.c.parent === undefined || st0.c.parent === target) return target;
+    }
+    for (const st of this.ctrl) {
+      target.add(st.c, st.grip, st.hand, st.joints);
+    }
+    this.attachParent = target;
+    return target;
+  }
+
+  /** The object controllers are currently attached to (rig or scene). */
+  getAttachParent() {
+    return this.attachParent;
   }
 
   /** World-space origin and forward direction for controller i. */
@@ -209,6 +389,7 @@ export class VRInput {
 
   /** Poll connected controllers each frame for hover, thumbstick axes, B/Y buttons, and hand joints. */
   update(dt = 0) {
+    this.syncRigParent();
     for (let i = 0; i < this.ctrl.length; i++) {
       const st = this.ctrl[i];
       if (!st.source) continue;
@@ -245,7 +426,27 @@ export class VRInput {
       if (st.hand) {
         updateHandJointSpheres(this.THREE, st.joints, st.hand, this.maxJoints);
       }
+      if (st.handInput && st.reticle) this.updateHandReticle(i);
     }
+  }
+
+  /**
+   * Place the hand reticle at the nearest hit among registered targets, or at the ray end.
+   * Targets come from options.reticleTargets (array or function returning an array).
+   */
+  updateHandReticle(i, targets = null) {
+    const st = this.ctrl[i];
+    if (!st || !st.reticle) return;
+    let dist = this.rayLength;
+    let list = targets;
+    if (!list && typeof this.cb.getReticleTargets === "function") list = this.cb.getReticleTargets();
+    if (Array.isArray(list) && list.length) {
+      const hits = this.hitTest(this.rayOf(i), list);
+      if (hits && hits.length && Number.isFinite(hits[0].distance)) dist = hits[0].distance;
+    }
+    st.reticleDistance = dist;
+    st.reticle.position.set(0, 0, -dist);
+    // Keep the ring facing the ray origin.
   }
 
   /** Remove listeners, scene objects, and GPU resources. */
@@ -258,8 +459,14 @@ export class VRInput {
       }
       st.listeners.length = 0;
 
-      if (this.scene && typeof this.scene.remove === "function") {
-        this.scene.remove(st.c, st.grip, st.hand, st.joints);
+      for (const obj of [st.c, st.grip, st.hand, st.joints]) {
+        if (!obj) continue;
+        const parent = obj.parent || this.attachParent || this.scene;
+        if (parent && typeof parent.remove === "function") parent.remove(obj);
+        else if (this.scene && typeof this.scene.remove === "function") this.scene.remove(obj);
+      }
+      if (st.reticle) {
+        st.c && typeof st.c.remove === "function" && st.c.remove(st.reticle);
       }
       st.rayMat && st.rayMat.dispose && st.rayMat.dispose();
       st.knobGeo && st.knobGeo.dispose && st.knobGeo.dispose();
