@@ -51,8 +51,8 @@ const SIM4_FILES = [
 ];
 
 test("VR HUD dimensions, typography floors (>= 72 px titles, >= 56 px button/body/verdict, >= 44 px captions), and scale 1.0", () => {
-  assert.equal(CONSOLE_WIDTH_PX, 1024);
-  assert.equal(CONSOLE_HEIGHT_PX, 640);
+  assert.equal(CONSOLE_WIDTH_PX, 1280);
+  assert.equal(CONSOLE_HEIGHT_PX, 800);
   assert.equal(TELEMETRY_WIDTH_PX, 1024);
   assert.equal(TELEMETRY_HEIGHT_PX, 512);
   assert.ok(MIN_TITLE_PX >= 72);

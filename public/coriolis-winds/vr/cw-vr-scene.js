@@ -19,7 +19,8 @@ import {
 export const GLOBE_RADIUS = 0.42;
 export const TURNTABLE_RADIUS = 0.34;
 export const GLOBE_POS = Object.freeze([-0.38, 1.18, -1.25]);
-export const TURNTABLE_POS = Object.freeze([0.48, 1.02, -1.18]);
+export const TURNTABLE_POS = Object.freeze([0.78, 1.02, -1.08]);
+export const TURNTABLE_SHIFT = Object.freeze([TURNTABLE_POS[0] - 0.48, TURNTABLE_POS[2] + 1.18]);
 export const MAX_WIND_INSTANCES = 96;
 export const MAX_CELL_SEGMENTS = 180;
 export const TRAIL_SEGMENTS = 128;
@@ -262,7 +263,7 @@ function buildPlanetTexture(THREE, planetId) {
  * Procedural top-face texture for the Flat Frictionless Polar Turntable (30 px labels).
  */
 function buildTurntableTexture(THREE) {
-  const s = 512;
+  const s = 1024;
   const c = document.createElement("canvas");
   c.width = s;
   c.height = s;
@@ -292,13 +293,13 @@ function buildTurntableTexture(THREE) {
   // Target marker at top (12 o'clock)
   ctx.fillStyle = CW_VR_PALETTE.brass;
   ctx.beginPath();
-  ctx.arc(cx, 32, 13, 0, Math.PI * 2);
+  ctx.arc(cx, 64, 26, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = CW_VR_PALETTE.ink;
-  ctx.font = "700 30px 'IBM Plex Sans', sans-serif";
+  ctx.font = "700 56px 'IBM Plex Sans', sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText("TARGET", cx, 78);
-  ctx.fillText("FLAT TURNTABLE", cx, s - 34);
+  ctx.fillText("TARGET", cx, 150);
+  ctx.fillText("FLAT TURNTABLE", cx, s - 120);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -353,11 +354,21 @@ export function createCoriolisVRScene(THREE, sceneOrOpts = {}) {
   const ambLight = new THREE.AmbientLight(0x8899bb, 0.28);
   root.add(hemiLight, keyLight, ambLight);
 
+  // Round 2: soft warm key spot aimed at the turntable top, plus a slate hemisphere fill,
+  // so the turntable top and both pedestal shafts read against the floor instead of the black void.
+  const ttSpotTarget = new THREE.Object3D();
+  ttSpotTarget.position.set(TURNTABLE_POS[0], TURNTABLE_POS[1], TURNTABLE_POS[2]);
+  const ttSpot = new THREE.SpotLight(0xfff3dc, 6.0, 6, 0.62, 0.7, 1.2);
+  ttSpot.position.set(TURNTABLE_POS[0] + 0.35, TURNTABLE_POS[1] + 1.9, TURNTABLE_POS[2] + 1.1);
+  ttSpot.target = ttSpotTarget;
+  const slateFill = new THREE.HemisphereLight(0xdce6f5, 0x2a3140, 0.55);
+  root.add(ttSpot, ttSpotTarget, slateFill);
+
   if (includePedestalRoom) {
     // Grounded dark observatory floor disc (prevents floating-in-void)
     const floorGeo = new THREE.CircleGeometry(4.2, 32);
     const floorMat = new THREE.MeshStandardMaterial({
-      color: 0x0e1522,
+      color: 0x2a3140,
       roughness: 0.92,
       metalness: 0.08,
     });

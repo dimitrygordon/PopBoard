@@ -6,14 +6,14 @@
 // - Dirty-flag redraw policy (Console/Prompt on hover/state change; Telemetry <= 10 Hz)
 
 import { CW_VR_PALETTE } from "./cw-kit-fallback.js";
-import { formatLengthSI, formatSpinRatio } from "../cw-physics.js";
+import { formatSpinRatio } from "../cw-physics.js";
 
-export const CONSOLE_WIDTH_PX = 1024;
-export const CONSOLE_HEIGHT_PX = 640;
+export const CONSOLE_WIDTH_PX = 1280;
+export const CONSOLE_HEIGHT_PX = 800;
 export const TELEMETRY_WIDTH_PX = 1024;
 export const TELEMETRY_HEIGHT_PX = 512;
 export const PROMPT_WIDTH_PX = 1024;
-export const PROMPT_HEIGHT_PX = 384;
+export const PROMPT_HEIGHT_PX = 560;
 
 export const MIN_TITLE_PX = 72;
 export const MIN_FONT_PX = 56;
@@ -45,20 +45,21 @@ export const VR_ROSSBY_SHORT_LABELS = Object.freeze({
  */
 export const CONSOLE_BUTTONS = Object.freeze([
   // Row 1 (y = 132..248, h = 116 px)
-  { id: "vp1", label: "Turntable", x: 32, y: 132, w: 228, h: 116, group: "vp" },
-  { id: "vp2", label: "North Pole", x: 276, y: 132, w: 228, h: 116, group: "vp" },
-  { id: "vp3", label: "Wind Cells", x: 520, y: 132, w: 228, h: 116, group: "vp" },
-  { id: "ghost", label: "Space View", x: 764, y: 132, w: 228, h: 116, group: "toggle" },
-  // Row 2 (y = 268..384, h = 116 px)
-  { id: "venus", label: "Venus", x: 32, y: 268, w: 228, h: 116, group: "planet" },
-  { id: "earth", label: "Earth", x: 276, y: 268, w: 228, h: 116, group: "planet" },
-  { id: "jupiter", label: "Jupiter", x: 520, y: 268, w: 228, h: 116, group: "planet" },
-  { id: "pgf", label: "Pressure", x: 764, y: 268, w: 228, h: 116, group: "toggle" },
-  // Row 3 (y = 404..520, h = 116 px)
-  { id: "ro_next", label: "Rossby: Sink", x: 32, y: 404, w: 228, h: 116, group: "rossby" },
-  { id: "recenter", label: "Recenter", x: 276, y: 404, w: 228, h: 116, group: "comfort" },
-  { id: "play", label: "Pause", x: 520, y: 404, w: 228, h: 116, group: "sim" },
-  { id: "reset", label: "Reset", x: 764, y: 404, w: 228, h: 116, group: "sim" },
+  // Mode row, labeled "Mode"
+  { id: "vp1", label: "Turntable", x: 32, y: 176, w: 292, h: 124, group: "mode" },
+  { id: "vp2", label: "North Pole", x: 340, y: 176, w: 292, h: 124, group: "mode" },
+  { id: "vp3", label: "Wind Cells", x: 648, y: 176, w: 292, h: 124, group: "mode" },
+  { id: "ghost", label: "Space View", x: 956, y: 176, w: 292, h: 124, group: "mode" },
+  // Planet row, labeled "Planet"
+  { id: "venus", label: "Venus", x: 32, y: 372, w: 292, h: 124, group: "planet" },
+  { id: "earth", label: "Earth", x: 340, y: 372, w: 292, h: 124, group: "planet" },
+  { id: "jupiter", label: "Jupiter", x: 648, y: 372, w: 292, h: 124, group: "planet" },
+  { id: "pgf", label: "Pressure", x: 956, y: 372, w: 292, h: 124, group: "toggle" },
+  // Controls row
+  { id: "ro_next", label: "Rossby: Sink", x: 32, y: 524, w: 292, h: 124, group: "rossby" },
+  { id: "recenter", label: "Recenter", x: 340, y: 524, w: 292, h: 124, group: "comfort" },
+  { id: "play", label: "Pause", x: 648, y: 524, w: 292, h: 124, group: "sim" },
+  { id: "reset", label: "Reset", x: 956, y: 524, w: 292, h: 124, group: "sim" },
 ]);
 
 /**
@@ -67,38 +68,38 @@ export const CONSOLE_BUTTONS = Object.freeze([
 export function getPromptButtons(state) {
   if (!state || !state.vrStarted) {
     return [
-      { id: "start_lab", label: "Start Lab", x: 32, y: 244, w: 460, h: 116, primary: true },
-      { id: "launch_now", label: "Launch Parcel", x: 532, y: 244, w: 460, h: 116, primary: false },
+      { id: "start_lab", label: "Start Lab", x: 32, y: 412, w: 460, h: 116, primary: true },
+      { id: "launch_now", label: "Launch Parcel", x: 532, y: 412, w: 460, h: 116, primary: false },
     ];
   }
   if (state.vrCompleted && !state.reviewingPrompt) {
     return [
-      { id: "review_lab", label: "Keep Exploring", x: 32, y: 244, w: 460, h: 116, primary: false },
-      { id: "reset_lab", label: "Restart Check", x: 532, y: 244, w: 460, h: 116, primary: true },
+      { id: "review_lab", label: "Keep Exploring", x: 32, y: 412, w: 460, h: 116, primary: false },
+      { id: "reset_lab", label: "Restart Check", x: 532, y: 412, w: 460, h: 116, primary: true },
     ];
   }
   if (state.rossbyPreset === "sink" && state.sinkCerAnswer == null) {
     return [
-      { id: "cer_no", label: "No: Local Flow", x: 32, y: 244, w: 460, h: 116, primary: true },
-      { id: "cer_yes", label: "Yes: Earth Spin", x: 532, y: 244, w: 460, h: 116, primary: false },
+      { id: "cer_no", label: "No: Local Flow", x: 32, y: 412, w: 460, h: 116, primary: true },
+      { id: "cer_yes", label: "Yes: Earth Spin", x: 532, y: 412, w: 460, h: 116, primary: false },
     ];
   }
   if (state.viewpoint === 1 && state.predictAnswer == null) {
     return [
-      { id: "pred_right", label: "Right (South)", x: 32, y: 244, w: 306, h: 116, primary: true },
-      { id: "pred_left", label: "Left (North)", x: 359, y: 244, w: 306, h: 116, primary: false },
-      { id: "pred_none", label: "No Curve", x: 686, y: 244, w: 306, h: 116, primary: false },
+      { id: "pred_right", label: "Right (South)", x: 32, y: 412, w: 306, h: 116, primary: true },
+      { id: "pred_left", label: "Left (North)", x: 359, y: 412, w: 306, h: 116, primary: false },
+      { id: "pred_none", label: "No Curve", x: 686, y: 412, w: 306, h: 116, primary: false },
     ];
   }
   if (state.rossbyPreset === "sink") {
     return [
-      { id: "cer_no", label: "No: Local Flow", x: 32, y: 244, w: 460, h: 116, primary: false },
-      { id: "cer_yes", label: "Yes: Earth Spin", x: 532, y: 244, w: 460, h: 116, primary: false },
+      { id: "cer_no", label: "No: Local Flow", x: 32, y: 412, w: 460, h: 116, primary: false },
+      { id: "cer_yes", label: "Yes: Earth Spin", x: 532, y: 412, w: 460, h: 116, primary: false },
     ];
   }
   return [
-    { id: "launch_now", label: "Launch Parcel", x: 32, y: 244, w: 460, h: 116, primary: true },
-    { id: "check_sink", label: "Check Sink CER", x: 532, y: 244, w: 460, h: 116, primary: false },
+    { id: "launch_now", label: "Launch Parcel", x: 32, y: 412, w: 460, h: 116, primary: true },
+    { id: "check_sink", label: "Check Sink CER", x: 532, y: 412, w: 460, h: 116, primary: false },
   ];
 }
 
@@ -145,6 +146,40 @@ function drawRoundedRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+
+// Round 2: one label size per panel, 56 px floor. Never pass maxWidth to fillText,
+// because maxWidth squeezes glyphs below the nominal size. Wrap instead.
+function wrapWords(ctx, text, maxW) {
+  const words = String(text).split(" ");
+  const lines = [];
+  let cur = "";
+  for (const w of words) {
+    const next = cur ? cur + " " + w : w;
+    if (cur && ctx.measureText(next).width > maxW) {
+      lines.push(cur);
+      cur = w;
+    } else {
+      cur = next;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+function drawCheckIcon(ctx, x, y, color) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 7;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(x, y + 2);
+  ctx.lineTo(x + 12, y + 14);
+  ctx.lineTo(x + 34, y - 14);
+  ctx.stroke();
+  ctx.restore();
+}
+
 export function createCoriolisVRHud(THREE) {
   // 1. Near-Hand Console (1024 x 640, exact spec 0.85 m wide x 0.53125 m tall, scale 1.0)
   const consoleCanvas = document.createElement("canvas");
@@ -163,7 +198,7 @@ export function createCoriolisVRHud(THREE) {
     transparent: true,
     toneMapped: false,
   });
-  const consoleMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 0.53125), consoleMat);
+  const consoleMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.0625, 0.664), consoleMat);
   consoleMesh.name = "CW_VR_Console";
 
   // 2. Mid-Distance Telemetry Board (1024 x 512, exact spec 1.35 m wide x 0.675 m tall, scale 1.0)
@@ -203,7 +238,7 @@ export function createCoriolisVRHud(THREE) {
     transparent: true,
     toneMapped: false,
   });
-  const promptMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.24, 0.465), promptMat);
+  const promptMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.24, 0.678), promptMat);
   promptMesh.name = "CW_VR_Prompt";
 
   let consoleRedraws = 0;
@@ -245,26 +280,37 @@ export function createCoriolisVRHud(THREE) {
     ctx.font = "700 72px 'IBM Plex Sans', sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
-    ctx.fillText("CORIOLIS CONSOLE", 36, 28, 952);
+    ctx.fillText("CORIOLIS CONSOLE", 36, 28);
 
     ctx.strokeStyle = "rgba(230, 168, 46, 0.45)";
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(32, 114);
-    ctx.lineTo(992, 114);
+    ctx.moveTo(32, 104);
+    ctx.lineTo(1248, 104);
     ctx.stroke();
 
+    ctx.font = "600 56px 'IBM Plex Sans', sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.fillStyle = CW_VR_PALETTE.inkMuted;
+    ctx.textBaseline = "top";
+    ctx.fillText("Mode", 36, 112);
+    ctx.fillText("Planet", 36, 308);
+
+    const ghostOn = !!state.showGhost;
     for (const btn of CONSOLE_BUTTONS) {
       const isHovered = hoveredId === btn.id;
+      // Mode row: exactly one active. Space View wins while the ghost path is shown.
       const isActive =
-        (btn.id === "vp1" && state.viewpoint === 1) ||
-        (btn.id === "vp2" && state.viewpoint === 2) ||
-        (btn.id === "vp3" && state.viewpoint === 3) ||
-        (btn.id === "ghost" && state.showGhost) ||
+        (btn.id === "vp1" && !ghostOn && state.viewpoint === 1) ||
+        (btn.id === "vp2" && !ghostOn && state.viewpoint === 2) ||
+        (btn.id === "vp3" && !ghostOn && state.viewpoint === 3) ||
+        (btn.id === "ghost" && ghostOn) ||
         (btn.id === "venus" && state.planet === "venus") ||
         (btn.id === "earth" && state.planet === "earth") ||
-        (btn.id === "jupiter" && state.planet === "jupiter") ||
-        (btn.id === "pgf" && state.pgfOn);
+        (btn.id === "jupiter" && state.planet === "jupiter");
+      // Pressure is an independent toggle, so it gets a check and an outline, not the row's gold.
+      const isToggleOn = btn.id === "pgf" && state.pgfOn;
 
       let label = btn.label;
       if (btn.id === "play") label = state.playing ? "Pause" : "Play";
@@ -285,42 +331,39 @@ export function createCoriolisVRHud(THREE) {
       }
       ctx.fill();
 
-      ctx.lineWidth = isHovered || isActive ? 4 : 2;
+      ctx.lineWidth = isHovered || isActive || isToggleOn ? 4 : 2;
       ctx.strokeStyle = isHovered
         ? CW_VR_PALETTE.cyan
-        : (isActive ? CW_VR_PALETTE.activeBorder : CW_VR_PALETTE.panelBorder);
+        : (isActive ? CW_VR_PALETTE.activeBorder : (isToggleOn ? CW_VR_PALETTE.cyan : CW_VR_PALETTE.panelBorder));
       ctx.stroke();
 
-      if (isActive) {
-        ctx.fillStyle = CW_VR_PALETTE.obsidian;
-        ctx.fillRect(btn.x + 20, btn.y + 10, btn.w - 40, 8);
-      }
-
-      if (isHovered) {
-        ctx.fillStyle = isActive ? CW_VR_PALETTE.obsidian : CW_VR_PALETTE.cyan;
-        ctx.font = "700 56px 'IBM Plex Sans', sans-serif";
-        ctx.textAlign = "left";
-        ctx.textBaseline = "middle";
-        ctx.fillText(">", btn.x + 10, btn.y + btn.h / 2 + 2);
+      const marked = isActive || isToggleOn;
+      if (marked) {
+        drawCheckIcon(ctx, btn.x + btn.w - 46, btn.y + 24, isActive ? CW_VR_PALETTE.obsidian : CW_VR_PALETTE.cyan);
       }
 
       ctx.fillStyle = isActive ? CW_VR_PALETTE.obsidian : CW_VR_PALETTE.ink;
       ctx.font = "700 56px 'IBM Plex Sans', sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(label, btn.x + btn.w / 2 + (isHovered ? 6 : 0), btn.y + btn.h / 2 + 4, btn.w - 24);
+      const lines = wrapWords(ctx, label, btn.w - 20);
+      const lh = 58;
+      const cy = btn.y + btn.h / 2 + 2;
+      for (let i = 0; i < lines.length; i++) {
+        ctx.fillText(lines[i], btn.x + btn.w / 2, cy + (i - (lines.length - 1) / 2) * lh);
+      }
     }
 
-    // Footer caption raised to 56 px per 2SOC-P3-7
+    // Footer caption, 56 px, no squeeze
     ctx.font = "600 56px 'IBM Plex Sans', sans-serif";
     ctx.textBaseline = "top";
     ctx.textAlign = "left";
     ctx.fillStyle = CW_VR_PALETTE.cyan;
-    ctx.fillText("B/Y: Console", 36, 546, 360);
+    ctx.fillText("B/Y: Console", 36, 664);
 
-    ctx.textAlign = "right";
+    ctx.textAlign = "left";
     ctx.fillStyle = CW_VR_PALETTE.inkMuted;
-    ctx.fillText("A/X: Recenter | Trigger: Launch", 988, 546, 590);
+    ctx.fillText("A/X: Recenter | Trigger: Launch", 36, 728);
 
     consoleTex.needsUpdate = true;
     return true;
@@ -329,9 +372,11 @@ export function createCoriolisVRHud(THREE) {
   function renderTelemetry(state, nowMs = performance.now()) {
     const fExp = (state.f * 1e5).toFixed(2);
     const spinStr = formatSpinRatio(state.omegaRatio);
-    const roStr = state.rossby >= 100
-      ? state.rossby.toExponential(2)
-      : state.rossby.toFixed(state.rossby >= 10 ? 1 : 2);
+    const roStr = state.rossby >= 1000
+      ? Math.round(state.rossby).toLocaleString("en-US")
+      : state.rossby >= 100
+        ? state.rossby.toFixed(0)
+        : state.rossby.toFixed(state.rossby >= 10 ? 1 : 2);
     const latTag = Math.abs(state.latDeg).toFixed(1) + (state.latDeg >= 0 ? "N" : "S");
     const stepsDone = state.stepsDone || 0;
     const score = state.quizScore || 0;
@@ -370,36 +415,42 @@ export function createCoriolisVRHud(THREE) {
     ctx.font = "700 72px 'IBM Plex Sans', sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
-    ctx.fillText("PLANETARY DATA", 36, 24, 620);
+    ctx.fillText("PLANETARY DATA", 36, 24);
 
     // Latitude badge >= 56 px
     ctx.fillStyle = CW_VR_PALETTE.brass;
     ctx.font = "600 56px 'IBM Plex Mono', monospace";
     ctx.textAlign = "right";
-    ctx.fillText("LAT " + latTag, 988, 34, 320);
+    ctx.fillText("LAT " + latTag, 988, 34);
 
     // Row 1: Plain-English Coriolis strength f and Spin (>= 56 px)
     ctx.textAlign = "left";
     ctx.fillStyle = CW_VR_PALETTE.cyan;
     ctx.font = "600 56px 'IBM Plex Sans', sans-serif";
-    ctx.fillText("Coriolis f: " + fExp + "e-5", 36, 118, 520);
+    const fPrefix = "Coriolis f: " + fExp + " x 10";
+    ctx.fillText(fPrefix, 36, 112);
+    const supX = 36 + ctx.measureText(fPrefix).width + 4;
+    // Real superscript, same 56 px size, raised baseline.
+    ctx.fillText("-5", supX, 112 - 24);
+    const afterSup = supX + ctx.measureText("-5").width + 8;
+    ctx.fillText("/s", afterSup, 112);
 
     ctx.textAlign = "right";
     ctx.fillStyle = CW_VR_PALETTE.brass;
-    ctx.fillText("Spin " + spinStr, 988, 118, 410);
+    ctx.fillText("Spin " + spinStr, 988, 112);
 
-    // Row 2: Wind Cells and Rossby number (>= 56 px)
+    // Row 2: Wind cells
     ctx.textAlign = "left";
     ctx.fillStyle = CW_VR_PALETTE.ink;
-    ctx.fillText("Wind Cells: " + state.cells + "/hem", 36, 188, 520);
+    ctx.fillText("Wind cells: " + state.cells + " per hemisphere", 36, 176);
 
-    ctx.textAlign = "right";
+    // Row 3: Rossby number, plain thousands
     ctx.fillStyle = state.rossby < 1 ? CW_VR_PALETTE.cyan : CW_VR_PALETTE.amber;
-    ctx.fillText("Ro = " + roStr, 988, 188, 410);
+    ctx.fillText("Rossby number: " + roStr, 36, 240);
 
     // Rossby Log Gauge Bar (Ro from 1e-2 to 1e5, Ro = 1 divider)
     const bx = 36;
-    const by = 266;
+    const by = 318;
     const bw = 952;
     const bh = 30;
     const grad = ctx.createLinearGradient(bx, 0, bx + bw, 0);
@@ -438,24 +489,20 @@ export function createCoriolisVRHud(THREE) {
         : state.rossby < 1
           ? "Ro < 1: Earth spin curves path"
           : "Ro 1-10: Both spin & flow matter";
-    ctx.fillStyle = state.rossby < 1 ? CW_VR_PALETTE.cyan : CW_VR_PALETTE.brass;
+    // Verdict sits below the bar, in Parchment. Length suffix dropped.
+    ctx.fillStyle = "#F4EFE6";
     ctx.font = "700 56px 'IBM Plex Sans', sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText(
-      verdict + " (" + formatLengthSI(state.rossbyL || 0.3) + ")",
-      36,
-      318,
-      952
-    );
+    ctx.fillText(verdict, 36, 362);
 
     // Bottom status / completion line >= 56 px (citation moved to Desktop Physics Details drawer)
     ctx.font = "600 56px 'IBM Plex Sans', sans-serif";
     if (state.vrCompleted) {
       ctx.fillStyle = CW_VR_PALETTE.brass;
-      ctx.fillText("DONE " + stepsDone + "/3 | Score " + score + "/2 | Show teacher", 36, 412, 952);
+      ctx.fillText("DONE " + stepsDone + "/3 | Score " + score + "/2 | Show teacher", 36, 432);
     } else {
       ctx.fillStyle = CW_VR_PALETTE.inkMuted;
-      ctx.fillText("Lab Progress: " + stepsDone + "/3 steps | Score " + score + "/2", 36, 412, 952);
+      ctx.fillText("Lab Progress: " + stepsDone + "/3 steps | Score " + score + "/2", 36, 432);
     }
 
     telTex.needsUpdate = true;
@@ -540,17 +587,29 @@ export function createCoriolisVRHud(THREE) {
       line2 = "White dashed = straight space | Gold = curved Earth.";
     }
 
+    // Wrap instead of squeezing. All prompt text stays >= 56 px.
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    let py = 22;
     ctx.fillStyle = titleColor;
     ctx.font = "700 60px 'IBM Plex Sans', sans-serif";
-    ctx.fillText(title, 36, 24, 952);
-
+    for (const ln of wrapWords(ctx, title, PROMPT_WIDTH_PX - 72)) {
+      ctx.fillText(ln, 36, py);
+      py += 66;
+    }
+    py += 6;
     ctx.fillStyle = CW_VR_PALETTE.ink;
     ctx.font = "600 56px 'IBM Plex Sans', sans-serif";
-    ctx.fillText(line1, 36, 100, 952);
-
+    for (const ln of wrapWords(ctx, line1, PROMPT_WIDTH_PX - 72)) {
+      ctx.fillText(ln, 36, py);
+      py += 62;
+    }
     ctx.fillStyle = CW_VR_PALETTE.inkMuted;
     ctx.font = "500 56px 'IBM Plex Sans', sans-serif";
-    ctx.fillText(line2, 36, 168, 952);
+    for (const ln of wrapWords(ctx, line2, PROMPT_WIDTH_PX - 72)) {
+      ctx.fillText(ln, 36, py);
+      py += 62;
+    }
 
     const buttons = getPromptButtons(state);
     for (const btn of buttons) {
@@ -577,7 +636,7 @@ export function createCoriolisVRHud(THREE) {
       ctx.font = "700 56px 'IBM Plex Sans', sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(btn.label, btn.x + btn.w / 2, btn.y + btn.h / 2 + 4, btn.w - 24);
+      ctx.fillText(btn.label, btn.x + btn.w / 2, btn.y + btn.h / 2 + 4);
     }
 
     promptTex.needsUpdate = true;

@@ -961,3 +961,18 @@ body.is-xrsim #desktopMain {
     font-size: max(14px, 0.875rem) !important;
   }
 }
+
+/* Round 2: xrsim strip keeps only the exit pill and one hint. */
+.cw-xrsim-exit {
+  background: #2A1B18;
+  border: 2px solid #D55E00;
+  color: #F4EFE6;
+}
+.cw-xrsim-hint {
+  color: #F4EFE6;
+  font-size: 1rem;
+  align-self: center;
+}
+@media (pointer: coarse), (max-width: 640px) {
+  .cw-key-hint { display: none; }
+}

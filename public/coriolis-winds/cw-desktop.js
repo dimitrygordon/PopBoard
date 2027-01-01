@@ -165,16 +165,16 @@ function syncAControls() {
 
   const badge = $("rotatingBadge");
   if (Math.abs(S.omegaRatioA) < 1e-9) {
-    badge.textContent = "[EARTH: NO SPIN] Rotating Frame = Inertial";
+    badge.textContent = "Rotating frame (no spin, same as inertial)";
     badge.className = "cw-badge cw-badge-ivory";
   } else if (Math.abs(S.latDeg) < 0.05 && !S.pgf) {
     badge.textContent = "[EQUATOR: f = 0] No Horizontal Deflection";
     badge.className = "cw-badge cw-badge-ivory";
   } else if (S.latDeg < 0) {
-    badge.textContent = "[EARTH SH -> LEFT] Rotating Frame";
+    badge.textContent = "Rotating frame (Southern Hemisphere, curves left)";
     badge.className = "cw-badge cw-badge-amber";
   } else {
-    badge.textContent = "[EARTH NH -> RIGHT] Rotating Frame";
+    badge.textContent = "Rotating frame (Northern Hemisphere, curves right)";
     badge.className = "cw-badge cw-badge-cyan";
   }
 

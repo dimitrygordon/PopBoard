@@ -58,15 +58,9 @@
 <section id="xrsimStage" class="cw-xrsim-stage" hidden aria-label="Quest 3S VR Preview Diorama">
   <div id="xrsimCanvasHost" class="cw-xrsim-canvas-host"></div>
   <div class="cw-xrsim-overlay">
-    <div class="cw-xrsim-pill">Quest 3S WebXR Preview (<code>?xrsim=1</code>) | Stationary <code>local-floor</code> | 30 deg Snap Turn</div>
     <div class="cw-xrsim-actions">
-      <button class="cw-btn cw-btn-ghost" type="button" data-xr-vp="1">Turntable</button>
-      <button class="cw-btn cw-btn-ghost" type="button" data-xr-vp="2">North Pole</button>
-      <button class="cw-btn cw-btn-ghost" type="button" data-xr-vp="3">Wind Cells</button>
-      <button class="cw-btn cw-btn-ghost" type="button" data-xr-planet="venus">Venus</button>
-      <button class="cw-btn cw-btn-ghost" type="button" data-xr-planet="earth">Earth</button>
-      <button class="cw-btn cw-btn-ghost" type="button" data-xr-planet="jupiter">Jupiter</button>
-      <a class="cw-btn cw-btn-outline" href="study-coriolis-winds.html">Exit VR Preview</a>
+      <a class="cw-btn cw-xrsim-exit" href="study-coriolis-winds.html">Exit VR Preview</a>
+      <span class="cw-xrsim-hint">Trigger: select, Stick: snap turn, A/X: recenter</span>
     </div>
   </div>
 </section>
@@ -79,13 +73,13 @@
     <div id="viewLauncher" class="cw-view is-active">
       <div class="cw-stage-toolbar">
         <div class="cw-segmented" role="group" aria-label="Launcher Geometry">
-          <button class="cw-seg-btn is-active" id="subModeA1" type="button" data-submode="a1">Mode A1: Flat Frictionless Turntable (2D)</button>
+          <button class="cw-seg-btn is-active" id="subModeA1" type="button" data-submode="a1">Flat turntable (2D)</button>
           <button class="cw-seg-btn" id="subModeA2" type="button" data-submode="a2">Mode A2: 3D Oblate-Geoid Globe</button>
         </div>
         <div class="cw-playback-bar">
           <button class="cw-btn cw-btn-accent" id="btnPlayPause" type="button">Pause</button>
-          <button class="cw-btn cw-btn-ghost" id="btnLaunch" type="button">Relaunch [L]</button>
-          <button class="cw-btn cw-btn-ghost" id="btnReset" type="button">Reset [R]</button>
+          <button class="cw-btn cw-btn-ghost" id="btnLaunch" type="button">Relaunch<span class="cw-key-hint"> [L]</span></button>
+          <button class="cw-btn cw-btn-ghost" id="btnReset" type="button">Reset<span class="cw-key-hint"> [R]</span></button>
         </div>
       </div>
 
@@ -93,7 +87,7 @@
       <div class="cw-split-frames">
         <div class="cw-frame-card">
           <div class="cw-frame-head">
-            <span class="cw-badge cw-badge-ivory">[SPACE] Inertial Frame</span>
+            <span class="cw-badge cw-badge-ivory">Inertial frame (view from space)</span>
             <span class="cw-frame-sub" id="inertialFrameSub">Camera fixed to stars: parcel travels straight</span>
           </div>
           <div class="cw-canvas-wrap">
@@ -103,7 +97,7 @@
 
         <div class="cw-frame-card">
           <div class="cw-frame-head">
-            <span class="cw-badge cw-badge-cyan" id="rotatingBadge">[EARTH NH -&gt; RIGHT] Rotating Frame</span>
+            <span class="cw-badge cw-badge-cyan" id="rotatingBadge">Rotating frame (Northern Hemisphere, curves right)</span>
             <span class="cw-frame-sub" id="rotatingFrameSub">Camera locked to surface: apparent sideways curve</span>
           </div>
           <div class="cw-canvas-wrap">

@@ -25,12 +25,12 @@ import {
   analyzeRossbyScale,
   simulateSphereParcel,
 } from "../cw-physics.js";
-import { createCoriolisVRScene, localVec3ToLatLon } from "./cw-vr-scene.js";
+import { createCoriolisVRScene, localVec3ToLatLon, TURNTABLE_POS, TURNTABLE_SHIFT } from "./cw-vr-scene.js";
 import { createCoriolisVRHud, hitTestConsoleUV, hitTestPromptUV, VR_ROSSBY_PRESET_IDS } from "./cw-vr-hud.js";
 
 export const VIEWPOINTS = Object.freeze([
   { id: "vp1", number: 1, label: "VP1 Desk", position: [0.0, 0.0, 0.36], yawDeg: 0 },
-  { id: "vp2", number: 2, label: "VP2 Pole", position: [0.48, 0.14, -0.56], yawDeg: 0 },
+  { id: "vp2", number: 2, label: "VP2 Pole", position: [0.48 + TURNTABLE_SHIFT[0], 0.14, -0.56 + TURNTABLE_SHIFT[1]], yawDeg: 0 },
   { id: "vp3", number: 3, label: "VP3 Cells", position: [0.06, 0.12, 0.14], yawDeg: 0 },
 ]);
 
@@ -323,7 +323,7 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
 
     hud = createCoriolisVRHud(THREE);
     // Expanded cockpit arc (CW-1): zero overlap with globe (-0.38, 1.18, -1.25) or turntable (0.48, 1.02, -1.18)
-    hud.consoleMesh.position.set(-1.22, 1.04, -0.88);
+    hud.consoleMesh.position.set(-1.30, 1.00, -0.78);
     hud.consoleMesh.rotation.set(-0.18, 0.56, 0);
     hud.consoleMesh.scale.setScalar(1.0);
     scene.add(hud.consoleMesh);
@@ -531,8 +531,8 @@ export function initCoriolisVR({ enterBtn, enterBtnEl, xrsimBtn, stageEl, contai
         }
       } else if (number === 2) {
         // VP2: Clean top-down view of Flat Polar Turntable showing full straight vs curved trails (NH right / SH left)
-        camera.position.set(0.48, 1.80, -0.78);
-        camera.lookAt(0.48, 1.02, -1.18);
+        camera.position.set(TURNTABLE_POS[0], 1.80, -0.78 + TURNTABLE_SHIFT[1]);
+        camera.lookAt(TURNTABLE_POS[0], 1.02, TURNTABLE_POS[2]);
         if (animTime < 1.2) animTime = 2.4;
         if (hud) {
           hud.telemetryMesh.visible = false;
