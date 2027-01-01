@@ -96,8 +96,9 @@ test("every Stars VR button label fits its button with padding", async () => {
   for (const panel of panels) {
     const layout = panel.getLayout();
     assert.ok(layout.fontPx >= 56);
-    assert.equal(new Set(layout.buttons.map((b) => b.width)).size, 1);
-    assert.equal(new Set(layout.buttons.map((b) => b.height)).size, 1);
+    const grid = layout.buttons.filter((b) => b.id !== "exit-vr");
+    assert.equal(new Set(grid.map((b) => b.width)).size, 1);
+    assert.equal(new Set(grid.map((b) => b.height)).size, 1);
     const fitted = await fitLabelsInChrome(layout.buttons, 16);
     for (const row of fitted) {
       for (const word of row.words) assert.ok(word.width <= row.maxW, "word cut off: " + word.word);

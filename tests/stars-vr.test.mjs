@@ -133,6 +133,8 @@ test("Exit VR uses Vermillion paint, shared exitVR, and 112 px standard hits", (
   assert.match(model, /#F4EFE6/);
   assert.match(src, /EXIT_VR_FILL/);
   assert.match(src, /vrSession\.exitVR\(\)/);
+  assert.match(src, /getWorldQuaternion/);
+  assert.equal(vr.layoutStarsPanel([{ id: "got_it", label: "Got It" }], 1, false).buttons.some((b) => b.id === vr.EXIT_VR_ID), false);
   const worldW = (56.5 * vr.STARS_PANEL_W) / (vr.STARS_PANEL_FONT * 1204.7);
   for (const b of layout.buttons) {
     assert.ok(b.height >= 112, b.id);
@@ -212,25 +214,153 @@ test("mobile study page text stays at least 14 px", async () => {
     await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
     await page.goto("http://127.0.0.1:" + port + "/study-stars.html", { waitUntil: "domcontentloaded", timeout: 45000 });
     await new Promise((r) => setTimeout(r, 1200));
-    const minPx = await page.evaluate(() => {
-      let min = Infinity;
-      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-      let node = walk.nextNode();
-      while (node) {
-        const text = (node.textContent || "").trim();
-        const el = node.parentElement;
-        if (text && el) {
-          const style = getComputedStyle(el);
-          if (style.display !== "none" && style.visibility !== "hidden" && Number(style.opacity) !== 0) {
-            const px = parseFloat(style.fontSize);
-            if (px < min) min = px;
+    const minPx = await page.evaluate(async () => {
+      const measure = () => {
+        let min = Infinity;
+        const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        let node = walk.nextNode();
+        while (node) {
+          const text = (node.textContent || "").trim();
+          const el = node.parentElement;
+          if (text && el) {
+            const style = getComputedStyle(el);
+            if (style.display !== "none" && style.visibility !== "hidden" && Number(style.opacity) !== 0) {
+              const px = parseFloat(style.fontSize);
+              if (px < min) min = px;
+            }
           }
+          node = walk.nextNode();
         }
-        node = walk.nextNode();
+        return min;
+      };
+      let min = measure();
+      const openers = [...document.querySelectorAll("button, summary, [role=tab], .tab")];
+      for (const el of openers) {
+        if (el.id === "studyBackBtn" || el.id === "vrEnterBtn" || el.closest("[data-study-back]")) continue;
+        if (el.hidden || el.disabled) continue;
+        el.click();
+        min = Math.min(min, measure());
       }
       return min;
     });
     assert.ok(minPx >= 14, "min mobile text " + minPx);
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("telemetry label and value pairs share a fillText baseline within 2 px", async () => {
+  const { createServer } = await import("node:http");
+  const pubRoot = path.resolve("public");
+  const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".json": "application/json" };
+  const server = createServer((req, res) => {
+    const url = decodeURIComponent((req.url || "/").split("?")[0]);
+    const file = path.normalize(path.join(pubRoot, url === "/" ? "study-stars.html" : url));
+    if (!file.startsWith(pubRoot) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+      res.writeHead(404);
+      res.end("missing");
+      return;
+    }
+    res.writeHead(200, { "content-type": mime[path.extname(file)] || "application/octet-stream" });
+    res.end(fs.readFileSync(file));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = server.address().port;
+  const puppeteerMod = await import("puppeteer-core").catch(() =>
+    import("/tmp/pb-verify/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js")
+  );
+  const puppeteer = puppeteerMod.default || puppeteerMod;
+  const browser = await puppeteer.launch({
+    executablePath: "/usr/local/bin/google-chrome",
+    headless: "new",
+    args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"],
+  });
+  try {
+    const page = await browser.newPage();
+    await page.evaluateOnNewDocument(() => {
+      window.__fillPairs = [];
+      const orig = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function(text, x, y, maxWidth) {
+        if (this.canvas && this.canvas.width === 920) {
+          window.__fillPairs.push({ text: String(text), y, align: this.textAlign, font: this.font, w: this.canvas.width });
+        }
+        if (maxWidth == null) return orig.call(this, text, x, y);
+        return orig.call(this, text, x, y, maxWidth);
+      };
+    });
+    await page.setViewport({ width: 1280, height: 800 });
+    await page.goto("http://127.0.0.1:" + port + "/study-stars.html?xrsim=1", { waitUntil: "domcontentloaded", timeout: 45000 });
+    await new Promise((r) => setTimeout(r, 2800));
+    const pairs = [
+      ["T_eff", "5772 K"],
+      ["R", "1.00 Rsun"],
+      ["Core T_c", "15.7 MK"],
+      ["Self-Check", "none"],
+    ];
+    const fills = await page.evaluate(() => window.__fillPairs.slice(-50));
+    for (const [label, value] of pairs) {
+      const left = [...fills].reverse().find((f) => f.text === label && f.align === "left");
+      const right = [...fills].reverse().find((f) => f.text === value && f.align === "right");
+      assert.ok(left && right, label + " / " + value);
+      assert.ok(Math.abs(left.y - right.y) <= 2, label + " y " + left.y + " vs " + value + " y " + right.y);
+      assert.equal(left.font, right.font);
+    }
+    const getting = fills.filter((f) => f.text === "Getting" || f.text === "There" || f.text === "Getting There");
+    assert.ok(getting.length >= 1, "Getting There drawn");
+    assert.equal(new Set(getting.map((f) => f.font)).size, 1);
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("mocked immersive select fires kit args at Exit VR and another button", async () => {
+  const { createServer } = await import("node:http");
+  const pubRoot = path.resolve("public");
+  const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".json": "application/json" };
+  const server = createServer((req, res) => {
+    const url = decodeURIComponent((req.url || "/").split("?")[0]);
+    const file = path.normalize(path.join(pubRoot, url === "/" ? "study-stars.html" : url));
+    if (!file.startsWith(pubRoot) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+      res.writeHead(404);
+      res.end("missing");
+      return;
+    }
+    res.writeHead(200, { "content-type": mime[path.extname(file)] || "application/octet-stream" });
+    res.end(fs.readFileSync(file));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = server.address().port;
+  const puppeteerMod = await import("puppeteer-core").catch(() =>
+    import("/tmp/pb-verify/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js")
+  );
+  const puppeteer = puppeteerMod.default || puppeteerMod;
+  const browser = await puppeteer.launch({
+    executablePath: "/usr/local/bin/google-chrome",
+    headless: "new",
+    args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"],
+  });
+  try {
+    const page = await browser.newPage();
+    await page.setViewport({ width: 1280, height: 800 });
+    await page.goto("http://127.0.0.1:" + port + "/study-stars.html?xrsim=1", { waitUntil: "domcontentloaded", timeout: 45000 });
+    await new Promise((r) => setTimeout(r, 2800));
+    const result = await page.evaluate(() => {
+      const diag = window.__starsVR;
+      const other = diag.selectRay(0, diag.rayAtButton("m_mass"));
+      const mass = diag.state.mass;
+      const exit = diag.selectRay(1, diag.rayAtButton("exit-vr"));
+      return { other: other && other.id, mass, exit: exit && exit.id, exited: diag.exited() };
+    });
+    assert.equal(result.other, "m_mass");
+    assert.equal(result.mass, 10);
+    assert.equal(result.exit, "exit-vr");
+    assert.equal(result.exited, true);
+    const vr = fs.readFileSync(path.resolve("public/stars/vr/stars-vr.js"), "utf8");
+    assert.match(vr, /onSelectStart: \(handIndex, ray\) => handleControllerSelect\(handIndex, ray\)/);
+    assert.match(vr, /onThumbstick: \(handIndex, axes\) =>/);
+    assert.doesNotMatch(vr, /ev\.controller/);
   } finally {
     await browser.close();
     await new Promise((resolve) => server.close(resolve));

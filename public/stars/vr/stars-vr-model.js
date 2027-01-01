@@ -239,7 +239,7 @@ export function hrPlotCoords(L, teff) {
 }
 
 export const STARS_PANEL_FONT = 64;
-export const STARS_PANEL_W = 780;
+export const STARS_PANEL_W = 920;
 export const STARS_BTN_H = 156;
 export const EXIT_VR_ID = "exit-vr";
 export const EXIT_VR_LABEL = "Exit VR";
@@ -253,7 +253,7 @@ export function hitPxAtStandardScale(buttonCanvasPx, canvasPx, worldM) {
   return buttonCanvasPx * (worldM / canvasPx) * (STANDARD_CANVAS_PX / STANDARD_WORLD_M);
 }
 
-export function layoutStarsPanel(buttons, readoutCount = 0) {
+export function layoutStarsPanel(buttons, readoutCount = 0, withExit = true) {
   const pad = 16;
   const gap = 16;
   const cols = 2;
@@ -273,18 +273,20 @@ export function layoutStarsPanel(buttons, readoutCount = 0) {
     };
   });
   const last = placed[placed.length - 1];
-  placed.push({
-    id: EXIT_VR_ID,
-    label: EXIT_VR_LABEL,
-    x: pad,
-    y: last.y + last.height + gap,
-    width: STARS_PANEL_W - pad * 2,
-    height: btnH,
-  });
-  const exit = placed[placed.length - 1];
+  if (withExit) {
+    placed.push({
+      id: EXIT_VR_ID,
+      label: EXIT_VR_LABEL,
+      x: pad,
+      y: last.y + last.height + gap,
+      width: STARS_PANEL_W - pad * 2,
+      height: btnH,
+    });
+  }
+  const tail = placed[placed.length - 1];
   return {
     width: STARS_PANEL_W,
-    height: exit.y + exit.height + pad,
+    height: tail.y + tail.height + pad,
     fontPx: STARS_PANEL_FONT,
     buttons: placed,
   };
