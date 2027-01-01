@@ -323,6 +323,32 @@ body.vr-mode .search-row{ margin-bottom:22px; }
   .vr-quickstart{ padding:12px 6px 12px 14px; }
   .vr-chip-row{ margin-left:-4px; margin-right:-4px; }
 }
+
+/* Final VR polish: scrim, badge separation, 3-line clamp, mobile chip fade, heading contrast, 48px Quest targets */
+.module-card.has-cover .module-cover-wrap{ position:relative; }
+.module-card.has-cover .module-cover-wrap::after{
+  content:""; position:absolute; inset:0; pointer-events:none;
+  background:linear-gradient(180deg, transparent 55%, #131B26 100%);
+}
+.vr-badge{ box-shadow:0 0 0 2px rgba(11,16,24,0.85); }
+body.vr-mode .module-card{ display:flex; flex-direction:column; }
+body.vr-mode .module-card p{
+  display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden;
+}
+body.vr-mode .module-card .module-card-go{ margin-top:auto; }
+@media (max-width:1119px){
+  .vr-chip-row{
+    mask-image:linear-gradient(90deg, transparent 0, #000 24px, #000 calc(100% - 32px), transparent 100%);
+    -webkit-mask-image:linear-gradient(90deg, transparent 0, #000 24px, #000 calc(100% - 32px), transparent 100%);
+  }
+}
+.vr-mode-heading, .vr-mode-heading + *{
+  text-shadow:0 0 12px rgba(11,16,24,0.9), 0 0 4px rgba(11,16,24,0.9);
+}
+#searchInput:focus-visible, .vr-filter-btn:focus-visible, #studyBackBtn:focus-visible{
+  outline:3px solid #F0E442; outline-offset:2px;
+}
+.vr-chip, #vrFilterBtn, #vrQuickStartDismiss{ min-height:48px; }
 </style>
 <link rel="stylesheet" href="astro-study.css?v=20261021k">
 <link rel="stylesheet" href="portal-moon.css?v=dv2">
