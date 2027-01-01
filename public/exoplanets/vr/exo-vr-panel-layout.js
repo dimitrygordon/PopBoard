@@ -2,10 +2,13 @@
 
 export const MIN_TEXT = 56;
 export const MIN_HIT = 112;
-export const CONSOLE_W = 1024;
-export const CONSOLE_H = 768;
-export const BOARD_W = 1280;
-export const BOARD_H = 960;
+export const CONSOLE_W = 1600;
+export const CONSOLE_H = 800;
+export const BOARD_W = 1600;
+export const BOARD_H = 800;
+export const CONSOLE_FONT = 74;
+export const BOARD_FONT = 74;
+export const CONSOLE_BTN_H = 112;
 export const DRAW_CALL_BUDGET = 80;
 export const TRIANGLE_BUDGET = 50000;
 export const SNAP_TURN_DEG = 30;
@@ -38,57 +41,70 @@ function btn(id, label, x, y, w = 180, h = 112) {
   return { id, label, x, y, w, h };
 }
 
+function equalGrid(items, cols) {
+  const pad = 32;
+  const gap = 16;
+  const top = 96;
+  const cellW = Math.floor((CONSOLE_W - pad * 2 - gap * (cols - 1)) / cols);
+  const cellH = CONSOLE_BTN_H;
+  return items.map((item, i) => {
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    return btn(item.id, item.label, pad + col * (cellW + gap), top + row * (cellH + gap), cellW, cellH);
+  });
+}
+
 export function layoutConsole(state = {}) {
   const eqLabel = state.equationsOpen ? "Hide Eq" : "Equations";
-  const sandboxButtons = [
-    btn("mode-sandbox", "Sandbox", 24, 88, 230, 112),
-    btn("mode-mystery", "Mystery", 270, 88, 230, 112),
-    btn("eq-toggle", eqLabel, 692, 88, 300, 112),
-    btn("preset-hot-jupiter", "Hot Jup", 24, 216, 304, 112),
-    btn("preset-warm-neptune", "Neptune", 344, 216, 304, 112),
-    btn("preset-earth-sun", "Earth-Sun", 664, 216, 328, 112),
-    btn("preset-trappist-1e", "TRAPPIST", 24, 344, 230, 112),
-    btn("preset-eclipsing-binary", "Binary", 270, 344, 230, 112),
-    btn("toggle-k", state.trueK ? "1x True k" : "3x Magnified", 516, 344, 476, 112),
-    btn("inc-down", "i -", 24, 472, 140, 112),
-    btn("inc-up", "i +", 180, 472, 140, 112),
-    btn("play", state.playing ? "Pause" : "Play", 336, 472, 180, 112),
-    btn("noise", state.showNoise ? "Noise on" : "Clean", 532, 472, 200, 112),
-    btn("hz", state.showHZ ? "HZ on" : "HZ off", 748, 472, 244, 112),
-    btn("view-1", "View1", 24, 600, 180, 112),
-    btn("view-2", "View2", 220, 600, 180, 112),
-    btn("view-3", "View3", 416, 600, 180, 112),
-    btn("reset", "Reset", 612, 600, 180, 112),
-    btn("next-star", "Next", 808, 600, 184, 112),
-  ];
-  const mysteryButtons = [
-    btn("mode-sandbox", "Sandbox", 24, 88, 230, 112),
-    btn("mode-mystery", "Mystery", 270, 88, 230, 112),
-    btn("eq-toggle", eqLabel, 692, 88, 300, 112),
-    btn("next-star", "Next Star", 24, 216, 300, 112),
-    btn("auto-fold", "Auto-Fold", 340, 216, 300, 112),
-    btn("reset", "Reset", 656, 216, 336, 112),
-    btn("verdict-planet", "PLANET", 24, 344, 300, 112),
-    btn("verdict-none", "NO PLANET", 340, 344, 320, 112),
-    btn("verdict-binary", "BINARY", 676, 344, 316, 112),
-    btn("view-1", "View1", 24, 472, 180, 112),
-    btn("view-2", "View2", 220, 472, 180, 112),
-    btn("view-3", "View3", 416, 472, 180, 112),
-    btn("play", state.playing ? "Pause" : "Play", 612, 472, 180, 112),
-  ];
+  const sandboxButtons = equalGrid([
+    { id: "mode-sandbox", label: "Sandbox" },
+    { id: "mode-mystery", label: "Mystery" },
+    { id: "eq-toggle", label: eqLabel },
+    { id: "preset-hot-jupiter", label: "Hot Jup" },
+    { id: "preset-warm-neptune", label: "Neptune" },
+    { id: "preset-earth-sun", label: "Earth-Sun" },
+    { id: "preset-trappist-1e", label: "TRAPPIST" },
+    { id: "preset-eclipsing-binary", label: "Binary" },
+    { id: "toggle-k", label: state.trueK ? "1x True k" : "3x Magnified" },
+    { id: "inc-down", label: "i -" },
+    { id: "inc-up", label: "i +" },
+    { id: "play", label: state.playing ? "Pause" : "Play" },
+    { id: "noise", label: state.showNoise ? "Noise on" : "Clean" },
+    { id: "hz", label: state.showHZ ? "HZ on" : "HZ off" },
+    { id: "view-1", label: "View1" },
+    { id: "view-2", label: "View2" },
+    { id: "view-3", label: "View3" },
+    { id: "reset", label: "Reset" },
+    { id: "next-star", label: "Next" },
+  ], 4);
+  const mysteryButtons = equalGrid([
+    { id: "mode-sandbox", label: "Sandbox" },
+    { id: "mode-mystery", label: "Mystery" },
+    { id: "eq-toggle", label: eqLabel },
+    { id: "next-star", label: "Next Star" },
+    { id: "auto-fold", label: "Auto-Fold" },
+    { id: "reset", label: "Reset" },
+    { id: "verdict-planet", label: "PLANET" },
+    { id: "verdict-none", label: "NO PLANET" },
+    { id: "verdict-binary", label: "BINARY" },
+    { id: "view-1", label: "View1" },
+    { id: "view-2", label: "View2" },
+    { id: "view-3", label: "View3" },
+    { id: "play", label: state.playing ? "Pause" : "Play" },
+  ], 4);
   return {
     width: CONSOLE_W,
     height: CONSOLE_H,
-    fontPx: MIN_TEXT,
-    titlePx: 68,
-    captionPx: 56,
+    fontPx: CONSOLE_FONT,
+    titlePx: CONSOLE_FONT,
+    captionPx: CONSOLE_FONT,
     buttons: state.mode === "mystery" ? mysteryButtons : sandboxButtons,
     equationsOpen: !!state.equationsOpen,
   };
 }
 
 export function layoutBoard() {
-  return { width: BOARD_W, height: BOARD_H, fontPx: MIN_TEXT, titlePx: 68, captionPx: 56, buttons: [] };
+  return { width: BOARD_W, height: BOARD_H, fontPx: BOARD_FONT, titlePx: BOARD_FONT, captionPx: BOARD_FONT, buttons: [] };
 }
 
 export function hitTest(layout, x, y) {

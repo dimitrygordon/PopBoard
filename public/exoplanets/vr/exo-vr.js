@@ -10,8 +10,9 @@ import {
   orbitState,
 } from "../../exoplanets-physics.js";
 import { buildSandboxTarget, derivedSandbox } from "./exo-vr-system.js";
-import { layoutConsole, hitTest, SNAP_TURN_DEG, ALLOW_SMOOTH_YAW, DRAW_CALL_BUDGET, TRIANGLE_BUDGET } from "./exo-vr-panel-layout.js";
+import { layoutConsole, hitTest, SNAP_TURN_DEG, ALLOW_SMOOTH_YAW, DRAW_CALL_BUDGET, TRIANGLE_BUDGET, CONSOLE_W, CONSOLE_H, BOARD_W, BOARD_H } from "./exo-vr-panel-layout.js";
 import { paintConsole, paintBoard } from "./exo-vr-panels.js";
+import { instrumentFillText, resetTextMeter, panelEffectiveReport } from "./exo-vr-text-meter.js";
 import { buildExoScene, updateExoScene } from "./exo-vr-scene.js";
 
 const EYE_SEATED = 1.05;
@@ -32,7 +33,9 @@ function makePanel(w, h, worldW) {
     new THREE.PlaneGeometry(worldW, worldW * (h / w)),
     new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false })
   );
-  return { canvas, ctx: canvas.getContext("2d"), tex, mesh };
+  const ctx = canvas.getContext("2d");
+  instrumentFillText(ctx);
+  return { canvas, ctx, tex, mesh };
 }
 
 const INC_ARC_RADIUS = 0.20;
@@ -105,11 +108,12 @@ async function boot() {
   const bits = buildExoScene(THREE, state.eyeY);
   scene.add(bits.root);
   clipSceneLines(bits);
-  const con = makePanel(1024, 768, 0.78);
-  const board = makePanel(1280, 960, 0.78);
+  const con = makePanel(CONSOLE_W, CONSOLE_H, 1.02);
+  const board = makePanel(BOARD_W, BOARD_H, 1.02);
   board.mesh.renderOrder = 8;
   con.mesh.renderOrder = 8;
-  scene.add(con.mesh, board.mesh);
+  rig.add(con.mesh, board.mesh);
+  bits.root.scale.setScalar(1.85);
 
   const viewpoints = [
     { id: "overview", position: [0, 0, 0], yawDeg: 0 },
@@ -175,12 +179,30 @@ async function boot() {
     }
   }
 
+  function facePanelToEye(mesh, eye) {
+    const dx = eye.x - mesh.position.x;
+    const dz = eye.z - mesh.position.z;
+    mesh.rotation.set(0, Math.atan2(dx, dz), 0);
+  }
+
   function placePanels() {
-    const y = state.eyeY;
-    con.mesh.position.set(-0.74, y + 0.16, -0.58);
-    board.mesh.position.set(0.78, y + 0.28, -0.50);
-    con.mesh.quaternion.copy(camera.quaternion);
-    board.mesh.quaternion.copy(camera.quaternion);
+    const eye = camera.position;
+    const panelY = eye.y - 0.15;
+    const radius = 1.20;
+    const leftAz = (-24 * Math.PI) / 180;
+    const rightAz = (24 * Math.PI) / 180;
+    con.mesh.position.set(
+      eye.x + radius * Math.sin(leftAz),
+      panelY,
+      eye.z - radius * Math.cos(leftAz)
+    );
+    board.mesh.position.set(
+      eye.x + radius * Math.sin(rightAz),
+      panelY,
+      eye.z - radius * Math.cos(rightAz)
+    );
+    facePanelToEye(con.mesh, eye);
+    facePanelToEye(board.mesh, eye);
     con.mesh.visible = panelsVisible;
     board.mesh.visible = panelsVisible;
   }
@@ -190,6 +212,8 @@ async function boot() {
     if (!force && !dirty && now - lastHud < 1000 / 15) return;
     lastHud = now;
     fillSamples();
+    resetTextMeter(con.ctx);
+    resetTextMeter(board.ctx);
     paintConsole(con.ctx, state, hoverId);
     paintBoard(board.ctx, state, currentDerived(), samples);
     con.tex.needsUpdate = true;
@@ -272,7 +296,8 @@ async function boot() {
     raycaster.setFromCamera(ndc, camera);
     const hit = raycaster.intersectObject(con.mesh, false)[0];
     if (!hit || !hit.uv) return;
-    const b = hitTest(layoutConsole(state), hit.uv.x * 1024, (1 - hit.uv.y) * 768);
+    const layout = layoutConsole(state);
+    const b = hitTest(layout, hit.uv.x * layout.width, (1 - hit.uv.y) * layout.height);
     if (b) applyControl(b.id);
   }
 
@@ -325,7 +350,8 @@ async function boot() {
           raycaster.set(ray.origin, ray.dir);
           const hit = raycaster.intersectObject(con.mesh, false)[0];
           if (hit && hit.uv) {
-            const b = hitTest(layoutConsole(state), hit.uv.x * 1024, (1 - hit.uv.y) * 768);
+            const layout = layoutConsole(state);
+            const b = hitTest(layout, hit.uv.x * layout.width, (1 - hit.uv.y) * layout.height);
             if (b) applyControl(b.id);
           }
         },
@@ -380,6 +406,47 @@ async function boot() {
       };
     },
     panels: { console: true, board: true },
+    getEffectiveText: () => ({
+      console: panelEffectiveReport(THREE, con),
+      board: panelEffectiveReport(THREE, board),
+    }),
+    getPanelFrame: () => {
+      camera.updateMatrixWorld(true);
+      const measure = (mesh) => {
+        mesh.updateMatrixWorld(true);
+        const hw = mesh.geometry.parameters.width / 2;
+        const hh = mesh.geometry.parameters.height / 2;
+        const corners = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([x, y]) => {
+          const v = new THREE.Vector3(x, y, 0).applyMatrix4(mesh.matrixWorld).project(camera);
+          return { x: (v.x * 0.5 + 0.5) * 1280, y: (-v.y * 0.5 + 0.5) * 800 };
+        });
+        const ys = corners.map((c) => c.y);
+        const xs = corners.map((c) => c.x);
+        return {
+          heightPct: ((Math.max(...ys) - Math.min(...ys)) / 800) * 100,
+          minX: Math.min(...xs),
+          maxX: Math.max(...xs),
+          minY: Math.min(...ys),
+          maxY: Math.max(...ys),
+        };
+      };
+      return { console: measure(con.mesh), board: measure(board.mesh), fov: camera.fov, cam: camera.position.toArray() };
+    },
+    getPanelFacing: () => {
+      camera.updateMatrixWorld(true);
+      const eye = new THREE.Vector3();
+      camera.getWorldPosition(eye);
+      const measure = (mesh) => {
+        mesh.updateMatrixWorld(true);
+        const pos = mesh.getWorldPosition(new THREE.Vector3());
+        const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(mesh.getWorldQuaternion(new THREE.Quaternion()));
+        const toEye = new THREE.Vector3(eye.x - pos.x, 0, eye.z - pos.z).normalize();
+        const flat = new THREE.Vector3(normal.x, 0, normal.z).normalize();
+        const dot = Math.min(1, Math.max(-1, flat.dot(toEye)));
+        return { angleDeg: Math.acos(dot) * 180 / Math.PI, y: pos.y };
+      };
+      return { console: measure(con.mesh), board: measure(board.mesh) };
+    },
     viewpoints: viewpoints.map((v) => v.id),
     selectControl: (id) => applyControl(id),
     setViewpoint: (i) => setView(i),

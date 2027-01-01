@@ -1,6 +1,6 @@
 // Exoplanet VR console and dual-channel photometry / RV board painters.
 
-import { layoutConsole, layoutBoard, MIN_TEXT } from "./exo-vr-panel-layout.js";
+import { layoutConsole, layoutBoard, CONSOLE_FONT, BOARD_FONT } from "./exo-vr-panel-layout.js";
 
 const PAL = {
   bg: "#111827",
@@ -45,13 +45,13 @@ function wrapLabel(ctx, text, maxW) {
 function drawFittedText(ctx, text, x, y, maxW, align) {
   ctx.textAlign = align || "left";
   if (ctx.measureText(text).width <= maxW) {
-    ctx.fillText(text, x, y, maxW);
+    ctx.fillText(text, x, y);
     return;
   }
   const lines = wrapLabel(ctx, text, maxW);
-  const lineH = MIN_TEXT + 6;
+  const lineH = CONSOLE_FONT + 4;
   const startY = y - ((lines.length - 1) * lineH) / 2;
-  for (let i = 0; i < lines.length; i++) ctx.fillText(lines[i], x, startY + i * lineH, maxW);
+  for (let i = 0; i < lines.length; i++) ctx.fillText(lines[i], x, startY + i * lineH);
 }
 
 function drawButton(ctx, b, active, hover) {
@@ -62,9 +62,9 @@ function drawButton(ctx, b, active, hover) {
   ctx.strokeStyle = active ? PAL.text : hover ? PAL.ice : PAL.slate;
   ctx.stroke();
   ctx.fillStyle = active ? "#0B1130" : PAL.text;
-  ctx.font = "700 " + MIN_TEXT + "px system-ui, sans-serif";
+  ctx.font = "700 " + CONSOLE_FONT + "px system-ui, sans-serif";
   ctx.textBaseline = "middle";
-  drawFittedText(ctx, b.label, b.x + b.w / 2, b.y + b.h / 2, b.w - 28, "center");
+  drawFittedText(ctx, b.label, b.x + b.w / 2, b.y + b.h / 2, b.w - 20, "center");
 }
 
 export function paintConsole(ctx, state, hoverId) {
@@ -75,10 +75,10 @@ export function paintConsole(ctx, state, hoverId) {
   ctx.lineWidth = 6;
   ctx.strokeRect(8, 8, layout.width - 16, layout.height - 16);
   ctx.fillStyle = PAL.text;
-  ctx.font = "700 68px system-ui, sans-serif";
+  ctx.font = "700 " + CONSOLE_FONT + "px system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText("Exoplanet Console", 24, 48, layout.width - 48);
+  ctx.fillText("Exoplanet Console", 24, 52);
   const active = {
     "mode-sandbox": state.mode !== "mystery",
     "mode-mystery": state.mode === "mystery",
@@ -88,10 +88,11 @@ export function paintConsole(ctx, state, hoverId) {
   };
   for (const b of layout.buttons) drawButton(ctx, b, !!active[b.id] || state.presetId === b.id.replace("preset-", ""), hoverId === b.id);
   if (state.equationsOpen) {
+    const last = layout.buttons[layout.buttons.length - 1];
     ctx.fillStyle = PAL.muted;
-    ctx.font = "600 56px system-ui, sans-serif";
+    ctx.font = "600 " + CONSOLE_FONT + "px system-ui, sans-serif";
     ctx.textAlign = "left";
-    drawFittedText(ctx, "b = a cos i / R*    transit if b < 1 + k    K sin i from RV", 24, 736, layout.width - 48, "left");
+    drawFittedText(ctx, "b = a cos i / R*    transit if b < 1 + k    K sin i from RV", 24, last.y + last.h + 28, layout.width - 48, "left");
   }
   return layout;
 }
@@ -104,30 +105,30 @@ export function paintBoard(ctx, state, derived, samples) {
   ctx.lineWidth = 6;
   ctx.strokeRect(8, 8, layout.width - 16, layout.height - 16);
   ctx.fillStyle = PAL.text;
-  ctx.font = "700 68px system-ui, sans-serif";
+  ctx.font = "700 " + BOARD_FONT + "px system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText("Light curve + RV", 28, 52, layout.width - 56);
-  ctx.font = "600 56px ui-monospace, monospace";
-  ctx.fillText("depth " + derived.depthPpm.toFixed(0) + " ppm    k " + derived.k.toFixed(3), 28, 128, layout.width - 56);
-  ctx.fillText("K " + derived.K.toFixed(1) + " m/s    b " + derived.b.toFixed(3), 28, 200, layout.width - 56);
-  ctx.fillText("rho " + derived.densityGcm3.toFixed(2) + "    T14 " + derived.T14Hours.toFixed(2) + " h    i " + state.incDeg.toFixed(1) + " deg", 28, 272, layout.width - 56);
+  ctx.fillText("Light curve + RV", 28, 52);
+  ctx.font = "600 " + BOARD_FONT + "px ui-monospace, monospace";
+  ctx.fillText("depth " + derived.depthPpm.toFixed(0) + " ppm    k " + derived.k.toFixed(3), 28, 132);
+  ctx.fillText("K " + derived.K.toFixed(1) + " m/s    b " + derived.b.toFixed(3), 28, 212);
+  ctx.fillText("rho " + derived.densityGcm3.toFixed(2) + "  T14 " + derived.T14Hours.toFixed(2) + " h  i " + state.incDeg.toFixed(1) + " deg", 28, 292);
 
   const approaching = derived.rv < 0;
   ctx.fillStyle = approaching ? PAL.cyan : PAL.amber;
-  ctx.fillText(approaching ? "<< BLUE (v < 0)" : "RED >> (v > 0)", 28, 344, layout.width - 56);
+  ctx.fillText(approaching ? "<< BLUE (v < 0)" : "RED >> (v > 0)", 28, 372);
 
   ctx.fillStyle = PAL.muted;
-  ctx.font = "600 56px system-ui, sans-serif";
-  ctx.fillText("Stretched Y: flux vs phase", 28, 412, layout.width - 56);
-  drawLc(ctx, samples, 28, 444, 1224, 176);
-  drawRv(ctx, samples, 28, 640, 1224, 168);
+  ctx.font = "600 " + BOARD_FONT + "px system-ui, sans-serif";
+  ctx.fillText("Stretched Y: flux vs phase", 28, 430);
+  drawLc(ctx, samples, 28, 468, 1544, 58);
+  drawRv(ctx, samples, 28, 538, 1544, 58);
 
   ctx.fillStyle = PAL.muted;
-  ctx.font = "600 56px system-ui, sans-serif";
+  ctx.font = "600 " + BOARD_FONT + "px system-ui, sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText("Table sizes enlarged.", 28, 848, layout.width - 56);
-  ctx.fillText(state.kind === "binary" ? "Binary: V dips, second eclipse, large RV." : "Light curve and RV use SI physics.", 28, 908, layout.width - 56);
+  ctx.fillText("Table sizes enlarged.", 28, 690);
+  ctx.fillText(state.kind === "binary" ? "Binary: V dips, second eclipse, large RV." : "Light curve and RV use SI physics.", 28, 762);
   return layout;
 }
 
@@ -154,14 +155,14 @@ function drawLc(ctx, samples, x, y, w, h) {
 function drawRv(ctx, samples, x, y, w, h) {
   ctx.strokeStyle = PAL.slate;
   ctx.strokeRect(x, y, w, h);
-  ctx.font = "600 56px system-ui, sans-serif";
+  ctx.font = "600 " + BOARD_FONT + "px system-ui, sans-serif";
   ctx.textBaseline = "middle";
   ctx.fillStyle = PAL.cyan;
   ctx.textAlign = "left";
-  ctx.fillText("<< BLUE", x + 12, y + 36, 280);
+  ctx.fillText("<< BLUE", x + 12, y + 40);
   ctx.fillStyle = PAL.amber;
   ctx.textAlign = "right";
-  ctx.fillText("RED >>", x + w - 12, y + 36, 280);
+  ctx.fillText("RED >>", x + w - 12, y + 40);
   ctx.textAlign = "left";
   if (!samples || !samples.rv) return;
   ctx.lineWidth = 3;
