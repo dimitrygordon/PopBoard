@@ -1,15 +1,21 @@
 // Induction and Motors VR HUD layout. Pure, node-testable.
 
 export const CON_W = 1600;
-export const CON_H = 1280;
+export const CON_H = 1568;
+export const STANDARD_PANEL_PX = 1024;
+export const STANDARD_PANEL_M = 0.80;
+export const PREVIEW_FOV = 70;
+export const PREVIEW_CAMERA_Z = 1.20;
 export const BOARD_W = 1600;
-export const BOARD_H = 1280;
+export const BOARD_H = 1088;
 export const MIN_TEXT = 92;
 export const MIN_HIT = 112;
+export const SLIDER_H = 156;
+export const TITLE_H = 104;
 export const TITLE_PX = 92;
 export const READOUT_PX = 92;
 export const DISCLAIMER_PX = 92;
-export const PANEL_WORLD_W = 0.82;
+export const PANEL_WORLD_W = CON_W * STANDARD_PANEL_M / STANDARD_PANEL_PX;
 export const PAD = 24;
 export const GAP = 16;
 export const COLS = 2;
@@ -52,11 +58,20 @@ function rowCount(n, cols = COLS) {
   return Math.ceil(n / cols);
 }
 
+function pushSlider(items, spec, y) {
+  items.push({
+    ...spec,
+    kind: "slider",
+    rect: R(PAD, y, CON_W - 2 * PAD, SLIDER_H)
+  });
+  return y + SLIDER_H + GAP;
+}
+
 export function inductionConsoleLayout(state) {
   const items = [];
-  let y = 16;
-  items.push({ id: "title", kind: "title", label: "Induction Console", rect: R(PAD, y, CON_W - 2 * PAD, 88), fontPx: TITLE_PX });
-  y += 80;
+  let y = PAD;
+  items.push({ id: "title", kind: "title", label: "Induction Console", rect: R(PAD, y, CON_W - 2 * PAD, TITLE_H), fontPx: TITLE_PX });
+  y += TITLE_H + GAP;
   const modes = [
     { id: "mode:faraday", kind: "button", label: "Faraday", on: state.mode === "faraday" },
     { id: "mode:motor", kind: "button", label: "DC Motor", on: state.mode === "motor" },
@@ -81,8 +96,8 @@ export function inductionConsoleLayout(state) {
     ];
     items.push(...row(tools, y));
     y += rowCount(tools.length) * (MIN_HIT + GAP);
-    items.push({ id: "slider:magM", kind: "slider", label: "m", min: 0.2, max: 5, value: state.magM, rect: R(PAD, y, (CON_W - 2 * PAD - GAP) / 2, MIN_HIT) });
-    items.push({ id: "slider:speed", kind: "slider", label: "v", min: 0.2, max: 2, value: state.speed, rect: R(PAD + (CON_W - 2 * PAD - GAP) / 2 + GAP, y, (CON_W - 2 * PAD - GAP) / 2, MIN_HIT) });
+    y = pushSlider(items, { id: "slider:magM", label: "m", min: 0.2, max: 5, value: state.magM }, y);
+    y = pushSlider(items, { id: "slider:speed", label: "v", min: 0.2, max: 2, value: state.speed }, y);
   } else if (state.mode === "motor") {
     const tools = [
       { id: "commutator", kind: "button", label: "Commutator", on: !!state.commutator },
@@ -92,8 +107,8 @@ export function inductionConsoleLayout(state) {
     ];
     items.push(...row(tools, y));
     y += rowCount(tools.length) * (MIN_HIT + GAP);
-    items.push({ id: "slider:motorI", kind: "slider", label: "I", min: 0.1, max: 5, value: state.motorI, rect: R(PAD, y, (CON_W - 2 * PAD - GAP) / 2, MIN_HIT) });
-    items.push({ id: "slider:motorB", kind: "slider", label: "B", min: 0.05, max: 1, value: state.motorB, rect: R(PAD + (CON_W - 2 * PAD - GAP) / 2 + GAP, y, (CON_W - 2 * PAD - GAP) / 2, MIN_HIT) });
+    y = pushSlider(items, { id: "slider:motorI", label: "I", min: 0.1, max: 5, value: state.motorI }, y);
+    y = pushSlider(items, { id: "slider:motorB", label: "B", min: 0.05, max: 1, value: state.motorB }, y);
   } else {
     const turns = [
       { id: "genN:50", kind: "button", label: "N=50", on: state.genN === 50 },
@@ -109,10 +124,9 @@ export function inductionConsoleLayout(state) {
     ];
     items.push(...row(tools, y));
     y += rowCount(tools.length) * (MIN_HIT + GAP);
-    items.push({ id: "slider:genF", kind: "slider", label: "f", min: 1, max: 60, value: state.genF, rect: R(PAD, y, (CON_W - 2 * PAD - GAP) / 2, MIN_HIT) });
-    items.push({ id: "slider:genB", kind: "slider", label: "B", min: 0.05, max: 1, value: state.genB, rect: R(PAD + (CON_W - 2 * PAD - GAP) / 2 + GAP, y, (CON_W - 2 * PAD - GAP) / 2, MIN_HIT) });
+    y = pushSlider(items, { id: "slider:genF", label: "f", min: 1, max: 60, value: state.genF }, y);
+    y = pushSlider(items, { id: "slider:genB", label: "B", min: 0.05, max: 1, value: state.genB }, y);
   }
-  y += MIN_HIT + GAP;
   const views = [
     { id: "view:0", kind: "button", label: "1 Bench", on: state.viewpoint === 0 },
     { id: "view:1", kind: "button", label: "2 Close", on: state.viewpoint === 1 },
@@ -120,16 +134,20 @@ export function inductionConsoleLayout(state) {
     { id: "recenter", kind: "button", label: "Recenter", on: false }
   ];
   items.push(...row(views, y));
-  return { w: CON_W, h: CON_H, items, minText: MIN_TEXT, minHit: MIN_HIT, cols: COLS, labelPx: MIN_TEXT };
+  y += rowCount(views.length) * (MIN_HIT + GAP);
+  items.push({ id: "exit", kind: "button", label: "Exit VR", on: false, exit: true, rect: R(PAD, y, CON_W - 2 * PAD, MIN_HIT) });
+  y += MIN_HIT + GAP;
+  const h = Math.max(CON_H, y - GAP + PAD);
+  return { w: CON_W, h, items, minText: MIN_TEXT, minHit: MIN_HIT, cols: COLS, labelPx: MIN_TEXT };
 }
 
 export function inductionBoardLayout(state) {
   const items = [];
-  let y = 16;
-  items.push({ id: "title", kind: "title", label: "Induction Telemetry", rect: R(PAD, y, BOARD_W - 2 * PAD, 88), fontPx: TITLE_PX });
-  y += 104;
-  items.push({ id: "readout", kind: "readout", label: "Live", rect: R(PAD, y, BOARD_W - 2 * PAD, 520), fontPx: READOUT_PX });
-  y += 536;
+  let y = PAD;
+  items.push({ id: "title", kind: "title", label: "Induction Telemetry", rect: R(PAD, y, BOARD_W - 2 * PAD, TITLE_H), fontPx: TITLE_PX });
+  y += TITLE_H + GAP;
+  items.push({ id: "readout", kind: "readout", label: "Live", rect: R(PAD, y, BOARD_W - 2 * PAD, 400), fontPx: READOUT_PX });
+  y += 400 + GAP;
   items.push({
     id: "eqToggle",
     kind: "button",
@@ -139,17 +157,18 @@ export function inductionBoardLayout(state) {
   });
   y += MIN_HIT + GAP;
   if (state.equationsOpen) {
-    items.push({ id: "equations", kind: "note", label: "Equations", rect: R(PAD, y, BOARD_W - 2 * PAD, 140), fontPx: MIN_TEXT });
-    y += 156;
+    items.push({ id: "equations", kind: "note", label: "Equations", rect: R(PAD, y, BOARD_W - 2 * PAD, 220), fontPx: MIN_TEXT });
+    y += 220 + GAP;
   }
   items.push({
     id: "disclaimer",
     kind: "note",
     label: "Point-dipole magnet model",
-    rect: R(PAD, Math.max(y + 24, BOARD_H - 168), BOARD_W - 2 * PAD, 140),
+    rect: R(PAD, y, BOARD_W - 2 * PAD, 112),
     fontPx: DISCLAIMER_PX
   });
-  return { w: BOARD_W, h: BOARD_H, items, minText: MIN_TEXT, minHit: MIN_HIT, cols: 1, labelPx: MIN_TEXT };
+  y += 112 + PAD;
+  return { w: BOARD_W, h: y, items, minText: MIN_TEXT, minHit: MIN_HIT, cols: 1, labelPx: MIN_TEXT };
 }
 
 export function measureLabelWidth(text, px = MIN_TEXT) {
@@ -228,6 +247,10 @@ export function unfitButtonLabels(layout, px = panelLabelPx(layout)) {
     }
   }
   return bad;
+}
+
+export function standardHitPx(buttonCanvasPx, worldWidthM, canvasWidthPx) {
+  return buttonCanvasPx * worldWidthM / canvasWidthPx * (STANDARD_PANEL_PX / STANDARD_PANEL_M);
 }
 
 export function panelPose(azimuthDeg, radius = PANEL_RADIUS, eyeY = EYE_Y) {
