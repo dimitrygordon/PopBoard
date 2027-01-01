@@ -3,19 +3,23 @@
 export const MIN_TEXT = 56;
 export const MIN_HIT = 112;
 export const CONSOLE_W = 1600;
-export const CONSOLE_H = 1040;
+export const CONSOLE_H = 1356;
 export const BOARD_W = 1600;
-export const BOARD_H = 1040;
+export const BOARD_H = 1356;
 export const PANEL_WORLD_W = 1.06;
 export const STD_PANEL_PX = 1024;
 export const STD_PANEL_M = 0.80;
 export const CONSOLE_FONT = 74;
 export const BOARD_FONT = 74;
 export const CONSOLE_BTN_H = 140;
+export const CONSOLE_COLS = 3;
 export const DRAW_CALL_BUDGET = 80;
 export const TRIANGLE_BUDGET = 50000;
 export const SNAP_TURN_DEG = 30;
 export const ALLOW_SMOOTH_YAW = false;
+export const PANEL_RADIUS = 1.20;
+export const PANEL_AZ_DEG = 32;
+export const PANEL_AZ_PORTRAIT_DEG = 26;
 
 export function rectsOverlap(a, b) {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
@@ -45,9 +49,9 @@ function btn(id, label, x, y, w = 180, h = 112) {
 }
 
 function equalGrid(items, cols) {
-  const pad = 12;
+  const pad = 16;
   const gap = 16;
-  const top = 96;
+  const top = 108;
   const cellW = Math.floor((CONSOLE_W - pad * 2 - gap * (cols - 1)) / cols);
   const cellH = CONSOLE_BTN_H;
   return items.map((item, i) => {
@@ -57,13 +61,19 @@ function equalGrid(items, cols) {
   });
 }
 
+function withExitRow(buttons) {
+  const pad = 16;
+  buttons.push(btn("exit-vr", "Exit VR", pad, CONSOLE_H - pad - CONSOLE_BTN_H, CONSOLE_W - pad * 2, CONSOLE_BTN_H));
+  return buttons;
+}
+
 export function layoutConsole(state = {}) {
   const eqLabel = state.equationsOpen ? "Hide Eq" : "Show Eq";
-  const sandboxButtons = equalGrid([
+  const sandboxButtons = withExitRow(equalGrid([
     { id: "mode-sandbox", label: "Sandbox" },
     { id: "mode-mystery", label: "Mystery" },
     { id: "eq-toggle", label: eqLabel },
-    { id: "preset-hot-jupiter", label: "Hot Jup" },
+    { id: "preset-hot-jupiter", label: "Hot Jupiter" },
     { id: "preset-warm-neptune", label: "Neptune" },
     { id: "preset-earth-sun", label: "Earth Sun" },
     { id: "preset-trappist-1e", label: "TRAPPIST" },
@@ -80,9 +90,8 @@ export function layoutConsole(state = {}) {
     { id: "reset", label: "Reset" },
     { id: "next-star", label: "Next" },
     { id: "height", label: state.standing === false ? "Sit" : "Stand" },
-  ], 4);
-  sandboxButtons.push(btn("exit-vr", "Exit VR", 12, 876, CONSOLE_W - 24, CONSOLE_BTN_H));
-  const mysteryButtons = equalGrid([
+  ], CONSOLE_COLS));
+  const mysteryButtons = withExitRow(equalGrid([
     { id: "mode-sandbox", label: "Sandbox" },
     { id: "mode-mystery", label: "Mystery" },
     { id: "eq-toggle", label: eqLabel },
@@ -99,8 +108,7 @@ export function layoutConsole(state = {}) {
     { id: "noise", label: state.showNoise ? "Noise on" : "Clean" },
     { id: "hz", label: state.showHZ ? "HZ on" : "HZ off" },
     { id: "height", label: state.standing === false ? "Sit" : "Stand" },
-  ], 4);
-  mysteryButtons.push(btn("exit-vr", "Exit VR", 12, 732, CONSOLE_W - 24, CONSOLE_BTN_H));
+  ], CONSOLE_COLS));
   return {
     width: CONSOLE_W,
     height: CONSOLE_H,
@@ -109,7 +117,7 @@ export function layoutConsole(state = {}) {
     captionPx: CONSOLE_FONT,
     buttons: state.mode === "mystery" ? mysteryButtons : sandboxButtons,
     equationsOpen: !!state.equationsOpen,
-    titleCell: { id: "title", x: 20, y: 16, w: CONSOLE_W - 40, h: 72, role: "title" },
+    titleCell: { id: "title", x: 20, y: 16, w: CONSOLE_W - 40, h: 80, role: "title" },
   };
 }
 
@@ -122,18 +130,36 @@ export function layoutBoard() {
     captionPx: BOARD_FONT,
     buttons: [],
     cells: {
-      title: { id: "title", x: 24, y: 16, w: 1552, h: 72, role: "title" },
-      depth: { id: "depth", x: 24, y: 96, w: 1552, h: 76, role: "value" },
-      speed: { id: "speed", x: 24, y: 176, w: 1552, h: 76, role: "value" },
-      orbit: { id: "orbit", x: 24, y: 256, w: 1552, h: 76, role: "value" },
-      legendBlue: { id: "legendBlue", x: 24, y: 340, w: 520, h: 76, role: "label" },
-      legendRed: { id: "legendRed", x: 1056, y: 340, w: 520, h: 76, role: "label" },
-      caption: { id: "caption", x: 24, y: 424, w: 1552, h: 76, role: "label" },
-      lcPlot: { id: "lcPlot", x: 24, y: 508, w: 1552, h: 72, role: "plot" },
-      rvPlot: { id: "rvPlot", x: 24, y: 592, w: 1552, h: 72, role: "plot" },
-      footer: { id: "footer", x: 24, y: 676, w: 1552, h: 76, role: "label" },
-      note: { id: "note", x: 24, y: 752, w: 1552, h: 40, role: "label" },
+      title: { id: "title", x: 24, y: 16, w: 1552, h: 80, role: "title" },
+      depthLabel: { id: "depthLabel", x: 24, y: 104, w: 220, h: 80, role: "label" },
+      depthValue: { id: "depthValue", x: 268, y: 104, w: 420, h: 80, role: "value" },
+      kLabel: { id: "kLabel", x: 820, y: 104, w: 80, h: 80, role: "label" },
+      kValue: { id: "kValue", x: 924, y: 104, w: 640, h: 80, role: "value" },
+      speedLabel: { id: "speedLabel", x: 24, y: 192, w: 80, h: 80, role: "label" },
+      speedValue: { id: "speedValue", x: 128, y: 192, w: 520, h: 80, role: "value" },
+      bLabel: { id: "bLabel", x: 820, y: 192, w: 80, h: 80, role: "label" },
+      bValue: { id: "bValue", x: 924, y: 192, w: 640, h: 80, role: "value" },
+      rhoLabel: { id: "rhoLabel", x: 24, y: 280, w: 150, h: 80, role: "label" },
+      rhoValue: { id: "rhoValue", x: 198, y: 280, w: 250, h: 80, role: "value" },
+      t14Label: { id: "t14Label", x: 500, y: 280, w: 150, h: 80, role: "label" },
+      t14Value: { id: "t14Value", x: 674, y: 280, w: 250, h: 80, role: "value" },
+      iLabel: { id: "iLabel", x: 980, y: 280, w: 80, h: 80, role: "label" },
+      iValue: { id: "iValue", x: 1084, y: 280, w: 480, h: 80, role: "value" },
+      legendBlue: { id: "legendBlue", x: 24, y: 368, w: 360, h: 80, role: "label" },
+      legendRed: { id: "legendRed", x: 1216, y: 368, w: 360, h: 80, role: "label" },
+      caption: { id: "caption", x: 24, y: 456, w: 1552, h: 80, role: "label" },
+      lcPlot: { id: "lcPlot", x: 24, y: 548, w: 1552, h: 360, role: "plot" },
+      rvPlot: { id: "rvPlot", x: 24, y: 924, w: 1552, h: 404, role: "plot" },
     },
+    pairs: [
+      ["depth", "depthLabel", "depthValue"],
+      ["k", "kLabel", "kValue"],
+      ["K", "speedLabel", "speedValue"],
+      ["b", "bLabel", "bValue"],
+      ["rho", "rhoLabel", "rhoValue"],
+      ["T14", "t14Label", "t14Value"],
+      ["i", "iLabel", "iValue"],
+    ],
   };
 }
 
@@ -146,4 +172,10 @@ export function hitTest(layout, x, y) {
     if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return b;
   }
   return null;
+}
+
+export function boxesIntersect(a, b) {
+  return a.minX <= b.maxX && a.maxX >= b.minX
+    && a.minY <= b.maxY && a.maxY >= b.minY
+    && a.minZ <= b.maxZ && a.maxZ >= b.minZ;
 }

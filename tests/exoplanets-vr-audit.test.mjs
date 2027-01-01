@@ -68,7 +68,10 @@ test("Exoplanet console keeps Equations, Earth-Sun, and View labels fully named"
   assert.ok(labels["eq-toggle"].w >= 180);
   assert.equal(labels["preset-earth-sun"].label, "Earth Sun");
   assert.ok(labels["view-1"].w >= 180);
-  assert.ok(labels["view-2"].x - (labels["view-1"].x + labels["view-1"].w) >= 16);
+  assert.ok(labels["view-1"].w >= 180);
+  assert.ok(labels["preset-earth-sun"].w >= 180);
+  assert.equal(labels["view-1"].w, labels["view-2"].w);
+  assert.equal(labels["preset-earth-sun"].y, labels["preset-warm-neptune"].y);
   assert.ok(labels["preset-earth-sun"].x - (labels["preset-warm-neptune"].x + labels["preset-warm-neptune"].w) >= 16);
 });
 
@@ -84,10 +87,12 @@ test("Exoplanet board keeps header rows, plot caption, and footer on separate li
   const panels = pub("exoplanets/vr/exo-vr-panels.js");
   assert.match(panels, /Stretched Y: flux vs phase/);
   assert.match(panels, /drawLc\(ctx, samples, cells.lcPlot/);
-  assert.match(panels, /Table sizes enlarged\./);
+  assert.doesNotMatch(panels, /Table sizes enlarged\./);
   assert.match(panels, /<< BLUE/);
   assert.doesNotMatch(panels, /<< BLUE \(v < 0\)/);
-  assert.equal(L.BOARD_H, 1040);
+  assert.equal(L.BOARD_H, 1356);
+  assert.equal(L.CONSOLE_H, 1356);
+  assert.equal(L.CONSOLE_COLS, 3);
   assert.equal(L.BOARD_FONT, 74);
   const sand = L.layoutConsole({ mode: "sandbox", equationsOpen: false, trueK: true, playing: true, showHZ: true });
   const next = sand.buttons.find((b) => b.id === "next-star");
@@ -98,7 +103,8 @@ test("Exoplanet board keeps header rows, plot caption, and footer on separate li
   assert.equal(widths.size, 1);
   assert.equal(heights.size, 1);
   const vr = pub("exoplanets/vr/exo-vr.js");
-  assert.match(vr, /radius = 1\.20/);
+  assert.match(vr, /PANEL_RADIUS/);
+  assert.equal(L.PANEL_RADIUS, 1.20);
   assert.match(vr, /panelY = eye\.y - 0\.15/);
   assert.match(vr, /clipSceneLines\(bits\)/);
   assert.match(vr, /INC_ARC_RADIUS = 0\.20/);
@@ -208,13 +214,18 @@ test("Exoplanet fillText widths fit each cell and panel text boxes do not overla
     assert.equal(report.overlaps.length, 0, job.name + " overlap " + JSON.stringify(report.overlaps));
   }
   const sand = L.layoutConsole({ mode: "sandbox", equationsOpen: false, trueK: true, playing: true, showHZ: true, standing: true });
-  assert.equal(sand.buttons.filter((b) => b.id !== "exit-vr").length % 4, 0);
+  assert.equal(sand.buttons.filter((b) => b.id !== "exit-vr").length, 20);
   assert.equal(sand.buttons.length, 21);
+  const grid = sand.buttons.filter((b) => b.id !== "exit-vr");
+  assert.equal(new Set(grid.map((b) => b.w)).size, 1);
+  assert.equal(new Set(grid.map((b) => b.h)).size, 1);
   const exit = sand.buttons.find((b) => b.id === "exit-vr");
-  assert.ok(exit);
-  assert.equal(exit.label, "Exit VR");
-  assert.ok(exit.h >= 140);
-  assert.ok(L.buttonStdPx(exit.h, L.PANEL_WORLD_W, L.CONSOLE_W) >= 112);
+  assert.ok(exit.w > grid[0].w * 2);
+  const exitBtn = sand.buttons.find((b) => b.id === "exit-vr");
+  assert.ok(exitBtn);
+  assert.equal(exitBtn.label, "Exit VR");
+  assert.ok(exitBtn.h >= 140);
+  assert.ok(L.buttonStdPx(exitBtn.h, L.PANEL_WORLD_W, L.CONSOLE_W) >= 112);
 });
 
 test("Exoplanet console Exit VR uses the kit exit API and Vermillion paint", () => {
@@ -224,7 +235,8 @@ test("Exoplanet console Exit VR uses the kit exit API and Vermillion paint", () 
   assert.match(panels, /#2A1B18/);
   assert.match(panels, /#D55E00/);
   assert.match(panels, /#F4EFE6/);
-  assert.match(panels, /lineWidth = isExit \? 3/);
+  assert.match(panels, /lineWidth = isExit \|\| isReset \? 3/);
+  assert.match(panels, /isReset \? "#D55E00"/);
 });
 
 test("Exoplanet portrait preview keeps both panels inside 1832 by 1920", async () => {
@@ -232,7 +244,7 @@ test("Exoplanet portrait preview keeps both panels inside 1832 by 1920", async (
   const eye = new THREE.Vector3(0, 1.38, 0.55);
   const panelY = eye.y - 0.15;
   const radius = 1.20;
-  const camera = new THREE.PerspectiveCamera(110, 1832 / 1920, 0.05, 20);
+  const camera = new THREE.PerspectiveCamera(122, 1832 / 1920, 0.05, 20);
   camera.position.copy(eye);
   camera.lookAt(0, eye.y - 0.2, -0.95);
   camera.updateMatrixWorld(true);
@@ -258,4 +270,123 @@ test("Exoplanet xrsim keeps one owned Exit VR Preview control", () => {
   assert.match(vr, /vr-kit-exit-preview/);
   assert.match(vr, /heroScale = 1\.45/);
   assert.match(vr, /bits\.root\.position\.set\(0, bits\.cy \* \(1 - heroScale\) - 0\.68, bits\.cz \* \(1 - heroScale\) - 0\.36\)/);
+});
+
+test("Exoplanet kit select and thumbstick use the kit argument lists", () => {
+  const vr = pub("exoplanets/vr/exo-vr.js");
+  assert.match(vr, /onSelectStart: \(i, ray\) => \{ selectFromKit\(i, ray\); \}/);
+  assert.match(vr, /onThumbstick: \(i, axes\) =>/);
+  assert.doesNotMatch(vr, /ev\.controller/);
+  assert.doesNotMatch(vr, /event\.controller/);
+});
+
+test("Exoplanet fillText pairs share a baseline and button labels share one font", async () => {
+  const { paintConsole, paintBoard } = await import("../public/exoplanets/vr/exo-vr-panels.js");
+  const meter = await import("../public/exoplanets/vr/exo-vr-text-meter.js");
+  const samples = { flux: new Float32Array(96).fill(1), rv: new Float32Array(96) };
+  const derived = { depthPpm: 18432, k: 0.123, K: 133.8, b: 0, densityGcm3: 0.72, T14Hours: 3.1, rv: -1 };
+  const canvas = { width: 1600, height: 1356 };
+  const boardCtx = makeMockCtx(canvas);
+  meter.instrumentFillText(boardCtx);
+  meter.resetTextMeter(boardCtx);
+  paintBoard(boardCtx, { incDeg: 90, kind: "planet" }, derived, samples);
+  const draws = boardCtx.__textMeter.draws;
+  const pairs = [["depth", "18432 ppm"], ["k", "0.123"], ["K", "133.8 m/s"], ["b", "0.000"], ["rho", "0.72"], ["T14", "3.10 h"], ["i", "90.0 deg"]];
+  for (const [label, value] of pairs) {
+    const left = draws.find((d) => d.text === label);
+    const right = draws.find((d) => d.text === value);
+    assert.ok(left && right, label + " / " + value);
+    assert.ok(Math.abs(left.y - right.y) <= 2, label + " y " + left.y + " vs " + right.y);
+    assert.ok(right.left - left.right >= 24, label + " gap " + (right.left - left.right));
+  }
+  const conCtx = makeMockCtx(canvas);
+  meter.instrumentFillText(conCtx);
+  meter.resetTextMeter(conCtx);
+  const layout = paintConsole(conCtx, { mode: "sandbox", equationsOpen: false, trueK: true, playing: true, showHZ: true, presetId: "hot-jupiter", showNoise: false, incDeg: 90, standing: true }, null);
+  const buttonTexts = new Set(layout.buttons.map((b) => b.label));
+  const buttonDraws = conCtx.__textMeter.draws.filter((d) => buttonTexts.has(d.text));
+  const fonts = new Set(buttonDraws.map((d) => d.font));
+  assert.equal(buttonDraws.length, layout.buttons.length);
+  assert.equal(fonts.size, 1, [...fonts].join(" | "));
+});
+
+test("Exoplanet panel world bounds stay clear of the subject bounds", async () => {
+  const THREE = await import("../public/vendor/three/three.module.min.js");
+  const eye = new THREE.Vector3(0, 1.38, 0.55);
+  const panelY = eye.y - 0.15;
+  const worldH = L.PANEL_WORLD_W * (L.CONSOLE_H / L.CONSOLE_W);
+  const subject = new THREE.Box3(new THREE.Vector3(-1.14, 0.30, -1.08), new THREE.Vector3(1.14, 0.76, 1.20));
+  for (const azDeg of [-L.PANEL_AZ_DEG, L.PANEL_AZ_DEG]) {
+    const az = (azDeg * Math.PI) / 180;
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(L.PANEL_WORLD_W, worldH));
+    mesh.position.set(eye.x + L.PANEL_RADIUS * Math.sin(az), panelY, eye.z - L.PANEL_RADIUS * Math.cos(az));
+    mesh.rotation.set(0, Math.atan2(eye.x - mesh.position.x, eye.z - mesh.position.z), 0);
+    mesh.updateMatrixWorld(true);
+    const panel = new THREE.Box3().setFromObject(mesh);
+    assert.equal(panel.intersectsBox(subject), false, "panel az " + azDeg);
+  }
+});
+
+test("Exoplanet mocked immersive session fires kit select at Exit VR and Pause", { timeout: 60000 }, async () => {
+  const { createRequire } = await import("node:module");
+  const require = createRequire(new URL("./package.json", import.meta.url));
+  let puppeteer = null;
+  try { puppeteer = require("puppeteer-core"); } catch {}
+  if (!puppeteer) return;
+  const { serve, chromePath } = await import("./responsive-lib.mjs");
+  const exe = "/usr/local/bin/google-chrome";
+  const { server, base } = await serve();
+  const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox", "--disable-gpu", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
+  try {
+    const page = await browser.newPage();
+    await page.setViewport({ width: 1280, height: 800 });
+    await page.goto(base + "/study-exoplanets.html?xrsim=1", { waitUntil: "domcontentloaded", timeout: 30000 });
+    await page.waitForFunction("window.__POPBOARD_XRSIM__", { timeout: 25000 });
+    await page.evaluate(() => { window.__POPBOARD_VR_TEST__ = true; window.__VR_EXIT_COUNT__ = 0; });
+    const before = await page.evaluate(() => window.__POPBOARD_XRSIM__.state.playing);
+    const result = await page.evaluate(async () => {
+      const THREE = await import("/vendor/three/three.module.min.js");
+      const { VRInput } = await import("/shared/vr-kit/input.js");
+      const api = window.__POPBOARD_XRSIM__;
+      function makeTarget() {
+        const listeners = new Map();
+        return {
+          matrixWorld: new THREE.Matrix4(),
+          add() {},
+          addEventListener(type, fn) { const list = listeners.get(type) || []; list.push(fn); listeners.set(type, list); },
+          removeEventListener() {},
+          dispatch(type) { for (const fn of listeners.get(type) || []) fn({}); },
+        };
+      }
+      const controllers = [makeTarget(), makeTarget()];
+      const grips = [makeTarget(), makeTarget()];
+      const hands = [{ joints: {} }, { joints: {} }];
+      const scene = { add() {}, remove() {} };
+      const renderer = { xr: { getController: (i) => controllers[i], getControllerGrip: (i) => grips[i], getHand: (i) => hands[i] } };
+      const input = new VRInput(THREE, renderer, scene, {
+        onSelectStart: (i, ray) => api.selectFromKit(i, ray),
+      });
+      function fire(id) {
+        const aim = api.getButtonAim(id);
+        const origin = new THREE.Vector3().fromArray(aim.origin);
+        const target = new THREE.Vector3().fromArray(aim.target);
+        const matrix = new THREE.Matrix4();
+        matrix.lookAt(origin, target, new THREE.Vector3(0, 1, 0));
+        matrix.setPosition(origin);
+        controllers[0].matrixWorld.copy(matrix);
+        controllers[0].dispatch("selectstart");
+        return api.selectFromKit.length;
+      }
+      fire("play");
+      const playingAfter = api.state.playing;
+      fire("exit-vr");
+      input.dispose();
+      return { playingAfter, exitCount: window.__VR_EXIT_COUNT__ || 0 };
+    });
+    assert.equal(result.playingAfter, !before);
+    assert.equal(result.exitCount, 1);
+  } finally {
+    await browser.close();
+    server.close();
+  }
 });
