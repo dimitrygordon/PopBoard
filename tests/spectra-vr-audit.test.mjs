@@ -1,4 +1,4 @@
-import { findChrome, CHROME_ARGS } from "./vr-launch.mjs";
+import { findChrome, CHROME_ARGS } from "./spectra-vr-launch.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
