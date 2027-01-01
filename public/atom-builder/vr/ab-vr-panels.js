@@ -38,14 +38,12 @@ function canvasMeasure(ctx) {
 
 function fitPanelFont(ctx, buttons) {
   const measure = canvasMeasure(ctx);
-  for (let px = 64; px >= 56; px -= 2) {
-    const ok = buttons.every((b) => {
-      const fit = fitTextLines(b.label, b.w - BUTTON_PAD_X * 2, px, measure, { allowWrap: b.h >= px * 2.2, maxLines: 2 });
-      return !fit.clipped;
-    });
-    if (ok) return px;
-  }
-  return 56;
+  const px = 56;
+  const ok = buttons.every((b) => {
+    const fit = fitTextLines(b.label, b.w - BUTTON_PAD_X * 2, px, measure, { allowWrap: b.h >= px * 2.2, maxLines: 2 });
+    return !fit.clipped;
+  });
+  return ok ? px : 56;
 }
 
 function paintButton(ctx, b, active, hover, fontPx) {
@@ -95,7 +93,7 @@ function wrapLines(ctx, text, maxW) {
 
 function fillWrapped(ctx, text, x, y, maxW, lineH) {
   const lines = wrapLines(ctx, text, maxW);
-  lines.forEach((ln, i) => ctx.fillText(ln, x, y + i * lineH, maxW));
+  lines.forEach((ln, i) => ctx.fillText(ln, x, y + i * lineH));
   return lines.length;
 }
 
@@ -111,7 +109,7 @@ export function drawConsole(canvas, state, hoverId) {
   const ctx = canvas.getContext("2d");
   paintChrome(ctx, layout.width, layout.height);
   ctx.fillStyle = PALETTE.text;
-  ctx.font = "700 72px system-ui, sans-serif";
+  ctx.font = "700 56px system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   ctx.fillText("Atom Builder", 28, 60);
@@ -125,10 +123,10 @@ export function drawBoard(canvas, state) {
   const ctx = canvas.getContext("2d");
   paintChrome(ctx, layout.width, layout.height);
   ctx.fillStyle = PALETTE.text;
-  ctx.font = "700 76px system-ui, sans-serif";
+  ctx.font = "700 56px system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText(state.header || "Hydrogen-1", 28, 58, 968);
+  ctx.fillText(state.header || "Hydrogen-1", 28, 58);
   ctx.font = "600 56px system-ui, sans-serif";
   ctx.fillStyle = "#F4EFE6";
   drawTelemetryRow(ctx, "Charge", state.chargeLine || "0 H", 28, 140, 968);
@@ -137,7 +135,7 @@ export function drawBoard(canvas, state) {
   drawTelemetryRow(ctx, "Neutrons", String(state.n || 0), 28, 332, 968);
   drawTelemetryRow(ctx, "Electrons", String(state.e || 0), 28, 396, 968);
   ctx.fillStyle = state.stable ? PALETTE.cyan : PALETTE.amber;
-  ctx.fillText(state.stabilityLine || "Add a proton to start", 28, 460, 968);
+  ctx.fillText(state.stabilityLine || "Add a proton to start", 28, 460);
 
   // Valley mini-plot: Z 1..20, N 0..30
   const ox = 48, oy = 500, cw = 28, ch = 6;
@@ -168,7 +166,7 @@ export function drawBoard(canvas, state) {
     ctx.fillStyle = PALETTE.amber;
     ctx.font = "600 56px system-ui, sans-serif";
     ctx.textBaseline = "middle";
-    ctx.fillText(UNBOUND_TEXT, 28, 560, 968);
+    ctx.fillText(UNBOUND_TEXT, 28, 560);
   }
   return layout;
 }

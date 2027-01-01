@@ -30,7 +30,8 @@ test("P2-2: bins sit at bench height and panels use the 1.20 m arc", () => {
   assert.match(scene, /34 \* Math\.PI \/ 180/);
   assert.match(scene, /radius = 1\.20/);
   assert.match(scene, /eyeY - 0\.15/);
-  assert.match(scene, /consoleMesh\.lookAt/);
+  assert.match(scene, /consoleMesh\.lookAt\(eyeX, panelY, eyeZ\)/);
+  assert.match(scene, /PANEL_WORLD_H/);
 });
 
 test("CC-2 is owned by shared vr-kit; Atom Builder keeps the existing VRInput parent", () => {
@@ -57,7 +58,7 @@ test("telemetry charge value is drawn once, at label size, on the label baseline
   assert.doesNotMatch(vr, /chargeLine: badge\.text/);
   assert.match(vr, /badge\.ion \|\| "neutral"/);
   const scene = pub("atom-builder/vr/ab-vr-scene.js");
-  assert.match(scene, /conLay\.height \/ conLay\.width/);
+  assert.match(scene, /PANEL_WORLD_H/);
   assert.match(scene, /panelY/);
 });
 
@@ -110,6 +111,24 @@ test("every Atom Builder VR button label fits inside its button with padding", (
   }
 });
 
+test("runtime text metrics keep every Atom Builder panel at least 56 effective px", async () => {
+  const M = await import("../public/atom-builder/vr/ab-vr-text-metrics.js");
+  const boardW = L.PANEL_WORLD_H * L.BOARD_W / L.BOARD_H;
+  assert.ok(M.effectivePx(56, L.PANEL_WORLD_W, L.CON_W) >= 56);
+  assert.ok(M.effectivePx(56, boardW, L.BOARD_W) >= 56);
+  const squeezed = M.drawnCanvasPx({
+    font: "600 56px system-ui, sans-serif",
+    getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }),
+    measureText: () => ({ width: 800 }),
+  }, "Stable nucleus", 400);
+  assert.ok(squeezed < 56);
+  const vr = pub("atom-builder/vr/ab-vr.js");
+  assert.match(vr, /installFillTextProbe/);
+  assert.match(vr, /textReport/);
+  assert.match(vr, /Exit VR Preview/);
+  assert.match(vr, /font:700 14px/);
+});
+
 test("dash hygiene: no em dash, en dash, or dash entities in owned Atom Builder files", () => {
   const files = [
     "study-atom-builder.html",
@@ -125,6 +144,7 @@ test("dash hygiene: no em dash, en dash, or dash entities in owned Atom Builder 
     "atom-builder/vr/ab-vr-panels.js",
     "atom-builder/vr/ab-vr-scene.js",
     "atom-builder/vr/ab-vr.js",
+    "atom-builder/vr/ab-vr-text-metrics.js",
   ];
   const dashChars = [String.fromCharCode(0x2014), String.fromCharCode(0x2013)];
   const dashEnts = ["&" + "mdash;", "&" + "ndash;", "&#" + "8212;", "&#" + "8211;", "&#x" + "2014;", "&#x" + "2013;"];
