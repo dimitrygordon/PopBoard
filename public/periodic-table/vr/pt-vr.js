@@ -6,8 +6,11 @@ import { occupiedOrbitals } from "./pt-vr-orbitals.js";
 import { buildScene } from "./pt-vr-scene.js";
 import {
   MODULE_ID, VIEWPOINTS, consoleLayout, hitTest, originHeight, ALLOW_SMOOTH_YAW, SNAP_TURN_DEG,
-  DISCLAIMER_QM,
+  DISCLAIMER_QM, CON_WORLD_W, BOARD_WORLD_W, TILE_W,
 } from "./pt-vr-panel-layout.js";
+import { installFillTextProbe } from "./pt-vr-text-metrics.js";
+
+const textProbe = installFillTextProbe();
 
 const TREND_FIELDS = ["cov", "ie1kj", "en", "eakj", "density", "mp", "mass"];
 
@@ -60,8 +63,9 @@ async function bootInner({ xrsim = false } = {}) {
   renderer.xr.setFramebufferScaleFactor(1.0);
   try { renderer.xr.setFoveation(1); } catch { /* optional */ }
 
-  const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 20);
-  camera.position.set(0, 1.2, xrsim ? 0.92 : 0);
+  const camera = new THREE.PerspectiveCamera(xrsim ? 126 : 70, window.innerWidth / window.innerHeight, 0.05, 20);
+  camera.position.set(0, 1.2, xrsim ? 1.45 : 0);
+  if (xrsim) camera.lookAt(0, 1.05, 1.45 - 1.20);
   const rig = new THREE.Group();
   rig.add(camera);
   const S = buildScene(THREE, elements);
@@ -255,6 +259,16 @@ async function bootInner({ xrsim = false } = {}) {
   window.addEventListener("resize", onResize);
 
   if (xrsim) {
+    const exitBtn = document.createElement("button");
+    exitBtn.type = "button";
+    exitBtn.textContent = "Exit VR Preview";
+    exitBtn.style.cssText = "position:fixed;top:12px;right:12px;z-index:90;min-height:44px;padding:8px 14px;border-radius:8px;border:2px solid #E6B84C;background:#1D2432;color:#F3EAD6;font:700 14px/1.2 system-ui,sans-serif;cursor:pointer";
+    exitBtn.addEventListener("click", () => {
+      const url = new URL(location.href);
+      url.searchParams.delete("xrsim");
+      location.href = url.pathname + url.search + url.hash;
+    });
+    document.body.appendChild(exitBtn);
     const mouse = { x: 0, y: 0 };
     canvas.addEventListener("pointermove", (ev) => {
       mouse.x = (ev.clientX / window.innerWidth) * 2 - 1;
@@ -303,6 +317,11 @@ async function bootInner({ xrsim = false } = {}) {
     allowSmoothYaw: ALLOW_SMOOTH_YAW,
     snapTurnDeg: SNAP_TURN_DEG,
     disclaimer: DISCLAIMER_QM,
+    textReport: () => textProbe.report([
+      { id: "console", canvas: S.conCv, mesh: S.consoleMesh, worldWidth: CON_WORLD_W },
+      { id: "board", canvas: S.brdCv, mesh: S.boardMesh, worldWidth: BOARD_WORLD_W },
+      { id: "wall", canvasWidth: 2048, worldWidth: TILE_W * 2048 / 186 },
+    ]),
   };
   return runtime;
 }

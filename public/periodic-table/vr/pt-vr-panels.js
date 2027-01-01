@@ -35,14 +35,12 @@ function canvasMeasure(ctx) {
 
 function fitPanelFont(ctx, buttons) {
   const measure = canvasMeasure(ctx);
-  for (let px = 64; px >= 56; px -= 2) {
-    const ok = buttons.every((b) => {
-      const fit = fitTextLines(b.label, b.w - BUTTON_PAD_X * 2, px, measure, { allowWrap: b.h >= px * 2.2, maxLines: 2 });
-      return !fit.clipped;
-    });
-    if (ok) return px;
-  }
-  return 56;
+  const px = 56;
+  const ok = buttons.every((b) => {
+    const fit = fitTextLines(b.label, b.w - BUTTON_PAD_X * 2, px, measure, { allowWrap: b.h >= px * 2.2, maxLines: 2 });
+    return !fit.clipped;
+  });
+  return ok ? px : 56;
 }
 
 function paintButton(ctx, b, active, hover, fontPx) {
@@ -99,7 +97,7 @@ function wrapLines(ctx, text, maxW) {
 }
 
 function fillWrapped(ctx, text, x, y, maxW, lineH) {
-  wrapLines(ctx, text, maxW).forEach((ln, i) => ctx.fillText(ln, x, y + i * lineH, maxW));
+  wrapLines(ctx, text, maxW).forEach((ln, i) => ctx.fillText(ln, x, y + i * lineH));
 }
 
 export function makeCanvas(w, h) {
@@ -114,7 +112,7 @@ export function drawConsole(canvas, state, hoverId) {
   const ctx = canvas.getContext("2d");
   paintChrome(ctx, layout.width, layout.height);
   ctx.fillStyle = PALETTE.text;
-  ctx.font = "700 72px system-ui, sans-serif";
+  ctx.font = "700 56px system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   ctx.fillText("Periodic Table Studio", 28, 60);
@@ -133,7 +131,7 @@ export function drawConsole(canvas, state, hoverId) {
     ctx.fillStyle = PALETTE.muted;
     ctx.font = "600 56px system-ui, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText("Equations on", 700, 60, 400);
+    ctx.fillText("Equations on", 700, 60);
   }
   return layout;
 }
@@ -144,10 +142,10 @@ export function drawBoard(canvas, state) {
   paintChrome(ctx, layout.width, layout.height);
   const e = state.element;
   ctx.fillStyle = PALETTE.text;
-  ctx.font = "700 76px system-ui, sans-serif";
+  ctx.font = "700 56px system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText(e ? (e.z + "  " + e.sym + "  " + e.name) : "Select an element", 36, 58, 952);
+  ctx.fillText(e ? (e.z + "  " + e.sym + "  " + e.name) : "Select an element", 36, 58);
   ctx.font = "600 56px system-ui, sans-serif";
   ctx.fillStyle = "#F4EFE6";
   if (e) {
@@ -158,7 +156,7 @@ export function drawBoard(canvas, state) {
     drawTelemetryRow(ctx, "Trend", state.trendLabel, 36, 396, 952);
     drawTelemetryRow(ctx, "Orbital", state.orbitalLabel, 36, 460, 952);
   } else {
-    ctx.fillText("Point at a tile on the curved wall.", 36, 140, 952);
+    ctx.fillText("Point at a tile on the curved wall.", 36, 140);
   }
   ctx.fillStyle = PALETTE.muted;
   ctx.font = "600 56px system-ui, sans-serif";

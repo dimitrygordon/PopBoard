@@ -8,14 +8,16 @@ export const MIN_FONT_PX = 56;
 export const MIN_HIT_PX = 112;
 export const MIN_GUTTER_PX = 16;
 export const CAPTION_FONT_PX = 56;
-export const TITLE_FONT_PX = 72;
+export const TITLE_FONT_PX = 56;
 export const DRAW_CALL_BUDGET = 80;
 export const TRIANGLE_BUDGET = 50000;
 export const CON_W = 1152;
 export const CON_H = 1312;
 export const BOARD_W = 1024;
-export const BOARD_H = 960;
-export const CON_WORLD_W = 0.64;
+export const BOARD_H = 1166;
+export const CON_WORLD_W = 0.99;
+export const PANEL_WORLD_H = CON_WORLD_W * CON_H / CON_W;
+export const BOARD_WORLD_W = PANEL_WORLD_H * BOARD_W / BOARD_H;
 export const ORBITAL_MAX_R = 0.36;
 export const INSPECTOR_Z = -0.95;
 export const PANEL_RADIUS = 1.20;
@@ -104,10 +106,10 @@ export function boardLayout() {
   return {
     width: BOARD_W,
     height: BOARD_H,
-    titleFontPx: 76,
+    titleFontPx: 56,
     bodyFontPx: MIN_FONT_PX,
     captionFontPx: CAPTION_FONT_PX,
-    title: rect("board-title", 24, 16, 976, 84, { fontPx: 76, kind: "title" }),
+    title: rect("board-title", 24, 16, 976, 84, { fontPx: 56, kind: "title" }),
     buttons: [],
     readouts: [
       rect("mass", 24, 112, 976, 64, { fontPx: 56, kind: "readout" }),

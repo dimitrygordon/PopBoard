@@ -17,7 +17,8 @@ test("P2-1: two-column 1152x1152 console with full labels and Exit VR", () => {
   for (const need of ["Category", "3D Trends", "Phase (T)", "Prev Element", "Next Element", "QM Orbital", "Bohr 3D", "Prev Subshell", "Next Subshell", "Recenter", "Exit VR"]) {
     assert.ok(labels.includes(need), need);
   }
-  assert.equal(L.CON_WORLD_W, 0.64);
+  assert.equal(L.CON_WORLD_W, 0.99);
+  assert.ok(56 * L.BOARD_WORLD_W * 1204.7 / L.BOARD_W >= 56);
   assert.ok(con.captionFontPx >= 56);
 });
 
@@ -99,6 +100,18 @@ test("every Periodic Table VR button label fits inside its button with padding",
   }
 });
 
+test("runtime text metrics keep every Periodic Table panel at least 56 effective px", async () => {
+  const M = await import("../public/periodic-table/vr/pt-vr-text-metrics.js");
+  assert.ok(M.effectivePx(56, L.CON_WORLD_W, L.CON_W) >= 56);
+  assert.ok(M.effectivePx(56, L.BOARD_WORLD_W, L.BOARD_W) >= 56);
+  assert.ok(M.effectivePx(56, L.TILE_W * 2048 / 186, 2048) >= 56);
+  const vr = pub("periodic-table/vr/pt-vr.js");
+  assert.match(vr, /installFillTextProbe/);
+  assert.match(vr, /textReport/);
+  assert.match(vr, /Exit VR Preview/);
+  assert.match(vr, /font:700 14px/);
+});
+
 test("dash hygiene: no em dash, en dash, or dash entities in owned Periodic Table files", () => {
   const files = [
     "study-periodic-table-studio.html",
@@ -114,6 +127,7 @@ test("dash hygiene: no em dash, en dash, or dash entities in owned Periodic Tabl
     "periodic-table/vr/pt-vr-scene.js",
     "periodic-table/vr/pt-vr-wall.js",
     "periodic-table/vr/pt-vr.js",
+    "periodic-table/vr/pt-vr-text-metrics.js",
   ];
   const dashChars = [String.fromCharCode(0x2014), String.fromCharCode(0x2013)];
   const dashEnts = ["&" + "mdash;", "&" + "ndash;", "&#" + "8212;", "&#" + "8211;", "&#x" + "2014;", "&#x" + "2013;"];

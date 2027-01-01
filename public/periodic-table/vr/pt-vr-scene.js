@@ -3,7 +3,7 @@ import { buildWall } from "./pt-vr-wall.js";
 import { buildInspector, orbitalAt } from "./pt-vr-orbitals.js";
 import { VIEWPOINTS, originHeight } from "./pt-vr-panel-layout.js";
 import { drawConsole, drawBoard, makeCanvas, applyCanvasTexture } from "./pt-vr-panels.js";
-import { consoleLayout, boardLayout, CON_WORLD_W, PANEL_RADIUS, PANEL_AZ_DEG, INSPECTOR_Z } from "./pt-vr-panel-layout.js";
+import { consoleLayout, boardLayout, CON_WORLD_W, BOARD_WORLD_W, PANEL_WORLD_H, PANEL_RADIUS, PANEL_AZ_DEG, INSPECTOR_Z } from "./pt-vr-panel-layout.js";
 
 export function buildScene(THREE, elements) {
   const scene = new THREE.Scene();
@@ -34,11 +34,11 @@ export function buildScene(THREE, elements) {
   const conTex = applyCanvasTexture(THREE, conCv);
   const brdTex = applyCanvasTexture(THREE, brdCv);
   const consoleMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(CON_WORLD_W, CON_WORLD_W * conLay.height / conLay.width),
+    new THREE.PlaneGeometry(CON_WORLD_W, PANEL_WORLD_H),
     new THREE.MeshBasicMaterial({ map: conTex, transparent: true, toneMapped: false })
   );
   const boardMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.64, 0.64 * brdLay.height / brdLay.width),
+    new THREE.PlaneGeometry(BOARD_WORLD_W, PANEL_WORLD_H),
     new THREE.MeshBasicMaterial({ map: brdTex, transparent: true, toneMapped: false })
   );
   scene.add(consoleMesh, boardMesh);
@@ -57,9 +57,9 @@ export function buildScene(THREE, elements) {
     const az = PANEL_AZ_DEG * Math.PI / 180;
     const panelY = eyeY - 0.15;
     consoleMesh.position.set(eyeX + PANEL_RADIUS * Math.sin(az), panelY, eyeZ - PANEL_RADIUS * Math.cos(az));
-    consoleMesh.lookAt(eyeX, eyeY, eyeZ);
+    consoleMesh.lookAt(eyeX, panelY, eyeZ);
     boardMesh.position.set(eyeX + PANEL_RADIUS * Math.sin(-az), panelY, eyeZ - PANEL_RADIUS * Math.cos(-az));
-    boardMesh.lookAt(eyeX, eyeY, eyeZ);
+    boardMesh.lookAt(eyeX, panelY, eyeZ);
   }
 
   function redraw(state, hoverId) {
