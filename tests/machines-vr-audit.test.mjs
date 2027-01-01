@@ -29,7 +29,12 @@ test("machines VR audit: telemetry footer is at least 56 px and preview hides En
   const fonts = [...src.matchAll(/ctx\.font = "[^"]*?(\d+)px/g)].map((m) => Number(m[1]));
   for (const px of fonts) assert.ok(px >= 56, "font " + px);
   assert.match(src, /enterBtn\.hidden = true/);
-  assert.match(src, /1\.20/);
+  assert.match(src, /onSelectStart: \(_index, ray\)/);
+  assert.match(src, /onThumbstick: \(index, axes\)/);
+  assert.doesNotMatch(src, /ev\.controller/);
+  assert.doesNotMatch(src, /onSelect:/);
+  assert.doesNotMatch(src, /updateSnapTurn/);
+  assert.match(src, /1\.62/);
 });
 
 test("machines VR audit: button panel uses one font size and equal column widths", () => {
@@ -41,9 +46,9 @@ test("machines VR audit: button panel uses one font size and equal column widths
   assert.match(src, /mesh\.lookAt\(eye\.x, mesh\.position\.y, eye\.z\)/);
   const buttons = getMachinesPanelButtons(createMachinesVRState());
   assert.equal(buttons.length % 3, 0);
-  assert.match(src, /mesh\.position\.y = eye\.y - 0\.15/);
-  assert.match(src, /place\(telemetry\.mesh, -34\)/);
-  assert.match(src, /place\(panel\.mesh, 34\)/);
+  assert.match(src, /mesh\.position\.y = eye\.y \+ 0\.04/);
+  assert.match(src, /place\(telemetry\.mesh, -18\)/);
+  assert.match(src, /place\(panel\.mesh, 18\)/);
   assert.match(src, /installEffectiveTextProbe/);
   assert.match(read("public/machines/vr/effective-text.js"), /1204\.7/);
 });

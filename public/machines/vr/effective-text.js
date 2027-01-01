@@ -27,12 +27,25 @@ export function installEffectiveTextProbe() {
       if (maxWidth != null && Number.isFinite(Number(maxWidth)) && width > Number(maxWidth) && width > 0) {
         drawn *= Number(maxWidth) / width;
       }
+      const align = this.textAlign || "left";
+      let left = Number(x) || 0;
+      if (align === "center") left -= width / 2;
+      else if (align === "right" || align === "end") left -= width;
       draws.push({
         canvas: this.canvas,
         text: raw,
         fontPx,
         drawn,
         maxWidth: maxWidth == null ? null : Number(maxWidth),
+        x: Number(x) || 0,
+        y: Number(y) || 0,
+        width,
+        left,
+        right: left + width,
+        align,
+        fillStyle: String(this.fillStyle || ""),
+        canvasWidth: this.canvas.width,
+        canvasHeight: this.canvas.height,
       });
       if (draws.length > 6000) draws.splice(0, draws.length - 3000);
     }

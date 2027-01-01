@@ -884,20 +884,20 @@ input[type="range"]:disabled { opacity: 0.4; }
   .id-grid { grid-template-columns: 1fr 1fr; }
   .stage-card, .total-card { flex-basis: 210px; }
 }
-/* Type floor: metadata at least 13 px, body labels at least 14 px. */
+/* Type floor: metadata and body labels at least 14 px. */
 .badge, .tile .l, .tile .s, .compare .k, .stage-force, .loss-key,
 .ghost-val span, .measured-val span, .sub, .legend, .section-label,
 .meter-name, .meter-val, .compare .bl, .footnote, #statusBanner .status-reason,
 .torque-svg text, .dist-row span, .dist-row b, .work-caption, .eq,
 .later-card code, .stage-card .panel-label, .ma-chip, .id-card .id-name {
-  font-size: 13px;
+  font-size: 14px;
 }
 .card h3, .panel-label, .panel-hint, .compare .nm, .wb-stats, .later-mini p,
 .goal .verdict, .stage-card h3, .product, .step-h, .step p, .status-toggle {
   font-size: 14px;
 }
 #statusBanner .status-type, #statusBanner .status-reason { color: #F4EFE6; }
-sub { font-size: 13px; }
+sub { font-size: 14px; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
