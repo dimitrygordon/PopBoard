@@ -449,15 +449,47 @@ export function createBenchScene(THREE) {
     const g = kit.apronX, Wc = 1536, Hc = 144; knobX.length = 0;
     g.fillStyle = "#0b0c0f"; g.fillRect(0, 0, Wc, Hc); g.fillStyle = "#b87333"; g.fillRect(0, 0, Wc, 4);
     stats.apronClipped = [];
-    ks.forEach((k, i) => {
-      const cx = (xs[i] - BENCH.cx + 0.54) / 1.08 * Wc, slot = 370, dis = core.sliderDisabled(k);
+    const apronItems = ks.map((k, i) => {
+      const cx = (xs[i] - BENCH.cx + 0.54) / 1.08 * Wc, dis = core.sliderDisabled(k);
       const val = dis ? "none" : k === "slowmo" ? P.fmt(core.sliderGet[k](), "s") : core.sliderFmt[k](core.sliderGet[k]());
       const text = SLIDER_LABEL[k] + " " + val;
-      const px = 84; g.font = FONT(px, 700);
-      if (g.measureText(text).width > slot) stats.apronClipped.push(k);
-      g.fillStyle = dis ? "#5b6472" : "#e8edf3"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(text, cx, Hc / 2 + 2);
       knobX.push(xs[i]);
+      return { k, cx, dis, text };
     });
+    // 84 px apron text is about 71 effective px. Long knob labels can overlap a neighbor or run off the apron.
+    // Drop the font only as far as 67 px (still above 56 effective) and slide labels apart so each stays inside the apron.
+    const gap = 18, margin = 10;
+    let px = 84;
+    const widthsAt = (size) => {
+      g.font = FONT(size, 700);
+      return apronItems.map((it) => g.measureText(it.text).width);
+    };
+    let widths = widthsAt(px);
+    const fits = (ws) => ws.reduce((a, b) => a + b, 0) + gap * Math.max(0, ws.length - 1) + margin * 2 <= Wc;
+    while (px > 67 && !fits(widths)) { px -= 1; widths = widthsAt(px); }
+    const placed = apronItems.map((it, i) => ({ ...it, w: widths[i], x: it.cx }));
+    for (let i = 0; i < placed.length; i++) {
+      const half = placed[i].w / 2;
+      placed[i].x = Math.min(Wc - margin - half, Math.max(margin + half, placed[i].x));
+      if (i > 0) {
+        const minX = placed[i - 1].x + placed[i - 1].w / 2 + gap + half;
+        if (placed[i].x < minX) placed[i].x = minX;
+      }
+    }
+    for (let i = placed.length - 1; i >= 0; i--) {
+      const half = placed[i].w / 2;
+      placed[i].x = Math.min(Wc - margin - half, Math.max(margin + half, placed[i].x));
+      if (i < placed.length - 1) {
+        const maxX = placed[i + 1].x - placed[i + 1].w / 2 - gap - half;
+        if (placed[i].x > maxX) placed[i].x = maxX;
+      }
+    }
+    g.font = FONT(px, 700); g.textAlign = "center"; g.textBaseline = "middle";
+    for (const it of placed) {
+      if (it.x - it.w / 2 < -0.5 || it.x + it.w / 2 > Wc + 0.5) stats.apronClipped.push(it.k);
+      g.fillStyle = it.dis ? "#5b6472" : "#e8edf3";
+      g.fillText(it.text, it.x, Hc / 2 + 2);
+    }
     kit.apronTex.needsUpdate = true;
   }
   /** Ray hits on the movable parts, in priority order. Returns { kind, index?, point, distance }. */
