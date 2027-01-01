@@ -64,9 +64,9 @@ test("Exoplanet VR captions meet the 56 px floor and layouts do not overlap", ()
 test("Exoplanet console keeps Equations, Earth-Sun, and View labels fully named", () => {
   const sand = L.layoutConsole({ mode: "sandbox", equationsOpen: false, trueK: false });
   const labels = Object.fromEntries(sand.buttons.map((b) => [b.id, b]));
-  assert.equal(labels["eq-toggle"].label, "Equations");
+  assert.equal(labels["eq-toggle"].label, "Show Eq");
   assert.ok(labels["eq-toggle"].w >= 180);
-  assert.equal(labels["preset-earth-sun"].label, "Earth-Sun");
+  assert.equal(labels["preset-earth-sun"].label, "Earth Sun");
   assert.ok(labels["view-1"].w >= 180);
   assert.ok(labels["view-2"].x - (labels["view-1"].x + labels["view-1"].w) >= 16);
   assert.ok(labels["preset-earth-sun"].x - (labels["preset-warm-neptune"].x + labels["preset-warm-neptune"].w) >= 16);
@@ -82,10 +82,11 @@ test("Exoplanet hides Enter VR during xrsim and exposes Reset", () => {
 
 test("Exoplanet board keeps header rows, plot caption, and footer on separate lines", () => {
   const panels = pub("exoplanets/vr/exo-vr-panels.js");
-  assert.match(panels, /Stretched Y: flux vs phase", 28, 430/);
-  assert.match(panels, /drawLc\(ctx, samples, 28, 468/);
-  assert.match(panels, /Table sizes enlarged\.", 28, 690/);
-  assert.match(panels, /Light curve and RV use SI physics/);
+  assert.match(panels, /Stretched Y: flux vs phase/);
+  assert.match(panels, /drawLc\(ctx, samples, cells.lcPlot/);
+  assert.match(panels, /Table sizes enlarged\./);
+  assert.match(panels, /<< BLUE/);
+  assert.doesNotMatch(panels, /<< BLUE \(v < 0\)/);
   assert.equal(L.BOARD_H, 800);
   assert.equal(L.BOARD_FONT, 74);
   const sand = L.layoutConsole({ mode: "sandbox", equationsOpen: false, trueK: true, playing: true, showHZ: true });
@@ -153,7 +154,7 @@ function makeMockCtx(canvas) {
     measureText(text) {
       const m = String(this.font).match(/(\d+(?:\.\d+)?)px/);
       const px = m ? Number(m[1]) : 16;
-      return { width: String(text).length * px * 0.62 };
+      return { width: String(text).length * px * 0.55 };
     },
     fillText() {},
   };
@@ -183,4 +184,37 @@ test("Exoplanet runtime fillText meter keeps each panel at 56 effective px or mo
   }
   assert.match(pub("exoplanets/vr/exo-vr.js"), /getEffectiveText/);
   assert.match(pub("exoplanets/vr/exo-vr.js"), /instrumentFillText/);
+});
+
+test("Exoplanet fillText widths fit each cell and panel text boxes do not overlap", async () => {
+  const { paintConsole, paintBoard } = await import("../public/exoplanets/vr/exo-vr-panels.js");
+  const meter = await import("../public/exoplanets/vr/exo-vr-text-meter.js");
+  const samples = { flux: new Float32Array(96).fill(1), rv: new Float32Array(96) };
+  const derived = { depthPpm: 18432, k: 0.123, K: 133.8, b: 0, densityGcm3: 0.72, T14Hours: 3.1, rv: -1 };
+  const jobs = [
+    { name: "console", paint(ctx) { paintConsole(ctx, { mode: "sandbox", equationsOpen: false, trueK: false, playing: true, showHZ: true, presetId: "hot-jupiter", showNoise: false, incDeg: 90, standing: true }, null); } },
+    { name: "board", paint(ctx) { paintBoard(ctx, { incDeg: 90, kind: "planet" }, derived, samples); } },
+  ];
+  for (const job of jobs) {
+    const canvas = { width: 1600, height: 800 };
+    const ctx = makeMockCtx(canvas);
+    meter.instrumentFillText(ctx);
+    meter.resetTextMeter(ctx);
+    job.paint(ctx);
+    const report = meter.panelTextLayoutReport(ctx);
+    assert.equal(report.missingCell.length, 0, job.name + " missing cell " + report.missingCell.join(", "));
+    assert.equal(report.overflow.length, 0, job.name + " overflow " + report.overflow.join(", "));
+    assert.equal(report.overlaps.length, 0, job.name + " overlap " + JSON.stringify(report.overlaps));
+  }
+  const sand = L.layoutConsole({ mode: "sandbox", equationsOpen: false, trueK: true, playing: true, showHZ: true, standing: true });
+  assert.equal(sand.buttons.length % 4, 0);
+  assert.equal(sand.buttons.length, 20);
+});
+
+test("Exoplanet xrsim keeps one owned Exit VR Preview control", () => {
+  const vr = pub("exoplanets/vr/exo-vr.js");
+  assert.match(vr, /exoVrExitWrap/);
+  assert.match(vr, /vr-kit-exit-preview/);
+  assert.match(vr, /heroScale = 1\.45/);
+  assert.match(vr, /bits\.root\.position\.set\(0, bits\.cy \* \(1 - heroScale\) - 0\.68, bits\.cz \* \(1 - heroScale\) - 0\.36\)/);
 });

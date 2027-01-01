@@ -12,7 +12,7 @@ import {
 import { buildSandboxTarget, derivedSandbox } from "./exo-vr-system.js";
 import { layoutConsole, hitTest, SNAP_TURN_DEG, ALLOW_SMOOTH_YAW, DRAW_CALL_BUDGET, TRIANGLE_BUDGET, CONSOLE_W, CONSOLE_H, BOARD_W, BOARD_H } from "./exo-vr-panel-layout.js";
 import { paintConsole, paintBoard } from "./exo-vr-panels.js";
-import { instrumentFillText, resetTextMeter, panelEffectiveReport } from "./exo-vr-text-meter.js";
+import { instrumentFillText, resetTextMeter, panelEffectiveReport, panelTextLayoutReport } from "./exo-vr-text-meter.js";
 import { buildExoScene, updateExoScene } from "./exo-vr-scene.js";
 
 const EYE_SEATED = 1.05;
@@ -113,7 +113,9 @@ async function boot() {
   board.mesh.renderOrder = 8;
   con.mesh.renderOrder = 8;
   rig.add(con.mesh, board.mesh);
-  bits.root.scale.setScalar(1.85);
+  const heroScale = 1.45;
+  bits.root.scale.setScalar(heroScale);
+  bits.root.position.set(0, bits.cy * (1 - heroScale) - 0.68, bits.cz * (1 - heroScale) - 0.36);
 
   const viewpoints = [
     { id: "overview", position: [0, 0, 0], yawDeg: 0 },
@@ -259,6 +261,12 @@ async function boot() {
     else if (id === "view-1") setView(0);
     else if (id === "view-2") setView(1);
     else if (id === "view-3") setView(2);
+    else if (id === "height") {
+      state.standing = !state.standing;
+      state.eyeY = state.standing ? EYE_STANDING : EYE_SEATED;
+      placePanels();
+      if (sim) applySimCamera();
+    }
     else if (id === "reset") {
       state.presetId = "hot-jupiter";
       state.incDeg = 90;
@@ -310,12 +318,15 @@ async function boot() {
   if (sim) {
     const enterVrBtn = document.getElementById("enterVrBtn");
     if (enterVrBtn) enterVrBtn.hidden = true;
+    const exitWrap = document.createElement("div");
+    exitWrap.id = "exoVrExitWrap";
+    exitWrap.style.cssText = "position:fixed;top:12px;right:12px;z-index:10001;";
     const exitBtn = document.createElement("button");
     exitBtn.type = "button";
     exitBtn.id = "exoVrExitBtn";
     exitBtn.textContent = "Exit VR Preview";
     exitBtn.style.cssText =
-      "position:fixed;bottom:16px;right:16px;z-index:90;min-height:44px;min-width:44px;padding:10px 16px;" +
+      "position:relative;min-height:44px;min-width:44px;padding:10px 16px;" +
       "border-radius:8px;border:2px solid #E6A82E;background:#1C2736;color:#F4EFE6;" +
       "font:700 14px/1.2 system-ui,sans-serif;cursor:pointer;";
     exitBtn.addEventListener("click", () => {
@@ -323,7 +334,14 @@ async function boot() {
       url.searchParams.delete("xrsim");
       location.href = url.pathname + url.search + url.hash;
     });
-    document.body.appendChild(exitBtn);
+    exitWrap.appendChild(exitBtn);
+    document.body.appendChild(exitWrap);
+    const sweepKitExit = () => {
+      for (const el of document.querySelectorAll(".vr-kit-exit-preview")) el.remove();
+    };
+    sweepKitExit();
+    const sweepTimer = setInterval(sweepKitExit, 250);
+    setTimeout(() => clearInterval(sweepTimer), 12000);
     applySimCamera();
     placePanels();
     addEventListener("keydown", (e) => {
@@ -409,6 +427,10 @@ async function boot() {
     getEffectiveText: () => ({
       console: panelEffectiveReport(THREE, con),
       board: panelEffectiveReport(THREE, board),
+    }),
+    getTextLayout: () => ({
+      console: panelTextLayoutReport(con.ctx),
+      board: panelTextLayoutReport(board.ctx),
     }),
     getPanelFrame: () => {
       camera.updateMatrixWorld(true);

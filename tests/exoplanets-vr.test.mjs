@@ -64,7 +64,7 @@ test("Earth-Sun default true k ratio 0.00917 and 84.1 ppm (Tesla Q5)", () => {
   near(d.earthDepthPpm, 84.1, 0.2);
   const html = pub("exoplanets/vr/exo-vr-panel-layout.js");
   assert.match(html, /1x True k/);
-  assert.match(html, /3x Magnified/);
+  assert.match(html, /3x Mag k/);
   const vr = pub("exoplanets/vr/exo-vr.js");
   assert.match(vr, /trueK: true/);
 });
