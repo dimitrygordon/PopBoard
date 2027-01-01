@@ -644,7 +644,8 @@ export function createSeismicVRHud(THREE) {
       ctx.fillStyle = "#F4EFE6";
       ctx.font = "600 " + HUD_TYPOGRAPHY.bodyPx + "px system-ui, sans-serif";
       const pLines = wrapAllLines(ctx, step.prompt, w - 64);
-      pLines.slice(0, 3).forEach((ln, i) => ctx.fillText(ln, 32, promptY + i * 56, w - 64));
+      const pStep = pLines.length > 3 ? 48 : 56;
+      pLines.forEach((ln, i) => ctx.fillText(ln, 32, promptY + i * pStep, w - 64));
 
       if (hasChoices) {
         const picked = state.guidedChoices ? state.guidedChoices[state.guidedStep] : null;

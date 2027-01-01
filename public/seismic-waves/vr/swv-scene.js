@@ -41,7 +41,7 @@ function makeWorldLabel(THREE, text, borderHex = "#56B4E9", widthM = 0.30) {
   ctx.stroke();
 
   ctx.fillStyle = "#F4EFE6";
-  ctx.font = "700 60px system-ui, -apple-system, sans-serif";
+  ctx.font = "700 66px system-ui, -apple-system, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(text, 384, 74, 720);
@@ -89,7 +89,7 @@ const TAG_VIEW_CAMS = [
 const TAG_PAD_X = 6;
 const TAG_PAD_Y = 4;
 const RING_TAG_W = 0.24;
-const STATION_LABEL_W = 0.2;
+const STATION_LABEL_W = 0.24;
 const LABEL_ASPECT = 128 / 640;
 
 // HUD boards: [center table-local, rotation x, rotation y, width, height]
@@ -456,7 +456,7 @@ export function buildSeismicVRDiorama(THREE, scene, hud, renderer = null) {
         (gltf) => {
           stationPins.forEach((pin, idx) => {
             const inst = gltf.scene.clone(true);
-            inst.scale.setScalar(0.85);
+            inst.scale.setScalar(1.35);
             inst.userData.stationIdx = idx;
             pin.add(inst);
             // Hide fallback primitive geometry while keeping pin as raycast/position anchor
